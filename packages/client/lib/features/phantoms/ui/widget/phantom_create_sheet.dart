@@ -15,6 +15,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../data/repository/private_avatar_repository.dart';
 import '../../domain/entity/person_note.dart';
+import '../../domain/exception.dart';
 import '../../domain/port/person_note_repository_port.dart';
 import '../../domain/port/phantom_repository_port.dart';
 import '../../domain/use_case/phantom_creation_case.dart';
@@ -72,7 +73,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   ImagePicked? _photo;
   bool _inviteEdited = false;
   bool _busy = false;
-  bool _saveFailed = false;
+  String? _saveError;
 
   String? get _validName => _name.length >= kTitleMinLength ? _name : null;
   bool get _noteTooLong => _note.runes.length > kPersonNoteMaxLength;
@@ -139,7 +140,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     final l10n = L10n.of(context)!;
     setState(() {
       _busy = true;
-      _saveFailed = false;
+      _saveError = null;
     });
     try {
       final create = widget.create;
@@ -176,9 +177,15 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
       }
     } on Exception catch (error, trace) {
       if (actionContext.mounted) {
-        if (widget.create.hasCreatedPerson) {
+        final inlineError = switch (error) {
+          PhantomCapReachedException() => l10n.contactImportCapReached,
+          PhantomWriteRefusedException() => l10n.errorGenericAction,
+          _ when widget.create.hasCreatedPerson => l10n.errorGenericAction,
+          _ => null,
+        };
+        if (inlineError != null) {
           // Keep retries tappable on a compact sheet while the error is visible.
-          _saveFailed = true;
+          _saveError = inlineError;
           reportUserFacingError(error, stackTrace: trace);
         } else {
           showSnackBar(
@@ -356,11 +363,11 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   child: Text(l10n.personCreateShare),
                 ),
               ),
-              if (_saveFailed) ...[
+              if (_saveError case final message?) ...[
                 Semantics(
                   liveRegion: true,
                   child: TenturaStatusText(
-                    l10n.errorGenericAction,
+                    message,
                     tone: TenturaTone.danger,
                     maxLines: null,
                   ),

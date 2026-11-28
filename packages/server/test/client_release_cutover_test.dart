@@ -7,7 +7,7 @@ import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
 const _release = '7.76.0';
-const _packageRelease = '7.76.2';
+const _packageRelease = '7.76.3';
 const _previousRelease = '7.75.0';
 
 void main() {

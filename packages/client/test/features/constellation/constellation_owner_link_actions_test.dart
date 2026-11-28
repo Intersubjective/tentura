@@ -41,6 +41,7 @@ import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/phantom_capacity_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -75,6 +76,54 @@ final _russian = RegExp('[А-Яа-яЁё]');
 final _letters = RegExp('[A-Za-zА-Яа-яЁё]');
 
 void main() {
+  group('Keeping a person linked when the map is full', () {
+    for (final locale in ['en', 'ru']) {
+      for (final undo in [true, false]) {
+        testWidgets(
+          '${undo ? 'Undo' : 'Unlink'} shows the capacity message and keeps the link ($locale)',
+          (tester) async {
+            await _withScreen(
+              tester,
+              locale,
+              (field, cubit) async {
+                final unlink = _inPanel(_unlink(locale));
+                await _selectFieldPerson(tester, cubit, _memberId, _memberName);
+                expect(unlink, findsOneWidget);
+                if (undo) {
+                  await field.deliver(
+                    tester,
+                    _merge,
+                    displayName: _privateName,
+                  );
+                }
+                final action = undo ? _expectNamedUndo(tester, locale) : unlink;
+                expect(field.writes, isEmpty);
+                await tester.ensureVisible(action);
+                await tester.tap(action.hitTestable());
+                await tester.pumpAndSettle();
+
+                expect(field.writes, [
+                  if (undo) _undoNoticeMerge else _unmerge,
+                ]);
+                expect(field.mergedUserId, _memberId);
+                expect(unlink, findsOneWidget);
+                expectFullCapacityMessage(
+                  tester,
+                  find.descendant(
+                    of: _snack,
+                    matching: _text(privatePersonLimitMessage(locale)),
+                  ),
+                );
+              },
+              merged: true,
+              atCapacity: true,
+            );
+          },
+        );
+      }
+    }
+  });
+
   group('Field actions for private people who join Tentura', () {
     testWidgets(
       'Undo on an older merge notice shows an error and keeps the newer link',
@@ -440,8 +489,9 @@ Future<void> _withScreen(
   String locale,
   Future<void> Function(_OwnerWire field, ConstellationCubit cubit) exercise, {
   bool merged = false,
+  bool atCapacity = false,
 }) async {
-  final wire = _OwnerWire(merged: merged);
+  final wire = _OwnerWire(merged: merged, atCapacity: atCapacity);
   final size = locale == 'ru' ? kPhoneSurface : const Size(1200, 900);
   if (locale == 'ru') {
     await usePhoneSurface(tester);
@@ -581,7 +631,16 @@ Map<String, dynamic> _selectMergeFact(String query, Map<String, dynamic> data) {
 }
 
 class _OwnerWire {
-  _OwnerWire({required bool merged}) : mergedUserId = merged ? _memberId : null;
+  _OwnerWire({required bool merged, required bool atCapacity})
+    : mergedUserId = merged ? _memberId : null,
+      _otherPrivatePeople = {
+        _otherPrivateId: _otherPrivateName,
+        if (atCapacity)
+          for (var index = 1; index < privatePersonLimit; index++)
+            'PH${index.toString().padLeft(12, '0')}': 'Person $index',
+      };
+
+  final Map<String, String> _otherPrivatePeople;
 
   late final AttentionCase attention;
   late final TestRealtimeSyncPort realtime;
@@ -589,6 +648,7 @@ class _OwnerWire {
   String? mergedUserId;
   String? currentMergeId;
   String? eventType;
+  String? eventDisplayName;
 
   List<Map<String, Object?>> get writes => [
     for (final call in sent)
@@ -596,12 +656,17 @@ class _OwnerWire {
         {'operationName': call.operationName, 'variables': call.variables},
   ];
 
-  Future<void> deliver(WidgetTester tester, String event) async {
+  Future<void> deliver(
+    WidgetTester tester,
+    String event, {
+    String? displayName,
+  }) async {
     if (event == _merge && eventType != event) {
       mergedUserId = _memberId;
       currentMergeId = _noticeMergeId;
     }
     eventType = event;
+    eventDisplayName = displayName;
     final previousReads = sent
         .where((call) => call.operationName == 'AttentionFeed')
         .length;
@@ -697,8 +762,14 @@ class _OwnerWire {
   Map<String, dynamic>? errorFor(WireSent call) {
     if (call.operationName != 'PhantomUnmerge') return null;
     final requestedMerge = call.variables['mergeId'];
-    if (requestedMerge == null || requestedMerge == currentMergeId) return null;
-    return wireCodeError(1002);
+    if (requestedMerge != null && requestedMerge != currentMergeId) {
+      return wireCodeError(1002);
+    }
+    if (mergedUserId != null &&
+        _otherPrivatePeople.length >= privatePersonLimit) {
+      return privatePersonLimitError();
+    }
+    return null;
   }
 
   String _sourceKey(String event) =>
@@ -725,6 +796,7 @@ class _OwnerWire {
       'eventType': event,
       'targetEntityId': _privateId,
       if (event == _merge) 'mergeId': _noticeMergeId else 'userId': _memberId,
+      'displayName': ?eventDisplayName,
     }),
     'requiresAction': false,
     'surface': 'activity',
@@ -767,7 +839,8 @@ class _OwnerWire {
       'linkHints': <Object?>[],
       'phantoms': [
         if (mergedUserId == null) _privatePerson(_privateId, _privateName),
-        _privatePerson(_otherPrivateId, _otherPrivateName),
+        for (final entry in _otherPrivatePeople.entries)
+          _privatePerson(entry.key, entry.value),
       ],
       'anchorProjection': {
         '__typename': 'v2_ConstellationAnchorProjection',

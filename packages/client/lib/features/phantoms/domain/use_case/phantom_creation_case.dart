@@ -4,6 +4,7 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.da
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../entity/person_note.dart';
+import '../exception.dart';
 import '../port/phantom_repository_port.dart';
 
 /// One add-person sheet owns this case and serializes its actions. Keep the
@@ -43,13 +44,20 @@ final class PhantomCreationCase {
     String? emoji,
     ImagePicked? photo,
   }) async {
-    // A lost create response can follow a committed write. The operation
-    // has no replay key, so this sheet sends it only once.
-    final id = _createdId ??= await (_createRequest ??= _phantoms.create(
+    // A lost response can follow a committed create. Only a confirmed
+    // refusal lets this sheet send another request.
+    final request = _createRequest ??= _phantoms.create(
       name: name,
       emoji: emoji,
       position: position,
-    ));
+    );
+    final String id;
+    try {
+      id = _createdId ??= await request;
+    } on PhantomWriteRefusedException {
+      if (identical(_createRequest, request)) _createRequest = null;
+      rethrow;
+    }
     final subject = PhantomNoteSubject(id);
     if (!_savedTags && tagIds.isNotEmpty) {
       await _peopleTags.applyMembership([

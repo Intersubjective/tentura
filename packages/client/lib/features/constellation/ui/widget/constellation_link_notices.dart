@@ -318,7 +318,11 @@ void _showLinkError(
   final joining = error is PhantomJoiningException && name != null;
   showSnackBar(
     context,
-    text: joining ? l10n.personPanelJoining(name) : l10n.errorGenericAction,
+    text: switch (error) {
+      PhantomCapReachedException() => l10n.contactImportCapReached,
+      _ when joining => l10n.personPanelJoining(name),
+      _ => l10n.errorGenericAction,
+    },
     isError: !joining,
     isFloating: joining,
     error: joining ? null : error,

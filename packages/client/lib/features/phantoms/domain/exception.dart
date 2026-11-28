@@ -2,3 +2,17 @@
 final class PhantomJoiningException implements Exception {
   const PhantomJoiningException();
 }
+
+/// The server refused the write before it took effect.
+base class PhantomWriteRefusedException implements Exception {
+  const PhantomWriteRefusedException(this.cause);
+
+  final Exception cause;
+
+  @override
+  String toString() => cause.toString();
+}
+
+final class PhantomCapReachedException extends PhantomWriteRefusedException {
+  const PhantomCapReachedException(super.cause);
+}

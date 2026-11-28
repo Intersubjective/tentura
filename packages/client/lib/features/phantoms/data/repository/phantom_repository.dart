@@ -3,6 +3,7 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/model/constellation_anchor_position_input.dart';
+import 'package:tentura/data/service/remote_api_client/auth_loss_classifier.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
@@ -38,17 +39,28 @@ final class PhantomRepository implements PhantomRepositoryPort {
     required String name,
     String? emoji,
     ConstellationAnchorPosition? position,
-  }) => _mutate(
-    GPhantomCreateReq((builder) {
-      builder.vars
-        ..name = name
-        ..emoji = emoji;
-      if (position != null) {
-        builder.vars.position.replace(anchorPositionToWire(position));
+  }) async {
+    try {
+      return await _mutate(
+        GPhantomCreateReq((builder) {
+          builder.vars
+            ..name = name
+            ..emoji = emoji;
+          if (position != null) {
+            builder.vars.position.replace(anchorPositionToWire(position));
+          }
+        }),
+        (data) => data.phantomCreate,
+      );
+    } on RemoteApiException catch (error) {
+      // Only GraphQL errors carry a code. A transport or decoding failure
+      // can leave the outcome of this write unknown.
+      if (error.code != null && isRemoteRefusal(error)) {
+        throw PhantomWriteRefusedException(error);
       }
-    }),
-    (data) => data.phantomCreate,
-  );
+      rethrow;
+    }
+  }
 
   @override
   Future<List<PhantomImportOutcome>> createBatch({
@@ -210,6 +222,7 @@ final class PhantomRepository implements PhantomRepositoryPort {
           .firstLinkResponse(label: label);
       return select(response.dataOrThrow(label: label));
     } on RemoteApiException catch (error) {
+      if (error.code == '1006') throw PhantomCapReachedException(error);
       if (error.code == '1007') throw const PhantomJoiningException();
       rethrow;
     }
