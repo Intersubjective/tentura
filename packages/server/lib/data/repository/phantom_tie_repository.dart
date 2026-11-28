@@ -1,0 +1,182 @@
+import 'package:injectable/injectable.dart';
+
+import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/entity/phantom_tie.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_tie_repository_port.dart';
+
+import '../database/tentura_db.dart';
+import 'field_population_sql.dart';
+import 'owner_graph_unit_of_work.dart';
+
+@LazySingleton(as: PhantomTieRepositoryPort)
+final class PhantomTieRepository implements PhantomTieRepositoryPort {
+  const PhantomTieRepository(this._db);
+
+  final TenturaDb _db;
+
+  @override
+  Future<Set<String>> phantomOwners(
+    PersonSubject from,
+    PersonSubject to,
+  ) async => (await _owners(from, to)).values.toSet();
+
+  Future<Map<String, String>> _owners(
+    PersonSubject from,
+    PersonSubject to, {
+    bool lockActive = false,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          r'SELECT id, owner_id FROM public.phantom WHERE id IN ($1, $2)'
+          '${lockActive ? ' AND merged_at IS NULL ORDER BY id FOR SHARE' : ''}',
+          variables: [
+            Variable<String>(from.phantomId),
+            Variable<String>(to.phantomId),
+          ],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('id'): row.read<String>('owner_id'),
+    };
+  }
+
+  @override
+  Future<String?> create(
+    OwnerGraphScope scope, {
+    required String id,
+    required String author,
+    required PersonSubject from,
+    required PersonSubject to,
+    required PhantomTieKind kind,
+  }) async {
+    requireOwnerGraphScope(_db, scope, author);
+    final owners = await _owners(from, to, lockActive: true);
+    if (!scope.ownerIds.containsAll(owners.values) ||
+        (from.kind == PersonSubjectKind.phantom && owners[from.id] != author) ||
+        !await _canSeeDestination(author, to, owners[to.id])) {
+      return null;
+    }
+
+    // The author scope serializes identical submissions. Return the original
+    // ID on replay without rewriting the tie or its creation time.
+    final rows = await _db.customWriteReturning(
+      r'''
+WITH added AS (
+  INSERT INTO public.phantom_tie
+    (id, author_id, from_user_id, from_phantom_id, to_user_id, to_phantom_id, kind)
+  VALUES ($1, $2, $3, $4, $5, $6, $7)
+  ON CONFLICT ON CONSTRAINT phantom_tie_author_ends_kind_key DO NOTHING
+  RETURNING id
+)
+SELECT id FROM added
+UNION ALL
+SELECT id FROM public.phantom_tie
+WHERE author_id = $2 AND kind = $7
+  AND (from_user_id, from_phantom_id, to_user_id, to_phantom_id)
+      IS NOT DISTINCT FROM ($3, $4, $5, $6)
+''',
+      variables: [
+        Variable.withString(id),
+        Variable.withString(author),
+        Variable<String>(from.userId),
+        Variable<String>(from.phantomId),
+        Variable<String>(to.userId),
+        Variable<String>(to.phantomId),
+        Variable.withString(kind.value),
+      ],
+    );
+    return rows.single.read<String>('id');
+  }
+
+  Future<bool> _canSeeDestination(
+    String author,
+    PersonSubject to,
+    String? phantomOwner,
+  ) async {
+    if (to.kind == PersonSubjectKind.phantom) {
+      if (phantomOwner == null) return false;
+      if (phantomOwner == author) return true;
+      final row = await _db
+          .customSelect(
+            r'''
+SELECT $2 = ANY(public.person_visible_peer_ids_tx($1, $3))
+       AND NOT public.block_hides($1, $2) AS visible
+''',
+            variables: [
+              Variable.withString(author),
+              Variable.withString(phantomOwner),
+              Variable.withString(kConstellationContext),
+            ],
+          )
+          .getSingle();
+      return row.read<bool>('visible');
+    }
+    if (to.id == author) return true;
+    final row = await _db
+        .customSelect(
+          '''
+WITH $fieldPopulationCtesSql
+SELECT u.id FROM public."user" u
+WHERE u.id = \$3 AND NOT public.block_hides(\$1, u.id)
+  AND u.id IN (SELECT id FROM population)
+FOR KEY SHARE OF u
+''',
+          variables: [
+            Variable.withString(author),
+            Variable.withString(kConstellationContext),
+            Variable.withString(to.id),
+          ],
+        )
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  @override
+  Future<bool> delete(OwnerGraphScope scope, String author, String id) async {
+    requireOwnerGraphScope(_db, scope, author);
+    final count = await _db.customUpdate(
+      r'DELETE FROM public.phantom_tie WHERE author_id = $1 AND id = $2',
+      variables: [Variable.withString(author), Variable.withString(id)],
+      updateKind: UpdateKind.delete,
+    );
+    return count != 0;
+  }
+
+  @override
+  Future<List<PhantomTie>> list(String author) => _db
+      .customSelect(
+        r'''
+WITH resolved AS (
+  SELECT t.id, t.kind, t.created_at,
+         coalesce(t.from_user_id,
+           CASE WHEN f.merged_at IS NULL THEN f.id ELSE f.merged_user_id END
+         ) AS from_id,
+         coalesce(t.to_user_id,
+           CASE WHEN d.merged_at IS NULL THEN d.id ELSE d.merged_user_id END
+         ) AS to_id
+  FROM public.phantom_tie t
+  LEFT JOIN public.phantom f ON f.id = t.from_phantom_id
+  LEFT JOIN public.phantom d ON d.id = t.to_phantom_id
+  WHERE t.author_id = $1
+)
+SELECT id, kind, from_id, to_id FROM resolved
+WHERE from_id IS NOT NULL AND to_id IS NOT NULL
+ORDER BY created_at, id
+''',
+        variables: [Variable.withString(author)],
+      )
+      .map(
+        (row) => (
+          id: row.read<String>('id'),
+          fromId: row.read<String>('from_id'),
+          toId: row.read<String>('to_id'),
+          kind:
+              PhantomTieKind.fromValue(row.read<String>('kind')) ??
+              (throw StateError('Invalid stored tie kind')),
+        ),
+      )
+      .get();
+}
