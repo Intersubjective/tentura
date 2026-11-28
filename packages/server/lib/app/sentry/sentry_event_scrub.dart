@@ -10,7 +10,7 @@ const _scrubbedHeaderKeys = {
 
 final _privatePersonOperation = RegExp(
   r'\b(?:phantom(?:CreateBatch|Create|Update|Delete|InviteEnsure|InviteRotate|Link|Unmerge|HintDismiss)'
-  r'|personNote(?:Search|Upsert|Delete)?)\b',
+  r'|personNote(?:Search|Upsert|Delete)?|personPrivateAvatar(?:Upload|Delete))\b',
   caseSensitive: false,
 );
 

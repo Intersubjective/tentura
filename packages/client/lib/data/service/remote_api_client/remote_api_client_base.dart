@@ -55,11 +55,15 @@ abstract base class RemoteApiClientBase
   bool _sessionAuth = false;
 
   int _authGeneration = 0;
+  final _authenticatedBytes = <Uri, Future<Uint8List>>{};
 
   /// Monotonic counter bumped on every auth transition; stale async work checks this.
   int get authGeneration => _authGeneration;
 
-  void _bumpAuthGeneration() => _authGeneration++;
+  void _bumpAuthGeneration() {
+    _authGeneration++;
+    _authenticatedBytes.clear();
+  }
 
   Credentials? _sessionCredentials;
 
@@ -248,8 +252,34 @@ abstract base class RemoteApiClientBase
   }
 
   /// Authenticated GET (e.g. private room attachment binary download).
-  Future<Uint8List> fetchAuthenticatedBytes(Uri uri) async {
+  /// Opt in to reuse for immutable resources within the current auth session.
+  Future<Uint8List> fetchAuthenticatedBytes(
+    Uri uri, {
+    bool cacheForAuthSession = false,
+  }) async {
+    final generation = _authGeneration;
     final token = (await getAuthToken()).accessToken;
+    if (!cacheForAuthSession) return _fetchAuthenticatedBytes(uri, token);
+    if (generation != _authGeneration) {
+      throw const AuthenticationNoKeyException();
+    }
+    return _authenticatedBytes.putIfAbsent(uri, () async {
+      try {
+        final bytes = await _fetchAuthenticatedBytes(uri, token);
+        if (generation != _authGeneration) {
+          throw const AuthenticationNoKeyException();
+        }
+        return bytes;
+      } catch (_) {
+        if (generation == _authGeneration) {
+          unawaited(_authenticatedBytes.remove(uri));
+        }
+        rethrow;
+      }
+    });
+  }
+
+  Future<Uint8List> _fetchAuthenticatedBytes(Uri uri, String token) async {
     final response = await http
         .get(
           uri,

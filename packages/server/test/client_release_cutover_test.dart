@@ -7,14 +7,15 @@ import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
 const _release = '7.76.0';
+const _packageRelease = '7.76.1';
 const _previousRelease = '7.75.0';
 
 void main() {
-  test('the client declares the new minor release without a build suffix', () {
+  test('the client declares the patch release without a build suffix', () {
     final pubspec = File('../client/pubspec.yaml').readAsLinesSync();
     expect(
       pubspec.where((line) => line.startsWith('version:')),
-      ['version: $_release'],
+      ['version: $_packageRelease'],
     );
   });
 

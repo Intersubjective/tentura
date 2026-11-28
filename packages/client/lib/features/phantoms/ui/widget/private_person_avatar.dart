@@ -61,7 +61,8 @@ class _PrivatePhotoState extends State<_PrivatePhoto> {
           width: widget.size,
           height: widget.size,
           fit: BoxFit.cover,
-          cacheWidth: widget.size.ceil(),
+          cacheWidth: (widget.size * MediaQuery.devicePixelRatioOf(context))
+              .ceil(),
           errorBuilder: (_, _, _) => widget.fallback,
         ),
       );

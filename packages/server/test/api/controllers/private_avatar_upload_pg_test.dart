@@ -23,6 +23,7 @@ import 'package:uuid/uuid.dart';
 import 'package:tentura_server/api/http/request_context_io_adapter.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/data/database/main_db_pool.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
@@ -169,6 +170,53 @@ Future<void> main() async {
       storage.reset();
       owner = await fixture.user();
       subject = (userId: await fixture.user(), phantomId: null);
+    });
+
+    group('Private avatar requests keep identifiers out of Drift logs', () {
+      setUp(() async {
+        expect(getIt<MainDbPool>().logStatements, isTrue);
+        final control = await _captureDriftLog(() async {
+          await fixture.usedBytes(owner);
+        });
+        expect(control, contains('Drift: Sent'));
+      });
+
+      test('upload keeps the subject and new object key out of logs', () async {
+        final log = await _captureDriftLog(
+          () => fixture.upload(owner, subject, jpeg),
+        );
+        final key = await fixture.avatarKey(owner, subject);
+        _expectPrivateIdentifiersAbsent(log, owner, subject, key);
+      });
+
+      test(
+        'GET on the private avatar endpoint keeps the object key out of logs',
+        () async {
+          final key = await fixture.seedAvatar(owner, subject, jpeg);
+          late http.Response reply;
+          final log = await _captureDriftLog(() async {
+            reply = await fixture.download(key, viewer: owner);
+          });
+
+          final request = reply.request!;
+          expect(request.method, 'GET');
+          expect(request.url.path, '/api/v2/private-avatars');
+          expect(request.url.queryParameters, {'objectKey': key});
+          expect(reply.statusCode, HttpStatus.ok);
+          expect(reply.headers['content-type'], 'image/jpeg');
+          expect(reply.bodyBytes, jpeg);
+          _expectPrivateIdentifiersAbsent(log, owner, subject, key);
+        },
+      );
+
+      test('delete keeps the subject and object key out of logs', () async {
+        final key = await fixture.seedAvatar(owner, subject, jpeg);
+        final log = await _captureDriftLog(
+          () => fixture.delete(owner, subject),
+        );
+        expect(await fixture.avatarRows(owner), isEmpty);
+        _expectPrivateIdentifiersAbsent(log, owner, subject, key);
+      });
     });
 
     group('Private avatar JPEG validation', () {
@@ -1094,6 +1142,29 @@ mutation UploadAvatar($userId: String, $phantomId: String, $file: Upload) {
       );
   }
 
+  Future<void> delete(String owner, _Subject subject) async {
+    final reply = await _client.post(
+      _origin.resolve(kPathGraphQLEndpointV2),
+      headers: {
+        'authorization': _bearer(owner),
+        'content-type': 'application/json',
+      },
+      body: jsonEncode({
+        'operationName': 'PersonPrivateAvatarDelete',
+        'query': r'''
+mutation PersonPrivateAvatarDelete($userId: String, $phantomId: String) {
+  personPrivateAvatarDelete(subjectUserId: $userId, subjectPhantomId: $phantomId)
+}
+''',
+        'variables': {'userId': subject.userId, 'phantomId': subject.phantomId},
+      }),
+    );
+    expect(reply.statusCode, HttpStatus.ok, reason: reply.body);
+    final payload = jsonDecode(reply.body) as Map<String, Object?>;
+    expect(payload['errors'], isNull, reason: reply.body);
+    expect(payload['data'], containsPair('personPrivateAvatarDelete', isTrue));
+  }
+
   Future<http.Response> download(String key, {required String? viewer}) =>
       _client.get(
         _origin
@@ -1104,6 +1175,34 @@ mutation UploadAvatar($userId: String, $phantomId: String, $file: Upload) {
 
   String _bearer(String user) =>
       'Bearer ${getIt<AuthCase>().issueAccessToken(user).rawToken}';
+}
+
+Future<String> _captureDriftLog(Future<void> Function() request) async {
+  final lines = <String>[];
+  final original = driftRuntimeOptions.debugPrint;
+  driftRuntimeOptions.debugPrint = lines.add;
+  try {
+    await request();
+  } finally {
+    driftRuntimeOptions.debugPrint = original;
+  }
+  return lines.join('\n');
+}
+
+void _expectPrivateIdentifiersAbsent(
+  String log,
+  String owner,
+  _Subject subject,
+  String objectKey,
+) {
+  final identifiers = [subject.userId!, objectKey, 'private/$owner/'];
+  // Report only which checks failed, without echoing private log values.
+  expect(
+    identifiers.map(log.contains),
+    [false, false, false],
+    reason:
+        'Drift logs omit the subject, object key, and private storage prefix',
+  );
 }
 
 final class _S3Recorder {

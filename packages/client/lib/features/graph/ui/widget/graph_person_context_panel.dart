@@ -105,6 +105,7 @@ class GraphPersonContextPanel extends StatelessWidget {
       todayUtc: todayUtc,
     );
     final canShowMore = !isLoading && canPageMore && hiddenNeighborCount > 0;
+    final objectKey = privateAvatarObjectKey;
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -113,13 +114,16 @@ class GraphPersonContextPanel extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            PrivatePersonAvatar(
-              objectKey: privateAvatarObjectKey,
-              size: tt.avatarSize,
-              fallback: TenturaAvatar(
-                profile: profile,
-                withContactBadge: true,
-              ),
+            TenturaAvatar(
+              profile: profile,
+              withContactBadge: true,
+              imageBuilder: objectKey == null
+                  ? null
+                  : (size, fallback) => PrivatePersonAvatar(
+                      objectKey: objectKey,
+                      size: size,
+                      fallback: fallback,
+                    ),
             ),
             SizedBox(width: tt.avatarTextGap),
             Expanded(

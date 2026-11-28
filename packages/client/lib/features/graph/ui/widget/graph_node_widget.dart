@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/constellation_request_identity.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -90,6 +91,38 @@ class GraphNodeWidget extends StatelessWidget {
       return noun;
     }
     return '$noun: $title';
+  }
+
+  Widget _fieldPersonAvatar(FieldPersonNode node) {
+    final objectKey = node.privateAvatarObjectKey;
+    Widget avatar(Profile profile) => TenturaAvatar(
+      profile: profile,
+      size: node.size,
+      withRating: withRating,
+      isSelf: isSelf,
+      imageBuilder: objectKey == null
+          ? null
+          : (size, fallback) => PrivatePersonAvatar(
+              objectKey: objectKey,
+              size: size,
+              fallback: fallback,
+            ),
+    );
+
+    // The Field can mount before the viewer's live profile or in isolation.
+    // Use that profile when available so the viewer does not stay at "?".
+    final profileCubit = GetIt.I.maybeGet<ProfileCubit>();
+    if (profileCubit == null) return avatar(node.person);
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      bloc: profileCubit,
+      buildWhen: (p, c) => p.profile != c.profile,
+      builder: (_, state) {
+        final live = state.profile;
+        return avatar(
+          live.id.isNotEmpty && live.id == node.id ? live : node.person,
+        );
+      },
+    );
   }
 
   @override
@@ -202,37 +235,7 @@ class GraphNodeWidget extends StatelessWidget {
           size: nodeDetails.size * 0.45,
         ),
       ),
-      // The viewer node is built from the profile the field cubit captured at
-      // creation — on a cold load an id-only placeholder, which drew "?"
-      // in the centre of My field (UI review #211). Draw it from the live
-      // own profile instead.
-      // Read from GetIt like ConstellationScreen does (the field is not
-      // always under a ProfileCubit provider); fall back to the node's own
-      // profile when none is registered (isolated widget tests).
-      FieldPersonNode(:final person)
-          when !GetIt.I.isRegistered<ProfileCubit>() =>
-        TenturaAvatar(
-          profile: person,
-          size: nodeDetails.size,
-          withRating: withRating,
-          isSelf: isSelf,
-        ),
-      FieldPersonNode(:final person) => BlocBuilder<ProfileCubit, ProfileState>(
-        bloc: GetIt.I<ProfileCubit>(),
-        buildWhen: (p, c) => p.profile != c.profile,
-        builder: (context, state) {
-          final live = state.profile;
-          final shown = live.id.isNotEmpty && live.id == person.id
-              ? live
-              : person;
-          return TenturaAvatar(
-            profile: shown,
-            size: nodeDetails.size,
-            withRating: withRating,
-            isSelf: isSelf,
-          );
-        },
-      ),
+      final FieldPersonNode details => _fieldPersonAvatar(details),
       FieldBeaconNode(request: final request?) when request.isPlaceholder =>
         CircleAvatar(
           radius: nodeDetails.size / 2,
@@ -242,13 +245,17 @@ class GraphNodeWidget extends StatelessWidget {
         beacon: constellationRequestAsIdentityBeacon(request),
         size: nodeDetails.size,
       ),
-      FieldPhantomNode(:final phantom) => CircleAvatar(
-        radius: nodeDetails.size / 2,
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        child: switch (phantom.emoji) {
-          final emoji? when emoji.isNotEmpty => Text(emoji),
-          _ => Icon(Icons.person_outline, size: nodeDetails.size / 2),
-        },
+      FieldPhantomNode(:final phantom) => PrivatePersonAvatar(
+        objectKey: phantom.privateAvatarObjectKey,
+        size: nodeDetails.size,
+        fallback: CircleAvatar(
+          radius: nodeDetails.size / 2,
+          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+          child: switch (phantom.emoji) {
+            final emoji? when emoji.isNotEmpty => Text(emoji),
+            _ => Icon(Icons.person_outline, size: nodeDetails.size / 2),
+          },
+        ),
       ),
       FieldBeaconNode() || FieldDraftNode() => CircleAvatar(
         radius: nodeDetails.size / 2,
@@ -260,19 +267,9 @@ class GraphNodeWidget extends StatelessWidget {
     };
     final useSquareFocus =
         nodeDetails is BeaconNode || nodeDetails is FieldBeaconNode;
-    final avatar = PrivatePersonAvatar(
-      objectKey: switch (nodeDetails) {
-        FieldPersonNode(:final privateAvatarObjectKey) =>
-          privateAvatarObjectKey,
-        FieldPhantomNode(:final phantom) => phantom.privateAvatarObjectKey,
-        _ => null,
-      },
-      size: nodeDetails.size,
-      fallback: node,
-    );
-    Widget decorated = isOrigin && !isSelf
-        ? _OriginRing(size: nodeDetails.size, child: avatar)
-        : avatar;
+    var decorated = isOrigin && !isSelf
+        ? _OriginRing(size: nodeDetails.size, child: node)
+        : node;
     // Focus is outermost so selection stays visible; painter is inset so it
     // does not coincide with self / origin / help-offerer rings.
     if (isFocused) {

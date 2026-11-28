@@ -61,5 +61,6 @@ final class PrivateAvatarRepository {
       path: '/api/v2/private-avatars',
       queryParameters: {'objectKey': objectKey},
     ),
+    cacheForAuthSession: true,
   );
 }

@@ -16,6 +16,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/image_metadata.dart';
 import 'package:tentura_server/utils/read_uint8_stream_with_limit.dart';
 
+import '../database/db_pipeline_trace.dart';
 import '../database/tentura_db.dart' show TenturaDb, UpdateKind, Variable;
 
 @LazySingleton(as: PrivateAvatarRepositoryPort)
@@ -39,7 +40,7 @@ final class PrivateAvatarRepository implements PrivateAvatarRepositoryPort {
     required String ownerId,
     required PersonSubject subject,
     required Stream<Uint8List> bytes,
-  }) async {
+  }) => DbSpanDatabase.withoutStatementLogging(() async {
     if (subject.userId == ownerId) {
       throw const IdWrongException(
         description: 'Cannot add a private avatar for yourself',
@@ -128,7 +129,7 @@ SET object_key = EXCLUDED.object_key, blurhash = EXCLUDED.blurhash,
       await _retireAttempt(key, request);
       rethrow;
     }
-  }
+  });
 
   static const _eligibleSubject = r'''
 WHERE EXISTS (SELECT 1 FROM public."user" WHERE id = $2)
@@ -162,23 +163,25 @@ SET next_attempt_at = clock_timestamp(), attempts = 0,
   Future<void> remove({
     required String ownerId,
     required PersonSubject subject,
-  }) => _ownerGraph.run({ownerId}, ownerId, (_) async {
-    // The row trigger retires the object. An already absent row is success.
-    await _database.customUpdate(
-      r'''
+  }) => DbSpanDatabase.withoutStatementLogging(
+    () => _ownerGraph.run({ownerId}, ownerId, (_) async {
+      // The row trigger retires the object. An already absent row is success.
+      await _database.customUpdate(
+        r'''
 DELETE FROM public.person_private_avatar
 WHERE owner_id = $1
   AND subject_user_id IS NOT DISTINCT FROM $2
   AND subject_phantom_id IS NOT DISTINCT FROM $3
 ''',
-      variables: [
-        Variable.withString(ownerId),
-        Variable<String>(subject.userId),
-        Variable<String>(subject.phantomId),
-      ],
-      updateKind: UpdateKind.delete,
-    );
-  });
+        variables: [
+          Variable.withString(ownerId),
+          Variable<String>(subject.userId),
+          Variable<String>(subject.phantomId),
+        ],
+        updateKind: UpdateKind.delete,
+      );
+    }),
+  );
 
   @override
   Future<Uint8List> get({
@@ -198,21 +201,22 @@ WHERE owner_id = $1
     }
   }
 
-  Future<bool> _hasReference(String ownerId, String objectKey) async {
-    final row = await _database
-        .customSelect(
-          r'''
+  Future<bool> _hasReference(String ownerId, String objectKey) =>
+      DbSpanDatabase.withoutStatementLogging(() async {
+        final row = await _database
+            .customSelect(
+              r'''
 SELECT 1 FROM public.person_private_avatar
 WHERE owner_id = $1 AND object_key = $2 LIMIT 1
 ''',
-          variables: [
-            Variable.withString(ownerId),
-            Variable.withString(objectKey),
-          ],
-        )
-        .getSingleOrNull();
-    return row != null;
-  }
+              variables: [
+                Variable.withString(ownerId),
+                Variable.withString(objectKey),
+              ],
+            )
+            .getSingleOrNull();
+        return row != null;
+      });
 }
 
 img.Image _decodeAvatar(Uint8List bytes) {

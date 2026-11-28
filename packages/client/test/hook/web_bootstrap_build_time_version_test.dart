@@ -81,9 +81,9 @@ void main() {
     );
 
     test(
-      'the deployed entry points publish the new minor release',
+      'the deployed entry points publish the patch release',
       () async {
-        const expectedRelease = '7.76.0';
+        const expectedRelease = '7.76.1';
         final sourceIndex = _sourceIndex.readAsStringSync();
         expect(
           'flutter_bootstrap.js?v=$_sourceVersion'.allMatches(sourceIndex),
@@ -104,7 +104,7 @@ void main() {
         ).version;
         final fixture = _WebBuildFixture.create(
           work,
-          'next-minor-release',
+          'next-patch-release',
           version: packageVersion.toString(),
         );
         await _buildDeployedWebRelease(fixture);

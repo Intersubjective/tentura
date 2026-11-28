@@ -3,10 +3,64 @@ import 'dart:convert';
 import 'package:sentry/sentry.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/app/sentry/sentry_event_scrub.dart';
 import 'package:tentura_server/app/sentry/sentry_init.dart';
 import 'package:tentura_server/env.dart';
 
 void main() {
+  group('Private photo breadcrumbs retain only safe metadata', () {
+    for (final (operation, variable, id, named) in const [
+      ('PersonPrivateAvatarUpload', 'subjectUserId', 'Uanna00000001', true),
+      ('PersonPrivateAvatarUpload', 'subjectUserId', 'Uanna00000001', false),
+      ('PersonPrivateAvatarDelete', 'subjectPhantomId', 'PH0123456789ab', true),
+    ]) {
+      test(
+        '$operation scrubs variables from the ${named ? 'named operation' : 'message'}',
+        () {
+          final timestamp = DateTime.utc(2026, 11, 28);
+          final original = Breadcrumb(
+            message: named ? '<query text>' : 'mutation $operation { upload }',
+            data: {
+              if (named) 'operationName': operation,
+              'variables': {variable: id},
+            },
+            timestamp: timestamp,
+            category: 'graphql',
+            level: SentryLevel.info,
+            type: 'query',
+          );
+          final unrelated = Breadcrumb(
+            message: 'mutation BeaconCreate { beaconCreate }',
+            data: {
+              'operationName': 'BeaconCreate',
+              'variables': {'title': 'Meetup'},
+            },
+          );
+          expect(
+            scrubPrivatePersonBreadcrumb(unrelated, Hint()),
+            same(unrelated),
+          );
+
+          final result = scrubPrivatePersonBreadcrumb(original, Hint());
+          expect(
+            result,
+            isA<Breadcrumb>()
+                .having((crumb) => crumb.message, 'message', operation)
+                .having((crumb) => crumb.data, 'data', isNull)
+                .having((crumb) => crumb.timestamp, 'timestamp', timestamp)
+                .having(
+                  (crumb) => crumb.category,
+                  'category',
+                  original.category,
+                )
+                .having((crumb) => crumb.level, 'level', original.level)
+                .having((crumb) => crumb.type, 'type', original.type),
+          );
+        },
+      );
+    }
+  });
+
   const operations = [
     'phantomCreate',
     'phantomCreateBatch',
