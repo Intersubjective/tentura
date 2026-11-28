@@ -6,11 +6,14 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
-import 'package:shelf_plus/shelf_plus.dart' show Request;
+import 'package:sentry/sentry.dart';
+import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/app/sentry/sentry_event_scrub.dart';
+import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/consts.dart' show kContextJwtKey;
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/env.dart' show Env;
@@ -26,6 +29,8 @@ const _unknown = 'PHfedcba987655';
 const _shortName = ' ab ';
 const _longName = 'abcdefghijklmnopqrstuvwxyzABCDEFG';
 const _maxName = 'abcdefghijklmnopqrstuvwxyzABCDEF';
+const _displayNameCheck = 'phantom_display_name_check';
+const _refusedDisplayName = 'Лея😀';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -37,6 +42,7 @@ Future<void> main() async {
   group('V2 mutations for people not on Tentura yet', () {
     late _PhantomFixtures fixtures;
     late _PhantomApi api;
+    late Env env;
 
     setUpAll(() async {
       final previousWarning =
@@ -54,7 +60,7 @@ Future<void> main() async {
       fixtures = _PhantomFixtures(session.writer);
 
       final db = target.databaseEnv;
-      final env = Env(
+      env = Env(
         environment: Environment.dev,
         serverUri: Uri.parse('http://127.0.0.1:2080'),
         publicOrigin: 'http://127.0.0.1:2080',
@@ -69,14 +75,176 @@ Future<void> main() async {
         workersCount: 1,
         printEnv: false,
         isDebugModeOn: false,
+        sentryDsn: 'https://public@example.invalid/1',
       );
       await configureSessionDatabaseTestGraph(env);
-      api = _PhantomApi(GraphqlController(env));
+      api = _PhantomApi(GraphqlController(env).handler);
       await api.readMutationResultKinds();
     });
 
     setUp(() async {
       await fixtures.reset();
+    });
+
+    group('Display names with astral characters', () {
+      final validNames = ['АБ😀', '${'А' * 31}😀'];
+      final invalidNames = ['${'А' * 32}😀', 'А😀'];
+
+      for (final mutation in ['phantomCreate', 'phantomUpdate']) {
+        group(mutation, () {
+          final creating = mutation == 'phantomCreate';
+
+          Future<Map<String, Object?>> submit(
+            _PhantomApi client,
+            String name,
+          ) => creating ? client.create(name) : client.update(_phantom, name);
+
+          setUp(() async {
+            if (!creating) await fixtures.seedPhantom();
+          });
+
+          test('stores trimmed names of 3 and 32 Unicode code points', () async {
+            for (final name in validNames) {
+              if (creating) {
+                // Exercise the installed CHECK directly as well as through Dart.
+                await fixtures.insertDisplayName(name);
+                expect(
+                  await fixtures.phantom(_phantom),
+                  containsPair('display_name', name),
+                );
+                await fixtures.removeDisplayNameProbe();
+              }
+
+              final body = await submit(api, '  $name  ');
+              expect(body['errors'], isNull, reason: jsonEncode(body));
+              final result = _dataField(body, mutation);
+              expect(result, creating ? matches(r'^PH[0-9a-f]{12}$') : isTrue);
+              final id = creating ? result! as String : _phantom;
+              expect(
+                await fixtures.phantom(id),
+                containsPair('display_name', name),
+              );
+            }
+          });
+
+          test('rejects names of 2 and 33 code points before writing', () async {
+            if (creating) {
+              for (final name in invalidNames) {
+                await expectLater(
+                  fixtures.insertDisplayName(name),
+                  _throwsDisplayNameCheck,
+                );
+              }
+            }
+
+            final before = await fixtures.phantom(_phantom);
+            final count = await fixtures.phantomCount();
+            await fixtures.observePhantomWrites();
+            for (final name in invalidNames) {
+              final body = await submit(api, '  $name  ');
+              expect(await fixtures.phantomCount(), count);
+              expect(await fixtures.phantom(_phantom), before);
+              expect(
+                await fixtures.phantomWriteAttempts(),
+                0,
+                reason:
+                    '${name.runes.length} code points must be rejected before SQL',
+              );
+              _expectNameError(body);
+            }
+          });
+
+          group('when PostgreSQL rejects an otherwise valid display name', () {
+            setUp(() async {
+              await fixtures.forceDisplayNameRejection();
+              await expectLater(
+                fixtures.insertDisplayName(_refusedDisplayName, id: _unknown),
+                _throwsDisplayNameCheck,
+              );
+              await fixtures.observePhantomWrites();
+            });
+
+            Future<Map<String, Object?>> submitRejectedName(
+              _PhantomApi client,
+            ) async {
+              final before = await fixtures.phantom(_phantom);
+              final count = await fixtures.phantomCount();
+              final body = await submit(client, _refusedDisplayName);
+              expect(
+                await fixtures.phantomWriteAttempts(),
+                greaterThan(0),
+                reason:
+                    'the otherwise valid name must reach the installed CHECK',
+              );
+              expect(await fixtures.phantomCount(), count);
+              expect(await fixtures.phantom(_phantom), before);
+              return body;
+            }
+
+            test(
+              'returns a name validation error without database details',
+              () async {
+                final body = await submitRejectedName(api);
+                _expectNameError(body);
+                expect(
+                  jsonEncode(body),
+                  isNot(
+                    contains(
+                      RegExp(
+                        '23514|check constraint|Failing row contains|$_displayNameCheck',
+                        caseSensitive: false,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+
+            test(
+              'keeps the name, owner and failing row out of Sentry',
+              () async {
+                final payloads = <String>[];
+                final tracedApi = _PhantomApi(
+                  sentryRequestTracing(env: env)(
+                    GraphqlController(env).handler,
+                  ),
+                );
+                await tracedApi.readMutationResultKinds();
+                await Sentry.init((options) {
+                  options
+                    ..dsn = env.sentryDsn
+                    ..sendClientReports = false
+                    ..beforeBreadcrumb = scrubPrivatePersonBreadcrumb
+                    ..beforeSend = (event, hint) {
+                      final filtered = scrubAndFilterSentryEvent(event, hint);
+                      if (filtered != null) {
+                        payloads.add(jsonEncode(filtered.toJson()));
+                      }
+                      return null;
+                    }
+                    ..beforeSendTransaction = (transaction, hint) => null;
+                });
+                addTearDown(Sentry.close);
+                await Sentry.captureMessage('Sentry capture probe');
+                expect(payloads.single, contains('Sentry capture probe'));
+                payloads.clear();
+
+                final body = await submitRejectedName(tracedApi);
+                expect(body['errors'], hasLength(1));
+                expect({
+                  for (final payload in payloads)
+                    for (final (label, value) in [
+                      ('submitted name', _refusedDisplayName),
+                      ('owner ID', _owner),
+                      ('PostgreSQL row detail', 'Failing row contains'),
+                    ])
+                      if (payload.contains(value)) label,
+                }, isEmpty);
+              },
+            );
+          });
+        });
+      }
     });
 
     group('adding someone', () {
@@ -391,6 +559,12 @@ Future<void> main() async {
   }, skip: skip);
 }
 
+final _throwsDisplayNameCheck = throwsA(
+  isA<ServerException>()
+      .having((error) => error.code, 'SQLSTATE', '23514')
+      .having((error) => error.constraintName, 'constraint', _displayNameCheck),
+);
+
 Object? _dataField(Map<String, Object?> body, String mutation) =>
     (body['data'] as Map<String, dynamic>?)?[mutation];
 
@@ -436,9 +610,9 @@ void _expectCapError(Map<String, Object?> body) {
 }
 
 final class _PhantomApi {
-  _PhantomApi(this._controller);
+  _PhantomApi(this._handler);
 
-  final GraphqlController _controller;
+  final Handler _handler;
   late final Map<String, String> _resultKinds;
 
   Future<void> readMutationResultKinds() async {
@@ -515,7 +689,7 @@ final class _PhantomApi {
     Map<String, Object?> variables, {
     String as = _owner,
   }) async {
-    final response = await _controller.handler(
+    final response = await _handler(
       Request(
         'POST',
         Uri.parse('http://localhost/api/v2/graphql'),
@@ -533,6 +707,81 @@ final class _PhantomFixtures {
   const _PhantomFixtures(this._writer);
 
   final Connection _writer;
+
+  Future<Result> insertDisplayName(String name, {String id = _phantom}) =>
+      _writer.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('''
+INSERT INTO public.phantom (id, owner_id, display_name)
+VALUES (@id, @owner, @name)
+'''),
+        parameters: {'id': id, 'owner': _owner, 'name': name},
+      );
+
+  Future<void> removeDisplayNameProbe() async {
+    await _writer.executeWithOwnerScopes(
+      [_owner],
+      Sql.named('DELETE FROM public.phantom WHERE id = @id'),
+      parameters: {'id': _phantom},
+    );
+  }
+
+  Future<void> forceDisplayNameRejection() async {
+    const original = 'original_phantom_display_name_check';
+    await _writer.execute('''
+ALTER TABLE public.phantom RENAME CONSTRAINT $_displayNameCheck TO $original
+''');
+    addTearDown(
+      () => _writer.execute('''
+ALTER TABLE public.phantom RENAME CONSTRAINT $original TO $_displayNameCheck
+'''),
+    );
+    await _writer.execute('''
+ALTER TABLE public.phantom ADD CONSTRAINT $_displayNameCheck
+CHECK (display_name <> '$_refusedDisplayName')
+''');
+    addTearDown(
+      () => _writer.execute('''
+ALTER TABLE public.phantom DROP CONSTRAINT $_displayNameCheck
+'''),
+    );
+  }
+
+  Future<void> observePhantomWrites() async {
+    // PostgreSQL rolls back failed writes, but does not roll back nextval().
+    await _writer.execute('CREATE SEQUENCE public.phantom_write_attempts');
+    addTearDown(
+      () => _writer.execute('DROP SEQUENCE public.phantom_write_attempts'),
+    );
+    await _writer.execute(r'''
+CREATE FUNCTION public.count_phantom_write() RETURNS trigger LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM nextval('public.phantom_write_attempts');
+  RETURN NEW;
+END;
+$$
+''');
+    addTearDown(
+      () => _writer.execute('DROP FUNCTION public.count_phantom_write()'),
+    );
+    await _writer.execute('''
+CREATE TRIGGER count_phantom_write BEFORE INSERT OR UPDATE ON public.phantom
+FOR EACH ROW EXECUTE FUNCTION public.count_phantom_write()
+''');
+    addTearDown(
+      () =>
+          _writer.execute('DROP TRIGGER count_phantom_write ON public.phantom'),
+    );
+  }
+
+  Future<int> phantomWriteAttempts() async {
+    final rows = await _writer.execute('''
+SELECT CASE WHEN is_called THEN last_value ELSE 0 END
+FROM public.phantom_write_attempts
+''');
+    return rows.single.single! as int;
+  }
 
   Future<void> reset() async {
     await _writer.execute('TRUNCATE TABLE public."user" CASCADE');

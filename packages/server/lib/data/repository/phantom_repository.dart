@@ -1,6 +1,7 @@
 import 'package:injectable/injectable.dart';
-import 'package:postgres/postgres.dart' show Type, TypedValue;
+import 'package:postgres/postgres.dart' show ServerException, Type, TypedValue;
 
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
@@ -41,12 +42,14 @@ FROM public.phantom WHERE owner_id = $1 AND merged_at IS NULL
     required String? emoji,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    await _database.customStatement(
-      r'''
+    await _writeDisplayName(
+      () => _database.customStatement(
+        r'''
 INSERT INTO public.phantom (id, owner_id, display_name, emoji)
 VALUES ($1, $2, $3, $4)
 ''',
-      [id, ownerId, name, emoji],
+        [id, ownerId, name, emoji],
+      ),
     );
     await _database.customStatement(
       r'''
@@ -164,8 +167,9 @@ VALUES ($1, $2, $3, $4, $5)
     required String? emoji,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    final rows = await _database.customWriteReturning(
-      r'''
+    final rows = await _writeDisplayName(
+      () => _database.customWriteReturning(
+        r'''
 WITH owned AS (
   SELECT id FROM public.phantom WHERE id = $1 AND owner_id = $2 FOR UPDATE
 ), changed AS (
@@ -182,14 +186,29 @@ WITH owned AS (
 )
 SELECT id FROM owned
 ''',
-      variables: [
-        Variable.withString(id),
-        Variable.withString(ownerId),
-        Variable.withString(name),
-        Variable<String>(emoji),
-      ],
+        variables: [
+          Variable.withString(id),
+          Variable.withString(ownerId),
+          Variable.withString(name),
+          Variable<String>(emoji),
+        ],
+      ),
     );
     return rows.isNotEmpty;
+  }
+
+  Future<T> _writeDisplayName<T>(Future<T> Function() write) async {
+    try {
+      return await write();
+    } on ServerException catch (error) {
+      if (error.code == '23514' &&
+          error.schemaName == 'public' &&
+          error.tableName == 'phantom' &&
+          error.constraintName == 'phantom_display_name_check') {
+        throw const IdWrongException.contactNameLength();
+      }
+      rethrow;
+    }
   }
 
   @override
