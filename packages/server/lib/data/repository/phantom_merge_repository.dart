@@ -275,6 +275,7 @@ WHERE user_id = $1 AND phantom_id = $2 AND invited_id IS NULL
 ''',
       [ownerId, phantomId],
     );
+    await _deleteTiesWithoutActiveEnd(phantomId);
     await _database.customStatement(
       r'''
 UPDATE public.phantom_merge SET undo = undo || $2::jsonb WHERE id = $1
@@ -308,6 +309,28 @@ WHERE owner_id = $1 AND id = $2
       displayName: displayName,
     );
     return mergeId;
+  }
+
+  Future<void> _deleteTiesWithoutActiveEnd(String phantomId) async {
+    const touchesEntry = r'(from_phantom_id = $1 OR to_phantom_id = $1)';
+    // Different owners can merge opposite ends at the same time. Lock shared
+    // ties in a consistent order, then read endpoints in a fresh snapshot.
+    await _database.customStatement(
+      'SELECT id FROM public.phantom_tie WHERE $touchesEntry '
+      'ORDER BY id FOR UPDATE',
+      [phantomId],
+    );
+    await _database.customStatement(
+      'DELETE FROM public.phantom_tie AS tie WHERE $touchesEntry'
+      r'''
+  AND NOT EXISTS (
+    SELECT 1 FROM public.phantom AS endpoint
+    WHERE endpoint.id IN (tie.from_phantom_id, tie.to_phantom_id)
+      AND endpoint.id <> $1 AND endpoint.merged_at IS NULL
+  )
+''',
+      [phantomId],
+    );
   }
 
   @override

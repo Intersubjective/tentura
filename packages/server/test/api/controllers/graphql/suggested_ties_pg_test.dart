@@ -11,11 +11,16 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/owner_graph_contention.dart';
 import '../../../support/pg_test_public_keys.dart';
+import '../../../support/pg_wait.dart';
 import '../../../support/session_database_di_harness.dart';
 
 const _author = 'U71e000000001';
@@ -29,6 +34,8 @@ const _knowEachOther = 'know_each_other';
 const _fromVouchesTo = 'from_vouches_to';
 const _toVouchesFrom = 'to_vouches_from';
 const _origin = 'http://127.0.0.1:2080';
+const _tieWriteGate = 78103481;
+const _mergeWriteGate = 78103482;
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -364,6 +371,299 @@ Future<void> main() async {
         expect(await fixtures.trustCounts(), trustBefore);
       },
     );
+
+    group('Suggested ties across account links', () {
+      setUp(() async {
+        await fixtures.cacheVisiblePeers(_author, [_peer, _outsider]);
+        await fixtures.cacheVisiblePeers(_peer, [_author, _outsider]);
+      });
+
+      Future<Map<String, Object?>> readTie(String id) async => {
+        'stored row': await fixtures.tieRow(id),
+        'listed ties': await api.list(),
+      };
+      const absentTie = {'stored row': isNull, 'listed ties': isEmpty};
+
+      for (final (end, from, to) in [
+        ('destination', _author, _ownEntry),
+        ('source', _ownEntry, _author),
+      ]) {
+        test('linking the only private $end removes the tie', () async {
+          final id = await api.create(from, to);
+          expect(await api.list(), [_listedTie(id, from, to)]);
+
+          await api.linkEntry(_ownEntry, _peer);
+
+          expect(await readTie(id), absentTie);
+        });
+      }
+
+      test(
+        'undoing a link restores the entry without restoring its tie',
+        () async {
+          final id = await api.create(_author, _ownEntry);
+          expect(await api.list(), [_listedTie(id, _author, _ownEntry)]);
+
+          await api.linkEntry(_ownEntry, _peer);
+          final afterLink = await readTie(id);
+          await api.unmergeEntry(_ownEntry, await fixtures.mergeId(_ownEntry));
+          expect(await fixtures.entryLink(_ownEntry), {
+            'linked': false,
+            'merged_user_id': null,
+          });
+
+          expect(
+            {'after link': afterLink, 'after undo': await readTie(id)},
+            {'after link': absentTie, 'after undo': absentTie},
+          );
+        },
+      );
+
+      test(
+        'the first link resolves one end and the second removes the tie',
+        () async {
+          final id = await api.create(_ownEntry, _otherOwnEntry);
+          final row = await fixtures.tieRow(id);
+          expect(
+            row,
+            allOf(
+              containsPair('from_phantom_id', _ownEntry),
+              containsPair('to_phantom_id', _otherOwnEntry),
+            ),
+          );
+
+          await api.linkEntry(_ownEntry, _peer);
+          expect(await fixtures.tieRow(id), row);
+          expect(await api.list(), [_listedTie(id, _peer, _otherOwnEntry)]);
+
+          await api.linkEntry(_otherOwnEntry, _outsider);
+
+          expect(await readTie(id), absentTie);
+        },
+      );
+
+      test(
+        'a peer linking the only private end removes the author’s tie',
+        () async {
+          final id = await api.create(_author, _peerEntry);
+          expect(await api.list(), [_listedTie(id, _author, _peerEntry)]);
+
+          await whileOwnerGraphScopeHeld(
+            getIt<OwnerGraphTransactionPort>(),
+            _author,
+            () => api.linkEntry(_peerEntry, _outsider, actor: _peer),
+          );
+
+          expect(await readTie(id), absentTie);
+        },
+        tags: ['multi-connection'],
+      );
+
+      test(
+        'a peer’s link preserves the tie until the author links the other end',
+        () async {
+          final id = await api.create(_ownEntry, _peerEntry);
+          final row = await fixtures.tieRow(id);
+          expect(
+            row,
+            allOf(
+              containsPair('from_phantom_id', _ownEntry),
+              containsPair('to_phantom_id', _peerEntry),
+            ),
+          );
+
+          await api.linkEntry(_peerEntry, _outsider, actor: _peer);
+          expect(await fixtures.tieRow(id), row);
+          expect(await api.list(), [_listedTie(id, _ownEntry, _outsider)]);
+
+          await api.linkEntry(_ownEntry, _peer);
+
+          expect(await readTie(id), absentTie);
+        },
+      );
+
+      test(
+        'an end linked to an erased account cannot keep a tie alive',
+        () async {
+          final id = await api.create(_ownEntry, _otherOwnEntry);
+          final row = await fixtures.tieRow(id);
+          expect(row, isNotNull);
+          await api.linkEntry(_ownEntry, _peer);
+          await fixtures.erasePeer();
+          await fixtures.cacheVisiblePeers(_author, [_outsider]);
+          expect(await fixtures.entryLink(_ownEntry), {
+            'linked': true,
+            'merged_user_id': null,
+          });
+          expect(await fixtures.tieRow(id), row);
+
+          await api.linkEntry(_otherOwnEntry, _outsider);
+
+          expect(await readTie(id), absentTie);
+        },
+      );
+
+      test(
+        'an accepted invite removes the tie permanently when its link job completes',
+        () async {
+          final id = await api.create(_author, _ownEntry);
+          expect(await api.list(), [_listedTie(id, _author, _ownEntry)]);
+          final invite = await api.createInvite(_ownEntry);
+          await api.acceptInvite(invite, actor: _peer);
+          await getIt<PhantomMergeCase>()
+              .runDue(
+                leaseOwner: 'suggested-ties-test',
+                clock: DateTime.timestamp,
+              )
+              .timeout(kCompletionWait);
+          expect(await fixtures.inviteLinkJob(invite), {
+            'state': 'done',
+            'phantom_id': _ownEntry,
+            'user_id': _peer,
+          });
+          expect(await fixtures.entryLink(_ownEntry), {
+            'linked': true,
+            'merged_user_id': _peer,
+          });
+          final afterLink = await readTie(id);
+
+          await api.unmergeEntry(_ownEntry, await fixtures.mergeId(_ownEntry));
+          expect(await fixtures.entryLink(_ownEntry), {
+            'linked': false,
+            'merged_user_id': null,
+          });
+
+          expect(
+            {'after invite link': afterLink, 'after undo': await readTie(id)},
+            {'after invite link': absentTie, 'after undo': absentTie},
+          );
+        },
+      );
+
+      test(
+        'a link removes every affected tie and preserves unrelated ties for both authors',
+        () async {
+          final removed = [
+            await api.create(_author, _ownEntry),
+            await api.create(_author, _ownEntry, kind: _fromVouchesTo),
+          ];
+          final kept = await api.create(_author, _otherOwnEntry);
+          final otherAuthor = await api.create(
+            _outsider,
+            _outsiderEntry,
+            actor: _outsider,
+          );
+          final keptRow = await fixtures.tieRow(kept);
+          final otherAuthorRow = await fixtures.tieRow(otherAuthor);
+          expect(keptRow, isNotNull);
+          expect(otherAuthorRow, isNotNull);
+
+          await api.linkEntry(_ownEntry, _peer);
+
+          expect(
+            {
+              'removed ties': [
+                for (final id in removed) await fixtures.tieRow(id),
+              ],
+              'kept tie': await fixtures.tieRow(kept),
+              'other author’s tie': await fixtures.tieRow(otherAuthor),
+              'author’s list': await api.list(),
+              'other author’s list': await api.list(actor: _outsider),
+            },
+            {
+              'removed ties': [isNull, isNull],
+              'kept tie': keptRow,
+              'other author’s tie': otherAuthorRow,
+              'author’s list': [_listedTie(kept, _author, _otherOwnEntry)],
+              'other author’s list': [
+                _listedTie(otherAuthor, _outsider, _outsiderEntry),
+              ],
+            },
+          );
+        },
+      );
+
+      test(
+        'linking and creating concurrently cannot leave a tie between accounts',
+        () async {
+          // Check the settled link too, in both endpoint positions.
+          await api.linkEntry(_ownEntry, _peer);
+          for (final (from, to) in [
+            (_author, _ownEntry),
+            (_ownEntry, _otherOwnEntry),
+          ]) {
+            _expectRefusal(
+              await api.createResponse(from, to, kind: _knowEachOther),
+              'phantomTieCreate',
+            );
+          }
+          expect(await fixtures.ties(), isEmpty);
+
+          await fixtures.gateTieAndMergeWrites();
+          final db = target.databaseEnv;
+          final gate = await Connection.open(
+            db.pgEndpoint,
+            settings: db.pgEndpointSettings,
+          );
+          addTearDown(gate.close);
+          final gatePid =
+              (await gate.execute('SELECT pg_backend_pid()')).single.single!
+                  as int;
+
+          final remainingTies = <String>[];
+          for (final (owner, account, createFirst) in [
+            (_author, _peer, true),
+            (_author, _peer, false),
+            (_peer, _outsider, true),
+            (_peer, _outsider, false),
+          ]) {
+            for (var iteration = 0; iteration < 5; iteration++) {
+              final entry = generateId('PH');
+              await fixtures.seedEntry(owner, entry);
+              Future<Map<String, Object?>> create() =>
+                  api.createResponse(_author, entry, kind: _knowEachOther);
+              Future<Map<String, Object?>> link() =>
+                  api.linkResponse(entry, account, actor: owner);
+              final (first, second) = await fixtures.raceWrites(
+                gate,
+                gatePid: gatePid,
+                key: createFirst ? _tieWriteGate : _mergeWriteGate,
+                first: createFirst ? create : link,
+                second: createFirst ? link : create,
+              );
+              final (created, linked) = createFirst
+                  ? (first, second)
+                  : (second, first);
+
+              expect(_success(linked, 'phantomLink'), isTrue);
+              if (createFirst) {
+                expect(
+                  _success(created, 'phantomTieCreate'),
+                  allOf(isA<String>(), isNotEmpty),
+                );
+              } else {
+                _expectRefusal(created, 'phantomTieCreate');
+              }
+              remainingTies.addAll(await fixtures.tieIdsTouching(entry));
+            }
+          }
+
+          expect(
+            {
+              'ties left after each race': remainingTies,
+              'stored tie IDs': (await fixtures.ties()).map((tie) => tie['id']),
+              'listed ties': await api.list(),
+            },
+            {
+              'ties left after each race': isEmpty,
+              'stored tie IDs': isEmpty,
+              'listed ties': isEmpty,
+            },
+          );
+        },
+        tags: ['multi-connection'],
+      );
+    });
   }, skip: skip);
 }
 
@@ -419,19 +719,22 @@ final class _TieApi {
     String from,
     String to, {
     required String kind,
+    String actor = _author,
   }) => _post(
     r'mutation CreateTie($from: String!, $to: String!, $kind: String!) {'
     r' phantomTieCreate(fromId: $from, toId: $to, kind: $kind) }',
     {'from': from, 'to': to, 'kind': kind},
+    actor: actor,
   );
 
   Future<String> create(
     String from,
     String to, {
     String kind = _knowEachOther,
+    String actor = _author,
   }) async {
     final id = _success(
-      await createResponse(from, to, kind: kind),
+      await createResponse(from, to, kind: kind, actor: actor),
       'phantomTieCreate',
     );
     expect(id, allOf(isA<String>(), isNotEmpty));
@@ -454,13 +757,52 @@ final class _TieApi {
     'phantomTies',
   );
 
-  Future<void> linkEntry(String id, String user) async {
-    final reply = await _post(
-      r'mutation LinkEntry($id: String!, $user: String!) {'
-      r' phantomLink(phantomId: $id, userId: $user) }',
-      {'id': id, 'user': user},
-    );
+  Future<Map<String, Object?>> linkResponse(
+    String id,
+    String user, {
+    String actor = _author,
+  }) => _post(
+    r'mutation LinkEntry($id: String!, $user: String!) {'
+    r' phantomLink(phantomId: $id, userId: $user) }',
+    {'id': id, 'user': user},
+    actor: actor,
+  );
+
+  Future<void> linkEntry(
+    String id,
+    String user, {
+    String actor = _author,
+  }) async {
+    final reply = await linkResponse(id, user, actor: actor);
     expect(_success(reply, 'phantomLink'), isTrue);
+  }
+
+  Future<void> unmergeEntry(String id, String mergeId) async {
+    final reply = await _post(
+      r'mutation UndoLink($id: String!, $merge: String!) {'
+      r' phantomUnmerge(phantomId: $id, mergeId: $merge) }',
+      {'id': id, 'merge': mergeId},
+    );
+    expect(_success(reply, 'phantomUnmerge'), isTrue);
+  }
+
+  Future<String> createInvite(String entry) async {
+    final reply = await _post(
+      r'mutation Invite($id: String!) { phantomInviteEnsure(id: $id) }',
+      {'id': entry},
+    );
+    final id = _success(reply, 'phantomInviteEnsure');
+    expect(id, allOf(isA<String>(), isNotEmpty));
+    return id! as String;
+  }
+
+  Future<void> acceptInvite(String code, {required String actor}) async {
+    final reply = await _post(
+      r'mutation Accept($id: String!) { invitationAccept(id: $id) }',
+      {'id': code},
+      actor: actor,
+    );
+    expect(_success(reply, 'invitationAccept'), isTrue);
   }
 
   Future<void> deleteEntry(String id) async {
@@ -521,7 +863,14 @@ VALUES (@id, @id, @key)
       (_peer, _peerEntry),
       (_outsider, _outsiderEntry),
     ]) {
-      await _writer.executeWithOwnerScopes(
+      await seedEntry(owner, id);
+    }
+    await cacheVisiblePeers(_author, [_peer]);
+    await cacheVisiblePeers(_peer, [_author]);
+  }
+
+  Future<void> seedEntry(String owner, String id) =>
+      _writer.executeWithOwnerScopes(
         [owner],
         Sql.named('''
 INSERT INTO public.phantom (id, owner_id, display_name)
@@ -529,30 +878,30 @@ VALUES (@id, @owner, 'Acquaintance')
 '''),
         parameters: {'id': id, 'owner': owner},
       );
-    }
-    await _cacheVisiblePeer(_author, _peer);
-    await _cacheVisiblePeer(_peer, _author);
-  }
 
   // Seed the production cache at its current generation so the visibility
   // policy uses real PostgreSQL reads without involving the shared MR service.
-  Future<void> _cacheVisiblePeer(String viewer, String peer) => _writer.execute(
-    Sql.named('''
+  Future<void> cacheVisiblePeers(String viewer, List<String> peers) =>
+      _writer.execute(
+        Sql.named('''
 INSERT INTO public.person_visible_set_cache
     (viewer_id, ctx, mr_epoch, trust_gen, peer_ids)
 VALUES (
   @viewer, '',
   coalesce((SELECT epoch FROM public.mr_publish_epoch WHERE id = true), 0),
   (SELECT generation FROM public.visibility_trust_generation WHERE id = true),
-  ARRAY[@peer::text]
+  @peers::text[]
 )
 ON CONFLICT (viewer_id, ctx) DO UPDATE
 SET mr_epoch = EXCLUDED.mr_epoch,
     trust_gen = EXCLUDED.trust_gen,
     peer_ids = EXCLUDED.peer_ids
 '''),
-    parameters: {'viewer': viewer, 'peer': peer},
-  );
+        parameters: {
+          'viewer': viewer,
+          'peers': TypedValue(Type.textArray, peers),
+        },
+      );
 
   Future<Iterable<Object?>> visiblePeers(String viewer) async =>
       (await _writer.execute(
@@ -578,7 +927,7 @@ VALUES (@author, @peer, @author)
     );
     // A block advances the generation. Keep the peer in the cached visible
     // set so this case exercises the explicit D2 block check.
-    await _cacheVisiblePeer(_author, _peer);
+    await cacheVisiblePeers(_author, [_peer]);
   }
 
   Future<void> erasePeer() async {
@@ -606,6 +955,111 @@ FROM public.phantom_tie
 '''))
       row.toColumnMap(),
   ];
+
+  Future<Map<String, Object?>?> tieRow(String id) async =>
+      (await _writer.execute(
+        Sql.named('SELECT * FROM public.phantom_tie WHERE id = @id'),
+        parameters: {'id': id},
+      )).singleOrNull?.toColumnMap();
+
+  Future<Iterable<String>> tieIdsTouching(String entry) async =>
+      (await _writer.execute(
+        Sql.named('''
+SELECT id FROM public.phantom_tie
+WHERE from_phantom_id = @id OR to_phantom_id = @id
+'''),
+        parameters: {'id': entry},
+      )).map((row) => row.single! as String);
+
+  Future<String> mergeId(String entry) async =>
+      (await _writer.execute(
+            Sql.named(
+              'SELECT current_merge_id FROM public.phantom WHERE id = @id',
+            ),
+            parameters: {'id': entry},
+          )).single.single!
+          as String;
+
+  Future<Map<String, Object?>> inviteLinkJob(String invite) async =>
+      (await _writer.execute(
+        Sql.named('''
+SELECT state, phantom_id, user_id FROM public.phantom_merge_job
+WHERE invitation_id = @invite
+'''),
+        parameters: {'invite': invite},
+      )).single.toColumnMap();
+
+  Future<void> gateTieAndMergeWrites() async {
+    // Pause the first writer after it has entered its transaction and taken
+    // the owner scope. Each trigger has a separate gate for the two orders.
+    await _writer.execute('''
+CREATE FUNCTION public.test_pause_tie_or_merge() RETURNS trigger
+LANGUAGE plpgsql AS \$\$
+BEGIN
+  PERFORM pg_advisory_xact_lock(TG_ARGV[0]::bigint);
+  RETURN NEW;
+END;
+\$\$;
+CREATE TRIGGER test_pause_tie AFTER INSERT ON public.phantom_tie
+FOR EACH ROW EXECUTE FUNCTION public.test_pause_tie_or_merge('$_tieWriteGate');
+CREATE TRIGGER test_pause_merge AFTER INSERT ON public.phantom_merge
+FOR EACH ROW EXECUTE FUNCTION public.test_pause_tie_or_merge('$_mergeWriteGate');
+''', queryMode: QueryMode.simple);
+    addTearDown(
+      () => _writer.execute(
+        'DROP FUNCTION public.test_pause_tie_or_merge() CASCADE',
+      ),
+    );
+  }
+
+  Future<(Map<String, Object?>, Map<String, Object?>)> raceWrites(
+    Connection gate, {
+    required int gatePid,
+    required int key,
+    required Future<Map<String, Object?>> Function() first,
+    required Future<Map<String, Object?>> Function() second,
+  }) async {
+    Future<Map<String, Object?>>? firstReply;
+    Future<Map<String, Object?>>? secondReply;
+    try {
+      await gate.runTx((tx) async {
+        await tx.execute('SELECT pg_advisory_xact_lock($key)');
+        firstReply = first()..ignore();
+        final firstPid = await _waitUntilBlockedBy(gatePid, firstReply!);
+        secondReply = second()..ignore();
+        await _waitUntilBlockedBy(firstPid, secondReply!);
+      });
+    } finally {
+      await Future.wait([?firstReply, ?secondReply]).timeout(kCompletionWait);
+    }
+    return (await firstReply!, await secondReply!);
+  }
+
+  Future<int> _waitUntilBlockedBy(
+    int blocker,
+    Future<Map<String, Object?>> request,
+  ) async {
+    var finished = false;
+    request.whenComplete(() => finished = true).ignore();
+    final clock = Stopwatch()..start();
+    while (!finished && clock.elapsed < kStableStateWait) {
+      final waiting = await _writer.execute(
+        Sql.named('''
+SELECT pid FROM pg_stat_activity
+WHERE datname = current_database() AND @blocker = ANY(pg_blocking_pids(pid))
+'''),
+        parameters: {'blocker': blocker},
+      );
+      if (waiting.isNotEmpty) return waiting.single.single! as int;
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    if (finished) {
+      fail(
+        'Request completed without waiting for backend $blocker: ${await request}',
+      );
+    }
+    fail('Request did not wait for backend $blocker');
+  }
 
   Future<Map<String, Object?>> trustCounts() async => (await _writer.execute('''
 SELECT (SELECT count(*) FROM public.vote_user) AS votes,
