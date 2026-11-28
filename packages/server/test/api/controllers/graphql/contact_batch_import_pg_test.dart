@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
+import 'package:mockito/mockito.dart' show Fake;
 import 'package:postgres/postgres.dart';
 import 'package:shelf_plus/shelf_plus.dart' show Request;
 import 'package:test/test.dart';
@@ -15,6 +16,9 @@ import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts.dart' show kContextJwtKey;
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_repository_port.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/env.dart' show Env;
 
 import '../../../support/disposable_pg_target.dart';
@@ -114,6 +118,220 @@ Future<void> main() async {
           },
         );
       }
+    });
+
+    group('Contact import limits and multiple details', () {
+      test('accepts 1000 rows and rejects 1001 before saving any', () async {
+        List<_Contact> rows(int count) => [
+          for (var i = 0; i < count; i++) _contact('Imported person ${i + 1}'),
+        ];
+        final atLimit = rows(1000);
+
+        // Isolate the per-import bound from the owner's active-map quota.
+        // All writes still go through the production PostgreSQL repository.
+        final repository = getIt<PhantomRepositoryPort>();
+        await getIt.resetLazySingleton<PhantomCase>();
+        getIt.pushNewScope(
+          init: (scope) => scope.registerSingleton<PhantomRepositoryPort>(
+            _RepositoryWithAvailableCapacity(repository),
+          ),
+        );
+        late final Map<String, Object?> result;
+        try {
+          result = _expectImported(
+            await api.importContacts(atLimit, selection: _outcome),
+          );
+        } finally {
+          await getIt.popScope();
+          await getIt.resetLazySingleton<PhantomCase>();
+        }
+
+        final created = (result['created']! as List<Object?>)
+            .cast<Map<String, Object?>>();
+        expect(created, hasLength(1000));
+        expect(result['refused'], isEmpty);
+        expect(
+          created.map((row) => row['rowIndex']),
+          unorderedEquals(List.generate(1000, (index) => index)),
+        );
+        expect(
+          (await db.people()).map((row) => (row['id'], row['display_name'])),
+          unorderedEquals([
+            for (final row in created)
+              (row['id'], atLimit[row['rowIndex']! as int].name),
+          ]),
+        );
+
+        await db.reset();
+        await db.seedActivePeople(1);
+        final before = await db.ownerPhantomCount();
+        final overLimit = await api.importContacts(rows(1001));
+        expect(
+          {
+            'errors': overLimit['errors'],
+            'count': await db.ownerPhantomCount(),
+          },
+          {
+            'errors': contains(
+              containsPair(
+                'message',
+                allOf(
+                  matches(RegExp(r'\b1[,.\s]?000\b')),
+                  matches(RegExp(r'\bcontacts?\b', caseSensitive: false)),
+                  matches(RegExp(r'\bimport\b', caseSensitive: false)),
+                ),
+              ),
+            ),
+            'count': before,
+          },
+        );
+      });
+
+      for (final field in ['email', 'phone']) {
+        test('refuses only the row with an overlong $field', () async {
+          final isEmail = field == 'email';
+          final maxEmail = '${'a' * 242}@example.com';
+          final maxPhone = '+${'5' * 63}';
+          final result = _expectImported(
+            await api.importContacts(
+              [
+                _contact('First Valid', email: maxEmail, phone: maxPhone),
+                _contact(
+                  'Overlong Detail',
+                  email: isEmail ? 'b$maxEmail' : 'rejected@example.com',
+                  phone: isEmail ? _phone : '${maxPhone}6',
+                ),
+                _contact('Last Valid'),
+              ],
+              keepContacts: true,
+              selection: _outcome,
+            ),
+          );
+          final people = await db.people();
+          final points = await db.connection.execute('''
+SELECT p.display_name, c.kind, c.value
+FROM public.phantom_contact_point AS c
+JOIN public.phantom AS p ON p.id = c.phantom_id
+ORDER BY p.display_name, c.kind
+''');
+          expect(
+            {
+              'refused': result['refused'],
+              'created': result['created'],
+              'names': people.map((person) => person['display_name']).toList(),
+              'points': points.map((row) => row.toList()).toList(),
+            },
+            {
+              'refused': [
+                {
+                  'rowIndex': 1,
+                  'message': isEmail
+                      ? 'Email must be at most 254 characters long'
+                      : 'Phone must be at most 64 characters long',
+                },
+              ],
+              'created': unorderedEquals([
+                allOf(
+                  containsPair('rowIndex', 0),
+                  containsPair('id', isNotEmpty),
+                ),
+                allOf(
+                  containsPair('rowIndex', 2),
+                  containsPair('id', isNotEmpty),
+                ),
+              ]),
+              'names': ['First Valid', 'Last Valid'],
+              'points': [
+                ['First Valid', 'email', maxEmail],
+                ['First Valid', 'phone', maxPhone],
+              ],
+            },
+          );
+        });
+      }
+
+      for (final keep in [true, false]) {
+        test(
+          keep
+              ? 'keeps both email addresses and both phone numbers for one person'
+              : 'keeps both email hashes without addresses and discards phones',
+          () async {
+            const emails = ['home@example.com', 'work@example.com'];
+            const phones = ['+3155550101', '+3155550102'];
+            final result = _expectImported(
+              await api.importDetails(emails, phones, keepContacts: keep),
+            );
+            expect(result['refused'], isEmpty);
+            final id = (await db.people()).single['id']! as String;
+            expect(result['created'], [
+              allOf(containsPair('rowIndex', 0), containsPair('id', id)),
+            ]);
+            expect(
+              await db.contactPoints(id),
+              unorderedEquals([
+                for (final email in emails)
+                  _expectedEmailPoint(email, keep: keep),
+                if (keep)
+                  for (final phone in phones) _expectedPhonePoint(phone),
+              ]),
+            );
+          },
+        );
+      }
+
+      test('keeps the first ten distinct details of each kind', () async {
+        final emails = List.generate(
+          12,
+          (index) => 'address$index@example.com',
+        );
+        final phones = List.generate(12, (index) => '+31555501$index');
+        final result = _expectImported(
+          await api.importDetails(
+            [
+              emails.first,
+              '  ${emails.first.toUpperCase()} ',
+              ...emails.skip(1),
+            ],
+            phones,
+            keepContacts: true,
+          ),
+        );
+        expect(result['refused'], isEmpty);
+        final id = (await db.people()).single['id']! as String;
+        expect(result['created'], [containsPair('id', id)]);
+        expect(
+          await db.contactPoints(id),
+          unorderedEquals([
+            for (final email in emails.take(10))
+              _expectedEmailPoint(email, keep: true),
+            for (final phone in phones.take(10)) _expectedPhonePoint(phone),
+          ]),
+        );
+      });
+
+      test(
+        'reports an existing Tentura account matched by a second email',
+        () async {
+          const email = 'registered@example.com';
+          await db.verifyOtherEmail(email);
+          final result = _expectImported(
+            await api.importDetails(
+              ['unregistered@example.com', email],
+              const [],
+              keepContacts: false,
+            ),
+          );
+          expect(result['refused'], isEmpty);
+          final id = (await db.people()).single['id']! as String;
+          expect(result['created'], [
+            allOf(
+              containsPair('rowIndex', 0),
+              containsPair('id', id),
+              containsPair('alreadyOnTentura', true),
+            ),
+          ]);
+        },
+      );
     });
 
     test(
@@ -430,6 +648,16 @@ Map<String, Object?> _expectedEmailPoint(String email, {bool keep = false}) => {
   'hmac_key_version': _newestKeyVersion,
 };
 
+const _outcome =
+    'created { rowIndex id alreadyOnTentura } refused { rowIndex message }';
+
+Map<String, Object?> _expectedPhonePoint(String phone) => {
+  'kind': 'phone',
+  'value': phone,
+  'hash': null,
+  'hmac_key_version': null,
+};
+
 List<_Contact> _numberedContacts(int count, {int startAt = 1}) => [
   for (var i = startAt; i < startAt + count; i++)
     _contact(
@@ -470,23 +698,90 @@ mutation ImportContacts {
 ''');
   }
 
+  Future<Map<String, Object?>> importDetails(
+    List<String> emails,
+    List<String> phones, {
+    required bool keepContacts,
+  }) => _post(
+    r'''
+mutation ImportContacts($rows: [v2_PhantomImportContactInput!]!, $keep: Boolean!) {
+  phantomCreateBatch(rows: $rows, keepContacts: $keep) {
+    created { rowIndex id alreadyOnTentura }
+    refused { rowIndex message }
+  }
+}
+''',
+    variables: {
+      'rows': [
+        {'name': 'Imported Person', 'emails': emails, 'phones': phones},
+      ],
+      'keep': keepContacts,
+    },
+  );
+
   Future<Map<String, Object?>> delete(String id) => _post(
     'mutation RemoveContact { phantomDelete(id: ${jsonEncode(id)}) }',
   );
 
-  Future<Map<String, Object?>> _post(String query) async {
+  Future<Map<String, Object?>> _post(
+    String query, {
+    Map<String, Object?>? variables,
+  }) async {
     final response = await _controller.handler(
       Request(
         'POST',
         Uri.parse('http://localhost/api/v2/graphql'),
         headers: {'content-type': 'application/json'},
         context: const {kContextJwtKey: JwtEntity(sub: _owner)},
-        body: jsonEncode({'query': query}),
+        body: jsonEncode({
+          'query': query,
+          'variables': ?variables,
+        }),
       ),
     );
     expect(response.statusCode, 200);
     return jsonDecode(await response.readAsString()) as Map<String, Object?>;
   }
+}
+
+final class _RepositoryWithAvailableCapacity extends Fake
+    implements PhantomRepositoryPort {
+  _RepositoryWithAvailableCapacity(this._repository);
+
+  final PhantomRepositoryPort _repository;
+
+  @override
+  Future<int> countActive(OwnerGraphScope scope, String ownerId) async => 0;
+
+  @override
+  Future<void> insert(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required String name,
+    required String? emoji,
+  }) => _repository.insert(
+    scope,
+    ownerId: ownerId,
+    id: id,
+    name: name,
+    emoji: emoji,
+  );
+
+  @override
+  Future<void> saveImportedContactPoints(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required ({String normalized, bool keep})? email,
+    required String? keptPhone,
+  }) => _repository.saveImportedContactPoints(
+    scope,
+    ownerId: ownerId,
+    id: id,
+    email: email,
+    keptPhone: keptPhone,
+  );
 }
 
 final class _ImportDatabase {
@@ -507,6 +802,30 @@ VALUES (@id, @id, @key)
     }
   }
 
+  Future<void> verifyOtherEmail(String email) async {
+    await connection.execute(
+      Sql.named('''
+INSERT INTO public.account_verified_contact
+  (id, account_id, kind, value, last_source, match_hmac, hmac_key_version)
+VALUES ('Vimportoth001', @account, 'email', @email, 'email',
+        decode(@hash, 'hex'), @version)
+'''),
+      parameters: {
+        'account': _other,
+        'email': email,
+        'hash': _expectedEmailPoint(email)['hash'],
+        'version': _newestKeyVersion,
+      },
+    );
+    await connection.execute(
+      Sql.named('''
+INSERT INTO public.user_privacy_setting (user_id, enabled)
+VALUES (@account, true)
+'''),
+      parameters: {'account': _other},
+    );
+  }
+
   Future<List<Map<String, Object?>>> people() async {
     final rows = await connection.execute('''
 SELECT id, owner_id, display_name, merged_at
@@ -514,6 +833,14 @@ FROM public.phantom
 ORDER BY display_name COLLATE "C", id
 ''');
     return rows.map((row) => row.toColumnMap()).toList();
+  }
+
+  Future<int> ownerPhantomCount() async {
+    final result = await connection.execute(
+      Sql.named('SELECT count(*) FROM public.phantom WHERE owner_id = @owner'),
+      parameters: {'owner': _owner},
+    );
+    return result.single.single! as int;
   }
 
   Future<void> seedActivePeople(int count) async {

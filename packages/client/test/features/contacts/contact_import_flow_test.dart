@@ -81,6 +81,107 @@ final _internalContactTerms = RegExp(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  group('Contact file selection limits and complete submissions', () {
+    for (final extension in ['vcf', 'csv']) {
+      testWidgets('shows a 5 MB limit for an oversized $extension file', (
+        tester,
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final valid = extension == 'vcf'
+            ? _names(['Anna Home']).bytes
+            : utf8.encode('Name,Notes\nAnna Home,');
+        final bytes = Uint8List(5 * 1024 * 1024 + 1)
+          ..fillRange(0, 5 * 1024 * 1024 + 1, 0x78)
+          ..setAll(0, valid);
+        final picker = _ContactPicker(
+          _ContactFile('contacts.$extension', bytes),
+        );
+        await _withField(tester, picker, (flow) async {
+          await flow.openPicker(label: l10n.contactImportEntry);
+          expect(
+            find.text(l10n.contactImportReadFailed, findRichText: true),
+            findsNothing,
+          );
+          expect(find.text(l10n.contactImportSearch), findsNothing);
+          expect(find.text('Anna Home'), findsNothing);
+          expect(
+            find.textContaining(
+              RegExp(r'5\s*(?:МБ|MB)', caseSensitive: false),
+              findRichText: true,
+            ),
+            findsOneWidget,
+          );
+          expect(flow.batches, isEmpty);
+        }, locale: locale);
+      });
+
+      testWidgets('shows a 1000-contact limit for 1001 $extension contacts', (
+        tester,
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final names = List.generate(1001, (index) => 'Imported person $index');
+        final file = extension == 'vcf'
+            ? _names(names)
+            : _ContactFile(
+                'contacts.csv',
+                utf8.encode(['Name', ...names].join('\n')),
+              );
+        await _withField(tester, _ContactPicker(file), (flow) async {
+          await flow.openPicker(label: l10n.contactImportEntry);
+          expect(find.text(l10n.contactImportSearch), findsNothing);
+          expect(find.text(names.first), findsNothing);
+          expect(
+            find.textContaining(
+              RegExp(r'1\s?000\s+контакт', caseSensitive: false),
+              findRichText: true,
+            ),
+            findsOneWidget,
+          );
+          expect(flow.batches, isEmpty);
+        }, locale: locale);
+      });
+    }
+
+    testWidgets('sends both emails and both phone numbers in file order', (
+      tester,
+    ) async {
+      const emails = ['work@example.test', 'home@example.test'];
+      const phones = ['+15555550102', '+15555550101'];
+      final file = _ContactFile(
+        'contacts.vcf',
+        utf8.encode(
+          [
+            'BEGIN:VCARD',
+            'VERSION:3.0',
+            'FN:Anna Home',
+            for (final email in emails) 'EMAIL:$email',
+            for (final phone in phones) 'TEL:$phone',
+            'END:VCARD',
+          ].join('\r\n'),
+        ),
+      );
+      await _withField(tester, _ContactPicker(file), (flow) async {
+        await flow.openChecklist();
+        await _tap(tester, _toggle(_keepDetails));
+        await flow.tick('Anna Home');
+        await flow.submit();
+
+        expect(flow.batches.single.variables['keepContacts'], isTrue);
+        expect(flow.rows, hasLength(1));
+        expect(
+          flow.rows.single,
+          allOf(
+            containsPair('name', 'Anna Home'),
+            containsPair('emails', orderedEquals(emails)),
+            containsPair('phones', orderedEquals(phones)),
+          ),
+        );
+      });
+    });
+  });
+
   group('Contact match notices after import', () {
     test(
       'a batch requests and preserves each saved contact match answer',

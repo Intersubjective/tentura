@@ -100,8 +100,8 @@ final class ContactImportCubit extends Cubit<ContactImportState> {
         (
           contact: (
             name: state.rows[index].importName,
-            email: state.rows[index].source.emails.firstOrNull,
-            phone: state.rows[index].source.phones.firstOrNull,
+            emails: state.rows[index].source.emails,
+            phones: state.rows[index].source.phones,
           ),
           photo: state.usePhoto ? state.rows[index].source.photoBytes : null,
         ),

@@ -21,7 +21,13 @@ final class ContactImportOperationStore {
     final input = jsonEncode([
       _accountId,
       keepContacts,
-      for (final row in rows) [row.name, row.email, row.phone],
+      for (final row in rows)
+        [
+          row.name,
+          // Keep the old digest for submissions with at most one of each.
+          if (row.emails.length > 1) row.emails else row.emails.firstOrNull,
+          if (row.phones.length > 1) row.phones else row.phones.firstOrNull,
+        ],
     ]);
     return 'contact_import:${sha256.convert(utf8.encode(input))}';
   }

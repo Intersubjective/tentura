@@ -3,6 +3,7 @@ import 'dart:math' show min;
 import 'package:injectable/injectable.dart';
 import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
@@ -19,19 +20,23 @@ import 'contact_case.dart';
 import 'contact_check_case.dart';
 import 'forward_case.dart';
 
-typedef PhantomImportContact = ({String name, String? email, String? phone});
+typedef PhantomImportContact = ({
+  String name,
+  List<String> emails,
+  List<String> phones,
+});
 typedef PhantomImportResult = ({
   List<({int rowIndex, String id, bool? alreadyOnTentura})> created,
   List<({int rowIndex, PhantomImportRefusal reason})> refused,
 });
 
-enum PhantomImportRefusal { shortName, capReached }
+enum PhantomImportRefusal { shortName, emailTooLong, phoneTooLong, capReached }
 
 typedef _ImportRow = ({
   int index,
   String name,
-  ({String normalized, bool keep})? email,
-  String? keptPhone,
+  List<String> emails,
+  List<String> phones,
 });
 
 @lazySingleton
@@ -106,15 +111,33 @@ final class PhantomCase {
         refused.add((rowIndex: index, reason: PhantomImportRefusal.shortName));
         continue;
       }
-      final email = normalizeAuthEmail(contact.email ?? '');
-      final phone = contact.phone;
+      if (contact.emails.any(
+        (email) => email.runes.length > kContactImportMaxEmailLength,
+      )) {
+        refused.add((
+          rowIndex: index,
+          reason: PhantomImportRefusal.emailTooLong,
+        ));
+        continue;
+      }
+      if (contact.phones.any(
+        (phone) => phone.runes.length > kContactImportMaxPhoneLength,
+      )) {
+        refused.add((
+          rowIndex: index,
+          reason: PhantomImportRefusal.phoneTooLong,
+        ));
+        continue;
+      }
       rows.add((
         index: index,
         name: name,
-        email: email.isEmpty ? null : (normalized: email, keep: keepContacts),
-        keptPhone: keepContacts && phone != null && phone.trim().isNotEmpty
-            ? phone
-            : null,
+        emails: _limitedDetails(contact.emails.map(normalizeAuthEmail)),
+        phones: keepContacts
+            ? _limitedDetails(
+                contact.phones.where((phone) => phone.trim().isNotEmpty),
+              )
+            : const [],
       ));
     }
 
@@ -126,6 +149,7 @@ final class PhantomCase {
         chunk,
         clientOpId: clientOpId,
         chunkIndex: offset ~/ chunkSize,
+        keepContacts: keepContacts,
       );
       created.addAll([
         for (final (index, row) in imported.indexed)
@@ -147,11 +171,21 @@ final class PhantomCase {
     return (created: created, refused: refused);
   }
 
+  List<String> _limitedDetails(Iterable<String> values) {
+    final unique = <String>{};
+    for (final value in values) {
+      if (value.isNotEmpty) unique.add(value);
+      if (unique.length == kContactImportMaxDetailsPerKind) break;
+    }
+    return unique.toList();
+  }
+
   Future<List<PhantomImportedContact>> _importChunk(
     String ownerId,
     List<_ImportRow> rows, {
     required String? clientOpId,
     required int chunkIndex,
+    required bool keepContacts,
   }) async {
     final result = await _ownerGraph.run({ownerId}, ownerId, (scope) async {
       if (clientOpId != null) {
@@ -187,22 +221,34 @@ final class PhantomCase {
           name: row.name,
           emoji: null,
         );
-        await _repository.saveImportedContactPoints(
-          scope,
-          ownerId: ownerId,
+        var allEmailsChecked = row.emails.isNotEmpty;
+        var anyEmailMatched = false;
+        for (var i = 0; i < row.emails.length || i < row.phones.length; i++) {
+          final email = i < row.emails.length ? row.emails[i] : null;
+          await _repository.saveImportedContactPoints(
+            scope,
+            ownerId: ownerId,
+            id: id,
+            email: email == null
+                ? null
+                : (normalized: email, keep: keepContacts),
+            keptPhone: i < row.phones.length ? row.phones[i] : null,
+          );
+          if (email == null) continue;
+          final check = await _contactChecks.checkNormalizedEmail(
+            ownerId,
+            email,
+          );
+          allEmailsChecked &= check != null;
+          anyEmailMatched |= check?.alreadyOnTentura == true;
+          reachedDailyLimit |= check?.reachedDailyLimit == true;
+        }
+        created.add((
           id: id,
-          email: row.email,
-          keptPhone: row.keptPhone,
-        );
-        final email = row.email;
-        final check = email == null
-            ? null
-            : await _contactChecks.checkNormalizedEmail(
-                ownerId,
-                email.normalized,
-              );
-        if (check?.reachedDailyLimit == true) reachedDailyLimit = true;
-        created.add((id: id, alreadyOnTentura: check?.alreadyOnTentura));
+          alreadyOnTentura: anyEmailMatched
+              ? true
+              : (allEmailsChecked ? false : null),
+        ));
       }
       if (created.isNotEmpty) {
         await _peopleTags.addImportedPhantoms(

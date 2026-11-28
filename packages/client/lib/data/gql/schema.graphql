@@ -8427,6 +8427,8 @@ input v2_PhantomImportContactInput {
   name: String!
   email: String
   phone: String
+  emails: [String!]
+  phones: [String!]
 }
 
 type v2_PhantomImportResult {

@@ -6894,6 +6894,8 @@
   "contactImportNoMatches": "Подходящих контактов нет",
   "contactImportEmptyFile": "В файле нет контактов",
   "contactImportReadFailed": "Не удалось прочитать файл контактов",
+  "contactImportFileTooLarge": "Файл слишком большой. Максимальный размер — {limit} МБ.",
+  "contactImportTooManyContacts": "Из одного файла можно импортировать до {limit} контактов.",
   "contactImportFailed": "Не удалось завершить импорт. Попробуйте ещё раз.",
   "contactImportRowRefused": "Не удалось импортировать этот контакт",
   "contactImportCapReached": "Сначала удалите с карты кого-нибудь, кого ещё нет в Тентуре.",

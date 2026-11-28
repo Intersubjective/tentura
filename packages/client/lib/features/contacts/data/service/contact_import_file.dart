@@ -4,8 +4,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'contact_file_parser.dart';
+
+enum ContactImportFileLimit implements Exception { size, count }
+
+const kContactFileMaxMegabytes = 5;
+const _maxFileBytes = kContactFileMaxMegabytes * 1024 * 1024;
 
 Future<List<ImportedContact>?> pickContactFile() async {
   final files = await FilePicker.pickFiles(
@@ -14,17 +20,39 @@ Future<List<ImportedContact>?> pickContactFile() async {
   );
   final file = files.singleOrNull;
   if (file == null) return null;
-  final bytes = await file.readAsBytes();
+  if (await file.length() > _maxFileBytes) throw ContactImportFileLimit.size;
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in file.readAsByteStream()) {
+    if (bytes.length + chunk.length > _maxFileBytes) {
+      throw ContactImportFileLimit.size;
+    }
+    bytes.add(chunk);
+  }
+
   final extension = file.name.split('.').last.toLowerCase();
-  return switch (extension) {
-    'vcf' => parseVCard(bytes),
-    'csv' => parseGoogleContactsCsv(bytes),
+  final content = bytes.takeBytes();
+  const maxContacts = kContactImportMaxRows + 1;
+  final contacts = switch (extension) {
+    'vcf' => parseVCard(content, maxContacts: maxContacts),
+    'csv' => parseGoogleContactsCsv(content, maxContacts: maxContacts),
     _ => throw const FormatException('Unsupported contact file'),
   };
+  if (contacts.length > kContactImportMaxRows) {
+    throw ContactImportFileLimit.count;
+  }
+  return contacts;
 }
 
 ImagePicked? prepareContactAvatar(Uint8List bytes) {
-  final photo = img.decodeImage(bytes);
+  const maxDimension = 4096;
+  final decoder = img.findDecoderForData(bytes);
+  // The EXR decoder constructs its framebuffers during startDecode.
+  if (decoder == null || decoder is img.ExrDecoder) return null;
+  final info = decoder.startDecode(bytes);
+  if (info == null || info.width > maxDimension || info.height > maxDimension) {
+    return null;
+  }
+  final photo = decoder.decodeFrame(0);
   if (photo == null) return null;
   final resized = photo.width > kImageMaxDimension
       ? img.copyResize(photo, width: kImageMaxDimension)

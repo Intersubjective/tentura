@@ -1,4 +1,8 @@
-typedef PhantomImportContact = ({String name, String? email, String? phone});
+typedef PhantomImportContact = ({
+  String name,
+  List<String> emails,
+  List<String> phones,
+});
 
 sealed class PhantomImportOutcome {
   const PhantomImportOutcome(this.rowIndex);

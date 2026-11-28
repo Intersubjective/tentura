@@ -1,5 +1,6 @@
 import 'package:tentura_root/consts.dart' show kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/contact_import_limits.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
@@ -117,6 +118,10 @@ final class MutationPhantom extends GqlNodeBase {
                 'message': switch (row.reason) {
                   PhantomImportRefusal.shortName =>
                     'Contact name must be at least $kTitleMinLength characters long',
+                  PhantomImportRefusal.emailTooLong =>
+                    'Email must be at most $kContactImportMaxEmailLength characters long',
+                  PhantomImportRefusal.phoneTooLong =>
+                    'Phone must be at most $kContactImportMaxPhoneLength characters long',
                   PhantomImportRefusal.capReached =>
                     const PhantomCapReachedException().description,
                 },
@@ -248,20 +253,45 @@ final class MutationPhantom extends GqlNodeBase {
     if (value is! List<Object?>) {
       throw const IdWrongException(description: 'Expected a list of contacts');
     }
-    return [
-      for (final row in value) _readContact(row),
-    ];
+    if (value.length > kContactImportMaxRows) {
+      throw const IdWrongException(
+        description:
+            'A maximum of $kContactImportMaxRows contacts is allowed per import',
+      );
+    }
+    return [for (final row in value) _readContact(row)];
   }
 
   static PhantomImportContact _readContact(Object? row) {
-    if (row is Map<String, Object?>) {
-      switch ((row['name'], row['email'], row['phone'])) {
-        case (final String name, final String? email, final String? phone):
-          return (name: name, email: email, phone: phone);
-      }
+    if (row
+        case final Map<String, Object?> fields && {'name': final String name}) {
+      return (
+        name: name,
+        emails: _contactValues(fields['emails'], fields['email']),
+        phones: _contactValues(fields['phones'], fields['phone']),
+      );
     }
     throw const IdWrongException(description: 'Invalid contact row');
   }
+
+  static List<String> _contactValues(
+    Object? values,
+    Object? legacyValue,
+  ) => switch (values) {
+    null => switch (legacyValue) {
+      final String value => [value],
+      null => const [],
+      _ => throw const IdWrongException(description: 'Invalid contact detail'),
+    },
+    final List<Object?> items => [
+      for (final item in items)
+        if (item is String)
+          item
+        else
+          throw const IdWrongException(description: 'Invalid contact detail'),
+    ],
+    _ => throw const IdWrongException(description: 'Invalid contact detail'),
+  };
 }
 
 /// The executor accepts a decoded `List<dynamic>` for object input variables.
