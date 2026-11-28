@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:tentura/app/sentry/report_user_facing_error.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -13,6 +14,8 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../data/repository/private_avatar_repository.dart';
+import '../../domain/entity/person_note.dart';
+import '../../domain/port/person_note_repository_port.dart';
 import '../../domain/port/phantom_repository_port.dart';
 import '../../domain/use_case/phantom_creation_case.dart';
 
@@ -26,6 +29,7 @@ Future<void> showPhantomCreateSheet(
     GetIt.I<PhantomRepositoryPort>(),
     GetIt.I<PeopleTagsCase>(),
     const PrivateAvatarRepository().upload,
+    (subject, body) => GetIt.I<PersonNoteRepositoryPort>().save(subject, body),
   );
   return showTenturaAdaptiveSheet<void>(
     context: context,
@@ -63,12 +67,15 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   final _tagIds = <String>{};
   late final _tagsLoaded = widget.create.loadTags();
   String _name = '';
+  String _note = '';
   String? _emoji;
   ImagePicked? _photo;
   bool _inviteEdited = false;
   bool _busy = false;
+  bool _saveFailed = false;
 
   String? get _validName => _name.length >= kTitleMinLength ? _name : null;
+  bool get _noteTooLong => _note.runes.length > kPersonNoteMaxLength;
 
   @override
   void dispose() {
@@ -127,10 +134,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
 
   Future<void> _submit(BuildContext actionContext, _CreateAction action) async {
     final name = _validName;
-    if (_busy || name == null) return;
+    if (_busy || name == null || _noteTooLong) return;
     final message = _invite.text;
     final l10n = L10n.of(context)!;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _saveFailed = false;
+    });
     try {
       final create = widget.create;
       final onPhotoSaved = widget.onPhotoSaved;
@@ -139,6 +149,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         name: name,
         position: widget.position,
         tagIds: Set.of(_tagIds),
+        note: _note.trim().isEmpty ? null : _note,
         emoji: _emoji,
         photo: _photo,
       );
@@ -165,15 +176,19 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
       }
     } on Exception catch (error, trace) {
       if (actionContext.mounted) {
-        showSnackBar(
-          actionContext,
-          text: widget.create.hasCreatedPerson
-              ? l10n.errorGenericAction
-              : l10n.personCreateCheckField,
-          isError: true,
-          error: error,
-          stackTrace: trace,
-        );
+        if (widget.create.hasCreatedPerson) {
+          // Keep retries tappable on a compact sheet while the error is visible.
+          _saveFailed = true;
+          reportUserFacingError(error, stackTrace: trace);
+        } else {
+          showSnackBar(
+            actionContext,
+            text: l10n.personCreateCheckField,
+            isError: true,
+            error: error,
+            stackTrace: trace,
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -187,8 +202,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     final theme = Theme.of(context);
     final create = widget.create;
     final canEditPerson = !_busy && !create.hasStarted;
+    final canEditPhoto =
+        !_busy &&
+        (!create.hasStarted ||
+            (create.hasCreatedPerson && !create.hasUploadedPhoto));
     final canSubmit =
         !_busy &&
+        !_noteTooLong &&
         _validName != null &&
         (!create.hasStarted || create.hasCreatedPerson);
 
@@ -250,7 +270,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                       ),
                     ),
                   OutlinedButton.icon(
-                    onPressed: canEditPerson ? _pickPhoto : null,
+                    onPressed: canEditPhoto ? _pickPhoto : null,
                     icon: const Icon(Icons.add_a_photo_outlined),
                     label: Text(
                       _photo == null
@@ -261,7 +281,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   if (_photo != null)
                     IconButton(
                       tooltip: l10n.personPhotoRemove,
-                      onPressed: canEditPerson
+                      onPressed: canEditPhoto
                           ? () => setState(() => _photo = null)
                           : null,
                       icon: const Icon(Icons.delete_outline),
@@ -300,6 +320,18 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
               ),
               SizedBox(height: tt.sectionGap),
               TextField(
+                readOnly: _busy || create.hasSavedNote,
+                minLines: 2,
+                maxLines: 4,
+                decoration: InputDecoration(
+                  labelText: l10n.personNoteLabel,
+                  hintText: l10n.personNoteAddHint,
+                  errorText: _noteTooLong ? l10n.personNoteTooLong : null,
+                ),
+                onChanged: (note) => setState(() => _note = note),
+              ),
+              SizedBox(height: tt.sectionGap),
+              TextField(
                 controller: _invite,
                 enabled: !_busy,
                 decoration: InputDecoration(
@@ -324,6 +356,17 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   child: Text(l10n.personCreateShare),
                 ),
               ),
+              if (_saveFailed) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: TenturaStatusText(
+                    l10n.errorGenericAction,
+                    tone: TenturaTone.danger,
+                    maxLines: null,
+                  ),
+                ),
+                SizedBox(height: tt.rowGap),
+              ],
               FilledButton(
                 onPressed: canSubmit
                     ? () => _submit(context, _CreateAction.save)

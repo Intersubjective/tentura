@@ -154,15 +154,16 @@ ORDER BY page.activity_at DESC, page.id DESC
         final people = await _database.customSelect(
           '''
 WITH $fieldPopulationCtesSql, profiles AS (
-  SELECT u.id, u.display_name,
+  SELECT u.id, u.display_name, contact.contact_name,
     CASE WHEN u.id = \$1 OR u.id IN (SELECT id FROM visible UNION SELECT id FROM bond UNION SELECT id FROM temporary)
       THEN u.handle END AS handle
   FROM public."user" u
+  LEFT JOIN public.user_contact contact ON contact.viewer_id = \$1 AND contact.subject_id = u.id
   WHERE u.id IN (SELECT id FROM population)
     AND NOT public.block_hides(\$1, u.id)
 )
 SELECT id, display_name, handle FROM profiles
-WHERE ${_matches("COALESCE(display_name, '') || ' ' || COALESCE(handle, '')")}
+WHERE ${_matches("concat_ws(' ', display_name, handle, contact_name)")}
 ORDER BY lower(display_name), id
 LIMIT 20
 ''',
