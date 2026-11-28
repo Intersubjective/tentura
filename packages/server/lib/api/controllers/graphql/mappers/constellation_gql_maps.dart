@@ -1,10 +1,18 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 
 import 'gql_public_user_maps.dart';
+
+Map<String, String> phantomTieToGqlMap(PhantomTie tie) => {
+  'id': tie.id,
+  'fromId': tie.fromId,
+  'toId': tie.toId,
+  'kind': tie.kind.value,
+};
 
 Map<String, dynamic> constellationFieldToGqlMap(
   ConstellationFieldSnapshot snapshot, {
@@ -41,6 +49,7 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'createdAt': phantom.createdAt.toIso8601String(),
       },
   ],
+  'ties': snapshot.ties.map(phantomTieToGqlMap).toList(growable: false),
   'posts': snapshot.posts.map(_postToGqlMap).toList(growable: false),
   'memberWebs': snapshot.memberWebs
       .map(constellationMemberWebToGqlMap)

@@ -1,0 +1,3 @@
+mutation PhantomTieCreate($fromId: String!, $toId: String!, $kind: String!) {
+  phantomTieCreate(fromId: $fromId, toId: $toId, kind: $kind)
+}

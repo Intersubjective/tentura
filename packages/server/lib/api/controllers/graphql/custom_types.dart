@@ -1511,6 +1511,14 @@ final gqlTypeConstellationPhantom =
         field('createdAt', graphQLString.nonNullable()),
       ]);
 
+final gqlTypePhantomTie = GraphQLObjectType('PhantomTie', null)
+  ..fields.addAll([
+    field('id', graphQLString.nonNullable()),
+    field('fromId', graphQLString.nonNullable()),
+    field('toId', graphQLString.nonNullable()),
+    field('kind', graphQLString.nonNullable()),
+  ]);
+
 /// Full constellation field snapshot for the JWT viewer.
 final gqlTypeConstellationField =
     GraphQLObjectType(
@@ -1547,6 +1555,10 @@ final gqlTypeConstellationField =
           GraphQLListType(
             gqlTypeConstellationPhantom.nonNullable(),
           ).nonNullable(),
+        ),
+        field(
+          'ties',
+          GraphQLListType(gqlTypePhantomTie.nonNullable()).nonNullable(),
         ),
         // Everyone the viewer trusts directly (#246), each with a node in
         // `peers`; never capped. Empty in an ANCHORS read.

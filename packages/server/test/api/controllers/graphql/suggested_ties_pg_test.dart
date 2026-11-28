@@ -85,6 +85,152 @@ Future<void> main() async {
 
     setUp(() => fixtures.reset());
 
+    group('Suggested ties in the Field snapshot', () {
+      test(
+        'only the viewer’s ties appear even with visible foreign ends',
+        () async {
+          const p1 = _ownEntry;
+          final p2 = generateId('PH');
+          // P2 is a separate entry on A's Field. B can suggest a tie to it
+          // because A is visible to B, while B is also visible to A.
+          await fixtures.seedEntry(_author, p2);
+          final ownId = await api.create(_author, p1);
+          final foreignId = await api.create(
+            _peer,
+            p2,
+            actor: _peer,
+          );
+          expect(await api.list(actor: _peer), [
+            _listedTie(foreignId, _peer, p2),
+          ]);
+          final field = _snapshotData(
+            await api.fieldSnapshot(includeTies: false),
+          );
+          expect(field['peers'], contains(containsPair('id', _peer)));
+          expect(
+            field['phantoms'],
+            allOf(
+              contains(containsPair('id', p1)),
+              contains(containsPair('id', p2)),
+            ),
+          );
+
+          expect(_snapshotTies(await api.fieldSnapshot()), [
+            _listedTie(ownId, _author, p1),
+          ]);
+        },
+      );
+
+      test('a linked destination resolves to the account with the same tie ID '
+          'and kind', () async {
+        final id = await api.create(
+          _ownEntry,
+          _otherOwnEntry,
+          kind: _fromVouchesTo,
+        );
+        final before = await api.fieldSnapshot();
+        await api.linkEntry(_otherOwnEntry, _peer);
+        await fixtures.cacheVisiblePeers(_author, [_peer]);
+        final after = await api.fieldSnapshot();
+
+        expect(_snapshotTies(after), [
+          _listedTie(id, _ownEntry, _peer, kind: _fromVouchesTo),
+        ]);
+        expect(_snapshotTies(before), [
+          _listedTie(id, _ownEntry, _otherOwnEntry, kind: _fromVouchesTo),
+        ]);
+      });
+
+      test('removing an endpoint omits its tie and preserves the rest of '
+          'the Field', () async {
+        await fixtures.trustPeer();
+        await fixtures.cacheVisiblePeers(_author, [_peer]);
+        final removedTie = await api.create(_ownEntry, _otherOwnEntry);
+        final survivingTie = await api.create(_author, _otherOwnEntry);
+        final before = _snapshotData(
+          await api.fieldSnapshot(includeTies: false),
+        );
+        expect(before['peers'], contains(containsPair('id', _peer)));
+        expect(before['edges'], isNotEmpty);
+        final beforePhantoms = before['phantoms'];
+        if (beforePhantoms is! List<Object?>) {
+          fail('The Field must return a list of people without accounts');
+        }
+        expect(
+          beforePhantoms,
+          unorderedEquals([
+            containsPair('id', _ownEntry),
+            containsPair('id', _otherOwnEntry),
+          ]),
+        );
+        final withBothTies = await api.fieldSnapshot();
+
+        await api.deleteEntry(_ownEntry);
+        await fixtures.cacheVisiblePeers(_author, [_peer]);
+        final after = await api.fieldSnapshot();
+
+        expect(_snapshotTies(after), [
+          _listedTie(survivingTie, _author, _otherOwnEntry),
+        ]);
+        expect(
+          _snapshotTies(withBothTies),
+          unorderedEquals([
+            _listedTie(removedTie, _ownEntry, _otherOwnEntry),
+            _listedTie(survivingTie, _author, _otherOwnEntry),
+          ]),
+        );
+        final remaining = _snapshotData(after);
+        expect(remaining['peers'], before['peers']);
+        expect(remaining['edges'], before['edges']);
+        expect(
+          remaining['phantoms'],
+          beforePhantoms.where(
+            (entry) =>
+                entry is Map<String, Object?> && entry['id'] == _otherOwnEntry,
+          ),
+        );
+      });
+
+      test('a tie with an erased linked account is omitted while its row '
+          'still exists', () async {
+        final unresolvedId = await api.create(_ownEntry, _otherOwnEntry);
+        final survivingId = await api.create(_author, _otherOwnEntry);
+        final survivingTie = _listedTie(survivingId, _author, _otherOwnEntry);
+        await api.linkEntry(_ownEntry, _peer);
+        expect(
+          await api.list(),
+          unorderedEquals([
+            _listedTie(unresolvedId, _peer, _otherOwnEntry),
+            survivingTie,
+          ]),
+        );
+        await fixtures.erasePeer();
+        expect(await fixtures.tieRow(unresolvedId), isNotNull);
+        expect(await fixtures.entryLink(_ownEntry), {
+          'linked': true,
+          'merged_user_id': null,
+        });
+        await fixtures.cacheVisiblePeers(_author, const []);
+
+        expect(_snapshotTies(await api.fieldSnapshot()), [survivingTie]);
+      });
+
+      test(
+        'create and delete mutations are reflected by the next snapshot',
+        () async {
+          final before = await api.fieldSnapshot();
+          final id = await api.create(_author, _ownEntry);
+          final created = await api.fieldSnapshot();
+          expect(_success(await api.delete(id), 'phantomTieDelete'), isTrue);
+          final deleted = await api.fieldSnapshot();
+
+          expect(_snapshotTies(created), [_listedTie(id, _author, _ownEntry)]);
+          expect(_snapshotTies(before), isEmpty);
+          expect(_snapshotTies(deleted), isEmpty);
+        },
+      );
+    });
+
     test(
       'the author can store and read all three kinds of suggested tie',
       () async {
@@ -699,6 +845,12 @@ Object? _success(Map<String, Object?> reply, String operation) {
   return _field(reply, operation);
 }
 
+Map<String, Object?> _snapshotData(Map<String, Object?> reply) =>
+    _success(reply, 'constellationField')! as Map<String, Object?>;
+
+Object? _snapshotTies(Map<String, Object?> reply) =>
+    _snapshotData(reply)['ties'];
+
 void _expectRefusal(Map<String, Object?> reply, String operation) {
   // Schema validation and internal errors cannot satisfy a policy refusal.
   expect(reply['errors'], [
@@ -714,6 +866,18 @@ final class _TieApi {
   const _TieApi(this._handler);
 
   final Handler _handler;
+
+  Future<Map<String, Object?>> fieldSnapshot({bool includeTies = true}) =>
+      _post('''
+{
+  constellationField(projection: FULL) {
+    peers { id displayName }
+    phantoms { id displayName }
+    edges { src dst tier }
+    ${includeTies ? 'ties { id fromId toId kind }' : ''}
+  }
+}
+''', const {});
 
   Future<Map<String, Object?>> createResponse(
     String from,
@@ -840,6 +1004,14 @@ final class _TieFixtures {
   const _TieFixtures(this._writer);
 
   final Connection _writer;
+
+  Future<void> trustPeer() => _writer.execute(
+    Sql.named('''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES (@author, @peer, 1)
+'''),
+    parameters: {'author': _author, 'peer': _peer},
+  );
 
   Future<void> reset() async {
     await _writer.execute(

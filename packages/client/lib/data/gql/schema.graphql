@@ -4129,6 +4129,7 @@ type mutation_root {
   phantomLink(phantomId: String!, userId: String!): Boolean!
   phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
   phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
+  phantomTieCreate(fromId: String!, toId: String!, kind: String!): String!
   pollingAct(pollingId: String!, score: Int, variantIds: [String!]): Boolean!
   postClose(id: String!): Boolean!
   postLeave(id: String!): Boolean!
@@ -8401,6 +8402,7 @@ type v2_ConstellationField {
   peersCapped: Boolean!
   # Older snapshot payloads may omit this additive field.
   phantoms: [v2_ConstellationPhantom!]
+  ties: [v2_PhantomTie!]
   linkHints: [v2_ConstellationLinkHint!]
   posts: [v2_ConstellationPost!]!
   requests: [v2_ConstellationRequest!]!
@@ -8410,6 +8412,13 @@ type v2_ConstellationField {
 type v2_ConstellationLinkHint {
   phantomId: String!
   userId: String!
+}
+
+type v2_PhantomTie {
+  id: String!
+  fromId: String!
+  toId: String!
+  kind: String!
 }
 
 type v2_PersonNoteSection {

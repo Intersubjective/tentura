@@ -1,8 +1,8 @@
 import 'package:injectable/injectable.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
-import 'package:tentura_server/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_tie_repository_port.dart';
 

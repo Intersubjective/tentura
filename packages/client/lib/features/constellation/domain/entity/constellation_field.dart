@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
@@ -62,6 +63,7 @@ abstract class ConstellationField with _$ConstellationField {
     @Default([]) List<ConstellationPost> posts,
     @Default([]) List<ConstellationMemberWeb> memberWebs,
     @Default([]) List<Phantom> phantoms,
+    @Default([]) List<PhantomTie> ties,
     @Default([]) List<ConstellationLinkHint> linkHints,
     @Default(false) bool peersCapped,
     @Default(false) bool requestsCapped,

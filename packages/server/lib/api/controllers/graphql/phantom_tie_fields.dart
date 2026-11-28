@@ -1,10 +1,12 @@
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
-import 'package:tentura_server/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 
+import 'custom_types.dart';
 import 'gql_nodel_base.dart';
 import 'input/_input_types.dart';
+import 'mappers/constellation_gql_maps.dart';
 
 final class PhantomTieFields extends GqlNodeBase {
   const PhantomTieFields();
@@ -15,25 +17,12 @@ final class PhantomTieFields extends GqlNodeBase {
   static final _fromId = InputFieldString(fieldName: 'fromId');
   static final _toId = InputFieldString(fieldName: 'toId');
   static final _kind = InputFieldString(fieldName: 'kind');
-  static final _type = GraphQLObjectType('PhantomTie', null)
-    ..fields.addAll([
-      field('id', graphQLString.nonNullable()),
-      field('fromId', graphQLString.nonNullable()),
-      field('toId', graphQLString.nonNullable()),
-      field('kind', graphQLString.nonNullable()),
-    ]);
-
   GraphQLObjectField<dynamic, dynamic> get read => GraphQLObjectField(
     'phantomTies',
-    GraphQLListType(_type.nonNullable()).nonNullable(),
+    GraphQLListType(gqlTypePhantomTie.nonNullable()).nonNullable(),
     resolve: (_, args) async => [
       for (final tie in await _case.list(getCredentials(args).sub))
-        {
-          'id': tie.id,
-          'fromId': tie.fromId,
-          'toId': tie.toId,
-          'kind': tie.kind.value,
-        },
+        phantomTieToGqlMap(tie),
     ],
   );
 

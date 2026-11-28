@@ -10943,6 +10943,26 @@
   "@constellationPhantomStatus": {
     "context": "Status of a person without an account in the Field List and search"
   },
+  "suggestedTieAction": "Suggest a tie",
+  "suggestedTieSheetTitle": "Suggest a tie",
+  "suggestedTieChoosePerson": "Choose who to connect with",
+  "suggestedTieNoTargets": "No one is available to connect with.",
+  "suggestedTieKnowEachOther": "Know each other",
+  "suggestedTieFromVouchesTo": "{fromName} vouches for {toName}",
+  "@suggestedTieFromVouchesTo": {
+    "placeholders": {
+      "fromName": {"type": "String"},
+      "toName": {"type": "String"}
+    }
+  },
+  "suggestedTieToVouchesFrom": "{toName} vouches for {fromName}",
+  "@suggestedTieToVouchesFrom": {
+    "placeholders": {
+      "fromName": {"type": "String"},
+      "toName": {"type": "String"}
+    }
+  },
+  "suggestedTieCreateError": "Couldn’t save the tie. Try again.",
   "peopleWithoutAccounts": "Not on Tentura yet",
   "@peopleWithoutAccounts": {
     "description": "Heading on the People screen. The Russian heading uses the Latin brand as specified in the People design."

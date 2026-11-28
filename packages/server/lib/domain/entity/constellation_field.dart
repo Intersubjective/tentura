@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'constellation_anchor_projection.dart';
 import 'gql_public/image_public_record.dart';
@@ -21,6 +22,7 @@ class ConstellationFieldSnapshot {
     this.directContactIds = const [],
     this.linkHints = const [],
     this.phantoms = const [],
+    this.ties = const [],
     ConstellationAnchorProjection? anchorProjection,
   }) : anchorProjection =
            anchorProjection ?? ConstellationAnchorProjection.empty;
@@ -42,6 +44,7 @@ class ConstellationFieldSnapshot {
   final List<String> directContactIds;
   final List<ConstellationLinkHint> linkHints;
   final List<PhantomRecord> phantoms;
+  final List<PhantomTie> ties;
   final ConstellationAnchorProjection anchorProjection;
 }
 

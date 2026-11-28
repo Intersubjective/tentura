@@ -1,9 +1,9 @@
 import 'package:injectable/injectable.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/utils/id.dart';
 
 import '../entity/person_subject.dart';
-import '../entity/phantom_tie.dart';
 import '../exception.dart';
 import '../port/owner_graph_transaction_port.dart';
 import '../port/phantom_tie_repository_port.dart';

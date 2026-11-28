@@ -103,6 +103,12 @@ query ConstellationFieldFetch(
       inviteCreatedAt
       createdAt
     }
+    ties {
+      id
+      fromId
+      toId
+      kind
+    }
     anchorProjection {
       revision
       anchors {

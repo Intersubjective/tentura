@@ -19,6 +19,7 @@ import '../../domain/entity/constellation_field.dart';
 import 'package:tentura/features/forward/domain/entity/forward_graph.dart';
 import 'package:tentura/features/forward/domain/entity/forward_recipient_offer_status.dart';
 import '../../../graph/domain/entity/edge_details.dart';
+import '../../../graph/domain/entity/graph_edge_pattern.dart';
 import '../../../graph/domain/entity/node_details.dart';
 import '../../../graph/ui/util/graph_scene_ids.dart';
 import '../../../graph/ui/util/tentura_layout_algorithms.dart';
@@ -56,6 +57,8 @@ enum ConstellationEdgeKind {
   /// A temporary person → the Request that made them visible (field
   /// membership v2).
   temporaryPresence,
+
+  suggestedTie,
 }
 
 const kConstellationLayoutMaxHops = 3;
@@ -1012,6 +1015,7 @@ class ConstellationSceneController {
       nodes.add(const FieldDraftNode());
     }
 
+    nodes.addAll(phantomNodes);
     final nodeById = {for (final node in nodes) node.id: node};
 
     void addEdge({
@@ -1019,12 +1023,14 @@ class ConstellationSceneController {
       required String dstId,
       required ConstellationEdgeKind kind,
       double? fade,
+      String? tieId,
     }) {
       final src = nodeById[srcId];
       final dst = nodeById[dstId];
       if (src == null || dst == null) {
         return;
       }
+      final kindName = tieId == null ? kind.name : '${kind.name}:$tieId';
       final edge = EdgeDetails(
         source: src,
         destination: dst,
@@ -1039,20 +1045,24 @@ class ConstellationSceneController {
           ConstellationEdgeKind.webInside ||
           ConstellationEdgeKind.draftRecipient ||
           ConstellationEdgeKind.grewFrom ||
+          ConstellationEdgeKind.suggestedTie ||
           ConstellationEdgeKind.mutualTrust => 1.5,
           ConstellationEdgeKind.forwardBranch => 1.5,
           ConstellationEdgeKind.temporaryPresence => 1,
         },
+        pattern: kind == ConstellationEdgeKind.suggestedTie
+            ? GraphEdgePattern.dotted
+            : GraphEdgePattern.solid,
         arrowAtDestination: kind == ConstellationEdgeKind.helpBranch,
         semanticId:
-            '${tenturaGraphNodeId(src)}->${tenturaGraphNodeId(dst)}#${kind.name}',
+            '${tenturaGraphNodeId(src)}->${tenturaGraphNodeId(dst)}#$kindName',
       );
       if (edgeKindByPair.containsKey(edge.semanticId)) {
         return;
       }
       edges.add(edge);
       edgeKinds[constellationSceneEdgeId(
-            kindName: kind.name,
+            kindName: kindName,
             source: src,
             destination: dst,
           )] =
@@ -1324,6 +1334,15 @@ class ConstellationSceneController {
       _fadeOffTrustChain(chain: chain, edges: edges);
     }
 
+    for (final tie in field.ties) {
+      addEdge(
+        srcId: tie.fromId,
+        dstId: tie.toId,
+        kind: ConstellationEdgeKind.suggestedTie,
+        tieId: tie.id,
+      );
+    }
+
     _applyForwardTreeOverlay(
       forwardTree: forwardTree,
       viewer: viewer,
@@ -1334,7 +1353,6 @@ class ConstellationSceneController {
       edges: edges,
     );
 
-    nodes.addAll(phantomNodes);
     final previous = graphController.renderSnapshot;
     final previousNodeIds = previous.topology.nodesById.keys.toSet();
     graphController.reconcileTopology(

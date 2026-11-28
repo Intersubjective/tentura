@@ -409,6 +409,7 @@ class _V2RoutingLink extends Link {
     'PhantomInviteEnsure',
     'PhantomInviteRotate',
     'PhantomLink',
+    'PhantomTieCreate',
     'PhantomUnmerge',
     'PhantomHintDismiss',
     'ConstellationAnchorsFetch',

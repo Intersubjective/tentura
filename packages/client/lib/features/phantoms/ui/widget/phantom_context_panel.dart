@@ -23,6 +23,7 @@ class PhantomContextPanel extends StatefulWidget {
     required this.linkCandidates,
     required this.onChanged,
     required this.onClose,
+    this.onSuggestTie,
     super.key,
   });
 
@@ -32,6 +33,7 @@ class PhantomContextPanel extends StatefulWidget {
   final List<({String id, String name})> Function() linkCandidates;
   final Future<void> Function() onChanged;
   final VoidCallback onClose;
+  final VoidCallback? onSuggestTie;
 
   @override
   State<PhantomContextPanel> createState() => _PhantomContextPanelState();
@@ -201,6 +203,11 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
             ],
             PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
             SizedBox(height: tt.sectionGap),
+            if (widget.onSuggestTie != null)
+              OutlinedButton(
+                onPressed: _busy ? null : widget.onSuggestTie,
+                child: Text(l10n.suggestedTieAction),
+              ),
             OutlinedButton(
               onPressed: _busy ? null : () => _run(() => _copy(rotate: false)),
               child: Text(l10n.personCreateCopyInvite),

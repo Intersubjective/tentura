@@ -3396,7 +3396,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// while that person is still the selected one, so a late answer for
   /// someone deselected (or replaced) changes nothing on screen.
   void _ensureMutualTrust() {
-    final personId = state.selectedPersonId;
+    final personId = _selectedPeerId;
     final field = state.field;
     final case_ = _mutualTrustCase;
     if (case_ == null ||
@@ -4991,10 +4991,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     };
   }
 
-  /// Person whose trust chain the field highlights: the selected person, or the
+  String? get _selectedPeerId =>
+      state.selectedPersonId == viewerId ? null : state.selectedPersonId;
+
+  /// Person whose trust chain the field highlights: the selected peer, or the
   /// author of the selected Request/Post when only that is selected (#964).
   String? get _trustChainFocusPersonId {
-    final personId = state.selectedPersonId;
+    final personId = _selectedPeerId;
     if (personId != null) {
       return personId;
     }
@@ -5364,7 +5367,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         }
         _toggleComposingPerson(person.id);
       case FieldPersonNode(:final person):
-        if (person.id == viewerId) {
+        if (person.id == viewerId && !phantomsEnabled) {
           return;
         }
         selectPerson(person.id);
@@ -6334,7 +6337,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       composition: composition,
       plan: plan,
       keptPeerIds: state.keptPeerIds,
-      selectedPersonId: state.selectedPersonId,
+      selectedPersonId: _selectedPeerId,
       selectedRequestId: state.selectedRequestId,
       forwardTree: state.forwardTreeOverlay,
       trustChain: selectedTrustChain,

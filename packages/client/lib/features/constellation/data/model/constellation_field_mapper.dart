@@ -1,4 +1,5 @@
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura/data/gql/_g/image_model_v2.data.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/model/image_model_v2.dart';
@@ -84,6 +85,12 @@ ConstellationField mapConstellationFieldFromFieldFetch(
   directContactIds: payload.directContactIds.toList(growable: false),
   phantoms:
       payload.phantoms?.map(_mapPhantom).toList(growable: false) ?? const [],
+  ties: [
+    if (payload.ties case final ties?)
+      for (final tie in ties)
+        if (PhantomTieKind.fromValue(tie.kind) case final kind?)
+          (id: tie.id, fromId: tie.fromId, toId: tie.toId, kind: kind),
+  ],
   linkHints:
       payload.linkHints
           ?.map((hint) => (phantomId: hint.phantomId, userId: hint.userId))

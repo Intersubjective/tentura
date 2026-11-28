@@ -15,6 +15,7 @@ import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import '../database/tentura_db.dart' hide ConstellationAnchor;
 import 'constellation_anchor_projection_reader.dart';
 import 'constellation_field_repository.dart';
+import 'phantom_tie_repository.dart';
 import 'room_unread_sql.dart';
 
 /// Builds [ConstellationFieldSnapshot] inside an existing read snapshot transaction.
@@ -284,6 +285,7 @@ final class ConstellationFieldSnapshotReader {
       memberWebs: postFeed.memberWebs,
       linkHints: linkHints,
       phantoms: phantoms,
+      ties: await PhantomTieRepository(_database).list(viewerId),
       directContactIds: [
         for (final id in directContactIds)
           if (peerIds.contains(id)) id,

@@ -1,5 +1,6 @@
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
+
 import '../entity/person_subject.dart';
-import '../entity/phantom_tie.dart';
 import 'owner_graph_transaction_port.dart';
 
 abstract interface class PhantomTieRepositoryPort {

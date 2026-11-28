@@ -7,6 +7,7 @@ import 'package:tentura/data/service/remote_api_client/remote_request_client.dar
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import '../../domain/port/phantom_repository_port.dart';
 import '../../domain/entity/phantom_import.dart';
@@ -19,6 +20,7 @@ import '../gql/_g/phantom_hint_dismiss.req.gql.dart';
 import '../gql/_g/phantom_invite_ensure.req.gql.dart';
 import '../gql/_g/phantom_invite_rotate.req.gql.dart';
 import '../gql/_g/phantom_link.req.gql.dart';
+import '../gql/_g/phantom_tie_create.req.gql.dart';
 import '../gql/_g/phantom_unmerge.req.gql.dart';
 import '../gql/_g/phantom_update.req.gql.dart';
 
@@ -180,6 +182,21 @@ final class PhantomRepository implements PhantomRepositoryPort {
         ..userId = userId,
     ),
     (data) => data.phantomHintDismiss,
+  );
+
+  @override
+  Future<String> createTie({
+    required String fromId,
+    required String toId,
+    required PhantomTieKind kind,
+  }) => _mutate(
+    GPhantomTieCreateReq(
+      (builder) => builder.vars
+        ..fromId = fromId
+        ..toId = toId
+        ..kind = kind.value,
+    ),
+    (data) => data.phantomTieCreate,
   );
 
   Future<TResult> _mutate<TData, TVars, TResult>(
