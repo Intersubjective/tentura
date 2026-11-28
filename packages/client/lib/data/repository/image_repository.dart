@@ -25,10 +25,8 @@ class ImageRepository implements BeaconImagePort {
   final _imagePicker = ImagePicker();
 
   Future<ImagePicked?> pickImage() async {
-    final maxDimension = kImageMaxDimension.toDouble();
+    // The private avatar upload applies a pixel-area limit to the original.
     final xFile = await _imagePicker.pickImage(
-      maxHeight: maxDimension,
-      maxWidth: maxDimension,
       source: ImageSource.gallery,
     );
     return xFile == null ? null : await _xFileToPicked(xFile);

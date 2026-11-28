@@ -6880,6 +6880,7 @@
   "personPhotoAdd": "Добавить фото",
   "personPhotoChange": "Сменить фото",
   "personPhotoRemove": "Удалить фото",
+  "personPhotoDimensionsTooLarge": "Фото слишком большое. Выберите фото меньшего размера.",
   "personCreateAction": "+ Человек",
   "contactImportEntry": "Импорт из контактов",
   "contactImportAction": "Импортировать",

@@ -104,6 +104,12 @@ const String kUserAgent = kAppTitle;
 
 const kContentTypeHtml = 'text/html';
 const kContentTypeJpeg = 'image/jpeg';
+
+/// Bound decoder and BlurHash work while allowing a 1024×1024 private avatar.
+const kMaxPrivateAvatarPixels = 1024 * 1024;
+
+/// The API rejection for a JPEG that exceeds [kMaxPrivateAvatarPixels].
+const kPrivateAvatarDimensionsError = 'JPEG dimensions are too large';
 const kContentApplicationJson = 'application/json';
 const kContentApplicationJavaScript = 'application/javascript';
 const kContentApplicationFormUrlencoded = 'application/x-www-form-urlencoded';

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
@@ -311,6 +313,36 @@ void main() {
         await getIt.reset();
         getIt.skipDoubleRegistration = false;
       });
+
+      if (enabled) {
+        test(
+          'root router logs a request without its redirect avatar key',
+          () async {
+            const path = '/_qa/latest-email';
+            final uri = Uri.https('test.tentura.local', path, {
+              'returnTo': Uri(
+                path: '/api/v2/private-avatars',
+                queryParameters: {'objectKey': 'private/owner123/photo.jpg'},
+              ).toString(),
+              'y': '2',
+            });
+            final lines = <String>[];
+            final response = await runZoned(
+              () async => await handler(Request('GET', uri)),
+              zoneSpecification: ZoneSpecification(
+                print: (_, _, _, line) => lines.add(line),
+              ),
+            );
+
+            expect(response.statusCode, 404);
+            final matching = lines.where((line) => line.contains(path));
+            expect(matching, hasLength(1), reason: 'captured logs: $lines');
+            final line = matching.single;
+            expect(line, contains('y=2'));
+            expect(line, isNot(contains(RegExp('owner123|photo[.]jpg'))));
+          },
+        );
+      }
 
       for (final route in _routes) {
         if (!enabled) {

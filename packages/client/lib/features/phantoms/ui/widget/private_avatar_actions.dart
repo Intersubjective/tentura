@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura_root/consts.dart';
 
 import '../../data/repository/private_avatar_repository.dart';
 import '../../domain/entity/person_note.dart';
@@ -44,9 +46,14 @@ class _PrivateAvatarActionsState extends State<PrivateAvatarActions> {
       await onChanged();
     } on Exception catch (error, trace) {
       if (mounted) {
+        final l10n = L10n.of(context)!;
         showSnackBar(
           context,
-          text: L10n.of(context)!.errorGenericAction,
+          text: switch (error) {
+            RemoteApiException(message: kPrivateAvatarDimensionsError) =>
+              l10n.personPhotoDimensionsTooLarge,
+            _ => l10n.errorGenericAction,
+          },
           isError: true,
           error: error,
           stackTrace: trace,

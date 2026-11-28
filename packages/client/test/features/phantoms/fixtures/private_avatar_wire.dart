@@ -53,12 +53,17 @@ class PrivateAvatarWire {
       otherAccountHolderId: 'Alex',
     },
     this.responseFor,
+    this.uploadError,
+    ({Uint8List bytes, String name})? pickedImage,
     bool pauseUploadResponse = false,
   }) : _seedPhotos = {
          for (final (index, id) in savedAvatars.indexed)
            id: _photoJpeg(20 + index * 30),
        },
-       _picker = _JpegPicker(_photoJpeg(170)),
+       _picker = _GalleryPicker(
+         pickedImage?.bytes ?? _photoJpeg(170),
+         pickedImage?.name ?? 'portrait.jpg',
+       ),
        _uploadResponseGate = pauseUploadResponse ? Completer<void>() : null {
     _privatePhotos.addAll(_seedPhotos);
   }
@@ -73,7 +78,8 @@ class PrivateAvatarWire {
   /// Overrides the payload for calls the scenario handles. Null uses the
   /// ordinary Field or avatar fixture response.
   final FutureOr<Object?> Function(AvatarWireCall)? responseFor;
-  final _JpegPicker _picker;
+  final Map<String, Object?>? uploadError;
+  final _GalleryPicker _picker;
   final Completer<void>? _uploadResponseGate;
   final calls = <AvatarWireCall>[];
   final returnedAvatarFlags = <Map<String, bool>>[];
@@ -245,6 +251,11 @@ class PrivateAvatarWire {
     calls.add(call);
     if (call.field == 'personPrivateAvatarUpload') {
       await _uploadResponseGate?.future;
+      if (uploadError case final error?) {
+        return _json({
+          'errors': [error],
+        });
+      }
     }
     final respond = responseFor;
     final override = respond == null ? null : await respond(call);
@@ -442,10 +453,11 @@ http.StreamedResponse _json(Map<String, Object?> body) => http.StreamedResponse(
   headers: {'content-type': 'application/json'},
 );
 
-class _JpegPicker extends ImagePickerPlatform {
-  _JpegPicker(this.bytes);
+class _GalleryPicker extends ImagePickerPlatform {
+  _GalleryPicker(this.bytes, this.name);
 
   final Uint8List bytes;
+  final String name;
   int picks = 0;
 
   @override
@@ -455,7 +467,7 @@ class _JpegPicker extends ImagePickerPlatform {
   }) async {
     expect(source, ImageSource.gallery);
     picks++;
-    return XFile.fromData(bytes, name: 'portrait.jpg', mimeType: 'image/jpeg');
+    return XFile.fromData(bytes, name: name, mimeType: lookupMimeType(name));
   }
 }
 

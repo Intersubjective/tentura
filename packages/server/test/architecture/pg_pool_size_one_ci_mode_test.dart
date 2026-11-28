@@ -95,14 +95,27 @@ void main() {
       expect(yaml, matches(RegExp('^  $_multiTag:', multiLine: true)));
     });
 
-    test('the private avatar row-lock tests opt into the normal pool', () {
+    test('only the private avatar row-lock case requires the normal pool', () {
       final source = File(
         'test/data/database/private_avatar_cleanup_pg_test.dart',
       ).readAsStringSync();
       final fileTags = _tagDeclarations.first.firstMatch(source)?.group(1);
       expect(
         fileTags,
-        allOf(contains("'pg'"), contains("'$_multiTag'")),
+        allOf(contains("'pg'"), isNot(contains("'$_multiTag'"))),
+      );
+      final normalPoolTests = source
+          .split(RegExp(r'^ +test\(', multiLine: true))
+          .skip(1)
+          .where(
+            (registration) => _tagDeclarations.last
+                .allMatches(registration)
+                .any((tag) => tag[1]?.contains("'$_multiTag'") ?? false),
+          );
+      expect(normalPoolTests, hasLength(1));
+      expect(
+        normalPoolTests.single,
+        contains("'collects available work while another queue row is locked'"),
       );
     });
 
