@@ -293,7 +293,17 @@ WHERE p.id = $1 AND p.owner_id = $2 AND p.merged_at IS NULL
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     final count = await _database.customUpdate(
-      r'DELETE FROM public.phantom WHERE id = $1 AND owner_id = $2',
+      r'''
+DELETE FROM public.phantom p
+WHERE p.id = $1 AND p.owner_id = $2
+  AND NOT EXISTS (
+    SELECT 1 FROM public.invitation i
+    WHERE i.phantom_id = p.id AND i.invited_id IS NOT NULL
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM public.phantom_merge m WHERE m.phantom_id = p.id
+  )
+''',
       variables: [Variable.withString(id), Variable.withString(ownerId)],
     );
     return count != 0;

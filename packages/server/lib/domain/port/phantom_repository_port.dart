@@ -72,6 +72,7 @@ abstract interface class PhantomRepositoryPort {
     required bool rotate,
   });
 
+  /// Deletes an owned entry only if it has no accepted invites or merge history.
   Future<bool> delete(
     OwnerGraphScope scope, {
     required String ownerId,
