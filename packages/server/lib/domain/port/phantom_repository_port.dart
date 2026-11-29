@@ -1,5 +1,7 @@
 import 'dart:math' show max;
 
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
 
@@ -23,6 +25,7 @@ abstract interface class PhantomRepositoryPort {
     required String id,
     required String name,
     required String? emoji,
+    ConstellationAnchorPosition? position,
   });
 
   Future<void> saveImportedContactPoints(

@@ -1,6 +1,7 @@
 import 'package:drift_postgres/drift_postgres.dart' show PgTypes;
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show ServerException, Type, TypedValue;
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'package:tentura_server/domain/exception.dart';
@@ -10,6 +11,7 @@ import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
 import 'package:tentura_server/env.dart';
 
 import '../database/tentura_db.dart';
+import 'constellation_viewer_tx.dart';
 import 'owner_graph_unit_of_work.dart';
 
 @LazySingleton(as: PhantomRepositoryPort)
@@ -42,6 +44,7 @@ FROM public.phantom WHERE owner_id = $1 AND merged_at IS NULL
     required String id,
     required String name,
     required String? emoji,
+    ConstellationAnchorPosition? position,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     await _writeDisplayName(
@@ -60,6 +63,16 @@ VALUES ($1, true) ON CONFLICT (viewer_id) DO NOTHING
 ''',
       [ownerId],
     );
+    if (position != null) {
+      await placeAnchorInOwnerScope(
+        _database,
+        scope: scope,
+        viewerId: ownerId,
+        target: ConstellationAnchorPhantomTarget(id),
+        position: position,
+        additionalWatermarkTargets: const {},
+      );
+    }
   }
 
   @override

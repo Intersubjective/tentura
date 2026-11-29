@@ -14,6 +14,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart' hide ConstellationAnchor;
 import 'attention_dispatch_repository.dart';
+import 'constellation_viewer_tx.dart';
 import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'people_tag_capacity.dart';
@@ -567,7 +568,8 @@ WHERE gc.object_key = $1 AND EXISTS (
     if (prior == null) {
       await _deletePin(ownerId, person);
     } else {
-      await _anchors.upsertScoped(
+      await placeAnchorInOwnerScope(
+        _database,
         scope: scope,
         viewerId: ownerId,
         target: person,
@@ -576,7 +578,8 @@ WHERE gc.object_key = $1 AND EXISTS (
         forceRevision: true,
       );
     }
-    await _anchors.upsertScoped(
+    await placeAnchorInOwnerScope(
+      _database,
       scope: scope,
       viewerId: ownerId,
       target: phantom,
@@ -658,7 +661,8 @@ WHERE viewer_id = $1 AND (
     final person = ConstellationAnchorPersonTarget(userId);
     final phantom = ConstellationAnchorPhantomTarget(phantomId);
 
-    await _anchors.upsertScoped(
+    await placeAnchorInOwnerScope(
+      _database,
       scope: scope,
       viewerId: ownerId,
       target: person,

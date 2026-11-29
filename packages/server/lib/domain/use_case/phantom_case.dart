@@ -10,7 +10,6 @@ import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
-import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
@@ -59,7 +58,6 @@ final class PhantomCase {
   const PhantomCase(
     this._ownerGraph,
     this._repository,
-    this._anchors,
     this._postLock,
     this._forwardCase,
     this._pendingForwards,
@@ -69,7 +67,6 @@ final class PhantomCase {
 
   final OwnerGraphTransactionPort _ownerGraph;
   final PhantomRepositoryPort _repository;
-  final ScopedConstellationAnchorRepositoryPort _anchors;
   final PostLockPort _postLock;
   final ForwardCase _forwardCase;
   final PhantomPendingForwardRepositoryPort _pendingForwards;
@@ -93,16 +90,8 @@ final class PhantomCase {
         id: id,
         name: displayName,
         emoji: emoji,
+        position: position,
       );
-      if (position != null) {
-        await _anchors.upsertScoped(
-          scope: scope,
-          viewerId: ownerId,
-          target: ConstellationAnchorPhantomTarget(id),
-          position: position,
-          additionalWatermarkTargets: const {},
-        );
-      }
       return id;
     });
   }

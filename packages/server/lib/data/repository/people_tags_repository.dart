@@ -80,8 +80,11 @@ UPDATE public.person_tag_suggestion_state
   order: 1,
 )
 class PeopleTagsRepository implements ScopedPeopleTagsRepositoryPort {
-  PeopleTagsRepository(this._database)
-    : _ownerGraph = OwnerGraphUnitOfWork(_database);
+  PeopleTagsRepository(TenturaDb database)
+    : this.withOwnerGraph(database, OwnerGraphUnitOfWork(database));
+
+  @FactoryMethod()
+  PeopleTagsRepository.withOwnerGraph(this._database, this._ownerGraph);
 
   /// The most people one tag can hold.
 

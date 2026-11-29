@@ -10,6 +10,7 @@ import 'package:injectable/injectable.dart' show Environment;
 import 'package:mockito/mockito.dart' show Fake;
 import 'package:postgres/postgres.dart';
 import 'package:shelf_plus/shelf_plus.dart' show Request;
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
@@ -1125,12 +1126,14 @@ final class _RepositoryWithAvailableCapacity extends Fake
     required String id,
     required String name,
     required String? emoji,
+    ConstellationAnchorPosition? position,
   }) => _repository.insert(
     scope,
     ownerId: ownerId,
     id: id,
     name: name,
     emoji: emoji,
+    position: position,
   );
 
   @override

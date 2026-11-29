@@ -20,8 +20,14 @@ const _columns = 'tag_id, x_units, y_units, revision';
 @LazySingleton(as: ConstellationTagMagnetRepositoryPort)
 class ConstellationTagMagnetRepository
     implements ConstellationTagMagnetRepositoryPort {
-  ConstellationTagMagnetRepository(this._database)
-    : _ownerGraph = OwnerGraphUnitOfWork(_database);
+  ConstellationTagMagnetRepository(TenturaDb database)
+    : this.withOwnerGraph(database, OwnerGraphUnitOfWork(database));
+
+  @FactoryMethod()
+  ConstellationTagMagnetRepository.withOwnerGraph(
+    this._database,
+    this._ownerGraph,
+  );
 
   final TenturaDb _database;
   final OwnerGraphTransactionPort _ownerGraph;

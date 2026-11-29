@@ -123,8 +123,14 @@ RETURNING 1
 @LazySingleton(as: ConstellationLayoutSnapshotRepositoryPort)
 class ConstellationLayoutSnapshotRepository
     implements ConstellationLayoutSnapshotRepositoryPort {
-  ConstellationLayoutSnapshotRepository(this._db)
-    : _ownerGraph = OwnerGraphUnitOfWork(_db);
+  ConstellationLayoutSnapshotRepository(TenturaDb db)
+    : this.withOwnerGraph(db, OwnerGraphUnitOfWork(db));
+
+  @FactoryMethod()
+  ConstellationLayoutSnapshotRepository.withOwnerGraph(
+    this._db,
+    this._ownerGraph,
+  );
 
   final TenturaDb _db;
   final OwnerGraphTransactionPort _ownerGraph;
