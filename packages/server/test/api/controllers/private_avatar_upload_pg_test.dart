@@ -172,6 +172,29 @@ Future<void> main() async {
       subject = (userId: await fixture.user(), phantomId: null);
     });
 
+    test(
+      'download requires a Bearer authorization scheme for a valid owner JWT',
+      () async {
+        final key = await fixture.seedAvatar(owner, subject, jpeg);
+        final token = getIt<AuthCase>().issueAccessToken(owner).rawToken;
+
+        final bearer = await fixture.download(
+          key,
+          viewer: owner,
+          authorization: 'Bearer $token',
+        );
+        expect(bearer.statusCode, HttpStatus.ok);
+        expect(bearer.bodyBytes, jpeg);
+
+        final digest = await fixture.download(
+          key,
+          viewer: owner,
+          authorization: 'Digest $token',
+        );
+        expect(digest.statusCode, HttpStatus.unauthorized);
+      },
+    );
+
     group('Private avatar requests keep identifiers out of Drift logs', () {
       setUp(() async {
         expect(getIt<MainDbPool>().logStatements, isTrue);
@@ -1165,13 +1188,17 @@ mutation PersonPrivateAvatarDelete($userId: String, $phantomId: String) {
     expect(payload['data'], containsPair('personPrivateAvatarDelete', isTrue));
   }
 
-  Future<http.Response> download(String key, {required String? viewer}) =>
-      _client.get(
-        _origin
-            .resolve(_avatarPath)
-            .replace(queryParameters: {'objectKey': key}),
-        headers: {if (viewer != null) 'authorization': _bearer(viewer)},
-      );
+  Future<http.Response> download(
+    String key, {
+    required String? viewer,
+    String? authorization,
+  }) {
+    final header = authorization ?? (viewer == null ? null : _bearer(viewer));
+    return _client.get(
+      _origin.resolve(_avatarPath).replace(queryParameters: {'objectKey': key}),
+      headers: {'authorization': ?header},
+    );
+  }
 
   String _bearer(String user) =>
       'Bearer ${getIt<AuthCase>().issueAccessToken(user).rawToken}';

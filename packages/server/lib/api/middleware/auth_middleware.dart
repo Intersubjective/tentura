@@ -103,14 +103,17 @@ class AuthMiddleware {
   }
 
   String _extractAuthTokenFromHeaders(Map<String, String> headers) {
-    const bearerPrefixLength = 'Bearer '.length;
+    const bearerPrefix = 'bearer ';
     final authHeader = headers[kHeaderAuthorization];
 
-    if (authHeader == null || authHeader.length <= bearerPrefixLength) {
+    if (authHeader == null ||
+        authHeader.length < bearerPrefix.length ||
+        authHeader.substring(0, bearerPrefix.length).toLowerCase() !=
+            bearerPrefix) {
       throw const AuthorizationHeaderWrongException();
     }
 
-    final token = authHeader.substring(bearerPrefixLength).trim();
+    final token = authHeader.substring(bearerPrefix.length).trim();
     if (token.isEmpty) {
       throw const AuthorizationHeaderWrongException();
     }

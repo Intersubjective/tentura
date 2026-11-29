@@ -220,4 +220,50 @@ void main() {
       expect(await res.readAsString(), _accountId);
     });
   });
+
+  group('Requests with a non-Bearer authorization scheme', () {
+    test('receive 401 on routes with optional JWT authentication', () async {
+      final token = authCase.issueAccessToken(_accountId).rawToken;
+      final handler = middleware.extractJwtClaims(echoSub);
+
+      final res = await handler(gqlRequest(authorization: 'Digest $token'));
+
+      expect(res.statusCode, 401);
+    });
+
+    test('continue anonymously on session routes without a cookie', () async {
+      final token = authCase.issueAccessToken(_accountId).rawToken;
+      final handler = middleware.extractJwtOrSessionClaims(echoSub);
+
+      final res = await handler(gqlRequest(authorization: 'Digest $token'));
+
+      expect(res.statusCode, 200);
+      expect(await res.readAsString(), 'anon');
+    });
+
+    test('use the session account when a valid cookie is present', () async {
+      const cookieAccountId = 'Ubbbbbbbbbbbb';
+      final withCookie = AuthMiddleware(
+        authCase,
+        SessionCase(
+          _FakeSessionRepository(accountId: cookieAccountId),
+          authCase,
+          env: Env(environment: 'test'),
+          logger: Logger('AuthMiddlewareTest'),
+        ),
+      );
+      final token = authCase.issueAccessToken(_accountId).rawToken;
+      final handler = withCookie.extractJwtOrSessionClaims(echoSub);
+
+      final res = await handler(
+        gqlRequest(
+          authorization: 'Digest $token',
+          cookie: '$kCookieSessionName=sess',
+        ),
+      );
+
+      expect(res.statusCode, 200);
+      expect(await res.readAsString(), cookieAccountId);
+    });
+  });
 }
