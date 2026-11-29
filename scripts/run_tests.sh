@@ -325,6 +325,27 @@ client_run() {
   return "$rc"
 }
 
+if [[ "$profile" == client-files || "$profile" == server-files ]]; then
+  (
+    cd "$ROOT/packages/${profile%-files}"
+    while (( $# )); do
+      path="$1"; shift
+      case "$path" in
+        --plain-name|--name|--tags|-t|--exclude-tags|-x|--platform|-p|\
+        --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
+        --test-randomize-ordering-seed|--total-shards|--shard-index|-n)
+          if (( $# )); then shift; fi
+          continue ;;
+        -*) continue ;;
+      esac
+      if [[ ! -e "$path" ]]; then
+        printf 'malformed command: test path not found: %s\n' "$path" >&2
+        exit 2
+      fi
+    done
+  )
+fi
+
 case "$profile" in
   server-files) server_files "$@" ;;
   server-affected) affected_tests t packages/server; server_files "${t[@]}"; affected_green ;;

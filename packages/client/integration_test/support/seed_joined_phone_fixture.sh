@@ -17,6 +17,7 @@ second="$(bootstrap "$(jq -nc --arg runId "$run_id-second"   --arg authorEmail "
 # real signup against the worker or waiting for its production backoff.
 docker compose --project-directory "$root" exec -T postgres psql   -X -q -U "${POSTGRES_USERNAME:-postgres}" -d "${POSTGRES_DBNAME:-postgres}"   -v ON_ERROR_STOP=1   -v owner_id="$(jq -er '.authorUserId' <<<"$first")"   -v first_joiner="$(jq -er '.helperUserId' <<<"$first")"   -v second_joiner="$(jq -er '.helperUserId' <<<"$second")"   >/dev/null <<'SQL'
 BEGIN;
+SET LOCAL lock_timeout = '60s';
 SELECT pg_advisory_xact_lock(hashtextextended('owner_graph:' || :'owner_id', 4242));
 SELECT set_config('tentura.owner_scopes', jsonb_build_array(:'owner_id'::text)::text, true);
 
