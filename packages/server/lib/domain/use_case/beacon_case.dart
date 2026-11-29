@@ -255,16 +255,6 @@ final class BeaconCase extends UseCaseBase {
     }
   }
 
-  Future<void> _scheduleHashTaskNonFatal(String imageId) async {
-    try {
-      await _tasksRepository.schedule(
-        TaskEntity(details: TaskCalculateImageHashDetails(imageId: imageId)),
-      );
-    } catch (e, st) {
-      logger.warning('failed to schedule hash task for image $imageId', e, st);
-    }
-  }
-
   Future<BeaconEntity> create({
     required String userId,
     required String title,
@@ -617,7 +607,7 @@ final class BeaconCase extends UseCaseBase {
       rethrow;
     }
 
-    await _scheduleHashTaskNonFatal(imageId);
+    await _tasksRepository.scheduleImageHashNonFatal(imageId, logger: logger);
 
     return BeaconImageAddedResult(imageId: imageId, beacon: beacon);
   }
@@ -678,7 +668,7 @@ final class BeaconCase extends UseCaseBase {
       rethrow;
     }
 
-    await _scheduleHashTaskNonFatal(imageId);
+    await _tasksRepository.scheduleImageHashNonFatal(imageId, logger: logger);
 
     return BeaconImageStagedResult(imageId: imageId, beaconId: beaconId);
   }

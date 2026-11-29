@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -193,10 +194,16 @@ class _Images extends Fake implements ImageRepositoryPort {
 
 class _Tasks extends Fake implements TaskRepositoryPort {
   final scheduled = <TaskEntity>[];
+  final failuresByImageId = <String, Error>{};
 
   @override
   Future<String> schedule(TaskEntity task) async {
     scheduled.add(task);
+    final details = task.details;
+    if (details is TaskCalculateImageHashDetails) {
+      final failure = failuresByImageId[details.imageId];
+      if (failure != null) throw failure;
+    }
     return 'task-${scheduled.length}';
   }
 }
@@ -214,12 +221,19 @@ void main() {
   late _Facts facts;
   late _Images images;
   late _Tasks tasks;
+  late Logger logger;
+  late List<LogRecord> logRecords;
+  late StreamSubscription<LogRecord> logSub;
   late BeaconFactCardCase case_;
 
   setUp(() {
     facts = _Facts();
     images = _Images();
     tasks = _Tasks();
+    logRecords = <LogRecord>[];
+    logger = Logger.detached('BeaconFactCardPrepareCopiesTest')
+      ..level = Level.ALL;
+    logSub = logger.onRecord.listen(logRecords.add);
     case_ = BeaconFactCardCase(
       facts,
       _UnusedRoom(),
@@ -228,9 +242,11 @@ void main() {
       _UnusedHierarchy(),
       FakeBeaconAccessGuard(),
       env: Env(environment: Environment.test),
-      logger: Logger('BeaconFactCardPrepareCopiesTest'),
+      logger: logger,
     );
   });
+
+  tearDown(() => logSub.cancel());
 
   Future<({List<PreparedFactCopy> prepared, Map<String, String> alreadyThere})>
   prepare(
@@ -786,4 +802,74 @@ void main() {
       expect(images.compensated, isEmpty);
     },
   );
+
+  group('settleInsertedCopies', () {
+    PreparedFactCopy preparedCopy(String id, List<String> imageIds) =>
+        PreparedFactCopy(
+          factCardId: id,
+          originFactCardId: 'Forig0000001',
+          originRevisionSeq: 1,
+          originBeaconKind: 0,
+          factText: 'copied fact',
+          attachmentsJson: '[]',
+          newImageIds: imageIds,
+        );
+
+    test(
+      'schedules hash tasks for inserted copies and compensates raced ones',
+      () async {
+        final kept = preparedCopy('Fkept0000001', ['Iimg00000001', 'Iimg00000002']);
+        final raced = preparedCopy('Frace0000002', ['Iimg00000003']);
+
+        await case_.settleInsertedCopies(
+          prepared: [kept, raced],
+          insertedIds: ['Fkept0000001', 'Fexisting001'],
+          actorUserId: 'Uactor000001',
+        );
+
+        expect(
+          tasks.scheduled.map((t) => t.details).toList(),
+          [
+            const TaskCalculateImageHashDetails(imageId: 'Iimg00000001'),
+            const TaskCalculateImageHashDetails(imageId: 'Iimg00000002'),
+          ],
+        );
+        expect(images.compensated, [
+          (imageId: 'Iimg00000003', authorId: 'Uactor000001'),
+        ]);
+        expect(logRecords, isEmpty);
+      },
+    );
+
+    test(
+      'logs a warning and continues scheduling when a hash task fails (non-fatal)',
+      () async {
+        final failure = StateError('task queue unavailable');
+        tasks.failuresByImageId['Iimg00000001'] = failure;
+        final copy = preparedCopy('Fkept0000001', ['Iimg00000001', 'Iimg00000002']);
+
+        await case_.settleInsertedCopies(
+          prepared: [copy],
+          insertedIds: ['Fkept0000001'],
+          actorUserId: 'Uactor000001',
+        );
+
+        expect(
+          tasks.scheduled.map((t) => t.details).toList(),
+          [
+            const TaskCalculateImageHashDetails(imageId: 'Iimg00000001'),
+            const TaskCalculateImageHashDetails(imageId: 'Iimg00000002'),
+          ],
+        );
+        expect(logRecords, hasLength(1));
+        expect(logRecords.single.level, Level.WARNING);
+        expect(
+          logRecords.single.message,
+          'failed to schedule hash task for image Iimg00000001',
+        );
+        expect(logRecords.single.error, same(failure));
+        expect(logRecords.single.stackTrace, isNotNull);
+      },
+    );
+  });
 }
