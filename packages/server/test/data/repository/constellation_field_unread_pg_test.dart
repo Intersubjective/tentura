@@ -535,7 +535,24 @@ VALUES ('$_request', '$_helper', 2, 0, 3)
         () async {
           await beacon(_post, post: true);
           await visibleAuthor();
-          // Warm the visibility/first-seen caches before counting either read.
+          // The author is already visible through mutual trust. Populate the
+          // stored set at the fixture's current epoch and generation so this
+          // SQL budget does not depend on the shared MeritRank service.
+          await session.writer.execute(
+            Sql.named('''
+INSERT INTO public.person_visible_set_cache
+  (viewer_id, ctx, mr_epoch, trust_gen, peer_ids)
+SELECT @viewer, '', e.epoch, g.generation, ARRAY[@author]::text[]
+FROM public.mr_publish_epoch e CROSS JOIN public.visibility_trust_generation g
+WHERE e.id = true AND g.id = true
+ON CONFLICT (viewer_id, ctx) DO UPDATE
+SET mr_epoch = EXCLUDED.mr_epoch,
+    trust_gen = EXCLUDED.trust_gen,
+    peer_ids = EXCLUDED.peer_ids
+'''),
+            parameters: {'viewer': _viewer, 'author': _author},
+          );
+          // Record the author's first sighting before measuring steady state.
           await field();
           counter.reset();
           final small = refresh
