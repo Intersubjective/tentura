@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 // The VM runner supports mirrors, which the Flutter workspace analyzer hides.
 // ignore: uri_does_not_exist
 import 'dart:mirrors' as vm;
@@ -9,15 +10,18 @@ import 'dart:mirrors' as vm;
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
+import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/entity/forward_delivery_result.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/notification_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/notification/notification_copy_renderer.dart';
 import 'package:tentura_server/domain/notification/notification_identity.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
@@ -30,6 +34,7 @@ import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
@@ -47,7 +52,7 @@ import '../../support/pg_test_public_keys.dart';
 import '../../support/pg_wait.dart';
 import '../../support/session_database_di_harness.dart';
 
-const _sender = 'UrecoverySndr';
+const _sender = 'U8f3200000001';
 const _joiner = 'UrecoveryJoin';
 const _oldRecipient = 'UrecoveryPrev';
 const _senderName = 'Vadim';
@@ -89,6 +94,151 @@ Future<void> main() async {
     });
 
     setUp(() => fixture.reset());
+
+    group('Invite forward note length', () {
+      final tooLongMessage = matches(
+        RegExp(
+          r'(?=.*\bnote\b)(?=.*(?:too long|exceed|at most|maximum|limit|2048))',
+          caseSensitive: false,
+        ),
+      );
+
+      test(
+        'the use case rejects an oversized note with a domain error',
+        () async {
+          final request = await fixture.createRequest();
+
+          await expectLater(
+            Future<String>.sync(
+              () => getIt<PhantomCase>().forwardRequest(
+                ownerId: _sender,
+                phantomId: fixture.person,
+                beaconId: request,
+                note: 'a' * 2049,
+              ),
+            ),
+            throwsA(
+              isA<ExceptionBase>().having(
+                (error) => error.description,
+                'description',
+                tooLongMessage,
+              ),
+            ),
+          );
+        },
+      );
+
+      for (final nonBmp in [false, true]) {
+        test(
+          'a forward delivers a full-length ${nonBmp ? 'non-BMP' : 'ASCII'} note '
+          'unchanged and rejects one extra character',
+          () async {
+            final note = nonBmp ? '😀' * 2048 : ' ${'a' * 2046} ';
+            final oversized = note + (nonBmp ? '😀' : ' ');
+            final api = (await getIt.getAsync<RootRouter>()).routeHandler();
+            final request = await fixture.createRequest();
+            final person = fixture.person;
+            final reply = await _forwardViaGraphQL(api, request, person, note);
+            final code = (await fixture.inviteCodes(person)).single;
+            _expectInviteLink(reply, code, request);
+
+            final pending = (await fixture.pendingRows(request, person)).single;
+            expect(pending, containsPair('state', 'pending'));
+            expect(pending, containsPair('note', note));
+
+            if (!nonBmp) {
+              for (final optionalNote in <String?>[null, '']) {
+                final otherPerson = await fixture.createMapEntry();
+                final otherRequest = await fixture.createRequest();
+                expect(await fixture.inviteCodes(otherPerson), isEmpty);
+
+                final otherReply = await _forwardViaGraphQL(
+                  api,
+                  otherRequest,
+                  otherPerson,
+                  optionalNote,
+                );
+                final otherCode = (await fixture.inviteCodes(
+                  otherPerson,
+                )).single;
+                _expectInviteLink(otherReply, otherCode, otherRequest);
+                expect(
+                  (await fixture.pendingRows(otherRequest, otherPerson)).single,
+                  containsPair('note', ''),
+                  reason: optionalNote == null ? 'Omitted note' : 'Empty note',
+                );
+              }
+            }
+
+            final claims = await fixture.acceptInviteWithoutDelivery(
+              invite: code,
+            );
+            final claim = claims.singleWhere(
+              (claim) => claim.beaconId == request,
+            );
+            expect(claim.id, pending['id']);
+            expect(await fixture.deliveryEdges(request), isEmpty);
+            final sweep = getIt<PhantomForwardDeliveryCase>().sweep;
+
+            await _expectNoDeliveryErrors(sweep);
+
+            final delivered = await fixture.expectDelivered(claim);
+            final pendingAfter = await fixture.pendingRows(request, person);
+            final edgesAfter = await fixture.deliveryEdges(request);
+            expect(
+              edgesAfter.single,
+              containsPair('id', delivered.forwardEdgeId),
+            );
+            expect(edgesAfter.single, containsPair('recipient_id', _joiner));
+            expect(edgesAfter.single, containsPair('note', note));
+
+            await _expectNoDeliveryErrors(sweep);
+
+            expect(await fixture.pendingRows(request, person), pendingAfter);
+            expect(await fixture.deliveryEdges(request), edgesAfter);
+
+            final newPerson = await fixture.createMapEntry();
+            expect(await fixture.inviteCodes(newPerson), isEmpty);
+            expect(await fixture.pendingRows(request, newPerson), isEmpty);
+            final refused = await _forwardViaGraphQL(
+              api,
+              request,
+              newPerson,
+              oversized,
+            );
+
+            expect(
+              {
+                'errors': refused['errors'],
+                'url': _forwardUrl(refused),
+                'pending forward IDs': [
+                  for (final row in await fixture.pendingRows(
+                    request,
+                    newPerson,
+                  ))
+                    row['id'],
+                ],
+                'invite codes': await fixture.inviteCodes(newPerson),
+              },
+              {
+                'errors': [
+                  allOf(
+                    containsPair('message', tooLongMessage),
+                    containsPair(
+                      'extensions',
+                      containsPair('code', isA<String>()),
+                    ),
+                  ),
+                ],
+                'url': null,
+                'pending forward IDs': isEmpty,
+                'invite codes': isEmpty,
+              },
+            );
+          },
+        );
+      }
+    });
 
     group('Overlapping delivery and Request changes', () {
       for (final undoFirst in [true, false]) {
@@ -595,6 +745,56 @@ Future<void> _sweep() async {
 
 typedef _AttentionEvent = ({String id, String? actor, String? account});
 
+Future<Map<String, Object?>> _forwardViaGraphQL(
+  Handler api,
+  String request,
+  String person,
+  String? note,
+) async {
+  final token = getIt<AuthCase>().issueAccessToken(_sender).rawToken;
+  final reply = await api(
+    Request(
+      'POST',
+      Uri.parse('http://127.0.0.1:2080/api/v2/graphql'),
+      headers: {
+        'content-type': 'application/json',
+        'authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'query': note == null
+            ? r'''
+mutation Forward($beacon: String!, $person: String!) {
+  beaconForwardToPhantom(beaconId: $beacon, phantomId: $person)
+}'''
+            : r'''
+mutation Forward($beacon: String!, $person: String!, $note: String!) {
+  beaconForwardToPhantom(beaconId: $beacon, phantomId: $person, note: $note)
+}''',
+        'variables': {
+          'beacon': request,
+          'person': person,
+          'note': ?note,
+        },
+      }),
+    ),
+  );
+  final body = await reply.readAsString();
+  expect(reply.statusCode, 200, reason: body);
+  return jsonDecode(body) as Map<String, Object?>;
+}
+
+Object? _forwardUrl(Map<String, Object?> reply) =>
+    (reply['data'] as Map<String, Object?>?)?['beaconForwardToPhantom'];
+
+void _expectInviteLink(
+  Map<String, Object?> reply,
+  String code,
+  String request,
+) {
+  expect(reply['errors'], isNull, reason: jsonEncode(reply));
+  expect(_forwardUrl(reply), '/invite/$code?r=$request');
+}
+
 enum _RaceFirst { savedDelivery, directForward }
 
 typedef _RaceOutcome = ({
@@ -665,17 +865,7 @@ VALUES (@id, @name, @key)
       getIt<PhantomCase>().create(ownerId: _sender, name: 'Neighbour');
 
   Future<String> prepareForward({String? person}) async {
-    final row = await _sql(
-      '''
-INSERT INTO public.beacon (
-  user_id, title, description, status, kind, is_discoverable, published_at
-)
-VALUES (@sender, 'Help with the garden', 'Saturday morning', 0, 0, false, now())
-RETURNING id
-''',
-      {'sender': _sender},
-    );
-    final request = row.single.single! as String;
+    final request = await createRequest();
     final mapEntry = person ?? this.person;
     final code = await getIt<PhantomCase>().forwardRequest(
       ownerId: _sender,
@@ -686,6 +876,56 @@ RETURNING id
     _invites[mapEntry] = code;
     return request;
   }
+
+  Future<String> createRequest() async {
+    final row = await _sql(
+      '''
+INSERT INTO public.beacon (
+  user_id, title, description, status, kind, is_discoverable, published_at
+)
+VALUES (@sender, 'Help with the garden', 'Saturday morning', 0, 0, false, now())
+RETURNING id
+''',
+      {'sender': _sender},
+    );
+    return row.single.single! as String;
+  }
+
+  Future<List<String>> inviteCodes(String person) async => [
+    for (final row in await _sql(
+      '''
+SELECT id FROM public.invitation WHERE user_id = @sender AND phantom_id = @person
+ORDER BY id
+''',
+      {'sender': _sender, 'person': person},
+    ))
+      row.single! as String,
+  ];
+
+  Future<List<Map<String, Object?>>> pendingRows(
+    String request,
+    String person,
+  ) async => [
+    for (final row in await _sql(
+      '''
+SELECT * FROM public.phantom_pending_forward
+WHERE sender_id = @sender AND phantom_id = @person AND beacon_id = @request
+ORDER BY id
+''',
+      {'sender': _sender, 'person': person, 'request': request},
+    ))
+      row.toColumnMap(),
+  ];
+
+  Future<List<Map<String, Object?>>> deliveryEdges(String request) async => [
+    for (final row in await _sql(
+      '''
+SELECT * FROM public.beacon_forward_edge WHERE beacon_id = @request ORDER BY id
+''',
+      {'request': request},
+    ))
+      row.toColumnMap(),
+  ];
 
   Future<String> prepareForwardRace({
     String? person,
@@ -1005,9 +1245,10 @@ SELECT EXISTS (
   Future<List<PhantomForwardClaim>> acceptInviteWithoutDelivery({
     String? person,
     String recipient = _joiner,
+    String? invite,
   }) async {
     final mapEntry = person ?? this.person;
-    final code = _invites[mapEntry];
+    final code = invite ?? _invites[mapEntry];
     if (code == null) fail('No invite was created for this map entry.');
     expect(
       await getIt<InvitationCase>().acceptAsExisting(

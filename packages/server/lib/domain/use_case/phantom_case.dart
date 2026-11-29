@@ -368,6 +368,14 @@ final class PhantomCase {
     required String beaconId,
     required String note,
   }) {
+    // Match the delivered edge's PostgreSQL bfe_note_length constraint.
+    const maxNoteLength = 2048;
+    if (note.runes.length > maxNoteLength) {
+      throw const PayloadTooLargeException(
+        description:
+            'A forward note must be at most $maxNoteLength characters long',
+      );
+    }
     final id = generateId('PF');
     return _withInviteLocks(
       ownerId,
