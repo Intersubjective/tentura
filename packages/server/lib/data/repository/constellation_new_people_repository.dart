@@ -63,16 +63,20 @@ final class ConstellationNewPeopleRepository
   }) async {
     if (peerIds.isEmpty && !backfill) return;
     await _ownerGraph.run({viewerId}, viewerId, (_) async {
+      var didBackfill = false;
       if (backfill) {
-        await _database.customStatement(
+        // The marker may have been cleared by a writer that held the lock.
+        final initialized = await _database.customWriteReturning(
           r'''
 INSERT INTO public.person_field_first_seen_init (viewer_id, backfill_pending)
 SELECT id, false FROM public."user" WHERE id = $1
 ON CONFLICT (viewer_id) DO UPDATE SET backfill_pending = false
 WHERE person_field_first_seen_init.backfill_pending
+RETURNING viewer_id
 ''',
-          [viewerId],
+          variables: [Variable.withString(viewerId)],
         );
+        didBackfill = initialized.isNotEmpty;
       }
       if (peerIds.isEmpty) return;
       final inserted = await _database.customWriteReturning(
@@ -87,10 +91,10 @@ RETURNING peer_id
         variables: [
           Variable.withString(viewerId),
           Variable(TypedValue(Type.textArray, peerIds)),
-          Variable.withBool(backfill),
+          Variable.withBool(didBackfill),
         ],
       );
-      if (backfill || inserted.isEmpty) return;
+      if (didBackfill || inserted.isEmpty) return;
       await _inheritInviterTags(viewerId, {
         for (final r in inserted) r.read<String>('peer_id'),
       });

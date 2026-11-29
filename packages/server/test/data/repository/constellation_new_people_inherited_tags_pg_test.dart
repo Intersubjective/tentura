@@ -4,16 +4,24 @@
 @Tags(['pg'])
 library;
 
+import 'dart:async';
+
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
+import 'package:tentura_server/data/repository/constellation_field_repository.dart';
 import 'package:tentura_server/data/repository/constellation_new_people_repository.dart';
 import 'package:tentura_server/data/repository/people_tags_repository.dart';
+import 'package:tentura_server/data/repository/user_availability_repository.dart';
+import 'package:tentura_server/data/repository/user_profile_batch_lookup.dart';
+import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/owner_graph_contention.dart';
 
 const _viewer = 'Uinhviewer0001';
 const _otherOwner = 'Uinhother00001';
@@ -261,6 +269,157 @@ SELECT 'nk-' || d.id, 'nk-' || a.id, d.id, a.id, a.created_at, d.created_at
       await firstSeen([_carol], backfill: true);
 
       expect(await membershipsOf(_carol), isEmpty);
+    });
+
+    test('a newcomer is New and inherits tags after a concurrent initial '
+        'Field backfill finishes', () async {
+      await writer.execute('CREATE EXTENSION IF NOT EXISTS pgmer2');
+      await invited(_bob, _carol);
+
+      Future<List<(String, String)>> firstSeenRows(String viewer) async => [
+        for (final row in await writer.execute(
+          Sql.named('''
+SELECT peer_id, first_seen_at::text FROM public.person_field_first_seen
+WHERE viewer_id = @viewer ORDER BY peer_id
+'''),
+          parameters: {'viewer': viewer},
+        ))
+          (row[0]! as String, row[1]! as String),
+      ];
+
+      Future<List<bool>> backfillMarkers(String viewer) async => [
+        for (final row in await writer.execute(
+          Sql.named('''
+SELECT backfill_pending FROM public.person_field_first_seen_init
+WHERE viewer_id = @viewer
+'''),
+          parameters: {'viewer': viewer},
+        ))
+          row.single! as bool,
+      ];
+
+      // The same first-sighting request is an initial backfill for a viewer
+      // whose marker is still absent when the call gets the lock.
+      final otherTag = await createTag(_otherOwner, 'Friends');
+      await tag(_otherOwner, [(otherTag.id, _bob)]);
+      expect(await firstSeenRows(_otherOwner), isEmpty);
+      expect(await backfillMarkers(_otherOwner), isEmpty);
+      await newPeople.recordFirstSeen(
+        viewerId: _otherOwner,
+        peerIds: [_dave, _carol],
+        backfill: true,
+      );
+      expect(await firstSeenRows(_otherOwner), [
+        (_carol, '-infinity'),
+        (_dave, '-infinity'),
+      ]);
+      expect(await backfillMarkers(_otherOwner), [false]);
+      expect(await membershipsOf(_carol, owner: _otherOwner), isEmpty);
+
+      await writer.execute('''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES ('$_viewer', '$_dave', 1), ('$_dave', '$_viewer', 1),
+       ('$_viewer', '$_carol', 1), ('$_carol', '$_viewer', 1)
+''');
+      expect(await firstSeenRows(_viewer), isEmpty);
+      expect(await backfillMarkers(_viewer), isEmpty);
+
+      final scopeWait = Completer<void>();
+      Future<void>? pendingWrite;
+      late DateTime releasingAt;
+      try {
+        await withPgOwnerScopes(writer, [_viewer], (tx) async {
+          await tx.execute(
+            "SELECT pg_advisory_xact_lock(hashtextextended('owner_graph:$_viewer', 4242))",
+          );
+          final write = newPeople.recordFirstSeen(
+            viewerId: _viewer,
+            peerIds: [_dave, _carol],
+            backfill: true,
+            onScopeWait: () {
+              if (!scopeWait.isCompleted) scopeWait.complete();
+            },
+          )..ignore();
+          pendingWrite = write;
+          await Future.any([
+            scopeWait.future,
+            write.then((_) => fail('The competing write did not wait')),
+          ]).timeout(ownerGraphWriteLimit);
+
+          // Finish the first read's backfill inside the lock. Only Dave was
+          // in that read, so the waiting call is Carol's first live sighting.
+          await tx.execute('''
+INSERT INTO public.person_field_first_seen_init (viewer_id, backfill_pending)
+VALUES ('$_viewer', false)
+''');
+          await tx.execute('''
+INSERT INTO public.person_field_first_seen (viewer_id, peer_id, first_seen_at)
+VALUES ('$_viewer', '$_dave', '-infinity')
+''');
+          final time = await tx.execute('SELECT clock_timestamp()');
+          releasingAt = time.single.single! as DateTime;
+        });
+      } finally {
+        await pendingWrite?.timeout(ownerGraphWriteLimit);
+      }
+
+      final newcomerRow = await writer.execute(
+        '''
+SELECT isfinite(first_seen_at), first_seen_at >= \$1
+FROM public.person_field_first_seen
+WHERE viewer_id = '$_viewer' AND peer_id = '$_carol'
+''',
+        parameters: [releasingAt],
+      );
+      final rows = await firstSeenRows(_viewer);
+      final markers = await backfillMarkers(_viewer);
+      final memberships = await membershipsOf(_carol);
+      final snapshot =
+          await ConstellationFieldRepository(
+            db,
+            DriftUserProfileBatchLookup(db, UserAvailabilityRepository(db)),
+          ).readSnapshot(
+            viewerId: _viewer,
+            context: '',
+            params: (
+              filters: ConstellationFieldMembershipFilters.defaults,
+              projection: ConstellationProjection.full,
+            ),
+          );
+      final newcomer = snapshot.peers.singleWhere((peer) => peer.id == _carol);
+      final backfilled = snapshot.peers.singleWhere((peer) => peer.id == _dave);
+
+      expect(
+        {
+          'newcomer timestamp is finite and at or after release': [
+            for (final row in newcomerRow) (row[0], row[1]),
+          ],
+          'newcomer tag memberships': memberships,
+          'original backfill rows': rows.where((row) => row.$1 == _dave),
+          'backfill pending markers': markers,
+          'newcomer Field (timestamp present, New)': (
+            newcomer.firstSeenAt != null,
+            newcomer.isNew,
+          ),
+          'backfilled peer Field (timestamp, New)': (
+            backfilled.firstSeenAt,
+            backfilled.isNew,
+          ),
+        },
+        {
+          'newcomer timestamp is finite and at or after release': [
+            (true, true),
+          ],
+          'newcomer tag memberships': {
+            'Alpha': kPersonTagSourceInherited,
+            'Beta': kPersonTagSourceInherited,
+          },
+          'original backfill rows': [(_dave, '-infinity')],
+          'backfill pending markers': [false],
+          'newcomer Field (timestamp present, New)': (true, true),
+          'backfilled peer Field (timestamp, New)': (null, false),
+        },
+      );
     });
 
     group('a person already first seen', () {
