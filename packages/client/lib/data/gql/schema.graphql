@@ -8851,7 +8851,7 @@ type v2_PersonTagMembers {
 }
 
 type v2_PersonTagSnapshot {
-  members: [v2_PersonTagSnapshotMember!]!
+  members: [v2_PersonTagSnapshotMember!]
   tag: v2_PersonTag!
 }
 

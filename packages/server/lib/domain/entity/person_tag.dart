@@ -146,6 +146,19 @@ final class PersonTagSnapshot {
         ],
       );
     }
+    if (json
+        case {
+          'tag': final Map<String, dynamic> tag,
+          'memberIds': final List<Object?> ids,
+          'sources': final List<Object?> sources,
+        }
+        when stored &&
+            ids.length == sources.length &&
+            ids.every((id) => id is String) &&
+            sources.every((source) => source is int)) {
+      // Legacy delete results carry no membership UUIDs.
+      return PersonTagSnapshot(tag: PersonTag.fromJson(tag), members: const []);
+    }
     throw _invalidSnapshot();
   }
 
