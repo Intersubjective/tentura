@@ -61,6 +61,7 @@ import 'beacon_lifecycle_effects_test_support.dart';
 import 'fake_beacon_access_guard.dart';
 import 'fake_beacon_child_create_port.dart';
 import 'fake_beacon_hierarchy_repository.dart';
+import 'mocks/closure_repository_mock.dart';
 import 'noop_commitment_query_case.dart';
 import 'test_attention_harness.dart';
 
@@ -246,6 +247,7 @@ final class TaskWorkerHarness {
       FakeBeaconHierarchyRepository(),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: const ClosureRepositoryMock(),
       env: env,
       logger: logger,
     );

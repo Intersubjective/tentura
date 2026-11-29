@@ -40,6 +40,7 @@ import 'fake_beacon_hierarchy_repository.dart';
 import 'fake_beacon_child_create_port.dart';
 import 'beacon_lifecycle_effects_test_support.dart';
 import 'fake_user_block_repository.dart';
+import 'mocks/closure_repository_mock.dart';
 import 'recording_commitment_repository.dart';
 import 'test_attention_harness.dart';
 import 'mocks/trust_ledger_repository_mock.dart';
@@ -490,6 +491,7 @@ final class CommitmentGatesHarness {
       FakeBeaconHierarchyRepository(),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: const ClosureRepositoryMock(),
       attentionIntents: attention.intents,
       attention: attention.transactional,
       env: Env(environment: Environment.test),

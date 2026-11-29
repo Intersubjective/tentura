@@ -1351,11 +1351,32 @@ WHERE id = '${row.forwardEdgeId}'
         await expectExpired(id, _cold);
       });
 
+      Future<void> expectRequestLock(Future<Object?> Function() terminate) =>
+          s.uow.run(
+            actorUserId: _author,
+            action: () async {
+              await terminate();
+              final lock = await writer.execute(
+                Sql.named(
+                  'SELECT pg_try_advisory_xact_lock(hashtextextended(@id, 4242))',
+                ),
+                parameters: {'id': _child},
+              );
+              expect(
+                lock.single.single,
+                isFalse,
+                reason: 'Termination must hold the shared Request lock',
+              );
+            },
+          );
+
       test(
         'cancel expires invites; accept after cancel writes no rows',
         () async {
           final id = await invited(_cold);
-          await s.beaconCase.beaconCancel(beaconId: _child, userId: _author);
+          await expectRequestLock(
+            () => s.beaconCase.beaconCancel(beaconId: _child, userId: _author),
+          );
           expect(
             await _status(writer, _child),
             BeaconStatus.cancelled.smallintValue,
@@ -1372,7 +1393,9 @@ WHERE id = '${row.forwardEdgeId}'
 
       test('delete expires invites', () async {
         final id = await invited(_cold);
-        await s.beaconCase.deleteById(beaconId: _child, userId: _author);
+        await expectRequestLock(
+          () => s.beaconCase.deleteById(beaconId: _child, userId: _author),
+        );
         expect(
           await _status(writer, _child),
           BeaconStatus.deleted.smallintValue,
@@ -2219,6 +2242,7 @@ final class _Stack {
         hierarchy,
         FakeBeaconChildCreatePort(),
         lifecycleEffects,
+        closureRepository: ClosureRepository(db),
         attentionIntents: intents,
         attention: attention,
         env: env,

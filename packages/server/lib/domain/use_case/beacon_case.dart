@@ -133,7 +133,7 @@ final class BeaconCase extends UseCaseBase {
     PlanAttentionCase? planAttention,
     RequestChangeLogPort? changeLog,
     BeaconFactCardCase? factCards,
-  }) async => BeaconCase._(
+  }) async => BeaconCase(
     beaconRepository,
     imageRepository,
     imageObjectGc,
@@ -155,28 +155,7 @@ final class BeaconCase extends UseCaseBase {
     logger: logger,
   );
 
-  factory BeaconCase(
-    BeaconRepositoryPort beaconRepository,
-    ImageRepositoryPort imageRepository,
-    ImageObjectGcPort imageObjectGc,
-    TaskRepositoryPort tasksRepository,
-    CommitmentQueryCase commitmentQueryCase,
-    BeaconAccessGuard guard,
-    BeaconHierarchyRepositoryPort hierarchyRepository,
-    BeaconChildCreatePort childCreateCase,
-    BeaconLifecycleEffectsCase lifecycleEffects, {
-    required Env env,
-    required Logger logger,
-    AttentionIntentCase? attentionIntents,
-    TransactionalAttentionCase? attention,
-    RemoteStoragePort? remoteStorage,
-    BeaconPlanCase? beaconPlan,
-    PlanAttentionCase? planAttention,
-    RequestChangeLogPort? changeLog,
-    BeaconFactCardCase? factCards,
-  }) = BeaconCase._;
-
-  BeaconCase._(
+  BeaconCase(
     this._beaconRepository,
     this._imageRepository,
     this._imageObjectGc,
@@ -186,10 +165,10 @@ final class BeaconCase extends UseCaseBase {
     this._hierarchyRepository,
     this._childCreateCase,
     this._lifecycleEffects, {
+    required this._closureRepository,
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
     this._remoteStorage,
-    this._closureRepository,
     this._beaconPlan,
     this._planAttention,
     this._changeLog,
@@ -213,8 +192,7 @@ final class BeaconCase extends UseCaseBase {
 
   final BeaconHierarchyRepositoryPort _hierarchyRepository;
 
-  /// Supplies the shared Request lock. Nullable for test construction.
-  final ClosureRepositoryPort? _closureRepository;
+  final ClosureRepositoryPort _closureRepository;
 
   final BeaconChildCreatePort _childCreateCase;
 
@@ -991,7 +969,7 @@ final class BeaconCase extends UseCaseBase {
   Future<void> _lockTerminationScope(String beaconId) async {
     await _hierarchyRepository.lockMutationScope();
     // Serialize with invite acceptance before either path can lock the row.
-    await _closureRepository?.lockRequest(beaconId);
+    await _closureRepository.lockRequest(beaconId);
   }
 
   /// Author cancels an open beacon with zero acknowledged committers (state 1).

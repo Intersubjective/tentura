@@ -21,6 +21,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/fake_beacon_access_guard.dart';
+import '../../support/mocks/closure_repository_mock.dart';
 import '../../support/noop_commitment_query_case.dart';
 
 class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
@@ -159,6 +160,7 @@ void main() {
       FakeBeaconHierarchyRepository(),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: const ClosureRepositoryMock(),
       env: Env(environment: Environment.test),
       logger: Logger('BeaconCasePublishDraftTest'),
     );

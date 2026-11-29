@@ -22,6 +22,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/fake_beacon_access_guard.dart';
+import '../../support/mocks/closure_repository_mock.dart';
 import '../../support/noop_commitment_query_case.dart';
 import '../../support/test_attention_harness.dart';
 
@@ -202,6 +203,7 @@ void main() {
       FakeBeaconHierarchyRepository(),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: const ClosureRepositoryMock(),
       attentionIntents: attention.intents,
       attention: attention.transactional,
       changeLog: changeLog,

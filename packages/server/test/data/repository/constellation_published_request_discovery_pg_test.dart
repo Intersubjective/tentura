@@ -19,6 +19,7 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/beacon_access_repository.dart';
 import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
+import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/constellation_field_repository.dart';
 import 'package:tentura_server/data/repository/constellation_field_requests_repository.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
@@ -91,6 +92,7 @@ VALUES ('$_viewerId', '$_authorId', 1), ('$_authorId', '$_viewerId', 1)
       BeaconHierarchyRepository(db),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: ClosureRepository(db),
       env: Env(environment: Environment.test),
       logger: Logger('PublishedRequestDiscoveryTest'),
     );

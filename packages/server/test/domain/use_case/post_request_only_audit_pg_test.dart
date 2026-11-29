@@ -668,6 +668,7 @@ final class _Harness {
       hierarchy,
       children,
       lifecycleEffects,
+      closureRepository: ClosureRepository(db),
       attentionIntents: intents,
       attention: attention,
       env: env,

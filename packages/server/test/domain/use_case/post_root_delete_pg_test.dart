@@ -15,6 +15,7 @@ import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart'
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
+import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_item_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
@@ -219,6 +220,7 @@ BeaconCase _buildBeaconCase(TenturaDb db, Env env) {
       env: env,
       logger: logger,
     ),
+    closureRepository: ClosureRepository(db),
     attentionIntents: intents,
     attention: attention,
     env: env,

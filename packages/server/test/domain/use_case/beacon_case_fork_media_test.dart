@@ -25,6 +25,7 @@ import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../support/mocks/closure_repository_mock.dart';
 import '../../support/noop_commitment_query_case.dart';
 
 class _ForkBeaconRepo extends Fake implements BeaconRepositoryPort {
@@ -220,6 +221,7 @@ void main() {
       FakeBeaconHierarchyRepository(),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: const ClosureRepositoryMock(),
       env: Env(environment: Environment.test),
       logger: Logger('BeaconCaseForkMediaTest'),
     );

@@ -34,6 +34,7 @@ import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/fake_beacon_hierarchy_repository.dart';
 import '../../support/fake_user_block_repository.dart';
 import 'forward_case_mocks.mocks.dart';
+import '../../support/mocks/closure_repository_mock.dart';
 
 void main() {
   group('Post attachment transaction boundaries', () {
@@ -163,6 +164,7 @@ final class _Fixture {
           env: env,
           logger: logger,
         ),
+        closureRepository: const ClosureRepositoryMock(),
         env: env,
         logger: logger,
       ),
