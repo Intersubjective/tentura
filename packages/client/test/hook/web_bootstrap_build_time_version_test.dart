@@ -10,6 +10,7 @@ import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:test/test.dart';
 
 const _sourceVersion = '0.0.0-dev';
+final _firstPatchWithQaFixes = Version(7, 76, 9);
 final _clientRoot = Directory.current.absolute;
 final _sourcePubspec = File('${_clientRoot.path}/pubspec.yaml');
 final _sourceIndex = File('${_clientRoot.path}/web/index.html');
@@ -73,6 +74,13 @@ void main() {
           _release,
           greaterThanOrEqualTo(Version.parse(floor)),
           reason: 'The deployed web release must meet the server minimum.',
+        );
+        expect(
+          _release,
+          greaterThanOrEqualTo(_firstPatchWithQaFixes),
+          reason:
+              'The web entry points must publish at least the patch release '
+              'that ships the QA fixes.',
         );
       },
       timeout: const Timeout(Duration(minutes: 5)),
