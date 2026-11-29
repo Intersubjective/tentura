@@ -198,32 +198,28 @@ class _ConnectBottomSheetState extends State<ConnectBottomSheet> {
         return;
       }
 
-      final request = switch (preview.beacon) {
-        final InvitePreviewBeacon beacon when !beacon.isPost => beacon,
-        _ => null,
-      };
+      final beacon = preview.beacon;
       final confirmed = await InvitationAcceptDialog.show(
         context,
         profile: inviter.toProfile(),
-        beacon: request,
+        beacon: beacon,
       );
       if (!mounted || confirmed != true) return;
 
-      if (request != null) {
+      if (beacon != null) {
         final result = await _invitationRepository.acceptExistingInvite(code);
         if (!mounted ||
-            request.lapsed ||
+            beacon.lapsed ||
             result == ExistingInviteAcceptance.requestLapsed) {
           return;
         }
         await GetIt.I<AppNavigator>().openBeacon(
-          request.id,
+          beacon.id,
           entry: kBeaconEntryInvite,
         );
         return;
       }
 
-      // Preserve the existing acceptance flow for plain and Post invites.
       await _invitationRepository.accept(code);
       if (!mounted) return;
       final navigator = GetIt.I<AppNavigator>();

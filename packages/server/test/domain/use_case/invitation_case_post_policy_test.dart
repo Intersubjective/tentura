@@ -147,12 +147,12 @@ void main() {
     ).thenAnswer((_) async => result);
   }
 
-  void verifyBound({required bool bindFriendship}) {
+  void verifyForwardWithoutFriendship() {
     verify(
       userRepo.bindMutual(
         invitationId: _invitationId,
         userId: _joinerId,
-        bindFriendship: bindFriendship,
+        bindFriendship: false,
         onForwardCreated: anyNamed('onForwardCreated'),
       ),
     ).called(1);
@@ -192,7 +192,7 @@ void main() {
       },
       verifyEffect: (_, kind) => kind == BeaconKind.request
           ? verifyRequestAcceptance()
-          : verifyBound(bindFriendship: true),
+          : verifyForwardWithoutFriendship(),
       verifyNoEffect: verifyNothingBound,
       refusal: anyOf(isA<UnauthorizedException>(), isA<IdNotFoundException>()),
     ),
@@ -204,7 +204,7 @@ void main() {
       },
       verifyEffect: (_, kind) => kind == BeaconKind.request
           ? verifyRequestAcceptance()
-          : verifyBound(bindFriendship: false),
+          : verifyForwardWithoutFriendship(),
       verifyNoEffect: verifyNothingBound,
       refusal: anyOf(isA<UnauthorizedException>(), isA<IdNotFoundException>()),
     ),

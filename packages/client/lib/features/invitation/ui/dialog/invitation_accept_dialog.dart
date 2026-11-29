@@ -75,13 +75,16 @@ class InvitationAcceptDialog extends StatelessWidget {
               style: theme.textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
-          ] else if (beacon != null && beaconTitle.isNotEmpty) ...[
-            const SizedBox(height: kSpacingSmall),
-            Text(
-              beaconTitle,
-              style: theme.textTheme.titleSmall,
-              textAlign: TextAlign.center,
-            ),
+          ] else if (beacon != null &&
+              (beaconTitle.isNotEmpty || (beacon.isPost && !signup))) ...[
+            if (beaconTitle.isNotEmpty) ...[
+              const SizedBox(height: kSpacingSmall),
+              Text(
+                beaconTitle,
+                style: theme.textTheme.titleSmall,
+                textAlign: TextAlign.center,
+              ),
+            ],
             if (beaconSnippet != null && beaconSnippet.isNotEmpty) ...[
               const SizedBox(height: kSpacingSmall),
               Text(

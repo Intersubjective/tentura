@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/connect/ui/widget/connect_bottom_sheet.dart';
@@ -24,6 +25,9 @@ const _inviter = 'U96e2e7582017';
 const _code = 'I0fbceade7077';
 const _request = 'B806d29daebbe';
 const _requestTitle = 'Fix the roof';
+const _post = 'B806d29daebbf';
+const _postTitle = 'Принять приглашение к просмотру поста?';
+const _postAccessBody = 'Принятие приглашения даст вам доступ к этому посту.';
 const _previewPath = '/api/v2/invite/$_code/preview';
 const _acceptPath = '/api/v2/invite/$_code/accept-as-existing';
 const _launchLabel = 'Enter a code';
@@ -188,12 +192,15 @@ void main() {
         (
           tester,
         ) async {
+          if (copy.locale.languageCode == 'ru') await usePhoneSurface(tester);
           final wire = _InviteWire();
           await wire.run(tester, copy.locale, copy.search, (navigator) async {
             expect(_inDialog(copy.friendTitle).hitTestable(), findsOneWidget);
             await _tapDialogAction(tester, copy.yes);
 
             expect(wire.acceptedCodes, [_code]);
+            expect(wire.graphqlAcceptCodes, [_code]);
+            expect(wire.existingAcceptRequests, isEmpty);
             expect(navigator.intents, [
               const NavIntent('openProfile', {'id': _inviter}),
             ]);
@@ -207,6 +214,107 @@ void main() {
       );
     });
   }
+
+  group('Connect Post invite codes in Russian', () {
+    const locale = Locale('ru');
+    const search = 'Поиск';
+    const friendTitle = 'Принять приглашение в друзья?';
+    const friendAccepted = 'Приглашение принято.';
+
+    testWidgets('the phone dialog explains Post access in full', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final wire = _InviteWire(previewPost: true);
+      await wire.run(tester, locale, search, (_) async {
+        expect(wire.previewRequests, [_previewPath]);
+        final friendTitleIsPresent = _inDialog(
+          friendTitle,
+        ).evaluate().isNotEmpty;
+        final visibleCopy = <String>[];
+        for (final text in [_postTitle, _postAccessBody]) {
+          final label = _inDialog(text).hitTestable();
+          if (label.evaluate().isNotEmpty) {
+            expect(label, findsOneWidget);
+            final bounds = tester.getRect(label);
+            expect((Offset.zero & kPhoneSurface).intersect(bounds), bounds);
+            expect(
+              tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+              isFalse,
+            );
+            visibleCopy.add(text);
+          }
+        }
+        expect(_inDialog('Да').hitTestable(), findsOneWidget);
+        expect(_inDialog('Отмена').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(
+          {
+            'postCopy': visibleCopy,
+            'friendTitleIsPresent': friendTitleIsPresent,
+          },
+          {
+            'postCopy': [_postTitle, _postAccessBody],
+            'friendTitleIsPresent': false,
+          },
+        );
+      });
+    });
+
+    testWidgets('confirming shares access and opens the Post once', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final wire = _InviteWire(previewPost: true);
+      await wire.run(tester, locale, search, (navigator) async {
+        expect(wire.acceptedCodes, isEmpty);
+        expect(navigator.intents, isEmpty);
+        await _tapDialogAction(tester, 'Да');
+
+        expect(
+          {
+            'rest': wire.existingAcceptRequests,
+            'mutation': wire.graphqlAcceptCodes,
+            'navigation': navigator.intents,
+            'friendshipConfirmation': _inSnackBar(
+              friendAccepted,
+            ).evaluate().isNotEmpty,
+          },
+          {
+            'rest': [_acceptPath],
+            'mutation': <String>[],
+            'navigation': [
+              const NavIntent('openBeacon', {
+                'id': _post,
+                'entry': kBeaconEntryInvite,
+              }),
+            ],
+            'friendshipConfirmation': false,
+          },
+        );
+      });
+    });
+
+    testWidgets('cancelling the Post access dialog leaves the invite unused', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final wire = _InviteWire(previewPost: true);
+      await wire.run(tester, locale, search, (navigator) async {
+        expect(wire.previewRequests, [_previewPath]);
+        final postDialogWasVisible = _inDialog(
+          _postTitle,
+        ).hitTestable().evaluate().isNotEmpty;
+        await _tapDialogAction(tester, 'Отмена');
+
+        expect(find.byType(InvitationAcceptDialog), findsNothing);
+        expect(wire.existingAcceptRequests, isEmpty);
+        expect(wire.graphqlAcceptCodes, isEmpty);
+        expect(navigator.intents, isEmpty);
+        expect(postDialogWasVisible, isTrue);
+      });
+    });
+  });
 }
 
 Finder _inDialog(Pattern text) => find.descendant(
@@ -238,12 +346,18 @@ class _SignedInAuth extends Fake implements AuthCubit {
 }
 
 class _InviteWire {
-  _InviteWire({this.previewLapsed, this.acceptLapsed = false});
+  _InviteWire({
+    this.previewLapsed,
+    this.acceptLapsed = false,
+    this.previewPost = false,
+  });
 
   final bool? previewLapsed;
   final bool acceptLapsed;
+  final bool previewPost;
   final previewRequests = <String>[];
   final existingAcceptRequests = <String>[];
+  final graphqlAcceptCodes = <String>[];
   final acceptedCodes = <String>[];
 
   Future<void> run(
@@ -315,7 +429,15 @@ class _InviteWire {
         'callerStatus': 'existing-user',
         'suggestedAction': 'accept-as-existing',
         'inviter': {'id': _inviter, 'displayName': 'Vadim'},
-        if (previewLapsed != null)
+        if (previewPost)
+          'beacon': {
+            'id': _post,
+            'title': '',
+            'snippet': 'В субботу встречаемся в саду.',
+            'kind': 'post',
+            'lapsed': false,
+          }
+        else if (previewLapsed != null)
           'beacon': {
             'id': _request,
             'title': _requestTitle,
@@ -359,7 +481,9 @@ class _InviteWire {
           },
         });
       case 'InvitationAccept':
-        acceptedCodes.add(variables['id'] as String);
+        final code = variables['id'] as String;
+        graphqlAcceptCodes.add(code);
+        acceptedCodes.add(code);
         return _json({
           'data': {'__typename': 'mutation_root', 'invitationAccept': true},
         });

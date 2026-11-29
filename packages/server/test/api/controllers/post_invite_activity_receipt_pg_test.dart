@@ -292,6 +292,129 @@ VALUES (@alice, @invitee, 1), (@invitee, @alice, 1)
     ),
   );
 
+  Future<void> acceptViaGraphql(String inviteId) async {
+    final result = await graphql(
+      _existing,
+      r'''
+mutation Accept($id: String!) {
+  invitationAccept(id: $id)
+}
+''',
+      {'id': inviteId},
+    );
+    expect(result, {'invitationAccept': true});
+  }
+
+  Future<Result> votesBetweenInviterAndInvitee() => writer.execute(
+    Sql.named('''
+SELECT subject, object, amount FROM public.vote_user
+WHERE (subject = @alice AND object = @invitee)
+   OR (subject = @invitee AND object = @alice)
+'''),
+    parameters: {'alice': _alice, 'invitee': _existing},
+  );
+
+  Future<void> expectPostAdmission(String postId, String inviteId) async {
+    final claim = (await writer.execute(
+      Sql.named('''
+SELECT invited_id, accepted_at FROM public.invitation WHERE id = @invite
+'''),
+      parameters: {'invite': inviteId},
+    )).single;
+    expect(claim, [_existing, isNotNull]);
+    final forwards = await writer.execute(
+      Sql.named('''
+SELECT sender_id, recipient_id
+FROM public.beacon_forward_edge
+WHERE beacon_id = @post AND cancelled_at IS NULL
+'''),
+      parameters: {'post': postId},
+    );
+    expect(forwards, [
+      [_alice, _existing],
+    ]);
+    await openPost(_existing, postId);
+    expect(await votesBetweenInviterAndInvitee(), isEmpty);
+  }
+
+  Future<void> expectPostRelay(String inviteId) async {
+    final eventPrefix = 'invitation:$inviteId';
+    final events = await writer.execute(
+      Sql.named('''
+SELECT o.source_event_key, o.event_type, o.actor_user_id, r.account_id
+FROM public.attention_occurrence o
+LEFT JOIN public.attention_occurrence_recipient r ON r.occurrence_id = o.id
+WHERE o.source_event_key IN (@forward, @mutual, @accepted)
+ORDER BY o.source_event_key, r.account_id
+'''),
+      parameters: {
+        'forward': '$eventPrefix:forward',
+        'mutual': '$eventPrefix:mutual',
+        'accepted': '$eventPrefix:accepted',
+      },
+    );
+    final inviterNotifications = await writer.execute(
+      Sql.named('''
+SELECT source_event_key FROM public.notification_outbox
+WHERE source_event_key = @accepted AND account_id = @inviter
+'''),
+      parameters: {'accepted': '$eventPrefix:accepted', 'inviter': _alice},
+    );
+    expect(
+      {'events': events, 'inviterNotifications': inviterNotifications},
+      {
+        'events': [
+          ['$eventPrefix:forward', 'relayReceived', _alice, _existing],
+        ],
+        'inviterNotifications': <ResultRow>[],
+      },
+    );
+  }
+
+  group('GraphQL invite code acceptance', () {
+    test(
+      'a Post invite grants the same access as REST without friendship',
+      () async {
+        expect(await votesBetweenInviterAndInvitee(), isEmpty);
+        final restLink = await inviteToUnsentPost();
+        final accepted = await jsonResponse(
+          await acceptExisting(restLink.inviteId),
+        );
+        expect(accepted['ok'], isTrue);
+        await expectPostAdmission(restLink.postId, restLink.inviteId);
+        await expectPostRelay(restLink.inviteId);
+
+        final mutationLink = await inviteToUnsentPost();
+        expect(await votesBetweenInviterAndInvitee(), isEmpty);
+        await acceptViaGraphql(mutationLink.inviteId);
+        await expectPostAdmission(mutationLink.postId, mutationLink.inviteId);
+      },
+    );
+
+    test('a Post invite records only the invitee’s Post relay event', () async {
+      final link = await inviteToUnsentPost();
+      expect(await votesBetweenInviterAndInvitee(), isEmpty);
+      await acceptViaGraphql(link.inviteId);
+      await expectPostRelay(link.inviteId);
+    });
+
+    test('a plain invite creates reciprocal friendship votes', () async {
+      expect(await votesBetweenInviterAndInvitee(), isEmpty);
+      final invite = await getIt<InvitationCase>().create(
+        userId: _alice,
+        addresseeName: 'Guest',
+      );
+      await acceptViaGraphql(invite.id);
+      expect(
+        await votesBetweenInviterAndInvitee(),
+        unorderedEquals([
+          [_alice, _existing, 1],
+          [_existing, _alice, 1],
+        ]),
+      );
+    });
+  });
+
   group('Post invite links deliver shared Post Activity receipts', () {
     test(
       'email signup creates one shared Post receipt before Post access '

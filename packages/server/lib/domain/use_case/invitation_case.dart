@@ -414,19 +414,17 @@ final class InvitationCase extends UseCaseBase {
           mutation: (_) => _acceptRequestInvite(invitation, userId),
         );
       }
-      if (byCode) {
-        return _acceptAndRecord(
+      return _acceptAndRecord(
+        invitation: invitation,
+        userId: userId,
+        emitInviteAccepted: false,
+        mutation: (transaction) => _acceptPostInviteOnly(
           invitation: invitation,
+          beaconId: beaconId,
           userId: userId,
-          emitInviteAccepted: false,
-          mutation: (transaction) => _acceptPostInviteOnly(
-            invitation: invitation,
-            beaconId: beaconId,
-            userId: userId,
-            transaction: transaction,
-          ),
-        );
-      }
+          transaction: transaction,
+        ),
+      );
     }
     final alreadyFriends =
         byCode &&
@@ -440,15 +438,7 @@ final class InvitationCase extends UseCaseBase {
       emitMutualConnection: !alreadyFriends,
       emitInviteAccepted: !alreadyFriends,
       mutation: (_) async {
-        if (beaconId == null) {
-          await _lockSenderAndCheckInvite(invitation, userId);
-        } else {
-          await _lockPostInvite(
-            invitation: invitation,
-            beaconId: beaconId,
-            userId: userId,
-          );
-        }
+        await _lockSenderAndCheckInvite(invitation, userId);
         final claimed = await _userRepository.bindMutual(
           invitationId: invitationId,
           userId: userId,
