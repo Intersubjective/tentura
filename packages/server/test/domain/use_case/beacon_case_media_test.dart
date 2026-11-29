@@ -193,9 +193,11 @@ class _TrackingImageObjectGc extends Fake implements ImageObjectGcPort {
 
 class _FakeTaskRepo extends Fake implements TaskRepositoryPort {
   Object? failure;
+  final scheduled = <TaskEntity>[];
 
   @override
   Future<String> schedule(TaskEntity task) async {
+    scheduled.add(task);
     if (failure != null) throw failure!;
     return 'T1';
   }
@@ -206,6 +208,9 @@ void main() {
   late _TrackingImageRepo imageRepo;
   late _TrackingImageObjectGc imageObjectGc;
   late _FakeTaskRepo taskRepo;
+  late Logger logger;
+  late List<LogRecord> logRecords;
+  late StreamSubscription<LogRecord> logSub;
   late BeaconCase case_;
   final now = DateTime.utc(2026, 6, 25);
 
@@ -224,6 +229,10 @@ void main() {
     imageRepo = _TrackingImageRepo();
     imageObjectGc = _TrackingImageObjectGc();
     taskRepo = _FakeTaskRepo();
+    logRecords = <LogRecord>[];
+    logger = Logger.detached('BeaconCaseMediaTest')
+      ..level = Level.ALL;
+    logSub = logger.onRecord.listen(logRecords.add);
     case_ = BeaconCase(
       beaconRepo,
       imageRepo,
@@ -235,9 +244,11 @@ void main() {
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
       env: Env(environment: Environment.test),
-      logger: Logger('BeaconCaseMediaTest'),
+      logger: logger,
     );
   });
+
+  tearDown(() => logSub.cancel());
 
   group('BeaconCase.addImage (legacy)', () {
     test('addImage: rejects an unauthorized caller before uploading', () async {
@@ -302,6 +313,10 @@ void main() {
           coverSource: BeaconCoverSource.photo,
         ),
       ]);
+      expect(
+        taskRepo.scheduled.single.details,
+        const TaskCalculateImageHashDetails(imageId: 'Inew'),
+      );
     });
 
     test('does not overwrite an existing cover', () async {
@@ -319,7 +334,8 @@ void main() {
     test(
       'addImage: succeeds even when post-commit hash scheduling fails (non-fatal)',
       () async {
-        taskRepo.failure = StateError('task queue unavailable');
+        final failure = StateError('task queue unavailable');
+        taskRepo.failure = failure;
 
         final result = await case_.addImage(
           beaconId: 'B1',
@@ -328,6 +344,14 @@ void main() {
         );
 
         expect(result.imageId, 'Inew');
+        expect(logRecords, hasLength(1));
+        expect(logRecords.single.level, Level.WARNING);
+        expect(
+          logRecords.single.message,
+          'failed to schedule hash task for image Inew',
+        );
+        expect(logRecords.single.error, same(failure));
+        expect(logRecords.single.stackTrace, isNotNull);
       },
     );
   });
@@ -442,13 +466,18 @@ void main() {
         (beaconId: 'B1', imageId: 'Inew'),
       ]);
       expect(beaconRepo.addImageCalls, isEmpty);
+      expect(
+        taskRepo.scheduled.single.details,
+        const TaskCalculateImageHashDetails(imageId: 'Inew'),
+      );
     });
 
     test(
       'stageImage: succeeds even when post-commit hash scheduling fails (non-fatal)',
       () async {
         imageRepo.ownedIds = ['Inew'];
-        taskRepo.failure = StateError('task queue unavailable');
+        final failure = StateError('task queue unavailable');
+        taskRepo.failure = failure;
 
         final result = await case_.stageImage(
           beaconId: 'B1',
@@ -457,6 +486,14 @@ void main() {
         );
 
         expect(result.imageId, 'Inew');
+        expect(logRecords, hasLength(1));
+        expect(logRecords.single.level, Level.WARNING);
+        expect(
+          logRecords.single.message,
+          'failed to schedule hash task for image Inew',
+        );
+        expect(logRecords.single.error, same(failure));
+        expect(logRecords.single.stackTrace, isNotNull);
       },
     );
   });
