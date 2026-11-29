@@ -343,8 +343,7 @@ class Env {
              seconds: _envInt('FACT_EDIT_RATE_WINDOW') ?? 60,
            ),
        factEditRateMax = factEditRateMax ?? _envInt('FACT_EDIT_RATE_MAX') ?? 20,
-       factCopyRateMax =
-           factCopyRateMax ?? _envInt('FACT_COPY_RATE_MAX') ?? 60,
+       factCopyRateMax = factCopyRateMax ?? _envInt('FACT_COPY_RATE_MAX') ?? 60,
        factSearchRateMax =
            factSearchRateMax ?? _envInt('FACT_SEARCH_RATE_MAX') ?? 30,
        planEnabled = planEnabled ?? _env['PLAN_ENABLED'] != 'false',
