@@ -42,6 +42,7 @@ final class DeadlineReminderSweepCase {
               beaconId: id,
               participantUserIds: recipients,
               deadline: beacon!.endAt!,
+              deadlineDate: beacon.deadlineDate,
               sourceEventKey:
                   'deadline_reminder:$id:${tomorrow.toIso8601String()}',
             ),

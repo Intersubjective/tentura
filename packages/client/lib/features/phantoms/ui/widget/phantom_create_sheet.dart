@@ -1,23 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/app/sentry/report_user_facing_error.dart';
 import 'package:tentura/consts.dart';
-import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
-import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
 import 'package:tentura/ui/util/share_link.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
-import '../../data/repository/private_avatar_repository.dart';
 import '../../domain/entity/person_note.dart';
 import '../../domain/exception.dart';
-import '../../domain/port/person_note_repository_port.dart';
-import '../../domain/port/phantom_repository_port.dart';
 import '../../domain/use_case/phantom_creation_case.dart';
 
 Future<void> showPhantomCreateSheet(
@@ -26,12 +21,7 @@ Future<void> showPhantomCreateSheet(
   required Future<void> Function() onPhotoSaved,
   required Future<void> Function(BuildContext) onImportContacts,
 }) {
-  final create = PhantomCreationCase(
-    GetIt.I<PhantomRepositoryPort>(),
-    GetIt.I<PeopleTagsCase>(),
-    const PrivateAvatarRepository().upload,
-    (subject, body) => GetIt.I<PersonNoteRepositoryPort>().save(subject, body),
-  );
+  final create = newPhantomCreation();
   return showTenturaAdaptiveSheet<void>(
     context: context,
     showSnackBars: true,
@@ -116,7 +106,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final photo = await GetIt.I<ImageRepository>().pickImage();
+      final photo = await pickPhantomImage();
       if (mounted && photo != null) setState(() => _photo = photo);
     } on Exception catch (error, trace) {
       if (mounted) {

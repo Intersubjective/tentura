@@ -16,7 +16,7 @@ import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
-import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/trust/ledger_evidence.dart';
 import 'package:tentura_server/domain/trust/trust_evidence_kind.dart';
@@ -34,7 +34,7 @@ import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
-import '../../support/owner_graph_contention.dart';
+import '../../support/owner_graph_contention.dart' show enforceOwnerScope;
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
 
@@ -195,6 +195,7 @@ Future<void> main() async {
       final entry = await fixture.createInvite();
       expect(await fixture.accept(entry.code), InviteAcceptance.accepted);
       const updated = 'Neighbour from the garden';
+      final now = DateTime.timestamp();
 
       final (renameError, mergeError) = await fixture.race(
         pauseOn: 'AFTER UPDATE OF display_name ON public.phantom',
@@ -209,11 +210,16 @@ Future<void> main() async {
             isTrue,
           );
         },
-        second: fixture.runWorker,
-        requireSecondWait: true,
+        second: () async {
+          await fixture.runWorker(now: now);
+          await fixture.expectQueuedFor(entry, _joiner);
+          expect(await fixture.contacts(), isEmpty);
+        },
+        requireSecondCompletion: true,
       );
 
       expect((renameError, mergeError), (null, null));
+      await fixture.runWorker(now: now.add(const Duration(minutes: 3)));
       await fixture.expectDone(entry);
       expect(await fixture.contacts(), [
         [_owner, _joiner, updated],
@@ -322,61 +328,72 @@ WHERE blocker_id = @owner AND blocked_id = @user
     );
 
     test(
-      'an expired worker waiting on the private map cannot duplicate the replacement worker’s link',
+      'an expired claimant leaves the replacement lease and private map intact',
       () async {
         final entry = await fixture.createInvite();
         expect(await fixture.accept(entry.code), InviteAcceptance.accepted);
         final now = DateTime.timestamp();
-        final graph = getIt<OwnerGraphTransactionPort>();
-        Future<void>? firstWorker;
-        Future<void>? secondWorker;
+        final gate = await Connection.open(
+          fixture.env.pgEndpoint,
+          settings: fixture.env.pgEndpointSettings,
+        );
+        addTearDown(gate.close);
+        final gatePid = (await gate.execute(
+          'SELECT pg_backend_pid()',
+        )).single.single;
+        if (gatePid is! int) fail('The account lock requires a backend PID.');
+        Future<Object?>? firstWorker;
         try {
-          await whileOwnerGraphScopeHeld(graph, _owner, () async {
-            firstWorker = fixture.runWorker(
-              leaseOwner: 'original-worker',
-              now: now,
-            )..ignore();
-            expect(
-              await waitsForOwnerGraphScope(
-                fixture.writer,
-                _owner,
-                firstWorker!,
+          await gate.runTx((tx) async {
+            // Pause after the worker enters the owner scope, before it
+            // revalidates the job. The queue row is still free to be claimed.
+            await tx.execute(
+              Sql.named(
+                'SELECT id FROM public."user" WHERE id = @id FOR UPDATE',
               ),
-              isTrue,
+              parameters: {'id': _joiner},
             );
+            final running = _outcome(
+              () => fixture.runWorker(leaseOwner: 'original-worker', now: now),
+            );
+            firstWorker = running;
+            await fixture.waitForBlockedBy(gatePid, running);
             expect(await fixture.lease(entry), [
               ['queued', 'original-worker', 1],
             ]);
-            secondWorker = fixture.runWorker(
+            final claimed = await getIt<PhantomMergeRepositoryPort>().claimJobs(
               leaseOwner: 'replacement-worker',
               now: now.add(const Duration(minutes: 3)),
-            )..ignore();
-            await fixture.waitForLease(
-              entry,
-              'replacement-worker',
-              secondWorker!,
             );
+            expect(claimed.single.target.phantomId, entry.id);
             expect(await fixture.lease(entry), [
               ['queued', 'replacement-worker', 2],
             ]);
-            expect(
-              await fixture.sql(
-                'SELECT id FROM public.phantom_merge WHERE phantom_id = @id',
-                {'id': entry.id},
-              ),
-              isEmpty,
-            );
           });
         } finally {
-          await Future.wait([
-            ?firstWorker,
-            ?secondWorker,
-          ]).timeout(_completionLimit);
+          if (firstWorker case final running?) {
+            expect(await running.timeout(_completionLimit), isNull);
+          }
         }
 
+        expect(await fixture.lease(entry), [
+          ['queued', 'replacement-worker', 2],
+        ]);
+        expect(await fixture.contacts(), isEmpty);
+        expect(
+          await fixture.sql(
+            'SELECT id FROM public.phantom_merge WHERE phantom_id = @id',
+            {'id': entry.id},
+          ),
+          isEmpty,
+        );
+        await fixture.runWorker(
+          leaseOwner: 'replacement-worker',
+          now: now.add(const Duration(minutes: 6)),
+        );
         await fixture.expectDone(entry);
         expect(await fixture.lease(entry), [
-          ['done', 'replacement-worker', 2],
+          ['done', 'replacement-worker', 3],
         ]);
       },
     );
@@ -1115,30 +1132,6 @@ WHERE invitation_id = @code
 ''',
     {'code': entry.code},
   );
-
-  Future<void> waitForLease(
-    _Entry entry,
-    String worker,
-    Future<void> running,
-  ) async {
-    var completed = false;
-    unawaited(
-      running.then<void>(
-        (_) {
-          completed = true;
-        },
-        onError: (Object _) {
-          completed = true;
-        },
-      ),
-    );
-    final clock = Stopwatch()..start();
-    while (!completed && clock.elapsed < _completionLimit) {
-      if ((await lease(entry)).single[1] == worker) return;
-      await Future<void>.delayed(const Duration(milliseconds: 15));
-    }
-    fail('The replacement worker did not claim the expired job.');
-  }
 
   Future<void> seedForward() async {
     await seedRequest();

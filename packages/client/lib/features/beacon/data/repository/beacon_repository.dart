@@ -3,6 +3,7 @@ import 'package:injectable/injectable.dart';
 import 'package:meta/meta.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura_root/domain/deadline_date.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/gql/tentura_v2_upload.dart';
 import 'package:tentura/data/model/beacon_model.dart';
@@ -253,6 +254,10 @@ class BeaconRepository implements BeaconWritePort {
         ..tags = beacon.tags.isEmpty ? null : beacon.tags.join(',')
         ..startAt = scheduleDateTimeToIso(beacon.startAt)
         ..endAt = scheduleDateTimeToIso(beacon.endAt)
+        ..deadlineDate = switch (beacon.deadlineDate) {
+          final date? => calendarDateToWire(date),
+          null => null,
+        }
         ..coordinates = beacon.coordinates == null
             ? null
             : (Gv2_CoordinatesBuilder()
@@ -308,6 +313,10 @@ class BeaconRepository implements BeaconWritePort {
         ..tags = beacon.tags.isEmpty ? null : beacon.tags.join(',')
         ..startAt = scheduleDateTimeToIso(beacon.startAt)
         ..endAt = scheduleDateTimeToIso(beacon.endAt)
+        ..deadlineDate = switch (beacon.deadlineDate) {
+          final date? => calendarDateToWire(date),
+          null => null,
+        }
         ..coordinates = beacon.coordinates == null
             ? null
             : (Gv2_CoordinatesBuilder()
@@ -341,6 +350,10 @@ class BeaconRepository implements BeaconWritePort {
         ..tags = beacon.tags.isEmpty ? null : beacon.tags.join(',')
         ..startAt = scheduleDateTimeToIso(beacon.startAt)
         ..endAt = scheduleDateTimeToIso(beacon.endAt)
+        ..deadlineDate = switch (beacon.deadlineDate) {
+          final date? => calendarDateToWire(date),
+          null => null,
+        }
         ..coordinates = beacon.coordinates == null
             ? null
             : (Gv2_CoordinatesBuilder()

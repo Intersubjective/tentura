@@ -35,10 +35,6 @@ const kLazyFieldRefreshInterval = Duration(minutes: 5);
 /// dispatch is reported once as overdue.
 const kLazyWriteAckTimeout = Duration(seconds: 15);
 
-/// Opt in only for browser journeys that exercise the gated Field entries.
-const _qaPhantomsEnabled =
-    kQaIntegrationTestMode && bool.fromEnvironment('QA_PHANTOMS_ENABLED');
-
 /// How far the store's reads had got when a targeted read started (#672,
 /// #671). A targeted result stamped with it is applied only while no FULL that
 /// started later has landed, and is held over every FULL that started
@@ -95,8 +91,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     required super.env,
     required super.logger,
     @ignoreParam bool? phantomsEnabled,
-  }) : phantomsEnabled =
-           phantomsEnabled ?? (kPhantomsEnabled || _qaPhantomsEnabled) {
+  }) : phantomsEnabled = phantomsEnabled ?? kPhantomsEnabled {
     _subscriptions = [
       account.currentAccountChanges.listen(_onAccountChanged),
       _realtimeSyncCase

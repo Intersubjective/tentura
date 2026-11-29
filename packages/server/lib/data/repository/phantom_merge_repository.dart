@@ -16,6 +16,7 @@ import '../database/tentura_db.dart' hide ConstellationAnchor;
 import 'attention_dispatch_repository.dart';
 import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
 
 typedef _PinUndo = ({
@@ -149,11 +150,43 @@ id = $1 AND lease_owner = $2 AND attempts = $3 AND state = 'queued'
     PhantomMergeJobLease job,
   ) {
     requireOwnerGraphScope(_database, scope, job.target.ownerId);
-    return [
-      Variable.withString(job.id),
-      Variable.withString(job.leaseOwner),
-      Variable.withInt(job.attempts),
-    ];
+    return _leaseVariables(job);
+  }
+
+  List<Variable<Object>> _leaseVariables(PhantomMergeJobLease job) => [
+    Variable.withString(job.id),
+    Variable.withString(job.leaseOwner),
+    Variable.withInt(job.attempts),
+  ];
+
+  @override
+  Future<({T value})?> tryInOwnerScope<T>(
+    PhantomMergeJobLease job,
+    Future<T> Function(OwnerGraphScope scope) body,
+  ) => OwnerGraphUnitOfWork(_database).tryRun(job.target.ownerId, body);
+
+  @override
+  Future<void> deferBusyJob(
+    PhantomMergeJobLease job,
+    DateTime retryAt, {
+    required bool restoreAttempt,
+  }) async {
+    await _database.customUpdate(
+      r'''
+UPDATE public.phantom_merge_job
+SET attempts = attempts - $4,
+    next_attempt_at = $5,
+    lease_owner = NULL,
+    lease_until = NULL
+WHERE '''
+      '$_claimedJob',
+      variables: [
+        ..._leaseVariables(job),
+        Variable.withInt(restoreAttempt && !job.exhausted ? 1 : 0),
+        Variable(TypedValue(Type.timestampTz, retryAt.toUtc())),
+      ],
+      updateKind: UpdateKind.update,
+    );
   }
 
   @override
@@ -420,6 +453,20 @@ UPDATE public.phantom_merge SET undone_at = now()
 WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)
 ''',
       [ownerId, mergeId, target.phantomId],
+    );
+    final tags = await _database
+        .customSelect(
+          r'SELECT tag_id FROM public.phantom_tag_member WHERE owner_id = $1 AND phantom_id = $2',
+          variables: [
+            Variable.withString(ownerId),
+            Variable.withString(target.phantomId),
+          ],
+        )
+        .get();
+    await requirePersonTagCapacity(
+      _database,
+      ownerId,
+      tags.map((row) => row.read<String>('tag_id')),
     );
     await _restorePins(scope, target, pin);
     final copiedAvatarKey = merge.readNullable<String>('copied_avatar_key');

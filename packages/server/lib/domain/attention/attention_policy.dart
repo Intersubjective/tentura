@@ -1,3 +1,5 @@
+import 'package:tentura_root/domain/deadline_date.dart';
+
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/domain/attention/attention_models.dart';
@@ -792,7 +794,10 @@ class AttentionPolicy {
       'fromStatus': _safeStatusName(role.fromStatus),
       'relatedBeaconId': _safeId(role.relatedBeaconId),
       'direction': _safeDirection(role.direction),
-      'newEndAt': role.newEndAt?.toUtc().toIso8601String(),
+      'newEndAt': switch (role.deadlineDate) {
+        final day? => calendarDateToWire(day),
+        null => role.newEndAt?.toUtc().toIso8601String(),
+      },
       'expiresAt': role.expiresAt?.toUtc().toIso8601String(),
     };
     for (final MapEntry(:key, :value) in values.entries) {

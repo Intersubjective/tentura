@@ -307,6 +307,64 @@ SELECT ancestor_user_id FROM public.invite_genealogy
     );
   }
 
+  test(
+    'the last tag slot goes to the first eligible newcomer by person ID',
+    () async {
+      await readField(_anna);
+      final tag = await createTag(_anna, 'Neighbours');
+      await addToTag(_anna, tag, _boris);
+      const placeholder = 'PH0123456789ab';
+      await writer.executeWithOwnerScopes(
+        [_anna],
+        Sql.named('''
+INSERT INTO public.phantom (id, owner_id, display_name)
+VALUES (@id, @owner, 'Old neighbour')
+'''),
+        parameters: {'id': placeholder, 'owner': _anna},
+      );
+      await addToTag(_anna, tag, placeholder);
+      final filler = [
+        for (var i = 1; i <= 997; i++)
+          'Uinhfill${i.toString().padLeft(6, '0')}',
+      ];
+      await writer.execute(
+        Sql.named('''
+INSERT INTO public."user" (id, display_name, public_key)
+SELECT id, 'Neighbour', 'pk-' || id FROM unnest(@ids::text[]) AS id
+'''),
+        parameters: {'ids': filler},
+      );
+      await writer.executeWithOwnerScopes(
+        [_anna],
+        Sql.named('''
+INSERT INTO public.person_tag_member (tag_id, owner_id, person_id, source)
+SELECT @tag, @owner, id, 0 FROM unnest(@ids::text[]) AS id
+'''),
+        parameters: {'tag': tag, 'owner': _anna, 'ids': filler},
+      );
+
+      Future<List<String>> members() async =>
+          (await getIt<PeopleTagsCase>().memberships(
+            ownerId: _anna,
+          )).singleWhere((entry) => entry.tagId == tag).personIds;
+
+      final before = await members();
+      expect(before, unorderedEquals([_boris, placeholder, ...filler]));
+      final newcomers = [
+        await borisInvitesNova(email: 'first-field-arrival@example.test'),
+        await borisInvitesNova(email: 'second-field-arrival@example.test'),
+      ]..sort();
+      for (final person in newcomers) {
+        await mutualTrust(writer, _anna, person);
+      }
+      for (var read = 0; read < 2; read++) {
+        final field = await readField(_anna);
+        expect(field.peers.map((person) => person.id), containsAll(newcomers));
+        expect(await members(), unorderedEquals([...before, newcomers.first]));
+      }
+    },
+  );
+
   group('a newcomer first seen live on the Field inherits nothing', () {
     test('when the viewer is the inviter', () async {
       final earlier = await readField(_boris);

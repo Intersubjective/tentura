@@ -62,6 +62,7 @@ class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
     double? longitude,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     Set<String>? tags,
     Set<String>? needs,
     int ticker = 0,

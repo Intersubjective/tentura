@@ -2745,8 +2745,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         !field.requests.any((r) => r.id == target.id) &&
             !field.posts.any((p) => p.id == target.id) &&
             !projection.pinnedRequests.any((r) => r.id == target.id),
-      ConstellationAnchorTargetKind.phantom =>
-        !projection.anchors.any((anchor) => anchor.target == target),
+      ConstellationAnchorTargetKind.phantom => !projection.anchors.any(
+        (anchor) => anchor.target == target,
+      ),
     };
   }
 
@@ -6245,6 +6246,20 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         },
       ));
     }
+    for (final person in field.phantoms) {
+      if (!scope.phantomMemberIds.contains(person.id)) continue;
+      final id = FieldPhantomNode.graphIdFor(person.id);
+      final at = _tagViewFieldPositions[id];
+      final from = ego ?? at;
+      members.add((
+        id: id,
+        angle: at == null || from == null
+            ? 0
+            : math.atan2(at.dy - from.dy, at.dx - from.dx),
+        depth: kConstellationLayoutMaxHops + 1,
+        tagIds: person.ownTagIds.where(filter.selectedOwn.contains).toSet(),
+      ));
+    }
     final followers = <GraphNodeId, GraphNodeId>{};
     for (final id in _tagViewFieldPositions.keys) {
       final node = graphController.nodePayloadForId(id);
@@ -6349,6 +6364,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       footprintMetrics: _footprintMetrics,
       profileFromPeer: _profileFromPeer,
       fieldMembershipV2Enabled: fieldMembershipV2Enabled,
+      tagViewPhantomIds: switch (state.tagView) {
+        final view? when view.others != ConstellationTagViewOthers.asIs =>
+          view.scope.phantomMemberIds,
+        _ => null,
+      },
       hiddenPersonIds: {
         ...?state.tagView?.scope.hiddenIds,
         ...?state.tagView?.scope.dotIds,

@@ -148,7 +148,15 @@ FOR KEY SHARE OF u
   @override
   Future<List<PhantomTie>> list(String author) => _db
       .customSelect(
-        r'''
+        'SELECT * FROM ($phantomTieRowsSql) AS ties ORDER BY created_at, id',
+        variables: [Variable.withString(author)],
+      )
+      .map(phantomTieFromRow)
+      .get();
+}
+
+/// Ties authored by the account in parameter one, with both endpoints resolved.
+const phantomTieRowsSql = r'''
 WITH resolved AS (
   SELECT t.id, t.kind, t.created_at,
          coalesce(t.from_user_id,
@@ -162,21 +170,15 @@ WITH resolved AS (
   LEFT JOIN public.phantom d ON d.id = t.to_phantom_id
   WHERE t.author_id = $1
 )
-SELECT id, kind, from_id, to_id FROM resolved
+SELECT id, kind, from_id, to_id, created_at FROM resolved
 WHERE from_id IS NOT NULL AND to_id IS NOT NULL
-ORDER BY created_at, id
-''',
-        variables: [Variable.withString(author)],
-      )
-      .map(
-        (row) => (
-          id: row.read<String>('id'),
-          fromId: row.read<String>('from_id'),
-          toId: row.read<String>('to_id'),
-          kind:
-              PhantomTieKind.fromValue(row.read<String>('kind')) ??
-              (throw StateError('Invalid stored tie kind')),
-        ),
-      )
-      .get();
-}
+''';
+
+PhantomTie phantomTieFromRow(QueryRow row) => (
+  id: row.read<String>('id'),
+  fromId: row.read<String>('from_id'),
+  toId: row.read<String>('to_id'),
+  kind:
+      PhantomTieKind.fromValue(row.read<String>('kind')) ??
+      (throw StateError('Invalid stored tie kind')),
+);

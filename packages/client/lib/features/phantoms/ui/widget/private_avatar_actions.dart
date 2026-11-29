@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
-import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura_root/consts.dart';
 
-import '../../data/repository/private_avatar_repository.dart';
 import '../../domain/entity/person_note.dart';
 
 class PrivateAvatarActions extends StatefulWidget {
@@ -26,8 +24,6 @@ class PrivateAvatarActions extends StatefulWidget {
 }
 
 class _PrivateAvatarActionsState extends State<PrivateAvatarActions> {
-  static const _avatars = PrivateAvatarRepository();
-
   bool _busy = false;
 
   Future<void> _change({required bool remove}) async {
@@ -37,11 +33,11 @@ class _PrivateAvatarActionsState extends State<PrivateAvatarActions> {
     setState(() => _busy = true);
     try {
       if (remove) {
-        await _avatars.remove(subject);
+        await removePrivatePersonAvatar(subject);
       } else {
-        final photo = await GetIt.I<ImageRepository>().pickImage();
+        final photo = await pickPhantomImage();
         if (photo == null || !mounted) return;
-        await _avatars.upload(subject, photo);
+        await uploadPrivatePersonAvatar(subject, photo);
       }
       await onChanged();
     } on Exception catch (error, trace) {

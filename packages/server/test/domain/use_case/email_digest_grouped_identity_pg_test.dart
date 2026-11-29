@@ -355,20 +355,22 @@ INSERT INTO public.notification_outbox (
   ];
 
   group('Deadline times in recipient digest copy', () {
-    for (final (locale, dateOnly, timed) in const [
+    for (final (locale, dateOnly, midnight, evening) in const [
       (
         'en',
         'Anna moved the deadline to 29 Nov',
+        'Anna moved the deadline to 29 Nov, 00:00',
         'Anna moved the deadline to 21 Nov, 18:00',
       ),
       (
         'ru',
         'Anna: новый срок — 29 ноября',
+        'Anna: новый срок — 29 ноября, 00:00',
         'Anna: новый срок — 21 ноября, 18:00',
       ),
     ]) {
       test(
-        '$locale shows a date at midnight and keeps an evening time',
+        '$locale omits the clock only for a calendar deadline',
         () async {
           const offset = 180;
           await setPreferences(locale: locale, tzOffsetMinutes: offset);
@@ -379,6 +381,7 @@ INSERT INTO public.notification_outbox (
               '2026-11-28T21:00:00Z',
               DateTime.utc(2026, 11, 19, 11),
             ),
+            ('calendar', '2026-11-29', DateTime.utc(2026, 11, 19, 12)),
           ]) {
             await receipt(
               id: id,
@@ -397,12 +400,12 @@ INSERT INTO public.notification_outbox (
           final digest = await deliver(
             now: _now.subtract(const Duration(minutes: offset)),
           );
-          expect(digest.text, contains('- $timed\n'));
-          expect(digest.html, contains('<li>$timed</li>'));
+          expect(digest.text, contains('- $evening\n'));
+          expect(digest.html, contains('<li>$evening</li>'));
+          expect(digest.text, contains('- $midnight\n'));
+          expect(digest.html, contains('<li>$midnight</li>'));
           expect(digest.text, contains('- $dateOnly\n'));
           expect(digest.html, contains('<li>$dateOnly</li>'));
-          expect(digest.text, isNot(contains('00:00')));
-          expect(digest.html, isNot(contains('00:00')));
         },
       );
     }

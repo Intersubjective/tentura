@@ -458,12 +458,14 @@ class AttentionIntentCase {
     required DateTime? oldEndAt,
     required DateTime? newEndAt,
     required String sourceEventKey,
+    DateTime? deadlineDate,
   }) => _deadlineIntent(
     beaconId: beaconId,
     actorUserId: actorUserId,
     participantUserIds: participantUserIds,
     oldEndAt: oldEndAt,
     newEndAt: newEndAt,
+    deadlineDate: deadlineDate,
     sourceEventKey: sourceEventKey,
     reminder: false,
   );
@@ -473,12 +475,14 @@ class AttentionIntentCase {
     required Set<String> participantUserIds,
     required DateTime deadline,
     required String sourceEventKey,
+    DateTime? deadlineDate,
   }) => _deadlineIntent(
     beaconId: beaconId,
     actorUserId: '',
     participantUserIds: participantUserIds,
     oldEndAt: null,
     newEndAt: deadline,
+    deadlineDate: deadlineDate,
     sourceEventKey: sourceEventKey,
     reminder: true,
   );
@@ -489,6 +493,7 @@ class AttentionIntentCase {
     required Set<String> participantUserIds,
     required DateTime? oldEndAt,
     required DateTime? newEndAt,
+    required DateTime? deadlineDate,
     required String sourceEventKey,
     required bool reminder,
   }) async {
@@ -505,6 +510,7 @@ class AttentionIntentCase {
               actorUserId: actorUserId.isEmpty ? null : actorUserId,
               canReadBeaconContent: true,
               newEndAt: newEndAt,
+              deadlineDate: deadlineDate,
             ),
           ),
         )

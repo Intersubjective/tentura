@@ -1,19 +1,19 @@
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 
+import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
-import 'package:tentura_server/domain/use_case/people_tags_case.dart'
-    show kPersonTagSourceInherited;
 
 import '../database/tentura_db.dart';
 import 'owner_graph_unit_of_work.dart';
-import 'people_tags_repository.dart';
+import 'people_tag_capacity.dart';
 
 /// Copies the viewer's own tag rows on each newcomer's direct inviter to the
 /// newcomer. Nothing moves when the viewer is the inviter or a block stands
 /// either way between the viewer and the inviter or the newcomer; a tag left
 /// with less room than candidates admits them in person id order.
-const _inheritSql = r'''
+const _inheritSql =
+    r'''
 WITH candidate AS (
   SELECT m.tag_id, g.descendant_user_id AS person_id
     FROM public.invite_genealogy g
@@ -33,8 +33,11 @@ WITH candidate AS (
 ), ranked AS (
   SELECT c.tag_id, c.person_id,
          row_number() OVER (PARTITION BY c.tag_id ORDER BY c.person_id) +
-         (SELECT count(*) FROM public.person_tag_member t
-           WHERE t.tag_id = c.tag_id) AS size_after
+         (SELECT count(*) FROM (
+''' +
+    personTagCapacityMembersSql +
+    r'''
+         ) t WHERE t.tag_id = c.tag_id) AS size_after
     FROM candidate c
 )
 INSERT INTO public.person_tag_member (tag_id, owner_id, person_id, source)
@@ -129,7 +132,7 @@ SELECT descendant_user_id, ancestor_user_id FROM public.invite_genealogy
       await _database.customStatement(_inheritSql, [
         viewerId,
         TypedValue(Type.textArray, level.toList()),
-        PeopleTagsRepository.maxMembers,
+        kPersonTagMaxMembers,
         kPersonTagSourceInherited,
       ]);
       pending = pending.difference(level);

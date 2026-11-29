@@ -8,8 +8,9 @@ String formatScheduleDate(
   DateTime date, {
   required String localeName,
   required DateTime now,
+  bool dateOnly = false,
 }) {
-  final local = date.toLocal();
+  final local = dateOnly ? date : date.toLocal();
   final nowLocal = now.toLocal();
   final fmt = local.year == nowLocal.year
       ? DateFormat.MMMd(localeName)
@@ -46,6 +47,7 @@ String formatScheduleSummary(
   DateTime? end, {
   required L10n l10n,
   required DateTime now,
+  DateTime? deadlineDate,
 }) {
   final localeName = l10n.localeName;
   if (start != null && end != null) {
@@ -56,7 +58,12 @@ String formatScheduleSummary(
   }
   if (end != null) {
     return l10n.beaconCardScheduleDeadlineBy(
-      formatScheduleDate(end, localeName: localeName, now: now),
+      formatScheduleDate(
+        deadlineDate ?? end,
+        localeName: localeName,
+        now: now,
+        dateOnly: deadlineDate != null,
+      ),
     );
   }
   return '';

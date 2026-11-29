@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -9,7 +9,6 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import '../../domain/entity/person_note.dart';
 import '../../domain/entity/phantom.dart';
 import '../../domain/exception.dart';
-import '../../domain/port/phantom_repository_port.dart';
 import 'phantom_invite_presentation.dart';
 import 'person_notes_block.dart';
 import 'private_avatar_actions.dart';
@@ -41,8 +40,6 @@ class PhantomContextPanel extends StatefulWidget {
 
 class _PhantomContextPanelState extends State<PhantomContextPanel> {
   bool _busy = false;
-
-  PhantomRepositoryPort get _repository => GetIt.I<PhantomRepositoryPort>();
 
   Future<void> _run(Future<bool> Function() action) async {
     if (_busy) return;
@@ -79,34 +76,24 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
   Future<bool> _link() async {
     final userId = await pickPersonToLink(context, widget.linkCandidates());
     if (!mounted || userId == null) return false;
-    await _repository.link(phantomId: widget.person.id, userId: userId);
+    await PhantomActions().link(phantomId: widget.person.id, userId: userId);
     return true;
   }
 
   Future<bool> _attachRequest() async {
     final viewer = context.read<ProfileCubit>().state.profile;
-    final requests = await GetIt.I<MyWorkRepository>().fetchInit(
-      userId: viewer.id,
+    final candidates = await PhantomActions.forwardableRequests(
+      viewer.id,
+      widget.nowUtc,
     );
     if (!mounted) return false;
     final l10n = L10n.of(context)!;
-    final candidates = {
-      for (final beacon in [
-        ...requests.authoredNonArchived,
-        ...requests.helpOfferedNonArchived.map((row) => row.beacon),
-        ...requests.obligationBeacons
-            .where((row) => !row.viewerArchived)
-            .map((row) => row.beacon),
-      ])
-        if (beacon.isRequest && beacon.viewerCanForwardAt(widget.nowUtc))
-          beacon.id: (id: beacon.id, name: beacon.title),
-    };
     final personId = widget.person.id;
     final requestId = await pickPlaceholderForwardItem(
       context,
       title: l10n.personAttachRequest,
       empty: l10n.personNoForwardableRequests,
-      items: candidates.values.toList(),
+      items: candidates,
     );
     if (!mounted || requestId == null) return false;
     await sharePlaceholderRequest(
@@ -128,7 +115,7 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
       confirmLabel: l10n.buttonRemove,
     );
     if (!mounted || confirmed != true) return false;
-    await _repository.delete(id: person.id);
+    await PhantomActions().delete(id: person.id);
     return true;
   }
 
@@ -218,7 +205,7 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
                   : () => _run(() => _copy(rotate: true)),
               child: Text(l10n.personPanelNewLink),
             ),
-            if (GetIt.I.isRegistered<MyWorkRepository>())
+            if (PhantomActions.hasForwardableRequestSource)
               OutlinedButton(
                 onPressed: _busy ? null : () => _run(_attachRequest),
                 child: Text(l10n.personAttachRequest),

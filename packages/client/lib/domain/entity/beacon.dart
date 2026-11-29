@@ -43,6 +43,9 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
     DateTime? startAt,
     DateTime? endAt,
 
+    /// Selected calendar day at UTC midnight, when the author picked a date.
+    DateTime? deadlineDate,
+
     /// Rows in `beacon_help_offer` for this beacon (from GraphQL aggregate when fetched).
     @Default(0) int helpOfferCount,
 

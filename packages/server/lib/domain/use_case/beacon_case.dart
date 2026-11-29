@@ -265,6 +265,7 @@ final class BeaconCase extends UseCaseBase {
     String? primaryNeedSlug,
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
+    DateTime? deadlineDate,
     DateTime? startAt,
     Coordinates? coordinates,
     Stream<Uint8List>? imageBytes,
@@ -328,6 +329,7 @@ final class BeaconCase extends UseCaseBase {
         primaryNeedSlug: resolvedPrimary,
         startAt: startAt,
         endAt: endAt,
+        deadlineDate: deadlineDate,
         status: asDraft ? BeaconStatus.draft : null,
         addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
         isDiscoverable: isDiscoverable ?? kind == BeaconKind.request,
@@ -420,6 +422,7 @@ final class BeaconCase extends UseCaseBase {
     String? primaryNeedSlug,
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
+    DateTime? deadlineDate,
     DateTime? startAt,
     Coordinates? coordinates,
     String? addressLabel,
@@ -449,6 +452,7 @@ final class BeaconCase extends UseCaseBase {
       longitude: coordinates?.long,
       startAt: startAt,
       endAt: endAt,
+      deadlineDate: deadlineDate,
       addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
       isDiscoverable: isDiscoverable,
       isDiscoverableProvided: isDiscoverableProvided,
@@ -468,6 +472,7 @@ final class BeaconCase extends UseCaseBase {
     String? primaryNeedSlug,
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
+    DateTime? deadlineDate,
     DateTime? startAt,
     Coordinates? coordinates,
     String? addressLabel,
@@ -511,6 +516,7 @@ final class BeaconCase extends UseCaseBase {
             longitude: coordinates?.long,
             startAt: startAt,
             endAt: endAt,
+            deadlineDate: deadlineDate,
             addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
             isDiscoverable: isDiscoverable,
             isDiscoverableProvided: isDiscoverableProvided,
@@ -524,7 +530,8 @@ final class BeaconCase extends UseCaseBase {
             from: before.title,
             to: updated.title,
           );
-          if (before.endAt != updated.endAt) {
+          if (before.endAt != updated.endAt ||
+              before.deadlineDate != updated.deadlineDate) {
             final recipients = await _commitmentQueryCase
                 .currentCommitterUserIds(
                   beaconId,
@@ -536,6 +543,7 @@ final class BeaconCase extends UseCaseBase {
                 participantUserIds: recipients,
                 oldEndAt: before.endAt,
                 newEndAt: updated.endAt,
+                deadlineDate: updated.deadlineDate,
                 sourceEventKey: 'deadline_changed:${generateId('A')}',
               ),
             );

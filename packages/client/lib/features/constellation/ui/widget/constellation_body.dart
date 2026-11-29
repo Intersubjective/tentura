@@ -30,7 +30,7 @@ import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
-import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/features/phantoms/ui/widget/suggested_tie_sheet.dart';
@@ -1454,7 +1454,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   ))
             (id: person.id, name: person.shownName, hasAccount: true),
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final repository = GetIt.I<PhantomRepositoryPort>();
+    final repository = PhantomActions();
     final saved = await showSuggestedTieSheet(
       context,
       fromName: fromName,
@@ -2277,7 +2277,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
       onOthers: cubit.setTagViewOthers,
       onFound: (id) {
         if (phantomMembers.contains(id)) {
-          cubit.selectPhantom(id);
+          cubit.focusPhantom(id, insets: _cameraViewportInsets(context, false));
         } else {
           cubit.selectPerson(id);
         }

@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:injectable/injectable.dart';
 import 'package:drift_postgres/drift_postgres.dart'
-    show PgDateTime, PgTypes, UuidValue;
+    show PgDate, PgDateTime, PgTypes, UuidValue;
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
@@ -336,6 +336,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     double? longitude,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     Set<String>? tags,
     Set<String>? needs,
     int ticker = 0,
@@ -393,6 +394,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
             longitude: longitude,
             startAt: startAt,
             endAt: endAt,
+            deadlineDate: deadlineDate,
             addressLabel: addressLabel,
             isDiscoverable: isDiscoverable,
             isDiscoverableProvided: isDiscoverable != null,
@@ -416,6 +418,9 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         long: Value(longitude),
         startAt: Value(startAt == null ? null : PgDateTime(startAt)),
         endAt: Value(endAt == null ? null : PgDateTime(endAt)),
+        deadlineDate: Value(
+          deadlineDate == null ? null : PgDate.fromDateTime(deadlineDate),
+        ),
         tags: Value.absentIfNull(tags?.join(',')),
         needs: Value(needs == null || needs.isEmpty ? '' : needs.join(',')),
         primaryNeedSlug: Value(primaryNeedSlug),
@@ -614,6 +619,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     Set<String>? needs,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
@@ -658,6 +664,9 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
             long: Value(longitude),
             startAt: Value(startAt == null ? null : PgDateTime(startAt)),
             endAt: Value(endAt == null ? null : PgDateTime(endAt)),
+            deadlineDate: Value(
+              deadlineDate == null ? null : PgDate.fromDateTime(deadlineDate),
+            ),
             primaryNeedSlug: Value(primaryNeedSlug),
             addressLabel: Value(addressLabel),
             isDiscoverable: isDiscoverableProvided
@@ -680,6 +689,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
     Set<String>? needs,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
@@ -730,6 +740,9 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
             long: Value(longitude),
             startAt: Value(startAt == null ? null : PgDateTime(startAt)),
             endAt: Value(endAt == null ? null : PgDateTime(endAt)),
+            deadlineDate: Value(
+              deadlineDate == null ? null : PgDate.fromDateTime(deadlineDate),
+            ),
             primaryNeedSlug: Value(primaryNeedSlug),
             addressLabel: Value(addressLabel),
             isDiscoverable: isDiscoverableProvided

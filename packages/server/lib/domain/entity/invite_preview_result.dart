@@ -2,7 +2,7 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 
 /// What an invite code means at the moment of preview (reuse
-/// `InvitationEntity.isAccepted` / `InvitationEntity.isExpired`). No `revoked`
+/// `InvitationEntity.isAccepted` / `InvitationEntity.isExpiredWithTtl`). No `revoked`
 /// state is modeled in Phase 0 — a deleted invitation row reads back as
 /// [InviteCodeStatus.invalid].
 enum InviteCodeStatus { available, consumed, expired, invalid }

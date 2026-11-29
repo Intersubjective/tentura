@@ -14,7 +14,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/connect/ui/widget/connect_bottom_sheet.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
-import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
@@ -82,8 +82,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       serverChanges: GetIt.I<FriendsCase>().invitationServerChanges,
     );
     _invitesScrollController = ScrollController();
-    if (GetIt.I.maybeGet<ConstellationFieldStoreCase>()?.phantomsEnabled ??
-        false) {
+    if (PhantomFieldAccess.enabled != null) {
       unawaited(_loadPeopleTags());
     }
     _authChanges = GetIt.I<AuthCase>().currentAccountChanges().listen((id) {
@@ -400,20 +399,22 @@ class FriendsListBody extends StatelessWidget {
   }
 }
 
-Future<void> _refreshPeopleWithoutAccounts() =>
-    GetIt.I<ConstellationFieldStoreCase>().requestRefresh(
-      ConstellationRefreshReason.localWrite,
-    );
+Future<void> _refreshPeopleWithoutAccounts() async =>
+    PhantomFieldAccess.enabled?.refresh();
 
-Future<void> _showPersonWithoutAccount(BuildContext context, Phantom person) {
-  final fieldStore = GetIt.I<ConstellationFieldStoreCase>();
+Future<void> _showPersonWithoutAccount(
+  BuildContext context,
+  Phantom person,
+) async {
+  final fieldStore = PhantomFieldAccess.enabled;
+  if (fieldStore == null) return;
   final tags = GetIt.I<PeopleTagsCase>();
   return showTenturaAdaptiveSheet<void>(
     context: context,
-    builder: (sheetContext) => StreamBuilder<ConstellationFieldStoreState>(
+    builder: (sheetContext) => StreamBuilder<void>(
       stream: fieldStore.changes,
       builder: (context, _) {
-        final field = fieldStore.current.field;
+        final field = fieldStore.field;
         final current = field?.phantoms.firstWhereOrNull(
           (p) => p.id == person.id,
         );
@@ -429,8 +430,7 @@ Future<void> _showPersonWithoutAccount(BuildContext context, Phantom person) {
             nowUtc: fieldStore.nowUtc(),
             linkCandidates: () => [
               for (final peer
-                  in fieldStore.current.field?.peers ??
-                      const <ConstellationPerson>[])
+                  in fieldStore.field?.peers ?? const <ConstellationPerson>[])
                 if (peer.pinState != 'tombstone')
                   if (peer.displayName case final name? when name.isNotEmpty)
                     (id: peer.id, name: name),
@@ -438,7 +438,7 @@ Future<void> _showPersonWithoutAccount(BuildContext context, Phantom person) {
             onChanged: () async {
               await _refreshPeopleWithoutAccounts();
               if (sheetContext.mounted &&
-                  fieldStore.current.field?.phantoms.any(
+                  fieldStore.field?.phantoms.any(
                         (p) => p.id == person.id,
                       ) ==
                       false) {

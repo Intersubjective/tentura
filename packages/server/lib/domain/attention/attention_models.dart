@@ -472,6 +472,7 @@ abstract class AttentionRecipientRoleFacts with _$AttentionRecipientRoleFacts {
     /// (`ancestor` | `child`), a Post's expiry, a plan step's offset in
     /// minutes, and whether an offer is a backup.
     DateTime? newEndAt,
+    DateTime? deadlineDate,
     String? fromStatus,
     String? relatedBeaconId,
     String? direction,

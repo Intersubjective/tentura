@@ -164,16 +164,30 @@ final class PhantomMergeCase {
         await _recordError(job, 'Final attempt lease expired', null, clock);
         continue;
       }
-      final PhantomMergeResult? result;
+      final ({PhantomMergeResult? value})? result;
       try {
         result = await _runJob(job);
       } on Object catch (error, stackTrace) {
         await _recordError(job, error, stackTrace, clock);
         continue;
       }
-      await _deliverMergedForwards(result);
+      if (result == null) {
+        await _deferBusyJob(job, clock);
+      } else {
+        await _deliverMergedForwards(result.value);
+      }
     }
   }
+
+  Future<void> _deferBusyJob(
+    PhantomMergeJobLease job,
+    DateTime Function() clock, {
+    bool restoreAttempt = true,
+  }) => _merges.deferBusyJob(
+    job,
+    clock().add(const Duration(seconds: 30)),
+    restoreAttempt: restoreAttempt,
+  );
 
   Future<void> _deliverMergedForwards(PhantomMergeResult? result) async {
     if (result is PhantomMerged) {
@@ -181,29 +195,27 @@ final class PhantomMergeCase {
     }
   }
 
-  Future<PhantomMergeResult?> _runJob(PhantomMergeJobLease job) {
-    final owner = job.target.ownerId;
-    return _ownerGraph.run({owner}, owner, (scope) async {
-      if (!await _merges.lockClaim(scope, job)) return null;
-      final result = await _mergeInScope(scope, job.target, job.origin);
-      final finished = await _merges.finishJob(
-        scope,
-        job,
-        skipReason: switch (result) {
-          PhantomMerged() => null,
-          PhantomMergeGuardFailure() => result.reason,
-        },
-      );
-      if (!finished) {
-        throw StateError('Could not complete phantom merge job ${job.id}');
-      }
-      if (result == PhantomMergeGuardFailure.self ||
-          result == PhantomMergeGuardFailure.blocked) {
-        await _merges.recordLinkCard(scope, job);
-      }
-      return result;
-    });
-  }
+  Future<({PhantomMergeResult? value})?> _runJob(PhantomMergeJobLease job) =>
+      _merges.tryInOwnerScope(job, (scope) async {
+        if (!await _merges.lockClaim(scope, job)) return null;
+        final result = await _mergeInScope(scope, job.target, job.origin);
+        final finished = await _merges.finishJob(
+          scope,
+          job,
+          skipReason: switch (result) {
+            PhantomMerged() => null,
+            PhantomMergeGuardFailure() => result.reason,
+          },
+        );
+        if (!finished) {
+          throw StateError('Could not complete phantom merge job ${job.id}');
+        }
+        if (result == PhantomMergeGuardFailure.self ||
+            result == PhantomMergeGuardFailure.blocked) {
+          await _merges.recordLinkCard(scope, job);
+        }
+        return result;
+      });
 
   Future<void> _recordError(
     PhantomMergeJobLease job,
@@ -211,12 +223,11 @@ final class PhantomMergeCase {
     StackTrace? stackTrace,
     DateTime Function() clock,
   ) async {
-    final owner = job.target.ownerId;
     final terminal = job.attempts >= kLeasedJobMaxAttempts;
     final retryAt = terminal
         ? null
         : clock().add(leasedJobRetryBackoff(job.attempts));
-    final recorded = await _ownerGraph.run({owner}, owner, (scope) async {
+    final recorded = await _merges.tryInOwnerScope(job, (scope) async {
       final updated = await _merges.recordJobError(
         scope,
         job,
@@ -226,7 +237,11 @@ final class PhantomMergeCase {
       if (updated && terminal) await _merges.recordLinkCard(scope, job);
       return updated;
     });
-    if (recorded && terminal) {
+    if (recorded == null) {
+      await _deferBusyJob(job, clock, restoreAttempt: false);
+      return;
+    }
+    if (recorded.value && terminal) {
       _logger.severe(
         'Phantom merge job ${job.id} exhausted its attempts',
         error,

@@ -214,6 +214,7 @@ type beacon {
   cover_thumb_image_id: uuid
   created_at: timestamptz!
   description: String!
+  deadline_date: date
   end_at: timestamptz
 
   """An array relationship"""
@@ -678,6 +679,7 @@ input beacon_bool_exp {
   cover_thumb_image_id: uuid_comparison_exp
   created_at: timestamptz_comparison_exp
   description: String_comparison_exp
+  deadline_date: date_comparison_exp
   end_at: timestamptz_comparison_exp
   forward_edges: beacon_forward_edge_bool_exp
   help_offers: beacon_help_offer_bool_exp
@@ -1939,6 +1941,7 @@ input beacon_order_by {
   cover_thumb_image_id: order_by
   created_at: order_by
   description: order_by
+  deadline_date: order_by
   end_at: order_by
   forward_edges_aggregate: beacon_forward_edge_aggregate_order_by
   help_offers_aggregate: beacon_help_offer_aggregate_order_by
@@ -2626,6 +2629,9 @@ enum beacon_select_column {
   end_at
 
   """column name"""
+  deadline_date
+
+  """column name"""
   id
 
   """column name"""
@@ -2832,6 +2838,7 @@ input beacon_stream_cursor_value_input {
   cover_thumb_image_id: uuid
   created_at: timestamptz
   description: String
+  deadline_date: date
   end_at: timestamptz
   id: String
   is_discoverable: Boolean
@@ -3869,7 +3876,7 @@ type mutation_root {
   beaconChildCreate(addressLabel: String, clientCommandId: String!, context: String, coordinates: v2_Coordinates = {}, description: String, draft: Boolean, endAt: String, needs: String, parentBeaconId: String!, primaryNeedSlug: String, sourceMessageId: String, startAt: String, tags: String, title: String!): v2_BeaconChildCreateResult!
   beaconClose(beaconId: String!): Boolean!
   beaconCloseNow(beaconId: String!, expectedEpoch: Int!): Boolean!
-  beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates = {}, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload = {}, isDiscoverable: Boolean, kind: Int, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String): v2_Beacon!
+  beaconCreate(addressLabel: String, clientOpId: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, draft: Boolean, endAt: String, forwardPolicy: Int, image: v2_Upload = {}, isDiscoverable: Boolean, kind: Int, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String): v2_Beacon!
   beaconDeleteById(id: String!): Boolean!
   beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!
   beaconFork(copyPlan: Boolean, factIds: [String!], id: String!, planStepTimes: [v2_PlanStepTimeInput!]): v2_Beacon!
@@ -3894,8 +3901,8 @@ type mutation_root {
   beaconReorderImages(beaconId: String!, imageIds: [String!]): Boolean!
   beaconSetMedia(coverImageId: String, coverSource: Int!, coverThumbImageId: String, id: String!, imageIds: [String!]): v2_Beacon!
   beaconStageImage(id: String!, image: v2_Upload = {}): v2_BeaconImageStaged!
-  beaconUpdate(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
-  beaconUpdateDraft(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
+  beaconUpdate(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
+  beaconUpdateDraft(addressLabel: String, context: String, coordinates: v2_Coordinates = {}, deadlineDate: String, description: String, endAt: String, id: String!, isDiscoverable: Boolean, needs: String, primaryNeedSlug: String, startAt: String, tags: String, title: String!): v2_Beacon!
   beaconWithdraw(id: String!, message: String, withdrawReason: String!): Boolean!
   capabilityPrivateLabelSet(slugs: [String!], subjectUserId: String!): Boolean!
   capabilitySetViewerVisible(slugs: [String!], subjectUserId: String!): Boolean!

@@ -83,7 +83,7 @@ void main() {
     test(
       'the deployed entry points publish the patch release',
       () async {
-        const expectedRelease = '7.76.3';
+        const expectedRelease = '7.76.4';
         final sourceIndex = _sourceIndex.readAsStringSync();
         expect(
           'flutter_bootstrap.js?v=$_sourceVersion'.allMatches(sourceIndex),

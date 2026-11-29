@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart'
     show
+        kPersonTagMaxMembers,
         kPersonTagSourceFromAutoTag,
         kPersonTagSourceFromRequest,
         kPersonTagSourceInherited,
@@ -19,6 +20,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
 
 const _maxTags = 50;
@@ -32,13 +34,6 @@ NOT EXISTS (
       OR (ub.blocker_id = m.person_id AND ub.blocked_id = $1))
 ''';
 
-const _activePhantomMembersSql = r'''
-SELECT m.tag_id, m.phantom_id
-  FROM public.phantom_tag_member m
-  JOIN public.phantom p ON p.id = m.phantom_id AND p.owner_id = m.owner_id
- WHERE m.owner_id = $1 AND p.merged_at IS NULL
-''';
-
 const _listedMembersSql =
     '''
 SELECT m.tag_id, m.person_id, m.source, false AS is_phantom
@@ -46,7 +41,7 @@ SELECT m.tag_id, m.person_id, m.source, false AS is_phantom
  WHERE m.owner_id = \$1 AND $_notBlockedSql
 UNION ALL
 SELECT p.tag_id, p.phantom_id, NULL::smallint, true
-  FROM ($_activePhantomMembersSql) p
+  FROM ($activePhantomTagMembersSql) p
 ''';
 
 const _skippedSql = r'''
@@ -89,7 +84,6 @@ class PeopleTagsRepository implements ScopedPeopleTagsRepositoryPort {
     : _ownerGraph = OwnerGraphUnitOfWork(_database);
 
   /// The most people one tag can hold.
-  static const maxMembers = 1000;
 
   final TenturaDb _database;
   final OwnerGraphTransactionPort _ownerGraph;
@@ -537,37 +531,9 @@ DELETE FROM public.$table
         );
       }
     }
-    final over = await _database
-        .customSelect(
-          '''
-SELECT 1
-  FROM (
-    SELECT tag_id FROM public.person_tag_member WHERE owner_id = \$1
-    UNION ALL
-    SELECT tag_id FROM ($_activePhantomMembersSql) p
-  ) members
- WHERE tag_id = ANY(\$2::text[])
- GROUP BY tag_id HAVING count(*) > \$3
-''',
-          variables: [
-            Variable.withString(ownerId),
-            Variable(
-              TypedValue(
-                Type.textArray,
-                {
-                  for (final entry in operations) entry.op.tagId,
-                }.toList(),
-              ),
-            ),
-            Variable.withInt(maxMembers),
-          ],
-        )
-        .get();
-    if (over.isNotEmpty) {
-      throw PeopleTagsException(
-        peopleTagsCode: PeopleTagsExceptionCode.memberLimitReached,
-      );
-    }
+    await requirePersonTagCapacity(_database, ownerId, {
+      for (final entry in operations) entry.op.tagId,
+    });
     return true;
   }
 
@@ -989,7 +955,7 @@ SELECT p AS person_id FROM unnest($2::text[]) AS m(p)
           ],
         )
         .get();
-    if (rows.length > maxMembers) {
+    if (rows.length > kPersonTagMaxMembers) {
       throw PeopleTagsException(
         peopleTagsCode: PeopleTagsExceptionCode.memberLimitReached,
       );

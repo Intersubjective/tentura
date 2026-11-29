@@ -7,7 +7,7 @@ import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/features/phantoms/domain/exception.dart';
-import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -148,14 +148,14 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
   }
 
   Future<void> _act(
-    Future<void> Function(PhantomRepositoryPort) action, {
+    Future<void> Function(PhantomActions) action, {
     String? name,
   }) async {
     if (_busy) return;
     final cubit = widget.cubit;
     setState(() => _busy = true);
     try {
-      await action(GetIt.I<PhantomRepositoryPort>());
+      await action(PhantomActions());
       await cubit.refreshAfterPhantomWrite();
     } on Exception catch (error, stackTrace) {
       if (mounted) _showLinkError(context, error, stackTrace, name: name);
@@ -183,7 +183,7 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
       for (final receipt in _receipts)
         if (receipt.personLinkNotice case PersonJoinedNotice(:final phantomId))
           if (privateNames[phantomId] case final String name
-              when joined.add(phantomId))
+              when joined.add(phantomId) && !receipt.isSeen)
             _LinkCard(
               text: l10n.personLinkJoined(name),
               actions: [
@@ -204,6 +204,11 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
                           }, name: name),
                         ),
                   child: Text(l10n.personLinkChoose),
+                ),
+                IconButton(
+                  tooltip: l10n.buttonDismiss,
+                  onPressed: () => unawaited(_markSeen(receipt.id)),
+                  icon: const Icon(Icons.close),
                 ),
               ],
             ),
@@ -297,7 +302,7 @@ Future<void> unlinkConstellationPerson(
   String? mergeId,
 }) async {
   try {
-    await GetIt.I<PhantomRepositoryPort>().unmerge(
+    await PhantomActions().unmerge(
       phantomId: phantomId,
       mergeId: mergeId,
     );

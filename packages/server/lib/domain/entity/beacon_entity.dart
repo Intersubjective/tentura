@@ -31,6 +31,9 @@ abstract class BeaconEntity with _$BeaconEntity {
     String? addressLabel,
     DateTime? startAt,
     DateTime? endAt,
+
+    /// Selected calendar day at UTC midnight, when the author picked a date.
+    DateTime? deadlineDate,
     DateTime? expiresAt,
     String? context,
     Set<String>? tags,

@@ -10120,6 +10120,7 @@
   "@forwardScopeInvolvedEmpty": {
     "description": "Recipient picker, «Already involved» tab empty (#252)."
   },
+  "constellationNoAccountsTitle": "No contacts with accounts on your Field yet",
   "constellationNoContactsTitle": "No one is on your Field yet",
   "@constellationNoContactsTitle": {
     "description": "Field empty state when nobody but the viewer is on the field (#252). Relies on the field always showing direct contacts (#246)."

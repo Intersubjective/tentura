@@ -101,8 +101,7 @@ Map<String, dynamic> _wire({
 
 const _anna = Profile(id: 'Uanna000000001', displayName: 'Anna');
 
-Map<String, dynamic> _deadlineWire(DateTime deadline) {
-  final iso = deadline.toUtc().toIso8601String();
+Map<String, dynamic> _deadlineWire(String deadline) {
   return _wire(
     key: 'deadline_changed',
     title: 'Deadline changed',
@@ -111,13 +110,13 @@ Map<String, dynamic> _deadlineWire(DateTime deadline) {
       'beaconId': _beaconId,
       'actorUserId': _anna.id,
       'actorName': _anna.displayName,
-      'newEndAt': iso,
+      'newEndAt': deadline,
     },
   )..addAll({
     'category': 'coordination',
     'kind': 'deadlineChanged',
     'actorUserId': _anna.id,
-    'body': 'Deadline changed from none to $iso',
+    'body': 'Deadline changed from none to $deadline',
   });
 }
 
@@ -239,40 +238,45 @@ void main() {
     )).page.items.single;
   }
 
-  testWidgets('helper Requests card omits midnight and keeps an evening time '
-      'in Russian at phone width', (tester) async {
-    await usePhoneSurface(tester);
-    final year = DateTime.now().year;
+  testWidgets(
+    'helper Requests card distinguishes calendar dates and clock times '
+    'in Russian at phone width',
+    (tester) async {
+      await usePhoneSurface(tester);
+      final year = DateTime.now().year;
 
-    Future<void> pumpCard(DateTime deadline) async {
-      late AttentionReceipt receipt;
-      await tester.runAsync(() async {
-        receipt = await mapped(_deadlineWire(deadline));
-      });
-      await tester.pumpWidget(
-        _wrap(
-          const Locale('ru'),
-          AttentionMiniCard(
-            receipt: receipt,
-            actor: _anna,
-            requestTitle: 'Parent request',
+      Future<void> pumpCard(String deadline) async {
+        late AttentionReceipt receipt;
+        await tester.runAsync(() async {
+          receipt = await mapped(_deadlineWire(deadline));
+        });
+        await tester.pumpWidget(
+          _wrap(
+            const Locale('ru'),
+            AttentionMiniCard(
+              receipt: receipt,
+              actor: _anna,
+              requestTitle: 'Parent request',
+            ),
+            size: kPhoneSurface,
           ),
-          size: kPhoneSurface,
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-    }
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      }
 
-    await pumpCard(DateTime(year, 11, 21, 18));
-    expect(find.text('Anna: новый срок — 21 ноября, 18:00'), findsOneWidget);
-    await pumpCard(DateTime(year, 11, 29));
-    const expected = 'Anna: новый срок — 29 ноября';
-    final line = find.textContaining(expected);
-    expect(line, findsOneWidget);
-    expect(tester.widget<Text>(line).data, expected);
-    expect(find.textContaining('00:00', findRichText: true), findsNothing);
-  });
+      await pumpCard(DateTime(year, 11, 21, 18).toUtc().toIso8601String());
+      expect(find.text('Anna: новый срок — 21 ноября, 18:00'), findsOneWidget);
+      await pumpCard(DateTime(year, 11, 29).toUtc().toIso8601String());
+      expect(find.text('Anna: новый срок — 29 ноября, 00:00'), findsOneWidget);
+      await pumpCard('$year-11-29');
+      const expected = 'Anna: новый срок — 29 ноября';
+      final line = find.textContaining(expected);
+      expect(line, findsOneWidget);
+      expect(tester.widget<Text>(line).data, expected);
+      expect(find.textContaining('00:00', findRichText: true), findsNothing);
+    },
+  );
 
   group('request timeline sheet rows', () {
     late _Accounts accounts;
@@ -314,13 +318,13 @@ void main() {
     }
 
     testWidgets(
-      'Request timeline omits the midnight deadline time in Russian',
+      'Request timeline shows a calendar deadline without a clock in Russian',
       (
         tester,
       ) async {
         ensureNoopAttentionActorProfilesRegistered();
         await usePhoneSurface(tester);
-        remote.items = [_deadlineWire(DateTime(DateTime.now().year, 11, 29))];
+        remote.items = [_deadlineWire('${DateTime.now().year}-11-29')];
         await tester.pumpWidget(
           _wrap(
             const Locale('ru'),

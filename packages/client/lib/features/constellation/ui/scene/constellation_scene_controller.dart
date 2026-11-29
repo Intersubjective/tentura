@@ -863,6 +863,7 @@ class ConstellationSceneController {
     ConstellationTrustChain? trustChain,
     Set<String> mutualTrustIds = const {},
     Set<String> hiddenPersonIds = const {},
+    Set<String>? tagViewPhantomIds,
     bool fieldMembershipV2Enabled = false,
   }) {
     final peersById = {
@@ -898,12 +899,14 @@ class ConstellationSceneController {
     layoutEgoId = viewer.id;
     layoutPaths = paths;
     final phantomNodes = [
-      if (!isComposing && forwardTree == null && tagViewAlgorithm == null)
+      if (!isComposing && forwardTree == null)
         for (final phantom in field.phantoms)
-          FieldPhantomNode(
-            phantom: phantom,
-            pinned: phantom.pinState != null,
-          ),
+          if (tagViewPhantomIds == null ||
+              tagViewPhantomIds.contains(phantom.id))
+            FieldPhantomNode(
+              phantom: phantom,
+              pinned: phantom.pinState != null,
+            ),
     ];
     final phantomGraphIds = {
       for (final node in phantomNodes) node.graphNodeId,

@@ -709,6 +709,57 @@ Future<void> main() async {
         });
       }
 
+      test('Unlink refuses to restore a membership to a full tag', () async {
+        final tag = await fixture.tag('Neighbours', [fixture.phantom, _person]);
+        final filler = [
+          for (var i = 1; i <= 998; i++)
+            'Ulnkfill${i.toString().padLeft(6, '0')}',
+        ];
+        await fixture.writer.execute(
+          Sql.named('''
+INSERT INTO public."user" (id, display_name, public_key)
+SELECT id, 'Neighbour', 'pk-' || id FROM unnest(@ids::text[]) AS id
+'''),
+          parameters: {'ids': filler},
+        );
+        await fixture.writer.executeWithOwnerScopes(
+          [_owner],
+          Sql.named('''
+INSERT INTO public.person_tag_member (tag_id, owner_id, person_id, source)
+SELECT @tag, @owner, id, 0 FROM unnest(@ids::text[]) AS id
+'''),
+          parameters: {'tag': tag, 'owner': _owner, 'ids': filler},
+        );
+        expect(
+          (await fixture.visibleMemberships())[tag],
+          unorderedEquals([fixture.phantom, _person, ...filler]),
+        );
+
+        await linkManually();
+        expect((await fixture.visibleMemberships())[tag], hasLength(999));
+        await getIt<PeopleTagsCase>().applyMembers(
+          ownerId: _owner,
+          clientOpId: 'fill-slot-freed-by-link',
+          ops: [
+            {'tagId': tag, 'personId': _otherPerson, 'op': 'add', 'source': 0},
+          ],
+        );
+        final full = [_person, _otherPerson, ...filler];
+        expect(
+          (await fixture.visibleMemberships())[tag],
+          unorderedEquals(full),
+        );
+
+        final reply = await fixture.api.unmerge(fixture.phantom);
+
+        _expectUnlinkRefused(reply, containsPair('code', '1902'));
+        await fixture.expectLinkedForUndo(_Origin.manualLink);
+        expect(
+          (await fixture.visibleMemberships())[tag],
+          unorderedEquals(full),
+        );
+      });
+
       test('restores the map entry in its tags and removes only copied '
           'account memberships', () async {
         final shared = await fixture.tag('Shared tag', [

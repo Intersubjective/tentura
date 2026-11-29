@@ -76,6 +76,84 @@ final _russian = RegExp('[А-Яа-яЁё]');
 final _letters = RegExp('[A-Za-zА-Яа-яЁё]');
 
 void main() {
+  testWidgets(
+    'the Russian joined card says Связать and opens the person picker',
+    (tester) async {
+      await _withScreen(tester, 'ru', (field, _) async {
+        await field.deliver(tester, _joined);
+        final l10n = lookupL10n(const Locale('ru'));
+        final headline = find.text(
+          l10n.personLinkJoined(_privateName),
+          findRichText: true,
+        );
+        expect(headline, findsOneWidget);
+        final card = find
+            .ancestor(of: headline, matching: find.byType(Card))
+            .first;
+        final action = find.descendant(
+          of: card,
+          matching: find.text('Связать'),
+        );
+        expect(action, findsOneWidget);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.personPanelPickExisting), findsOneWidget);
+        expect(field.writes, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    },
+  );
+
+  testWidgets(
+    'dismissing a joined card leaves the other card and both people',
+    (tester) async {
+      await _withScreen(tester, 'ru', (field, cubit) async {
+        field.includeSecondJoinedCard = true;
+        await field.deliver(tester, _joined);
+        final l10n = lookupL10n(const Locale('ru'));
+        final anna = find.text(l10n.personLinkJoined(_privateName));
+        final mia = find.text(l10n.personLinkJoined(_otherPrivateName));
+        expect(anna, findsOneWidget);
+        expect(mia, findsOneWidget);
+        final card = find.ancestor(of: anna, matching: find.byType(Card)).first;
+        final dismiss = find.descendant(
+          of: card,
+          matching: find.byWidgetPredicate(
+            (widget) => switch (widget) {
+              Tooltip(:final message) =>
+                message == l10n.buttonDismiss ||
+                    message == l10n.attentionEventDismiss,
+              Text(:final data) =>
+                data == l10n.buttonDismiss ||
+                    data == l10n.attentionEventDismiss,
+              _ => false,
+            },
+          ),
+        );
+        expect(dismiss, findsOneWidget);
+        await tester.ensureVisible(dismiss);
+        await tester.tap(dismiss);
+        await tester.pumpAndSettle();
+        expect(anna, findsNothing);
+        expect(mia, findsOneWidget);
+
+        await field.deliver(tester, _joined);
+        expect(anna, findsNothing);
+        expect(mia, findsOneWidget);
+
+        await field.reopen(tester);
+        expect(anna, findsNothing);
+        expect(mia, findsOneWidget);
+        expect(
+          cubit.state.field?.phantoms.map((person) => person.id),
+          unorderedEquals([_privateId, _otherPrivateId]),
+        );
+        expect(field.writes, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    },
+  );
+
   group('Keeping a person linked when the map is full', () {
     for (final locale in ['en', 'ru']) {
       for (final undo in [true, false]) {
@@ -245,7 +323,11 @@ void main() {
             _expectCatalogCopy(locale, headlineCopy, name: _privateName);
             expect(field.writes, isEmpty);
 
-            final action = _joinedCardAction(tester, headline);
+            final linkLabel = _catalog(locale)['personLinkChoose']!;
+            final action = find
+                .widgetWithText(TextButton, linkLabel)
+                .hitTestable();
+            expect(action, findsOneWidget);
             for (final label in _textWithin(tester, action)) {
               if (label != headlineCopy && _letters.hasMatch(label)) {
                 _expectCatalogCopy(locale, label);
@@ -379,39 +461,6 @@ Finder _unlink(String locale) {
     ),
     findRichText: true,
   );
-}
-
-Finder _joinedCardAction(WidgetTester tester, Finder headline) {
-  Finder? action;
-  tester.element(headline).visitAncestorElements((element) {
-    final widget = element.widget;
-    final container = find.byWidget(widget);
-    if ((widget is InkResponse && widget.onTap != null) ||
-        (widget is GestureDetector && widget.onTap != null) ||
-        (widget is ListTile && widget.onTap != null) ||
-        (widget is ButtonStyleButton && widget.onPressed != null)) {
-      action = container.hitTestable();
-    } else {
-      final buttons = find
-          .descendant(
-            of: container,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is ButtonStyleButton && widget.onPressed != null,
-            ),
-          )
-          .hitTestable();
-      if (buttons.evaluate().length == 1) action = buttons;
-    }
-    return action == null;
-  });
-  expect(
-    action,
-    isNotNull,
-    reason: 'The joined card opens a manual link picker',
-  );
-  expect(action!, findsOneWidget);
-  return action!;
 }
 
 String _visibleText(WidgetTester tester, Finder finder) {
@@ -555,7 +604,7 @@ Future<void> _withScreen(
         wire.sent.map((call) => call.operationName),
         contains('ConstellationFieldFetch'),
       );
-      await tester.pumpPeopleTagsWidget(
+      Future<void> mount() => tester.pumpPeopleTagsWidget(
         MaterialApp(
           locale: Locale(locale),
           theme: TenturaTheme.light(),
@@ -584,6 +633,12 @@ Future<void> _withScreen(
           ),
         ),
       );
+      wire.reopen = (tester) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await mount();
+        await tester.pumpAndSettle();
+      };
+      await mount();
       try {
         attention.attachFeedSession(_history);
         await tester.pumpAndSettle();
@@ -649,6 +704,9 @@ class _OwnerWire {
   String? currentMergeId;
   String? eventType;
   String? eventDisplayName;
+  bool includeSecondJoinedCard = false;
+  final seenReceiptIds = <String>{};
+  late final Future<void> Function(WidgetTester tester) reopen;
 
   List<Map<String, Object?>> get writes => [
     for (final call in sent)
@@ -734,11 +792,20 @@ class _OwnerWire {
             },
             'page': {
               '__typename': 'v2_AttentionPage',
-              'items': [if (event != null) _eventRow(event)],
+              'items': [
+                if (event != null) _eventRow(event),
+                if (event == _joined && includeSecondJoinedCard)
+                  _eventRow(_joined, second: true),
+              ],
             },
           },
         };
       case 'AttentionMarkSeen':
+        if (includeSecondJoinedCard) {
+          final ids = (call.variables['ids'] as List<Object?>?)
+              ?.whereType<String>();
+          if (ids != null) seenReceiptIds.addAll(ids);
+        }
         return {'attentionMarkSeen': 1};
       case 'ConstellationFieldFetch':
       case 'ConstellationAnchorsFetch':
@@ -778,31 +845,40 @@ class _OwnerWire {
   // Proposed in-app projection of the persisted owner occurrence. The feed
   // operation and receipt envelope already exist. The event-specific payload
   // keeps the source event key and ids recorded by the merge repository.
-  Map<String, dynamic> _eventRow(String event) => {
-    '__typename': 'v2_AttentionReceipt',
-    'id': event == _merge ? 'Nmerge0000001' : 'Njoined000001',
-    'sourceEventKey': _sourceKey(event),
-    'kind': event,
-    'category': 'system',
-    'priority': 'normal',
-    'title': '',
-    'body': '',
-    'actionUrl': '',
-    'createdAt': _now.toIso8601String(),
-    'collapsedCount': 1,
-    'actorUserId': _viewer.id,
-    'targetEntityId': _privateId,
-    'presentationPayloadJson': jsonEncode({
-      'eventType': event,
-      'targetEntityId': _privateId,
-      if (event == _merge) 'mergeId': _noticeMergeId else 'userId': _memberId,
-      'displayName': ?eventDisplayName,
-    }),
-    'requiresAction': false,
-    'surface': 'activity',
-    'itemKind': 'receipt',
-    'eventsPreview': <Object?>[],
-  };
+  Map<String, dynamic> _eventRow(String event, {bool second = false}) {
+    final id = second
+        ? 'Njoined000002'
+        : event == _merge
+        ? 'Nmerge0000001'
+        : 'Njoined000001';
+    final phantom = second ? _otherPrivateId : _privateId;
+    return {
+      '__typename': 'v2_AttentionReceipt',
+      'id': id,
+      'sourceEventKey': second ? '$_joined:PJ0123456790' : _sourceKey(event),
+      'seenAt': seenReceiptIds.contains(id) ? _now.toIso8601String() : null,
+      'kind': event,
+      'category': 'system',
+      'priority': 'normal',
+      'title': '',
+      'body': '',
+      'actionUrl': '',
+      'createdAt': _now.toIso8601String(),
+      'collapsedCount': 1,
+      'actorUserId': _viewer.id,
+      'targetEntityId': phantom,
+      'presentationPayloadJson': jsonEncode({
+        'eventType': event,
+        'targetEntityId': phantom,
+        if (event == _merge) 'mergeId': _noticeMergeId else 'userId': _memberId,
+        'displayName': ?eventDisplayName,
+      }),
+      'requiresAction': false,
+      'surface': 'activity',
+      'itemKind': 'receipt',
+      'eventsPreview': <Object?>[],
+    };
+  }
 
   Map<String, dynamic> _field() => {
     '__typename': 'query_root',

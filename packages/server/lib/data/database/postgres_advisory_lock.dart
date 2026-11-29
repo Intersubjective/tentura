@@ -10,7 +10,7 @@ Future<void> lockAdvisoryScope(
   void Function()? onWait,
 }) async {
   if (onWait != null) {
-    if (await _tryLockAdvisoryScope(db, name)) return;
+    if (await tryLockAdvisoryScope(db, name)) return;
     onWait();
   }
   await db.customStatement('SELECT pg_advisory_xact_lock($_advisoryKey)', [
@@ -20,14 +20,14 @@ Future<void> lockAdvisoryScope(
 
 /// Wait for the holder to finish, then discard the snapshot taken by try-lock.
 Future<void> lockAdvisoryScopeForSnapshot(TenturaDb db, String name) async {
-  if (await _tryLockAdvisoryScope(db, name)) return;
+  if (await tryLockAdvisoryScope(db, name)) return;
   await lockAdvisoryScope(db, name);
   throw PostgresSnapshotUnavailableException(
     StateError('The snapshot predates the advisory lock wait'),
   );
 }
 
-Future<bool> _tryLockAdvisoryScope(TenturaDb db, String name) async {
+Future<bool> tryLockAdvisoryScope(TenturaDb db, String name) async {
   final row = await db
       .customSelect(
         'SELECT pg_try_advisory_xact_lock($_advisoryKey) AS acquired',

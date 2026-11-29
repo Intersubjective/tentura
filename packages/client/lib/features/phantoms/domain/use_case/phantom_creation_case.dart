@@ -14,13 +14,16 @@ final class PhantomCreationCase {
     this._phantoms,
     this._peopleTags,
     this._uploadPhoto,
-    this._saveNote,
-  );
+    this._saveNote, {
+    this._onInviteChanged,
+  });
 
   final PhantomRepositoryPort _phantoms;
   final PeopleTagsCase _peopleTags;
   final Future<void> Function(PhantomNoteSubject, ImagePicked) _uploadPhoto;
   final Future<void> Function(PhantomNoteSubject, String) _saveNote;
+
+  final void Function()? _onInviteChanged;
 
   Future<String>? _createRequest;
   String? _createdId;
@@ -77,5 +80,9 @@ final class PhantomCreationCase {
     return id;
   }
 
-  Future<String> ensureInvite(String id) => _phantoms.inviteEnsure(id: id);
+  Future<String> ensureInvite(String id) async {
+    final code = await _phantoms.inviteEnsure(id: id);
+    _onInviteChanged?.call();
+    return code;
+  }
 }

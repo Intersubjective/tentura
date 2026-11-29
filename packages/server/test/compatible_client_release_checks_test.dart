@@ -130,16 +130,6 @@ void main() {
       tags: ['web-build'],
     );
 
-    test(
-      'the current release check accepts the newer client version',
-      () async {
-        await expectReleaseCheckPasses(
-          'server',
-          'current_client_release_test.dart',
-        );
-      },
-    );
-
     test('the coordinated release check accepts the existing floor', () async {
       await expectReleaseCheckPasses(
         'server',

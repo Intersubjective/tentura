@@ -334,28 +334,25 @@ void main() {
     });
 
     test(
-      'selecting ego shows every trust edge touching ego on the capped field',
+      'selecting your own marker clears the selected peer’s trust paths',
       () async {
         final cubit = await _loadCubit();
         addTearDown(cubit.close);
 
-        cubit.selectPerson('ego');
+        cubit.selectPerson('ann');
         expect(
           _tierPathSemanticIds(cubit),
           {
-            _edgeId(cubit, 'ego', 'quiet', 'tier1Path'),
             _edgeId(cubit, 'ego', 'ann', 'tier1Path'),
+            _edgeId(cubit, 'ann', 'bob', 'tier1Path'),
           },
         );
-        expect(
-          cubit.edgeKindByPair.keys.where(
-            (id) =>
-                id.contains('ann') &&
-                id.contains('bob') &&
-                id.endsWith('#tier1Path'),
-          ),
-          isEmpty,
+        final ownMarker = cubit.graphController.nodes.singleWhere(
+          (node) => node.id == _ego.id,
         );
+        cubit.selectMapNode(ownMarker);
+        expect(cubit.state.selectedPersonId, _ego.id);
+        expect(_tierPathSemanticIds(cubit), isEmpty);
       },
     );
 

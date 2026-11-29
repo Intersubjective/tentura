@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,7 +49,65 @@ Future<void> _pumpDialog(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+List<String> _dialogOpenersAcceptingText() {
+  const path = 'lib/ui/dialog/share_code_dialog.dart';
+  final parsed = parseString(
+    path: path,
+    content: File(path).readAsStringSync(),
+  );
+  final dialog = parsed.unit.declarations
+      .whereType<ClassDeclaration>()
+      .singleWhere(
+        (node) => node.namePart.typeName.lexeme == 'ShareCodeDialog',
+      );
+  final members = (dialog.body as BlockClassBody).members;
+  final constructor = members.whereType<ConstructorDeclaration>().singleWhere(
+    (node) => node.name == null,
+  );
+  final show = members.whereType<MethodDeclaration>().singleWhere(
+    (node) => node.isStatic && node.name.lexeme == 'show',
+  );
+  return [
+    for (final (name, parameters) in [
+      ('ShareCodeDialog.new', constructor.parameters),
+      ('ShareCodeDialog.show', show.parameters!),
+    ])
+      if (parameters.parameters.any(
+        (parameter) => parameter.isNamed && parameter.name?.lexeme == 'text',
+      ))
+        name,
+  ];
+}
+
 void main() {
+  testWidgets('ordinary Copy puts only the invite URL on the clipboard', (
+    tester,
+  ) async {
+    final copied = <Object?>[];
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map<Object?, Object?>)['text']);
+        }
+        return null;
+      });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await _pumpDialog(tester);
+    final copy = find.text('Copy to clipboard');
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(copied, [_link]);
+
+    expect(
+      _dialogOpenersAcceptingText(),
+      isEmpty,
+      reason: 'The link-only dialog has no named text override.',
+    );
+  });
+
   testWidgets('share dialog exposes invitation URL as selectable text', (
     tester,
   ) async {

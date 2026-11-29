@@ -1,8 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-
-import '../../data/repository/private_avatar_repository.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 
 /// An owner's Field photo, with the surface's usual avatar as its fallback.
 class PrivatePersonAvatar extends StatelessWidget {
@@ -47,7 +46,7 @@ class _PrivatePhoto extends StatefulWidget {
 }
 
 class _PrivatePhotoState extends State<_PrivatePhoto> {
-  late final _bytes = const PrivateAvatarRepository().read(widget.objectKey);
+  late final _bytes = readPrivatePersonAvatar(widget.objectKey);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(

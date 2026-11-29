@@ -72,6 +72,19 @@ abstract interface class PhantomMergeRepositoryPort {
     required DateTime now,
   });
 
+  /// Returns null when another writer holds the owner's graph.
+  Future<({T value})?> tryInOwnerScope<T>(
+    PhantomMergeJobLease job,
+    Future<T> Function(OwnerGraphScope scope) body,
+  );
+
+  /// Releases only this claim and restores the unspent attempt.
+  Future<void> deferBusyJob(
+    PhantomMergeJobLease job,
+    DateTime retryAt, {
+    required bool restoreAttempt,
+  });
+
   Future<bool> lockClaim(OwnerGraphScope scope, PhantomMergeJobLease job);
 
   /// A null reason completes the merge. A guard reason skips the job.

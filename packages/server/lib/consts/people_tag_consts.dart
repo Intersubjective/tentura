@@ -4,6 +4,7 @@ const kPersonTagMaxNameLength = 32;
 const kPersonTagMaxGlyphUnits = 8;
 const kPersonTagColors = 8;
 const kPersonTagMaxOpsPerCall = 400;
+const kPersonTagMaxMembers = 1000;
 
 /// `person_tag_member.source`: how a person came to be in a tag.
 const kPersonTagSourceManual = 0;

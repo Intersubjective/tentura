@@ -1,14 +1,7 @@
-// #1095: Russian UI copy uses the declined form of «Тентура» where needed.
-// The People section heading has its own exact spelling in the acceptance
-// criteria. Check the catalogs directly to keep that exception local.
-
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-
-/// Exact key and value of the People section heading from the #781 plan.
-const _allowedValues = {'peopleWithoutAccounts': 'Ещё не в Tentura'};
 
 /// URLs and domain names: these are Latin by necessity (`tentura.io`,
 /// `https://…tentura…`), so they are cut out before the brand check.
@@ -35,20 +28,20 @@ Map<String, String> _ruValues() {
 }
 
 void main() {
-  test('the Latin brand exception is limited to the exact People heading', () {
+  test('the People heading uses the declined Russian brand', () {
+    expect(_ruValues()['peopleWithoutAccounts'], 'Ещё не в Тентуре');
+  });
+
+  test('Russian UI uses Cyrillic for the brand outside URLs', () {
     final values = _ruValues();
-    for (final MapEntry(:key, :value) in _allowedValues.entries) {
-      expect(values[key], value, reason: key);
-    }
     final offenders = <String>[
       for (final MapEntry(:key, :value) in values.entries)
-        if (_allowedValues[key] != value &&
-            value
-                .replaceAll(_latinRequired, '')
-                .toLowerCase()
-                .contains(
-                  'tentura',
-                ))
+        if (value
+            .replaceAll(_latinRequired, '')
+            .toLowerCase()
+            .contains(
+              'tentura',
+            ))
           '$key: $value',
     ];
     expect(offenders, isEmpty, reason: offenders.join('\n'));
