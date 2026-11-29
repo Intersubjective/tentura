@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' hide isNotNull, isNull;
+import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 
 import '../../support/drift_executor_wait_guard.dart';
@@ -245,7 +246,7 @@ void main() {
     test(
       'a stalled connection abort surfaces the wait failure within the '
       'executor deadline plus cleanup slack',
-      () async {
+      () => fakeAsync((time) {
         final releaseAbort = Completer<void>();
         DbWaitTimeoutException? expiredWait;
         final executor = _HangingExecutor(hangOn: {'runSelect'}).interceptWith(
@@ -260,29 +261,33 @@ void main() {
             },
           ),
         );
-        final callerTimeout = _deadline * 10;
+        addTearDown(executor.close);
         const cleanupSlack = Duration(milliseconds: 300);
-        final clock = Stopwatch()..start();
-        final waiting = _failureOf(
-          () => executor.runSelect('SELECT locked_statement', const []),
+        Object? failure;
+        Duration? elapsedAtFailure;
+        unawaited(
+          _failureOf(
+            () => executor.runSelect('SELECT locked_statement', const []),
+          ).then<void>((error) {
+            failure = error;
+            elapsedAtFailure = time.elapsed;
+          }),
         );
 
         try {
-          final failure = await waiting.timeout(
-            callerTimeout,
-            onTimeout: () => TimeoutException('caller stopped waiting'),
-          );
-          clock.stop();
+          time.elapse(_deadline + cleanupSlack);
 
           expect(
             failure,
-            isA<DbWaitTimeoutException>(),
+            isA<DbWaitTimeoutException>()
+                .having((error) => error.operation, 'operation', 'runSelect')
+                .having((error) => error.sql, 'sql', 'SELECT locked_statement')
+                .having((error) => error.deadline, 'deadline', _deadline),
             reason:
-                'the executor deadline must bound the failure path too; '
-                'a stalled abort must not turn it into a caller timeout',
+                'the caller must receive the wait failure during a stalled abort',
           );
           expect(
-            clock.elapsed,
+            elapsedAtFailure,
             allOf(
               greaterThanOrEqualTo(_deadline),
               lessThanOrEqualTo(_deadline + cleanupSlack),
@@ -297,19 +302,12 @@ void main() {
             reason: 'expiry must still initiate diagnostics and abort',
           );
           expect(failure, same(expiredWait));
-          final timeout = failure! as DbWaitTimeoutException;
-          expect(timeout.operation, 'runSelect');
-          expect(timeout.sql, 'SELECT locked_statement');
-          expect(timeout.deadline, _deadline);
           expect(releaseAbort.isCompleted, isFalse);
         } finally {
           releaseAbort.complete();
-          // Preserve the assertion above even if a broken guard never invokes
-          // onExpired and releasing it therefore cannot settle the wait.
-          await waiting.timeout(callerTimeout, onTimeout: () => null);
-          await executor.close();
+          time.flushMicrotasks();
         }
-      },
+      }),
       timeout: const Timeout(Duration(seconds: 10)),
     );
 

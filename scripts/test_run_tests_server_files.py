@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NORMAL = "test/domain/people_tags_exception_codes_test.dart"
 MR = "test/trust_untrust_graph_readers_pg_test.dart"
 ISOLATED = "test/data/database/main_db_scope_admission_pg_test.dart"
+SERIAL_ARGS = "-j 1 -x perf -x load "
 
 
 def dry_run(*files):
@@ -25,15 +26,14 @@ class ServerFilesDryRunTest(unittest.TestCase):
         self.assertIn(NORMAL, shared)
         self.assertNotIn(MR, shared)
         self.assertNotIn(ISOLATED, shared)
-        self.assertIn("-j 1 " + MR, mr)
-        self.assertIn("-j 1 " + ISOLATED, iso)
+        self.assertIn(SERIAL_ARGS + MR, mr)
+        self.assertIn(SERIAL_ARGS + ISOLATED, iso)
         self.assertNotIn(NORMAL, iso)
 
     def test_each_isolated_file_alone(self):
-        other = "test/data/database/main_db_scope_admission_pg_test.dart"
         cmds = dry_run(ISOLATED, NORMAL)
         self.assertEqual(len(cmds), 2, cmds)
-        self.assertTrue(cmds[1].split(" (timeout")[0].endswith("-j 1 " + other))
+        self.assertTrue(cmds[1].split(" (timeout")[0].endswith(SERIAL_ARGS + ISOLATED))
 
 
 if __name__ == "__main__":

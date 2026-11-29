@@ -120,7 +120,10 @@ server_files_without_tags() {
   local -A skip=()
   local tag f
   for tag in "$@"; do
-    while IFS= read -r f; do skip["$f"]=1; done < <(server_tagged_files "$tag")
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      skip["$f"]=1
+    done < <(server_tagged_files "$tag")
   done
   (cd "$ROOT/packages/server" && find test -name '*_test.dart' | sort) |
     while IFS= read -r f; do [[ -n "${skip[$f]:-}" ]] || echo "$f"; done

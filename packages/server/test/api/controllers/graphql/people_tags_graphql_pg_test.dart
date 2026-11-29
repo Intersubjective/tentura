@@ -553,9 +553,16 @@ SELECT * FROM public.person_tag_op_log WHERE owner_id = @owner AND client_op_id 
     });
 
     test('the 51st tag is refused with code 1901', () async {
-      for (var i = 0; i < 50; i++) {
-        await create('tag $i');
-      }
+      await writer.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('''
+INSERT INTO public.person_tag (id, owner_id, name, glyph, color, ord)
+SELECT 'fixture-tag-' || i, @owner, 'tag ' || i, 'T', 0, i
+FROM generate_series(1, 49) AS s(i)
+'''),
+        parameters: {'owner': _owner},
+      );
+      await create('tag 50');
 
       final error = await failureOf(_createDoc, {
         'name': 'one too many',
