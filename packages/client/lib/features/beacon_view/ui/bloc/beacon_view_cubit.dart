@@ -747,6 +747,8 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     }
   }
 
+  /// Updates coordination response optimistically; a failure refreshes state
+  /// and shows the error. Never throws.
   Future<void> setCoordinationResponse({
     required String offerUserId,
     required int responseType,
@@ -797,10 +799,11 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     } catch (e) {
       await _fetchBeaconByIdWithTimeline();
       if (!isClosed) _showSnackError(e);
-      rethrow;
     }
   }
 
+  /// Admits [offerUserId] optimistically; a failure refreshes state and shows
+  /// the error. Never throws.
   Future<void> acceptHelpOffer({required String offerUserId}) async {
     final optimisticOffers = [
       for (final c in state.helpOffers)
@@ -842,11 +845,13 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     } catch (e) {
       await _fetchBeaconByIdWithTimeline();
       if (!isClosed) _showSnackError(e);
-      rethrow;
     }
   }
 
-  Future<void> setRoleLabel({
+  /// Updates [offerUserId]'s role label optimistically. Returns `true` on
+  /// success; a failure refreshes state, shows the error and returns `false`.
+  /// Never throws.
+  Future<bool> setRoleLabel({
     required String offerUserId,
     required String roleLabel,
   }) async {
@@ -871,13 +876,16 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         roleLabel: roleLabel,
       );
       unawaited(_fetchBeaconByIdWithTimeline());
+      return true;
     } catch (e) {
       await _fetchBeaconByIdWithTimeline();
       if (!isClosed) _showSnackError(e);
-      rethrow;
+      return false;
     }
   }
 
+  /// Declines [offerUserId]'s offer optimistically; a failure refreshes state
+  /// and shows the error. Never throws.
   Future<void> declineHelpOffer({
     required String offerUserId,
     required String reason,
@@ -908,7 +916,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     } catch (e) {
       await _fetchBeaconByIdWithTimeline();
       if (!isClosed) _showSnackError(e);
-      rethrow;
     }
   }
 

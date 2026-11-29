@@ -126,11 +126,15 @@ void main() {
   }
 
   group('BeaconViewCubit coordination actions', () {
-    test('setRoleLabel succeeds and calls coordination repository', () async {
+    test('setRoleLabel returns true and calls coordination repository', () async {
       final (cubit, coordination, effects) = await loaded();
 
-      await cubit.setRoleLabel(offerUserId: kOfferer.id, roleLabel: 'Driver');
+      final ok = await cubit.setRoleLabel(
+        offerUserId: kOfferer.id,
+        roleLabel: 'Driver',
+      );
 
+      expect(ok, isTrue);
       expect(coordination.setRoleLabelCalls, [
         (
           beaconId: kAuthorSeenBeaconId,
@@ -142,20 +146,17 @@ void main() {
     });
 
     test(
-      'setCoordinationResponse rolls back and emits ShowError on failure',
+      'setCoordinationResponse rolls back, emits ShowError, and does not throw',
       () async {
         final (cubit, coordination, effects) = await loaded();
         final failure = StateError('coordination response failed');
         coordination.setCoordinationResponseError = failure;
 
-        await expectLater(
-          cubit.setCoordinationResponse(
-            offerUserId: kOfferer.id,
-            responseType: CoordinationResponseType.useful.smallintValue,
-            inviteToRoom: true,
-            removeFromRoom: false,
-          ),
-          throwsA(same(failure)),
+        await cubit.setCoordinationResponse(
+          offerUserId: kOfferer.id,
+          responseType: CoordinationResponseType.useful.smallintValue,
+          inviteToRoom: true,
+          removeFromRoom: false,
         );
 
         expect(
@@ -169,54 +170,55 @@ void main() {
       },
     );
 
-    test('acceptHelpOffer rolls back and emits ShowError on failure', () async {
-      final (cubit, coordination, effects) = await loaded();
-      final failure = StateError('accept failed');
-      coordination.acceptHelpOfferError = failure;
+    test(
+      'acceptHelpOffer rolls back, emits ShowError, and does not throw',
+      () async {
+        final (cubit, coordination, effects) = await loaded();
+        final failure = StateError('accept failed');
+        coordination.acceptHelpOfferError = failure;
 
-      await expectLater(
-        cubit.acceptHelpOffer(offerUserId: kOfferer.id),
-        throwsA(same(failure)),
-      );
+        await cubit.acceptHelpOffer(offerUserId: kOfferer.id);
 
-      expect(
-        cubit.state.helpOffers.single.coordinationResponse,
-        isNull,
-      );
-      expect(
-        effects.emitted.whereType<ShowError>().map((e) => e.error).toList(),
-        [same(failure)],
-      );
-    });
-
-    test('setRoleLabel rolls back and emits ShowError on failure', () async {
-      final (cubit, coordination, effects) = await loaded();
-      final failure = StateError('role label failed');
-      coordination.setRoleLabelError = failure;
-
-      await expectLater(
-        cubit.setRoleLabel(offerUserId: kOfferer.id, roleLabel: 'Driver'),
-        throwsA(same(failure)),
-      );
-
-      expect(cubit.state.helpOffers.single.roleLabel, isNull);
-      expect(
-        effects.emitted.whereType<ShowError>().map((e) => e.error).toList(),
-        [same(failure)],
-      );
-    });
+        expect(
+          cubit.state.helpOffers.single.coordinationResponse,
+          isNull,
+        );
+        expect(
+          effects.emitted.whereType<ShowError>().map((e) => e.error).toList(),
+          [same(failure)],
+        );
+      },
+    );
 
     test(
-      'declineHelpOffer rolls back and emits ShowError on failure',
+      'setRoleLabel rolls back, emits ShowError, and returns false on failure',
+      () async {
+        final (cubit, coordination, effects) = await loaded();
+        final failure = StateError('role label failed');
+        coordination.setRoleLabelError = failure;
+
+        final ok = await cubit.setRoleLabel(
+          offerUserId: kOfferer.id,
+          roleLabel: 'Driver',
+        );
+
+        expect(ok, isFalse);
+        expect(cubit.state.helpOffers.single.roleLabel, isNull);
+        expect(
+          effects.emitted.whereType<ShowError>().map((e) => e.error).toList(),
+          [same(failure)],
+        );
+      },
+    );
+
+    test(
+      'declineHelpOffer rolls back, emits ShowError, and does not throw',
       () async {
         final (cubit, coordination, effects) = await loaded();
         final failure = StateError('decline failed');
         coordination.declineHelpOfferError = failure;
 
-        await expectLater(
-          cubit.declineHelpOffer(offerUserId: kOfferer.id, reason: 'Full'),
-          throwsA(same(failure)),
-        );
+        await cubit.declineHelpOffer(offerUserId: kOfferer.id, reason: 'Full');
 
         expect(
           cubit.state.helpOffers.single.coordinationResponse,
