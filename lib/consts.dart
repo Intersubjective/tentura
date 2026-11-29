@@ -76,6 +76,9 @@ const int kInvitationDefaultTTL = 24 * 7;
 //
 const kAppTitle = 'Tentura';
 
+/// Wire message identifying a contact import row that can be retried.
+const kContactImportRetryMessage = 'Could not import this contact. Try again.';
+
 /// Cache-busted PWA / apple-touch / notification icons at the site root.
 /// Kept out of `/app-assets/<version>/` so landing, FCM SW, and install UI
 /// share one URL. Rename the files (and these consts) when the artwork changes.

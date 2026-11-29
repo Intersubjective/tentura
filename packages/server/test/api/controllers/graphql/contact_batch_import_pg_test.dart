@@ -230,14 +230,27 @@ Future<void> main() async {
         );
       }
 
-      test('resuming after a rolled-back chunk preserves the committed IDs '
-          'and binds the operation to the entire selection', () async {
-        final selection = _numberedContacts(25);
-        final pending = selection.skip(20).map((row) => row.name).toList();
-        await db.failOnTwentyFifthContact();
-        final failure = await submit(selection);
-        expect(failure['errors'], isNotEmpty, reason: jsonEncode(failure));
+      test('a first chunk failure rolls back and a later failure reports saved '
+          'rows for replay with the original selection', () async {
+        await db.failOnContact(5);
+        final firstChunkFailure = await api.importContacts(
+          _numberedContacts(25),
+          clientOpId: 'first-chunk-failure',
+          selection: _outcome,
+        );
         expect(await db.failedInsertAttempted(), isTrue);
+        expect(firstChunkFailure['errors'], isNotEmpty);
+        expect(await db.people(), isEmpty);
+
+        await db.refuseContact(25);
+        final selection = _numberedContacts(45);
+        final pending = selection.skip(20).map((row) => row.name).toList();
+        final partialReply = await submit(selection);
+        expect(
+          await db.failedInsertAttempted(),
+          isTrue,
+          reason: jsonEncode(partialReply),
+        );
         final firstChunk = await db.people();
         final firstChunkIds = firstChunk.map((row) => row['id']).toSet();
         final firstChunkPoints = await db.importedContactPoints();
@@ -273,7 +286,7 @@ Future<void> main() async {
         expect(people.map((row) => row['merged_at']), everyElement(isNull));
         expect(
           resumed.map((row) => row['rowIndex']),
-          List.generate(25, (i) => i),
+          List.generate(45, (i) => i),
         );
         expect(resumed.map((row) => row['id']), people.map((row) => row['id']));
         expect(
@@ -299,6 +312,40 @@ Future<void> main() async {
         );
 
         _expectReplayRejected(changedTail);
+
+        final partial = _expectImported(partialReply);
+        expect(
+          partial['created'],
+          unorderedEquals([
+            for (final (index, row) in firstChunk.indexed)
+              allOf(
+                containsPair('rowIndex', index),
+                containsPair('id', row['id']),
+              ),
+          ]),
+        );
+        const otherRefusals = [
+          'Remove someone not on Tentura yet first.',
+          'Contact name must be at least 3 characters long',
+          'Email must be at most 254 characters long',
+          'Phone must be at most 64 characters long',
+        ];
+        expect(
+          partial['refused'],
+          unorderedEquals([
+            for (var index = 20; index < selection.length; index++)
+              allOf(
+                containsPair('rowIndex', index),
+                containsPair(
+                  'message',
+                  allOf(
+                    matches(RegExp('try again', caseSensitive: false)),
+                    isNot(isIn(otherRefusals)),
+                  ),
+                ),
+              ),
+          ]),
+        );
       });
 
       test('replays a 23-hour-old chunk and creates new IDs for a '
@@ -906,7 +953,7 @@ WHERE idx.indrelid = to_regclass('public.phantom_contact_point')
     test(
       'a failure within the second chunk preserves only the first chunk',
       () async {
-        await db.failOnTwentyFifthContact();
+        await db.failOnContact(25);
         final contacts = _numberedContacts(45);
 
         final reply = await api.importContacts(contacts);
@@ -1337,7 +1384,7 @@ ORDER BY min(ordinal)
     return rows.map((row) => row.single).toList();
   }
 
-  Future<void> failOnTwentyFifthContact() async {
+  Future<void> failOnContact(int ordinal) async {
     await _createProbeSchema();
     await connection.execute(
       'CREATE SEQUENCE contact_import_probe.failed_insert',
@@ -1346,7 +1393,7 @@ ORDER BY min(ordinal)
 CREATE FUNCTION contact_import_probe.refuse_insertion() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW.display_name = 'Import contact 25' THEN
+  IF NEW.display_name = TG_ARGV[0] THEN
     -- Sequence state survives the rollback so the test can confirm the fault ran.
     PERFORM nextval('contact_import_probe.failed_insert');
     RAISE EXCEPTION 'Contact import test fault';
@@ -1355,10 +1402,21 @@ BEGIN
 END;
 $$
 ''');
+    await refuseContact(ordinal);
+  }
+
+  Future<void> refuseContact(int ordinal) async {
+    final name = 'Import contact ${ordinal.toString().padLeft(2, '0')}';
+    await connection.execute(
+      'DROP TRIGGER IF EXISTS refuse_contact_import ON public.phantom',
+    );
+    await connection.execute(
+      'ALTER SEQUENCE contact_import_probe.failed_insert RESTART WITH 1',
+    );
     await connection.execute('''
 CREATE TRIGGER refuse_contact_import
 BEFORE INSERT ON public.phantom
-FOR EACH ROW EXECUTE FUNCTION contact_import_probe.refuse_insertion()
+FOR EACH ROW EXECUTE FUNCTION contact_import_probe.refuse_insertion('$name')
 ''');
   }
 

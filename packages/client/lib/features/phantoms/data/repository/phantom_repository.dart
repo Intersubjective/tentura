@@ -99,7 +99,10 @@ final class PhantomRepository implements PhantomRepositoryPort {
             alreadyOnTentura: row.alreadyOnTentura,
           ),
         for (final row in result.refused)
-          PhantomImportRefused(row.rowIndex, row.message),
+          if (row.message == kContactImportRetryMessage)
+            PhantomImportRetryable(row.rowIndex)
+          else
+            PhantomImportRefused(row.rowIndex, row.message),
       ];
       final indices = outcomes.map((row) => row.rowIndex).toSet();
       if (outcomes.length != rows.length ||

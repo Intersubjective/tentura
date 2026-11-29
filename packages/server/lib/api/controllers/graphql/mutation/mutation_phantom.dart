@@ -1,4 +1,5 @@
-import 'package:tentura_root/consts.dart' show kTitleMinLength;
+import 'package:tentura_root/consts.dart'
+    show kContactImportRetryMessage, kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -124,6 +125,7 @@ final class MutationPhantom extends GqlNodeBase {
                     'Phone must be at most $kContactImportMaxPhoneLength characters long',
                   PhantomImportRefusal.capReached =>
                     const PhantomCapReachedException().description,
+                  PhantomImportRefusal.retryable => kContactImportRetryMessage,
                 },
               },
           ],

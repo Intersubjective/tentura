@@ -160,8 +160,7 @@ class _ContactImportSheet extends StatelessWidget {
                 ],
               ),
             ),
-            if (state.status == ContactImportStatus.retry)
-              Text(l10n.contactImportFailed),
+            if (state.showFailure) Text(l10n.contactImportFailed),
             if (state.busy) const LinearProgressIndicator(),
             FilledButton(
               onPressed: state.canSubmit

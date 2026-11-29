@@ -45,6 +45,9 @@ abstract class ContactImportState with _$ContactImportState {
 
   bool get busy => status == ContactImportStatus.importing;
   bool get canEdit => status == ContactImportStatus.ready;
+  bool get showFailure =>
+      status == ContactImportStatus.retry ||
+      (canEdit && rows.any((row) => row.outcome is PhantomImportRetryable));
   bool get canSubmit {
     if (busy) return false;
     final selected = rows.where((row) => row.selected);
@@ -116,7 +119,10 @@ final class ContactImportCubit extends Cubit<ContactImportState> {
         final rows = [...state.rows];
         for (final outcome in outcomes) {
           final index = selected[outcome.rowIndex];
-          rows[index] = rows[index].copyWith(outcome: outcome, selected: false);
+          rows[index] = rows[index].copyWith(
+            outcome: outcome,
+            selected: outcome is PhantomImportRetryable,
+          );
         }
         emit(state.copyWith(rows: rows, status: ContactImportStatus.ready));
       }

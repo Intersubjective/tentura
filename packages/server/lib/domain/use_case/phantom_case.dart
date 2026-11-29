@@ -3,6 +3,7 @@ import 'dart:math' show min;
 
 import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
+import 'package:logging/logging.dart';
 import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
@@ -32,13 +33,25 @@ typedef PhantomImportResult = ({
   List<({int rowIndex, PhantomImportRefusal reason})> refused,
 });
 
-enum PhantomImportRefusal { shortName, emailTooLong, phoneTooLong, capReached }
+enum PhantomImportRefusal {
+  shortName,
+  emailTooLong,
+  phoneTooLong,
+  capReached,
+  retryable,
+}
 
 typedef _ImportRow = ({
   int index,
   String name,
   List<String> emails,
   List<String> phones,
+});
+
+typedef _ImportChunkResult = ({
+  List<PhantomImportedContact> created,
+  DateTime startedAt,
+  bool reachedDailyLimit,
 });
 
 @lazySingleton
@@ -175,8 +188,11 @@ final class PhantomCase {
         chunkIndex: offset ~/ chunkSize,
         keepContacts: keepContacts,
       );
-      startedAt = result.startedAt;
-      final imported = result.created;
+      startedAt = result?.startedAt;
+      if (result?.reachedDailyLimit ?? false) {
+        _contactChecks.logDailyLimit(ownerId);
+      }
+      final imported = result?.created ?? const [];
       created.addAll([
         for (final (index, row) in imported.indexed)
           (
@@ -186,9 +202,12 @@ final class PhantomCase {
           ),
       ]);
       if (imported.length < chunk.length) {
+        final reason = result == null
+            ? PhantomImportRefusal.retryable
+            : PhantomImportRefusal.capReached;
         refused.addAll([
           for (final row in rows.skip(offset + imported.length))
-            (rowIndex: row.index, reason: PhantomImportRefusal.capReached),
+            (rowIndex: row.index, reason: reason),
         ]);
         break;
       }
@@ -206,8 +225,7 @@ final class PhantomCase {
     return unique.toList();
   }
 
-  Future<({List<PhantomImportedContact> created, DateTime startedAt})>
-  _importChunk(
+  Future<_ImportChunkResult?> _importChunk(
     String ownerId,
     List<_ImportRow> rows, {
     required PhantomImportKey? key,
@@ -215,7 +233,9 @@ final class PhantomCase {
     required int chunkIndex,
     required bool keepContacts,
   }) async {
-    final result = await _ownerGraph.run({ownerId}, ownerId, (scope) async {
+    var readyToCommit = false;
+    Future<_ImportChunkResult> write(OwnerGraphScope scope) async {
+      readyToCommit = false;
       var operationStart = startedAt ?? DateTime.timestamp();
       if (key != null) {
         if (startedAt == null) {
@@ -236,6 +256,7 @@ final class PhantomCase {
         }
         operationStart = progress?.startedAt ?? operationStart;
         if (progress?.chunk case final prior?) {
+          readyToCommit = true;
           return (
             created: prior,
             startedAt: operationStart,
@@ -305,14 +326,26 @@ final class PhantomCase {
           created,
         );
       }
+      readyToCommit = true;
       return (
         created: created,
         startedAt: operationStart,
         reachedDailyLimit: reachedDailyLimit,
       );
-    });
-    if (result.reachedDailyLimit) _contactChecks.logDailyLimit(ownerId);
-    return (created: result.created, startedAt: result.startedAt);
+    }
+
+    try {
+      return await _ownerGraph.run({ownerId}, ownerId, write);
+    } on Exception catch (error) {
+      // An uncertain commit needs a replay with the original operation ID.
+      if (startedAt == null || readyToCommit || error is ExceptionBase) {
+        rethrow;
+      }
+      Logger('PhantomCase').warning(
+        'Contact import stopped after a committed chunk (${error.runtimeType})',
+      );
+      return null;
+    }
   }
 
   Future<bool> update({

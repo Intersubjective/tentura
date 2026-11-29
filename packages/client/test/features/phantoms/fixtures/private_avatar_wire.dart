@@ -54,6 +54,7 @@ class PrivateAvatarWire {
     },
     this.responseFor,
     this.uploadError,
+    this.uploadErrorFor,
     ({Uint8List bytes, String name})? pickedImage,
     bool pauseUploadResponse = false,
   }) : _seedPhotos = {
@@ -79,6 +80,7 @@ class PrivateAvatarWire {
   /// ordinary Field or avatar fixture response.
   final FutureOr<Object?> Function(AvatarWireCall)? responseFor;
   final Map<String, Object?>? uploadError;
+  final Map<String, Object?>? Function(AvatarWireCall)? uploadErrorFor;
   final _GalleryPicker _picker;
   final Completer<void>? _uploadResponseGate;
   final calls = <AvatarWireCall>[];
@@ -251,7 +253,7 @@ class PrivateAvatarWire {
     calls.add(call);
     if (call.field == 'personPrivateAvatarUpload') {
       await _uploadResponseGate?.future;
-      if (uploadError case final error?) {
+      if (uploadErrorFor?.call(call) ?? uploadError case final error?) {
         return _json({
           'errors': [error],
         });

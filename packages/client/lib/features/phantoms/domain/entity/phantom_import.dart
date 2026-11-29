@@ -26,3 +26,7 @@ final class PhantomImportRefused extends PhantomImportOutcome {
 
   final String message;
 }
+
+final class PhantomImportRetryable extends PhantomImportOutcome {
+  const PhantomImportRetryable(super.rowIndex);
+}

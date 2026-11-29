@@ -41,9 +41,14 @@ final class ContactImportCase {
       for (final created in outcomes.whereType<PhantomImportCreated>()) {
         final bytes = entries[created.rowIndex].photo;
         if (bytes == null) continue;
-        final photo = preparePhoto(bytes);
-        if (photo != null) {
-          await uploadPhoto(PhantomNoteSubject(created.id), photo);
+        try {
+          final photo = preparePhoto(bytes);
+          if (photo != null) {
+            await uploadPhoto(PhantomNoteSubject(created.id), photo);
+          }
+        } on Exception {
+          // The contact is already saved. Photos are best-effort per person.
+          continue;
         }
       }
       return outcomes;
