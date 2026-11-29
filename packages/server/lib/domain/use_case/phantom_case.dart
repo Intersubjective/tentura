@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:math' show min;
 
+import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
 import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -103,9 +105,13 @@ final class PhantomCase {
     const chunkSize = 20;
     final rows = <_ImportRow>[];
     final refused = <({int rowIndex, PhantomImportRefusal reason})>[];
+    final payload = clientOpId == null ? null : <Object?>[keepContacts];
     for (final (index, contact) in contacts.indexed) {
+      final trimmedName = contact.name.trim();
+      final emails = contact.emails.map(normalizeAuthEmail).toList();
+      payload?.add([trimmedName, emails, contact.phones]);
       final name = String.fromCharCodes(
-        contact.name.trim().runes.take(kTitleMaxLength),
+        trimmedName.runes.take(kTitleMaxLength),
       );
       if (name.runes.length < kTitleMinLength) {
         refused.add((rowIndex: index, reason: PhantomImportRefusal.shortName));
@@ -132,7 +138,7 @@ final class PhantomCase {
       rows.add((
         index: index,
         name: name,
-        emails: _limitedDetails(contact.emails.map(normalizeAuthEmail)),
+        emails: _limitedDetails(emails),
         phones: keepContacts
             ? _limitedDetails(
                 contact.phones.where((phone) => phone.trim().isNotEmpty),
@@ -142,15 +148,35 @@ final class PhantomCase {
     }
 
     final created = <({int rowIndex, String id, bool? alreadyOnTentura})>[];
-    for (var offset = 0; offset < rows.length; offset += chunkSize) {
+    PhantomImportKey? key;
+    if (clientOpId != null) {
+      // Raw input limits can refuse rows whose normalized values still match.
+      final encoded = jsonEncode([
+        payload,
+        for (final row in refused) [row.rowIndex, row.reason.name],
+      ]);
+      key = (
+        id: clientOpId,
+        digest: sha256.convert(utf8.encode(encoded)).toString(),
+      );
+    }
+    DateTime? startedAt;
+    for (
+      var offset = 0;
+      offset < rows.length || (offset == 0 && key != null);
+      offset += chunkSize
+    ) {
       final chunk = rows.sublist(offset, min(offset + chunkSize, rows.length));
-      final imported = await _importChunk(
+      final result = await _importChunk(
         ownerId,
         chunk,
-        clientOpId: clientOpId,
+        key: key,
+        startedAt: startedAt,
         chunkIndex: offset ~/ chunkSize,
         keepContacts: keepContacts,
       );
+      startedAt = result.startedAt;
+      final imported = result.created;
       created.addAll([
         for (final (index, row) in imported.indexed)
           (
@@ -180,29 +206,41 @@ final class PhantomCase {
     return unique.toList();
   }
 
-  Future<List<PhantomImportedContact>> _importChunk(
+  Future<({List<PhantomImportedContact> created, DateTime startedAt})>
+  _importChunk(
     String ownerId,
     List<_ImportRow> rows, {
-    required String? clientOpId,
+    required PhantomImportKey? key,
+    required DateTime? startedAt,
     required int chunkIndex,
     required bool keepContacts,
   }) async {
     final result = await _ownerGraph.run({ownerId}, ownerId, (scope) async {
-      if (clientOpId != null) {
-        final prior = await _repository.findImportedChunk(
+      var operationStart = startedAt ?? DateTime.timestamp();
+      if (key != null) {
+        if (startedAt == null) {
+          await _repository.deleteExpiredImportChunks(scope, ownerId);
+        }
+        final progress = await _repository.findImportedChunk(
           scope,
           ownerId,
-          clientOpId,
+          key,
           chunkIndex,
         );
-        if (prior != null) {
-          if (prior.length > rows.length) {
-            throw const IdWrongException(
-              description:
-                  'Reuse the import operation ID only with the same rows.',
-            );
-          }
-          return (created: prior, reachedDailyLimit: false);
+        // Every chunk shares the first commit's replay window. If it expired
+        // between transactions, refuse to append to a replacement operation.
+        if (startedAt != null &&
+            (progress == null ||
+                !startedAt.isAtSameMomentAs(progress.startedAt))) {
+          throw phantomImportReplayRejected;
+        }
+        operationStart = progress?.startedAt ?? operationStart;
+        if (progress?.chunk case final prior?) {
+          return (
+            created: prior,
+            startedAt: operationStart,
+            reachedDailyLimit: false,
+          );
         }
       }
 
@@ -257,19 +295,24 @@ final class PhantomCase {
           phantomIds: [for (final row in created) row.id],
         );
       }
-      if (clientOpId != null) {
+      if (key != null) {
         await _repository.recordImportedChunk(
           scope,
           ownerId,
-          clientOpId,
+          key,
           chunkIndex,
+          operationStart,
           created,
         );
       }
-      return (created: created, reachedDailyLimit: reachedDailyLimit);
+      return (
+        created: created,
+        startedAt: operationStart,
+        reachedDailyLimit: reachedDailyLimit,
+      );
     });
     if (result.reachedDailyLimit) _contactChecks.logDailyLimit(ownerId);
-    return result.created;
+    return (created: result.created, startedAt: result.startedAt);
   }
 
   Future<bool> update({
