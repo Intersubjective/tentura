@@ -3,8 +3,9 @@
 	"tasks": [
 		{
 			"label": "flutter: build web (wasm)",
-			"type": "flutter",
+			"type": "process",
 			"command": "flutter",
+			"linux": { "command": "${workspaceFolder}/scripts/flutter-web-with-tmp.sh" },
 			"args": [
 				"build",
 				"web",

@@ -393,7 +393,7 @@ CLIENT_VERSION=$(grep '^version:' packages/client/pubspec.yaml | sed 's/version:
 GIT_SHA=$(git rev-parse HEAD)
 
 cd packages/client
-flutter build web --wasm \
+bash ../../scripts/with_web_compiler_tmp.sh flutter build web --wasm \
   --dart-define=SERVER_NAME=https://tentura.io \
   --dart-define=IMAGE_SERVER=https://YOUR_SPACE.fra1.digitaloceanspaces.com/tentura \
   --dart-define=FB_APP_ID=1:123456789:web:abc... \

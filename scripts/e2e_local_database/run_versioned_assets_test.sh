@@ -10,7 +10,7 @@ fi
 WEB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/tentura-versioned-db-web.XXXXXX")"
 trap 'rm -rf "$WEB_DIR"' EXIT
 cd "$ROOT/packages/client"
-flutter build web --wasm --pwa-strategy=none --no-pub --no-web-resources-cdn \
+bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter build web --wasm --pwa-strategy=none --no-pub --no-web-resources-cdn \
   --target=integration_test/support/local_database_browser_app.dart \
   --output="$WEB_DIR"
 dart run integration_test/support/versioned_database_bundle.dart "$WEB_DIR"

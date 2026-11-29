@@ -177,7 +177,7 @@ the API and the data are dev's.
 
 ```bash
 cd packages/client
-flutter build web --profile --wasm --base-href=/ -o /tmp/web927 \
+bash ../../scripts/with_web_compiler_tmp.sh flutter build web --profile --wasm --base-href=/ -o /tmp/web927 \
   --dart-define=SERVER_NAME=https://dev.tentura.io \
   --dart-define=IMAGE_SERVER=https://dev.tentura.io --dart-define=NEED_INVITE_CODE=true
 cd ../../scripts/e2e_focus

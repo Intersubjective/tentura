@@ -17,7 +17,7 @@ flutter gen-l10n
 
 dart run build_runner build -d
 
-flutter build web --wasm --pwa-strategy=none --source-maps --dart-define-from-file=.env
+bash ../../scripts/with_web_compiler_tmp.sh flutter build web --wasm --pwa-strategy=none --source-maps --dart-define-from-file=.env
 
 dart run tool/apply_google_maps_web_key.dart
 dart run tool/trim_web_deploy_artifact.dart
