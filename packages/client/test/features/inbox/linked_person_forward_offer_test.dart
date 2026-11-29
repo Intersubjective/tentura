@@ -28,6 +28,7 @@ import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/activity_offers_cubit.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
+import 'package:tentura/features/inbox/ui/widget/linked_person_forward_card.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -58,11 +59,92 @@ const _offerId = 'PF000000000011';
 const _mergeId = 'PM000000000021';
 const _ordinaryForwardField = 'beaconForward';
 const _confirmField = 'phantomForwardConfirm';
+const _cancelField = 'phantomForwardCancel';
+const _cancelOperation = 'PhantomForwardCancel';
 const _placeholderForwardField = 'beaconForwardToPhantom';
 const _enQuestion = 'Forward «$_requestTitle» to $_recipient now?';
 final _ruQuestion = RegExp(r'^Переслать .*Fix the bike.*Anna.*\?$');
 
 void main() {
+  group('Resolving linked-person forward offers', () {
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    final card = find.byType(LinkedPersonForwardCard);
+    final cancel = find.descendant(of: card, matching: find.byType(TextButton));
+    final yes = find.descendant(of: card, matching: find.byType(FilledButton));
+
+    testWidgets('Cancel resolves the offer without sending a forward', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      await _withActivity(tester, locale, (wire) async {
+        expect(
+          find.textContaining(_ruQuestion, findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: cancel, matching: find.text(l10n.buttonCancel)),
+          findsOneWidget,
+        );
+        await tester.tap(cancel.hitTestable());
+        await _frames(tester);
+
+        expect(tester.takeException(), isNull);
+        expect(wire.forwardWrites, isEmpty);
+        expect(wire.cancelWrites, [(id: _offerId, mergeId: _mergeId)]);
+        await _expectOfferRemoved(tester, card);
+      }, wire: _OfferWire(markSeenHidesOffer: false));
+    });
+
+    testWidgets(
+      'A failed Cancel shows an error and leaves Yes and Cancel available',
+      (tester) async {
+        await usePhoneSurface(tester);
+        await _withActivity(tester, locale, (wire) async {
+          expect(card, findsOneWidget);
+          await tester.tap(cancel.hitTestable());
+          await _frames(tester);
+
+          expect(tester.takeException(), isNull);
+          expect(wire.forwardWrites, isEmpty);
+          expect(
+            find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.textContaining(
+                l10n.errorGenericAction,
+                findRichText: true,
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(card, findsOneWidget);
+          expect(tester.widget<TextButton>(cancel).onPressed, isNotNull);
+          expect(tester.widget<FilledButton>(yes).onPressed, isNotNull);
+          expect(
+            find.descendant(of: yes, matching: find.text(l10n.buttonYes)),
+            findsOneWidget,
+          );
+          expect(wire.rejectedCancels, 1);
+
+          await tester.tap(yes.hitTestable());
+          await _frames(tester);
+
+          expect(tester.takeException(), isNull);
+          expect(wire.forwardWrites, hasLength(1));
+          final write = wire.forwardWrites.single;
+          expect(write.field, _ordinaryForwardField);
+          expect(write.requestId, _requestId);
+          expect(write.recipientIds, [_annaId]);
+          expect(
+            wire.rejectedCancels,
+            1,
+            reason: 'Yes does not cancel the offer',
+          );
+        }, wire: _OfferWire(markSeenHidesOffer: false, rejectCancel: true));
+      },
+    );
+  });
+
   for (final (locale, confirm) in const [
     (Locale('en'), true),
     (Locale('en'), false),
@@ -130,7 +212,7 @@ void main() {
             expect(write.requestId, _requestId);
             expect(write.recipientIds, [_annaId]);
           } else {
-            expect(question, findsNothing, reason: 'The offer was declined');
+            await _expectOfferRemoved(tester, question);
             expect(wire.forwardWrites, isEmpty);
           }
         });
@@ -207,16 +289,35 @@ Future<void> _frames(WidgetTester tester) async {
   }
 }
 
+Future<void> _expectOfferRemoved(WidgetTester tester, Finder card) async {
+  final stream = tester
+      .element(find.byType(ActivityStreamView))
+      .read<UpdatesFeedCubit>();
+  bool hasOffer(UpdatesFeedState state) => state.items.any(
+    (item) => item.linkedPersonForwardOffer?.offerId == _offerId,
+  );
+  // The transport runs in runAsync. Its feed update can arrive between
+  // the last pumped frame and the next assertion.
+  if (hasOffer(stream.state)) {
+    await stream.stream
+        .firstWhere((state) => !hasOffer(state))
+        .timeout(const Duration(seconds: 3));
+  }
+  await tester.pump();
+  expect(card, findsNothing, reason: 'The resolved offer leaves the feed');
+}
+
 Future<void> _withActivity(
   WidgetTester tester,
   Locale locale,
-  Future<void> Function(_OfferWire) check,
-) async {
-  final wire = _OfferWire();
+  Future<void> Function(_OfferWire) check, {
+  _OfferWire? wire,
+}) async {
+  final transport = wire ?? _OfferWire();
   await tester.runAsync(
     () => withRemoteWire(
       {},
-      wire.sent,
+      transport.sent,
       (remote) async {
         final accounts = _Accounts();
         final sync = buildTestRealtimeSync();
@@ -266,6 +367,7 @@ Future<void> _withActivity(
               ..registerSingleton<BeaconRepository>(beacons)
               ..registerSingleton<ForwardRepository>(forwards)
               ..registerSingleton<ForwardCase>(forwardCase)
+              ..registerSingleton<Logger>(logger)
               ..registerSingleton<PhantomRepositoryPort>(
                 PhantomRepository(remote),
               )
@@ -277,10 +379,18 @@ Future<void> _withActivity(
         try {
           await offers.loadFirst();
           await stream.refresh();
-          expect(offers.state.pageLoadError, isNull, reason: '${wire.sent}');
-          expect(stream.state.refreshError, isNull, reason: '${wire.sent}');
           expect(
-            wire.sent.map((call) => call.operationName),
+            offers.state.pageLoadError,
+            isNull,
+            reason: '${transport.sent}',
+          );
+          expect(
+            stream.state.refreshError,
+            isNull,
+            reason: '${transport.sent}',
+          );
+          expect(
+            transport.sent.map((call) => call.operationName),
             contains('AttentionFeed'),
           );
 
@@ -309,7 +419,7 @@ Future<void> _withActivity(
           );
           await _frames(tester);
           expect(tester.takeException(), isNull);
-          await check(wire);
+          await check(transport);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await offers.close();
@@ -325,17 +435,30 @@ Future<void> _withActivity(
           await GetIt.I.popScope();
         }
       },
-      responseFor: wire.respond,
-      selectResponse: wire.selectResponse,
+      responseFor: transport.respond,
+      selectResponse: transport.selectResponse,
+      errorFor: transport.errorFor,
     ),
   );
 }
 
 class _OfferWire {
+  _OfferWire({this.markSeenHidesOffer = true, this.rejectCancel = false});
+
+  final bool markSeenHidesOffer;
+  final bool rejectCancel;
   final sent = <WireSent>[];
   final forwardWrites =
       <({String field, Object? requestId, Object? recipientIds})>[];
+  final cancelWrites = <({Object? id, Object? mergeId})>[];
+  int rejectedCancels = 0;
   bool _dismissed = false;
+
+  Map<String, dynamic>? errorFor(WireSent request) {
+    if (!rejectCancel || request.operationName != _cancelOperation) return null;
+    rejectedCancels++;
+    return wireCodeError(1002);
+  }
 
   Future<Map<String, dynamic>> respond(WireSent request) async {
     return switch (request.operationName) {
@@ -386,8 +509,9 @@ class _OfferWire {
   }
 
   int _markSeen(Object? ids) {
-    _dismissed = ids is List && ids.contains('offer-receipt');
-    return _dismissed ? 1 : 0;
+    final marked = ids is List && ids.contains('offer-receipt');
+    if (markSeenHidesOffer && marked) _dismissed = true;
+    return marked ? 1 : 0;
   }
 
   Map<String, dynamic> selectResponse(
@@ -407,6 +531,13 @@ class _OfferWire {
       final fieldName = field.name.value;
       final key = field.alias?.value ?? fieldName;
       switch (fieldName) {
+        case _cancelField:
+          cancelWrites.add((
+            id: _argument(field, 'id', data),
+            mergeId: _argument(field, 'mergeId', data),
+          ));
+          _dismissed = true;
+          response[key] = true;
         case _ordinaryForwardField:
           forwardWrites.add((
             field: fieldName,

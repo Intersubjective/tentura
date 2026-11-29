@@ -1115,7 +1115,9 @@ class _ActivityStreamCell extends StatelessWidget {
       return LinkedPersonForwardCard(
         key: ValueKey(receipt.id),
         offer: offer,
-        onAnswered: () => streamCubit.markRead(receipt.id),
+        onAnswered: () async {
+          if (!streamCubit.isClosed) await streamCubit.refresh();
+        },
       );
     }
 

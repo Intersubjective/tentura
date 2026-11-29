@@ -75,11 +75,9 @@ List<ForYouStreamEntry> forYouStreamEntries({
     if (receipt.itemKind == AttentionItemKind.watchingDigest) continue;
 
     if (receipt.linkedPersonForwardOffer != null) {
-      if (!receipt.isSeen) {
-        entries.add(
-          ForYouStreamEntry(receipt: receipt, kind: ForYouStreamEntryKind.tile),
-        );
-      }
+      entries.add(
+        ForYouStreamEntry(receipt: receipt, kind: ForYouStreamEntryKind.tile),
+      );
       continue;
     }
 

@@ -4134,6 +4134,7 @@ type mutation_root {
   phantomInviteEnsure(id: String!): String!
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!
+  phantomForwardCancel(id: String!, mergeId: String!): Boolean!
   phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
   phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
   phantomTieCreate(fromId: String!, toId: String!, kind: String!): String!

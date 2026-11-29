@@ -64,34 +64,58 @@ final class PhantomForwardDeliveryCase {
   }) async {
     final resolution = await _settle(
       senderId,
-      () async {
-        final offer = await _pendingForwards.findById(
-          senderId: senderId,
-          id: id,
-        );
-        if (offer == null ||
-            offer.state != PhantomPendingForwardState.offered ||
-            (mergeId != null && offer.mergeId != mergeId) ||
-            (expectedTarget != null &&
-                (offer.beaconId != expectedTarget.beaconId ||
-                    (expectedTarget.recipientId != null &&
-                        offer.recipientId != expectedTarget.recipientId)))) {
-          throw IdNotFoundException(id: id);
-        }
-        return (
-          id: id,
-          senderId: senderId,
-          beaconId: offer.beaconId,
-          parentForwardEdgeId: offer.parentForwardEdgeId,
-          mergeId: offer.mergeId,
-        );
-      },
+      () => _readOfferClaim(
+        senderId,
+        id,
+        mergeId,
+        expectedTarget: expectedTarget,
+      ),
       source: PhantomForwardDeliverySource.manualOffer,
     );
     return switch (resolution) {
       PhantomForwardDelivered(:final result) => result,
       _ => throw StateError('No delivery result for confirmed forward $id'),
     };
+  }
+
+  Future<bool> cancel({
+    required String senderId,
+    required String id,
+    required String mergeId,
+  }) => _ownerGraph.run({senderId}, senderId, (scope) async {
+    final claim = await _readOfferClaim(senderId, id, mergeId);
+    await _pendingForwards.resolve(
+      scope,
+      claim,
+      PhantomForwardLapsed.cancelledByOwner,
+      source: PhantomForwardDeliverySource.manualOffer,
+    );
+    return true;
+  });
+
+  Future<PhantomForwardClaim> _readOfferClaim(
+    String senderId,
+    String id,
+    String? mergeId, {
+    ({String beaconId, String? recipientId})? expectedTarget,
+  }) async {
+    final offer = await _pendingForwards.findById(senderId: senderId, id: id);
+    if (offer == null ||
+        offer.state != PhantomPendingForwardState.offered ||
+        (mergeId != null && offer.mergeId != mergeId) ||
+        (expectedTarget != null &&
+            (offer.beaconId != expectedTarget.beaconId ||
+                (expectedTarget.recipientId != null &&
+                    offer.recipientId != expectedTarget.recipientId)))) {
+      throw IdNotFoundException(id: id);
+    }
+    return (
+      id: id,
+      senderId: senderId,
+      beaconId: offer.beaconId,
+      parentForwardEdgeId: offer.parentForwardEdgeId,
+      mergeId: offer.mergeId,
+    );
   }
 
   Future<void> _deliverClaim(PhantomForwardClaim claim) async {

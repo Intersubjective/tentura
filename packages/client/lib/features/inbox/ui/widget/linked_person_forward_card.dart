@@ -30,8 +30,11 @@ class _LinkedPersonForwardCardState extends State<LinkedPersonForwardCard> {
     final onAnswered = widget.onAnswered;
     setState(() => _answering = true);
     try {
+      final forwards = GetIt.I<ForwardCase>();
       if (confirm) {
-        await GetIt.I<ForwardCase>().forwardOfferedRequest(widget.offer);
+        await forwards.forwardOfferedRequest(widget.offer);
+      } else {
+        await forwards.cancelOfferedRequest(widget.offer);
       }
       await onAnswered();
     } on Exception catch (error, stackTrace) {

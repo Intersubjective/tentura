@@ -377,6 +377,7 @@ class _V2RoutingLink extends Link {
     'UserRecalculateBookkeeping',
     'ForwardBeacon',
     'ConfirmOfferedRequestForward',
+    'PhantomForwardCancel',
     'ForwardCandidatesFetch',
     'ForwardCandidateContextFetch',
     'ForwardInboundSources',

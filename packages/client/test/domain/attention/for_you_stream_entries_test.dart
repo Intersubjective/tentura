@@ -33,6 +33,34 @@ AttentionReceipt _receipt({
 );
 
 void main() {
+  test('For You keeps read and unread forward offers as tiles', () {
+    final unread = _receipt(id: 'offer', beaconId: 'request').copyWith(
+      presentationKey: 'request_forward_offered',
+      linkedPersonForwardOffer: (
+        offerId: 'saved-forward',
+        mergeId: 'link',
+        requestId: 'request',
+        requestTitle: 'Fix the bike',
+        name: 'Anna',
+        recipientId: 'anna',
+      ),
+    );
+    final read = unread.copyWith(seenAt: unread.createdAt);
+    expect(read.isSeen, isTrue);
+
+    for (final receipt in [unread, read]) {
+      final entries = forYouStreamEntries(
+        receipts: [receipt],
+        pinnedBeaconIds: const {'request'},
+      );
+      expect(
+        entries.map((entry) => (entry.kind, entry.receipt)),
+        [(ForYouStreamEntryKind.tile, receipt)],
+        reason: 'Forward offer with isSeen=${receipt.isSeen}',
+      );
+    }
+  });
+
   group('one representative per Request (spec §6, U16b acceptance)', () {
     // The server does NOT guarantee this pair away: a *watching* Request
     // (`inbox_item.status = 1`, not in helping scope, not pinned) satisfies

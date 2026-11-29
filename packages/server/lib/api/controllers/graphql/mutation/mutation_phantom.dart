@@ -209,6 +209,16 @@ final class MutationPhantom extends GqlNodeBase {
       ),
     ),
     GraphQLObjectField(
+      'phantomForwardCancel',
+      graphQLBoolean.nonNullable(),
+      arguments: [_id.field, _mergeId.field],
+      resolve: (_, args) => GetIt.I<PhantomForwardDeliveryCase>().cancel(
+        senderId: getCredentials(args).sub,
+        id: _id.fromArgsNonNullable(args),
+        mergeId: _mergeId.fromArgsNonNullable(args),
+      ),
+    ),
+    GraphQLObjectField(
       'phantomUnmerge',
       graphQLBoolean.nonNullable(),
       arguments: [_phantomId.field, _mergeId.fieldNullable],

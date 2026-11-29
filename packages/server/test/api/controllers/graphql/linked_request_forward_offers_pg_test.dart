@@ -89,6 +89,115 @@ Future<void> main() async {
       entry = await fixture.createEntry();
     });
 
+    group('Owner access to unresolved forward offers', () {
+      for (final (action, mutation)
+          in <(String, String Function(String request, String receipt))>[
+            (
+              'Opening the Request',
+              (request, _) =>
+                  'attentionMarkSeenForBeacon(beaconId: ${jsonEncode(request)})',
+            ),
+            ('Read all across surfaces', (_, _) => 'attentionMarkAllSeen'),
+            (
+              'Read all in For You',
+              (_, _) => 'attentionMarkAllSeen(surface: "activity")',
+            ),
+            (
+              'Marking the receipt read',
+              (_, receipt) =>
+                  'attentionMarkSeen(ids: [${jsonEncode(receipt)}])',
+            ),
+          ]) {
+        test('$action keeps the offer available to confirm', () async {
+          final saved = await fixture.saveForward(entry);
+          final merge = await fixture.link(entry, _anna);
+          final initial = await fixture.offerReceipts();
+          expect(initial, [containsPair('targetEntityId', saved.id)]);
+          final receipt = initial.single['id']! as String;
+
+          final read = await fixture._graphql(
+            'mutation { ${mutation(saved.request, receipt)} }',
+            {},
+          );
+          expect(read['errors'], isNull, reason: jsonEncode(read));
+          final remaining = await fixture.offerReceipts();
+          expect(await fixture.savedRow(saved), _offeredFor(merge, _anna));
+
+          final confirmed = await fixture.confirm(saved);
+          expect(confirmed['errors'], isNull, reason: jsonEncode(confirmed));
+          expect(confirmed['data'], {'phantomForwardConfirm': true});
+          expect(
+            await fixture.savedRow(saved),
+            containsPair('state', 'delivered'),
+          );
+          expect(await fixture.offerReceipts(), isEmpty);
+          expect(
+            remaining,
+            initial,
+            reason: 'Reading leaves the same offer available',
+          );
+        });
+      }
+
+      test(
+        'Cancel resolves only the selected offer without notifying Anna',
+        () async {
+          final saved = await fixture.saveForward(entry);
+          final other = await fixture.saveForward(entry, title: _secondTitle);
+          final merge = await fixture.link(entry, _anna);
+          expect(
+            (await fixture.offerReceipts()).map((row) => row['targetEntityId']),
+            unorderedEquals([saved.id, other.id]),
+          );
+          final annaBefore = await fixture.recipientAttentionSnapshot(_anna);
+          final otherBefore = await fixture.savedRow(other);
+          expect(otherBefore, _offeredFor(merge, _anna));
+
+          final cancelled = await fixture.cancelOffer(saved, merge);
+          expect(cancelled['errors'], isNull, reason: jsonEncode(cancelled));
+          expect(cancelled['data'], {'phantomForwardCancel': true});
+
+          final resolved = await fixture.savedRow(saved);
+          expect(
+            resolved,
+            allOf(
+              isNot(containsPair('state', 'offered')),
+              containsPair('forward_edge_id', null),
+              containsPair('resolved_at', isNotNull),
+            ),
+          );
+          expect(await fixture.forwardEdges(saved.request), isEmpty);
+          await fixture.expectRecipientAttentionSnapshot(_anna, annaBefore);
+          expect(await fixture.savedRow(other), otherBefore);
+          expect(await fixture.offerReceipts(), [
+            containsPair('targetEntityId', other.id),
+          ]);
+
+          _expectNotFound(await fixture.confirm(saved));
+          await fixture.cancelOffer(saved, merge);
+          expect(await fixture.savedRow(saved), resolved);
+          expect(await fixture.forwardEdges(saved.request), isEmpty);
+          await fixture.expectRecipientAttentionSnapshot(_anna, annaBefore);
+        },
+      );
+
+      test('The linked recipient cannot cancel the owner’s offer', () async {
+        final saved = await fixture.saveForward(entry);
+        final merge = await fixture.link(entry, _anna);
+        final before = await fixture.savedRow(saved);
+        expect(before, _offeredFor(merge, _anna));
+        final initial = await fixture.offerReceipts();
+        expect(initial, [containsPair('targetEntityId', saved.id)]);
+
+        final reply = await fixture.cancelOffer(saved, merge, actor: _anna);
+
+        expect(await fixture.savedRow(saved), before);
+        expect(await fixture.offerReceipts(), initial);
+        expect(await fixture.forwardEdges(saved.request), isEmpty);
+        _expectNotFound(reply);
+      });
+    });
+
     test(
       'offers each saved Request only to the owner with localized copy',
       () async {
@@ -724,6 +833,68 @@ WHERE o.account_id = @owner AND e.event_type <> 'phantomMerged'
         {'id': saved.id},
         actor: actor,
       );
+
+  Future<_Row> cancelOffer(
+    _SavedForward saved,
+    String merge, {
+    String actor = _owner,
+  }) => _graphql(
+    r'mutation Cancel($id: String!, $mergeId: String!) {'
+    r' phantomForwardCancel(id: $id, mergeId: $mergeId) }',
+    {'id': saved.id, 'mergeId': merge},
+    actor: actor,
+  );
+
+  Future<List<_Row>> offerReceipts() async {
+    final reply = await _graphql('''
+{
+  attentionFeed(view: "all", surface: "activity") {
+    page { items { id presentationKey targetEntityId } }
+  }
+}
+''', {});
+    expect(reply['errors'], isNull, reason: jsonEncode(reply));
+    final data = reply['data']! as _Row;
+    final feed = data['attentionFeed']! as _Row;
+    final page = feed['page']! as _Row;
+    return (page['items']! as List)
+        .cast<_Row>()
+        .where((row) => row['presentationKey'] == 'request_forward_offered')
+        .toList();
+  }
+
+  Future<void> expectRecipientAttentionSnapshot(
+    String recipient,
+    _Attention expected,
+  ) async {
+    final actual = await recipientAttentionSnapshot(recipient);
+    expect(actual.events, expected.events);
+    expect(actual.outbox, expected.outbox);
+  }
+
+  Future<_Attention> recipientAttentionSnapshot(String recipient) async => (
+    events: [
+      for (final row in await _sql(
+        '''
+SELECT e.*
+FROM public.attention_occurrence e
+JOIN public.attention_occurrence_recipient r ON r.occurrence_id = e.id
+WHERE r.account_id = @recipient ORDER BY e.id
+''',
+        {'recipient': recipient},
+      ))
+        row.toColumnMap(),
+    ],
+    outbox: [
+      for (final row in await _sql(
+        '''
+SELECT * FROM public.notification_outbox WHERE account_id = @recipient ORDER BY id
+''',
+        {'recipient': recipient},
+      ))
+        row.toColumnMap(),
+    ],
+  );
 
   Future<_Row> forward(String request) => _graphql(
     r'mutation Forward($id: String!, $recipients: [String!]) {'

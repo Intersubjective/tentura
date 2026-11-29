@@ -1,0 +1,3 @@
+mutation PhantomForwardCancel($id: String!, $mergeId: String!) {
+  phantomForwardCancel(id: $id, mergeId: $mergeId)
+}
