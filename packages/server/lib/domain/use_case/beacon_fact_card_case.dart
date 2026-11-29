@@ -272,20 +272,8 @@ final class BeaconFactCardCase extends UseCaseBase {
         continue;
       }
       for (final imageId in copy.newImageIds) {
-        await _scheduleHashTaskNonFatal(imageId);
+        await _tasksRepository.scheduleImageHashNonFatal(imageId, logger: logger);
       }
-    }
-  }
-
-  /// The image is already stored and referenced; a failed hash task only
-  /// delays its blur hash.
-  Future<void> _scheduleHashTaskNonFatal(String imageId) async {
-    try {
-      await _tasksRepository.schedule(
-        TaskEntity(details: TaskCalculateImageHashDetails(imageId: imageId)),
-      );
-    } catch (e, st) {
-      logger.warning('failed to schedule hash task for image $imageId', e, st);
     }
   }
 
