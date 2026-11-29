@@ -234,7 +234,7 @@ class App extends StatelessWidget {
                           previous.dismissed != current.dismissed,
                       listener: (context, state) {
                         final messenger = ScaffoldMessenger.maybeOf(context);
-                        if (messenger == null) {
+                        if (messenger == null || l10n == null) {
                           return;
                         }
                         if (!state.updateAvailable || state.dismissed) {
@@ -245,23 +245,21 @@ class App extends StatelessWidget {
                           ..clearMaterialBanners()
                           ..showMaterialBanner(
                             MaterialBanner(
-                              content: const Text(
+                              content: Text(
                                 kIsWeb
-                                    ? 'A new version is available. '
-                                          'Refresh the page to update.'
-                                    : 'A new version is available. '
-                                          'Please update the app.',
+                                    ? l10n.appUpdateBannerWeb
+                                    : l10n.appUpdateBannerNative,
                               ),
                               actions: [
                                 if (kIsWeb)
-                                  const TextButton(
+                                  TextButton(
                                     onPressed: reloadWebApp,
-                                    child: Text('Refresh'),
+                                    child: Text(l10n.appUpdateBannerRefresh),
                                   ),
                                 TextButton(
                                   onPressed: () =>
                                       context.read<AppUpdateCubit>().dismiss(),
-                                  child: const Text('Dismiss'),
+                                  child: Text(l10n.buttonDismiss),
                                 ),
                               ],
                             ),

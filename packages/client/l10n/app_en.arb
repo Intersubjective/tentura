@@ -2434,6 +2434,9 @@
   "@notifications": {
     "context": "NotificationCenter"
   },
+  "appUpdateBannerNative": "A new version is available. Please update the app.",
+  "appUpdateBannerWeb": "A new version is available. Refresh the page to update.",
+  "appUpdateBannerRefresh": "Refresh",
   "realtimeUpdatesPausedBanner": "Live updates are paused. Changes will catch up when the connection returns.",
   "@realtimeUpdatesPausedBanner": {
     "context": "RealtimeStatus"

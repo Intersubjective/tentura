@@ -89,7 +89,7 @@ STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"
 # target: perf scripts that set POSTGRES_HOST/PORT/DBNAME (tentura_perfsynth
 # and its copies live in `postgres`) keep theirs. TENTURA_TEST_PG=shared
 # opts out. Nested wrapped runs inherit the choice through the environment.
-if [[ -z "${CI:-}" && "${TENTURA_TEST_PG:-}" != shared &&
+if [[ "${TENTURA_TEST_PG:-}" != shared &&
       -z "${POSTGRES_HOST:-}${POSTGRES_PORT:-}${POSTGRES_DBNAME:-}" ]] &&
    [[ "$(docker inspect -f '{{.State.Running}}' postgres-test 2>/dev/null)" == true ]]; then
   export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5433

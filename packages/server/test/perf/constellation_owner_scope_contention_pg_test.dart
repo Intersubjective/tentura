@@ -130,9 +130,10 @@ List<_AnchorCall> _parseReplay(String input) {
 }
 
 final class _Probe {
-  _Probe(this.directory);
+  _Probe(this.directory, this.target);
 
   final String? directory;
+  final DisposablePgTarget target;
   int _next = 0;
 
   Future<void> checkpoint(
@@ -143,13 +144,19 @@ final class _Probe {
   }) async {
     final directory = this.directory;
     if (directory == null) return;
-    final path = '$directory/${_next++}';
+    final index = _next++;
+    final path = '$directory/$index';
     final event = File('$path.tmp');
     await event.writeAsString(
       jsonEncode({
         'fixture': fixture,
         'phase': phase,
         'viewerId': viewer,
+        if (index == 0)
+          'postgres': {
+            'host': target.databaseEnv.pgHost,
+            'port': target.databaseEnv.pgPort,
+          },
         if (iteration != null) ...{
           'iteration': iteration,
           'unseenPersonId': _unseenPerson,
@@ -223,7 +230,10 @@ void main() {
     envVarName: 'TENTURA_OWNER_SCOPE_CONTENTION_TEST_DB',
     defaultNamePrefix: 'tentura_test_owner_scope_perf',
   );
-  final probe = _Probe(Platform.environment['TENTURA_OWNER_SCOPE_PROBE_DIR']);
+  final probe = _Probe(
+    Platform.environment['TENTURA_OWNER_SCOPE_PROBE_DIR'],
+    target,
+  );
   final tagPeople = List.generate(_anchorCalls, (i) => 'Uperftag${1000 + i}');
   final fieldViewers = List.generate(
     _fieldCalls,
