@@ -40,7 +40,7 @@ Future<String> resolveCanonicalThreadIdForMessage({
 class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
   const BeaconViewHostScreen({
     @PathParam('id') required this.id,
-    @QueryParam(kQueryIsDeepLink) this.isDeepLink,
+    @QueryParam(kQueryIsDeepLink) this.deepLinkQuery,
     @QueryParam(kQueryBeaconViewTab) this.viewTab,
     @QueryParam(kQueryBeaconPeopleTabAttention) this.peopleTabAttention,
     @QueryParam(kQueryBeaconEntry) this.entry,
@@ -50,7 +50,9 @@ class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
   });
 
   final String id;
-  final String? isDeepLink;
+  final String? deepLinkQuery;
+
+  bool get isDeepLink => isDeepLinkQueryTruthy(deepLinkQuery);
   final String? viewTab;
   final String? peopleTabAttention;
   final String? entry;
@@ -90,7 +92,7 @@ class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
     child: PostViewScope(
       id: id,
       myProfile: myProfile,
-      retargetOwnerHomeTabOnLeave: isDeepLinkQueryTruthy(isDeepLink),
+      retargetOwnerHomeTabOnLeave: isDeepLink,
       focusFactId: focusFactId,
       messageId: messageId,
     ),
@@ -103,7 +105,7 @@ class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
       beaconId: id,
       threadId: threadId,
       messageId: messageId,
-      isDeepLink: isDeepLink,
+      deepLinkQuery: deepLinkQuery,
       entry: entry,
       child: this,
     ),
@@ -118,7 +120,7 @@ class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
 class PostViewHostScreen extends BeaconViewHostScreen {
   const PostViewHostScreen({
     @PathParam('id') required super.id,
-    @QueryParam(kQueryIsDeepLink) super.isDeepLink,
+    @QueryParam(kQueryIsDeepLink) super.deepLinkQuery,
     @QueryParam(kQueryBeaconViewTab) super.viewTab,
     @QueryParam(kQueryBeaconPeopleTabAttention) super.peopleTabAttention,
     @QueryParam(kQueryBeaconEntry) super.entry,
@@ -149,7 +151,7 @@ class PostViewHostScreen extends BeaconViewHostScreen {
                 leaveRequestDetailScreen(
                   context,
                   beaconId: id,
-                  retargetOwnerHomeTab: isDeepLinkQueryTruthy(isDeepLink),
+                  retargetOwnerHomeTab: isDeepLink,
                 ),
               ),
             ),
@@ -184,7 +186,7 @@ class _BeaconDetailPathCanonicalizer extends StatefulWidget {
 
   final String beaconId;
   final BeaconKind kind;
-  final String? isDeepLink;
+  final bool isDeepLink;
   final Widget child;
 
   @override
@@ -237,7 +239,7 @@ class _BeaconDetailPathCanonicalizerState
       isPost: isPost,
       queryParameters: queryParameters,
     );
-    final coldDeepLink = isDeepLinkQueryTruthy(widget.isDeepLink);
+    final coldDeepLink = widget.isDeepLink;
     final coldStack = coldDeepLink
         ? buildBrowseDeepLinkStack(Uri.parse(target))
         : null;
@@ -284,7 +286,7 @@ class _BeaconKindGate extends StatefulWidget {
 
   final String beaconId;
   final String? entry;
-  final String? isDeepLink;
+  final bool isDeepLink;
   final Widget Function(BeaconKind kind) builder;
 
   @override
@@ -310,7 +312,7 @@ class _BeaconKindGateState extends State<_BeaconKindGate> {
   }
 
   void _leaveKindGate(BuildContext context) {
-    final retarget = isDeepLinkQueryTruthy(widget.isDeepLink);
+    final retarget = widget.isDeepLink;
     unawaited(
       leaveRequestDetailScreen(
         context,
@@ -338,7 +340,7 @@ class _BeaconViewMessageCanonicalizer extends StatefulWidget {
     required this.beaconId,
     required this.threadId,
     required this.messageId,
-    required this.isDeepLink,
+    required this.deepLinkQuery,
     required this.entry,
     required this.child,
   });
@@ -346,7 +348,7 @@ class _BeaconViewMessageCanonicalizer extends StatefulWidget {
   final String beaconId;
   final String? threadId;
   final String? messageId;
-  final String? isDeepLink;
+  final String? deepLinkQuery;
   final String? entry;
   final Widget child;
 
@@ -410,7 +412,8 @@ class _BeaconViewMessageCanonicalizerState
     final normalized = normalizeBeaconViewRouteQuery(
       pathThreadId: resolvedThreadId,
       incomingQuery: {
-        if (widget.isDeepLink != null) kQueryIsDeepLink: widget.isDeepLink!,
+        if (widget.deepLinkQuery != null)
+          kQueryIsDeepLink: widget.deepLinkQuery!,
         if (widget.entry != null) kQueryBeaconEntry: widget.entry!,
         kQueryMessageId: messageId,
       },
@@ -432,7 +435,7 @@ class _BeaconViewMessageCanonicalizerState
 class BeaconViewOperationalScreen extends StatelessWidget {
   const BeaconViewOperationalScreen({
     @PathParam.inherit('id') this.id = '',
-    @QueryParam(kQueryIsDeepLink) this.isDeepLink,
+    @QueryParam(kQueryIsDeepLink) this.deepLinkQuery,
     @QueryParam(kQueryBeaconViewTab) this.viewTab,
     @QueryParam(kQueryBeaconPeopleTabAttention) this.peopleTabAttention,
     @QueryParam(kQueryBeaconEntry) this.entry,
@@ -446,7 +449,9 @@ class BeaconViewOperationalScreen extends StatelessWidget {
   });
 
   final String id;
-  final String? isDeepLink;
+  final String? deepLinkQuery;
+
+  bool get isDeepLink => isDeepLinkQueryTruthy(deepLinkQuery);
   final String? viewTab;
   final String? peopleTabAttention;
   final String? entry;

@@ -370,7 +370,7 @@ void main() {
         HomeTabSpec.forTab(HomeTab.conversations).index,
       );
       unawaited(
-        router.push(BeaconViewRoute(id: _first, isDeepLink: 'true')),
+        router.push(BeaconViewRoute(id: _first, deepLinkQuery: 'true')),
       );
       await _settle(tester);
       expect(find.byType(BeaconViewScreen), findsOneWidget);

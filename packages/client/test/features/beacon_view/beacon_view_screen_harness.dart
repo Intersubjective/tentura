@@ -641,7 +641,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
 Widget buildBeaconViewHarnessWidget({
   required BeaconViewState beaconState,
   required ThreadsState threadsState,
-  String? isDeepLink,
+  bool isDeepLink = false,
   String? viewTab,
   String? threadId,
   String? messageId,

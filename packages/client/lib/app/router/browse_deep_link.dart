@@ -66,7 +66,7 @@ BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
         (prefix == kPathPostView
                 ? PostViewRoute(
                     id: beaconId,
-                    isDeepLink: q[kQueryIsDeepLink],
+                    deepLinkQuery: q[kQueryIsDeepLink],
                     viewTab: q[kQueryBeaconViewTab],
                     peopleTabAttention: q[kQueryBeaconPeopleTabAttention],
                     entry: q[kQueryBeaconEntry],
@@ -76,7 +76,7 @@ BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
                   )
                 : BeaconViewRoute(
                     id: beaconId,
-                    isDeepLink: q[kQueryIsDeepLink],
+                    deepLinkQuery: q[kQueryIsDeepLink],
                     viewTab: q[kQueryBeaconViewTab],
                     peopleTabAttention: q[kQueryBeaconPeopleTabAttention],
                     entry: q[kQueryBeaconEntry],
@@ -146,7 +146,7 @@ PageRouteInfo markBrowseStackDetailColdStart(PageRouteInfo detail) {
       final args = (detail as PostViewRoute).args!;
       return PostViewRoute(
         id: args.id,
-        isDeepLink: 'true',
+        deepLinkQuery: 'true',
         viewTab: args.viewTab,
         peopleTabAttention: args.peopleTabAttention,
         entry: args.entry,
@@ -158,7 +158,7 @@ PageRouteInfo markBrowseStackDetailColdStart(PageRouteInfo detail) {
       final args = (detail as BeaconViewRoute).args!;
       return BeaconViewRoute(
         id: args.id,
-        isDeepLink: 'true',
+        deepLinkQuery: 'true',
         viewTab: args.viewTab,
         peopleTabAttention: args.peopleTabAttention,
         entry: args.entry,
