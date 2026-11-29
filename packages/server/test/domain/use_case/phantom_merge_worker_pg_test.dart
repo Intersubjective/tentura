@@ -565,19 +565,7 @@ SELECT EXISTS (
       () async {
         final invitation = await fixture.createInvite();
         final warmup = await fixture.enqueue(owner: _otherOwner);
-        final listener = await Connection.open(
-          fixture.env.pgEndpoint,
-          settings: fixture.env.pgEndpointSettings,
-        );
-        addTearDown(listener.close);
-        final notified = Completer<String>();
-        final subscription = listener.channels['phantom_merge_jobs'].listen((
-          message,
-        ) {
-          if (!notified.isCompleted) notified.complete(message);
-        });
-        addTearDown(subscription.cancel);
-        await listener.execute('LISTEN phantom_merge_jobs');
+        final notified = await fixture.observeMergeWake();
 
         await fixture.withWorker((_) async {
           // Begin after the first sweep, so a merge immediately after accept
@@ -599,10 +587,43 @@ SELECT EXISTS (
         });
       },
     );
+
+    test(
+      'a committed invite wakes an idle worker before its next poll',
+      () async {
+        const idleDelay = Duration(seconds: 8);
+        const shutdownLimit = Duration(seconds: 12);
+        final invitation = await fixture.createInvite();
+        final warmup = await fixture.enqueue(owner: _otherOwner);
+        final notified = await fixture.observeMergeWake();
+        final worker = await _RunningWorker.start(
+          _workerEnv(fixture.env, idleDelay: idleDelay),
+        );
+        addTearDown(() => worker.close(limit: shutdownLimit));
+
+        // A completed startup merge proves the worker can process this queue.
+        // The invite is accepted afterwards, while the next poll is still
+        // farther away than the wake deadline.
+        await fixture.waitForState(warmup, 'done', limit: shutdownLimit);
+        final job = await fixture.accept(invitation);
+        expect(await notified.future.timeout(_wakeLimit), invitation);
+        await fixture.waitForJob(
+          job,
+          (row) => row['state'] == 'done',
+          reason:
+              'The committed invite should wake the worker before its next poll.',
+          limit: _wakeLimit,
+        );
+        await fixture.expectMergedOnce(job, attempts: 1);
+      },
+    );
   }, skip: skip);
 }
 
-Env _workerEnv(Env db) => Env(
+Env _workerEnv(
+  Env db, {
+  Duration idleDelay = const Duration(milliseconds: 50),
+}) => Env(
   environment: db.environment,
   serverUri: Uri.parse('http://127.0.0.1:2080'),
   publicOrigin: 'http://127.0.0.1:2080',
@@ -617,7 +638,7 @@ Env _workerEnv(Env db) => Env(
   printEnv: false,
   isDebugModeOn: false,
   sentryDsn: '',
-  taskOnEmptyDelay: const Duration(milliseconds: 50),
+  taskOnEmptyDelay: idleDelay,
 );
 
 class _Fixture {
@@ -687,6 +708,19 @@ class _Fixture {
       owner: _owner,
       user: _joined,
     );
+  }
+
+  Future<Completer<String>> observeMergeWake() async {
+    final listener = await openGate();
+    final notified = Completer<String>();
+    final subscription = listener.channels['phantom_merge_jobs'].listen((
+      message,
+    ) {
+      if (!notified.isCompleted) notified.complete(message);
+    });
+    addTearDown(subscription.cancel);
+    await listener.execute('LISTEN phantom_merge_jobs');
+    return notified;
   }
 
   Future<_Job> enqueue({
@@ -1169,12 +1203,12 @@ class _RunningWorker {
     }
   }
 
-  Future<void> close() async {
+  Future<void> close({Duration limit = _passLimit}) async {
     if (_closed) return;
     _closed = true;
     try {
       _stop.send(null);
-      await _exited.future.timeout(_passLimit);
+      await _exited.future.timeout(limit);
       expect(_error, isNull, reason: 'The task worker must shut down cleanly.');
     } finally {
       _isolate.kill(priority: Isolate.immediate);

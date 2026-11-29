@@ -208,7 +208,10 @@ final class TaskWorkerCase extends UseCaseBase {
   final _leaseOwner = generateId('W');
   var _phantomMergeNudged = false;
 
-  void nudgePhantomMerges() => _phantomMergeNudged = true;
+  void nudgePhantomMerges() {
+    _phantomMergeNudged = true;
+    _wakeIdleWorker();
+  }
 
   bool _consumePhantomMergeNudge() {
     final nudged = _phantomMergeNudged;
@@ -416,15 +419,28 @@ final class TaskWorkerCase extends UseCaseBase {
   }
 
   bool _canRun = true;
+  Completer<void>? _idleWait;
+
+  void _wakeIdleWorker() {
+    final idleWait = _idleWait;
+    _idleWait = null;
+    idleWait?.complete();
+  }
 
   Future<void> dispose() {
     _canRun = false;
+    _wakeIdleWorker();
     return _runnerCompleter.future;
   }
 
   Future<void> run() async {
     while (_canRun) {
-      await Future<void>.delayed(env.taskOnEmptyDelay);
+      if (!_phantomMergeNudged) {
+        final idleWait = _idleWait = Completer<void>();
+        final timer = Timer(env.taskOnEmptyDelay, _wakeIdleWorker);
+        await idleWait.future;
+        timer.cancel();
+      }
       await tick();
     }
     _runnerCompleter.complete();
