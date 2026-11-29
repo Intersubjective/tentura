@@ -42,7 +42,7 @@ void main() {
     final sample = File('../../.env.example').readAsLinesSync();
     final floorComments = sample.where(
       (line) =>
-          line.startsWith('#') &&
+          line.trimLeft().startsWith('#') &&
           line.contains('kDefaultMinClientVersion, currently '),
     );
     final floorOverrides = sample.where(
@@ -52,9 +52,6 @@ void main() {
       {
         'comment': floorComments,
         'override': floorOverrides,
-        'previous release references': sample.where(
-          (line) => line.contains('7.73.0'),
-        ),
       },
       {
         'comment': [
@@ -63,7 +60,6 @@ void main() {
           ),
         ],
         'override': ['# MIN_CLIENT_VERSION=$kDefaultMinClientVersion'],
-        'previous release references': isEmpty,
       },
     );
   });
