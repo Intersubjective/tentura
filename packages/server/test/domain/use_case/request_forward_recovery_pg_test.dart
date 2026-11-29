@@ -14,6 +14,7 @@ import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/entity/forward_delivery_result.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/notification_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
@@ -52,6 +53,8 @@ const _oldRecipient = 'UrecoveryPrev';
 const _senderName = 'Vadim';
 const _note = 'Can you help on Saturday?';
 const _forwardWriteGate = 78127001;
+const _plainForwardGate = 78127002;
+const _plainForwardNote = 'Could you take a look?';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -225,6 +228,152 @@ Future<void> main() async {
         expect(await fixture.storedResolutionTime(claim.id), resolvedAt);
         expect(await fixture.joinerReceipts(claim), receipts);
       });
+    });
+
+    group('Saved delivery racing a direct Request forward', () {
+      setUp(() async {
+        await fixture.seedMutualTrust(_oldRecipient);
+        await fixture.seedMutualTrust(_joiner, sender: _oldRecipient);
+      });
+
+      test(
+        'a sweep that starts first preserves both forwards from different senders',
+        () async {
+          await fixture.prepareForwardRace();
+          final claim = (await fixture.acceptInviteWithoutDelivery()).single;
+          final delivery = getIt<PhantomForwardDeliveryCase>();
+          final forced = await fixture.raceDirectForward(
+            target.databaseEnv,
+            claim,
+            directSender: _oldRecipient,
+            settle: () async {
+              await delivery.sweep();
+              return null;
+            },
+            first: _RaceFirst.savedDelivery,
+          );
+
+          // Use fresh Requests for each round so a committed edge from an
+          // earlier attempt cannot bypass the write that takes the locks.
+          final person = await fixture.createMapEntry();
+          const rounds = 20;
+          for (var round = 0; round < rounds; round++) {
+            await fixture.prepareForwardRace(person: person);
+          }
+          final claims = await fixture.acceptInviteWithoutDelivery(
+            person: person,
+          );
+          expect(claims, hasLength(rounds));
+          final unforced = [
+            for (final claim in claims)
+              await fixture.raceDirectForward(
+                target.databaseEnv,
+                claim,
+                directSender: _oldRecipient,
+                settle: () async {
+                  await delivery.deliver([claim]);
+                  return null;
+                },
+              ),
+          ];
+
+          for (final (index, outcome) in unforced.indexed) {
+            if (outcome.errors.isEmpty) {
+              await fixture.expectRaceDelivered(
+                claims[index],
+                outcome,
+                _oldRecipient,
+              );
+            }
+          }
+          expect({
+            if (forced.errors.isNotEmpty) 'sweep started first': forced.errors,
+            for (final (index, outcome) in unforced.indexed)
+              if (outcome.errors.isNotEmpty)
+                'simultaneous start ${index + 1}': outcome.errors,
+          }, isEmpty);
+          await fixture.expectRaceDelivered(claim, forced, _oldRecipient);
+          final resolved = await fixture.readForward(claim.id);
+          final edges = await fixture.forwardEdges(claim.beaconId);
+          final receipts = await fixture.joinerReceipts(claim);
+          await _expectNoDeliveryErrors(
+            () => delivery.sweep().timeout(kCompletionWait),
+          );
+          expect(await fixture.readForward(claim.id), resolved);
+          expect(await fixture.forwardEdges(claim.beaconId), edges);
+          expect(await fixture.joinerReceipts(claim), receipts);
+        },
+      );
+
+      for (final sameSender in [false, true]) {
+        test(
+          sameSender
+              ? 'a sweep and direct forward by the same sender share one active edge'
+              : 'a direct forward that starts first preserves both forwards from different senders',
+          () async {
+            await fixture.prepareForwardRace(sameSender: sameSender);
+            final claim = (await fixture.acceptInviteWithoutDelivery()).single;
+            final sender = sameSender ? _sender : _oldRecipient;
+            final outcome = await fixture.raceDirectForward(
+              target.databaseEnv,
+              claim,
+              directSender: sender,
+              settle: () async {
+                await getIt<PhantomForwardDeliveryCase>().sweep();
+                return null;
+              },
+              first: sameSender
+                  ? _RaceFirst.savedDelivery
+                  : _RaceFirst.directForward,
+            );
+            expect(outcome.errors, isEmpty);
+            await fixture.expectRaceDelivered(claim, outcome, sender);
+          },
+        );
+      }
+
+      test(
+        'confirming an offer returns delivery during a direct forward',
+        () async {
+          final request = await fixture.prepareForwardRace();
+          await fixture.seedMutualTrust(_joiner);
+          final merge =
+              await getIt<PhantomMergeCase>().merge(
+                    ownerId: _sender,
+                    phantomId: fixture.person,
+                    userId: _joiner,
+                  )
+                  as PhantomMerged;
+          final row = (await fixture._sql(
+            '''
+SELECT id, state FROM public.phantom_pending_forward WHERE beacon_id = @request
+''',
+            {'request': request},
+          )).single;
+          expect(row[1], 'offered');
+          final PhantomForwardClaim claim = (
+            id: row[0]! as String,
+            beaconId: request,
+            senderId: _sender,
+            parentForwardEdgeId: null,
+            mergeId: merge.mergeId,
+          );
+          final outcome = await fixture.raceDirectForward(
+            target.databaseEnv,
+            claim,
+            directSender: _oldRecipient,
+            settle: () => getIt<PhantomForwardDeliveryCase>().confirmForward(
+              senderId: _sender,
+              id: claim.id,
+              mergeId: claim.mergeId,
+            ),
+            first: _RaceFirst.directForward,
+          );
+          expect(outcome.errors, isEmpty);
+          expect(outcome.saved?.deliveredRecipientIds, [_joiner]);
+          await fixture.expectRaceDelivered(claim, outcome, _oldRecipient);
+        },
+      );
     });
 
     test(
@@ -446,6 +595,14 @@ Future<void> _sweep() async {
 
 typedef _AttentionEvent = ({String id, String? actor, String? account});
 
+enum _RaceFirst { savedDelivery, directForward }
+
+typedef _RaceOutcome = ({
+  ForwardDeliveryResult? saved,
+  ForwardDeliveryResult? direct,
+  List<String> errors,
+});
+
 Future<void> _expectNoDeliveryErrors(Future<void> Function() run) async {
   final failures = <LogRecord>[];
   final rootLogger = Logger.root;
@@ -528,6 +685,321 @@ RETURNING id
     );
     _invites[mapEntry] = code;
     return request;
+  }
+
+  Future<String> prepareForwardRace({
+    String? person,
+    bool sameSender = false,
+  }) async {
+    final request = await prepareForward(person: person);
+    if (!sameSender) {
+      // Give the second sender a real parent forward and read access.
+      final parent = await getIt<ForwardCase>().forward(
+        senderId: _sender,
+        beaconId: request,
+        recipientIds: const [_oldRecipient],
+      );
+      expect(parent.deliveredRecipientIds, [_oldRecipient]);
+    }
+    return request;
+  }
+
+  Future<_RaceOutcome> raceDirectForward(
+    Env env,
+    PhantomForwardClaim claim, {
+    required String directSender,
+    required Future<ForwardDeliveryResult?> Function() settle,
+    _RaceFirst? first,
+  }) async {
+    final errors = <String>[];
+    final logger = Logger.root;
+    final previousLevel = logger.level;
+    logger.level = Level.SEVERE;
+    final subscription = logger.onRecord
+        .where(
+          (record) =>
+              record.level == Level.SEVERE &&
+              record.message == 'Could not deliver pending forward ${claim.id}',
+        )
+        .listen((record) => errors.add('${record.message}: ${record.error}'));
+    Future<ForwardDeliveryResult?> observe(
+      String caller,
+      Future<ForwardDeliveryResult?> Function() run,
+    ) async {
+      try {
+        return await run();
+      } on Object catch (error) {
+        errors.add('$caller: $error');
+        return null;
+      }
+    }
+
+    Future<ForwardDeliveryResult?> saved() => observe('Saved delivery', settle);
+    Future<ForwardDeliveryResult?> direct() => observe(
+      'Direct forward',
+      () => getIt<ForwardCase>().forward(
+        senderId: directSender,
+        beaconId: claim.beaconId,
+        recipientIds: const [_joiner],
+        sharedNote: _plainForwardNote,
+      ),
+    );
+
+    try {
+      if (first == null) {
+        final results = await Future.wait([
+          saved(),
+          direct(),
+        ]).timeout(kCompletionWait);
+        return (saved: results[0], direct: results[1], errors: errors);
+      }
+
+      if (first == _RaceFirst.directForward) {
+        // Stop in the real INSERT, after the direct forward has locked the
+        // recipient and before the FK takes a key-share lock on the Request.
+        // Let this session check for a deadlock first after release. Either
+        // session can be the victim in production, and delivery already
+        // retries when its own transaction is chosen.
+        await writer.execute('''
+CREATE FUNCTION public.test_pause_direct_forward() RETURNS trigger
+LANGUAGE plpgsql AS \$\$
+BEGIN
+  SET LOCAL deadlock_timeout = '20ms';
+  PERFORM pg_advisory_xact_lock($_plainForwardGate);
+  RETURN NEW;
+END;
+\$\$;
+CREATE TRIGGER test_pause_direct_forward
+BEFORE INSERT ON public.beacon_forward_edge FOR EACH ROW
+WHEN (NEW.note = '$_plainForwardNote')
+EXECUTE FUNCTION public.test_pause_direct_forward();
+''', queryMode: QueryMode.simple);
+        addTearDown(
+          () => writer.execute(
+            'DROP FUNCTION public.test_pause_direct_forward() CASCADE',
+          ),
+        );
+      }
+
+      final gate = await Connection.open(
+        env.pgEndpoint,
+        settings: env.pgEndpointSettings,
+      );
+      Future<ForwardDeliveryResult?>? savedCall;
+      Future<ForwardDeliveryResult?>? directCall;
+      ({int delivery, int direct})? sweepFirstBackends;
+      var deliveryHeldBeaconBeforeDirect = false;
+      var directHeldAvailabilityBeforeRelease = false;
+      String? observedCycle;
+      try {
+        await gate.runTx((tx) async {
+          final holder =
+              (await tx.execute(
+                    'SELECT pg_backend_pid()',
+                  )).single.single!
+                  as int;
+          final deliveryFirst = first == _RaceFirst.savedDelivery;
+          if (deliveryFirst) {
+            // In the original path, delivery holds the Request row when it
+            // reaches this claim lock, and has yet to lock the recipient.
+            await tx.execute(
+              Sql.named('''
+SELECT id FROM public.phantom_pending_forward WHERE id = @claim FOR UPDATE
+'''),
+              parameters: {'claim': claim.id},
+            );
+          } else {
+            await tx.execute(
+              'SELECT pg_advisory_xact_lock($_plainForwardGate)',
+            );
+          }
+          final paused = deliveryFirst
+              ? savedCall = saved()
+              : directCall = direct();
+          final firstBackend = await _raceWaiter(holder, paused);
+          expect(
+            firstBackend,
+            isNotNull,
+            reason: 'First caller reached the gate. $errors',
+          );
+          if (deliveryFirst) {
+            deliveryHeldBeaconBeforeDirect = await _holdsBeaconRow(
+              claim.beaconId,
+              firstBackend!,
+            );
+          }
+          final competing = deliveryFirst
+              ? directCall = direct()
+              : savedCall = saved();
+          // A compatible lock order may make it wait on either business lock.
+          // Completing before the gate opens is also safe.
+          final secondBackend = await _raceWaiter(firstBackend!, competing);
+          if (deliveryFirst && secondBackend != null) {
+            directHeldAvailabilityBeforeRelease =
+                await _holdsRecipientAvailability(secondBackend);
+            if (directHeldAvailabilityBeforeRelease) {
+              expect(
+                deliveryHeldBeaconBeforeDirect,
+                isTrue,
+                reason:
+                    'Delivery must already hold the Request row when '
+                    'the direct forward holds availability and waits on it.',
+              );
+            }
+            sweepFirstBackends = (
+              delivery: firstBackend,
+              direct: secondBackend,
+            );
+          }
+        });
+
+        // With the original lock order, COMMIT releases the claim row so
+        // delivery can request the availability lock while still holding
+        // the Request row the direct forward is waiting for.
+        if (sweepFirstBackends case (:final delivery, :final direct)) {
+          final firstCompletion = Future.any([savedCall!, directCall!]);
+          if (await _waitForMutualBlocking(delivery, direct, firstCompletion)) {
+            expect(deliveryHeldBeaconBeforeDirect, isTrue);
+            expect(directHeldAvailabilityBeforeRelease, isTrue);
+            observedCycle =
+                'Delivery backend $delivery held the Request row before the '
+                'direct forward started. Direct backend $direct held recipient '
+                'availability before the gate released. PostgreSQL then '
+                'observed mutual blocking.';
+          }
+        }
+      } finally {
+        await gate.close();
+        await Future.wait([?savedCall, ?directCall]).timeout(kCompletionWait);
+      }
+      // A retry may recover from a cycle. Attach the live observation to
+      // failures so the assertion stays focused on caller-visible results.
+      if (observedCycle != null && errors.isNotEmpty) {
+        errors.add(observedCycle);
+      }
+      return (
+        saved: await savedCall!,
+        direct: await directCall!,
+        errors: errors,
+      );
+    } finally {
+      await subscription.cancel();
+      logger.level = previousLevel;
+    }
+  }
+
+  Future<int?> _raceWaiter(int blocker, Future<Object?> operation) async {
+    var completed = false;
+    operation.whenComplete(() => completed = true).ignore();
+    final clock = Stopwatch()..start();
+    while (!completed && clock.elapsed < const Duration(seconds: 10)) {
+      final rows = await _sql(
+        '''
+SELECT pid FROM pg_stat_activity
+WHERE datname = current_database() AND @blocker = ANY(pg_blocking_pids(pid))
+''',
+        {'blocker': blocker},
+      );
+      if (rows.isNotEmpty) return rows.single.single! as int;
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    if (completed) return null;
+    fail('Competing caller neither completed nor waited on backend $blocker.');
+  }
+
+  Future<bool> _holdsBeaconRow(String beaconId, int backend) async {
+    // At this checkpoint delivery is the only caller accessing the beacon
+    // row. PostgreSQL records its row lock in xmax with its transaction ID.
+    final rows = await _sql(
+      '''
+SELECT EXISTS (
+  SELECT 1
+  FROM public.beacon AS beacon
+  JOIN pg_stat_activity AS locker ON locker.backend_xid = beacon.xmax
+  WHERE beacon.id = @beacon
+    AND locker.datname = current_database() AND locker.pid = @backend
+)
+''',
+      {'beacon': beaconId, 'backend': backend},
+    );
+    return rows.single.single! as bool;
+  }
+
+  Future<bool> _holdsRecipientAvailability(int backend) async {
+    final rows = await _sql(
+      '''
+SELECT EXISTS (
+  SELECT 1 FROM pg_locks AS lock
+  WHERE lock.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+    AND lock.pid = @backend AND lock.granted
+    AND lock.locktype = 'advisory' AND lock.objsubid = 1
+    AND ((lock.classid::bigint << 32) | lock.objid::bigint)
+      = hashtextextended('user_availability:' || @recipient, 4242)
+)
+''',
+      {'backend': backend, 'recipient': _joiner},
+    );
+    return rows.single.single! as bool;
+  }
+
+  Future<bool> _waitForMutualBlocking(
+    int delivery,
+    int direct,
+    Future<Object?> firstCompletion,
+  ) async {
+    var completed = false;
+    firstCompletion.whenComplete(() => completed = true).ignore();
+    final clock = Stopwatch()..start();
+    while (!completed && clock.elapsed < const Duration(seconds: 2)) {
+      final rows = await _sql(
+        '''
+SELECT EXISTS (
+  SELECT 1 FROM pg_stat_activity
+  WHERE datname = current_database() AND pid = @delivery
+    AND @direct = ANY(pg_blocking_pids(pid))
+    AND pid = ANY(pg_blocking_pids(@direct))
+)
+''',
+        {'delivery': delivery, 'direct': direct},
+      );
+      if (rows.single.single! as bool) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    return false;
+  }
+
+  Future<void> expectRaceDelivered(
+    PhantomForwardClaim claim,
+    _RaceOutcome outcome,
+    String directSender,
+  ) async {
+    expect(outcome.direct, isA<ForwardDeliveryResult>());
+    expect(
+      [
+        ...outcome.direct!.deliveredRecipientIds,
+        ...outcome.direct!.alreadyForwardedRecipientIds,
+      ],
+      [_joiner],
+    );
+    final row = await readForward(claim.id);
+    expect(row.state, PhantomPendingForwardState.delivered);
+    expect(row.resolvedAt, isNotNull);
+    final inbound = (await forwardEdges(claim.beaconId)).where(
+      (edge) => edge['recipient_id'] == _joiner && edge['cancelled_at'] == null,
+    );
+    expect(
+      inbound.map((edge) => edge['sender_id']),
+      unorderedEquals({
+        _sender,
+        directSender,
+      }),
+    );
+    expect(
+      row.forwardEdgeId,
+      inbound.singleWhere(
+        (edge) => edge['sender_id'] == _sender,
+      )['id'],
+    );
   }
 
   Future<List<PhantomForwardClaim>> acceptInviteWithoutDelivery({
@@ -627,13 +1099,14 @@ WHERE id = @id
     return oldMerge;
   }
 
-  Future<void> seedMutualTrust(String recipient) => _sql(
-    '''
+  Future<void> seedMutualTrust(String recipient, {String sender = _sender}) =>
+      _sql(
+        '''
 INSERT INTO public.vote_user (subject, object, amount)
 VALUES (@sender, @recipient, 1), (@recipient, @sender, 1)
 ''',
-    {'sender': _sender, 'recipient': recipient},
-  );
+        {'sender': sender, 'recipient': recipient},
+      );
 
   Future<bool> joinerIsConnected() =>
       getIt<VoteUserFriendshipLookupPort>().isReciprocalSubscribe(
