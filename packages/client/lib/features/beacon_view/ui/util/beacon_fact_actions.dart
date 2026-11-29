@@ -18,10 +18,13 @@ Future<void> showBeaconFactActions(
   BuildContext pageContext, {
   required BeaconViewCubit cubit,
   required BeaconFactCard fact,
+  bool allowMutation = true,
   void Function(BeaconFactCard fact)? onUseElsewhere,
   BeaconFactOrigin? copyArrival,
 }) {
   final navigation = BeaconRoomNavigationScope.maybeOf(pageContext);
+  bool canMutate() =>
+      allowMutation && cubit.state.beacon.status.allowsDiscussionWrites;
   return showFactActionsHostSheet(
     pageContext,
     fact: fact,
@@ -30,7 +33,7 @@ Future<void> showBeaconFactActions(
         (f) => unawaited(showFactCopyDestinationSheet(pageContext, fact: f)),
     copyArrival: copyArrival,
     onSave: factSaveAction(fact, refreshFacts: cubit.refreshFactCards),
-    canMutate: cubit.state.beacon.status.allowsDiscussionWrites,
+    canMutate: canMutate(),
     onCorrect: ({required factCardId, required newText, attachmentsJson}) =>
         cubit.correctFact(
           factCardId: factCardId,
@@ -58,7 +61,7 @@ Future<void> showBeaconFactActions(
         beaconId: cubit.state.beacon.id,
         factCardId: f.id,
         baseRevisionSeq: f.revisionSeq,
-        canMutate: cubit.state.beacon.status.allowsDiscussionWrites,
+        canMutate: canMutate(),
         originBeaconKind: f.originBeaconKind,
       ),
     ),

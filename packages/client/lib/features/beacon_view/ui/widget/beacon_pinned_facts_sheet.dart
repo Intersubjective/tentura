@@ -78,75 +78,118 @@ class _BeaconPinnedFactsSheetBody extends StatelessWidget {
                   seenAt: newSince,
                   viewerUserId: viewerId,
                 ),
-                showPointerManage: canAdd,
+                showPointerManage: true,
                 onManage: () => unawaited(
                   showBeaconFactActions(
                     pageContext,
                     cubit: cubit,
                     fact: fact,
+                    allowMutation: canAdd,
                   ),
                 ),
               );
 
-              return Column(
-                // Size to content (capped by maxHeight): an empty or short
-                // list opened a near-full-screen sheet (UI review).
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // A way out besides the scrim (#497).
-                  Row(
+              return FocusScope(
+                child: FocusTraversalGroup(
+                  policy: WidgetOrderTraversalPolicy(
+                    requestFocusCallback:
+                        (
+                          node, {
+                          alignment,
+                          alignmentPolicy,
+                          duration,
+                          curve,
+                        }) {
+                          // From the fixed controls, Tab enters at the top of the
+                          // list and Shift+Tab re-enters at the bottom.
+                          FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+                            node,
+                            alignment: alignment,
+                            alignmentPolicy: switch (alignmentPolicy) {
+                              ScrollPositionAlignmentPolicy
+                                  .keepVisibleAtStart =>
+                                ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                              ScrollPositionAlignmentPolicy.keepVisibleAtEnd =>
+                                ScrollPositionAlignmentPolicy
+                                    .keepVisibleAtStart,
+                              _ => alignmentPolicy,
+                            },
+                            duration: duration,
+                            curve: curve,
+                          );
+                        },
+                  ),
+                  child: Column(
+                    // Size to content (capped by maxHeight): an empty or short
+                    // list opened a near-full-screen sheet (UI review).
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text(
-                          l10n.beaconFactsSheetTitle,
-                          style: Theme.of(context).textTheme.titleSmall,
+                      // A way out besides the scrim (#497).
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              l10n.beaconFactsSheetTitle,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: l10n.buttonClose,
+                            onPressed: () => Navigator.of(context).maybePop(),
+                            icon: Icon(Icons.close, size: tt.iconSize),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: tt.rowGap),
+                      Flexible(
+                        child: facts.isEmpty
+                            ? Text(
+                                l10n.beaconFactsSheetEmpty,
+                                style: TenturaText.bodyMedium(tt.textMuted),
+                              )
+                            // Keep offscreen controls in the traversal order so
+                            // reverse Tab can reach the last card immediately.
+                            : SingleChildScrollView(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final (index, fact)
+                                        in facts.indexed) ...[
+                                      if (index > 0)
+                                        SizedBox(height: tt.rowGap),
+                                      FocusTraversalGroup(
+                                        key: ValueKey(fact.id),
+                                        child: cardFor(fact),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                      ),
+                      if (canAdd) ...[
+                        SizedBox(height: tt.rowGap),
+                        FactAddMenuButton(
+                          onNewFact: () => unawaited(
+                            showBeaconFactComposerSheet(
+                              pageContext,
+                              cubit: cubit,
+                            ),
+                          ),
+                          onPickFromAvailable: () => unawaited(
+                            showFactPickFromAvailableSheet(
+                              pageContext,
+                              beaconId: cubit.state.beacon.id,
+                              isPost: false,
+                              onBrought: cubit.refreshFactCards,
+                            ),
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: l10n.buttonClose,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: Icon(Icons.close, size: tt.iconSize),
-                      ),
+                      ],
                     ],
                   ),
-                  SizedBox(height: tt.rowGap),
-                  Flexible(
-                    child: facts.isEmpty
-                        ? Text(
-                            l10n.beaconFactsSheetEmpty,
-                            style: TenturaText.bodyMedium(tt.textMuted),
-                          )
-                        : ListView.separated(
-                            shrinkWrap: true,
-                            // Intrinsic-height cards (no fixed aspect grid):
-                            // short text → short card; full card is tappable.
-                            itemCount: facts.length,
-                            separatorBuilder: (_, _) =>
-                                SizedBox(height: tt.rowGap),
-                            itemBuilder: (_, index) => cardFor(facts[index]),
-                          ),
-                  ),
-                  if (canAdd) ...[
-                    SizedBox(height: tt.rowGap),
-                    FactAddMenuButton(
-                      onNewFact: () => unawaited(
-                        showBeaconFactComposerSheet(
-                          pageContext,
-                          cubit: cubit,
-                        ),
-                      ),
-                      onPickFromAvailable: () => unawaited(
-                        showFactPickFromAvailableSheet(
-                          pageContext,
-                          beaconId: cubit.state.beacon.id,
-                          isPost: false,
-                          onBrought: cubit.refreshFactCards,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               );
             },
           ),
