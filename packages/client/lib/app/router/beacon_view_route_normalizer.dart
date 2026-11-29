@@ -123,7 +123,7 @@ BeaconViewOperationalRoute beaconViewOperationalFromNormalized(
 ) {
   final q = normalized.queryParameters;
   return BeaconViewOperationalRoute(
-    isDeepLink: q[kQueryIsDeepLink],
+    deepLinkQuery: q[kQueryIsDeepLink],
     viewTab: q[kQueryBeaconViewTab],
     peopleTabAttention: q[kQueryBeaconPeopleTabAttention],
     entry: q[kQueryBeaconEntry],

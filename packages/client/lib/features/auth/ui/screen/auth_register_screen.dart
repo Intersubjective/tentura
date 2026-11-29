@@ -7,6 +7,7 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/invitation/domain/invite_code.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/is_deep_link_query.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
 import 'package:tentura/ui/util/string_input_validator.dart';
 import 'package:tentura/ui/util/tentura_id_input_formatter.dart';
@@ -20,13 +21,15 @@ import '../widget/auth_form_field.dart';
 class AuthRegisterScreen extends StatefulWidget implements AutoRouteWrapper {
   const AuthRegisterScreen({
     @PathParam('id') this.id = '',
-    @QueryParam(kQueryIsDeepLink) this.isDeepLink,
+    @QueryParam(kQueryIsDeepLink) this.deepLinkQuery,
     super.key,
   });
 
   final String id;
 
-  final String? isDeepLink;
+  final String? deepLinkQuery;
+
+  bool get isDeepLink => isDeepLinkQueryTruthy(deepLinkQuery);
 
   @override
   State<AuthRegisterScreen> createState() => _AuthRegisterScreenState();

@@ -35,7 +35,6 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/beacon/beacon_room_composer_leave.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
-import 'package:tentura/ui/navigation/is_deep_link_query.dart';
 import 'package:tentura/ui/widget/first_load_gate.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_first_load_progress.dart';
@@ -122,7 +121,7 @@ const beaconSplitChatHeaderKey = Key('beacon-split-chat-header');
 class BeaconViewScreen extends StatefulWidget {
   const BeaconViewScreen({
     this.id = '',
-    this.isDeepLink,
+    this.isDeepLink = false,
     this.viewTab,
     this.peopleTabAttention,
     this.entry,
@@ -138,7 +137,7 @@ class BeaconViewScreen extends StatefulWidget {
 
   final String id;
 
-  final String? isDeepLink;
+  final bool isDeepLink;
 
   /// `now` | `threads` | `people` | `log`.
   final String? viewTab;
@@ -322,7 +321,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     await leaveRequestDetailScreen(
       context,
       beaconId: beaconId,
-      retargetOwnerHomeTab: isDeepLinkQueryTruthy(widget.isDeepLink),
+      retargetOwnerHomeTab: widget.isDeepLink,
       discardAlreadyConfirmed: true,
     );
   }
