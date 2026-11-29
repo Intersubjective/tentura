@@ -290,7 +290,7 @@ WHERE viewer_id = $3 AND person_id = $4
     );
 
     test(
-      'restoring the current favourite waits and restores its live positions',
+      'restoring the current favourite waits for the owner scope and keeps live positions',
       () async {
         await pin(_viewer, 'initial-pin', _initialPosition);
         final favourite = await save(
@@ -309,8 +309,8 @@ WHERE viewer_id = $3 AND person_id = $4
           ),
         );
 
-        expect(await positions(_viewer), savedPositions(favourite));
         expectWaited(waited: waited);
+        expect(await positions(_viewer), {_person: _movedPosition});
       },
     );
 

@@ -224,7 +224,6 @@ WHERE id = \$1 AND viewer_id = \$2
     if (source != null &&
         source.read<int>('kind') ==
             ConstellationLayoutSnapshotKind.favourite.index) {
-      await _restoreLiveAnchors(viewerId, clientOpId, _fromRow(source).anchors);
       return;
     }
     await _db.customStatement(

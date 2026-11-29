@@ -167,7 +167,7 @@ Future<void> main() async {
     }
 
     test(
-      'restoring a favourite keeps active pins, moves linked pins to accounts, and drops unavailable pins',
+      'the favourite mutation keeps live placeholder pins until an explicit layout restore',
       () async {
         final active = await layout.createPlaceholder();
         final linked = await layout.createPlaceholder();
@@ -184,12 +184,17 @@ Future<void> main() async {
         await layout.markMerged(linked, into: layout.joined);
         await layout.markMerged(orphaned);
         await layout.deletePlaceholder(deleted);
+        final before = await layout.livePins();
 
         await snapshots.restoreFavourite(
           viewerId: layout.viewer,
           snapshotId: saved.id,
           clientOpId: generateId('OP'),
         );
+
+        expect(await layout.livePins(), unorderedEquals(before));
+
+        await layout.restore(saved.id);
 
         expect(
           await layout.livePins(),
