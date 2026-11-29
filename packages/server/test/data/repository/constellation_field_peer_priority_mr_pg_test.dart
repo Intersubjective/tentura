@@ -130,9 +130,15 @@ Future<void> main() async {
 
   String tagIdOf(_Scenario s) => 'Tpfprio${s.key}0001';
 
-  Future<void> mrEdges(_Scenario s, {required bool put}) => db.customStatement(
+  String contextOf(_Scenario s) => 'field-peer-priority-${s.key}';
+
+  Future<void> mrEdges(
+    _Scenario s, {
+    required bool put,
+    required String context,
+  }) => db.customStatement(
     '''
-SELECT ${put ? "mr_put_edge(e.src, e.dst, 0.75::double precision, ''::text, 0)" : 'mr_delete_edge(e.src, e.dst)'}
+SELECT ${put ? "mr_put_edge(e.src, e.dst, 0.75::double precision, '$context'::text, 0)" : "mr_delete_edge(e.src, e.dst, '$context'::text)"}
 FROM (
   SELECT '${s.viewer}' AS src, id AS dst
   FROM unnest(${sqlArray(s.mrVisible)}) AS id
@@ -141,6 +147,30 @@ FROM (
 ) e
 ''',
   );
+
+  Future<void> mrVisibilityFloor(
+    _Scenario s, {
+    required bool put,
+    required String context,
+  }) => db.customStatement('''
+SELECT mr_set_zero_opinion(id, ${put ? 1 : 0}::double precision, '$context')
+FROM unnest(${sqlArray([s.viewer, ...s.mrVisible])}) AS id
+''');
+
+  // This suite tests ranking after admission. Finite MeritRank walks can
+  // miss a peer even in a reciprocal star. Give only the peers in the
+  // scenario a positive baseline score in its own context so the input
+  // population stays fixed without creating direct trust or changing depth.
+  Future<void> putPeerGraph(_Scenario s, String context) async {
+    await mrEdges(s, put: true, context: context);
+    await mrVisibilityFloor(s, put: true, context: context);
+    await db.customStatement('SELECT mr_sync(5000)');
+  }
+
+  Future<void> removePeerGraph(_Scenario s, String context) async {
+    await mrVisibilityFloor(s, put: false, context: context);
+    await mrEdges(s, put: false, context: context);
+  }
 
   Future<void> setUpScenario(_Scenario s) async {
     await db.customStatement('''
@@ -165,7 +195,7 @@ SELECT id, '${s.directIds.first}', 1 FROM unnest(${sqlArray(s.nearIds)}) AS id
 ON CONFLICT (subject, object) DO NOTHING
 ''');
     }
-    await mrEdges(s, put: true);
+    await putPeerGraph(s, contextOf(s));
     if (s.bondIds.isNotEmpty) {
       await db.customStatement('''
 INSERT INTO public.beacon (id, user_id, title, description, status,
@@ -250,24 +280,26 @@ SELECT '$otherTagId', '$otherOwner', id, 0 FROM unnest(${sqlArray([
 
   tearDownAll(() async {
     for (final s in scenarios) {
-      await mrEdges(s, put: false);
+      await removePeerGraph(s, contextOf(s));
     }
+    await db.customStatement('SELECT mr_sync(5000)');
     await tearDownDisposablePgWriter(session: session, drift: db);
   });
 
+  Future<ConstellationFieldSnapshot> readField(
+    _Scenario scenario, {
+    String? context,
+  }) => repository.readSnapshot(
+    viewerId: scenario.viewer,
+    context: context ?? contextOf(scenario),
+    params: (
+      filters: ConstellationFieldMembershipFilters.defaults,
+      projection: ConstellationProjection.full,
+    ),
+  );
+
   Future<Set<String>> keptPeers(_Scenario s) async {
-    // MeritRank's graph is shared with every suite in the run: put this
-    // scenario's edges again (idempotent) so a reset elsewhere cannot leave
-    // the read with an empty visible set.
-    await mrEdges(s, put: true);
-    final snapshot = await repository.readSnapshot(
-      viewerId: s.viewer,
-      context: '',
-      params: (
-        filters: ConstellationFieldMembershipFilters.defaults,
-        projection: ConstellationProjection.full,
-      ),
-    );
+    final snapshot = await readField(s);
     expect(snapshot.peersCapped, isTrue);
     final kept = snapshot.peers.map((p) => p.id).toSet();
     expect(kept.intersection(s.all.toSet()), hasLength(400));
@@ -280,6 +312,67 @@ SELECT '$otherTagId', '$otherOwner', id, 0 FROM unnest(${sqlArray([
   test('the Field peer cap is 400', () {
     expect(kConstellationPeerCap, 400);
   });
+
+  test(
+    'the Field keeps the same peers at the depth and ID cutoff '
+    'after unrelated MeritRank activity',
+    () async {
+      final scenario = depthAndId;
+      final unrelated = bondTemporary;
+      final expectedKept = {
+        ...scenario.taggedIds,
+        ...scenario.directIds,
+        ...scenario.bondIds,
+        ...scenario.temporaryIds,
+        ...scenario.nearIds,
+        ...scenario.farIds.take(285),
+      };
+      final mismatches =
+          <String, ({Set<String> missing, Set<String> unexpected})>{};
+
+      // Each context ends with the same two disconnected components. Vary
+      // which viewer's graph is published and read first, with several
+      // independent contexts to exercise the MeritRank-backed admission.
+      for (var pair = 0; pair < 6; pair++) {
+        for (final unrelatedFirst in [false, true]) {
+          final history = unrelatedFirst ? 'unrelated-first' : 'viewer-first';
+          final context = 'field-peer-cap-history-$pair-$history';
+          try {
+            if (!unrelatedFirst) await putPeerGraph(scenario, context);
+            await mrEdges(unrelated, put: true, context: context);
+            await db.customStatement('SELECT mr_sync(5000)');
+            if (unrelatedFirst) {
+              await readField(unrelated, context: context);
+              await putPeerGraph(scenario, context);
+            }
+
+            final snapshot = await readField(scenario, context: context);
+            // The snapshot also includes the viewer, outside the peer budget.
+            final peerIds = snapshot.peers
+                .map((peer) => peer.id)
+                .where((id) => id != scenario.viewer);
+            expect(snapshot.peersCapped, isTrue, reason: context);
+            expect(peerIds, hasLength(400), reason: context);
+
+            final kept = peerIds.toSet();
+            final missing = expectedKept.difference(kept);
+            final unexpected = kept.difference(expectedKept);
+            if (missing.isNotEmpty || unexpected.isNotEmpty) {
+              mismatches[context] = (
+                missing: missing,
+                unexpected: unexpected,
+              );
+            }
+          } finally {
+            await removePeerGraph(scenario, context);
+            await mrEdges(unrelated, put: false, context: context);
+            await db.customStatement('SELECT mr_sync(5000)');
+          }
+        }
+      }
+      expect(mismatches, isEmpty);
+    },
+  );
 
   group('cut inside the depth and id tier', () {
     final s = depthAndId;
@@ -294,14 +387,12 @@ SELECT '$otherTagId', '$otherOwner', id, 0 FROM unnest(${sqlArray([
         expect(kept.containsAll(s.bondIds), isTrue, reason: 'bond');
         expect(kept.containsAll(s.temporaryIds), isTrue, reason: 'temporary');
 
-        // The depth tier orders by BFS depth over the trust edges MeritRank
-        // reports, which also link far peers through the viewer hub and so
-        // depend on the shared graph: derive the depths from those same edges
-        // instead of assuming the far peers have none.
+        // Derive the depth ordering from the trust graph for the same
+        // admitted population.
         final edges = await db.withConnectionScope(
           () => repository.trustEdges(
             viewerId: s.viewer,
-            context: '',
+            context: contextOf(s),
             nodeIds: {s.viewer, ...s.mrVisible},
           ),
         );
@@ -337,15 +428,7 @@ SELECT '$otherTagId', '$otherOwner', id, 0 FROM unnest(${sqlArray([
 
     test('another owner tag on a person never counts for priority and never '
         'appears in own tag ids at the cap', () async {
-      await mrEdges(s, put: true);
-      final snapshot = await repository.readSnapshot(
-        viewerId: s.viewer,
-        context: '',
-        params: (
-          filters: ConstellationFieldMembershipFilters.defaults,
-          projection: ConstellationProjection.full,
-        ),
-      );
+      final snapshot = await readField(s);
       final byId = {for (final p in snapshot.peers) p.id: p};
       final farSorted = s.farIds.toList()..sort();
 
