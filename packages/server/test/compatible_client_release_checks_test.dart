@@ -10,6 +10,9 @@ import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
 const _clientPubspecPath = 'packages/client/pubspec.yaml';
+const _cutoverTest = 'client_release_cutover_test.dart';
+const _cutoverVersionTest =
+    'the client declares the patch release without a build suffix';
 const _serverTest = 'coordinated_client_release_test.dart';
 const _floorTest = 'the shipped client meets the server minimum version';
 const _sampleTest =
@@ -179,6 +182,44 @@ void main() {
           await expectReleaseCheckExit(
             'server',
             _serverTest,
+          );
+        },
+      );
+
+      test('the cutover check accepts a later client patch', () async {
+        await expectReleaseCheckExit(
+          'server',
+          _cutoverTest,
+          testName: _cutoverVersionTest,
+        );
+      });
+
+      test(
+        'the cutover check rejects a later patch with a build suffix',
+        () async {
+          final pubspec = stagedFile(_clientPubspecPath);
+          final version =
+              Pubspec.parse(pubspec.readAsStringSync()).version ??
+              fail('The staged client pubspec must declare a release version.');
+          setClientVersion(Version.parse('$version+ci.1'));
+          await expectReleaseCheckExit(
+            'server',
+            _cutoverTest,
+            testName: _cutoverVersionTest,
+            expectedExitCode: 1,
+          );
+        },
+      );
+
+      test(
+        'the cutover check rejects a client release below its baseline',
+        () async {
+          setClientVersion(Version(7, 76, 8));
+          await expectReleaseCheckExit(
+            'server',
+            _cutoverTest,
+            testName: _cutoverVersionTest,
+            expectedExitCode: 1,
           );
         },
       );
