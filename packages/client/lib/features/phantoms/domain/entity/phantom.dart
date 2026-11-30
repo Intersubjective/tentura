@@ -16,6 +16,7 @@ abstract class Phantom with _$Phantom {
     required List<String> ownTagIds,
     required PhantomInviteState inviteState,
     required DateTime createdAt,
+    @Default(false) bool removalRequested,
     String? ownerId,
     DateTime? inviteCreatedAt,
     String? emoji,

@@ -110,6 +110,7 @@ Phantom _mapPhantom(
   return Phantom(
     id: row.id,
     ownerId: row.ownerId,
+    removalRequested: row.removalRequested ?? false,
     displayName: row.displayName,
     emoji: row.emoji,
     hasPrivateAvatar: row.hasPrivateAvatar,
@@ -179,7 +180,7 @@ ConstellationPerson _mapPersonFields({
   String? temporaryBeaconId,
   Iterable<({String beaconId, String title})> bondContexts = const [],
   bool isNew = false,
-  String? mergedPhantomId,
+  ({String id, bool removalRequested})? mergedPhantom,
   String? privateAvatarObjectKey,
 }) => ConstellationPerson(
   id: id,
@@ -199,7 +200,7 @@ ConstellationPerson _mapPersonFields({
   handle: handle,
   image: image?.asEntity,
   isNew: isNew,
-  mergedPhantomId: mergedPhantomId,
+  mergedPhantom: mergedPhantom,
   privateAvatarObjectKey: privateAvatarObjectKey,
 );
 
@@ -215,7 +216,10 @@ ConstellationPerson _mapFieldFetchPerson(
   id: peer.id,
   pinState: peer.pinState,
   contactOnly: peer.contactOnly,
-  mergedPhantomId: peer.mergedPhantomId,
+  mergedPhantom: switch (peer.mergedPhantomId) {
+    final id? => (id: id, removalRequested: peer.removalRequested ?? false),
+    null => null,
+  },
   privateAvatarObjectKey: peer.hasPrivateAvatar == true
       ? peer.privateAvatarObjectKey
       : null,

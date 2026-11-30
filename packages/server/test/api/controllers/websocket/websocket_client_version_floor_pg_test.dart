@@ -22,8 +22,8 @@ import 'package:tentura_server/env.dart';
 import '../../../support/disposable_pg_target.dart';
 import 'websocket_realtime_protocol_test.mocks.dart';
 
-const _previousRelease = '7.76.2';
-const _currentRelease = '7.77.0';
+const _previousReleases = ['7.77.0', '7.77.9'];
+const _currentRelease = '7.78.0';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -54,7 +54,7 @@ Future<void> main() async {
   );
 
   test(
-    'the default websocket floor excludes the previous release and admits '
+    'the default websocket floor excludes older releases and admits '
     'the current release',
     () async {
       expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
@@ -63,10 +63,13 @@ Future<void> main() async {
       final floor = pong['min_client_version'] as String;
       expect(
         {
-          for (final version in [_previousRelease, _currentRelease])
+          for (final version in [..._previousReleases, _currentRelease])
             version: _meetsFloor(version, floor),
         },
-        {_previousRelease: false, _currentRelease: true},
+        {
+          for (final version in _previousReleases) version: false,
+          _currentRelease: true,
+        },
         reason: 'The authenticated server announced min_client_version $floor.',
       );
     },

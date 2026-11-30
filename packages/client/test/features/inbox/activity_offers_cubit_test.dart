@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
@@ -228,30 +229,40 @@ void main() {
       expect(cubit.state.heldBackIds, isEmpty);
     });
 
-    test('held back while scrolled away until revealHeldBack', () async {
-      final first = [_offer('B1', DateTime.utc(2026))];
-      wireActivityOffersV2(inbox: repo, attention: attentionRepo, items: first);
-      repo.openForwardsCount = 1;
-      cubit = buildCubit();
+    test('held back while scrolled away until revealHeldBack', () {
+      fakeAsync((time) {
+        final first = [_offer('B1', DateTime.utc(2026))];
+        wireActivityOffersV2(
+          inbox: repo,
+          attention: attentionRepo,
+          items: first,
+        );
+        repo.openForwardsCount = 1;
+        cubit = buildCubit();
 
-      await cubit.loadFirst();
-      cubit.setScrolledAway(true);
-      final arrival = _offer('B-new', DateTime.utc(2026, 6));
-      attentionRepo.offerRows = [
-        ...attentionRepo.offerRows,
-        activityOfferSortRow(arrival),
-      ];
-      repo.inboxItemsByBeacon[arrival.beaconId] = arrival;
+        unawaited(cubit.loadFirst());
+        time.flushMicrotasks();
+        expect(cubit.state.items.map((e) => e.beaconId), ['B1']);
+        cubit.setScrolledAway(true);
+        final arrival = _offer('B-new', DateTime.utc(2026, 6));
+        attentionRepo.offerRows = [
+          ...attentionRepo.offerRows,
+          activityOfferSortRow(arrival),
+        ];
+        repo.inboxItemsByBeacon[arrival.beaconId] = arrival;
 
-      forwardRepo.emitDeskChange('B-new');
-      await _settle(20);
+        forwardRepo.emitDeskChange('B-new');
+        // Deliver the desk change, then run the cubit's 50 ms debounce.
+        time.elapse(const Duration(milliseconds: 50));
 
-      expect(cubit.state.items.map((e) => e.beaconId), ['B1']);
-      expect(cubit.state.heldBackIds, {'B-new'});
+        expect(cubit.state.items.map((e) => e.beaconId), ['B1']);
+        expect(cubit.state.heldBackIds, {'B-new'});
 
-      cubit.revealHeldBack();
-      expect(cubit.state.items.first.beaconId, 'B-new');
-      expect(cubit.state.heldBackIds, isEmpty);
+        cubit.revealHeldBack();
+        expect(cubit.state.items.first.beaconId, 'B-new');
+        expect(cubit.state.heldBackIds, isEmpty);
+        time.flushMicrotasks();
+      });
     });
   });
 

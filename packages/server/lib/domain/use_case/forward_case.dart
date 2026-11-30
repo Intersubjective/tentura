@@ -430,6 +430,10 @@ final class ForwardCase extends UseCaseBase {
       return PhantomForwardLapsed.forwardNoLongerAllowed;
     }
 
+    // Notes saved before length validation can exceed the edge limit.
+    final note = String.fromCharCodes(
+      delivery.note.runes.take(kForwardNoteMaxLength),
+    );
     final batchId = generateId('X');
     final batch = await _writeForward(
       transaction,
@@ -437,7 +441,7 @@ final class ForwardCase extends UseCaseBase {
       senderId: claim.senderId,
       beaconId: claim.beaconId,
       batchId: batchId,
-      noteForRecipient: (_) => delivery.note,
+      noteForRecipient: (_) => note,
       clientParentEdgeId: claim.parentForwardEdgeId,
     );
     final edgeId =

@@ -10,10 +10,12 @@ import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
-import '../../domain/port/phantom_repository_port.dart';
+import '../../domain/entity/joiner_review.dart';
 import '../../domain/entity/phantom_import.dart';
 import '../../domain/exception.dart';
+import '../../domain/port/phantom_repository_port.dart';
 import '../gql/_g/forward_request_to_placeholder.req.gql.dart';
+import '../gql/_g/joiner_review.req.gql.dart';
 import '../gql/_g/phantom_create.req.gql.dart';
 import '../gql/_g/phantom_create_batch.req.gql.dart';
 import '../gql/_g/phantom_delete.req.gql.dart';
@@ -21,6 +23,8 @@ import '../gql/_g/phantom_hint_dismiss.req.gql.dart';
 import '../gql/_g/phantom_invite_ensure.req.gql.dart';
 import '../gql/_g/phantom_invite_rotate.req.gql.dart';
 import '../gql/_g/phantom_link.req.gql.dart';
+import '../gql/_g/phantom_link_proposal_answer.req.gql.dart';
+import '../gql/_g/phantom_link_proposal_remove_me.req.gql.dart';
 import '../gql/_g/phantom_tie_create.req.gql.dart';
 import '../gql/_g/phantom_unmerge.req.gql.dart';
 import '../gql/_g/phantom_update.req.gql.dart';
@@ -197,6 +201,47 @@ final class PhantomRepository implements PhantomRepositoryPort {
         ..userId = userId,
     ),
     (data) => data.phantomHintDismiss,
+  );
+
+  @override
+  Future<JoinerReview> fetchJoinerReview() async {
+    const label = 'JoinerReview';
+    final response = await _remote
+        .request(
+          GJoinerReviewReq(
+            (builder) => builder.fetchPolicy = FetchPolicy.NoCache,
+          ),
+        )
+        .firstLinkResponse(label: label);
+    final review = response.dataOrThrow(label: label).joinerReview;
+    if (review.count != review.owners.length) {
+      throw const FormatException('Invalid joiner review owner count');
+    }
+    return JoinerReview(
+      owners: review.owners.map((row) => (id: row.id, title: row.title)),
+      pendingProposals: review.pendingProposals.map(
+        (row) => (id: row.id, ownerTitle: row.ownerTitle),
+      ),
+    );
+  }
+
+  @override
+  Future<void> answerLinkProposal({
+    required String id,
+    required bool confirm,
+  }) => _write(
+    GPhantomLinkProposalAnswerReq(
+      (builder) => builder.vars
+        ..id = id
+        ..confirm = confirm,
+    ),
+    (data) => data.phantomLinkProposalAnswer,
+  );
+
+  @override
+  Future<void> removeFromMaps() => _write(
+    GPhantomLinkProposalRemoveMeReq(),
+    (data) => data.phantomLinkProposalRemoveMe,
   );
 
   @override

@@ -1176,6 +1176,7 @@ final gqlTypeConstellationPeer =
       ..fields.addAll([
         field('id', graphQLString.nonNullable()),
         field('mergedPhantomId', graphQLString),
+        field('removalRequested', graphQLBoolean),
         field('hasPrivateAvatar', graphQLBoolean),
         field('privateAvatarObjectKey', graphQLString),
         field('displayName', graphQLString),
@@ -1498,6 +1499,7 @@ final gqlTypeConstellationPhantom =
       ..fields.addAll([
         field('id', graphQLString.nonNullable()),
         field('ownerId', graphQLString),
+        field('removalRequested', graphQLBoolean.nonNullable()),
         field('displayName', graphQLString.nonNullable()),
         field('emoji', graphQLString),
         field('hasPrivateAvatar', graphQLBoolean.nonNullable()),

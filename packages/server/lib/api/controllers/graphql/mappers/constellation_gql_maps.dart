@@ -48,6 +48,7 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'inviteState': phantom.inviteState.name,
         'inviteCreatedAt': phantom.inviteCreatedAt?.toIso8601String(),
         'createdAt': phantom.createdAt.toIso8601String(),
+        'removalRequested': phantom.removalRequested,
       },
   ],
   'ties': snapshot.ties.map(phantomTieToGqlMap).toList(growable: false),
@@ -130,8 +131,9 @@ Map<String, dynamic> constellationAnchorsResetResultToGqlMap(
 
 Map<String, dynamic> _peerToGqlMap(ConstellationPeerRecord peer) => {
   'id': peer.id,
-  'mergedPhantomId': peer.mergedPhantomId,
+  'mergedPhantomId': peer.mergedPhantom?.id,
   if (peer.pinState != kConstellationPinStateTombstone) ...{
+    'removalRequested': peer.mergedPhantom?.removalRequested ?? false,
     'hasPrivateAvatar': peer.privateAvatarObjectKey != null,
     'privateAvatarObjectKey': peer.privateAvatarObjectKey,
   },

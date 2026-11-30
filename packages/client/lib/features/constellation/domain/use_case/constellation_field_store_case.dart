@@ -679,7 +679,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     if (!phantomsEnabled && field != null) {
       final projection = field.anchorProjection;
       final visibleProjection = projection?.withoutPhantomAnchors();
-      final hasMerges = field.peers.any((peer) => peer.mergedPhantomId != null);
+      final hasMerges = field.peers.any((peer) => peer.mergedPhantom != null);
       if (field.phantoms.isNotEmpty ||
           field.linkHints.isNotEmpty ||
           hasMerges ||
@@ -691,8 +691,8 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
             peers: hasMerges
                 ? [
                     for (final peer in field.peers)
-                      if (peer.mergedPhantomId != null)
-                        peer.copyWith(mergedPhantomId: null)
+                      if (peer.mergedPhantom != null)
+                        peer.copyWith(mergedPhantom: null)
                       else
                         peer,
                   ]

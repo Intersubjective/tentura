@@ -35,6 +35,7 @@ import 'boot_dependencies.dart';
 import 'boot_failure_app.dart';
 import 'di/di.dart';
 import 'di/globals.dart';
+import 'joiner_review_host.dart';
 import 'platform/emoji_font_warmup.dart';
 import 'platform/lifecycle_handler.dart';
 import 'platform/orientation_policy.dart';
@@ -272,7 +273,11 @@ class App extends StatelessWidget {
                     child: TenturaResponsiveScope(
                       child: RealtimeStatusPresenter(
                         child: TabAttentionBaseTitleReporter(
-                          child: AuthRecoveryListener(child: child),
+                          child: AuthRecoveryListener(
+                            child: kPhantomsEnabled
+                                ? JoinerReviewHost(router: router, child: child)
+                                : child,
+                          ),
                         ),
                       ),
                     ),

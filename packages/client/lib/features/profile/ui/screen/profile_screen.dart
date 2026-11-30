@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../bloc/profile_cubit.dart';
 import '../widget/profile_name_nudge.dart';
@@ -30,6 +32,19 @@ class ProfileScreen extends StatelessWidget {
               child: TenturaSupportingPaneLayout(
                 onRefresh: GetIt.I<ProfileCubit>().fetch,
                 primarySlivers: [
+                  if (JoinerReviewEntryScope.openReviewOf(context)
+                      case final openReview?)
+                    SliverPadding(
+                      padding: context.tt.cardPadding,
+                      sliver: SliverToBoxAdapter(
+                        child: TenturaMenuTile(
+                          key: const ValueKey('pending-joiner-review-entry'),
+                          icon: Icons.person_search_outlined,
+                          title: L10n.of(context)!.joinerReviewOpen,
+                          onTap: openReview,
+                        ),
+                      ),
+                    ),
                   SliverPadding(
                     padding: context.tt.cardPadding,
                     sliver: SliverToBoxAdapter(

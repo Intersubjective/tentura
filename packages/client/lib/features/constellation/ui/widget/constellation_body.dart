@@ -1564,10 +1564,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
       if (profile == null) {
         return const SizedBox.shrink();
       }
-      final mergedPhantomId = cubit.phantomsEnabled
+      final mergedPhantom = cubit.phantomsEnabled
           ? state.field?.peers
                 .firstWhereOrNull((peer) => peer.id == personId)
-                ?.mergedPhantomId
+                ?.mergedPhantom
           : null;
       return _wrapAdaptiveContextOverlay(
         context,
@@ -1588,6 +1588,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (mergedPhantom?.removalRequested ?? false)
+                TenturaStatusText(
+                  L10n.of(context)!.personPanelRemovalRequested,
+                  maxLines: null,
+                ),
               if (cubit.fieldPersonById(personId)?.pinState == 'blockedByMe')
                 TenturaStatusText(L10n.of(context)!.constellationPinBlocked),
               if (widget.fieldMembershipV2Enabled)
@@ -1619,10 +1624,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
               ConstellationAnchorTargetButton(
                 target: ConstellationAnchorTarget.person(personId),
               ),
-              if (mergedPhantomId != null)
+              if (mergedPhantom != null)
                 TextButton(
                   onPressed: () => unawaited(
-                    unlinkConstellationPerson(context, cubit, mergedPhantomId),
+                    unlinkConstellationPerson(context, cubit, mergedPhantom.id),
                   ),
                   child: Text(L10n.of(context)!.personLinkUnlink),
                 ),

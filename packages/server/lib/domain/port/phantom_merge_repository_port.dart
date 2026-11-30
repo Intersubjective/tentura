@@ -31,6 +31,11 @@ typedef PhantomMergeJobLease = ({
   bool exhausted,
 });
 
+typedef PhantomJoinerReview = ({
+  List<({String id, String title})> owners,
+  List<({String id, String ownerTitle})> pendingProposals,
+});
+
 abstract interface class PhantomMergeRepositoryPort {
   /// Locks the owner's entry and distinguishes an inactive entry from one
   /// that no longer exists.
@@ -50,6 +55,26 @@ abstract interface class PhantomMergeRepositoryPort {
     PhantomMergeTarget target, {
     required PhantomMergeOrigin origin,
     required String displayName,
+  });
+
+  Future<List<({String id, String ownerId})>> pendingLinkProposals(
+    String userId,
+  );
+
+  Future<PhantomJoinerReview> joinerReview(String userId);
+
+  /// Applies an answer only while the proposal is pending for this account.
+  Future<bool> answerLinkProposal({
+    required String id,
+    required String userId,
+    required bool confirm,
+  });
+
+  /// Rejects the caller's still-pending proposals and marks the affected entries.
+  Future<void> rejectLinkProposalsForRemoval(
+    OwnerGraphScope scope, {
+    required String userId,
+    required List<String> proposalIds,
   });
 
   /// Locks an owned, current merge and returns its ID. Active and orphaned

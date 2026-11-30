@@ -321,7 +321,7 @@ SELECT vu.object AS id, 'contact' AS row_type, NULL::text AS display_name,
        NULL::text[] AS own_tag_ids, NULL::text AS invite_created_at,
        NULL::text AS private_avatar_object_key, NULL::text AS kind,
        NULL::text AS from_id, NULL::text AS to_id,
-       NULL::timestamptz AS tie_created_at
+       NULL::timestamptz AS tie_created_at, false AS removal_requested
 FROM public.vote_user vu
 INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
@@ -347,12 +347,12 @@ SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
        (
          SELECT a.object_key FROM public.person_private_avatar a
          WHERE a.owner_id = p.owner_id AND a.subject_phantom_id = p.id
-       ), NULL, NULL, NULL, NULL
+       ), NULL, NULL, NULL, NULL, p.removal_requested_at IS NOT NULL
 FROM public.phantom p
 WHERE p.owner_id = $1 AND p.merged_at IS NULL AND p.merged_user_id IS NULL
 UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at
+       kind, from_id, to_id, created_at, false
 '''
           'FROM ($phantomTieRowsSql) AS ties ORDER BY tie_created_at NULLS FIRST, id',
           variables: [Variable.withString(viewerId)],
@@ -384,6 +384,7 @@ SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
             privateAvatarObjectKey: row.readNullable<String>(
               'private_avatar_object_key',
             ),
+            removalRequested: row.read<bool>('removal_requested'),
           ),
         );
       } else {
@@ -816,7 +817,7 @@ ORDER BY person_id, tag_id
     return result;
   }
 
-  /// [peers] with the viewer's tags, first-seen times and private photos.
+  /// [peers] with the viewer's tags, first-seen times, linked entries, and photos.
   Future<List<ConstellationPeerRecord>> _withFieldDetails(
     String viewerId,
     List<ConstellationPeerRecord> peers,
@@ -830,12 +831,13 @@ ORDER BY person_id, tag_id
         .customSelect(
           r'''
 SELECT peer_id, kind::int AS kind, NULL::text AS merged_phantom_id,
-       NULL::text AS private_avatar_object_key
+       NULL::text AS private_avatar_object_key, false AS removal_requested
 FROM public.person_auto_tags($1, $2::text[])
 UNION ALL
-SELECT merged_user_id, NULL::int, id, NULL::text
+SELECT merged_user_id, NULL::int, id, NULL::text, removal_requested
 FROM (
-  SELECT DISTINCT ON (p.merged_user_id) p.merged_user_id, p.id
+  SELECT DISTINCT ON (p.merged_user_id) p.merged_user_id, p.id,
+         p.removal_requested_at IS NOT NULL AS removal_requested
   FROM public.phantom p
   JOIN public.phantom_merge m ON m.id = p.current_merge_id
     AND m.phantom_id = p.id AND m.owner_id = p.owner_id
@@ -845,7 +847,7 @@ FROM (
   ORDER BY p.merged_user_id, p.merged_at DESC, p.id
 ) current_merges
 UNION ALL
-SELECT subject_user_id, NULL::int, NULL::text, object_key
+SELECT subject_user_id, NULL::int, NULL::text, object_key, false
 FROM public.person_private_avatar
 WHERE owner_id = $1 AND subject_user_id = ANY($2::text[])
 ORDER BY peer_id, kind
@@ -857,12 +859,15 @@ ORDER BY peer_id, kind
         )
         .get();
     final auto = <String, Set<int>>{};
-    final mergedIds = <String, String>{};
+    final mergedPhantoms = <String, ({String id, bool removalRequested})>{};
     final avatarKeys = <String, String>{};
     for (final row in rows) {
       final peerId = row.read<String>('peer_id');
       if (row.readNullable<String>('merged_phantom_id') case final phantomId?) {
-        mergedIds[peerId] = phantomId;
+        mergedPhantoms[peerId] = (
+          id: phantomId,
+          removalRequested: row.read<bool>('removal_requested'),
+        );
       } else if (row.readNullable<String>('private_avatar_object_key')
           case final key?) {
         avatarKeys[peerId] = key;
@@ -888,7 +893,7 @@ ORDER BY peer_id, kind
             ownTagIds: own[peer.id] ?? const [],
             autoTagKinds: (auto[peer.id] ?? const <int>{}).toList(),
             firstSeenAt: seen[peer.id],
-            mergedPhantomId: mergedIds[peer.id],
+            mergedPhantom: mergedPhantoms[peer.id],
             privateAvatarObjectKey: avatarKeys[peer.id],
           ),
     ];

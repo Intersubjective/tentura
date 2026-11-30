@@ -10997,6 +10997,19 @@
   "linkedPersonForwardQuestion": "Forward «{title}» to {name} now?",
   "@linkedPersonForwardQuestion": {"placeholders": {"title": {"type": "String"}, "name": {"type": "String"}}},
   "personPanelNewLink": "New link",
+  "personPanelRemovalRequested": "Someone asked to remove it",
+  "joinerReviewOwners": "{count, plural, one{{count} person already had you on their map} other{{count} people already had you on their map}}",
+  "@joinerReviewOwners": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "joinerReviewQuestion": "Is this you?",
+  "joinerReviewOpen": "Review map matches",
+  "joinerReviewConfirm": "That's me",
+  "joinerReviewReject": "Not me",
+  "joinerReviewContinue": "Continue",
+  "joinerReviewRemove": "Remove me from everyone's maps",
   "personPanelLinkExisting": "This is someone already on Tentura…",
   "personLinkMerged": "{name} was linked to a Tentura account",
   "@personLinkMerged": {"placeholders": {"name": {"type": "String"}}},

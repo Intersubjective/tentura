@@ -327,15 +327,32 @@ UPDATE public.phantom_merge SET undo = undo || $2::jsonb WHERE id = $1
         }),
       ],
     );
+    // The existing phantom trigger refreshes the owner's map. The same
+    // transaction invalidates the joiner's review.
     await _database.customStatement(
       r'''
-UPDATE public.phantom
-SET merged_user_id = $3, merged_at = now(), merge_origin = $4,
-    current_merge_id = $5, revision = revision + 1, updated_at = now()
-WHERE owner_id = $1 AND id = $2
+WITH merged AS (
+  UPDATE public.phantom
+  SET merged_user_id = $3, merged_at = now(), merge_origin = $4,
+      current_merge_id = $5, revision = revision + 1, updated_at = now()
+  WHERE owner_id = $1 AND id = $2
+  RETURNING merged_user_id
+)
+SELECT public.emit_realtime_entity_change_strict(
+  'phantom', merged_user_id, 'update', ARRAY[merged_user_id]
+) FROM merged
 ''',
       [ownerId, phantomId, userId, origin.code, mergeId],
     );
+    if (origin == PhantomMergeOrigin.manualLink) {
+      await _database.customStatement(
+        r'''
+INSERT INTO public.phantom_link_proposal (id, merge_id, owner_id, user_id)
+SELECT $1, id, owner_id, user_id FROM public.phantom_merge WHERE id = $2
+''',
+        [generateId('LP'), mergeId],
+      );
+    }
     await _attention.recordPersonMerged(
       ownerId: ownerId,
       phantomId: phantomId,
@@ -364,6 +381,128 @@ WHERE owner_id = $1 AND id = $2
   )
 ''',
       [phantomId],
+    );
+  }
+
+  static const _pendingLinkProposalsSql = r'''
+SELECT id, owner_id FROM public.phantom_link_proposal
+WHERE user_id = $1 AND state = 'pending'
+''';
+
+  @override
+  Future<List<({String id, String ownerId})>> pendingLinkProposals(
+    String userId,
+  ) async {
+    final rows = await _database
+        .customSelect(
+          '$_pendingLinkProposalsSql ORDER BY id',
+          variables: [Variable.withString(userId)],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        (id: row.read<String>('id'), ownerId: row.read<String>('owner_id')),
+    ];
+  }
+
+  @override
+  Future<PhantomJoinerReview> joinerReview(String userId) async {
+    // Read both lists from the same statement snapshot as proposals can be
+    // confirmed or withdrawn concurrently.
+    final rows = await _database
+        .customSelect(
+          '''
+WITH review_entries AS (
+  SELECT DISTINCT m.owner_id, m.owner_id AS id, true AS is_owner
+  FROM public.phantom_merge AS m
+  JOIN public.phantom AS p ON m.id = p.current_merge_id
+    AND m.phantom_id = p.id AND m.owner_id = p.owner_id
+    AND m.user_id = p.merged_user_id AND m.origin = p.merge_origin
+  WHERE m.user_id = \$1 AND p.merged_at IS NOT NULL AND m.undone_at IS NULL
+    AND (m.origin <> \$2 OR EXISTS (
+      SELECT 1 FROM public.phantom_link_proposal AS proposal
+      WHERE proposal.merge_id = m.id AND proposal.state = 'confirmed'
+    ))
+  UNION ALL
+  SELECT owner_id, id, false FROM ($_pendingLinkProposalsSql) AS pending
+)
+SELECT entry.id, entry.is_owner, account.display_name AS title
+FROM review_entries AS entry JOIN public."user" AS account ON account.id = entry.owner_id
+WHERE NOT public.block_hides(\$1, entry.owner_id)
+ORDER BY entry.id
+''',
+          variables: [
+            Variable.withString(userId),
+            Variable.withInt(PhantomMergeOrigin.manualLink.code),
+          ],
+        )
+        .get();
+    final owners = <({String id, String title})>[];
+    final pendingProposals = <({String id, String ownerTitle})>[];
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final title = row.read<String>('title');
+      if (row.read<bool>('is_owner')) {
+        owners.add((id: id, title: title));
+      } else {
+        pendingProposals.add((id: id, ownerTitle: title));
+      }
+    }
+    return (owners: owners, pendingProposals: pendingProposals);
+  }
+
+  @override
+  Future<bool> answerLinkProposal({
+    required String id,
+    required String userId,
+    required bool confirm,
+  }) async {
+    final count = await _database.customUpdate(
+      r'''
+UPDATE public.phantom_link_proposal
+SET state = CASE WHEN $3 THEN 'confirmed' ELSE 'rejected' END
+WHERE id = $1 AND user_id = $2 AND state = 'pending'
+  AND NOT public.block_hides(user_id, owner_id)
+''',
+      variables: [
+        Variable.withString(id),
+        Variable.withString(userId),
+        Variable.withBool(confirm),
+      ],
+    );
+    return count == 1;
+  }
+
+  @override
+  Future<void> rejectLinkProposalsForRemoval(
+    OwnerGraphScope scope, {
+    required String userId,
+    required List<String> proposalIds,
+  }) {
+    for (final ownerId in scope.ownerIds) {
+      requireOwnerGraphScope(_database, scope, ownerId);
+    }
+    return _database.customStatement(
+      r'''
+WITH rejected AS (
+  UPDATE public.phantom_link_proposal
+  SET state = 'rejected'
+  WHERE user_id = $1 AND state = 'pending'
+    AND id = ANY($2::text[]) AND owner_id = ANY($3::text[])
+  RETURNING merge_id, owner_id
+)
+UPDATE public.phantom AS p
+SET removal_requested_at = now()
+FROM rejected AS r
+JOIN public.phantom_merge AS m ON m.id = r.merge_id AND m.owner_id = r.owner_id
+WHERE p.id = m.phantom_id AND p.owner_id = m.owner_id
+  AND p.removal_requested_at IS NULL
+''',
+      [
+        userId,
+        TypedValue(Type.textArray, proposalIds),
+        TypedValue(Type.textArray, scope.ownerIds.toList()),
+      ],
     );
   }
 
@@ -449,6 +588,10 @@ WITH reactivated AS (
   WHERE sender_id = $1 AND merge_id = $2
     AND phantom_id IN (SELECT id FROM reactivated)
     AND state IN ('claimed', 'offered')
+), withdrawn_proposal AS (
+  UPDATE public.phantom_link_proposal SET state = 'withdrawn'
+  WHERE merge_id = $2 AND state = 'pending'
+    AND EXISTS (SELECT 1 FROM reactivated)
 )
 UPDATE public.phantom_merge SET undone_at = now()
 WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)

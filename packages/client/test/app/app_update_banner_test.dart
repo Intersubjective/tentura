@@ -13,8 +13,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../support/app_update_banner_harness.dart';
 
 const _installedVersion = '7.64.7';
-const _previousRelease = '7.76.2';
-const _currentRelease = '7.77.0';
+const _previousRelease = '7.77.0';
+const _currentRelease = '7.78.0';
 
 void main() {
   test(

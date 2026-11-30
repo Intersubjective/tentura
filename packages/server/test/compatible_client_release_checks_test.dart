@@ -17,6 +17,7 @@ const _cutoverTest = 'client_release_cutover_test.dart';
 const _cutoverVersionTest =
     'the client declares the patch release without a build suffix';
 const _serverTest = 'coordinated_client_release_test.dart';
+const _alignmentTest = 'client_release_alignment_test.dart';
 const _coordinatedReleaseAcceptance =
     'the coordinated release check accepts the existing floor';
 const _floorTest = 'the shipped client meets the server minimum version';
@@ -173,6 +174,120 @@ void main() {
       expect(result.stdout, contains('All tests passed!'));
     }
   }
+
+  group('release checks follow the declared client version', () {
+    final baseline = Version(7, 78, 0);
+    final patch = Version(7, 78, 1);
+    final minor = Version(7, 79, 0);
+    const compiledFloor = 'packages/server/lib/env.dart';
+    const webReleaseTest = 'hook/client_release_version_test.dart';
+    const sampleEntries = [
+      'kDefaultMinClientVersion, currently ',
+      '# MIN_CLIENT_VERSION=',
+    ];
+
+    void setSampleEntry(String prefix, Version version) {
+      final sample = stagedFile(_samplePath);
+      final source = sample.readAsStringSync();
+      final match = RegExp(
+        '${RegExp.escape(prefix)}[0-9]+\\.[0-9]+\\.[0-9]+',
+      ).allMatches(source).single;
+      sample.writeAsStringSync(
+        source.replaceRange(match.start, match.end, '$prefix$version'),
+      );
+    }
+
+    void setFloor(Version version) {
+      final env = stagedFile(compiledFloor);
+      final source = env.readAsStringSync();
+      final match = RegExp(
+        "const kDefaultMinClientVersion = '[^']+';",
+      ).allMatches(source).single;
+      env.writeAsStringSync(
+        source.replaceRange(
+          match.start,
+          match.end,
+          "const kDefaultMinClientVersion = '$version';",
+        ),
+      );
+      for (final entry in sampleEntries) {
+        setSampleEntry(entry, version);
+      }
+    }
+
+    Future<void> expectServerAlignment({int exitCode = 0}) =>
+        expectReleaseCheckExit(
+          'server',
+          _alignmentTest,
+          expectedExitCode: exitCode,
+          boundProcess: true,
+        );
+
+    void stageServerAlignmentDependency() {
+      const coordinatedPath = 'server/test/$_serverTest';
+      File.fromUri(sourcePackages.resolve(coordinatedPath)).copySync(
+        stagedFile('packages/$coordinatedPath').path,
+      );
+    }
+
+    test(
+      'server alignment accepts a client patch above the unchanged floor',
+      () async {
+        stageServerAlignmentDependency();
+        setFloor(baseline);
+        setClientVersion(baseline);
+        await expectServerAlignment();
+
+        for (final suffix in ['-dev', '+3']) {
+          setClientVersion(Version.parse('$patch$suffix'));
+          await expectServerAlignment(exitCode: 1);
+        }
+        setClientVersion(baseline);
+        final pubspec = stagedFile(_clientPubspecPath);
+        final singleVersion = pubspec.readAsStringSync();
+        pubspec.writeAsStringSync('$singleVersion\nversion: $baseline\n');
+        await expectServerAlignment(exitCode: 1);
+        pubspec.writeAsStringSync(singleVersion);
+
+        setClientVersion(patch);
+        await expectServerAlignment();
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+
+    test(
+      'server alignment accepts a coordinated minor release with matching floor documentation',
+      () async {
+        stageServerAlignmentDependency();
+        setClientVersion(baseline);
+        setFloor(patch);
+        await expectServerAlignment(exitCode: 1);
+
+        setFloor(baseline);
+        for (final entry in sampleEntries) {
+          setSampleEntry(entry, patch);
+          await expectServerAlignment(exitCode: 1);
+          setSampleEntry(entry, baseline);
+        }
+
+        setClientVersion(minor);
+        setFloor(minor);
+        await expectServerAlignment();
+      },
+      timeout: const Timeout(Duration(minutes: 3)),
+    );
+
+    test('the built web bootstrap uses the client patch version', () async {
+      for (final version in [baseline, patch]) {
+        setClientVersion(version);
+        await expectReleaseCheckExit(
+          'client',
+          webReleaseTest,
+          boundProcess: true,
+        );
+      }
+    }, timeout: const Timeout(Duration(minutes: 1)));
+  });
 
   group(
     'a compatible client patch release keeps the existing server floor',

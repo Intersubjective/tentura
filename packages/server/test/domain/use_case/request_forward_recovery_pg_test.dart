@@ -238,6 +238,107 @@ Future<void> main() async {
           },
         );
       }
+      for (final (encoding, limitNote, clampedNote, extraCharacter) in [
+        ('ASCII', ' ${'a' * 2046} ', 'a' * 2048, 'a'),
+        ('non-BMP', '😀' * 2048, '😀' * 2048, '😀'),
+      ]) {
+        test(
+          'the sweep delivers oversized saved $encoding notes once and '
+          'preserves notes within the limit',
+          () async {
+            final oversizedRequest = await fixture.prepareForward();
+            final limitRequest = await fixture.prepareForward();
+            final shortRequest = await fixture.prepareForward();
+            final person = fixture.person;
+            await fixture.replaceSavedNote(
+              oversizedRequest,
+              clampedNote + extraCharacter,
+            );
+            await fixture.replaceSavedNote(limitRequest, limitNote);
+
+            final claims = {
+              for (final claim in await fixture.acceptInviteWithoutDelivery())
+                claim.beaconId: claim,
+            };
+            final requests = [oversizedRequest, limitRequest, shortRequest];
+            expect(claims.keys, unorderedEquals(requests));
+            for (final request in requests) {
+              expect(await fixture.deliveryEdges(request), isEmpty);
+            }
+
+            final sweep = getIt<PhantomForwardDeliveryCase>().sweep;
+            await _expectNoDeliveryErrors(() async {
+              await sweep();
+              await fixture.expectDeliveredNote(
+                claims[limitRequest]!,
+                limitNote,
+              );
+              await fixture.expectDeliveredNote(claims[shortRequest]!, _note);
+            });
+            await fixture.expectDeliveredNote(
+              claims[oversizedRequest]!,
+              clampedNote,
+            );
+
+            final afterDelivery = {
+              for (final request in requests)
+                request: (
+                  pending: await fixture.pendingRows(request, person),
+                  edges: await fixture.deliveryEdges(request),
+                ),
+            };
+            await _expectNoDeliveryErrors(sweep);
+
+            for (final request in requests) {
+              final snapshot = afterDelivery[request]!;
+              expect(
+                await fixture.pendingRows(request, person),
+                snapshot.pending,
+              );
+              expect(await fixture.deliveryEdges(request), snapshot.edges);
+            }
+          },
+        );
+      }
+
+      test(
+        'confirming an offer delivers the first 2048 characters of its saved note',
+        () async {
+          final request = await fixture.prepareForward();
+          await fixture.seedMutualTrust(_joiner);
+          final merge =
+              await getIt<PhantomMergeCase>().merge(
+                    ownerId: _sender,
+                    phantomId: fixture.person,
+                    userId: _joiner,
+                  )
+                  as PhantomMerged;
+          final offer = (await fixture.pendingRows(
+            request,
+            fixture.person,
+          )).single;
+          expect(offer, containsPair('state', 'offered'));
+          final id = offer['id']! as String;
+          await fixture.replaceSavedNote(request, 'a' * 2049);
+          expect(await fixture.deliveryEdges(request), isEmpty);
+
+          final result = await getIt<PhantomForwardDeliveryCase>()
+              .confirmForward(
+                senderId: _sender,
+                id: id,
+                mergeId: merge.mergeId,
+              );
+
+          expect(result.deliveredRecipientIds, [_joiner]);
+          expect(
+            (await fixture.deliveryEdges(request)).single,
+            allOf(
+              containsPair('recipient_id', _joiner),
+              containsPair('note', 'a' * 2048),
+            ),
+          );
+        },
+      );
     });
 
     group('Overlapping delivery and Request changes', () {
@@ -917,6 +1018,25 @@ ORDER BY id
       row.toColumnMap(),
   ];
 
+  // Simulate a saved note from before the forward entry point checked length.
+  Future<void> replaceSavedNote(String request, String note) async {
+    final rows = await writer.executeWithOwnerScopes(
+      [_sender],
+      Sql.named('''
+UPDATE public.phantom_pending_forward SET note = @note
+WHERE sender_id = @sender AND phantom_id = @person AND beacon_id = @request
+RETURNING note
+'''),
+      parameters: {
+        'note': note,
+        'sender': _sender,
+        'person': person,
+        'request': request,
+      },
+    );
+    expect(rows.single.single, note);
+  }
+
   Future<List<Map<String, Object?>>> deliveryEdges(String request) async => [
     for (final row in await _sql(
       '''
@@ -1407,6 +1527,15 @@ RETURNING id
       },
     ]);
     return row;
+  }
+
+  Future<void> expectDeliveredNote(
+    PhantomForwardClaim claim,
+    String note,
+  ) async {
+    await expectDelivered(claim);
+    final edge = (await deliveryEdges(claim.beaconId)).single;
+    expect(edge, containsPair('note', note));
   }
 
   Future<void> seedTerminalLapse(PhantomForwardClaim claim) =>

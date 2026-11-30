@@ -28,6 +28,9 @@ class Phantoms extends Table with TimestampsFields {
   )();
 
   late final mergedAt = customType(PgTypes.timestampWithTimezone).nullable()();
+  late final removalRequestedAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).nullable()();
   late final mergeOrigin = integer().nullable()();
 
   @ReferenceName('currentPhantoms')
