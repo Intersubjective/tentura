@@ -37,6 +37,7 @@ query ConstellationAnchorsFetch(
       primaryNeedSlug
       startAt
       endAt
+      deadlineDate
       lastActivityAt
       addressLabel
       hasCoordinates
@@ -87,6 +88,7 @@ query ConstellationAnchorsFetch(
         primaryNeedSlug
         startAt
         endAt
+        deadlineDate
         lastActivityAt
         addressLabel
         hasCoordinates

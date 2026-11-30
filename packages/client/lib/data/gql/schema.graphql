@@ -8536,6 +8536,7 @@ type v2_ConstellationRequest {
   coverSource: Int!
   coverThumb: v2_image
   coverImage: v2_image
+  deadlineDate: String
   endAt: String
   forwardedById: String
   forwardedByName: String

@@ -1,12 +1,25 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
+
+const _viewerOffsets = {
+  'UTC': Duration.zero,
+  'Europe/Amsterdam': Duration(hours: 2),
+  'Pacific/Kiritimati': Duration(hours: 14),
+  'America/Los_Angeles': Duration(hours: -7),
+};
+
+const _isTimezoneProbe = bool.fromEnvironment('COMPACT_DEADLINE_TZ_PROBE');
 
 void main() {
   setUpAll(() async {
@@ -14,6 +27,11 @@ void main() {
   });
 
   final l10n = lookupL10n(const Locale('en'));
+  if (_isTimezoneProbe) {
+    _testCalendarDeadlines(l10n);
+    return;
+  }
+
   final now = DateTime(2026, 6, 15, 12);
 
   Beacon beacon({
@@ -158,6 +176,35 @@ void main() {
     });
   });
 
+  group('calendar deadlines on compact Request cards', () {
+    for (final viewerTimezone in _viewerOffsets.keys) {
+      test('preserve the picked day for a viewer in $viewerTimezone', () async {
+        // The local timezone is process-wide. A child also keeps this suite
+        // from changing the timezone of other tests when CI bundles them.
+        final result = await Process.run(
+          'timeout',
+          [
+            '--kill-after=5s',
+            '90s',
+            'flutter',
+            'test',
+            '--no-pub',
+            '--no-test-assets',
+            '--dart-define=COMPACT_DEADLINE_TZ_PROBE=true',
+            '--reporter=expanded',
+            'test/ui/utils/beacon_schedule_presenter_test.dart',
+          ],
+          environment: {'TZ': viewerTimezone},
+        );
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+      }, timeout: const Timeout(Duration(minutes: 2)));
+    }
+  });
+
   group('beaconScheduleNeedsLiveTimer', () {
     test('true only for live countdowns', () {
       expect(
@@ -183,6 +230,97 @@ void main() {
         ),
         isFalse,
       );
+    });
+  });
+}
+
+void _testCalendarDeadlines(L10n l10n) {
+  group('calendar deadlines on compact Request cards', () {
+    // June 15 at midnight for the UTC+3 author is June 14 at 21:00 UTC.
+    final endAt = DateTime.utc(2026, 6, 14, 21);
+    final deadlineDate = DateTime.utc(2026, 6, 15);
+    final beforeDeadline = DateTime.utc(2026, 6, 1, 12);
+    setUpAll(() {
+      final viewerTimezone = Platform.environment['TZ'];
+      expect(_viewerOffsets, contains(viewerTimezone));
+      expect(
+        deadlineDate.toLocal().timeZoneOffset,
+        _viewerOffsets[viewerTimezone],
+        reason: 'The child must run in the selected viewer timezone.',
+      );
+    });
+
+    final request = Beacon.empty.copyWith(
+      endAt: endAt,
+      deadlineDate: deadlineDate,
+      status: BeaconStatus.open,
+    );
+
+    BeaconSchedulePresentation card(Beacon request, DateTime now) =>
+        beaconSchedulePresentation(beacon: request, l10n: l10n, now: now)!;
+
+    test('upcoming deadline shows the picked day and agrees with details', () {
+      final timed = card(request.copyWith(deadlineDate: null), beforeDeadline);
+      expect(
+        timed.visibleText,
+        l10n.beaconCardScheduleDeadlineBy(
+          DateFormat.MMMd('en').format(endAt.toLocal()),
+        ),
+        reason: 'A timed deadline uses the viewer’s local day.',
+      );
+
+      final countdown = card(request, DateTime.utc(2026, 6, 12, 21));
+      expect(countdown.visibleText, l10n.beaconCardScheduleDueIn('2d 0h'));
+      expect(countdown.urgent, isFalse);
+
+      final overdue = card(request, DateTime.utc(2026, 6, 14, 22));
+      expect(overdue.visibleText, l10n.beaconCardScheduleOverdue);
+      expect(overdue.urgent, isTrue);
+
+      final upcoming = card(request, beforeDeadline);
+      final expected = l10n.beaconCardScheduleDeadlineBy('Jun 15');
+      final details = formatScheduleSummary(
+        null,
+        endAt,
+        l10n: l10n,
+        now: beforeDeadline,
+        deadlineDate: deadlineDate,
+      );
+      expect(
+        (
+          visibleText: upcoming.visibleText,
+          semanticsLabel: upcoming.semanticsLabel,
+        ),
+        (visibleText: expected, semanticsLabel: expected),
+        reason: 'The card should show the same deadline as details ($details).',
+      );
+      expect(upcoming.visibleText, details);
+    });
+
+    test('closed Request shows the picked day in its ended label', () {
+      final closed = card(
+        request.copyWith(status: BeaconStatus.closed),
+        beforeDeadline,
+      );
+      expect(
+        (
+          visibleText: closed.visibleText,
+          semanticsLabel: closed.semanticsLabel,
+        ),
+        (
+          visibleText: 'Jun 15',
+          semanticsLabel: l10n.beaconCardScheduleEndedOn('Jun 15'),
+        ),
+      );
+    });
+
+    test('Request in review shows the picked day without urgency', () {
+      final review = card(
+        request.copyWith(status: BeaconStatus.reviewOpen),
+        beforeDeadline,
+      );
+      expect(review.urgent, isFalse);
+      expect(review.visibleText, 'Jun 15');
     });
   });
 }

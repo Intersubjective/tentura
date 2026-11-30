@@ -1242,6 +1242,7 @@ final gqlTypeConstellationRequest =
         field('primaryNeedSlug', graphQLString),
         field('startAt', graphQLString),
         field('endAt', graphQLString),
+        field('deadlineDate', graphQLString),
         field('addressLabel', graphQLString),
         field('hasCoordinates', graphQLBoolean),
         field('isMine', graphQLBoolean),

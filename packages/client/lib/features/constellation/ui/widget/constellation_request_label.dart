@@ -206,5 +206,6 @@ Beacon _scheduleBeacon(ConstellationRequest request) => Beacon(
   updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
   startAt: request.startAt,
   endAt: request.endAt,
+  deadlineDate: request.deadlineDate,
   status: BeaconStatus.fromSmallint(request.status),
 );

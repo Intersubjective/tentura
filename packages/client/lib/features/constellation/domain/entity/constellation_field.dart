@@ -144,6 +144,7 @@ abstract class ConstellationRequest with _$ConstellationRequest {
     String? primaryNeedSlug,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     DateTime? lastActivityAt,
     String? addressLabel,
     @Default(false) bool hasCoordinates,

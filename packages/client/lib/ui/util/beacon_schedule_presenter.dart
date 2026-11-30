@@ -175,10 +175,23 @@ BeaconSchedulePresentation? beaconSchedulePresentation({
   String whenAbsolute() {
     final start = beacon.startAt;
     final end = beacon.endAt;
-    if (start != null && end != null) {
-      return formatScheduleRange(start, end, localeName: localeName, now: clock);
+    if (start == null) {
+      return formatScheduleDeadlineDate(
+        end!,
+        localeName: localeName,
+        now: clock,
+        deadlineDate: beacon.deadlineDate,
+      );
     }
-    return formatScheduleDate(start ?? end!, localeName: localeName, now: clock);
+    if (end != null) {
+      return formatScheduleRange(
+        start,
+        end,
+        localeName: localeName,
+        now: clock,
+      );
+    }
+    return formatScheduleDate(start, localeName: localeName, now: clock);
   }
 
   String endDate() =>
@@ -241,7 +254,7 @@ BeaconSchedulePresentation? beaconSchedulePresentation({
         phase: BeaconSchedulePhase.finished,
       );
     case _ScheduleMode.deadlineBy:
-      final text = l10n.beaconCardScheduleDeadlineBy(endDate());
+      final text = l10n.beaconCardScheduleDeadlineBy(whenAbsolute());
       return BeaconSchedulePresentation(
         visibleText: text,
         semanticsLabel: text,

@@ -2,6 +2,7 @@ import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura/data/gql/_g/image_model_v2.data.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
+import 'package:tentura/data/gql/calendar_date_serializer.dart';
 import 'package:tentura/data/model/image_model_v2.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
@@ -28,6 +29,7 @@ List<ConstellationRequest> mapConstellationFieldRequestsFetch(
       primaryNeedSlug: request.primaryNeedSlug,
       startAt: request.startAt,
       endAt: request.endAt,
+      deadlineDate: request.deadlineDate,
       lastActivityAt: request.lastActivityAt,
       addressLabel: request.addressLabel,
       hasCoordinates: request.hasCoordinates,
@@ -280,6 +282,7 @@ ConstellationRequest _mapRequestFields({
   String? primaryNeedSlug,
   String? startAt,
   String? endAt,
+  String? deadlineDate,
   String? lastActivityAt,
   String? addressLabel,
   ImageModelV2? coverThumb,
@@ -296,6 +299,9 @@ ConstellationRequest _mapRequestFields({
   primaryNeedSlug: primaryNeedSlug,
   startAt: startAt == null ? null : DateTime.parse(startAt),
   endAt: endAt == null ? null : DateTime.parse(endAt),
+  deadlineDate: deadlineDate == null
+      ? null
+      : parseStrictUtcCalendarDateString(deadlineDate),
   lastActivityAt: lastActivityAt == null
       ? null
       : DateTime.parse(lastActivityAt),
@@ -330,6 +336,7 @@ ConstellationRequest _mapFieldFetchRequest(
   primaryNeedSlug: request.primaryNeedSlug,
   startAt: request.startAt,
   endAt: request.endAt,
+  deadlineDate: request.deadlineDate,
   lastActivityAt: request.lastActivityAt,
   addressLabel: request.addressLabel,
   hasCoordinates: request.hasCoordinates,
@@ -359,6 +366,7 @@ ConstellationRequest _mapAnchorsFetchRequest(
   primaryNeedSlug: request.primaryNeedSlug,
   startAt: request.startAt,
   endAt: request.endAt,
+  deadlineDate: request.deadlineDate,
   lastActivityAt: request.lastActivityAt,
   addressLabel: request.addressLabel,
   hasCoordinates: request.hasCoordinates,
@@ -412,6 +420,7 @@ ConstellationAnchorProjection _mapFieldFetchAnchorProjection(
         primaryNeedSlug: request.primaryNeedSlug,
         startAt: request.startAt,
         endAt: request.endAt,
+        deadlineDate: request.deadlineDate,
         lastActivityAt: request.lastActivityAt,
         addressLabel: request.addressLabel,
         hasCoordinates: request.hasCoordinates,
@@ -478,6 +487,7 @@ ConstellationAnchorProjection _mapAnchorsFetchAnchorProjection(
         primaryNeedSlug: request.primaryNeedSlug,
         startAt: request.startAt,
         endAt: request.endAt,
+        deadlineDate: request.deadlineDate,
         lastActivityAt: request.lastActivityAt,
         addressLabel: request.addressLabel,
         hasCoordinates: request.hasCoordinates,

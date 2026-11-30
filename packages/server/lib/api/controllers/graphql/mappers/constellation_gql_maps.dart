@@ -1,4 +1,5 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/deadline_date.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
@@ -185,6 +186,10 @@ Map<String, dynamic> _liveRequestToGqlMap(ConstellationRequestRecord request) =>
       'primaryNeedSlug': request.primaryNeedSlug,
       'startAt': request.startAt?.toIso8601String(),
       'endAt': request.endAt?.toIso8601String(),
+      'deadlineDate': switch (request.deadlineDate) {
+        final date? => calendarDateToWire(date),
+        null => null,
+      },
       'addressLabel': request.addressLabel,
       'hasCoordinates': request.hasCoordinates,
       'isMine': request.isMine,

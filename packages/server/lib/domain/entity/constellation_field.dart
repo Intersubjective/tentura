@@ -374,6 +374,7 @@ class ConstellationRequestRecord {
     this.primaryNeedSlug,
     this.startAt,
     this.endAt,
+    this.deadlineDate,
     this.addressLabel,
     required this.hasCoordinates,
     required this.isMine,
@@ -408,6 +409,7 @@ class ConstellationRequestRecord {
        primaryNeedSlug = null,
        startAt = null,
        endAt = null,
+       deadlineDate = null,
        addressLabel = null,
        hasCoordinates = false,
        isMine = false,
@@ -433,6 +435,7 @@ class ConstellationRequestRecord {
   final String? primaryNeedSlug;
   final DateTime? startAt;
   final DateTime? endAt;
+  final DateTime? deadlineDate;
   final String? addressLabel;
   final bool hasCoordinates;
   final bool isMine;
@@ -486,6 +489,7 @@ class ConstellationRequestRecord {
           other.primaryNeedSlug == primaryNeedSlug &&
           other.startAt == startAt &&
           other.endAt == endAt &&
+          other.deadlineDate == deadlineDate &&
           other.addressLabel == addressLabel &&
           other.hasCoordinates == hasCoordinates &&
           other.isMine == isMine &&
@@ -514,6 +518,7 @@ class ConstellationRequestRecord {
     primaryNeedSlug,
     startAt,
     endAt,
+    deadlineDate,
     addressLabel,
     hasCoordinates,
     isMine,
