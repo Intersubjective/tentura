@@ -68,6 +68,7 @@ void main() {
         _expectReleaseAdvanced(deployed!);
         expect(source.readAsBytesSync(), sourceBytes);
         expect(_bootstrapVersion(source), '0.0.0-dev');
+        expect(deployed, '7.78.0');
       },
     );
   });

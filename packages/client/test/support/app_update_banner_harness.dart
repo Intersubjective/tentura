@@ -92,13 +92,15 @@ Future<int> updateBannerCount(
     await tester.pumpAndSettle();
     if (repeatPong) {
       final bannersBeforeRepeat = find.byType(MaterialBanner).evaluate().length;
-      socket.pong(floor);
-      await tester.pumpAndSettle();
-      expect(
-        find.byType(MaterialBanner),
-        findsExactly(bannersBeforeRepeat),
-        reason: 'A repeated announcement preserves the initial banner count.',
-      );
+      for (var repeat = 0; repeat < 3; repeat++) {
+        socket.pong(floor);
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(MaterialBanner),
+          findsExactly(bannersBeforeRepeat),
+          reason: 'A repeated announcement preserves the initial banner count.',
+        );
+      }
     }
     final banners = find.byType(MaterialBanner);
     final count = banners.evaluate().length;
