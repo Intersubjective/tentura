@@ -62,7 +62,10 @@ class RealTreeShardsTest(unittest.TestCase):
                     ]
                     assert_partition(self, full, shards)
                     if count <= len(full):
-                        self.assertTrue(all(shards), "a shard got no files")
+                        # The reserved run books the last shard's time, so with
+                        # many shards it may hold the reserved run and no files.
+                        packed = shards[:-1] if reserve and count > 1 else shards
+                        self.assertTrue(all(packed), "a shard got no files")
 
     def test_pipeline_shards_with_the_balanced_selection(self):
         text = PIPELINE.read_text(encoding="utf-8")
