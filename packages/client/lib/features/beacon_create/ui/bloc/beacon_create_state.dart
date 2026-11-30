@@ -41,9 +41,13 @@ abstract class BeaconCreateState extends StateBase with _$BeaconCreateState {
     DateTime? startAt,
     DateTime? endAt,
 
+    /// Selected calendar day at UTC midnight, when the author picked a date.
+    DateTime? deadlineDate,
+
     /// Local-only cached timing values so switching timing kind doesn't destroy
     /// the user's inputs while the editor is open.
     DateTime? cachedDeadlineAt,
+    DateTime? cachedDeadlineDate,
     DateTime? cachedEventStartAt,
     DateTime? cachedEventEndAt,
 

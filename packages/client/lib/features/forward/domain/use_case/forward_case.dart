@@ -470,6 +470,10 @@ final class ForwardCase {
     await _forwardRepository.forwardOfferedRequest(offer);
   }
 
+  Future<void> cancelOfferedRequest(LinkedPersonForwardOffer offer) async {
+    await _forwardRepository.cancelOfferedRequest(offer);
+  }
+
   Future<List<ForwardInboundSource>> fetchInboundForwardSources({
     required String beaconId,
   }) => _forwardRepository.fetchInboundForwardSources(beaconId: beaconId);

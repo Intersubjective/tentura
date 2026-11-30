@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -12,16 +13,21 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/fact_history_sheet.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_fact_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_facts_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_threads/fact_origin_test_support.dart'
+    show OriginWire, wireRevisionRow;
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_initial_load_test.dart' show pumpUntil;
 
@@ -34,15 +40,17 @@ const _openLabel = 'Open pinned facts';
 
 final _l10n = lookupL10n(const Locale('ru'));
 final _title = find.text(_l10n.beaconFactsSheetTitle);
-final _close = find.widgetWithIcon(IconButton, Icons.close);
+final _close = find.byTooltip(_l10n.buttonClose);
 final _add = find.byKey(TestIds.key(TestIds.beaconFactsAdd));
 
 Map<String, Object?> _factRow(
   String id,
   String text,
   DateTime createdAt,
-  int visibility,
-) => {
+  int visibility, {
+  bool album = false,
+  int revisionSeq = 1,
+}) => {
   '__typename': 'v2_BeaconFactCardRow',
   'id': id,
   'beaconId': _beaconId,
@@ -52,8 +60,20 @@ Map<String, Object?> _factRow(
   'pinnedByTitle': _author.displayName,
   'status': BeaconFactCardStatusBits.active,
   'createdAt': createdAt.toIso8601String(),
-  'attachmentsJson': '[]',
-  'revisionSeq': 1,
+  'attachmentsJson': jsonEncode([
+    if (album)
+      for (var i = 0; i < 2; i++)
+        {
+          'id': 'Aalbum00000$i',
+          'kind': BeaconRoomMessageAttachmentKind.image,
+          'position': i,
+          'mime': 'image/png',
+          'sizeBytes': 64,
+          'imageId': 'Ialbum00000$i',
+          'imageAuthorId': _author.id,
+        },
+  ]),
+  'revisionSeq': revisionSeq,
   'otherEditorCount': 0,
   'historyTruncated': false,
   'savedByMe': false,
@@ -72,11 +92,22 @@ class _WireFacts extends FakeBeaconViewFactCardRepository {
 Future<void> _openSheet(
   WidgetTester tester, {
   Profile profile = _author,
-  bool twoFacts = false,
+  List<String> facts = const [_firstFact],
+  bool lastCardHasAlbum = false,
+  bool phone = false,
+  int revisionSeq = 1,
   int visibility = BeaconFactCardVisibilityBits.public,
 }) async {
-  await tester.binding.setSurfaceSize(const Size(1280, 800));
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  if (phone) {
+    await usePhoneSurface(tester);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = kPhoneSurface;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+  } else {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
 
   final getIt = GetIt.instance;
   if (!getIt.isRegistered<Logger>()) {
@@ -92,19 +123,15 @@ Future<void> _openSheet(
         'BeaconFactCardList': {
           '__typename': 'query_root',
           'BeaconFactCardList': [
-            if (twoFacts)
+            for (final (index, fact) in facts.indexed)
               _factRow(
-                'Fsecond00001',
-                _secondFact,
-                DateTime.utc(2026),
+                'F${index.toString().padLeft(11, '0')}',
+                fact,
+                DateTime.utc(2026).subtract(Duration(days: index)),
                 visibility,
+                album: lastCardHasAlbum && index == facts.length - 1,
+                revisionSeq: revisionSeq,
               ),
-            _factRow(
-              'Ffirst000001',
-              _firstFact,
-              DateTime.utc(2026, 1, 2),
-              visibility,
-            ),
           ],
         },
       },
@@ -162,7 +189,10 @@ Future<void> _openSheet(
   await tester.tap(find.text(_openLabel));
   await tester.pumpAndSettle();
   expect(_title, findsOneWidget);
-  expect(find.text(_firstFact), findsOneWidget);
+  expect(
+    find.text(facts.isEmpty ? _l10n.beaconFactsSheetEmpty : facts.first),
+    findsOneWidget,
+  );
   expect(_add, profile == _author ? findsOneWidget : findsNothing);
 }
 
@@ -173,7 +203,14 @@ Finder _card(String text) => find.ancestor(
 
 Finder _manage(String text) => find.descendant(
   of: _card(text),
-  matching: find.widgetWithIcon(IconButton, Icons.more_horiz),
+  matching: find.byTooltip(_l10n.beaconRoomFactManageSheetTitle),
+);
+
+Finder _albumNext(WidgetTester tester, String text) => find.descendant(
+  of: _card(text),
+  matching: find.byTooltip(
+    MaterialLocalizations.of(tester.element(_title)).nextPageTooltip,
+  ),
 );
 
 bool _hasPrimaryFocus(Finder control) {
@@ -189,15 +226,31 @@ bool _hasPrimaryFocus(Finder control) {
   return inside;
 }
 
-Future<void> _tab(WidgetTester tester, {bool backward = false}) async {
+Future<void> _tab(
+  WidgetTester tester, {
+  bool backward = false,
+  bool requireControl = false,
+}) async {
   final sheetRoute = ModalRoute.of(tester.element(_title));
   if (backward) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
   await tester.sendKeyEvent(LogicalKeyboardKey.tab);
   if (backward) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-  await tester.pump();
-  final focused = FocusManager.instance.primaryFocus?.context;
+  if (requireControl) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
+  final primaryFocus = FocusManager.instance.primaryFocus;
+  final focused = primaryFocus?.context;
   expect(focused, isNotNull, reason: 'Tab must keep focus in the dialog');
   expect(ModalRoute.of(focused!), same(sheetRoute));
+  if (requireControl) {
+    expect(
+      primaryFocus,
+      isNot(isA<FocusScopeNode>()),
+      reason: 'A sheet control must have focus after each Tab',
+    );
+  }
 }
 
 Future<void> _tabTo(WidgetTester tester, Finder target) async {
@@ -264,6 +317,240 @@ void _expectFactActions(
 void main() {
   final desktop = TargetPlatformVariant.only(TargetPlatform.linux);
 
+  group('Pinned facts sheet focus loop', () {
+    final manyFacts = List.generate(30, (i) => 'Факт ${i + 1}');
+
+    testWidgets('Add fact wraps to Close in empty and scrollable sheets', (
+      tester,
+    ) async {
+      await _openSheet(tester, facts: const []);
+      await _tabTo(tester, _close);
+      await _tab(tester, requireControl: true);
+      expect(_hasPrimaryFocus(_add), isTrue);
+      await _tab(tester, requireControl: true);
+      expect(_hasPrimaryFocus(_close), isTrue);
+      await _tab(tester, backward: true, requireControl: true);
+      expect(_hasPrimaryFocus(_add), isTrue);
+      await tester.tap(_close);
+      await tester.pumpAndSettle();
+      expect(_title, findsNothing);
+
+      await _openSheet(tester, facts: manyFacts);
+      await _tabTo(tester, _close);
+      for (
+        var i = 0;
+        i < 2 * manyFacts.length + 3 && !_hasPrimaryFocus(_add);
+        i++
+      ) {
+        await _tab(tester, requireControl: true);
+      }
+      expect(_hasPrimaryFocus(_add), isTrue, reason: 'Tab reaches Add fact');
+      await _tab(tester, requireControl: true);
+      expect(_hasPrimaryFocus(_close), isTrue, reason: 'Tab wraps to Close');
+    }, variant: desktop);
+
+    testWidgets('the phone sheet visits every fact in order and Add fact '
+        'once before returning to Close without overflowing', (tester) async {
+      // Keep desktop keyboard controls available at the compact viewport.
+      await _openSheet(tester, facts: manyFacts, phone: true);
+      expect(MediaQuery.sizeOf(tester.element(_title)), kPhoneSurface);
+      expect(find.text(_l10n.beaconFactsAddFact).hitTestable(), findsOneWidget);
+      expect(_card(manyFacts.last).hitTestable(), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await _tabTo(tester, _close);
+      final stops = <String>[];
+      var previousWasAdd = false;
+      var returnedToClose = false;
+      // Keep checking containment even after the first cycle is complete.
+      for (var i = 0; i < 2 * manyFacts.length + 3; i++) {
+        await _tab(tester, requireControl: true);
+        expect(tester.takeException(), isNull);
+        if (returnedToClose) continue;
+        if (_hasPrimaryFocus(_close)) {
+          returnedToClose = true;
+          continue;
+        }
+        previousWasAdd = _hasPrimaryFocus(_add);
+        if (previousWasAdd) stops.add(_l10n.beaconFactsAddFact);
+        for (final fact in manyFacts) {
+          if (_hasPrimaryFocus(_manage(fact))) stops.add(fact);
+        }
+      }
+
+      expect(stops, [...manyFacts, _l10n.beaconFactsAddFact]);
+      expect(returnedToClose, isTrue, reason: 'Tab must return to Close');
+      expect(previousWasAdd, isTrue, reason: 'Tab wraps from Add fact');
+    }, variant: desktop);
+
+    for (final album in [true, false]) {
+      testWidgets(
+        'Shift+Tab wraps to Add fact then reveals the final '
+        '${album ? 'album control' : 'Manage fact button'}',
+        (tester) async {
+          await _openSheet(tester, facts: manyFacts, lastCardHasAlbum: album);
+          final lastControl = album
+              ? _albumNext(tester, manyFacts.last)
+              : _manage(manyFacts.last);
+          expect(lastControl.hitTestable(), findsNothing);
+          await _tabTo(tester, _close);
+
+          await _tab(tester, backward: true, requireControl: true);
+          final addFocused = _hasPrimaryFocus(_add);
+          await _tab(tester, backward: true, requireControl: true);
+          final lastControlFocused = _hasPrimaryFocus(lastControl);
+          final lastControlVisible = lastControl
+              .hitTestable()
+              .evaluate()
+              .isNotEmpty;
+          final firstCardVisible = _card(
+            manyFacts.first,
+          ).hitTestable().evaluate().isNotEmpty;
+
+          for (var i = 0; i < 2 * manyFacts.length + 3; i++) {
+            await _tab(tester, backward: true, requireControl: true);
+          }
+          expect(
+            addFocused,
+            isTrue,
+            reason: 'Shift+Tab wraps from Close to Add fact',
+          );
+          expect(
+            lastControlFocused,
+            isTrue,
+            reason: 'Shift+Tab from Add fact focuses the last card',
+          );
+          expect(
+            lastControlVisible,
+            isTrue,
+            reason: 'The last control scrolls into view',
+          );
+          expect(
+            firstCardVisible,
+            isFalse,
+            reason: 'The list stays at the final card',
+          );
+        },
+        variant: desktop,
+      );
+    }
+
+    for (final album in [true, false]) {
+      final control = album ? 'album control' : 'Manage fact button';
+      testWidgets(
+        'without Add fact Close wraps to and from the final $control',
+        (tester) async {
+          await _openSheet(
+            tester,
+            facts: manyFacts,
+            profile: _viewer,
+            lastCardHasAlbum: album,
+          );
+          final lastControl = album
+              ? _albumNext(tester, manyFacts.last)
+              : _manage(manyFacts.last);
+
+          await _tabTo(tester, _close);
+          await _tab(tester, backward: true, requireControl: true);
+          expect(
+            _hasPrimaryFocus(lastControl),
+            isTrue,
+            reason: 'Shift+Tab from Close focuses the final $control',
+          );
+          expect(lastControl.hitTestable(), findsOneWidget);
+          await _tab(tester, requireControl: true);
+          expect(
+            _hasPrimaryFocus(_close),
+            isTrue,
+            reason: 'Tab from the final $control focuses Close',
+          );
+        },
+        variant: desktop,
+      );
+    }
+  });
+
+  testWidgets('viewers can copy a fact and read its history without '
+      'editing, unpinning, or restoring it', (tester) async {
+    final wire = (await tester.runAsync(
+      () => OriginWire.start(
+        origin: const {},
+        revisions: [
+          {...wireRevisionRow(2), 'factText': _firstFact},
+          {...wireRevisionRow(1), 'factText': _secondFact},
+        ],
+      ),
+    ))!;
+    final getIt = GetIt.instance
+      ..registerSingleton<BeaconFactCardRepository>(wire.repository);
+    addTearDown(() async {
+      await getIt.unregister<BeaconFactCardRepository>();
+      await wire.close();
+    });
+
+    await _openSheet(tester, profile: _viewer, revisionSeq: 2);
+    await _tabTo(tester, _close);
+    await _tabToManage(tester, _firstFact);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    final actionsTitle = find.text(_l10n.beaconRoomFactManageSheetTitle);
+    expect(actionsTitle, findsOneWidget);
+    expect(ModalRoute.of(tester.element(actionsTitle))?.isCurrent, isTrue);
+    final history = find.widgetWithText(
+      ListTile,
+      _l10n.beaconRoomFactCardActionEditHistory,
+    );
+    expect(history.hitTestable(), findsOneWidget);
+    expect(
+      find
+          .widgetWithText(ListTile, _l10n.beaconRoomFactCardActionCopy)
+          .hitTestable(),
+      findsOneWidget,
+    );
+    expect(
+      find
+          .widgetWithText(ListTile, _l10n.beaconRoomFactCardActionUseElsewhere)
+          .hitTestable(),
+      findsOneWidget,
+    );
+    final restore = find.text(_l10n.beaconRoomFactHistoryRestoreAction);
+    for (final label in [
+      _l10n.beaconRoomFactCardActionEdit,
+      _l10n.beaconRoomFactCardActionRemove,
+      _l10n.beaconRoomFactCardActionMakePrivate,
+      _l10n.beaconRoomFactCardActionMakePublic,
+    ]) {
+      expect(find.text(label), findsNothing);
+    }
+    expect(restore, findsNothing);
+
+    await tester.tap(history);
+    await tester.pump();
+    final historySheet = find.byType(FactHistorySheet);
+    final olderRevision = find.descendant(
+      of: historySheet,
+      matching: find.text(_secondFact, findRichText: true),
+    );
+    for (
+      var attempt = 0;
+      attempt < 20 && olderRevision.evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+
+    expect(wire.sent, ['BeaconFactCardRevisions']);
+    expect(olderRevision.hitTestable(), findsOneWidget);
+    expect(ModalRoute.of(tester.element(historySheet))?.isCurrent, isTrue);
+    expect(tester.widget<FactHistorySheet>(historySheet).canMutate, isFalse);
+    expect(restore, findsNothing);
+  }, variant: desktop);
+
   testWidgets('Enter and a mouse click open the same public fact actions', (
     tester,
   ) async {
@@ -327,7 +614,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_title, findsNothing);
 
-    await _openSheet(tester, twoFacts: true);
+    await _openSheet(tester, facts: const [_firstFact, _secondFact]);
     expect(
       tester.getTopLeft(_card(_firstFact)).dy,
       lessThan(tester.getTopLeft(_card(_secondFact)).dy),

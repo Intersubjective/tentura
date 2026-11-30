@@ -110,10 +110,17 @@ void _annotateDriftWorkerError(JSObject exception) {
     type: _readJsString(exception, 'type'),
     value: _readJsString(exception, 'value'),
     mechanism: _readJsString(_readJsObject(exception, 'mechanism'), 'type'),
-    framePaths: () => _readJsArray(
-      _readJsObject(exception, 'stacktrace'),
-      'frames',
-    ).map((frame) => _readJsString(_asJsObject(frame), 'abs_path')),
+    framePaths: () =>
+        _readJsArray(
+          _readJsObject(exception, 'stacktrace'),
+          'frames',
+        ).expand((frame) {
+          final frameObject = _asJsObject(frame);
+          return [
+            _readJsString(frameObject, 'abs_path'),
+            _readJsString(frameObject, 'filename'),
+          ];
+        }),
   );
   if (diagnostic != null) {
     exception.setProperty('value'.toJS, diagnostic.toJS);

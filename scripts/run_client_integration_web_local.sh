@@ -61,6 +61,17 @@
 # QA_SIMPLE_LOGIN_MODE=true (see .env.example); google-chrome; docker compose.
 set -euo pipefail
 
+if [[ ${TENTURA_WEB_E2E_UNDER_TIMEOUT:-} != 1 ]]; then
+  # Signal only the runner so its EXIT cleanup can finish before it exits.
+  export TENTURA_WEB_E2E_UNDER_TIMEOUT=1
+  exec timeout --foreground --signal=USR1 15m bash "${BASH_SOURCE[0]}" "$@"
+fi
+unset TENTURA_WEB_E2E_UNDER_TIMEOUT
+exec {DEADLINE_LOG_FD}>&2
+trap 'echo "[integration] ERROR: browser integration run exceeded the 15-minute timeout" >&"$DEADLINE_LOG_FD"; exit 124' USR1
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLIENT_DIR="$ROOT/packages/client"
 CHROMEDRIVER_PORT="${CHROMEDRIVER_PORT:-4444}"
@@ -75,6 +86,35 @@ CADDY_PORT=9443
 
 log() { printf '\n[integration] %s\n' "$*"; }
 die() { echo "[integration] ERROR: $*" >&2; exit 1; }
+
+# An explicit wait lets Bash handle the deadline while a step is blocked.
+STEP_PID=""
+STEP_OUTPUT_FILE=""
+run_step() {
+  local status=0
+  setsid "$@" <&0 &
+  STEP_PID=$!
+  wait "$STEP_PID" || status=$?
+  STEP_PID=""
+  return "$status"
+}
+capture_step() {
+  local status=0
+  run_step "$@" >"$STEP_OUTPUT_FILE" || status=$?
+  STEP_OUTPUT=$(<"$STEP_OUTPUT_FILE")
+  return "$status"
+}
+cleanup_step() {
+  if [[ -n "$STEP_PID" ]]; then
+    kill -KILL -- "-$STEP_PID" 2>/dev/null || kill -KILL "$STEP_PID" 2>/dev/null || true
+    wait "$STEP_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$STEP_OUTPUT_FILE" ]]; then
+    rm -f -- "$STEP_OUTPUT_FILE"
+  fi
+}
+trap cleanup_step EXIT
+STEP_OUTPUT_FILE=$(mktemp)
 
 # Run inside scripts/run_with_test_cleanup.sh the wrapper points POSTGRES_* at
 # the RAM-backed `postgres-test` (127.0.0.1:5433). tentura-server would then
@@ -101,7 +141,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   example_pub="$(grep -E '^JWT_PUBLIC_PEM=' "$ROOT/.env.example" || true)"
   current_pub="$(grep -E '^JWT_PUBLIC_PEM=' "$ENV_FILE" || true)"
   if [[ -z "$current_pub" || "$current_pub" == "$example_pub" ]]; then
-    bash "$ROOT/scripts/gen-dev-jwt.sh"
+    run_step bash "$ROOT/scripts/gen-dev-jwt.sh"
     REGEN_JWT=1
   fi
   ensure_kv ENVIRONMENT dev
@@ -115,17 +155,17 @@ grep -qE '^QA_AUTH_ENABLED=true' "$ENV_FILE" || die ".env needs QA_AUTH_ENABLED=
 grep -qE '^QA_SIMPLE_LOGIN_MODE=true' "$ENV_FILE" || die ".env needs QA_SIMPLE_LOGIN_MODE=true"
 
 # --- 1. docker compose infra -------------------------------------------------
-if ! curl -sf -m 3 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+if ! run_step curl -sf -m 3 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
   log "starting docker compose infra (hasura not answering)"
-  (cd "$ROOT" && docker compose up -d)
+  run_step bash -c 'cd "$1" && exec docker compose up -d' bash "$ROOT"
   if [[ "$REGEN_JWT" == "1" ]]; then
-    (cd "$ROOT" && docker compose up -d --force-recreate hasura)
+    run_step bash -c 'cd "$1" && exec docker compose up -d --force-recreate hasura' bash "$ROOT"
   fi
   for _ in $(seq 1 60); do
-    curl -sf -m 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break
-    sleep 2
+    run_step curl -sf -m 2 http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break
+    run_step sleep 2
   done
-  curl -sf -m 2 http://127.0.0.1:8080/healthz >/dev/null || die "hasura did not become healthy"
+  run_step curl -sf -m 2 http://127.0.0.1:8080/healthz >/dev/null || die "hasura did not become healthy"
 fi
 log "infra OK (hasura :8080 healthy)"
 
@@ -138,16 +178,16 @@ cleanup_server() {
   fi
 }
 # Preflight can exit before the browser cleanup is ready to take over.
-trap cleanup_server EXIT
-if ! curl -sf -m 3 http://127.0.0.1:2080/health >/dev/null 2>&1; then
+trap 'cleanup_server; cleanup_step' EXIT
+if ! run_step curl -sf -m 3 http://127.0.0.1:2080/health >/dev/null 2>&1; then
   log "starting tentura-server (log: $SERVER_LOG)"
   nohup "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
   STARTED_SERVER=$!
   for _ in $(seq 1 60); do
-    curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null 2>&1 && break
-    sleep 2
+    run_step curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null 2>&1 && break
+    run_step sleep 2
   done
-  curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null || die "tentura-server did not come up (see $SERVER_LOG)"
+  run_step curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null || die "tentura-server did not come up (see $SERVER_LOG)"
 fi
 log "tentura-server OK (:2080)"
 
@@ -155,57 +195,50 @@ log "tentura-server OK (:2080)"
 # refreshes Hasura's cached schema for the Tentura API.
 HASURA_URL=http://127.0.0.1:8080 METADATA_FILE="$ROOT/hasura/metadata.json" \
   HASURA_METADATA_MAX_TIME=15 \
-  bash "$ROOT/scripts/hasura_apply_metadata.sh" || die "Hasura metadata application failed"
+  run_step bash "$ROOT/scripts/hasura_apply_metadata.sh" || die "Hasura metadata application failed"
 
 # A reused server may predate the current build; /health cannot tell. Placement
 # apply needs ConstellationAnchorOpInput, so refuse a server whose GraphQL schema
 # lacks it (or cannot be introspected) rather than fail every apply mid-run.
-if ! curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
+if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
   -H 'Content-Type: application/json' \
-  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } }"}' \
-  | jq -e '.data.__type.name == "ConstellationAnchorOpInput"' >/dev/null 2>&1; then
+  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } }"}' ||
+  ! jq -e '.data.__type.name == "ConstellationAnchorOpInput"' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
   die "tentura-server schema is outdated or cannot be verified (no ConstellationAnchorOpInput on :2080/api/v2/graphql) — restart it from the current build (stop the server on :2080 and rerun)"
 fi
 log "tentura-server schema OK (ConstellationAnchorOpInput)"
 
 # sanity: QA bootstrap endpoint answers (fails fast on token/env mismatch)
-curl -sf -m 10 http://127.0.0.1:2080/_qa/integration/bootstrap \
+run_step curl -sf -m 10 http://127.0.0.1:2080/_qa/integration/bootstrap \
   -H "Authorization: Bearer $QA_AUTH_TOKEN" -H 'Content-Type: application/json' \
   -d '{"runId":"runner-smoke"}' >/dev/null || die "QA bootstrap smoke call failed (check QA_* in .env, restart server)"
 log "QA bootstrap OK"
 
 # --- 3. chromedriver ---------------------------------------------------------
 command -v google-chrome >/dev/null || die "google-chrome not installed"
-CHROME_MAJOR="$(google-chrome --version | grep -oE '[0-9]+' | head -1)"
+capture_step google-chrome --version
+CHROME_VERSION="$STEP_OUTPUT"
+CHROME_MAJOR="$(grep -oE '[0-9]+' <<<"$CHROME_VERSION" | head -1)"
 CHROMEDRIVER_BIN="$CHROMEDRIVER_DIR/chromedriver"
-if [[ ! -x "$CHROMEDRIVER_BIN" ]] || ! "$CHROMEDRIVER_BIN" --version | grep -q " $CHROME_MAJOR\."; then
+if [[ ! -x "$CHROMEDRIVER_BIN" ]] || ! capture_step "$CHROMEDRIVER_BIN" --version ||
+  ! grep -q " $CHROME_MAJOR\." <<<"$STEP_OUTPUT"; then
   log "fetching chromedriver for Chrome $CHROME_MAJOR"
-  CHROME_BUILD="$(google-chrome --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
-  URL="$(curl -sf https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json \
-    | jq -r --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform=="linux64") | .url')"
+  CHROME_BUILD="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$CHROME_VERSION")"
+  capture_step curl -sf https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build-with-downloads.json
+  URL="$(jq -r --arg b "$CHROME_BUILD" '.builds[$b].downloads.chromedriver[] | select(.platform=="linux64") | .url' <<<"$STEP_OUTPUT")"
   [[ -n "$URL" && "$URL" != null ]] || die "no chromedriver download for Chrome build $CHROME_BUILD"
   mkdir -p "$CHROMEDRIVER_DIR"
   TMPZIP="$(mktemp --suffix=.zip)"
-  curl -sf -o "$TMPZIP" "$URL"
-  unzip -o -q -j "$TMPZIP" 'chromedriver-linux64/chromedriver' -d "$CHROMEDRIVER_DIR"
+  run_step curl -sf -o "$TMPZIP" "$URL"
+  run_step unzip -o -q -j "$TMPZIP" 'chromedriver-linux64/chromedriver' -d "$CHROMEDRIVER_DIR"
   rm -f "$TMPZIP"
+  capture_step "$CHROMEDRIVER_BIN" --version
 fi
-log "chromedriver: $("$CHROMEDRIVER_BIN" --version | head -1)"
+log "chromedriver: ${STEP_OUTPUT%%$'\n'*}"
 
 CHROME_SCOPED_PATTERN='--user-data-dir=/tmp/\.org\.chromium\.Chromium\.scoped_dir'
 # Browsers alive before this run: cleanup must never touch someone else's.
 PREEXISTING_CHROME="$(pgrep -f -- "$CHROME_SCOPED_PATTERN" 2>/dev/null | sort -u || true)"
-
-STARTED_CHROMEDRIVER=""
-CHROMEDRIVER_PGID=""
-if ! curl -sf -m 2 "http://127.0.0.1:$CHROMEDRIVER_PORT/status" >/dev/null 2>&1; then
-  # setsid: chromedriver and every Chrome it spawns share one process group, so
-  # cleanup can reap the whole tree at once (see cleanup() below).
-  setsid "$CHROMEDRIVER_BIN" --port="$CHROMEDRIVER_PORT" >/tmp/tentura-chromedriver.log 2>&1 &
-  STARTED_CHROMEDRIVER=$!
-  CHROMEDRIVER_PGID="$(ps -o pgid= -p "$STARTED_CHROMEDRIVER" 2>/dev/null | tr -d ' ' || true)"
-  sleep 2
-fi
 
 # `flutter drive` leaves its Chrome running whenever a target fails or times out,
 # and SIGTERM to chromedriver does not reap those sessions. Orphaned browsers get
@@ -225,23 +258,30 @@ reap_leaked_browsers() {
 }
 
 STARTED_CADDY=""
+STARTED_CHROMEDRIVER=""
 cleanup() {
   if [[ -n "$STARTED_CADDY" ]]; then
     kill "$STARTED_CADDY" >/dev/null 2>&1 || true
     wait "$STARTED_CADDY" 2>/dev/null || true
   fi
-  if [[ -n "$CHROMEDRIVER_PGID" ]]; then
-    kill -- "-$CHROMEDRIVER_PGID" >/dev/null 2>&1 || true
-  elif [[ -n "$STARTED_CHROMEDRIVER" ]]; then
-    kill "$STARTED_CHROMEDRIVER" >/dev/null 2>&1 || true
+  if [[ -n "$STARTED_CHROMEDRIVER" ]]; then
+    kill -- "-$STARTED_CHROMEDRIVER" 2>/dev/null || kill "$STARTED_CHROMEDRIVER" 2>/dev/null || true
   fi
   reap_leaked_browsers
   cleanup_server
+  cleanup_step
 }
 trap cleanup EXIT
 
+if ! run_step curl -sf -m 2 "http://127.0.0.1:$CHROMEDRIVER_PORT/status" >/dev/null 2>&1; then
+  # setsid makes the driver's PID its process group ID for cleanup.
+  setsid "$CHROMEDRIVER_BIN" --port="$CHROMEDRIVER_PORT" >/tmp/tentura-chromedriver.log 2>&1 &
+  STARTED_CHROMEDRIVER=$!
+  run_step sleep 2
+fi
+
 # --- 4. free the web port (flutter drive binds localhost:8888) ---------------
-if ss -tln 2>/dev/null | grep -qE "[.:]$WEB_PORT "; then
+if capture_step ss -tln 2>/dev/null && grep -qE "[.:]$WEB_PORT " <<<"$STEP_OUTPUT"; then
   die "port $WEB_PORT busy — stop the local flutter dev server first (fuser -k $WEB_PORT/tcp)"
 fi
 
@@ -253,7 +293,7 @@ if [[ "$WASM_MODE" == "1" ]]; then
   MODE_FLAGS+=(--wasm "--web-launch-url=$CADDY_ORIGIN/")
   [[ -f "$CLIENT_DIR/$DEFINES_FILE" ]] || die "missing $CLIENT_DIR/$DEFINES_FILE"
   command -v caddy >/dev/null || die "TENTURA_WEB_E2E_WASM=1 needs caddy on PATH"
-  if ! ss -tln 2>/dev/null | grep -qE "[.:]$CADDY_PORT "; then
+  if ! capture_step ss -tln 2>/dev/null || ! grep -qE "[.:]$CADDY_PORT " <<<"$STEP_OUTPUT"; then
     # With LOCAL_ROOT_SPLIT=off Caddy serves `/` itself from LOCAL_APP_ROOT
     # (every other app path goes to the dev server). Render that page from
     # web/index.html so the run does not depend on a stale build/web.
@@ -268,9 +308,9 @@ if [[ "$WASM_MODE" == "1" ]]; then
     ) >"$CADDY_LOG" 2>&1 &
     STARTED_CADDY=$!
     for _ in $(seq 1 30); do
-      ss -tln 2>/dev/null | grep -qE "[.:]$CADDY_PORT " && break
+      capture_step ss -tln 2>/dev/null && grep -qE "[.:]$CADDY_PORT " <<<"$STEP_OUTPUT" && break
       kill -0 "$STARTED_CADDY" 2>/dev/null || die "Caddy exited (see $CADDY_LOG)"
-      sleep 1
+      run_step sleep 1
     done
   else
     log "reusing the Caddy already on :$CADDY_PORT (it must run with LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT)"
@@ -280,12 +320,13 @@ if [[ "$WASM_MODE" == "1" ]]; then
   # a TLS certificate this machine trusts.
   root_ok=0
   for _ in $(seq 1 15); do
-    if root_page="$(curl -sS -m 5 -D - "$CADDY_ORIGIN/" 2>&1)"; then
+    if capture_step bash -c 'exec curl "$@" 2>&1' bash -sS -m 5 -D - "$CADDY_ORIGIN/"; then
       root_ok=1
       break
     fi
-    sleep 1
+    run_step sleep 1
   done
+  root_page="$STEP_OUTPUT"
   [[ "$root_ok" == "1" ]] || die "cannot fetch $CADDY_ORIGIN/ ($(printf '%s' "$root_page" | tail -1)); is Caddy's local CA trusted? (./scripts/trust-caddy-local-ca.sh)"
   grep -q 'flutter_bootstrap.js' <<<"$root_page" \
     || die "$CADDY_ORIGIN/ does not serve the app page (landing root split on, or no index.html under its LOCAL_APP_ROOT?) — restart Caddy with LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT, or stop it and let this runner start one"
@@ -319,10 +360,6 @@ fi
 cd "$CLIENT_DIR"
 FAILED=()
 for target in "${TARGETS[@]}"; do
-  qa_defines=()
-  if [[ "$target" == integration_test/constellation_add_person_gestures_test.dart ]]; then
-    qa_defines+=(--dart-define=QA_PHANTOMS_ENABLED=true)
-  fi
   browser_dimension="${BROWSER_DIMENSION:-1600x1024}"
   # Phone journeys get a phone window. WidgetTester.setSurfaceSize is not a
   # valid substitute on Flutter Web: it constrains the render surface while
@@ -335,6 +372,9 @@ for target in "${TARGETS[@]}"; do
         browser_dimension="390x844" ;;
       # Asserts a 375x667 app viewport; headless Chrome's toolbar takes 139 px.
       integration_test/constellation_add_person_gestures_test.dart | \
+      integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
+      integration_test/constellation_placeholder_joined_cards_phone_test.dart | \
+      integration_test/constellation_placeholder_tag_focus_phone_test.dart | \
       integration_test/constellation_trust_chain_edges_phone_test.dart)
         browser_dimension="375x806" ;;
       # Asserts a 375x667 app viewport for Russian fact history.
@@ -354,8 +394,14 @@ for target in "${TARGETS[@]}"; do
         browser_dimension="375x806" ;;
     esac
   fi
+  fixture_defines=()
+  if [[ "$target" == integration_test/constellation_placeholder_joined_cards_phone_test.dart ]]; then
+    QA_AUTH_TOKEN="$QA_AUTH_TOKEN" capture_step bash "$CLIENT_DIR/integration_test/support/seed_joined_phone_fixture.sh" ||
+      die "joined-card fixture setup failed"
+    fixture_defines+=(--dart-define="QA_JOINED_PHONE_OWNER=$STEP_OUTPUT")
+  fi
   log "=== flutter drive: $target (browser $browser_dimension)"
-  if bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
+  if run_step bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
     ${MODE_FLAGS[@]+"${MODE_FLAGS[@]}"} \
     --driver=test_driver/integration_test.dart \
     --target="$target" \
@@ -366,7 +412,7 @@ for target in "${TARGETS[@]}"; do
     --dart-define-from-file="$DEFINES_FILE" \
     --dart-define=QA_AUTH_TOKEN="$QA_AUTH_TOKEN" \
     --dart-define=QA_INTEGRATION_TEST_MODE=true \
-    "${qa_defines[@]}"; then
+    "${fixture_defines[@]}"; then
     log "PASS: $target"
   else
     log "FAIL: $target"

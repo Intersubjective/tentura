@@ -476,6 +476,12 @@ jobs:
                     dart test --tags pg \
                       --file-reporter "json:$reports/pg-attention-feed-equivalence--$SHARD_NAME.json" \
                       test/perf/attention_feed_visibility_equivalence_pg_test.dart
+                    # Field first-seen lock coverage also carries mr. Deferred
+                    # sightings needs multiple connections and a serial run.
+                    dart test --tags pg -j 1 \
+                      --file-reporter "json:$reports/pg-field-first-seen--$SHARD_NAME.json" \
+                      test/data/repository/constellation_field_first_seen_owner_scope_pg_test.dart \
+                      test/data/repository/constellation_field_deferred_sightings_pg_test.dart
                   fi
                   # On the last shard (or the only one). Loading every suite
                   # one by one to find these took 132 s of a 172 s run; list

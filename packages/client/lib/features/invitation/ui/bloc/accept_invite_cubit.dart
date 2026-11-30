@@ -119,8 +119,10 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       final result = await _repository.acceptExistingInvite(code);
-      if (result == ExistingInviteAcceptance.requestLapsed ||
-          beacon?.lapsed == true) {
+      if (isClosed || state.code != code) return;
+      // Admission completes this invite even if a same-code preview is pending.
+      ++_previewGeneration;
+      if (result == ExistingInviteAcceptance.requestLapsed) {
         _finishWithMessage(null);
       } else if (beacon != null && beacon.id.isNotEmpty) {
         _postJoinNavigation.setFromBeaconInvite(

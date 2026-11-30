@@ -1,6 +1,9 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:graphql_server2/graphql_server2.dart' show GraphQL;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
@@ -10,6 +13,9 @@ import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/schema.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
+import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
@@ -428,10 +434,135 @@ mutation Delete($id: String!, $clientOpId: String!) {
       },
     );
 
-    test('the 51st tag is refused with code 1901', () async {
-      for (var i = 0; i < 50; i++) {
-        await create('tag $i');
+    test('delete retries replay stored snapshots across a deployment', () async {
+      final repository = getIt<ScopedPeopleTagsRepositoryPort>();
+      String deleteFingerprint(String id) =>
+          sha256.convert(utf8.encode(jsonEncode(['delete', id]))).toString();
+
+      final currentTag = await create('Current', glyph: 'C', color: 2);
+      final currentId = currentTag['id'] as String;
+      final inserted = await writer.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('''
+INSERT INTO public.person_tag_member (tag_id, owner_id, person_id, source)
+VALUES (@tag, @owner, @person, 2)
+RETURNING membership_id::text
+'''),
+        parameters: {'tag': currentId, 'owner': _owner, 'person': _other},
+      );
+      await writer.execute(
+        Sql.named('''
+INSERT INTO public.person_visible_set_cache
+  (viewer_id, ctx, mr_epoch, trust_gen, peer_ids)
+VALUES (
+  @owner, '',
+  coalesce((SELECT epoch FROM public.mr_publish_epoch WHERE id = true), 0),
+  (SELECT generation FROM public.visibility_trust_generation WHERE id = true),
+  '{}'::text[])
+'''),
+        parameters: {'owner': _owner},
+      );
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final result = await repository.delete(
+          ownerId: _owner,
+          id: currentId,
+          clientOpId: 'delete-current',
+          fingerprint: deleteFingerprint(currentId),
+        );
+        expect(result.toGraphQL(), {
+          'tag': {...currentTag, 'count': 1, 'countOffField': 1},
+          'members': [
+            {
+              'kind': 'person',
+              'id': _other,
+              'source': 2,
+              'membershipId': inserted.single.single,
+            },
+          ],
+        });
       }
+
+      final legacyTag = await create('Neighbours', glyph: 'N', color: 5);
+      final legacyId = legacyTag['id'] as String;
+      const legacyOp = 'delete-before-deploy';
+      final legacyFingerprint = deleteFingerprint(legacyId);
+      final legacyResult = {
+        'tag': {...legacyTag, 'count': 2, 'countOffField': 1},
+        'memberIds': [_other, 'Ulegacyfriend01'],
+        'sources': [2, 0],
+      };
+      await writer.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('DELETE FROM public.person_tag WHERE id = @id'),
+        parameters: {'id': legacyId},
+      );
+      await writer.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('''
+INSERT INTO public.person_tag_op_log (owner_id, client_op_id, fingerprint, result)
+VALUES (@owner, @op, @fingerprint, @result::jsonb)
+'''),
+        parameters: {
+          'owner': _owner,
+          'op': legacyOp,
+          'fingerprint': legacyFingerprint,
+          'result': jsonEncode(legacyResult),
+        },
+      );
+
+      await expectLater(
+        run(_restoreDoc, {
+          'snapshot': {...legacyResult, 'tag': legacyTag},
+          'clientOpId': 'restore-legacy-snapshot',
+        }),
+        throwsA(
+          isA<PeopleTagsException>().having(
+            (error) => error.peopleTagsCode,
+            'code',
+            PeopleTagsExceptionCode.invalidTag,
+          ),
+        ),
+      );
+      expect(await listed(), isEmpty);
+
+      Future<Object?> revision() async => (await writer.execute(
+        Sql.named(
+          'SELECT revision FROM public.person_tag_revision WHERE owner_id = @owner',
+        ),
+        parameters: {'owner': _owner},
+      )).single.single;
+      Future<Map<String, dynamic>> logRow() async => (await writer.execute(
+        Sql.named('''
+SELECT * FROM public.person_tag_op_log WHERE owner_id = @owner AND client_op_id = @op
+'''),
+        parameters: {'owner': _owner, 'op': legacyOp},
+      )).single.toColumnMap();
+
+      final beforeRevision = await revision();
+      final beforeLog = await logRow();
+      final replay = await repository.delete(
+        ownerId: _owner,
+        id: legacyId,
+        clientOpId: legacyOp,
+        fingerprint: legacyFingerprint,
+      );
+      expect(replay.tag.toGraphQL(), legacyResult['tag']);
+      expect(await revision(), beforeRevision);
+      expect(await rowCount("id = '$legacyId'"), 0);
+      expect(await logRow(), beforeLog);
+    });
+
+    test('the 51st tag is refused with code 1901', () async {
+      await writer.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('''
+INSERT INTO public.person_tag (id, owner_id, name, glyph, color, ord)
+SELECT 'fixture-tag-' || i, @owner, 'tag ' || i, 'T', 0, i
+FROM generate_series(1, 49) AS s(i)
+'''),
+        parameters: {'owner': _owner},
+      );
+      await create('tag 50');
 
       final error = await failureOf(_createDoc, {
         'name': 'one too many',

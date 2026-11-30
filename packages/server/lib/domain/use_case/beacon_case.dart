@@ -133,7 +133,7 @@ final class BeaconCase extends UseCaseBase {
     PlanAttentionCase? planAttention,
     RequestChangeLogPort? changeLog,
     BeaconFactCardCase? factCards,
-  }) async => BeaconCase._(
+  }) async => BeaconCase(
     beaconRepository,
     imageRepository,
     imageObjectGc,
@@ -155,28 +155,7 @@ final class BeaconCase extends UseCaseBase {
     logger: logger,
   );
 
-  factory BeaconCase(
-    BeaconRepositoryPort beaconRepository,
-    ImageRepositoryPort imageRepository,
-    ImageObjectGcPort imageObjectGc,
-    TaskRepositoryPort tasksRepository,
-    CommitmentQueryCase commitmentQueryCase,
-    BeaconAccessGuard guard,
-    BeaconHierarchyRepositoryPort hierarchyRepository,
-    BeaconChildCreatePort childCreateCase,
-    BeaconLifecycleEffectsCase lifecycleEffects, {
-    required Env env,
-    required Logger logger,
-    AttentionIntentCase? attentionIntents,
-    TransactionalAttentionCase? attention,
-    RemoteStoragePort? remoteStorage,
-    BeaconPlanCase? beaconPlan,
-    PlanAttentionCase? planAttention,
-    RequestChangeLogPort? changeLog,
-    BeaconFactCardCase? factCards,
-  }) = BeaconCase._;
-
-  BeaconCase._(
+  BeaconCase(
     this._beaconRepository,
     this._imageRepository,
     this._imageObjectGc,
@@ -186,10 +165,10 @@ final class BeaconCase extends UseCaseBase {
     this._hierarchyRepository,
     this._childCreateCase,
     this._lifecycleEffects, {
+    required this._closureRepository,
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
     this._remoteStorage,
-    this._closureRepository,
     this._beaconPlan,
     this._planAttention,
     this._changeLog,
@@ -213,8 +192,7 @@ final class BeaconCase extends UseCaseBase {
 
   final BeaconHierarchyRepositoryPort _hierarchyRepository;
 
-  /// Supplies the shared Request lock. Nullable for test construction.
-  final ClosureRepositoryPort? _closureRepository;
+  final ClosureRepositoryPort _closureRepository;
 
   final BeaconChildCreatePort _childCreateCase;
 
@@ -265,6 +243,7 @@ final class BeaconCase extends UseCaseBase {
     String? primaryNeedSlug,
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
+    DateTime? deadlineDate,
     DateTime? startAt,
     Coordinates? coordinates,
     Stream<Uint8List>? imageBytes,
@@ -328,6 +307,7 @@ final class BeaconCase extends UseCaseBase {
         primaryNeedSlug: resolvedPrimary,
         startAt: startAt,
         endAt: endAt,
+        deadlineDate: deadlineDate,
         status: asDraft ? BeaconStatus.draft : null,
         addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
         isDiscoverable: isDiscoverable ?? kind == BeaconKind.request,
@@ -420,6 +400,7 @@ final class BeaconCase extends UseCaseBase {
     String? primaryNeedSlug,
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
+    DateTime? deadlineDate,
     DateTime? startAt,
     Coordinates? coordinates,
     String? addressLabel,
@@ -449,6 +430,7 @@ final class BeaconCase extends UseCaseBase {
       longitude: coordinates?.long,
       startAt: startAt,
       endAt: endAt,
+      deadlineDate: deadlineDate,
       addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
       isDiscoverable: isDiscoverable,
       isDiscoverableProvided: isDiscoverableProvided,
@@ -468,6 +450,7 @@ final class BeaconCase extends UseCaseBase {
     String? primaryNeedSlug,
     bool primaryNeedSlugProvided = false,
     DateTime? endAt,
+    DateTime? deadlineDate,
     DateTime? startAt,
     Coordinates? coordinates,
     String? addressLabel,
@@ -511,6 +494,7 @@ final class BeaconCase extends UseCaseBase {
             longitude: coordinates?.long,
             startAt: startAt,
             endAt: endAt,
+            deadlineDate: deadlineDate,
             addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
             isDiscoverable: isDiscoverable,
             isDiscoverableProvided: isDiscoverableProvided,
@@ -524,7 +508,8 @@ final class BeaconCase extends UseCaseBase {
             from: before.title,
             to: updated.title,
           );
-          if (before.endAt != updated.endAt) {
+          if (before.endAt != updated.endAt ||
+              before.deadlineDate != updated.deadlineDate) {
             final recipients = await _commitmentQueryCase
                 .currentCommitterUserIds(
                   beaconId,
@@ -536,6 +521,7 @@ final class BeaconCase extends UseCaseBase {
                 participantUserIds: recipients,
                 oldEndAt: before.endAt,
                 newEndAt: updated.endAt,
+                deadlineDate: updated.deadlineDate,
                 sourceEventKey: 'deadline_changed:${generateId('A')}',
               ),
             );
@@ -983,7 +969,7 @@ final class BeaconCase extends UseCaseBase {
   Future<void> _lockTerminationScope(String beaconId) async {
     await _hierarchyRepository.lockMutationScope();
     // Serialize with invite acceptance before either path can lock the row.
-    await _closureRepository?.lockRequest(beaconId);
+    await _closureRepository.lockRequest(beaconId);
   }
 
   /// Author cancels an open beacon with zero acknowledged committers (state 1).

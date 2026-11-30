@@ -3,8 +3,9 @@
 	"tasks": [
 		{
 			"label": "flutter: build web (Dev, wasm)",
-			"type": "flutter",
+			"type": "process",
 			"command": "flutter",
+			"linux": { "command": "${workspaceFolder}/../../scripts/flutter-web-with-tmp.sh" },
 			"args": [
 				"build",
 				"web",
@@ -21,8 +22,9 @@
 		},
 		{
 			"label": "flutter: build web (Stage, wasm)",
-			"type": "flutter",
+			"type": "process",
 			"command": "flutter",
+			"linux": { "command": "${workspaceFolder}/../../scripts/flutter-web-with-tmp.sh" },
 			"args": [
 				"build",
 				"web",
@@ -40,8 +42,9 @@
 		},
 		{
 			"label": "flutter: build web (Prod, wasm)",
-			"type": "flutter",
+			"type": "process",
 			"command": "flutter",
+			"linux": { "command": "${workspaceFolder}/../../scripts/flutter-web-with-tmp.sh" },
 			"args": [
 				"build",
 				"web",

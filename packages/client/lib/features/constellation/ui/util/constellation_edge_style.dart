@@ -254,4 +254,12 @@ ConstellationEdgeStyle constellationEdgeStyle(
     endDots: false,
     twin: false,
   ),
+  ConstellationEdgeKind.suggestedTie => (
+    color: tt.graphPhantomAccent,
+    width: 1.5,
+    dash: 1,
+    gap: 4,
+    endDots: false,
+    twin: false,
+  ),
 };

@@ -25,6 +25,10 @@ BeaconEntity beaconModelToEntity(
   updatedAt: model.updatedAt.dateTime,
   startAt: model.startAt?.dateTime,
   endAt: model.endAt?.dateTime,
+  deadlineDate: switch (model.deadlineDate) {
+    final date? => DateTime.utc(date.year, date.month, date.day),
+    null => null,
+  },
   expiresAt: model.expiresAt?.dateTime,
   coordinates: model.lat != null && model.long != null
       ? Coordinates(lat: model.lat!, long: model.long!)

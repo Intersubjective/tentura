@@ -55,6 +55,7 @@ class TenturaAvatar extends StatelessWidget {
     this.overlayBadge,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.imageBuilder,
     this.onTap,
   }) : withContactBadge = withContactBadge ?? withRating;
 
@@ -68,6 +69,7 @@ class TenturaAvatar extends StatelessWidget {
     this.overlayBadge,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.big,
        size = kTenturaAvatarBigSize,
@@ -84,6 +86,7 @@ class TenturaAvatar extends StatelessWidget {
     this.overlayBadge,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.medium,
        withContactBadge = withContactBadge ?? withRating;
@@ -99,6 +102,7 @@ class TenturaAvatar extends StatelessWidget {
     this.overlayBadge,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.small,
        withContactBadge = withContactBadge ?? withRating;
@@ -114,6 +118,7 @@ class TenturaAvatar extends StatelessWidget {
     this.overlayBadge,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.tiny,
        withContactBadge = withContactBadge ?? withRating;
@@ -128,6 +133,11 @@ class TenturaAvatar extends StatelessWidget {
   final Widget? overlayBadge;
   final bool isOnline;
   final BoxFit boxFit;
+
+  /// Builds a replacement image inside the avatar, using the usual image or
+  /// initials as a fallback.
+  final Widget Function(double size, Widget fallback)? imageBuilder;
+
   final VoidCallback? onTap;
 
   static Widget avatarPlaceholder({
@@ -188,6 +198,7 @@ class TenturaAvatar extends StatelessWidget {
             boxFit: boxFit,
           );
 
+    final buildImage = imageBuilder;
     Widget inner = ClipOval(
       child: Container(
         width: s,
@@ -196,7 +207,12 @@ class TenturaAvatar extends StatelessWidget {
           shape: BoxShape.circle,
           border: Border.all(color: tt.border),
         ),
-        child: avatarCore,
+        child: buildImage == null
+            ? avatarCore
+            : LayoutBuilder(
+                builder: (_, constraints) =>
+                    buildImage(constraints.maxWidth, avatarCore),
+              ),
       ),
     );
 

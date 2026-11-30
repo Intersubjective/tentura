@@ -66,7 +66,11 @@ void main() {
       'confirming $requestState invite consumes it and '
       '${lapsed ? 'returns to Home' : 'hands the Request to Inbox'}',
       () async {
-        final wire = _InviteHttp(lapsed: lapsed, existingAccount: true);
+        final wire = _InviteHttp(
+          lapsed: lapsed,
+          existingAccount: true,
+          completionLapsed: lapsed,
+        );
         await wire.run((repository) async {
           final effects = FakeUiEffectPort();
           final postJoin = PostJoinNavigationCubit();
@@ -245,7 +249,11 @@ void main() {
             ..physicalSize = kPhoneSurface
             ..devicePixelRatio = 1;
           addTearDown(tester.view.reset);
-          final wire = _InviteHttp(lapsed: lapsed, existingAccount: true);
+          final wire = _InviteHttp(
+            lapsed: lapsed,
+            existingAccount: true,
+            completionLapsed: lapsed,
+          );
           await wire.run((repository) async {
             final app = await _openInviteLink(
               tester,
@@ -318,7 +326,7 @@ void main() {
             expect(app.register.state.preview?.beacon?.lapsed, lapsed);
             expect(app.postJoin.hasPending, isFalse);
 
-            app.auth.completeSignup();
+            app.auth.completeSignup(requestLapsed: lapsed);
             await _pumpPage(tester);
 
             expect(find.byType(AuthRegisterScreen), findsNothing);
@@ -508,7 +516,12 @@ class _Auth extends Cubit<AuthState> implements AuthCubit {
         ),
       );
 
-  void completeSignup() => emit(state.copyWith(currentAccountId: _accountId));
+  void completeSignup({required bool requestLapsed}) => emit(
+    state.copyWith(
+      currentAccountId: _accountId,
+      signupRequestLapsed: requestLapsed,
+    ),
+  );
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

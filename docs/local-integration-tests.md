@@ -148,7 +148,7 @@ QA_AUTH_TOKEN=$(grep '^QA_AUTH_TOKEN=' ../../.env | cut -d= -f2-)
 # chromedriver must already be running on :4444, e.g.
 #   ../../.local/chromedriver/chromedriver --port=4444 &
 
-flutter drive \
+bash ../../scripts/with_web_compiler_tmp.sh flutter drive \
   --driver=test_driver/integration_test.dart \
   --target=integration_test/request_lifecycle_create_forward_inbox_test.dart \
   -d web-server --browser-name=chrome \

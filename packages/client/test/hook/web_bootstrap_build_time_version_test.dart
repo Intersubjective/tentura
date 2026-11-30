@@ -10,9 +10,14 @@ import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:test/test.dart';
 
 const _sourceVersion = '0.0.0-dev';
+const _coordinatedRelease = '7.77.0';
+final _firstPatchWithQaFixes = Version(7, 76, 9);
 final _clientRoot = Directory.current.absolute;
 final _sourcePubspec = File('${_clientRoot.path}/pubspec.yaml');
 final _sourceIndex = File('${_clientRoot.path}/web/index.html');
+final _release =
+    Pubspec.parse(_sourcePubspec.readAsStringSync()).version ??
+    fail('The client pubspec must declare a release version.');
 
 void main() {
   late Directory work;
@@ -26,15 +31,11 @@ void main() {
     test(
       'the deployed web release stamps the supported client version into its entry points',
       () async {
-        final release =
-            Pubspec.parse(
-              _sourcePubspec.readAsStringSync(),
-            ).version ??
-            fail('The client pubspec must declare a release version.');
-        final packageVersion = release.toString();
+        final packageVersion = _release.toString();
         final sourceIndex = _sourceIndex.readAsStringSync();
         expect(_bootstrapVersion(sourceIndex), _sourceVersion);
         expect(sourceIndex, isNot(contains(packageVersion)));
+        expect(sourceIndex, isNot(contains(_coordinatedRelease)));
         expect(
           'flutter_bootstrap.js?v=$_sourceVersion'.allMatches(sourceIndex),
           hasLength(1),
@@ -57,13 +58,15 @@ void main() {
         final bootstrapVersion = _bootstrapVersion(
           fixture.file('build/web/index.html').readAsStringSync(),
         );
-        expect(bootstrapVersion, packageVersion);
         final manifest =
             jsonDecode(
                   fixture.file('build/web/manifest.json').readAsStringSync(),
                 )
                 as Map<String, dynamic>;
-        expect(manifest['version'], packageVersion);
+        expect(
+          (bootstrap: bootstrapVersion, manifest: manifest['version']),
+          (bootstrap: packageVersion, manifest: packageVersion),
+        );
         final serverEnv = File('../server/lib/env.dart').readAsStringSync();
         final floor =
             RegExp(
@@ -72,40 +75,29 @@ void main() {
             ).allMatches(serverEnv).single.group(1) ??
             fail('The server must declare a minimum client version.');
         expect(
-          release,
+          _release,
           greaterThanOrEqualTo(Version.parse(floor)),
           reason: 'The deployed web release must meet the server minimum.',
+        );
+        expect(
+          _release,
+          greaterThanOrEqualTo(_firstPatchWithQaFixes),
+          reason:
+              'The web entry points must publish at least the patch release '
+              'that ships the QA fixes.',
         );
       },
       timeout: const Timeout(Duration(minutes: 5)),
     );
 
     test(
-      'the deployed entry points publish the new minor release',
+      'the deployed entry points publish a simulated patch release',
       () async {
-        const expectedRelease = '7.76.0';
-        final sourceIndex = _sourceIndex.readAsStringSync();
-        expect(
-          'flutter_bootstrap.js?v=$_sourceVersion'.allMatches(sourceIndex),
-          hasLength(1),
-        );
-        expect(sourceIndex, isNot(contains(expectedRelease)));
-        final sourceManifest =
-            jsonDecode(
-                  File(
-                    '${_clientRoot.path}/web/manifest.json',
-                  ).readAsStringSync(),
-                )
-                as Map<String, dynamic>;
-        expect(sourceManifest.containsKey('version'), isFalse);
-
-        final packageVersion = Pubspec.parse(
-          _sourcePubspec.readAsStringSync(),
-        ).version;
+        final expectedRelease = _nextPackageVersion(1);
         final fixture = _WebBuildFixture.create(
           work,
-          'next-minor-release',
-          version: packageVersion.toString(),
+          'next-patch-release',
+          version: expectedRelease,
         );
         await _buildDeployedWebRelease(fixture);
 
@@ -341,8 +333,7 @@ void main() {
 }
 
 String _nextPackageVersion(int step) {
-  final version = Pubspec.parse(_sourcePubspec.readAsStringSync()).version!;
-  return '${version.major}.${version.minor}.${version.patch + step}';
+  return '${_release.major}.${_release.minor}.${_release.patch + step}';
 }
 
 String? _bootstrapVersion(String html) {

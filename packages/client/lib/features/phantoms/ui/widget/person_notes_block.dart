@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:get_it/get_it.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../domain/entity/person_note.dart';
-import '../../domain/port/person_note_repository_port.dart';
 import '../bloc/person_notes_cubit.dart';
 
 class PersonNotesBlock extends StatelessWidget {
@@ -17,13 +16,12 @@ class PersonNotesBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final repository = GetIt.I.maybeGet<PersonNoteRepositoryPort>();
-    if (repository == null) return const SizedBox.shrink();
+    if (!personNotesAvailable()) return const SizedBox.shrink();
 
     return BlocProvider(
       key: ValueKey((subject.runtimeType, subject.id)),
       create: (_) {
-        final cubit = PersonNotesCubit(repository, subject);
+        final cubit = newPersonNotes(subject);
         unawaited(cubit.load());
         return cubit;
       },

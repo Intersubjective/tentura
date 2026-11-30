@@ -106,7 +106,7 @@ Duration? _parseEnvDuration(String? raw) {
 /// `AttentionReceipt`).
 /// Raised to 7.63.0 for the released baton-together partner role and mutations.
 /// Raised for the coordinated #781 release.
-const kDefaultMinClientVersion = '7.76.0';
+const kDefaultMinClientVersion = '7.77.0';
 
 class Env {
   Env({
@@ -343,8 +343,7 @@ class Env {
              seconds: _envInt('FACT_EDIT_RATE_WINDOW') ?? 60,
            ),
        factEditRateMax = factEditRateMax ?? _envInt('FACT_EDIT_RATE_MAX') ?? 20,
-       factCopyRateMax =
-           factCopyRateMax ?? _envInt('FACT_COPY_RATE_MAX') ?? 60,
+       factCopyRateMax = factCopyRateMax ?? _envInt('FACT_COPY_RATE_MAX') ?? 60,
        factSearchRateMax =
            factSearchRateMax ?? _envInt('FACT_SEARCH_RATE_MAX') ?? 30,
        planEnabled = planEnabled ?? _env['PLAN_ENABLED'] != 'false',

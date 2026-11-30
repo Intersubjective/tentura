@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -14,6 +15,80 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 
 void main() {
+  testWidgets('a placeholder-only tag draws and selects its one member', (
+    tester,
+  ) async {
+    final harness = await _mountPlaceholderField(tester, includeUntagged: true);
+    final markers = find.byKey(const Key('constellation.phantom.ghost_badge'));
+    expect(markers, findsNWidgets(2));
+
+    await tester.tap(find.text(tagLensNeighbour.name));
+    await settleTagLensBody(tester);
+    await tester.tap(find.text('Open tag view'));
+    await settleTagLensBody(tester);
+
+    expect(find.text('${tagLensNeighbour.name} · 1'), findsOneWidget);
+    await tester.tap(find.text('Find in tag'));
+    await settleTagLensBody(tester);
+    final results = find.byKey(
+      const Key('constellation-tag-view-find-results'),
+    );
+    final anna = find.descendant(of: results, matching: find.text('Anna K.'));
+    expect(anna, findsOneWidget);
+    expect(
+      find.descendant(of: results, matching: find.text('Boris')),
+      findsNothing,
+    );
+    expect(markers, findsOneWidget);
+    final graph = harness.field.graphController;
+    final position = graph.getPositionOrNullForId('fh:PHanna0000001')!;
+    final viewportCentre = (Offset.zero & graph.viewportSize!).center;
+    graph.jumpToPosition(position + const Offset(800, 800));
+    await tester.pump();
+    expect(
+      (graph.sceneToViewportLocal(position) - viewportCentre).distance,
+      greaterThan(100),
+      reason: 'Start with the camera away from Anna.',
+    );
+
+    await tester.tap(anna);
+    await settleTagLensBody(tester);
+
+    expect(harness.field.state.selectedPhantomId, 'PHanna0000001');
+    expect(
+      (graph.sceneToViewportLocal(position) - viewportCentre).distance,
+      lessThan(100),
+      reason:
+          'Choosing the search result must bring Anna into the centre of the map.',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Field with only a placeholder offers one route to Invites', (
+    tester,
+  ) async {
+    final harness = await _mountPlaceholderField(
+      tester,
+      locale: const Locale('ru'),
+      surfaceSize: const Size(375, 667),
+    );
+    expect(
+      find.byKey(const Key('constellation.phantom.ghost_badge')),
+      findsOneWidget,
+    );
+    final banner = find.byKey(ConstellationNoContactsBanner.bannerKey);
+    expect(banner, findsOneWidget);
+    final invite = find.text('Пригласить того, кому доверяете');
+    expect(invite, findsOneWidget);
+    await tester.tap(invite);
+    await settleTagLensBody(tester);
+    expect(
+      harness.navigator.named('openInvitations'),
+      hasLength(1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (tag, members) in [
     (tagLensNeighbour, ['Ann', 'Bob', 'Anna K.']),
     (tagLensWorkshop, ['Ann', 'Boris']),
@@ -127,6 +202,66 @@ void main() {
       expect(names, unorderedEquals(members));
     });
   }
+}
+
+Future<TagLensBodyHarness> _mountPlaceholderField(
+  WidgetTester tester, {
+  bool includeUntagged = false,
+  Locale locale = const Locale('en'),
+  Size surfaceSize = const Size(1200, 900),
+}) async {
+  final now = DateTime.utc(2026, 11, 8);
+  final sent = <WireSent>[];
+  late TagLensBodyHarness harness;
+  await tester.runAsync(
+    () => withRemoteWire(
+      {
+        'ConstellationFieldFetch': constellationFieldWire(
+          now: now,
+          viewerId: tagLensHarnessEgo.id,
+          phantoms: [
+            constellationPhantomWire(
+              'PHanna0000001',
+              'Anna K.',
+              now: now,
+              tags: [tagLensNeighbour.id],
+            ),
+            if (includeUntagged)
+              constellationPhantomWire('PHboris000001', 'Boris', now: now),
+          ],
+        ),
+      },
+      sent,
+      (remote) async {
+        final realtime = buildTestRealtimeSync();
+        final store = ConstellationFieldStoreCase(
+          ConstellationRepository(remote),
+          const _FieldAccount(),
+          FakeClockPort(now),
+          FakeWakeUpPort(),
+          realtime.case_,
+          env: const Env(),
+          logger: Logger('PlaceholderFieldTest'),
+          phantomsEnabled: true,
+        );
+        addTearDown(() async {
+          await store.dispose();
+          await realtime.port.dispose();
+        });
+        harness = await mountTagLensBody(
+          tester,
+          fieldStore: store,
+          locale: locale,
+          surfaceSize: surfaceSize,
+        ).timeout(const Duration(seconds: 10));
+      },
+    ),
+  );
+  expect(
+    sent.map((call) => call.operationName),
+    contains('ConstellationFieldFetch'),
+  );
+  return harness;
 }
 
 class _FieldAccount implements ConstellationAccountPort {

@@ -35,6 +35,7 @@ import '../gql/_g/beacon_help_offerer_forward_path.data.gql.dart';
 import '../gql/_g/beacon_help_offerer_forward_path.req.gql.dart';
 import '../gql/_g/forward_beacon.req.gql.dart';
 import '../gql/_g/confirm_offered_request_forward.req.gql.dart';
+import '../gql/_g/phantom_forward_cancel.req.gql.dart';
 import '../gql/_g/forward_delivery_result_fields.data.gql.dart';
 import '../gql/_g/forward_inbound_sources.req.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart'
@@ -213,6 +214,18 @@ class ForwardRepository {
           r.dataOrThrow(label: _label).beaconForward,
         ),
       );
+
+  Future<bool> cancelOfferedRequest(LinkedPersonForwardOffer offer) =>
+      _remoteApiService
+          .request(
+            GPhantomForwardCancelReq((r) {
+              r.vars
+                ..id = offer.offerId
+                ..mergeId = offer.mergeId;
+            }),
+          )
+          .firstLinkResponse(label: _label)
+          .then((r) => r.dataOrThrow(label: _label).phantomForwardCancel);
 
   ForwardDeliveryResult _completeForward(
     String beaconId,

@@ -4,7 +4,25 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
+import 'package:pubspec_parse/pubspec_parse.dart';
+import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
+
+import 'coordinated_client_release_test.dart' as coordinated;
+import 'support/shipped_client_version.dart';
+
+const _clientPubspecPath = 'packages/client/pubspec.yaml';
+const _cutoverTest = 'client_release_cutover_test.dart';
+const _cutoverVersionTest =
+    'the client declares the patch release without a build suffix';
+const _serverTest = 'coordinated_client_release_test.dart';
+const _coordinatedReleaseAcceptance =
+    'the coordinated release check accepts the existing floor';
+const _floorTest = 'the shipped client meets the server minimum version';
+const _sampleTest =
+    'the sample environment documents the coordinated client floor';
+const _samplePath = '.env.example';
 
 void main() {
   final repo = Directory.current.absolute.parent.parent;
@@ -12,6 +30,20 @@ void main() {
   late Directory release;
   late File packageConfig;
   late Uri testRunner;
+
+  File stagedFile(String path) => File.fromUri(release.uri.resolve(path));
+
+  void setClientVersion(Version version, {String comment = ''}) {
+    final pubspec = stagedFile(_clientPubspecPath);
+    final source = pubspec.readAsStringSync();
+    final line = RegExp(
+      r'^version:.*$',
+      multiLine: true,
+    ).allMatches(source).single;
+    pubspec.writeAsStringSync(
+      source.replaceRange(line.start, line.end, 'version: $version$comment'),
+    );
+  }
 
   setUp(() {
     release = Directory.systemTemp.createTempSync('tentura_client_release_');
@@ -34,7 +66,9 @@ void main() {
         _ => fail('Each workspace package must have a root URI.'),
       };
       final root = Directory.fromUri(sourceConfig.uri.resolve(rootUri)).uri;
-      package['rootUri'] = root.toString();
+      package['rootUri'] = package['name'] == 'tentura_server'
+          ? release.uri.resolve('packages/server/').toString()
+          : root.toString();
       if (package['name'] == 'test') {
         testRunner = root.resolve('bin/test.dart');
       }
@@ -46,21 +80,15 @@ void main() {
           ..createSync(recursive: true)
           ..writeAsStringSync(jsonEncode(config));
 
-    final pubspec = File.fromUri(
-      sourcePackages.resolve('client/pubspec.yaml'),
-    ).readAsStringSync();
-    final version = RegExp(r'^version: (\d+\.\d+\.)(\d+)$', multiLine: true);
-    final match = version.allMatches(pubspec).single;
-    final nextVersion = '${match[1]}${int.parse(match[2]!) + 1}';
-    File.fromUri(release.uri.resolve('packages/client/pubspec.yaml'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(
-        pubspec.replaceRange(
-          match.start,
-          match.end,
-          'version: $nextVersion',
-        ),
-      );
+    for (final path in [_clientPubspecPath, _samplePath]) {
+      final fixtureFile = stagedFile(path);
+      fixtureFile.parent.createSync(recursive: true);
+      File.fromUri(repo.uri.resolve(path)).copySync(fixtureFile.path);
+    }
+    final version = Pubspec.parse(
+      stagedFile(_clientPubspecPath).readAsStringSync(),
+    ).version!;
+    setClientVersion(Version(version.major, version.minor, version.patch + 1));
 
     // Only the client release changes. The server and its sample override
     // continue to describe the deployed compatibility floor.
@@ -72,21 +100,36 @@ void main() {
       'packages/client/tool',
       'packages/client/web',
       'packages/server/dart_test.yaml',
-      'packages/server/lib',
       'packages/server/test/support/shipped_client_version.dart',
-      '.env.example',
+      'deploy.sh',
+      'scripts',
     ]) {
       Link.fromUri(release.uri.resolve(path)).createSync(
         File.fromUri(repo.uri.resolve(path)).path,
         recursive: true,
       );
     }
+    final serverLib = Directory.fromUri(sourcePackages.resolve('server/lib/'));
+    for (final entry in serverLib.listSync(followLinks: false)) {
+      final name = entry.uri.pathSegments
+          .where((segment) => segment.isNotEmpty)
+          .last;
+      final target = stagedFile('packages/server/lib/$name');
+      if (name == 'env.dart') {
+        target.parent.createSync(recursive: true);
+        File(entry.path).copySync(target.path);
+      } else {
+        Link(target.path).createSync(entry.path, recursive: true);
+      }
+    }
   });
 
-  Future<void> expectReleaseCheckPasses(
+  Future<void> expectReleaseCheckExit(
     String package,
     String testPath, {
     String? testName,
+    int expectedExitCode = 0,
+    bool boundProcess = false,
   }) async {
     final releasePackage = release.uri.resolve('packages/$package/');
     final testFile = 'test/$testPath';
@@ -99,11 +142,17 @@ void main() {
     // Both the test entry point and its working directory are in the fixture.
     // Relative reads such as ../client/pubspec.yaml use the staged release.
     final result = await Process.run(
-      Platform.resolvedExecutable,
+      boundProcess ? 'timeout' : Platform.resolvedExecutable,
       [
+        if (boundProcess) ...[
+          '--kill-after=2s',
+          '25s',
+          Platform.resolvedExecutable,
+        ],
         '--packages=${packageConfig.path}',
         File.fromUri(testRunner).path,
         testFile,
+        '--reporter=expanded',
         if (testName != null) '--plain-name=$testName',
       ],
       workingDirectory: releasePackage.toFilePath(),
@@ -112,39 +161,427 @@ void main() {
         ..remove('WEB_BUILD_ID'),
       includeParentEnvironment: false,
     );
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(
+      result.exitCode,
+      expectedExitCode,
+      reason: '${result.stdout}\n${result.stderr}',
+    );
+    if (expectedExitCode != 0) {
+      expect(result.stdout, contains('Expected:'));
+      expect(result.stdout, contains('Actual:'));
+    } else if (boundProcess) {
+      expect(result.stdout, contains('All tests passed!'));
+    }
   }
 
-  group('a compatible client patch release keeps the existing server floor', () {
-    test(
-      'the web release check accepts the newer deployed version',
-      () async {
-        await expectReleaseCheckPasses(
-          'client',
-          'hook/web_bootstrap_build_time_version_test.dart',
-          testName:
-              'the deployed web release stamps the supported client version into its entry points',
-        );
-      },
-      timeout: const Timeout(Duration(minutes: 6)),
-      tags: ['web-build'],
-    );
+  group(
+    'a compatible client patch release keeps the existing server floor',
+    () {
+      test(
+        'the full web release test file passes after a pubspec-only patch bump',
+        () async {
+          await expectReleaseCheckExit(
+            'client',
+            'hook/web_bootstrap_build_time_version_test.dart',
+          );
+        },
+        timeout: const Timeout(Duration(minutes: 25)),
+        tags: ['web-build'],
+      );
 
-    test(
-      'the current release check accepts the newer client version',
-      () async {
-        await expectReleaseCheckPasses(
+      test(
+        _coordinatedReleaseAcceptance,
+        () async {
+          await Future.wait([
+            // Only the runtime Env assertion needs a separate process with
+            // MIN_CLIENT_VERSION removed. Start it alongside the file reads.
+            expectReleaseCheckExit(
+              'server',
+              _serverTest,
+              testName: coordinated.compiledFloorTestName,
+            ),
+            coordinated.expectClientReleaseTerminology(
+              Directory.fromUri(release.uri.resolve('packages/client/l10n/')),
+            ),
+          ]);
+          expectShippedClientMeetsServerMinimum(
+            pubspec: stagedFile(_clientPubspecPath),
+          );
+          coordinated.expectSampleDocumentsClientFloor(stagedFile(_samplePath));
+        },
+      );
+
+      test('the cutover check accepts a later client patch', () async {
+        await expectReleaseCheckExit(
           'server',
-          'current_client_release_test.dart',
+          _cutoverTest,
+          testName: _cutoverVersionTest,
         );
-      },
-    );
+      });
 
-    test('the coordinated release check accepts the existing floor', () async {
-      await expectReleaseCheckPasses(
+      test(
+        'the cutover check rejects a later patch with a build suffix',
+        () async {
+          final pubspec = stagedFile(_clientPubspecPath);
+          final version =
+              Pubspec.parse(pubspec.readAsStringSync()).version ??
+              fail('The staged client pubspec must declare a release version.');
+          setClientVersion(Version.parse('$version+ci.1'));
+          await expectReleaseCheckExit(
+            'server',
+            _cutoverTest,
+            testName: _cutoverVersionTest,
+            expectedExitCode: 1,
+          );
+        },
+      );
+
+      test(
+        'the cutover check rejects a client release below its baseline',
+        () async {
+          setClientVersion(Version(7, 76, 9));
+          await expectReleaseCheckExit(
+            'server',
+            _cutoverTest,
+            testName: _cutoverVersionTest,
+            expectedExitCode: 1,
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'a compatible client patch passes when release inputs take longer to read',
+    () async {
+      final server = release.uri.resolve('packages/server/');
+      const thisTest = 'compatible_client_release_checks_test.dart';
+      for (final name in [thisTest, _serverTest]) {
+        final path = 'test/$name';
+        File.fromUri(sourcePackages.resolve('server/$path')).copySync(
+          File.fromUri(server.resolve(path)).path,
+        );
+      }
+
+      // The staged test reads the real locale data through this pipe. Start
+      // the delay only when it opens the file, so compile speed cannot absorb
+      // the simulated delay. The read itself fits within the normal 30-second
+      // deadline, which also has to cover the real runner startup and checks.
+      final locales = stagedFile('packages/client/l10n');
+      Link(locales.path).deleteSync();
+      Directory(locales.path).createSync();
+      final sourceLocales = sourcePackages.resolve('client/l10n/');
+      Link('${locales.path}/app_ru.arb').createSync(
+        sourceLocales.resolve('app_ru.arb').toFilePath(),
+      );
+      final pipe = '${locales.path}/app_en.arb';
+      final madePipe = await Process.run('mkfifo', [pipe]);
+      expect(madePipe.exitCode, 0, reason: '${madePipe.stderr}');
+
+      final opened = File('$pipe.opened');
+      Future<ProcessResult> runWithDelayedLocale({String? testTimeout}) async {
+        if (opened.existsSync()) opened.deleteSync();
+        final result = await Process.run(
+          'timeout',
+          [
+            '--kill-after=2s',
+            '60s',
+            'bash',
+            '-c',
+            r'''
+pipe=$1
+locale=$2
+shift 2
+(
+  exec 3>"$pipe"
+  touch "$pipe.opened"
+  sleep 29
+  cat "$locale" >&3
+) &
+writer=$!
+status=0
+"$@" || status=$?
+if [[ -f "$pipe.opened" ]]; then
+  wait "$writer" || exit 125
+else
+  kill "$writer"
+  wait "$writer" 2>/dev/null || true
+fi
+exit "$status"
+''',
+            'release-check',
+            pipe,
+            sourceLocales.resolve('app_en.arb').toFilePath(),
+            Platform.resolvedExecutable,
+            '--packages=${packageConfig.path}',
+            File.fromUri(testRunner).path,
+            'test/$thisTest',
+            '--reporter=expanded',
+            '--plain-name=$_coordinatedReleaseAcceptance',
+            if (testTimeout != null) '--timeout=$testTimeout',
+          ],
+          workingDirectory: server.toFilePath(),
+        );
+        expect(
+          opened.existsSync(),
+          isTrue,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        return result;
+      }
+
+      void expectCheckPassed(ProcessResult result, String run) {
+        expect(
+          result.exitCode,
+          0,
+          reason: '$run\n${result.stdout}\n${result.stderr}',
+        );
+        expect(result.stdout, contains('All tests passed!'));
+      }
+
+      // First show that the complete release check accepts these inputs when
+      // the runner gives it enough time. Then use the normal runner settings
+      // to exercise the timeout policy used in the server test suite.
+      expectCheckPassed(
+        await runWithDelayedLocale(testTimeout: '50s'),
+        'Release check with time for the delayed read',
+      );
+      expectCheckPassed(
+        await runWithDelayedLocale(),
+        'Release check with the server suite defaults',
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 130)),
+  );
+
+  group('client release validation with a pubspec version comment', () {
+    final floor = Version.parse(kDefaultMinClientVersion);
+    final laterPatch = Version(floor.major, floor.minor, floor.patch + 1);
+    for (final (description, version, exitCode) in [
+      ('accepts a later stable patch', laterPatch, 0),
+      ('rejects a release below the floor', Version(0, 0, 0), 1),
+      (
+        'rejects a later patch with build metadata',
+        Version.parse('$laterPatch+ci.1'),
+        1,
+      ),
+    ]) {
+      test(description, () async {
+        // The release bump script preserves comments on the version line.
+        setClientVersion(version, comment: ' # Client release');
+        final pubspec = stagedFile(_clientPubspecPath).readAsStringSync();
+        expect(Pubspec.parse(pubspec).version, version);
+        await expectReleaseCheckExit(
+          'server',
+          _cutoverTest,
+          testName: _cutoverVersionTest,
+          expectedExitCode: exitCode,
+        );
+      });
+    }
+  });
+
+  group('staged server release validation', () {
+    final floor = Version.parse(kDefaultMinClientVersion);
+    final belowFloor = Version(
+      floor.major,
+      floor.minor,
+      floor.patch,
+      pre: 'rc.1',
+    );
+    final nextFloor = Version(floor.major, floor.minor, floor.patch + 1);
+    final commentText = 'kDefaultMinClientVersion, currently $floor)';
+    final override = '# MIN_CLIENT_VERSION=$floor';
+
+    test('rejects a client below the compiled floor', () async {
+      setClientVersion(belowFloor);
+      await expectReleaseCheckExit(
         'server',
-        'coordinated_client_release_test.dart',
+        _serverTest,
+        testName: _floorTest,
+        expectedExitCode: 1,
       );
     });
+
+    test('accepts a client equal to the compiled floor', () async {
+      setClientVersion(floor);
+      await expectReleaseCheckExit('server', _serverTest, testName: _floorTest);
+    });
+
+    for (final (entry, lookup) in [
+      ('floor comment', commentText),
+      ('floor override', override),
+    ]) {
+      for (final change in ['missing', 'mismatched', 'duplicate']) {
+        test('rejects a $change $entry', () async {
+          final sample = stagedFile(_samplePath);
+          final lines = sample.readAsLinesSync();
+          final line = lines.singleWhere((line) => line.contains(lookup));
+          final index = lines.indexOf(line);
+          switch (change) {
+            case 'missing':
+              lines.removeAt(index);
+            case 'mismatched':
+              lines[index] = line.replaceFirst('$floor', '$nextFloor');
+            case 'duplicate':
+              lines.add(line);
+          }
+          sample.writeAsStringSync('${lines.join('\n')}\n');
+          await expectReleaseCheckExit(
+            'server',
+            _serverTest,
+            testName: _sampleTest,
+            expectedExitCode: 1,
+          );
+        });
+      }
+    }
+
+    test('rejects an indented duplicate floor comment', () async {
+      final sample = stagedFile(_samplePath);
+      final comment = sample.readAsLinesSync().singleWhere(
+        (line) => line.contains(commentText),
+      );
+      sample.writeAsStringSync('\n  $comment\n', mode: FileMode.append);
+      await expectReleaseCheckExit(
+        'server',
+        _serverTest,
+        testName: _sampleTest,
+        expectedExitCode: 1,
+      );
+    });
+
+    test(
+      'accepts a new compiled floor documented in both sample entries',
+      () async {
+        final env = stagedFile('packages/server/lib/env.dart');
+        env.writeAsStringSync(
+          env.readAsStringSync().replaceFirst(
+            "const kDefaultMinClientVersion = '$floor';",
+            "const kDefaultMinClientVersion = '$nextFloor';",
+          ),
+        );
+        final sample = stagedFile(_samplePath);
+        sample.writeAsStringSync(
+          sample
+              .readAsStringSync()
+              .replaceFirst(
+                commentText,
+                'kDefaultMinClientVersion, currently $nextFloor)',
+              )
+              .replaceFirst(override, '# MIN_CLIENT_VERSION=$nextFloor'),
+        );
+        await expectReleaseCheckExit('server', _serverTest);
+      },
+    );
+  });
+
+  group('client release guards follow the release inputs', () {
+    final floor = Version.parse(kDefaultMinClientVersion);
+    final nextFloor = Version(floor.major, floor.minor, floor.patch + 1);
+
+    void advanceSampleOverride() {
+      final sample = stagedFile(_samplePath);
+      final lines = sample.readAsLinesSync();
+      final override = lines.singleWhere(
+        (line) => line.startsWith('# MIN_CLIENT_VERSION='),
+      );
+      expect(override, '# MIN_CLIENT_VERSION=$floor');
+      lines[lines.indexOf(override)] = '# MIN_CLIENT_VERSION=$nextFloor';
+      sample.writeAsStringSync('${lines.join('\n')}\n');
+    }
+
+    test('the cutover check accepts a coordinated floor bump', () async {
+      setClientVersion(floor);
+      await expectReleaseCheckExit('server', _cutoverTest, boundProcess: true);
+
+      setClientVersion(nextFloor);
+      advanceSampleOverride();
+      final sample = stagedFile(_samplePath);
+      final comment = 'kDefaultMinClientVersion, currently $floor)';
+      final source = sample.readAsStringSync();
+      expect(source, contains(comment));
+      sample.writeAsStringSync(
+        source.replaceFirst(
+          comment,
+          'kDefaultMinClientVersion, currently $nextFloor)',
+        ),
+      );
+      final env = stagedFile('packages/server/lib/env.dart');
+      final compiled = "const kDefaultMinClientVersion = '$floor';";
+      final envSource = env.readAsStringSync();
+      expect(envSource, contains(compiled));
+      env.writeAsStringSync(
+        envSource.replaceFirst(
+          compiled,
+          "const kDefaultMinClientVersion = '$nextFloor';",
+        ),
+      );
+      await expectReleaseCheckExit('server', _cutoverTest, boundProcess: true);
+    }, timeout: const Timeout(Duration(seconds: 60)));
+
+    test(
+      'the cutover check uses the sample override as the client floor',
+      () async {
+        setClientVersion(floor);
+        advanceSampleOverride();
+        // The prose and compiled default still describe the old floor.
+        await expectReleaseCheckExit(
+          'server',
+          _cutoverTest,
+          expectedExitCode: 1,
+          boundProcess: true,
+        );
+        await expectReleaseCheckExit(
+          'server',
+          _cutoverTest,
+          testName: _cutoverVersionTest,
+          expectedExitCode: 1,
+          boundProcess: true,
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 60)),
+    );
+
+    const discovery = 'release_assertion_discovery_test.dart';
+    const sharedAssertions = '''
+void guardRelease() {
+  expectShippedClientMeetsServerMinimum();
+  expect(Env().minClientVersion, kDefaultMinClientVersion);
+}
+''';
+    const terminologyAssertion = "final term = RegExp('phantom|фантом');";
+
+    void stageReleaseAssertions({required bool duplicateTerminology}) {
+      stagedFile('packages/server/test/$_serverTest').writeAsStringSync(
+        duplicateTerminology
+            ? '$sharedAssertions\n$terminologyAssertion\n'
+            : sharedAssertions,
+      );
+      stagedFile('packages/server/test/$_cutoverTest').writeAsStringSync(
+        '$terminologyAssertion\n',
+      );
+    }
+
+    test(
+      'discovers a release assertion present only in the cutover suite',
+      () async {
+        stageReleaseAssertions(duplicateTerminology: false);
+        await expectReleaseCheckExit('server', discovery, boundProcess: true);
+      },
+    );
+
+    test(
+      'rejects an assertion shared by the cutover and regular release suites',
+      () async {
+        stageReleaseAssertions(duplicateTerminology: true);
+        await expectReleaseCheckExit(
+          'server',
+          discovery,
+          expectedExitCode: 1,
+          boundProcess: true,
+        );
+      },
+    );
   });
 }

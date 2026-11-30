@@ -19,6 +19,7 @@ import '../../domain/entity/constellation_field.dart';
 import 'package:tentura/features/forward/domain/entity/forward_graph.dart';
 import 'package:tentura/features/forward/domain/entity/forward_recipient_offer_status.dart';
 import '../../../graph/domain/entity/edge_details.dart';
+import '../../../graph/domain/entity/graph_edge_pattern.dart';
 import '../../../graph/domain/entity/node_details.dart';
 import '../../../graph/ui/util/graph_scene_ids.dart';
 import '../../../graph/ui/util/tentura_layout_algorithms.dart';
@@ -56,6 +57,8 @@ enum ConstellationEdgeKind {
   /// A temporary person → the Request that made them visible (field
   /// membership v2).
   temporaryPresence,
+
+  suggestedTie,
 }
 
 const kConstellationLayoutMaxHops = 3;
@@ -860,8 +863,12 @@ class ConstellationSceneController {
     ConstellationTrustChain? trustChain,
     Set<String> mutualTrustIds = const {},
     Set<String> hiddenPersonIds = const {},
+    Set<String>? tagViewPhantomIds,
     bool fieldMembershipV2Enabled = false,
   }) {
+    final selectedPeerId = selectedPersonId == viewer.id
+        ? null
+        : selectedPersonId;
     final peersById = {
       for (final peer in field.peers) peer.id: peer,
     };
@@ -895,12 +902,14 @@ class ConstellationSceneController {
     layoutEgoId = viewer.id;
     layoutPaths = paths;
     final phantomNodes = [
-      if (!isComposing && forwardTree == null && tagViewAlgorithm == null)
+      if (!isComposing && forwardTree == null)
         for (final phantom in field.phantoms)
-          FieldPhantomNode(
-            phantom: phantom,
-            pinned: phantom.pinState != null,
-          ),
+          if (tagViewPhantomIds == null ||
+              tagViewPhantomIds.contains(phantom.id))
+            FieldPhantomNode(
+              phantom: phantom,
+              pinned: phantom.pinState != null,
+            ),
     ];
     final phantomGraphIds = {
       for (final node in phantomNodes) node.graphNodeId,
@@ -1012,6 +1021,7 @@ class ConstellationSceneController {
       nodes.add(const FieldDraftNode());
     }
 
+    nodes.addAll(phantomNodes);
     final nodeById = {for (final node in nodes) node.id: node};
 
     void addEdge({
@@ -1019,12 +1029,14 @@ class ConstellationSceneController {
       required String dstId,
       required ConstellationEdgeKind kind,
       double? fade,
+      String? tieId,
     }) {
       final src = nodeById[srcId];
       final dst = nodeById[dstId];
       if (src == null || dst == null) {
         return;
       }
+      final kindName = tieId == null ? kind.name : '${kind.name}:$tieId';
       final edge = EdgeDetails(
         source: src,
         destination: dst,
@@ -1039,20 +1051,24 @@ class ConstellationSceneController {
           ConstellationEdgeKind.webInside ||
           ConstellationEdgeKind.draftRecipient ||
           ConstellationEdgeKind.grewFrom ||
+          ConstellationEdgeKind.suggestedTie ||
           ConstellationEdgeKind.mutualTrust => 1.5,
           ConstellationEdgeKind.forwardBranch => 1.5,
           ConstellationEdgeKind.temporaryPresence => 1,
         },
+        pattern: kind == ConstellationEdgeKind.suggestedTie
+            ? GraphEdgePattern.dotted
+            : GraphEdgePattern.solid,
         arrowAtDestination: kind == ConstellationEdgeKind.helpBranch,
         semanticId:
-            '${tenturaGraphNodeId(src)}->${tenturaGraphNodeId(dst)}#${kind.name}',
+            '${tenturaGraphNodeId(src)}->${tenturaGraphNodeId(dst)}#$kindName',
       );
       if (edgeKindByPair.containsKey(edge.semanticId)) {
         return;
       }
       edges.add(edge);
       edgeKinds[constellationSceneEdgeId(
-            kindName: kind.name,
+            kindName: kindName,
             source: src,
             destination: dst,
           )] =
@@ -1070,7 +1086,7 @@ class ConstellationSceneController {
     // The author → item edge only while the item or its author is selected
     // (#1192): always on, it crowded the field.
     bool showsAuthorEdge(String itemId, String authorId) =>
-        selectedRequestId == itemId || selectedPersonId == authorId;
+        selectedRequestId == itemId || selectedPeerId == authorId;
 
     for (final request in drawnRequests) {
       if (!showsAuthorEdge(request.id, request.authorId)) {
@@ -1164,8 +1180,8 @@ class ConstellationSceneController {
     bool showsLinkOf(String a, String b) =>
         selectedRequestId == a ||
         selectedRequestId == b ||
-        selectedPersonId == a ||
-        selectedPersonId == b;
+        selectedPeerId == a ||
+        selectedPeerId == b;
 
     // A budded Request hangs off the Post it grew from; addEdge drops it
     // unless both nodes are on the field.
@@ -1264,10 +1280,8 @@ class ConstellationSceneController {
     if (chain != null) {
       _addTrustChainHops(chain: chain, addTrustEdge: addTrustEdge);
     } else {
-      // Edges from ego fan out to every first-hop peer and crowd the field,
-      // so only the one leading to the focus person is drawn; the dashed
-      // placeholder stands only for "no chain", on the ladder like any
-      // other trust edge of the pair (#1192).
+      // A dashed placeholder stands for "no chain" to a focused peer,
+      // on the ladder like any other trust edge of the pair (#1192).
       final egoEdgeTargets = _egoEdgeTargets(
         viewerId: viewer.id,
         paths: paths,
@@ -1284,13 +1298,12 @@ class ConstellationSceneController {
       }
     }
     // Only between people on the field: addEdge drops the rest.
-    if (selectedPersonId != null &&
-        nodeById[selectedPersonId] is FieldPersonNode) {
+    if (selectedPeerId != null && nodeById[selectedPeerId] is FieldPersonNode) {
       for (final personId in mutualTrustIds.toList()..sort()) {
-        if (personId != selectedPersonId &&
+        if (personId != selectedPeerId &&
             nodeById[personId] is FieldPersonNode) {
           addTrustEdge(
-            srcId: selectedPersonId,
+            srcId: selectedPeerId,
             dstId: personId,
             kind: ConstellationEdgeKind.mutualTrust,
           );
@@ -1324,6 +1337,15 @@ class ConstellationSceneController {
       _fadeOffTrustChain(chain: chain, edges: edges);
     }
 
+    for (final tie in field.ties) {
+      addEdge(
+        srcId: tie.fromId,
+        dstId: tie.toId,
+        kind: ConstellationEdgeKind.suggestedTie,
+        tieId: tie.id,
+      );
+    }
+
     _applyForwardTreeOverlay(
       forwardTree: forwardTree,
       viewer: viewer,
@@ -1334,7 +1356,6 @@ class ConstellationSceneController {
       edges: edges,
     );
 
-    nodes.addAll(phantomNodes);
     final previous = graphController.renderSnapshot;
     final previousNodeIds = previous.topology.nodesById.keys.toSet();
     graphController.reconcileTopology(

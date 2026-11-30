@@ -13,9 +13,18 @@ import 'package:test/test.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/app/workers/task_worker.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
+import 'package:tentura_server/domain/port/image_repository_port.dart';
+import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
+import 'package:tentura_server/domain/port/task_repository_port.dart';
+import 'package:tentura_server/domain/use_case/beacon_case.dart';
+import 'package:tentura_server/domain/use_case/email_digest_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/task_worker_case.dart';
+import 'package:tentura_server/domain/use_case/trust_publisher_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -68,6 +77,111 @@ Future<void> main() async {
 
     setUp(() => fixture.reset());
 
+    test(
+      'one busy owner does not stall the worker tick or lose a merge',
+      () async {
+        final blocked = await fixture.enqueue();
+        final available = await fixture.enqueue(owner: _otherOwner);
+        await fixture.updateJob(
+          blocked,
+          "next_attempt_at = now() - interval '1 minute'",
+        );
+        await fixture.sql(
+          "UPDATE public.trust_cutover_state SET status = 'done' WHERE id = 1",
+        );
+        await fixture.sql('TRUNCATE public.trust_publish_queue');
+        final trustBefore = await fixture.sql(
+          'SELECT token FROM public.trust_publisher_lease WHERE id = 1',
+        );
+
+        // Observe the real outbox retention statement even when there is
+        // nothing eligible to delete in the disposable database.
+        await fixture.sql('CREATE SEQUENCE test_outbox_sweeps');
+        await fixture.sql(r'''
+CREATE FUNCTION test_count_outbox_sweep() RETURNS trigger LANGUAGE plpgsql AS
+$$ BEGIN PERFORM nextval('test_outbox_sweeps'); RETURN NULL; END $$
+''');
+        await fixture.sql('''
+CREATE TRIGGER test_outbox_sweep AFTER DELETE ON public.notification_outbox
+FOR EACH STATEMENT EXECUTE FUNCTION test_count_outbox_sweep()
+''');
+        addTearDown(() async {
+          await fixture.sql('DROP FUNCTION test_count_outbox_sweep() CASCADE');
+          await fixture.sql('DROP SEQUENCE test_outbox_sweeps');
+        });
+
+        var now = DateTime.timestamp();
+        final worker = TaskWorkerCase(
+          getIt<ImageRepositoryPort>(),
+          getIt<TaskRepositoryPort>(),
+          getIt<EmailDigestCase>(),
+          getIt<NotificationOutboxRepositoryPort>(),
+          beaconCase: getIt<BeaconCase>(),
+          phantomMerge: getIt<PhantomMergeCase>(),
+          trustPublisher: getIt<TrustPublisherCase>(),
+          env: fixture.env,
+          logger: Logger('OwnerContentionWorkerTest'),
+          clock: () => now,
+        );
+
+        Future<void>? tick;
+        try {
+          await fixture.withOwnerHeld(blocked, () async {
+            tick = worker.tick();
+            await tick!.timeout(
+              const Duration(seconds: 5),
+              onTimeout: () =>
+                  fail('The worker tick stalled on the held owner graph lock.'),
+            );
+            await fixture.expectMergedOnce(available, attempts: 1);
+            final trustAfter = await fixture.sql(
+              'SELECT token FROM public.trust_publisher_lease WHERE id = 1',
+            );
+            expect(
+              trustAfter.single.single,
+              greaterThan(trustBefore.single.single! as int),
+            );
+            final outboxSweep = await fixture.sql(
+              'SELECT is_called FROM test_outbox_sweeps',
+            );
+            expect(outboxSweep.single.single, isTrue);
+
+            // Advance the worker clock past the two-minute merge lease on each
+            // tick while retaining the same actual PostgreSQL owner graph lock.
+            for (var interval = 0; interval < _retryLimit + 1; interval++) {
+              now = now.add(const Duration(minutes: 3));
+              tick = worker.tick();
+              await tick!.timeout(const Duration(seconds: 5));
+            }
+            final pending = await fixture.job(blocked);
+            expect(pending['state'], 'queued');
+            expect(pending['attempts'], lessThan(_retryLimit));
+            expect(await fixture.merges(blocked), isEmpty);
+            expect(
+              (await fixture.attention()).where(
+                (row) => fixture._hasId(row, blocked.phantom),
+              ),
+              isEmpty,
+              reason: 'Lock contention must not create a joined card.',
+            );
+          });
+        } finally {
+          // The failing baseline unblocks as soon as the owner transaction ends.
+          await tick?.timeout(_passLimit);
+        }
+
+        now = now.add(const Duration(days: 1));
+        await worker.tick().timeout(_passLimit);
+        expect((await fixture.job(blocked))['state'], 'done');
+        expect(await fixture.merges(blocked), hasLength(1));
+        expect(
+          await fixture.phantom(blocked),
+          containsPair('merged_user_id', blocked.user),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 75)),
+    );
+
     test('a sweep claims due work past a locked queue row', () async {
       final locked = await fixture.enqueue();
       final available = await fixture.enqueue();
@@ -101,10 +215,13 @@ Future<void> main() async {
         late _Row firstLease;
         late _RunningWorker firstWorker;
         late _RunningWorker secondWorker;
-        await fixture.withOwnerHeld(job, () async {
+        await fixture.withAccountHeld(job, (tx, blocker) async {
           firstWorker = await fixture.startWorker();
-          firstLease = (await fixture.waitForClaimBehindScope(job)).row;
-          final otherJob = await fixture.enqueue(owner: _otherOwner);
+          firstLease = (await fixture.waitForClaimAtAccount(job, blocker)).row;
+          final otherJob = await fixture.enqueue(
+            owner: _otherOwner,
+            user: _owner,
+          );
           secondWorker = await fixture.startWorker();
           await fixture.waitForState(otherJob, 'done', limit: _waitingLimit);
           expect(await fixture.job(job), firstLease);
@@ -126,125 +243,48 @@ Future<void> main() async {
       () async {
         final job = await fixture.enqueue();
         final phantomBefore = await fixture.phantom(job);
-        final gate = await fixture.openGate();
-        final gatePid =
-            (await gate.execute('SELECT pg_backend_pid()')).single.single!
-                as int;
-        final queueGate = await fixture.openGate();
-        final queueGatePid =
-            (await queueGate.execute('SELECT pg_backend_pid()')).single.single!
-                as int;
-        final gateEntered = Completer<void>();
-        final releaseGate = Completer<void>();
-        Future<void>? gateTransaction;
         late _Row replacement;
-        late int firstBackend;
-        late int replacementBackend;
         late _RunningWorker firstWorker;
-        late _RunningWorker secondWorker;
-        try {
-          await queueGate.runTx((tx) async {
-            await fixture.withOwnerHeld(job, () async {
-              firstWorker = await fixture.startWorker();
-              final first = await fixture.waitForClaimBehindScope(job);
-              firstBackend = first.backend;
-              // Queue a second holder between the two workers. Once it enters,
-              // the first worker has left the scope and the second is still out.
-              gateTransaction = gate.runTx((tx) async {
-                await tx.execute(
-                  Sql.named(
-                    "SELECT pg_advisory_xact_lock(hashtextextended('owner_graph:' || @owner, 4242))",
-                  ),
-                  parameters: {'owner': job.owner},
-                );
-                gateEntered.complete();
-                await releaseGate.future;
-              })..ignore();
-              await fixture.waitForScopeWaiters(job, {
-                first.backend,
-                gatePid,
-              }, 2);
-              await fixture.updateJob(
-                job,
-                "lease_until = now() - interval '1 second'",
-              );
-              secondWorker = await fixture.startWorker();
-              replacement = await fixture.waitForJob(
-                job,
-                (row) =>
-                    row['lease_owner'] != null &&
-                    row['lease_owner'] != first.row['lease_owner'],
-                reason: 'The second worker should claim the expired lease.',
-                limit: _waitingLimit,
-              );
-              final waiting = await fixture.waitForScopeWaiters(
-                job,
-                {first.backend, gatePid},
-                3,
-              );
-              replacementBackend = waiting.difference({
-                first.backend,
-                gatePid,
-              }).single;
-              expect(
-                replacement,
-                allOf(
-                  containsPair('state', 'queued'),
-                  containsPair('attempts', 2),
-                ),
-              );
-              expect(await fixture.job(job), replacement);
-              expect(await fixture.phantom(job), phantomBefore);
-              expect(await fixture.merges(job), isEmpty);
-              await tx.execute(
-                'LOCK TABLE public.phantom_merge_job IN ACCESS EXCLUSIVE MODE',
-                timeout: _waitingLimit,
-              );
-            });
-
-            // The original worker now holds the owner scope and is trying to
-            // re-read the queue. The replacement worker still cannot enter.
-            await fixture.waitForBackendBlockedBy(firstBackend, queueGatePid);
-            expect(await fixture.ownerScopeBackends(job, granted: true), {
-              firstBackend,
-            });
-            await fixture.waitForBackendBlockedBy(
-              replacementBackend,
-              firstBackend,
-            );
-            final lockedRow = (await tx.execute(
-              Sql.named(
-                'SELECT * FROM public.phantom_merge_job WHERE id = @id',
-              ),
-              parameters: {'id': job.id},
-            )).single.toColumnMap();
-            expect(lockedRow, replacement);
-            expect(await fixture.phantom(job), phantomBefore);
-            expect(await fixture.merges(job), isEmpty);
-          });
-
-          await gateEntered.future.timeout(_waitingLimit);
-          await fixture.waitForBackendBlockedBy(replacementBackend, gatePid);
-          expect(
-            await fixture.job(job),
-            replacement,
-            reason:
-                'The stale claimant must leave the replacement row unchanged.',
+        await fixture.withAccountHeld(job, (tx, blocker) async {
+          firstWorker = await fixture.startWorker();
+          final first = await fixture.waitForClaimAtAccount(job, blocker);
+          await fixture.updateJob(
+            job,
+            "lease_until = now() - interval '1 second'",
           );
+          final claims = await getIt<PhantomMergeRepositoryPort>().claimJobs(
+            leaseOwner: 'replacement-worker',
+            now: DateTime.timestamp(),
+          );
+          expect(claims.single.id, job.id);
+          replacement = await fixture.job(job);
+          expect(
+            replacement,
+            allOf(
+              containsPair('state', 'queued'),
+              containsPair('lease_owner', 'replacement-worker'),
+              containsPair('attempts', 2),
+            ),
+          );
+          expect(replacement['lease_owner'], isNot(first.row['lease_owner']));
           expect(await fixture.phantom(job), phantomBefore);
           expect(await fixture.merges(job), isEmpty);
-        } finally {
-          releaseGate.complete();
-          await gateTransaction?.timeout(_passLimit);
-        }
-
-        await fixture.waitForState(job, 'done');
-        await secondWorker.close();
+        });
         await firstWorker.close();
-        await fixture.expectMergedOnce(job, attempts: 2);
-        final finished = await fixture.job(job);
-        expect(finished['lease_owner'], replacement['lease_owner']);
-        expect(finished['lease_until'], replacement['lease_until']);
+        expect(
+          await fixture.job(job),
+          replacement,
+          reason: 'The stale claimant must leave the replacement lease intact.',
+        );
+        expect(await fixture.phantom(job), phantomBefore);
+        expect(await fixture.merges(job), isEmpty);
+
+        await fixture.updateJob(
+          job,
+          "lease_until = now() - interval '1 second'",
+        );
+        await fixture.withWorker((_) => fixture.waitForState(job, 'done'));
+        await fixture.expectMergedOnce(job, attempts: 3);
       },
     );
 
@@ -253,35 +293,21 @@ Future<void> main() async {
       ('assigned to another worker', "lease_owner = 'another-worker'"),
     ]) {
       test(
-        'a worker leaves a job $description while it waits for the scope',
+        'a worker leaves a job $description while it waits for the account',
         () async {
           final job = await fixture.enqueue();
           final phantomBefore = await fixture.phantom(job);
-          final gate = await fixture.openGate();
-          final gatePid =
-              (await gate.execute('SELECT pg_backend_pid()')).single.single!
-                  as int;
           late _Row changed;
           late _RunningWorker worker;
-          await gate.runTx((tx) async {
-            late ({_Row row, int backend}) claim;
-            await fixture.withOwnerHeld(job, () async {
-              worker = await fixture.startWorker();
-              claim = await fixture.waitForClaimBehindScope(job);
-              changed = (await tx.execute(
-                Sql.named(
-                  'UPDATE public.phantom_merge_job SET $change WHERE id = @id RETURNING *',
-                ),
-                parameters: {'id': job.id},
-              )).single.toColumnMap();
-            });
-            // A fresh row lock must wait for the uncommitted change. Verify
-            // that the same backend is now inside the owner's scope.
-            await fixture.waitForBackendBlockedBy(claim.backend, gatePid);
-            expect(
-              await fixture.ownerScopeBackends(job, granted: true),
-              contains(claim.backend),
-            );
+          await fixture.withAccountHeld(job, (tx, blocker) async {
+            worker = await fixture.startWorker();
+            final claim = await fixture.waitForClaimAtAccount(job, blocker);
+            changed = (await tx.execute(
+              Sql.named(
+                'UPDATE public.phantom_merge_job SET $change WHERE id = @id RETURNING *',
+              ),
+              parameters: {'id': job.id},
+            )).single.toColumnMap();
             expect(await fixture.job(job), claim.row);
           });
           await worker.close();
@@ -539,19 +565,7 @@ SELECT EXISTS (
       () async {
         final invitation = await fixture.createInvite();
         final warmup = await fixture.enqueue(owner: _otherOwner);
-        final listener = await Connection.open(
-          fixture.env.pgEndpoint,
-          settings: fixture.env.pgEndpointSettings,
-        );
-        addTearDown(listener.close);
-        final notified = Completer<String>();
-        final subscription = listener.channels['phantom_merge_jobs'].listen((
-          message,
-        ) {
-          if (!notified.isCompleted) notified.complete(message);
-        });
-        addTearDown(subscription.cancel);
-        await listener.execute('LISTEN phantom_merge_jobs');
+        final notified = await fixture.observeMergeWake();
 
         await fixture.withWorker((_) async {
           // Begin after the first sweep, so a merge immediately after accept
@@ -573,10 +587,43 @@ SELECT EXISTS (
         });
       },
     );
+
+    test(
+      'a committed invite wakes an idle worker before its next poll',
+      () async {
+        const idleDelay = Duration(seconds: 8);
+        const shutdownLimit = Duration(seconds: 12);
+        final invitation = await fixture.createInvite();
+        final warmup = await fixture.enqueue(owner: _otherOwner);
+        final notified = await fixture.observeMergeWake();
+        final worker = await _RunningWorker.start(
+          _workerEnv(fixture.env, idleDelay: idleDelay),
+        );
+        addTearDown(() => worker.close(limit: shutdownLimit));
+
+        // A completed startup merge proves the worker can process this queue.
+        // The invite is accepted afterwards, while the next poll is still
+        // farther away than the wake deadline.
+        await fixture.waitForState(warmup, 'done', limit: shutdownLimit);
+        final job = await fixture.accept(invitation);
+        expect(await notified.future.timeout(_wakeLimit), invitation);
+        await fixture.waitForJob(
+          job,
+          (row) => row['state'] == 'done',
+          reason:
+              'The committed invite should wake the worker before its next poll.',
+          limit: _wakeLimit,
+        );
+        await fixture.expectMergedOnce(job, attempts: 1);
+      },
+    );
   }, skip: skip);
 }
 
-Env _workerEnv(Env db) => Env(
+Env _workerEnv(
+  Env db, {
+  Duration idleDelay = const Duration(milliseconds: 50),
+}) => Env(
   environment: db.environment,
   serverUri: Uri.parse('http://127.0.0.1:2080'),
   publicOrigin: 'http://127.0.0.1:2080',
@@ -591,7 +638,7 @@ Env _workerEnv(Env db) => Env(
   printEnv: false,
   isDebugModeOn: false,
   sentryDsn: '',
-  taskOnEmptyDelay: const Duration(milliseconds: 50),
+  taskOnEmptyDelay: idleDelay,
 );
 
 class _Fixture {
@@ -661,6 +708,19 @@ class _Fixture {
       owner: _owner,
       user: _joined,
     );
+  }
+
+  Future<Completer<String>> observeMergeWake() async {
+    final listener = await openGate();
+    final notified = Completer<String>();
+    final subscription = listener.channels['phantom_merge_jobs'].listen((
+      message,
+    ) {
+      if (!notified.isCompleted) notified.complete(message);
+    });
+    addTearDown(subscription.cancel);
+    await listener.execute('LISTEN phantom_merge_jobs');
+    return notified;
   }
 
   Future<_Job> enqueue({
@@ -867,49 +927,67 @@ ORDER BY occurrence.id
         action,
       );
 
-  Future<({_Row row, int backend})> waitForClaimBehindScope(_Job job) async {
+  Future<void> withAccountHeld(
+    _Job job,
+    Future<void> Function(TxSession tx, int backend) action,
+  ) async {
+    final gate = await openGate();
+    final backend = (await gate.execute(
+      'SELECT pg_backend_pid()',
+    )).single.single;
+    if (backend is! int) {
+      fail('The account lock requires a PostgreSQL backend.');
+    }
+    await gate.runTx((tx) async {
+      await tx.execute(
+        Sql.named('SELECT id FROM public."user" WHERE id = @id FOR UPDATE'),
+        parameters: {'id': job.user},
+      );
+      await action(tx, backend);
+    });
+  }
+
+  Future<({_Row row, int backend})> waitForClaimAtAccount(
+    _Job job,
+    int blocker,
+  ) async {
     final lease = await waitForJob(
       job,
       (row) => row['lease_owner'] != null,
-      reason: 'A worker must commit the claim while the owner scope is held.',
+      reason: 'A worker must commit the claim before locking the account.',
       limit: _waitingLimit,
     );
     expect(lease['state'], 'queued');
     expect(lease['attempts'], 1);
     expect(
-      (lease['lease_until']! as DateTime).isAfter(DateTime.timestamp()),
-      isTrue,
+      lease['lease_until'],
+      isA<DateTime>().having(
+        (until) => until.isAfter(DateTime.timestamp()),
+        'unexpired',
+        isTrue,
+      ),
     );
-    final backends = await waitForScopeWaiters(job, {}, 1);
-    return (row: lease, backend: backends.single);
-  }
-
-  Future<Set<int>> ownerScopeBackends(_Job job, {bool granted = false}) async =>
-      {
-        for (final row in await sql(
-          '''
-WITH scope AS (SELECT hashtextextended('owner_graph:' || @owner, 4242) AS key)
-SELECT pid FROM pg_locks, scope
-  WHERE locktype = 'advisory' AND objsubid = 1 AND granted = @granted
+    final backends = await waitFor(
+      () => sql(
+        """
+SELECT pid FROM pg_locks
+  WHERE locktype = 'advisory' AND objsubid = 1 AND granted
     AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-    AND classid::bigint = ((key >> 32) & 4294967295)
-    AND objid::bigint = (key & 4294967295)
-''',
-          {'owner': job.owner, 'granted': granted},
-        ))
-          row.single! as int,
-      };
-
-  Future<Set<int>> waitForScopeWaiters(
-    _Job job,
-    Set<int> expected,
-    int count,
-  ) => waitFor(
-    () => ownerScopeBackends(job),
-    (backends) => backends.length == count && backends.containsAll(expected),
-    reason: 'The expected sessions must reach the held owner scope.',
-    limit: _waitingLimit,
-  );
+    AND classid::bigint = ((hashtextextended('owner_graph:' || @owner, 4242) >> 32) & 4294967295)
+    AND objid::bigint = (hashtextextended('owner_graph:' || @owner, 4242) & 4294967295)
+""",
+        {'owner': job.owner},
+      ),
+      (rows) => rows.length == 1,
+      reason:
+          'The worker must hold the owner scope before locking the account.',
+      limit: _waitingLimit,
+    );
+    final backend = backends.single.single;
+    if (backend is! int) fail('The claim requires a PostgreSQL backend.');
+    await waitForBackendBlockedBy(backend, blocker);
+    return (row: lease, backend: backend);
+  }
 
   Future<void> waitForBackendBlockedBy(int backend, int blocker) async {
     await waitFor(
@@ -1125,12 +1203,12 @@ class _RunningWorker {
     }
   }
 
-  Future<void> close() async {
+  Future<void> close({Duration limit = _passLimit}) async {
     if (_closed) return;
     _closed = true;
     try {
       _stop.send(null);
-      await _exited.future.timeout(_passLimit);
+      await _exited.future.timeout(limit);
       expect(_error, isNull, reason: 'The task worker must shut down cleanly.');
     } finally {
       _isolate.kill(priority: Isolate.immediate);

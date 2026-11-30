@@ -167,6 +167,7 @@ BeaconCase _beaconCase(_Handles handle) => BeaconCase(
   FakeBeaconHierarchyRepository(),
   FakeBeaconChildCreatePort(),
   buildLifecycleEffectsCase(),
+  closureRepository: ClosureRepository(handle()),
   attention: _attention(handle),
   env: _testEnv,
   logger: Logger('CrossHandleMatrixBeaconCase'),

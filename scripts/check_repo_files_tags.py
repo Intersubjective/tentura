@@ -16,11 +16,13 @@ support file it imports (transitively, relative imports only) contains:
     `packages/<name>/`).
 False positives only cost a few extra tests on such pushes; tag them anyway.
 
-Usage: scripts/check_repo_files_tags.py [--list]   (from anywhere)
+Use --list to list the external readers or --list-tag TAG to list suites
+that declare a particular library tag.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -75,20 +77,30 @@ def file_tags(source: str) -> set[str]:
 
 
 def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--list", action="store_true")
+    mode.add_argument("--list-tag", metavar="TAG")
+    args = parser.parse_args(argv)
     missing, tagged = [], []
     for package in PACKAGES:
         test_root = (REPO_ROOT / package / "test").resolve()
         for test in sorted(test_root.rglob("*_test.dart")):
             if "_bundle" in test.parts:
                 continue
+            rel = test.relative_to(REPO_ROOT).as_posix()
+            if args.list_tag:
+                if args.list_tag in file_tags(test.read_text(encoding="utf-8")):
+                    tagged.append(rel)
+                continue
             if not reads_outside(test.resolve(), test_root, set()):
                 continue
-            rel = test.relative_to(REPO_ROOT).as_posix()
             tagged.append(rel)
             if TAG not in file_tags(test.read_text(encoding="utf-8")):
                 missing.append(rel)
-    if "--list" in argv:
-        print("\n".join(tagged))
+    if args.list or args.list_tag:
+        for path in tagged:
+            print(path)
         return 0
     if missing:
         print(

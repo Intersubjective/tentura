@@ -1,10 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:get_it/get_it.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
-import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart'
+    show StoreLease;
 
 /// Gives owner surfaces the same Field snapshot and refresh lifecycle as the map.
 class PhantomFieldBuilder extends StatefulWidget {
@@ -18,18 +19,18 @@ class PhantomFieldBuilder extends StatefulWidget {
 }
 
 class _PhantomFieldBuilderState extends State<PhantomFieldBuilder> {
-  ConstellationFieldStoreCase? _store;
+  PhantomFieldAccess? _store;
   StoreLease? _lease;
 
   @override
   void initState() {
     super.initState();
-    final store = GetIt.I.maybeGet<ConstellationFieldStoreCase>();
-    if (store == null || !store.phantomsEnabled) return;
+    final store = PhantomFieldAccess.enabled;
+    if (store == null) return;
     _store = store;
     _lease = store.lease();
-    if (store.current.field == null) {
-      unawaited(store.requestRefresh(ConstellationRefreshReason.resume));
+    if (store.field == null) {
+      unawaited(store.load());
     }
   }
 
@@ -49,9 +50,9 @@ class _PhantomFieldBuilderState extends State<PhantomFieldBuilder> {
   Widget build(BuildContext context) {
     final store = _store;
     if (store == null) return widget.builder(context, null);
-    return StreamBuilder<ConstellationFieldStoreState>(
+    return StreamBuilder<void>(
       stream: store.changes,
-      builder: (context, _) => widget.builder(context, store.current.field),
+      builder: (context, _) => widget.builder(context, store.field),
     );
   }
 }

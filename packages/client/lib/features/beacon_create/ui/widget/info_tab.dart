@@ -499,6 +499,8 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     final now = _cubit.state;
     if (now.startAt != timingOnOpen.startAt ||
         now.endAt != timingOnOpen.endAt ||
+        now.deadlineDate != timingOnOpen.deadlineDate ||
+        now.cachedDeadlineDate != timingOnOpen.cachedDeadlineDate ||
         now.cachedDeadlineAt != timingOnOpen.cachedDeadlineAt ||
         now.cachedEventStartAt != timingOnOpen.cachedEventStartAt ||
         now.cachedEventEndAt != timingOnOpen.cachedEventEndAt) {
@@ -1164,7 +1166,8 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
   Future<void> _pickDeadline(BuildContext context) async {
     final today = _calendarDate(DateTime.now());
     final lastDate = today.add(const Duration(days: 365));
-    final rawInitial = _cubit.state.endAt;
+    final rawInitial =
+        _cubit.state.deadlineDate ?? _cubit.state.endAt?.toLocal();
     var initialDate = rawInitial != null ? _calendarDate(rawInitial) : today;
     if (initialDate.isBefore(today)) {
       initialDate = today;
@@ -1182,7 +1185,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     );
     _clearFocusAfterOverlay();
     if (picked != null) {
-      _cubit.setDeadline(picked);
+      _cubit.setDeadline(picked, dateOnly: true);
     }
   }
 
@@ -1285,6 +1288,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
   String _timingSummary(BeaconCreateState s) => formatScheduleSummary(
     s.startAt,
     s.endAt,
+    deadlineDate: s.deadlineDate,
     l10n: _l10n,
     now: DateTime.now(),
   );

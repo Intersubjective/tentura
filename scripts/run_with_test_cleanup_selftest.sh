@@ -277,12 +277,13 @@ check_referenced_web_tmpfs_sweep() {
 }
 
 check_locked_web_tmpfs_sweep() {
-  local workspace artifact owner_pid
+  local signal="$1" workspace artifact owner_pid status=0
   local kernel="$TMPDIR/dart_test.kernel.locked-web-control-$$"
   mkdir "$kernel"
   coproc LOCKED_WEB_OWNER {
-    exec bash "$ROOT/scripts/with_web_compiler_tmp.sh" python3 -u -c '
-import os, pathlib, time
+    exec env --default-signal=INT,QUIT setsid bash "$ROOT/scripts/with_web_compiler_tmp.sh" python3 -u -c '
+import os, pathlib, signal, time
+signal.signal(signal.SIGINT, signal.SIG_DFL)
 workspace = pathlib.Path(os.environ["TMPDIR"])
 output = workspace / "flutter_tools.sdk" / "flutter_tool.build" / "app.dill"
 output.parent.mkdir(parents=True)
@@ -315,7 +316,19 @@ time.sleep(30)
     bad "sweep deleted or changed the locked web workspace"
   fi
 
-  kill -KILL "$owner_pid" 2>/dev/null || true
+  if [[ "$signal" != KILL ]]; then
+    # Send the signal only to the wrapper so the test exercises forwarding.
+    kill -s "$signal" "$owner_pid"
+    wait "$owner_pid" 2>/dev/null || status=$?
+    if (( status != 128 + $(kill -l "$signal") )) || [[ -e "$workspace" ]]; then
+      bad "web workspace was not cleaned on $signal with the expected exit status"
+    else
+      ok "web workspace removed on $signal"
+    fi
+    return
+  fi
+
+  kill -KILL -- "-$owner_pid" 2>/dev/null || true
   wait "$owner_pid" 2>/dev/null || true
   if ! TENTURA_TEST_CLEANUP_SYSTEM_TMP="$TMPDIR" "$WRAP" --sweep-only; then
     bad "sweep after the locked web compiler died did not exit 0"
@@ -326,10 +339,105 @@ time.sleep(30)
   fi
 }
 
+check_web_workspace_exit() {
+  local status expected workspace
+  for expected in 0 23; do
+    status=0
+    # Exercise stdin and the child's arguments as well as the exit status.
+    workspace="$(printf '%s\n' 'reload command' |
+      bash "$ROOT/scripts/with_web_compiler_tmp.sh" bash -c '
+        read -r input
+        [[ "$input" == "$1" ]] || exit 99
+        mkdir -p "$TMPDIR/flutter_tools.sdk"
+        touch "$TMPDIR/flutter_tools.sdk/app.dill"
+        printf "%s\n" "$TMPDIR"
+        exit "$2"
+      ' bash 'reload command' "$expected")" || status=$?
+    if [[ "$status" != "$expected" || "$workspace" != "$TMPDIR"/flutter_tools.tentura-web.* ]]; then
+      bad "web launcher did not preserve stdin, arguments, or exit status $expected"
+    elif [[ -e "$workspace" ]]; then
+      bad "web workspace survived command exit $expected"
+    else
+      ok "web workspace removed after command exit $expected"
+    fi
+  done
+}
+
+check_local_web_launch_commands() {
+  local bare
+  if bare="$(cd "$ROOT" && rg -n '^[[:space:]]*(exec |if run_step |cd packages/client && )?flutter (run|drive|build web)\b' \
+    DEVELOPMENT.md docs/local-integration-tests.md docs/production-deploy.md \
+    docs/adr/0006-client-sentry-observability.md packages/client/README.md \
+    packages/client/integration_test/support/run_room_typing_browser.sh \
+    scripts/run-flutter-web-local.sh scripts/run_client_integration_web_local.sh \
+    scripts/run_client_profile_web_bench_local.sh scripts/run_realtime_multiclient_web_local.sh \
+    scripts/e2e_focus scripts/e2e_local_database -g '*.sh' -g '*.md')"; then
+    bad "local web commands bypass the workspace lock: $bare"
+  elif [[ "$?" != 1 ]]; then
+    bad "could not check local web launch commands"
+  else
+    ok "local web launch commands are wrapped"
+  fi
+}
+
+check_ide_web_launch_commands() {
+  local sdk="$TMPDIR/fixture flutter sdk" workspace
+  if python3 - "$ROOT" <<'PY'
+import json, pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+for folder, scripts in ((".vscode", "scripts"), ("packages/client/.vscode", "../../scripts")):
+    tool = "${workspaceFolder}/" + scripts + "/flutter-web-with-tmp.sh"
+    for config in ("launch.json", "tasks.json"):
+        path = root / folder / config
+        source = re.sub(r"(?m)^\s*//[^\n]*", "", path.read_text())
+        data = json.loads(re.sub(r",\s*([}\]])", r"\1", source))
+        if config == "launch.json":
+            entries = (entry for entry in data["configurations"] if "chrome" in entry.get("args", []))
+            key = "customTool"
+        else:
+            entries = (entry for entry in data["tasks"] if entry.get("args", [])[:2] == ["build", "web"])
+            key = "command"
+        for entry in entries:
+            if entry.get("linux", {}).get(key) != tool:
+                sys.exit(f"{path}: {entry.get('name') or entry['label']} bypasses the workspace lock")
+PY
+  then
+    ok "Linux IDE web launch commands are wrapped"
+  else
+    bad "Linux IDE web launch commands bypass the workspace lock"
+  fi
+
+  mkdir -p "$sdk/bin"
+  cat >"$sdk/bin/flutter" <<'SH'
+#!/usr/bin/env bash
+set -eu
+[[ "$#" == 2 && "$1" == run && "$2" == 'argument with spaces' ]]
+[[ "$TMPDIR" == */flutter_tools.tentura-web.* ]]
+if flock -n "$TMPDIR" true; then
+  exit 99
+fi
+printf '%s\n' "$TMPDIR"
+SH
+  chmod +x "$sdk/bin/flutter"
+  if workspace="$(FLUTTER_ROOT="$sdk" "$ROOT/scripts/flutter-web-with-tmp.sh" run 'argument with spaces')" &&
+    [[ "$workspace" == "$TMPDIR"/flutter_tools.tentura-web.* && ! -e "$workspace" ]]; then
+    ok "IDE wrapper used the selected SDK under the lock and cleaned its workspace"
+  else
+    bad "IDE wrapper did not preserve the SDK, arguments, lock, or cleanup"
+  fi
+}
+
 if [[ "${1:-}" == --web-tmpfs-only ]]; then
   check_web_tmpfs_sweep
   check_referenced_web_tmpfs_sweep
-  check_locked_web_tmpfs_sweep
+  check_locked_web_tmpfs_sweep KILL
+  check_locked_web_tmpfs_sweep TERM
+  check_locked_web_tmpfs_sweep INT
+  check_locked_web_tmpfs_sweep HUP
+  check_web_workspace_exit
+  check_local_web_launch_commands
+  check_ide_web_launch_commands
   exit "$((fail != 0))"
 fi
 
@@ -357,7 +465,13 @@ if [[ ! -d "$KERNEL_GONE" ]]; then ok "unreferenced dart_test.kernel dir removed
 
 check_web_tmpfs_sweep
 check_referenced_web_tmpfs_sweep
-check_locked_web_tmpfs_sweep
+check_locked_web_tmpfs_sweep KILL
+check_locked_web_tmpfs_sweep TERM
+check_locked_web_tmpfs_sweep INT
+check_locked_web_tmpfs_sweep HUP
+check_web_workspace_exit
+check_local_web_launch_commands
+check_ide_web_launch_commands
 
 # --- 2. PID-1 flutter_tester stand-in is killed; dartdevc compiler is not ---
 TESTER_MARK="selftest_flutter_tester_$$"

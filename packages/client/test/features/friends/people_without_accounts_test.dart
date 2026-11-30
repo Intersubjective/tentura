@@ -57,13 +57,14 @@ import '../contacts/contacts_case_test.dart' show FakeContactsRepository;
 const _annaId = 'PHanna0000001';
 const _borisId = 'PHboris000001';
 const _annaInvite = 'Ianna00000001';
+const _rotatedAnnaInvite = 'Irotated00001';
 const _borisInvite = 'Iboris0000001';
 const _ordinaryInvite = 'Iclara0000001';
 const _viewer = 'Uviewer000001';
 const _fieldQuery = 'ConstellationFieldFetch';
 const _invitationsQuery = 'InvitationsFetchByUserId';
 const _heading = 'Not on Tentura yet';
-const _ruHeading = 'Ещё не в Tentura';
+const _ruHeading = 'Ещё не в Тентуре';
 const _neighbours = PersonTag(
   id: 'Tneighbours',
   name: 'Neighbours',
@@ -260,6 +261,133 @@ void main() {
       });
     });
   });
+
+  testWidgets(
+    'My People uses the Russian status for a person without an account',
+    (tester) async {
+      await _withPeopleScreen(tester, (screen) async {
+        screen.people = [_anna(screen.now)];
+        await screen.refreshField();
+        await screen.pump(locale: const Locale('ru'));
+        expect(find.text('Anna K.'), findsOneWidget);
+        expect(find.text('Ещё не в Тентуре'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    },
+  );
+
+  for (final rotate in [false, true]) {
+    testWidgets(
+      rotate
+          ? 'Pending replaces a rotated personal link without increasing the badge'
+          : 'Pending lists the first personal link without reopening My People',
+      (tester) async {
+        final clipboard = <String>[];
+        final messenger = tester.binding.defaultBinaryMessenger
+          ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              clipboard.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        await _withPeopleScreen(tester, (screen) async {
+          screen
+            ..includeInvites = true
+            ..personalInvite = rotate ? _annaInvite : null
+            ..storePersonalLinkWrites = true
+            ..people = [_anna(screen.now, inviteDaysAgo: rotate ? 8 : null)];
+          await screen.refreshField();
+          await screen.pump(
+            child: const FriendsScreen(initialTab: kHomeTabInvitations),
+          );
+          await _pumpUntil(
+            tester,
+            () => find.text('Clara').evaluate().isNotEmpty,
+          );
+          expect(find.text('Clara'), findsOneWidget);
+          expect(_invitesTab(screen.l10n, rotate ? 2 : 1), findsOneWidget);
+          expect(find.text('Anna K.'), rotate ? findsOneWidget : findsNothing);
+
+          if (rotate) {
+            await tester.tap(find.text('Anna K.'));
+            await tester.pumpAndSettle();
+            final action = find.text(screen.l10n.personPanelNewLink);
+            expect(action, findsOneWidget);
+            await tester.ensureVisible(action);
+            await tester.tap(action);
+          } else {
+            await tester.tap(
+              find.widgetWithText(Tab, screen.l10n.friendsTitle),
+            );
+            await tester.pumpAndSettle();
+            final action = find.textContaining(
+              RegExp(r'^Copy (invite )?link$', caseSensitive: false),
+            );
+            expect(action, findsOneWidget);
+            await tester.ensureVisible(action);
+            await tester.tap(action);
+          }
+
+          final newInvite = rotate ? _rotatedAnnaInvite : _annaInvite;
+          await _pumpUntil(tester, () => clipboard.isNotEmpty);
+          expect(clipboard, [inviteShareUri(newInvite).toString()]);
+          await tester.pumpAndSettle();
+          if (rotate) {
+            final action = find.text(screen.l10n.personPanelNewLink);
+            Navigator.of(tester.element(action)).pop();
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.widgetWithText(Tab, screen.l10n.friendsTitle),
+            );
+            await tester.pumpAndSettle();
+          }
+          await tester.tap(
+            find
+                .textContaining(screen.l10n.invitationScreenTitle)
+                .hitTestable(),
+          );
+          await tester.pumpAndSettle();
+          await _pumpUntil(
+            tester,
+            () => find.text('Anna K.').evaluate().isNotEmpty,
+          );
+          expect(find.text('Clara'), findsOneWidget);
+          expect(find.text('Anna K.'), findsOneWidget);
+          expect(_invitesTab(screen.l10n, 2), findsOneWidget);
+
+          // The visible row's Delete action must act on the replacement link.
+          if (rotate) {
+            await tester.tap(
+              find.descendant(
+                of: find.widgetWithText(ListTile, 'Anna K.'),
+                matching: find.byTooltip(screen.l10n.buttonDelete),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(screen.l10n.buttonRemoveInvite));
+            await _pumpUntil(
+              tester,
+              () => _invitesTab(screen.l10n, 1).evaluate().isNotEmpty,
+            );
+            expect(
+              screen
+                  .calls('InvitationDeleteById')
+                  .map((call) => call.variables['id']),
+              [newInvite],
+            );
+            expect(find.text('Anna K.'), findsNothing);
+            expect(_invitesTab(screen.l10n, 1), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        });
+      },
+    );
+  }
 
   group('Pending invitations for people without accounts', () {
     test(
@@ -801,6 +929,8 @@ class _PeopleWire {
   List<Map<String, dynamic>> people = [];
   bool includeInvites = false;
   bool inviteDeleted = false;
+  String? personalInvite = _annaInvite;
+  bool storePersonalLinkWrites = false;
 
   Iterable<WireSent> calls(String operation) =>
       sent.where((call) => call.operationName == operation);
@@ -817,9 +947,9 @@ class _PeopleWire {
         return _ttl;
       case _invitationsQuery:
         final rows = [
-          if (includeInvites && !inviteDeleted)
+          if (includeInvites && !inviteDeleted && personalInvite != null)
             _inviteJson(
-              _annaInvite,
+              personalInvite!,
               now.subtract(const Duration(days: 8, hours: 1)),
               phantomId: _annaId,
             ),
@@ -838,13 +968,23 @@ class _PeopleWire {
           pendingCount: rows.length,
         );
       case 'InvitationDeleteById':
-        if (call.variables['id'] != _annaInvite) {
+        if (call.variables['id'] != personalInvite) {
           return {'invitationDelete': false};
         }
         inviteDeleted = true;
         people = [_anna(now)];
         return {'invitationDelete': true};
+      case 'PhantomInviteRotate':
+        expect(call.variables['id'], _annaId);
+        personalInvite = _rotatedAnnaInvite;
+        people = [_anna(now, inviteDaysAgo: 0)];
+        return {'phantomInviteRotate': personalInvite};
       case 'PhantomInviteEnsure':
+        if (storePersonalLinkWrites && call.variables['id'] == _annaId) {
+          personalInvite ??= _annaInvite;
+          people = [_anna(now, inviteDaysAgo: 0)];
+          return {'phantomInviteEnsure': personalInvite};
+        }
         return {
           'phantomInviteEnsure': switch (call.variables['id']) {
             _annaId => _annaInvite,

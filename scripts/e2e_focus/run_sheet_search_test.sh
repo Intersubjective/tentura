@@ -10,7 +10,7 @@ if [[ ! -d "$ROOT/scripts/e2e_focus/node_modules/playwright" ]]; then
     --cache "${XDG_CACHE_HOME:-$HOME/.cache}/npm" --ignore-scripts --no-audit --no-fund
 fi
 cd "$ROOT/packages/client"
-flutter build web --profile --wasm --no-pub --no-web-resources-cdn \
+bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter build web --profile --wasm --no-pub --no-web-resources-cdn \
   --dart-define-from-file=env/local-web.env \
   --output="${FOCUS_WEB_DIR:-/tmp/tentura-focus-profile-web}"
 cd "$ROOT"

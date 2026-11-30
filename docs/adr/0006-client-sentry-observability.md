@@ -38,7 +38,8 @@ Tentura uses three Sentry projects: **server**, **client** (this ADR), and **lan
 ## Enabling source-map upload later (dart2js path)
 
 ```bash
-flutter build web --release --source-maps   # drop --wasm for readable traces
+cd packages/client
+bash ../../scripts/with_web_compiler_tmp.sh flutter build web --release --source-maps   # drop --wasm for readable traces
 export SENTRY_AUTH_TOKEN=...
 export SENTRY_ORG=intersubjective
 export SENTRY_PROJECT=tentura-client

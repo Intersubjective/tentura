@@ -24,7 +24,8 @@
 # first has TENTURA_TEST_TMP_MIN_MB free (default 3072); if neither has, the
 # run refuses to start rather than fall back to disk. scripts/run_tests.sh
 # keeps server runs within that by running big file lists in chunks. The
-# wrapper also batches direct pool-size-one PostgreSQL runs with explicit files.
+# wrapper batches direct pool-size-one PostgreSQL runs with explicit files and
+# uses CI's file selector for the serial multi-connection PostgreSQL check.
 # Explicit TMPDIR values (including sandbox-provided ones) are preserved.
 # The leftover sweep covers both /tmp and the effective TMPDIR.
 #
@@ -89,7 +90,7 @@ STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"
 # target: perf scripts that set POSTGRES_HOST/PORT/DBNAME (tentura_perfsynth
 # and its copies live in `postgres`) keep theirs. TENTURA_TEST_PG=shared
 # opts out. Nested wrapped runs inherit the choice through the environment.
-if [[ -z "${CI:-}" && "${TENTURA_TEST_PG:-}" != shared &&
+if [[ "${TENTURA_TEST_PG:-}" != shared &&
       -z "${POSTGRES_HOST:-}${POSTGRES_PORT:-}${POSTGRES_DBNAME:-}" ]] &&
    [[ "$(docker inspect -f '{{.State.Running}}' postgres-test 2>/dev/null)" == true ]]; then
   export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5433
@@ -694,6 +695,26 @@ else:
 PY
 }
 
+# Dart loads unrelated suites to discover tags when no test paths are given.
+# Give the serial server check the same candidates as CI, keeping Dart's filters.
+select_multi_connection_pg_tests() {
+  local -n command_args="$1"
+  local files script_dir="${SELF%/*}"
+  [[ "$PWD" -ef "$script_dir/../packages/server" &&
+     "${#command_args[@]}" -eq 8 &&
+     "${command_args[0]##*/}" == dart &&
+     "${command_args[*]:1}" == "test --tags multi-connection --exclude-tags mr -j 1" ]] || return 0
+
+  files="$(python3 "$script_dir/ci_select_tests.py" test --tag multi-connection)" || return
+  if [[ -z "$files" ]]; then
+    log "No server test files mention the multi-connection tag."
+    return 79
+  fi
+  local -a selected
+  mapfile -t selected <<< "$files"
+  command_args+=("${selected[@]}")
+}
+
 # The pool-size-one check may pass the entire PG inventory to one dart test.
 # Only split the options whose behavior is preserved across independent runs.
 batch_pool_one_pg_tests() {
@@ -804,6 +825,7 @@ main() {
     CMD_SUMMARY="$(pwd | sed "s|$HOME|~|"): ${cmd[*]:0:6}" acquire_test_lock "$wait_secs" || exit 75
   fi
 
+  select_multi_connection_pg_tests cmd
   batch_pool_one_pg_tests cmd
 
   local run_id

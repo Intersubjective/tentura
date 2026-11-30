@@ -253,6 +253,45 @@ void main() {
     return wire;
   }
 
+  testWidgets('Post Chat displays the edited text of a linked off-page reply', (
+    tester,
+  ) async {
+    const editedText = 'Нужна длинная лестница';
+    const deadline = Duration(seconds: 5);
+    final server = RoomHintWireServer()
+      ..messageRows = [_messageRow(_ordinaryId, _otherText, 2)]
+      ..messageTargets[_sourceId] = _messageRow(_sourceId, _sourceText, 1);
+    final wire = await startWire(tester, server);
+    final room = await _openRoom(tester, wire, const RoomCapabilities.post());
+    Finder displayedMessage(String body) => find.byWidgetPredicate(
+      (widget) => widget is RoomMessageTextBody && widget.display == body,
+    );
+
+    expect(displayedMessage(_otherText), findsOneWidget);
+    expect(displayedMessage(_sourceText), findsNothing);
+    await tester.runAsync(() async {
+      final linked = room.stream
+          .firstWhere((state) => state.scrollToMessageId == _sourceId)
+          .timeout(deadline);
+      room.prepareThreadScroll(messageId: _sourceId);
+      await linked;
+    });
+    await tester.pumpAndSettle();
+    expect(displayedMessage(_sourceText), findsOneWidget);
+    expect(room.state.pinnedJumpMessageIds, [_sourceId]);
+    room.clearScrollToMessageTarget();
+
+    server.messageTargets[_sourceId] = _messageRow(_sourceId, editedText, 1);
+    await tester.runAsync(
+      () => room.reloadMessages(silent: true).timeout(deadline),
+    );
+    await tester.pumpAndSettle();
+
+    expect(displayedMessage(_otherText), findsOneWidget);
+    expect(displayedMessage(editedText), findsOneWidget);
+    expect(displayedMessage(_sourceText), findsNothing);
+  });
+
   group('Child Request footers on loaded chat messages', () {
     const childId = 'child-1';
     const childTitle = 'Лестница для ремонта';

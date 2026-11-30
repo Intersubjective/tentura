@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -10,7 +10,6 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/share_link.dart';
 
 import '../../domain/entity/phantom.dart';
-import '../../domain/port/phantom_repository_port.dart';
 
 String? phantomInviteAge(Phantom person, DateTime now, L10n l10n) {
   final sentAt = person.inviteCreatedAt;
@@ -25,10 +24,7 @@ Future<void> copyPhantomInviteLink(
   required String id,
   bool rotate = false,
 }) async {
-  final repository = GetIt.I<PhantomRepositoryPort>();
-  final code = rotate
-      ? await repository.inviteRotate(id: id)
-      : await repository.inviteEnsure(id: id);
+  final code = await PhantomActions().invite(id, rotate: rotate);
   if (context.mounted) {
     await copyShareLink(context, link: inviteShareUri(code).toString());
   }
@@ -40,7 +36,7 @@ Future<void> sharePlaceholderRequest(
   required String beaconId,
   String? note,
 }) async {
-  final link = await GetIt.I<PhantomRepositoryPort>().forwardRequest(
+  final link = await PhantomActions().forwardRequest(
     phantomId: phantomId,
     beaconId: beaconId,
     note: note,

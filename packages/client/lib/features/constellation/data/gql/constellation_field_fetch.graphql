@@ -50,6 +50,7 @@ query ConstellationFieldFetch(
       primaryNeedSlug
       startAt
       endAt
+      deadlineDate
       lastActivityAt
       addressLabel
       hasCoordinates
@@ -103,6 +104,12 @@ query ConstellationFieldFetch(
       inviteCreatedAt
       createdAt
     }
+    ties {
+      id
+      fromId
+      toId
+      kind
+    }
     anchorProjection {
       revision
       anchors {
@@ -141,6 +148,7 @@ query ConstellationFieldFetch(
         primaryNeedSlug
         startAt
         endAt
+        deadlineDate
         lastActivityAt
         addressLabel
         hasCoordinates

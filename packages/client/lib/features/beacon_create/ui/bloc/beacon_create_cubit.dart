@@ -719,6 +719,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
           initialServerImageIds: const {},
           startAt: startAt,
           endAt: endAt,
+          deadlineDate: keepWhen ? source.deadlineDate : null,
+          cachedDeadlineDate: keepWhen ? source.deadlineDate : null,
           cachedDeadlineAt: startAt == null ? endAt : null,
           cachedEventStartAt: startAt,
           cachedEventEndAt: startAt != null ? endAt : null,
@@ -779,7 +781,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       emit(
         _loadedState(beacon).copyWith(
           editId: beacon.id,
-          cachedDeadlineAt: beacon.startAt == null ? beacon.endAt : null,
           cachedEventStartAt: beacon.startAt,
           cachedEventEndAt: beacon.startAt != null ? beacon.endAt : null,
         ),
@@ -815,6 +816,9 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       location: coordinates != null ? beacon.addressLabel ?? '' : '',
       startAt: beacon.startAt,
       endAt: beacon.endAt,
+      deadlineDate: beacon.deadlineDate,
+      cachedDeadlineAt: beacon.startAt == null ? beacon.endAt : null,
+      cachedDeadlineDate: beacon.deadlineDate,
       primaryNeedSlug: beacon.primaryNeedSlug,
       coverKey: beacon.coverImage?.key,
       coverSource: beacon.coverSource,
@@ -979,6 +983,10 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       state.copyWith(
         startAt: startAt,
         endAt: endAt,
+        deadlineDate: null,
+        cachedDeadlineDate: startAt == null && endAt != null
+            ? null
+            : state.cachedDeadlineDate,
         cachedEventStartAt: startAt ?? state.cachedEventStartAt,
         cachedEventEndAt: startAt != null ? endAt : state.cachedEventEndAt,
         cachedDeadlineAt: startAt == null && endAt != null
@@ -991,11 +999,18 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
 
   /// Deadline timing: only [endAt] is set ("needs to happen by"); `startAt` is
   /// cleared so the card derives a deadline (vs an event) from nullability.
-  void setDeadline(DateTime? endAt) {
+  void setDeadline(DateTime? endAt, {bool dateOnly = false}) {
+    final deadlineDate = dateOnly && endAt != null
+        ? DateTime.utc(endAt.year, endAt.month, endAt.day)
+        : null;
     emit(
       state.copyWith(
         startAt: null,
         endAt: endAt,
+        deadlineDate: deadlineDate,
+        cachedDeadlineDate: endAt == null
+            ? state.cachedDeadlineDate
+            : deadlineDate,
         cachedDeadlineAt: endAt ?? state.cachedDeadlineAt,
       ),
     );
@@ -1009,6 +1024,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       state.copyWith(
         startAt: startAt,
         endAt: endAt,
+        deadlineDate: null,
         cachedEventStartAt: startAt,
         cachedEventEndAt: endAt,
       ),
@@ -1023,6 +1039,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       state.copyWith(
         startAt: snapshot.startAt,
         endAt: snapshot.endAt,
+        deadlineDate: snapshot.deadlineDate,
+        cachedDeadlineDate: snapshot.cachedDeadlineDate,
         cachedDeadlineAt: snapshot.cachedDeadlineAt,
         cachedEventStartAt: snapshot.cachedEventStartAt,
         cachedEventEndAt: snapshot.cachedEventEndAt,
@@ -1033,7 +1051,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
 
   /// Clears all schedule dates (flexible / no date).
   void clearTiming() {
-    emit(state.copyWith(startAt: null, endAt: null));
+    emit(state.copyWith(startAt: null, endAt: null, deadlineDate: null));
     _scheduleAutosave();
   }
 
@@ -1043,22 +1061,35 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     final s = state;
     switch (kind) {
       case BeaconScheduleKind.none:
-        emit(s.copyWith(startAt: null, endAt: null));
+        emit(s.copyWith(startAt: null, endAt: null, deadlineDate: null));
       case BeaconScheduleKind.deadline:
         final fromEventEnd = s.endAt ?? s.cachedEventEndAt;
         final fromEventStart = s.startAt ?? s.cachedEventStartAt;
         final picked = fromEventEnd ?? fromEventStart ?? s.cachedDeadlineAt;
+        final date =
+            s.deadlineDate ??
+            (fromEventEnd == null && fromEventStart == null
+                ? s.cachedDeadlineDate
+                : null);
         emit(
           s.copyWith(
             startAt: null,
             endAt: picked,
+            deadlineDate: date,
+            cachedDeadlineDate: picked == null ? s.cachedDeadlineDate : date,
             cachedDeadlineAt: picked ?? s.cachedDeadlineAt,
           ),
         );
       case BeaconScheduleKind.event:
         final cachedStart = s.cachedEventStartAt;
         if (cachedStart != null) {
-          emit(s.copyWith(startAt: cachedStart, endAt: s.cachedEventEndAt));
+          emit(
+            s.copyWith(
+              startAt: cachedStart,
+              endAt: s.cachedEventEndAt,
+              deadlineDate: null,
+            ),
+          );
           return;
         }
 
@@ -1068,12 +1099,13 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
             s.copyWith(
               startAt: promote,
               endAt: null,
+              deadlineDate: null,
               cachedEventStartAt: promote,
               cachedEventEndAt: null,
             ),
           );
         } else {
-          emit(s.copyWith(startAt: null, endAt: null));
+          emit(s.copyWith(startAt: null, endAt: null, deadlineDate: null));
         }
     }
     _scheduleAutosave();
@@ -1287,6 +1319,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
           : state.description,
       startAt: state.startAt,
       endAt: state.endAt,
+      deadlineDate: state.deadlineDate,
       images: state.images,
       primaryNeedSlug: state.primaryNeedSlug,
       coverSource: state.coverSource,

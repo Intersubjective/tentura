@@ -1,9 +1,11 @@
 """Import-graph test selection (scripts/affected_tests.py): a test is selected
 exactly when a changed file reaches it through imports, and every input the
-graph cannot see follows the rule its docstring states. Runs in the lints
-shard, on a small synthetic workspace plus one pass over the real tree."""
+graph cannot see follows the rule its docstring states. Also checks the
+Alloy affected-test wrapper. Runs in the lints shard."""
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,44 @@ SCRIPT = REPO / "scripts" / "affected_tests.py"
 
 CLIENT = "packages/client"
 SERVER = "packages/server"
+
+
+class AlloyAffectedWrapperTest(unittest.TestCase):
+    def test_reports_both_profile_statuses_and_fails_if_either_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            scripts = Path(directory) / "scripts"
+            scripts.mkdir()
+            wrapper = scripts / "run-alloy-affected-checks.sh"
+            shutil.copyfile(REPO / "scripts" / wrapper.name, wrapper)
+            runner = scripts / "run_tests.sh"
+            runner.write_text(
+                '#!/usr/bin/env bash\n'
+                '[[ "$AFFECTED_FULL" == 1 ]] || exit 98\n'
+                'case "$1" in\n'
+                '  server-affected) exit "$SERVER_RESULT" ;;\n'
+                '  client-affected) exit "$CLIENT_RESULT" ;;\n'
+                '  *) exit 99 ;;\n'
+                'esac\n',
+            )
+            runner.chmod(0o755)
+
+            for server, client in ((0, 0), (7, 0), (0, 9), (7, 9)):
+                with self.subTest(server=server, client=client):
+                    result = subprocess.run(
+                        ["bash", str(wrapper)],
+                        cwd=directory,
+                        env={**os.environ, "SERVER_RESULT": str(server), "CLIENT_RESULT": str(client)},
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                    self.assertEqual(
+                        result.stdout,
+                        f"server-affected exit {server}\nclient-affected exit {client}\n",
+                    )
+                    self.assertEqual(result.stderr, "")
+                    self.assertEqual(result.returncode, int(server != 0 or client != 0))
+
 
 ARB = {"@@locale": "en", "greeting": "Hi", "farewell": "Bye", "@farewell": {}}
 

@@ -2128,6 +2128,7 @@ final class _Stack {
       hierarchy,
       FakeBeaconChildCreatePort(),
       lifecycleEffects,
+      closureRepository: ClosureRepository(db),
       attentionIntents: intents,
       attention: attention,
       env: env,

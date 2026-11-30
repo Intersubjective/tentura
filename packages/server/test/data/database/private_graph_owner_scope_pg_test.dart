@@ -43,6 +43,7 @@ const _privateGraphTables = {
   'phantom_merge',
   'phantom_pending_forward',
   'phantom_tag_member',
+  'phantom_tie',
 };
 
 const _enableEnforcement = "SET LOCAL tentura.owner_scope_enforce = 'on'";

@@ -1,17 +1,23 @@
 @Tags(['pg', 'multi-connection'])
 library;
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:injectable/injectable.dart' show Environment;
+import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/data/database/main_db_pool.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/owner_graph_contention.dart';
@@ -54,10 +60,10 @@ Future<void> main() async {
   );
   final skip = await pgSkipReason(target);
 
-  group('Private notes about people', () {
-    late _Fixtures fixtures;
-    late _NotesApi api;
+  late _Fixtures fixtures;
+  late _NotesApi api;
 
+  void setUpApi({bool debug = false}) {
     setUpAll(() async {
       final previousWarning =
           driftRuntimeOptions.dontWarnAboutMultipleDatabases;
@@ -79,12 +85,36 @@ Future<void> main() async {
       });
 
       fixtures = _Fixtures(session.writer);
-      await configureSessionDatabaseTestGraph(target.databaseEnv);
+      final base = target.databaseEnv;
+      final endpoint = base.pgEndpoint;
+      await configureSessionDatabaseTestGraph(
+        debug
+            ? Env(
+                environment: Environment.dev,
+                isDebugModeOn: true,
+                serverUri: Uri.parse('http://127.0.0.1:2080'),
+                publicOrigin: 'http://127.0.0.1:2080',
+                publicKey: Env.kJwtPublicKey,
+                privateKey: Env.kJwtPrivateKey,
+                workersCount: 1,
+                pgHost: endpoint.host,
+                pgPort: endpoint.port,
+                pgDatabase: endpoint.database,
+                pgUsername: endpoint.username,
+                pgPassword: endpoint.password,
+                printEnv: false,
+              )
+            : base,
+      );
       await expectDefaultOwnerScopeEnforcement(getIt<TenturaDb>());
       api = _NotesApi((await getIt.getAsync<RootRouter>()).routeHandler());
     });
 
     setUp(() => fixtures.reset());
+  }
+
+  group('Private notes about people', () {
+    setUpApi();
 
     for (final MapEntry(key: kind, value: subject) in _subjectKinds.entries) {
       test('an author can save, read and delete a note on $kind', () async {
@@ -373,12 +403,37 @@ Future<void> main() async {
         },
       );
 
-      test('keeps the stored private entry ID after linking', () async {
-        await fixtures.allowLinkToPerson(_owner);
-        await api.save(_phantomSubject, 'Plumber, knows Anna');
-        await api.link(_firstPhantom);
+      group('Linked note search results', () {
+        test(
+          'a private entry matches under the account while linked and under its own ID after undo',
+          () async {
+            await fixtures.allowLinkToPerson(_owner);
+            await api.save(_phantomSubject, 'plumber from Kyiv');
+            final before = await api.search('plumber');
 
-        expect(await api.search('plumber'), [_searchHit(_phantomSubject)]);
+            await api.link(_firstPhantom);
+            final linked = await api.search('plumber');
+
+            await api.unlink(_firstPhantom);
+            final undone = await api.search('plumber');
+
+            expect(before, [_searchHit(_phantomSubject)]);
+            expect(undone, [_searchHit(_phantomSubject)]);
+            expect(linked, [_searchHit(_personSubject)]);
+          },
+        );
+
+        test(
+          'matching notes on the account and linked entry return one account result',
+          () async {
+            await fixtures.allowLinkToPerson(_owner);
+            await api.save(_phantomSubject, 'plumber from Kyiv');
+            await api.save(_personSubject, 'plumber, owes me a call');
+            await api.link(_firstPhantom);
+
+            expect(await api.search('plumber'), [_searchHit(_personSubject)]);
+          },
+        );
       });
 
       for (final (query, expected) in [
@@ -657,6 +712,134 @@ Future<void> main() async {
       );
     });
   }, skip: skip);
+
+  group(
+    'Private note requests keep text out of debug logs',
+    () {
+      setUpApi(debug: true);
+      setUp(() async {
+        expect(getIt<MainDbPool>().logStatements, isTrue);
+        final log = await _captureRequestLog(() async {
+          // This unrelated API call establishes that ordinary statement
+          // logging is active and that the capture sees it.
+          await api.renamePhantom(_firstPhantom, _firstRenamed);
+        });
+        expect(log, contains('Drift: Sent'));
+      });
+
+      test('a successful note write keeps its body out of logs', () async {
+        const body = 'zq-private-body-77';
+        final log = await _captureRequestLog(
+          () => api.save(_phantomSubject, body),
+        );
+
+        expect((await api.read(_phantomSubject)).single.body, body);
+        expect(log, isNot(contains(body)));
+      });
+
+      test(
+        'successful note reads and searches keep body and query out of logs',
+        () async {
+          const body = 'zq-private-body-77';
+          const query = 'zq-private-query-88';
+          // Seed outside the capture so each request is judged on its own.
+          await fixtures.insertNote(_phantomSubject, body);
+          await fixtures.insertNote(_secondSubject, query);
+          final readLog = await _captureRequestLog(() async {
+            expect(
+              (await api.read(_phantomSubject)).single.body,
+              body,
+            );
+          });
+          final searchLog = await _captureRequestLog(() async {
+            expect(await api.search(query), [_searchHit(_secondSubject)]);
+          });
+
+          expect(readLog, isNot(anyOf(contains(body), contains(query))));
+          expect(searchLog, isNot(anyOf(contains(body), contains(query))));
+        },
+      );
+
+      test(
+        'a rejected note write keeps its submitted body out of logs',
+        () async {
+          const body = 'zq-private-body-77';
+          const nonexistent = (userId: null, phantomId: 'PH000000000098');
+          final log = await _captureRequestLog(() async {
+            final reply = await api.upsert(nonexistent, body);
+            _expectUnavailable(reply, 'personNoteUpsert', privateBody: body);
+          });
+
+          expect(await fixtures.notes(), isEmpty);
+          expect(log, isNot(contains(body)));
+        },
+      );
+    },
+    skip: skip,
+  );
+}
+
+Future<String> _captureRequestLog(Future<void> Function() request) async {
+  final lines = <String>[];
+  final root = Logger.root;
+  final previousLevel = root.level;
+  root.level = Level.ALL;
+  final subscription = root.onRecord.listen((record) {
+    lines.add(
+      '${record.message} ${record.error} ${record.stackTrace} ${record.object}',
+    );
+  });
+  try {
+    final output = _CapturedOutput();
+    await runZoned(
+      () => IOOverrides.runZoned(
+        request,
+        stdout: () => output,
+        stderr: () => output,
+      ),
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) => lines.add(line),
+      ),
+    );
+    lines.add(output.text.toString());
+  } finally {
+    await subscription.cancel();
+    root.level = previousLevel;
+  }
+  return lines.join('\n');
+}
+
+final class _CapturedOutput implements Stdout {
+  final text = StringBuffer();
+
+  @override
+  void write(Object? object) => text.write(object);
+
+  @override
+  void writeln([Object? object = '']) => text.writeln(object);
+
+  @override
+  void writeAll(Iterable<dynamic> objects, [String separator = '']) =>
+      text.writeAll(objects, separator);
+
+  @override
+  void writeCharCode(int charCode) => text.writeCharCode(charCode);
+
+  @override
+  void add(List<int> data) => text.write(utf8.decode(data));
+
+  @override
+  Future<void> addStream(Stream<List<int>> stream) async {
+    await for (final chunk in stream.transform(utf8.decoder)) {
+      text.write(chunk);
+    }
+  }
+
+  @override
+  Future<void> flush() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Matcher _sqlState(String code) => throwsA(

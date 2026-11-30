@@ -24,8 +24,8 @@ abstract interface class ConstellationLayoutSnapshotRepositoryPort {
     required String clientOpId,
   });
 
-  /// Applies the current favourite to the live layout. A history snapshot
-  /// replaces the favourite for undo, and an empty ID clears the favourite.
+  /// A history snapshot replaces the favourite for undo, and an empty ID
+  /// clears the favourite. The current favourite's ID is a no-op.
   Future<void> restoreFavourite({
     required String viewerId,
     required String snapshotId,

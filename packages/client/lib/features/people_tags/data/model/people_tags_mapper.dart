@@ -79,13 +79,14 @@ extension PersonTagDeleteDataMapper on GPersonTagDeleteData_personTagDelete {
       countOffField: tag.countOffField,
     ),
     members: [
-      for (final member in members)
-        PersonTagSnapshotMember(
-          kind: PersonTagSnapshotMemberKind.values.byName(member.kind),
-          id: member.id,
-          source: member.source,
-          membershipId: member.membershipId,
-        ),
+      if (members case final snapshotMembers?)
+        for (final member in snapshotMembers)
+          PersonTagSnapshotMember(
+            kind: PersonTagSnapshotMemberKind.values.byName(member.kind),
+            id: member.id,
+            source: member.source,
+            membershipId: member.membershipId,
+          ),
     ],
   );
 }

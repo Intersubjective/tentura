@@ -47,7 +47,7 @@ class InvitationRepository implements RequestInvitePreviewPort {
   /// Emits after create/delete so other invitation cubits can refetch.
   Stream<void> get changes => _changesController.stream;
 
-  void _notifyChanges() {
+  void invalidate() {
     scheduleMicrotask(() {
       if (!_changesController.isClosed) {
         _changesController.add(null);
@@ -161,7 +161,7 @@ class InvitationRepository implements RequestInvitePreviewPort {
       createdAt: DateTime.parse(result.created_at),
       updatedAt: DateTime.parse(result.updated_at),
     );
-    _notifyChanges();
+    invalidate();
     return entity;
   }
 
@@ -188,7 +188,7 @@ class InvitationRepository implements RequestInvitePreviewPort {
       createdAt: DateTime.parse(result.created_at),
       updatedAt: DateTime.parse(result.updated_at),
     );
-    _notifyChanges();
+    invalidate();
     return entity;
   }
 
@@ -200,7 +200,7 @@ class InvitationRepository implements RequestInvitePreviewPort {
     if (!result) {
       throw InvitationDeleteException(id);
     }
-    _notifyChanges();
+    invalidate();
   }
 
   Future<void> accept(String id) async {

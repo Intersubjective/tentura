@@ -79,17 +79,14 @@ visible_raw AS (
   SELECT (authorized.receipt).*, authorized.tombstone_copy
   FROM public.visible_attention_receipts($1) authorized
   WHERE (authorized.receipt).presentation_key IS DISTINCT FROM 'request_forward_offered'
-     OR (
-       (authorized.receipt).seen_at IS NULL
-       AND EXISTS (
-         SELECT 1
-         FROM public.phantom_pending_forward f
-         WHERE f.id = (authorized.receipt).target_entity_id
-           AND f.sender_id = (authorized.receipt).account_id
-           AND f.beacon_id = (authorized.receipt).beacon_id
-           AND f.merge_id = (authorized.receipt).presentation_payload->>'mergeId'
-           AND f.state = 'offered'
-       )
+     OR EXISTS (
+       SELECT 1
+       FROM public.phantom_pending_forward f
+       WHERE f.id = (authorized.receipt).target_entity_id
+         AND f.sender_id = (authorized.receipt).account_id
+         AND f.beacon_id = (authorized.receipt).beacon_id
+         AND f.merge_id = (authorized.receipt).presentation_payload->>'mergeId'
+         AND f.state = 'offered'
      )
 ),
 scope AS (

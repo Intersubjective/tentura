@@ -43,6 +43,7 @@ if [ "$1" = diff ]; then
 fi
 """)
         self.write(f"packages/client/{NATIVE}", "@TestOn('browser')\nlibrary;\n")
+        self.write(f"packages/client/{VM}", "library;\n")
         self.calls_path = self.repo / "calls.jsonl"
 
     def write(self, path, contents):
@@ -84,6 +85,13 @@ fi
         result, calls = self.invoke("client-files", VM, NATIVE, VM_EXIT="17")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual([call[0] for call in calls], ["flutter", "node"])
+
+    def test_plain_name_filter_reaches_flutter(self):
+        result, calls = self.invoke("client-files", "--plain-name", "some test", VM)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(calls[0][0], "flutter")
+        self.assertEqual(calls[0][-3:], ["--plain-name", "some test", VM])
 
     def test_native_failure_fails_profile(self):
         result, calls = self.invoke("client-files", NATIVE, BROWSER_EXIT="23")

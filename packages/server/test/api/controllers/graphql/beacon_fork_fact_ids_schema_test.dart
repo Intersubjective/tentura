@@ -22,6 +22,7 @@ import '../../../support/beacon_lifecycle_effects_test_support.dart';
 import '../../../support/fake_beacon_access_guard.dart';
 import '../../../support/fake_beacon_child_create_port.dart';
 import '../../../support/fake_beacon_hierarchy_repository.dart';
+import '../../../support/mocks/closure_repository_mock.dart';
 import '../../../support/noop_commitment_query_case.dart';
 
 class _Beacons extends Fake implements BeaconRepositoryPort {}
@@ -62,6 +63,7 @@ void main() {
       FakeBeaconHierarchyRepository(),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: const ClosureRepositoryMock(),
       env: Env(environment: Environment.test),
       logger: Logger('BeaconForkFactIdsSchemaTest'),
     ),

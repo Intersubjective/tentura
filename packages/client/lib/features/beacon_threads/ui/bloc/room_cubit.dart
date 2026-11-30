@@ -181,8 +181,8 @@ class RoomCubit extends Cubit<RoomState> {
     }
   }
 
-  /// Sync lifecycle from the Request detail host (via [ThreadHostCubit]). Clears an
-  /// in-progress reply when writes become locked.
+  /// Sync lifecycle from the Request detail host through `ThreadHostCubit`.
+  /// Clears an in-progress reply when writes become locked.
   void syncBeaconStatus(BeaconStatus status, {String? authorId}) =>
       _syncLifecycle(
         state.copyWith(
@@ -851,6 +851,42 @@ class RoomCubit extends Cubit<RoomState> {
     _pinnedOffWindowMessages[target.id] = target;
   }
 
+  Future<List<({RoomMessage before, RoomMessage? current})>>
+  _fetchPinnedMessageUpdates(List<RoomMessage> page) {
+    final pageById = {for (final message in page) message.id: message};
+    return Future.wait(
+      _pinnedOffWindowMessages.values.map((before) async {
+        try {
+          final current =
+              pageById[before.id] ??
+              await _case.fetchMessageTarget(
+                beaconId: state.beaconId,
+                messageId: before.id,
+              );
+          return (before: before, current: current);
+        } on Exception {
+          // Only a successful lookup returning null confirms absence.
+          return (before: before, current: before);
+        }
+      }),
+    );
+  }
+
+  void _applyPinnedMessageUpdates(
+    List<({RoomMessage before, RoomMessage? current})> updates,
+    RoomMessage Function(RoomMessage) withCounts,
+  ) {
+    for (final (:before, :current) in updates) {
+      // A jump or deletion can change the pin while the lookup is in flight.
+      if (!identical(_pinnedOffWindowMessages[before.id], before)) continue;
+      if (current == null) {
+        _pinnedOffWindowMessages.remove(before.id);
+      } else {
+        _pinnedOffWindowMessages[before.id] = withCounts(current);
+      }
+    }
+  }
+
   List<RoomMessage> _mergeMessages({
     required List<RoomMessage> serverRows,
     _MessageRefreshOverlay? overlay,
@@ -1132,6 +1168,7 @@ class RoomCubit extends Cubit<RoomState> {
         currentCoordinationPlan,
         coordinationItems,
         fetchedWatermarks,
+        pinnedUpdates,
       ) = await (
         participantsF,
         roomStateF,
@@ -1140,12 +1177,18 @@ class RoomCubit extends Cubit<RoomState> {
         currentCoordinationPlanF,
         coordinationItemsF,
         watermarksF,
+        _fetchPinnedMessageUpdates(rawMessages),
       ).wait;
       if (isClosed || !identical(_activeMessageRefreshOverlay, overlay)) return;
 
       final readWatermarks = _mergeReadWatermarks(
         state.readWatermarks,
         fetchedWatermarks,
+      );
+      _applyPinnedMessageUpdates(
+        pinnedUpdates,
+        (message) =>
+            _joinCoordinationCounts([message], coordinationItems).single,
       );
       if (target != null &&
           _pendingThreadMessage == pendingMessage &&
@@ -1287,6 +1330,7 @@ class RoomCubit extends Cubit<RoomState> {
         beaconId: state.beaconId,
         threadItemId: state.threadItemId,
       );
+      final pinnedUpdates = await _fetchPinnedMessageUpdates(rawMessages);
       final preservedCounts = <String, ({int messageCount, int unreadCount})>{};
       for (final message in state.messages) {
         if (_pendingLocalMessageIds.contains(message.id)) {
@@ -1300,28 +1344,29 @@ class RoomCubit extends Cubit<RoomState> {
           );
         }
       }
-      final refreshed = [
-        for (final message in rawMessages)
-          if (message.linkedItemId != null &&
-              preservedCounts.containsKey(message.linkedItemId))
-            message.copyWith(
-              linkedItemMessageCount:
-                  preservedCounts[message.linkedItemId!]!.messageCount,
-              linkedItemUnreadCount:
-                  preservedCounts[message.linkedItemId!]!.unreadCount,
-            )
-          else
-            message,
-      ];
+      RoomMessage withCounts(RoomMessage message) {
+        final counts = preservedCounts[message.linkedItemId];
+        return counts == null
+            ? message
+            : message.copyWith(
+                linkedItemMessageCount: counts.messageCount,
+                linkedItemUnreadCount: counts.unreadCount,
+              );
+      }
+
       if (!isClosed) {
+        _applyPinnedMessageUpdates(pinnedUpdates, withCounts);
         final merged = _mergeMessages(
-          serverRows: refreshed,
+          serverRows: rawMessages.map(withCounts).toList(),
           overlay: overlay,
         );
         _noteInboundMessages(state.messages, merged);
         emit(
           state.copyWith(
             messages: merged,
+            pinnedJumpMessageIds: _pinnedOffWindowMessages.keys.toList(
+              growable: false,
+            ),
             loadError: null,
           ),
         );

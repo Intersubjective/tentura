@@ -3,53 +3,65 @@ library;
 
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
+import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
-const _release = '7.76.0';
-const _previousRelease = '7.75.0';
+const _staleFloorVersions = ['7.76.0', '7.76.2'];
 
 void main() {
-  test('the client declares the new minor release without a build suffix', () {
-    final pubspec = File('../client/pubspec.yaml').readAsLinesSync();
+  late List<String> sampleEnv;
+  late Version floor;
+  setUpAll(() {
+    const prefix = '# MIN_CLIENT_VERSION=';
+    sampleEnv = File('../../.env.example').readAsLinesSync();
+    final overrides = sampleEnv.where((line) => line.startsWith(prefix));
     expect(
-      pubspec.where((line) => line.startsWith('version:')),
-      ['version: $_release'],
+      overrides,
+      hasLength(1),
+      reason: '.env.example must document one $prefix entry',
     );
+    floor = Version.parse(overrides.single.substring(prefix.length));
+  });
+
+  test('the client declares the patch release without a build suffix', () {
+    final pubspec = File('../client/pubspec.yaml').readAsStringSync();
+    final version =
+        Pubspec.parse(pubspec).version ??
+        fail('The client pubspec must declare a release version.');
+    expect(version.isPreRelease, isFalse);
+    expect(version.build, isEmpty);
+    expect(version, greaterThanOrEqualTo(floor));
   });
 
   test('the server defaults to the new client release with no override', () {
     expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
     expect(
       (compiled: kDefaultMinClientVersion, resolved: Env().minClientVersion),
-      (compiled: _release, resolved: _release),
+      (compiled: '$floor', resolved: '$floor'),
     );
   });
 
   test(
     'the sample environment documents a single override for the new floor',
     () {
-      final lines = File('../../.env.example').readAsLinesSync();
       expect(
         {
-          'floor comments': lines.where(
+          'floor comments': sampleEnv.where(
             (line) =>
                 line.startsWith('#') &&
                 line.contains('kDefaultMinClientVersion, currently '),
           ),
-          'overrides': lines.where(
-            (line) => line.startsWith('# MIN_CLIENT_VERSION='),
-          ),
-          'previous release': lines.where(
-            (line) => line.contains(_previousRelease),
+          'stale floor versions': sampleEnv.where(
+            (line) => _staleFloorVersions.any(line.contains),
           ),
         },
         {
           'floor comments': [
-            contains('kDefaultMinClientVersion, currently $_release)'),
+            contains('kDefaultMinClientVersion, currently $floor)'),
           ],
-          'overrides': ['# MIN_CLIENT_VERSION=$_release'],
-          'previous release': isEmpty,
+          'stale floor versions': isEmpty,
         },
       );
     },

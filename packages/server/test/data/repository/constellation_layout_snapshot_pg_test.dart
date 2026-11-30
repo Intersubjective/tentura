@@ -4,17 +4,25 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:graphql_schema2/graphql_schema2.dart';
+import 'package:graphql_server2/graphql_server2.dart';
+import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
+import 'package:tentura_server/api/controllers/graphql/mutation/mutation_constellation_layout_snapshot.dart';
+import 'package:tentura_server/api/controllers/graphql/query/query_constellation_layout_snapshots.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide ConstellationAnchor, isNotNull, isNull;
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
 import 'package:tentura_server/data/repository/constellation_layout_snapshot_repository.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
+import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
+import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 
 import '../../support/constellation_anchor_batch_fixture.dart';
 import '../../support/disposable_pg_target.dart';
@@ -342,6 +350,288 @@ VALUES ('$id', '$id', 'pk-$id') ON CONFLICT (id) DO NOTHING
       expect(await snapshotCount(0), 1);
       expect((await payload(first.id))[personA], (1.0, 1.0));
     });
+  });
+
+  group('Restoring only the favourite', () {
+    const favouriteKind = ConstellationLayoutSnapshotKind.favourite;
+    const savedPositions = {personA: (1.0, 1.0), personB: (2.0, 2.0)};
+    const livePositions = {personA: (-3.25, 4.5), personB: (2.0, 2.0)};
+
+    Map<String, (double, double)> positionsOf(
+      ConstellationLayoutSnapshot saved,
+    ) => {
+      for (final anchor in saved.anchors) anchor.targetId: (anchor.x, anchor.y),
+    };
+
+    Future<ConstellationLayoutSnapshot> currentFavourite() async {
+      final listed = await snapshots.list(viewer);
+      return listed.where((snapshot) => snapshot.kind == favouriteKind).single;
+    }
+
+    Future<ConstellationLayoutSnapshot> saveThenMove() async {
+      final favourite = await saveFavourite('save-favourite');
+      expect(positionsOf(favourite), savedPositions);
+      await pin(personA, -3.25, 4.5);
+      expect(await pinned(), livePositions);
+      return favourite;
+    }
+
+    Future<void> restoreFavourite(String snapshotId, String opId) =>
+        snapshots.restoreFavourite(
+          viewerId: viewer,
+          snapshotId: snapshotId,
+          clientOpId: opId,
+        );
+
+    for (final (description, secondOpId) in [
+      ('the same operation id', 'op1'),
+      ('a fresh operation id', 'op2'),
+    ]) {
+      test(
+        'restoring the current favourite twice with $description keeps both layouts',
+        () async {
+          final favourite = await saveThenMove();
+          final layouts = <Map<String, Object>>[];
+
+          for (final opId in ['op1', secondOpId]) {
+            await restoreFavourite(favourite.id, opId);
+            final saved = await currentFavourite();
+            layouts.add({
+              'live pins': await pinned(),
+              'favourite id': saved.id,
+              'favourite pins': positionsOf(saved),
+            });
+          }
+
+          final expectedLayout = {
+            'live pins': livePositions,
+            'favourite id': favourite.id,
+            'favourite pins': savedPositions,
+          };
+          expect(layouts, [expectedLayout, expectedLayout]);
+        },
+      );
+    }
+
+    test(
+      'restoring the current favourite records a receipt and keeps both layouts',
+      () async {
+        const opId = 'op1';
+        final favourite = await saveThenMove();
+        final history = await saveHistory('existing-history');
+
+        await restoreFavourite(favourite.id, opId);
+
+        final savedFavourite = await currentFavourite();
+        expect(savedFavourite.id, favourite.id);
+        expect(positionsOf(savedFavourite), savedPositions);
+        expect(await pinned(), livePositions);
+
+        final beforeSave = await snapshots.list(viewer);
+        final idsBeforeSave = beforeSave.map((snapshot) => snapshot.id).toSet();
+        expect(idsBeforeSave, contains(history.id));
+
+        final receipt = await db
+            .customSelect(
+              'SELECT id FROM public.constellation_layout_snapshot '
+              r'WHERE viewer_id = $1 AND client_op_id = $2',
+              variables: const [
+                Variable<String>(viewer),
+                Variable<String>(opId),
+              ],
+            )
+            .getSingleOrNull();
+        final saved = await saveHistory(opId);
+        final afterSave = await snapshots.list(viewer);
+
+        expect(
+          {
+            'operation receipt id before save': receipt?.read<String>('id'),
+            'snapshot ids': afterSave.map((snapshot) => snapshot.id).toSet(),
+            'returned an existing snapshot': idsBeforeSave.contains(saved.id),
+          },
+          {
+            'operation receipt id before save': saved.id,
+            'snapshot ids': idsBeforeSave,
+            'returned an existing snapshot': true,
+          },
+        );
+      },
+    );
+
+    test(
+      'retrying a restore keeps a newer favourite and leaves history and live pins intact',
+      () async {
+        final original = await saveThenMove();
+        await restoreFavourite(original.id, 'op1');
+        await pin(personA, 8, -6);
+        final newer = await saveFavourite('fav-b');
+        const newerPositions = {personA: (8.0, -6.0), personB: (2.0, 2.0)};
+        expect(positionsOf(newer), newerPositions);
+
+        final beforeRetry = await snapshots.list(viewer);
+        expect(
+          beforeRetry
+              .where((snapshot) => snapshot.id == original.id)
+              .single
+              .kind,
+          ConstellationLayoutSnapshotKind.history,
+        );
+        expect(
+          beforeRetry
+              .where((snapshot) => snapshot.kind == favouriteKind)
+              .single
+              .id,
+          newer.id,
+        );
+        final pinsBeforeRetry = await pinned();
+        final watermarkBeforeRetry = (await anchors.readWatermark(
+          viewer,
+        )).value;
+
+        await restoreFavourite(original.id, 'op1');
+
+        final afterRetry = await snapshots.list(viewer);
+        final favourite = afterRetry
+            .where((s) => s.kind == favouriteKind)
+            .single;
+        expect(
+          {
+            'favourite id': favourite.id,
+            'favourite pins': positionsOf(favourite),
+            'original snapshot kind': afterRetry
+                .where((snapshot) => snapshot.id == original.id)
+                .singleOrNull
+                ?.kind,
+            'snapshot ids': afterRetry.map((snapshot) => snapshot.id).toSet(),
+            'live pins': await pinned(),
+            'live watermark': (await anchors.readWatermark(viewer)).value,
+          },
+          {
+            'favourite id': newer.id,
+            'favourite pins': newerPositions,
+            'original snapshot kind': ConstellationLayoutSnapshotKind.history,
+            'snapshot ids': beforeRetry.map((snapshot) => snapshot.id).toSet(),
+            'live pins': pinsBeforeRetry,
+            'live watermark': watermarkBeforeRetry,
+          },
+        );
+      },
+    );
+
+    test('the current favourite preserves the live anchor watermark', () async {
+      final favourite = await saveThenMove();
+      final watermark = (await anchors.readWatermark(viewer)).value;
+
+      await restoreFavourite(favourite.id, 'op1');
+
+      expect((await anchors.readWatermark(viewer)).value, watermark);
+      expect(await pinned(), livePositions);
+    });
+
+    test('a history snapshot becomes the favourite and records undo', () async {
+      final history = await saveHistory('original-layout');
+      await pin(personA, -3.25, 4.5);
+      await saveFavourite('new-favourite');
+
+      await restoreFavourite(history.id, 'op1');
+
+      expect(positionsOf(await currentFavourite()), savedPositions);
+      expect(await pinned(), livePositions);
+      final undo = (await snapshots.list(viewer))
+          .where(
+            (s) =>
+                s.kind == ConstellationLayoutSnapshotKind.history &&
+                s.reason == ConstellationLayoutSnapshotReason.restore,
+          )
+          .single;
+      expect(positionsOf(undo), livePositions);
+    });
+
+    test(
+      'an empty snapshot id clears the favourite and keeps live pins',
+      () async {
+        await saveThenMove();
+
+        await restoreFavourite('', 'op1');
+
+        final listed = await snapshots.list(viewer);
+        expect(
+          listed.where((snapshot) => snapshot.kind == favouriteKind),
+          isEmpty,
+        );
+        expect(await pinned(), livePositions);
+      },
+    );
+
+    test("another viewer's favourite id is not found", () async {
+      final favourite = await saveThenMove();
+      final foreign = await snapshots.save(
+        viewerId: otherViewer,
+        kind: favouriteKind,
+        reason: ConstellationLayoutSnapshotReason.manual,
+        clientOpId: 'foreign-favourite',
+      );
+
+      await expectLater(
+        restoreFavourite(foreign.id, 'op1'),
+        throwsA(
+          isA<PeopleTagsException>().having(
+            (e) => e.peopleTagsCode,
+            'peopleTagsCode',
+            PeopleTagsExceptionCode.snapshotNotFound,
+          ),
+        ),
+      );
+      expect((await currentFavourite()).id, favourite.id);
+      expect(await pinned(), livePositions);
+    });
+
+    test(
+      'GraphQL accepts the current favourite and keeps both layouts',
+      () async {
+        final favourite = await saveThenMove();
+        final useCase = ConstellationLayoutSnapshotCase(
+          snapshots,
+          env: target.databaseEnv,
+          logger: Logger('ConstellationLayoutFavouriteRestoreTest'),
+        );
+        final graphQL = GraphQL(
+          graphQLSchema(
+            queryType: objectType(
+              'Query',
+              fields: QueryConstellationLayoutSnapshots(
+                constellationLayoutSnapshotCase: useCase,
+              ).all,
+            ),
+            mutationType: objectType(
+              'Mutation',
+              fields: MutationConstellationLayoutSnapshot(
+                constellationLayoutSnapshotCase: useCase,
+              ).all,
+            ),
+          ),
+        );
+
+        final data = await graphQL.parseAndExecute(
+          r'''
+mutation($snapshotId: String!) {
+  constellationLayoutFavouriteRestore(snapshotId: $snapshotId, clientOpId: "op1")
+}
+''',
+          variableValues: {'snapshotId': favourite.id},
+          globalVariables: {
+            kGlobalInputQueryJwt: const JwtEntity(sub: viewer),
+          },
+        );
+
+        expect(data, {'constellationLayoutFavouriteRestore': true});
+        final saved = await currentFavourite();
+        expect(saved.id, favourite.id);
+        expect(positionsOf(saved), savedPositions);
+        expect(await pinned(), livePositions);
+      },
+    );
   });
 
   group('restoring', () {

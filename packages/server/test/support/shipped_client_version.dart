@@ -5,10 +5,10 @@ import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
-void expectShippedClientMeetsServerMinimum() {
+void expectShippedClientMeetsServerMinimum({File? pubspec}) {
   final release =
       Pubspec.parse(
-        File('../client/pubspec.yaml').readAsStringSync(),
+        (pubspec ?? File('../client/pubspec.yaml')).readAsStringSync(),
       ).version ??
       fail('The client pubspec must declare a release version.');
   expect(

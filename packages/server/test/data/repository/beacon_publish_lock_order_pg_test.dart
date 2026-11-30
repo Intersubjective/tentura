@@ -19,6 +19,7 @@ import 'package:tentura_server/data/repository/beacon_access_repository.dart';
 import 'package:tentura_server/data/repository/beacon_hierarchy_outbox_repository.dart';
 import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
+import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
@@ -116,6 +117,7 @@ Future<void> main() async {
         BeaconHierarchyRepository(dbB),
         FakeBeaconChildCreatePort(),
         lifecycle,
+        closureRepository: ClosureRepository(dbB),
         attention: attention,
         env: env,
         logger: logger,

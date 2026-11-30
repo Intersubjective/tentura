@@ -24,6 +24,7 @@
             "toolArgs": [
 				"--dart-define-from-file=env/local-web.env",
             ],
+            "linux": { "customTool": "${workspaceFolder}/../../scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--web-port", "8888",
@@ -51,6 +52,7 @@
             "toolArgs": [
 				"--dart-define-from-file=env/dev-web.env",
             ],
+            "linux": { "customTool": "${workspaceFolder}/../../scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--web-port", "8888",
@@ -85,6 +87,7 @@
 				"--dart-define",
 				"SERVER_NAME=https://tentura.io",
             ],
+            "linux": { "customTool": "${workspaceFolder}/../../scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--web-port", "8888",
@@ -131,6 +134,7 @@
 				"--dart-define",
 				"SERVER_NAME=https://dev.tentura.io",
             ],
+            "linux": { "customTool": "${workspaceFolder}/../../scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--wasm",

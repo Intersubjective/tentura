@@ -24,12 +24,9 @@ final class ContactCase extends UseCaseBase {
   /// Validates and trims a contact / invite addressee name.
   static String normalizeName(String name) {
     final trimmed = name.trim();
-    if (trimmed.length < kTitleMinLength || trimmed.length > kTitleMaxLength) {
-      throw const IdWrongException(
-        description:
-            'Contact name must be $kTitleMinLength–$kTitleMaxLength '
-            'characters long',
-      );
+    final length = trimmed.runes.length;
+    if (length < kTitleMinLength || length > kTitleMaxLength) {
+      throw const IdWrongException.contactNameLength();
     }
     return trimmed;
   }

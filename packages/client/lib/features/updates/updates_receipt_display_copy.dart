@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:tentura_root/domain/deadline_date.dart';
+
 import 'package:flutter/widgets.dart' show StringCharacters;
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -147,18 +149,16 @@ DateTime? _payloadDate(String presentationPayloadJson, String key) {
 
 /// «21 Nov, 18:00» / «21 ноября, 18:00» in the device's time zone; the year
 /// only when it is not the current one (notification identity spec §4.4).
-/// Date-only deadlines are stored at midnight in the picker’s time zone.
-String _formatDate(L10n l10n, DateTime at, {bool withTime = true}) {
-  final d = at.toLocal();
+String _formatDate(
+  L10n l10n,
+  DateTime at, {
+  bool withTime = true,
+  bool dateOnly = false,
+}) {
+  final d = dateOnly ? at : at.toLocal();
   String two(int n) => n.toString().padLeft(2, '0');
   final year = d.year == DateTime.now().year ? '' : ' ${d.year}';
-  final midnight =
-      d.hour == 0 &&
-      d.minute == 0 &&
-      d.second == 0 &&
-      d.millisecond == 0 &&
-      d.microsecond == 0;
-  final time = withTime && !midnight ? ', ${two(d.hour)}:${two(d.minute)}' : '';
+  final time = withTime && !dateOnly ? ', ${two(d.hour)}:${two(d.minute)}' : '';
   return '${d.day} ${l10n.updatesDateMonth('m${d.month}')}$year$time';
 }
 
@@ -1192,13 +1192,16 @@ String? _deadlineHeadline({
   }
   final map = _payloadMap(presentationPayloadJson);
   if (map == null || !map.containsKey('newEndAt')) return null;
-  final at = _payloadDate(presentationPayloadJson, 'newEndAt');
-  if (at == null) {
+  final deadline = switch (map['newEndAt']) {
+    final String wire => parseDeadlineDisplay(wire),
+    _ => null,
+  };
+  if (deadline == null) {
     return presentationKey == 'deadline_changed' && known != null
         ? l10n.updatesDeadlineRemovedByHeadline(known)
         : null;
   }
-  final date = _formatDate(l10n, at);
+  final date = _formatDate(l10n, deadline.value, dateOnly: deadline.dateOnly);
   if (presentationKey == 'deadline_reminder') {
     return l10n.updatesDeadlineReminderHeadline(date);
   }

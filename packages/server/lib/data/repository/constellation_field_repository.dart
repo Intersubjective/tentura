@@ -52,6 +52,7 @@ String _constellationRequestSelectColumns({bool includePosts = false}) =>
   b.cover_source,
   b.start_at,
   b.end_at,
+  b.deadline_date::timestamp AT TIME ZONE 'UTC' AS deadline_date,
   b.address_label,
   (b.lat IS NOT NULL AND b.long IS NOT NULL) AS has_coordinates,
   (b.user_id = \$1) AS is_mine,
@@ -127,6 +128,7 @@ final class ConstellationFieldRepository
   final UserProfileBatchLookup _profiles;
   late final _newPeople = ConstellationNewPeopleRepository(_database);
   final Future<void> Function(TenturaDb db)? _snapshotOpenProbe;
+  final _firstSeenWrites = <String, _FirstSeenWrite>{};
 
   @override
   Future<ConstellationFieldSnapshot> readSnapshot({
@@ -153,41 +155,69 @@ final class ConstellationFieldRepository
   Future<void> _recordFirstSeen(
     String viewerId,
     ConstellationFieldSnapshotReader reader,
-  ) async {
-    // Keep the uncontended write synchronous. If the viewer's scope is held,
-    // return the snapshot while the same write waits in its own transaction.
-    final waiting = Completer<void>();
-    Future<void> write() => _newPeople.recordFirstSeen(
-      viewerId: viewerId,
-      peerIds: reader.unseenPeerIds,
-      backfill: reader.firstSeenBackfill,
-      onScopeWait: () {
-        if (!waiting.isCompleted) waiting.complete();
-      },
-    );
-
-    // A deferred write can outlive the HTTP response and its cancellation.
+  ) {
     final request = RequestContext.current;
     request?.check();
-    final writeContext = request == null
-        ? null
-        : (RequestContext(requestId: request.requestId)..actor = viewerId);
-    final recorded = writeContext == null
-        ? write()
-        : writeContext.run(write).whenComplete(writeContext.dispose);
-    await Future.any([
-      waiting.future,
-      recorded.onError<Object>((error, stackTrace) {
-        if (!waiting.isCompleted) {
-          Error.throwWithStackTrace(error, stackTrace);
-        }
-        _log.warning(
-          'Deferred Field first-seen write failed',
-          error,
-          stackTrace,
+
+    final active = _firstSeenWrites[viewerId];
+    final pending = active ?? _FirstSeenWrite();
+    pending.peers.addAll(reader.unseenPeerIds);
+    pending.backfill |= reader.firstSeenBackfill;
+    if (active == null) {
+      _firstSeenWrites[viewerId] = pending;
+      unawaited(_drainFirstSeen(viewerId, pending, request?.requestId));
+    }
+    return pending.snapshotReady.future;
+  }
+
+  Future<void> _drainFirstSeen(
+    String viewerId,
+    _FirstSeenWrite pending,
+    String? requestId,
+  ) async {
+    try {
+      while (pending.backfill || pending.peers.isNotEmpty) {
+        // Keep the current batch stable through transaction retries. Reads
+        // that arrive during it merge into the next batch without leasing
+        // another connection for this viewer.
+        final peers = pending.peers.toList();
+        final backfill = pending.backfill;
+        pending.peers.clear();
+        pending.backfill = false;
+
+        Future<void> write() => _newPeople.recordFirstSeen(
+          viewerId: viewerId,
+          peerIds: peers,
+          backfill: backfill,
+          onScopeWait: pending.releaseSnapshot,
         );
-      }),
-    ]);
+
+        // The write can outlive the HTTP response and its cancellation.
+        final writeContext = requestId == null
+            ? null
+            : (RequestContext(requestId: requestId)..actor = viewerId);
+        try {
+          await (writeContext == null ? write() : writeContext.run(write));
+          pending.peers.removeAll(peers);
+          if (backfill) pending.backfill = false;
+        } on Object catch (error, stackTrace) {
+          if (!pending.snapshotReady.isCompleted) {
+            pending.snapshotReady.completeError(error, stackTrace);
+            return;
+          }
+          _log.warning(
+            'Deferred Field first-seen write failed',
+            error,
+            stackTrace,
+          );
+        } finally {
+          writeContext?.dispose();
+        }
+      }
+      pending.releaseSnapshot();
+    } finally {
+      _firstSeenWrites.remove(viewerId);
+    }
   }
 
   Future<ConstellationFieldSnapshot> _readSnapshotInTx(
@@ -401,6 +431,7 @@ ConstellationRequestRecord readConstellationRequestRow(
     primaryNeedSlug: row.readNullable<String>('primary_need_slug'),
     startAt: readCustomSelectTimestamptz(row.data['start_at']),
     endAt: readCustomSelectTimestamptz(row.data['end_at']),
+    deadlineDate: readCustomSelectTimestamptz(row.data['deadline_date']),
     addressLabel: row.readNullable<String>('address_label'),
     hasCoordinates: row.read<bool>('has_coordinates'),
     isMine: row.read<bool>('is_mine'),
@@ -443,4 +474,15 @@ ImagePublicRecord? _readRequestCover(QueryRow row, String prefix) {
           'Request cover image has no creation time',
         )),
   );
+}
+
+final class _FirstSeenWrite {
+  final snapshotReady = Completer<void>();
+  final peers = <String>{};
+  bool backfill = false;
+
+  // Reads return once the write commits or starts waiting on the owner lock.
+  void releaseSnapshot() {
+    if (!snapshotReady.isCompleted) snapshotReady.complete();
+  }
 }

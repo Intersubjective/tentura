@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
@@ -22,14 +23,18 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cu
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/env.dart';
 
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_store_fixture.dart';
@@ -46,6 +51,248 @@ const _privateWord = 'phantom|фантом';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Private avatar display and caching', () {
+    testWidgets('the Field and the person panel share one photo download', (
+      tester,
+    ) async {
+      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+      await _withField(tester, wire, _ru, (_) async {
+        final node = _node(accountHolderId);
+        expect(_seededImage(node, wire), findsOneWidget);
+        final panel = await _openPanel(tester, accountHolderId, 'Anna');
+        expect(_seededImage(panel, wire), findsOneWidget);
+        expect(_seededImage(node, wire), findsOneWidget);
+        expect(_photoDownloads(wire), hasLength(1));
+      });
+    });
+
+    testWidgets('the contact badge stays visible over a private photo', (
+      tester,
+    ) async {
+      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+      await _withField(tester, wire, _ru, (_) async {
+        await _tap(tester, _node(otherAccountHolderId));
+        final publicPanel = find.byType(GraphPersonContextPanel);
+        expect(_in(publicPanel, find.text('Alex')), findsOneWidget);
+        expect(
+          _publicPhoto(publicPanel, wire, otherAccountHolderId),
+          findsOneWidget,
+        );
+        expect(
+          _avatarPainter(publicPanel, '_AvatarBadgePainter', foreground: true),
+          findsOneWidget,
+        );
+        await _tap(
+          tester,
+          find.byKey(TestIds.key(TestIds.graphPersonContextClose)),
+        );
+
+        final panel = await _openPanel(tester, accountHolderId, 'Anna');
+        final photo = _seededImage(panel, wire);
+        final badge = _avatarPainter(
+          panel,
+          '_AvatarBadgePainter',
+          foreground: true,
+        );
+        expect(photo, findsOneWidget);
+        expect(badge, findsOneWidget);
+        expect(tester.getRect(badge).overlaps(tester.getRect(photo)), isTrue);
+      });
+    });
+
+    testWidgets('a rated Field node keeps its rating ring around the photo', (
+      tester,
+    ) async {
+      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+      await _withField(tester, wire, _en, (field) async {
+        final person = field.cubit.graphController.nodes
+            .whereType<FieldPersonNode>()
+            .singleWhere((node) => node.id == accountHolderId);
+        final theme = Theme.of(tester.element(_node(accountHolderId)));
+        await tester.pumpWidget(const SizedBox.shrink());
+        const key = ValueKey('rated-person');
+        final node = find.byKey(key);
+
+        Future<void> showNode({required String? objectKey}) async {
+          await tester.pumpWidget(
+            _avatarScreen(
+              GraphNodeWidget(
+                key: key,
+                nodeDetails: FieldPersonNode(
+                  person: person.person,
+                  ring: person.ring,
+                  isKept: person.isKept,
+                  size: person.size,
+                  privateAvatarObjectKey: objectKey,
+                ),
+                withRating: true,
+              ),
+              theme: theme,
+            ),
+          );
+          await _settle(tester);
+        }
+
+        await showNode(objectKey: null);
+        expect(_avatarPainter(node, '_RatingArcsPainter'), findsOneWidget);
+        await showNode(objectKey: person.privateAvatarObjectKey);
+        final photo = _seededImage(node, wire);
+        final ring = _avatarPainter(node, '_RatingArcsPainter');
+        expect(photo, findsOneWidget);
+        expect(ring, findsOneWidget);
+        expect(tester.getRect(ring).overlaps(tester.getRect(photo)), isTrue);
+      });
+    });
+
+    testWidgets('a remounted avatar uses the photo it already downloaded', (
+      tester,
+    ) async {
+      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+      await _withAvatar(tester, wire, () async {
+        await _mountAvatar(tester, wire);
+        expect(
+          _seededImage(find.byType(PrivatePersonAvatar), wire),
+          findsOneWidget,
+        );
+        expect(_photoDownloads(wire), hasLength(1));
+        await _unmountAvatar(tester);
+        await _mountAvatar(tester, wire);
+        expect(
+          _seededImage(find.byType(PrivatePersonAvatar), wire),
+          findsOneWidget,
+        );
+        expect(_photoDownloads(wire), hasLength(1));
+      });
+    });
+
+    testWidgets(
+      'a missing photo is retried and the successful retry is reused',
+      (
+        tester,
+      ) async {
+        final wire = _DelayedPhotoWire();
+        await _withAvatar(tester, wire, () async {
+          await _mountAvatar(tester, wire);
+          expect(wire.attempts, 1);
+          expect(find.byKey(_fallbackKey), findsOneWidget);
+          expect(
+            _seededImage(find.byType(PrivatePersonAvatar), wire),
+            findsNothing,
+          );
+          await _unmountAvatar(tester);
+
+          wire.available = true;
+          await _mountAvatar(tester, wire);
+          expect(wire.attempts, 2);
+          expect(
+            _seededImage(find.byType(PrivatePersonAvatar), wire),
+            findsOneWidget,
+          );
+          await _unmountAvatar(tester);
+          await _mountAvatar(tester, wire);
+          expect(
+            _seededImage(find.byType(PrivatePersonAvatar), wire),
+            findsOneWidget,
+          );
+          expect(wire.attempts, 2);
+        });
+      },
+    );
+
+    testWidgets('the photo decode width follows the screen pixel ratio', (
+      tester,
+    ) async {
+      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _withAvatar(tester, wire, () async {
+        final widths = <int?>[];
+        for (final ratio in [1.0, 3.0]) {
+          tester.view.devicePixelRatio = ratio;
+          await _mountAvatar(tester, wire);
+          final image = tester.widget<Image>(
+            _seededImage(find.byType(PrivatePersonAvatar), wire),
+          );
+          expect(image.image, isA<ResizeImage>());
+          widths.add((image.image as ResizeImage).width);
+        }
+        expect(widths, [_avatarSize.ceil(), (_avatarSize * 3).ceil()]);
+      });
+    });
+  });
+
+  group('Private avatar authorization', () {
+    for (final method in ['GET', 'DELETE']) {
+      testWidgets(
+        'the photo endpoint requires the expected bearer for $method',
+        (
+          tester,
+        ) async {
+          final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+          await wire.run((_) async {
+            final url = Uri.parse(kServerName).replace(
+              path: '/api/v2/private-avatars',
+              queryParameters: {
+                'objectKey': wire.objectKeyFor(accountHolderId),
+              },
+            );
+            Future<http.Response> request(String? authorization) {
+              final headers = {'Authorization': ?authorization};
+              return method == 'GET'
+                  ? http.get(url, headers: headers)
+                  : http.delete(url, headers: headers);
+            }
+
+            final absent = await request(null);
+            final invalid = await request('Bearer other-token');
+            final valid = await request('Bearer test-token');
+            final successStatus = method == 'GET'
+                ? HttpStatus.ok
+                : HttpStatus.noContent;
+            expect(
+              [absent.statusCode, invalid.statusCode, valid.statusCode],
+              [HttpStatus.unauthorized, HttpStatus.unauthorized, successStatus],
+            );
+            expect(absent.bodyBytes, isEmpty);
+            expect(invalid.bodyBytes, isEmpty);
+            if (method == 'GET') {
+              expect(valid.bodyBytes, wire.expectedPhotoBytes(accountHolderId));
+            }
+          });
+        },
+      );
+    }
+
+    testWidgets('a photo request without authorization shows the fallback', (
+      tester,
+    ) async {
+      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+      var stripped = 0;
+      await _withAvatar(
+        tester,
+        wire,
+        () async {
+          await _mountAvatar(tester, wire);
+          expect(stripped, 1);
+          expect(find.byKey(_fallbackKey), findsOneWidget);
+          expect(
+            _seededImage(find.byType(PrivatePersonAvatar), wire),
+            findsNothing,
+          );
+        },
+        beforeRequest: (request) {
+          if (request.method == 'GET' &&
+              wire.isPrivateUrl(request.url, accountHolderId)) {
+            expect(
+              request.headers.remove('authorization'),
+              'Bearer test-token',
+            );
+            stripped++;
+          }
+        },
+      );
+    });
+  });
 
   for (final (id, name, description) in const [
     (accountHolderId, 'Anna', 'a person with an account'),
@@ -543,6 +790,93 @@ Finder _image(Finder surface, bool Function(ImageProvider?) matches) => _in(
     description: 'avatar image shown in the surface',
   ),
 );
+
+const _avatarSize = 31.5;
+const _fallbackKey = ValueKey('unavailable-private-photo');
+
+Finder _seededImage(Finder surface, PrivateAvatarWire wire) => _in(
+  surface,
+  find.byWidgetPredicate((widget) {
+    final provider = widget is Image ? _withoutResize(widget.image) : null;
+    return provider is MemoryImage &&
+        listEquals(provider.bytes, wire.expectedPhotoBytes(accountHolderId));
+  }, description: 'image backed by the downloaded JPEG'),
+);
+
+Finder _avatarPainter(Finder surface, String type, {bool foreground = false}) =>
+    _in(
+      surface,
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            (foreground ? widget.foregroundPainter : widget.painter).runtimeType
+                    .toString() ==
+                type,
+        description: type,
+      ),
+    );
+
+Iterable<Uri> _photoDownloads(PrivateAvatarWire wire) =>
+    wire.downloads.where((url) => wire.isPrivateUrl(url, accountHolderId));
+
+MaterialApp _avatarScreen(Widget child, {ThemeData? theme}) => MaterialApp(
+  theme: theme,
+  localizationsDelegates: L10n.localizationsDelegates,
+  supportedLocales: L10n.supportedLocales,
+  home: Scaffold(body: Center(child: child)),
+);
+
+Future<void> _mountAvatar(WidgetTester tester, PrivateAvatarWire wire) async {
+  await tester.pumpWidget(
+    _avatarScreen(
+      PrivatePersonAvatar(
+        objectKey: wire.objectKeyFor(accountHolderId),
+        size: _avatarSize,
+        fallback: const Text('Photo unavailable', key: _fallbackKey),
+      ),
+    ),
+  );
+  await _settle(tester);
+}
+
+Future<void> _unmountAvatar(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump();
+  expect(find.byType(PrivatePersonAvatar), findsNothing);
+}
+
+Future<void> _withAvatar(
+  WidgetTester tester,
+  PrivateAvatarWire wire,
+  Future<void> Function() body, {
+  void Function(http.BaseRequest)? beforeRequest,
+}) => wire.run((remote) async {
+  GetIt.I.pushNewScope(
+    init: (scope) => scope.registerSingleton<RemoteApiService>(remote),
+  );
+  try {
+    await body();
+  } finally {
+    await _unmountAvatar(tester);
+    await GetIt.I.popScope();
+  }
+}, beforeRequest: beforeRequest);
+
+class _DelayedPhotoWire extends PrivateAvatarWire {
+  _DelayedPhotoWire() : super(savedAvatars: [accountHolderId]);
+
+  int attempts = 0;
+  bool available = false;
+
+  @override
+  List<int>? imageAt(Uri uri) {
+    if (isPrivateUrl(uri, accountHolderId)) {
+      attempts++;
+      if (!available) return null;
+    }
+    return super.imageAt(uri);
+  }
+}
 
 Finder _publicPhoto(Finder surface, PrivateAvatarWire wire, String id) =>
     _image(

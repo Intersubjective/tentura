@@ -5,6 +5,8 @@ import 'package:injectable/injectable.dart';
 import 'package:minio/minio.dart' show MinioS3Error;
 import 'package:uuid/uuid.dart';
 
+import 'package:tentura_root/utils/jpeg_frame_size.dart';
+
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
@@ -16,6 +18,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/image_metadata.dart';
 import 'package:tentura_server/utils/read_uint8_stream_with_limit.dart';
 
+import '../database/db_pipeline_trace.dart';
 import '../database/tentura_db.dart' show TenturaDb, UpdateKind, Variable;
 
 @LazySingleton(as: PrivateAvatarRepositoryPort)
@@ -39,7 +42,7 @@ final class PrivateAvatarRepository implements PrivateAvatarRepositoryPort {
     required String ownerId,
     required PersonSubject subject,
     required Stream<Uint8List> bytes,
-  }) async {
+  }) => DbSpanDatabase.withoutStatementLogging(() async {
     if (subject.userId == ownerId) {
       throw const IdWrongException(
         description: 'Cannot add a private avatar for yourself',
@@ -128,7 +131,7 @@ SET object_key = EXCLUDED.object_key, blurhash = EXCLUDED.blurhash,
       await _retireAttempt(key, request);
       rethrow;
     }
-  }
+  });
 
   static const _eligibleSubject = r'''
 WHERE EXISTS (SELECT 1 FROM public."user" WHERE id = $2)
@@ -162,23 +165,25 @@ SET next_attempt_at = clock_timestamp(), attempts = 0,
   Future<void> remove({
     required String ownerId,
     required PersonSubject subject,
-  }) => _ownerGraph.run({ownerId}, ownerId, (_) async {
-    // The row trigger retires the object. An already absent row is success.
-    await _database.customUpdate(
-      r'''
+  }) => DbSpanDatabase.withoutStatementLogging(
+    () => _ownerGraph.run({ownerId}, ownerId, (_) async {
+      // The row trigger retires the object. An already absent row is success.
+      await _database.customUpdate(
+        r'''
 DELETE FROM public.person_private_avatar
 WHERE owner_id = $1
   AND subject_user_id IS NOT DISTINCT FROM $2
   AND subject_phantom_id IS NOT DISTINCT FROM $3
 ''',
-      variables: [
-        Variable.withString(ownerId),
-        Variable<String>(subject.userId),
-        Variable<String>(subject.phantomId),
-      ],
-      updateKind: UpdateKind.delete,
-    );
-  });
+        variables: [
+          Variable.withString(ownerId),
+          Variable<String>(subject.userId),
+          Variable<String>(subject.phantomId),
+        ],
+        updateKind: UpdateKind.delete,
+      );
+    }),
+  );
 
   @override
   Future<Uint8List> get({
@@ -198,83 +203,34 @@ WHERE owner_id = $1
     }
   }
 
-  Future<bool> _hasReference(String ownerId, String objectKey) async {
-    final row = await _database
-        .customSelect(
-          r'''
+  Future<bool> _hasReference(String ownerId, String objectKey) =>
+      DbSpanDatabase.withoutStatementLogging(() async {
+        final row = await _database
+            .customSelect(
+              r'''
 SELECT 1 FROM public.person_private_avatar
 WHERE owner_id = $1 AND object_key = $2 LIMIT 1
 ''',
-          variables: [
-            Variable.withString(ownerId),
-            Variable.withString(objectKey),
-          ],
-        )
-        .getSingleOrNull();
-    return row != null;
-  }
+              variables: [
+                Variable.withString(ownerId),
+                Variable.withString(objectKey),
+              ],
+            )
+            .getSingleOrNull();
+        return row != null;
+      });
 }
 
 img.Image _decodeAvatar(Uint8List bytes) {
   const invalidJpeg = IdWrongException(description: 'Invalid JPEG image');
-  final size = _readJpegFrameSize(bytes);
+  final size = readJpegFrameSize(bytes);
   if (size == null) throw invalidJpeg;
   if (size.width * size.height > kMaxPrivateAvatarPixels) {
-    throw const IdWrongException(description: 'JPEG dimensions are too large');
+    throw const IdWrongException(description: kPrivateAvatarDimensionsError);
   }
   try {
     return img.decodeJpg(bytes) ?? (throw invalidJpeg);
   } on img.ImageException {
     throw invalidJpeg;
   }
-}
-
-({int width, int height})? _readJpegFrameSize(Uint8List bytes) {
-  if (bytes.length < 2 || bytes[0] != 0xff || bytes[1] != 0xd8) return null;
-  final view = ByteData.sublistView(bytes);
-  var offset = 2;
-
-  // The image decoder allocates frame buffers even in startDecode. Read
-  // the start-of-frame header directly, before reaching any scan data.
-  while (offset < bytes.length && bytes[offset++] == 0xff) {
-    while (offset < bytes.length && bytes[offset] == 0xff) {
-      offset++;
-    }
-    if (offset + 2 >= bytes.length) return null;
-    final marker = bytes[offset++];
-    final length = view.getUint16(offset);
-    if (length < 2 || offset + length > bytes.length) return null;
-
-    switch (marker) {
-      case 0xc0 || 0xc1 || 0xc2: // Baseline, extended sequential, progressive.
-        if (length < 8) return null;
-        final height = view.getUint16(offset + 3);
-        final width = view.getUint16(offset + 5);
-        final components = bytes[offset + 7];
-        if (width == 0 ||
-            height == 0 ||
-            components < 1 ||
-            components > 4 ||
-            length != 8 + 3 * components) {
-          return null;
-        }
-        for (var component = 0; component < components; component++) {
-          final sampling = bytes[offset + 9 + 3 * component];
-          final horizontal = sampling >> 4;
-          final vertical = sampling & 0xf;
-          if (horizontal < 1 ||
-              horizontal > 4 ||
-              vertical < 1 ||
-              vertical > 4) {
-            return null;
-          }
-        }
-        return (width: width, height: height);
-      case 0xc4 || 0xdb || 0xdd || >= 0xe0 && <= 0xef || 0xfe:
-        offset += length;
-      default:
-        return null;
-    }
-  }
-  return null;
 }

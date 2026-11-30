@@ -30,8 +30,10 @@ import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
+import 'package:tentura/features/phantoms/ui/widget/suggested_tie_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
@@ -888,8 +890,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final state = cubit.state;
     final opensPanel = switch (node) {
       FieldBeaconNode() => state.selectedRequestId != null,
-      FieldPersonNode(:final person) =>
-        person.id != cubit.viewerId && state.selectedPersonId == person.id,
+      FieldPersonNode(:final person) => state.selectedPersonId == person.id,
       FieldPhantomNode() => state.selectedPhantomId == node.id,
       _ => false,
     };
@@ -1435,6 +1436,35 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
   }
 
+  Future<void> _suggestTie(
+    BuildContext context,
+    ConstellationCubit cubit, {
+    required String fromId,
+    required String fromName,
+  }) async {
+    final targets = <SuggestedTieTarget>[
+      for (final node in cubit.graphController.nodes)
+        if (node.id != fromId)
+          if (node case FieldPhantomNode(:final phantom))
+            (id: phantom.id, name: phantom.displayName, hasAccount: false)
+          else if (node case FieldPersonNode(:final person)
+              when fromId != cubit.viewerId &&
+                  !const {'tombstone', 'blockedByMe'}.contains(
+                    cubit.fieldPersonById(person.id)?.pinState,
+                  ))
+            (id: person.id, name: person.shownName, hasAccount: true),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final repository = PhantomActions();
+    final saved = await showSuggestedTieSheet(
+      context,
+      fromName: fromName,
+      targets: targets,
+      create: (toId, kind) =>
+          repository.createTie(fromId: fromId, toId: toId, kind: kind),
+    );
+    if (saved == true) await cubit.refreshAfterPhantomWrite();
+  }
+
   Widget _buildContextOverlay(
     BuildContext context,
     ConstellationCubit cubit,
@@ -1460,6 +1490,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
             linkCandidates: () => constellationLinkCandidates(cubit),
             onChanged: cubit.refreshAfterPhantomWrite,
             onClose: () => cubit.selectPhantom(null),
+            onSuggestTie: () => unawaited(
+              _suggestTie(
+                context,
+                cubit,
+                fromId: personWithoutAccount.id,
+                fromName: personWithoutAccount.displayName,
+              ),
+            ),
           ),
         ),
         mapStackHeight: mapStackHeight,
@@ -1467,7 +1505,49 @@ class _ConstellationBodyState extends State<ConstellationBody>
     }
 
     final personId = state.selectedPersonId;
-    if (personId != null && personId != cubit.viewerId) {
+    if (personId == cubit.viewerId) {
+      final l10n = L10n.of(context)!;
+      return _wrapAdaptiveContextOverlay(
+        context,
+        cubit,
+        TenturaTechCardStatic(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      cubit.viewer.shownName,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.buttonClose,
+                    onPressed: () => cubit.selectPerson(null),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              OutlinedButton(
+                onPressed: () => unawaited(
+                  _suggestTie(
+                    context,
+                    cubit,
+                    fromId: cubit.viewerId,
+                    fromName: cubit.viewer.shownName,
+                  ),
+                ),
+                child: Text(l10n.suggestedTieAction),
+              ),
+            ],
+          ),
+        ),
+        mapStackHeight: mapStackHeight,
+      );
+    }
+    if (personId != null) {
       if (cubit.fieldPersonById(personId)?.pinState == 'tombstone') {
         return _wrapAdaptiveContextOverlay(
           context,
@@ -2197,7 +2277,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
       onOthers: cubit.setTagViewOthers,
       onFound: (id) {
         if (phantomMembers.contains(id)) {
-          cubit.selectPhantom(id);
+          cubit.focusPhantom(id, insets: _cameraViewportInsets(context, false));
         } else {
           cubit.selectPerson(id);
         }
@@ -4107,6 +4187,7 @@ class ConstellationEdgePainter
       other is ConstellationEdgePainter &&
           repaint == other.repaint &&
           tt.graphEdgePath == other.tt.graphEdgePath &&
+          tt.graphPhantomAccent == other.tt.graphPhantomAccent &&
           scheme.tertiary == other.scheme.tertiary &&
           scheme.secondary == other.scheme.secondary &&
           scheme.primary == other.scheme.primary &&
@@ -4119,6 +4200,7 @@ class ConstellationEdgePainter
   int get hashCode => Object.hash(
     repaint,
     tt.graphEdgePath,
+    tt.graphPhantomAccent,
     scheme.tertiary,
     scheme.secondary,
     scheme.primary,

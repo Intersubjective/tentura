@@ -1,12 +1,17 @@
+import 'package:drift_postgres/drift_postgres.dart' show PgTypes;
 import 'package:injectable/injectable.dart';
-import 'package:postgres/postgres.dart' show Type, TypedValue;
+import 'package:postgres/postgres.dart' show ServerException, Type, TypedValue;
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/contact_import_limits.dart';
 
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
 import 'package:tentura_server/env.dart';
 
 import '../database/tentura_db.dart';
+import 'constellation_viewer_tx.dart';
 import 'owner_graph_unit_of_work.dart';
 
 @LazySingleton(as: PhantomRepositoryPort)
@@ -39,14 +44,17 @@ FROM public.phantom WHERE owner_id = $1 AND merged_at IS NULL
     required String id,
     required String name,
     required String? emoji,
+    ConstellationAnchorPosition? position,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    await _database.customStatement(
-      r'''
+    await _writeDisplayName(
+      () => _database.customStatement(
+        r'''
 INSERT INTO public.phantom (id, owner_id, display_name, emoji)
 VALUES ($1, $2, $3, $4)
 ''',
-      [id, ownerId, name, emoji],
+        [id, ownerId, name, emoji],
+      ),
     );
     await _database.customStatement(
       r'''
@@ -55,6 +63,16 @@ VALUES ($1, true) ON CONFLICT (viewer_id) DO NOTHING
 ''',
       [ownerId],
     );
+    if (position != null) {
+      await placeAnchorInOwnerScope(
+        _database,
+        scope: scope,
+        viewerId: ownerId,
+        target: ConstellationAnchorPhantomTarget(id),
+        position: position,
+        additionalWatermarkTargets: const {},
+      );
+    }
   }
 
   @override
@@ -97,60 +115,115 @@ SELECT id, 'phone', $3 FROM public.phantom WHERE id = $1 AND owner_id = $2
   }
 
   @override
-  Future<List<PhantomImportedContact>?> findImportedChunk(
+  Future<void> deleteExpiredImportChunks(
     OwnerGraphScope scope,
     String ownerId,
-    String clientOpId,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    await _deleteExpiredImportChunks(ownerId: ownerId);
+  }
+
+  @override
+  Future<void> sweepExpiredImportChunks() => _deleteExpiredImportChunks();
+
+  Future<void> _deleteExpiredImportChunks({String? ownerId}) =>
+      _database.customStatement(
+        r'''
+DELETE FROM public.phantom_import_chunk
+WHERE created_at <= now() - make_interval(secs => $1)
+'''
+        '${ownerId == null ? '' : r'AND owner_id = $2'}',
+        [kContactImportReplayLifetime.inSeconds, ?ownerId],
+      );
+
+  @override
+  Future<PhantomImportProgress?> findImportedChunk(
+    OwnerGraphScope scope,
+    String ownerId,
+    PhantomImportKey key,
     int chunkIndex,
   ) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     final row = await _database
         .customSelect(
           r'''
-SELECT created_ids, match_results FROM public.phantom_import_chunk
-WHERE owner_id = $1 AND client_op_id = $2 AND chunk_index = $3
+SELECT first.created_at, chunk.created_ids, chunk.match_results,
+  first.payload_digest IS NOT DISTINCT FROM $4 AS same_payload,
+  NOT EXISTS (
+    SELECT 1
+    FROM public.phantom_import_chunk AS saved
+    CROSS JOIN LATERAL unnest(saved.created_ids) AS ids(id)
+    LEFT JOIN public.phantom AS person
+      ON person.id = ids.id AND person.owner_id = saved.owner_id
+      AND person.merged_at IS NULL
+    WHERE saved.owner_id = $1 AND saved.client_op_id = $2 AND person.id IS NULL
+  ) AS all_live
+FROM public.phantom_import_chunk AS first
+LEFT JOIN public.phantom_import_chunk AS chunk
+  ON chunk.owner_id = first.owner_id AND chunk.client_op_id = first.client_op_id
+  AND chunk.chunk_index = $3
+WHERE first.owner_id = $1 AND first.client_op_id = $2 AND first.chunk_index = 0
+FOR KEY SHARE OF first
 ''',
           variables: [
             Variable.withString(ownerId),
-            Variable.withString(clientOpId),
+            Variable.withString(key.id),
             Variable.withInt(chunkIndex),
+            Variable.withString(key.digest),
           ],
         )
         .getSingleOrNull();
     if (row == null) return null;
-    return switch ((row.data['created_ids'], row.data['match_results'])) {
+    if (!row.read<bool>('same_payload') || !row.read<bool>('all_live')) {
+      throw phantomImportReplayRejected;
+    }
+    final chunk = switch ((
+      row.data['created_ids'],
+      row.data['match_results'],
+    )) {
+      (null, null) => null,
       (final List<String> ids, final List<bool?>? matches) => [
         for (final (index, id) in ids.indexed)
           (id: id, alreadyOnTentura: matches?[index]),
       ],
       _ => throw StateError('Invalid saved contact import result'),
     };
+    return (
+      startedAt: row
+          .readWithType(PgTypes.timestampWithTimezone, 'created_at')
+          .dateTime,
+      chunk: chunk,
+    );
   }
 
   @override
   Future<void> recordImportedChunk(
     OwnerGraphScope scope,
     String ownerId,
-    String clientOpId,
+    PhantomImportKey key,
     int chunkIndex,
+    DateTime startedAt,
     List<PhantomImportedContact> created,
   ) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     await _database.customStatement(
       r'''
 INSERT INTO public.phantom_import_chunk
-  (owner_id, client_op_id, chunk_index, created_ids, match_results)
-VALUES ($1, $2, $3, $4, $5)
+  (owner_id, client_op_id, chunk_index, created_ids, match_results,
+   payload_digest, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ''',
       [
         ownerId,
-        clientOpId,
+        key.id,
         chunkIndex,
         TypedValue(Type.textArray, [for (final row in created) row.id]),
         TypedValue<List<bool?>>(
           Type.booleanArray,
           [for (final row in created) row.alreadyOnTentura],
         ),
+        key.digest,
+        TypedValue(Type.timestampTz, startedAt),
       ],
     );
   }
@@ -164,8 +237,9 @@ VALUES ($1, $2, $3, $4, $5)
     required String? emoji,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    final rows = await _database.customWriteReturning(
-      r'''
+    final rows = await _writeDisplayName(
+      () => _database.customWriteReturning(
+        r'''
 WITH owned AS (
   SELECT id FROM public.phantom WHERE id = $1 AND owner_id = $2 FOR UPDATE
 ), changed AS (
@@ -182,14 +256,29 @@ WITH owned AS (
 )
 SELECT id FROM owned
 ''',
-      variables: [
-        Variable.withString(id),
-        Variable.withString(ownerId),
-        Variable.withString(name),
-        Variable<String>(emoji),
-      ],
+        variables: [
+          Variable.withString(id),
+          Variable.withString(ownerId),
+          Variable.withString(name),
+          Variable<String>(emoji),
+        ],
+      ),
     );
     return rows.isNotEmpty;
+  }
+
+  Future<T> _writeDisplayName<T>(Future<T> Function() write) async {
+    try {
+      return await write();
+    } on ServerException catch (error) {
+      if (error.code == '23514' &&
+          error.schemaName == 'public' &&
+          error.tableName == 'phantom' &&
+          error.constraintName == 'phantom_display_name_check') {
+        throw const IdWrongException.contactNameLength();
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -293,7 +382,17 @@ WHERE p.id = $1 AND p.owner_id = $2 AND p.merged_at IS NULL
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     final count = await _database.customUpdate(
-      r'DELETE FROM public.phantom WHERE id = $1 AND owner_id = $2',
+      r'''
+DELETE FROM public.phantom p
+WHERE p.id = $1 AND p.owner_id = $2
+  AND NOT EXISTS (
+    SELECT 1 FROM public.invitation i
+    WHERE i.phantom_id = p.id AND i.invited_id IS NOT NULL
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM public.phantom_merge m WHERE m.phantom_id = p.id
+  )
+''',
       variables: [Variable.withString(id), Variable.withString(ownerId)],
     );
     return count != 0;

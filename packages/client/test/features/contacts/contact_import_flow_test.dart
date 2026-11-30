@@ -20,6 +20,7 @@ import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -80,6 +81,346 @@ final _internalContactTerms = RegExp(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Recovering from contact import failures', () {
+    const names = ['Anna Kim', 'Boris Lane', 'Nora James'];
+    const ids = [_createdId, _secondId, _noPhotoId];
+
+    test(
+      'a failed photo leaves all people saved and later photos upload',
+      () async {
+        final uploads = <String>[];
+        final import = ContactImportCase(
+          _CreatedContacts(ids),
+          runOperation: (_, _, submit) => submit('contacts-with-photos'),
+          preparePhoto: (bytes) =>
+              ImagePicked(bytes: bytes, fileName: 'photo.jpg'),
+          uploadPhoto: (subject, _) async {
+            uploads.add(subject.id);
+            if (subject.id == _secondId) throw Exception('Photo upload failed');
+          },
+        );
+
+        final outcomes = await import.run(
+          [
+            for (final name in names)
+              (
+                contact: (name: name, emails: <String>[], phones: <String>[]),
+                photo: Uint8List.fromList([1]),
+              ),
+          ],
+          keepContacts: false,
+        );
+
+        expect(
+          outcomes.cast<PhantomImportCreated>().map(
+            (row) => (row.rowIndex, row.id),
+          ),
+          ids.indexed,
+        );
+        expect(uploads, ids);
+      },
+    );
+
+    testWidgets(
+      'the checklist marks people saved and refreshes the map after a photo error',
+      (tester) async {
+        final photo = _jpeg(img.ColorRgb8(200, 20, 20));
+        await _withField(
+          tester,
+          _ContactPicker(
+            _vCard([for (final name in names) _Card(name, photo: photo)]),
+          ),
+          (flow) async {
+            await flow.openChecklist();
+            for (final name in names) {
+              await flow.tick(name);
+            }
+            int mapReads() => flow.wire.calls
+                .where(
+                  (call) => call.field == 'constellationField',
+                )
+                .length;
+            final readsBefore = mapReads();
+            await flow.submit();
+
+            final l10n = lookupL10n(flow.locale);
+            expect(
+              {
+                'uploaded to': flow.wire.uploads.map(_uploadId).toList(),
+                'saved notices': find
+                    .text(l10n.contactImportOnMap)
+                    .evaluate()
+                    .length,
+                'failure notice': find
+                    .text(l10n.contactImportFailed)
+                    .evaluate()
+                    .length,
+                'map refreshed by onImported': mapReads() > readsBefore,
+              },
+              {
+                'uploaded to': ids,
+                'saved notices': 3,
+                'failure notice': 0,
+                'map refreshed by onImported': true,
+              },
+            );
+            for (final name in names) {
+              _expectSavedRow(tester, name, l10n, others: names);
+            }
+          },
+          respond: (call) => call.field == _batch
+              ? _batchResult(call, created: Map.fromIterables(names, ids))
+              : null,
+          uploadErrorFor: (call) => _uploadId(call) == _secondId
+              ? {'message': 'Photo upload failed'}
+              : null,
+        );
+      },
+    );
+
+    testWidgets(
+      'the checklist retries only unsaved contacts and uploads each photo once',
+      (tester) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final names = List.generate(
+          25,
+          (index) => 'Контакт ${(index + 1).toString().padLeft(2, '0')}',
+        );
+        final ids = List.generate(
+          25,
+          (index) => 'PH${(index + 1).toString().padLeft(12, '0')}',
+        );
+        final created = Map.fromIterables(names.take(20), ids.take(20));
+        final pending = Map.fromIterables(names.skip(20), ids.skip(20));
+        final photo = _jpeg(img.ColorRgb8(200, 20, 20));
+        final contacts = [
+          for (final (index, name) in names.indexed)
+            _Card(
+              name,
+              email: 'contact${index + 1}@example.test',
+              photo: photo,
+            ),
+        ];
+        final expectedRows = [
+          for (final contact in contacts)
+            allOf(
+              containsPair('name', contact.name),
+              containsPair('email', contact.email),
+            ),
+        ];
+        var submissions = 0;
+        await _withField(
+          tester,
+          _ContactPicker(_vCard(contacts)),
+          (flow) async {
+            await flow.openPicker(label: l10n.contactImportEntry);
+            final search = find.widgetWithText(
+              TextField,
+              l10n.contactImportSearch,
+            );
+            final options = [
+              l10n.contactImportUsePhoto,
+              l10n.contactImportKeepDetails,
+            ];
+            Future<Finder> showContact(String name) async {
+              await tester.enterText(search, name.split(' ').last);
+              await _settle(tester);
+              return _contactCheck(name, options: options);
+            }
+
+            for (final name in names.reversed) {
+              await _tap(tester, await showContact(name));
+            }
+            await flow.submit(label: l10n.contactImportAction);
+            expect(
+              flow.rows,
+              orderedEquals(expectedRows),
+              reason: 'The first request follows file order',
+            );
+            expect(
+              flow.wire.uploads.map(_uploadId),
+              unorderedEquals(created.values),
+            );
+
+            final failedNotice = find.text(l10n.contactImportFailed);
+            final rowStates = <String, (bool?, bool, bool)>{};
+            for (final name in names) {
+              final checkbox = tester.widget<Checkbox>(await showContact(name));
+              final savedNotice = _rowFor(
+                name,
+                find.text(l10n.contactImportOnMap),
+                others: names.where((other) => other != name).toList(),
+              );
+              rowStates[name] = (
+                checkbox.value,
+                checkbox.onChanged != null,
+                savedNotice.evaluate().isNotEmpty,
+              );
+            }
+            expect(
+              {
+                'rows (selected, editable, on map)': rowStates,
+                'retry notice': failedNotice.evaluate().length,
+                'import enabled':
+                    _importButton(label: l10n.contactImportAction).onPressed !=
+                    null,
+              },
+              {
+                'rows (selected, editable, on map)': {
+                  for (final name in created.keys) name: (false, false, true),
+                  for (final name in pending.keys) name: (true, true, false),
+                },
+                'retry notice': 1,
+                'import enabled': true,
+              },
+            );
+            await _tap(tester, find.text(l10n.contactImportAction));
+            expect(flow.batches, hasLength(2));
+            final [first, second] = flow.batches;
+            expect(
+              _submittedRows(second),
+              orderedEquals(expectedRows.skip(20)),
+              reason: 'The retry contains only the final five file contacts',
+            );
+            expect(second.variables['clientOpId'], isA<String>());
+            expect(
+              second.variables['clientOpId'],
+              isNot(first.variables['clientOpId']),
+            );
+            expect(
+              flow.wire.uploads.skip(20).map(_uploadId),
+              unorderedEquals(pending.values),
+            );
+            expect(flow.wire.uploads.map(_uploadId), unorderedEquals(ids));
+            expect(failedNotice, findsNothing);
+            for (final name in names) {
+              final checkbox = tester.widget<Checkbox>(await showContact(name));
+              expect(checkbox.value, isFalse);
+              _expectSavedRow(tester, name, l10n, others: names);
+            }
+          },
+          locale: locale,
+          respond: (call) {
+            if (call.field != _batch) return null;
+            if (submissions++ == 0) {
+              return _batchResult(
+                call,
+                created: created,
+                refused: {
+                  for (final name in pending.keys)
+                    name: 'Could not import this contact. Try again.',
+                },
+              );
+            }
+            return _batchResult(call, created: pending);
+          },
+        );
+      },
+    );
+  });
+
+  group('Contact file selection limits and complete submissions', () {
+    for (final extension in ['vcf', 'csv']) {
+      testWidgets('shows a 5 MB limit for an oversized $extension file', (
+        tester,
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final valid = extension == 'vcf'
+            ? _names(['Anna Home']).bytes
+            : utf8.encode('Name,Notes\nAnna Home,');
+        final bytes = Uint8List(5 * 1024 * 1024 + 1)
+          ..fillRange(0, 5 * 1024 * 1024 + 1, 0x78)
+          ..setAll(0, valid);
+        final picker = _ContactPicker(
+          _ContactFile('contacts.$extension', bytes),
+        );
+        await _withField(tester, picker, (flow) async {
+          await flow.openPicker(label: l10n.contactImportEntry);
+          expect(
+            find.text(l10n.contactImportReadFailed, findRichText: true),
+            findsNothing,
+          );
+          expect(find.text(l10n.contactImportSearch), findsNothing);
+          expect(find.text('Anna Home'), findsNothing);
+          expect(
+            find.textContaining(
+              RegExp(r'5\s*(?:МБ|MB)', caseSensitive: false),
+              findRichText: true,
+            ),
+            findsOneWidget,
+          );
+          expect(flow.batches, isEmpty);
+        }, locale: locale);
+      });
+
+      testWidgets('shows a 1000-contact limit for 1001 $extension contacts', (
+        tester,
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final names = List.generate(1001, (index) => 'Imported person $index');
+        final file = extension == 'vcf'
+            ? _names(names)
+            : _ContactFile(
+                'contacts.csv',
+                utf8.encode(['Name', ...names].join('\n')),
+              );
+        await _withField(tester, _ContactPicker(file), (flow) async {
+          await flow.openPicker(label: l10n.contactImportEntry);
+          expect(find.text(l10n.contactImportSearch), findsNothing);
+          expect(find.text(names.first), findsNothing);
+          expect(
+            find.textContaining(
+              RegExp(r'1\s?000\s+контакт', caseSensitive: false),
+              findRichText: true,
+            ),
+            findsOneWidget,
+          );
+          expect(flow.batches, isEmpty);
+        }, locale: locale);
+      });
+    }
+
+    testWidgets('sends both emails and both phone numbers in file order', (
+      tester,
+    ) async {
+      const emails = ['work@example.test', 'home@example.test'];
+      const phones = ['+15555550102', '+15555550101'];
+      final file = _ContactFile(
+        'contacts.vcf',
+        utf8.encode(
+          [
+            'BEGIN:VCARD',
+            'VERSION:3.0',
+            'FN:Anna Home',
+            for (final email in emails) 'EMAIL:$email',
+            for (final phone in phones) 'TEL:$phone',
+            'END:VCARD',
+          ].join('\r\n'),
+        ),
+      );
+      await _withField(tester, _ContactPicker(file), (flow) async {
+        await flow.openChecklist();
+        await _tap(tester, _toggle(_keepDetails));
+        await flow.tick('Anna Home');
+        await flow.submit();
+
+        expect(flow.batches.single.variables['keepContacts'], isTrue);
+        expect(flow.rows, hasLength(1));
+        expect(
+          flow.rows.single,
+          allOf(
+            containsPair('name', 'Anna Home'),
+            containsPair('emails', orderedEquals(emails)),
+            containsPair('phones', orderedEquals(phones)),
+          ),
+        );
+      });
+    });
+  });
 
   group('Contact match notices after import', () {
     test(
@@ -1058,11 +1399,28 @@ void _expectPublicCopySince(Set<String> before) {
   );
 }
 
+final class _CreatedContacts extends Fake implements PhantomRepositoryPort {
+  _CreatedContacts(this.ids);
+
+  final List<String> ids;
+
+  @override
+  Future<List<PhantomImportOutcome>> createBatch({
+    required List<PhantomImportContact> rows,
+    required bool keepContacts,
+    required String clientOpId,
+  }) async => [
+    for (final (index, id) in ids.indexed)
+      PhantomImportCreated(index, id, alreadyOnTentura: null),
+  ];
+}
+
 Future<void> _withField(
   WidgetTester tester,
   _ContactPicker picker,
   Future<void> Function(_ImportFlow) scenario, {
   FutureOr<Object?> Function(AvatarWireCall)? respond,
+  Map<String, Object?>? Function(AvatarWireCall)? uploadErrorFor,
   Locale locale = const Locale('en'),
 }) async {
   final previousPicker = FilePickerPlatform.instance;
@@ -1071,6 +1429,7 @@ Future<void> _withField(
   final wire = PrivateAvatarWire(
     accountlessDisplayName: '  Mira Lane  ',
     contacts: const {accountHolderId: '  Sam Reed  '},
+    uploadErrorFor: uploadErrorFor,
     responseFor: (call) async {
       final custom = await respond?.call(call);
       if (custom != null) return custom;

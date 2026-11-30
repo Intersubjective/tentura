@@ -7,14 +7,27 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
+import 'package:mockito/mockito.dart' show Fake;
 import 'package:postgres/postgres.dart';
+import 'package:sentry/sentry.dart';
 import 'package:shelf_plus/shelf_plus.dart' show Request;
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
+import 'package:tentura_server/api/controllers/graphql/unmapped_graphql_error.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/app/sentry/sentry_event_scrub.dart';
+import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/consts.dart' show kContextJwtKey;
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_repository_port.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/task_worker_case.dart'
+    as task_worker;
 import 'package:tentura_server/env.dart' show Env;
 
 import '../../../support/disposable_pg_target.dart';
@@ -38,6 +51,7 @@ Future<void> main() async {
   group('Importing people not on Tentura yet', () {
     late _ImportDatabase db;
     late _ImportApi api;
+    late task_worker.TaskWorkerCase worker;
 
     setUpAll(() async {
       final previousWarning =
@@ -72,10 +86,576 @@ Future<void> main() async {
         contactMatchHmacKeys: '$_newestKeyVersion:$_newestKey,2:older-key',
       );
       await configureSessionDatabaseTestGraph(env);
+      worker = await getIt.getAsync<task_worker.TaskWorkerCase>();
       api = _ImportApi(GraphqlController(env));
     });
 
     setUp(() => db.reset());
+
+    group('Contact import error privacy', () {
+      const dsn = 'https://public@example.invalid/1';
+      const name = 'Alice Example';
+      const email = 'alice@example.com';
+      const phone = '+15551234567';
+      const operation = 'PhantomCreateBatch';
+      late List<SentryEvent> events;
+      late int captureAttempts;
+
+      setUp(() async {
+        events = [];
+        captureAttempts = 0;
+        addTearDown(Sentry.close);
+        await Sentry.init((options) {
+          options
+            ..dsn = dsn
+            ..beforeSend = (event, hint) {
+              captureAttempts++;
+              final scrubbed = scrubAndFilterSentryEvent(event, hint);
+              if (scrubbed != null) events.add(scrubbed);
+              return null; // Capture the result locally without sending it.
+            };
+        });
+      });
+
+      Future<String> submit(
+        String displayName, {
+        String? email,
+        String? phone,
+      }) async {
+        final handler = sentryRequestTracing(
+          env: Env(sentryDsn: dsn, printEnv: false),
+        )(api._controller.handler);
+        final response = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost/api/v2/graphql'),
+            headers: {'content-type': 'application/json'},
+            context: const {kContextJwtKey: JwtEntity(sub: _owner)},
+            body: jsonEncode({
+              'operationName': operation,
+              'query': r'''
+mutation PhantomCreateBatch($rows: [v2_PhantomImportContactInput!]!) {
+  phantomCreateBatch(rows: $rows, keepContacts: true) {
+    created { id }
+    refused { rowIndex message }
+  }
+}
+''',
+              'variables': {
+                'rows': [
+                  {
+                    'name': displayName,
+                    'email': ?email,
+                    'phone': ?phone,
+                  },
+                ],
+              },
+            }),
+          ),
+        );
+        expect(response.statusCode, HttpStatus.ok);
+        return response.readAsString();
+      }
+
+      void expectPrivateFailure(
+        String response, {
+        required String sqlState,
+        required String table,
+        required String constraint,
+        required String exceptionType,
+      }) {
+        expect(jsonDecode(response), {
+          'errors': [
+            const UnspecifiedException(
+              description: kUnmappedDatabaseErrorMessage,
+            ).toMap,
+          ],
+        });
+        final event = events.single;
+        expect(event.tags, containsPair('graphql.operation', operation));
+        expect(
+          event.exceptions,
+          contains(
+            isA<SentryException>().having(
+              (e) => e.type,
+              'exception type',
+              exceptionType,
+            ),
+          ),
+        );
+        final serialized = jsonEncode(event.toJson());
+        for (final value in [name, email, phone]) {
+          expect(response, isNot(contains(value)));
+        }
+        expect(
+          [name, email, phone].where(serialized.contains),
+          isEmpty,
+          reason: 'No imported contact value may occur anywhere in the event',
+        );
+        for (final fact in [sqlState, 'public', table, constraint]) {
+          expect(serialized, matches(RegExp('\\b${RegExp.escape(fact)}\\b')));
+        }
+      }
+
+      test('an invalid trimmed name returns a length error without saving '
+          'a person or reporting an exception', () async {
+        final response = await submit('  ab  ');
+        expect(await db.people(), isEmpty);
+        expect(captureAttempts, 0);
+        expect(jsonDecode(response), {
+          'errors': [const IdWrongException.contactNameLength().toMap],
+        });
+      });
+
+      test('an unexpected name constraint failure keeps diagnostics and '
+          'omits the rejected name', () async {
+        const constraint = 'contact_import_probe_name_check';
+        await db.connection.execute('''
+ALTER TABLE public.phantom ADD CONSTRAINT $constraint
+CHECK (display_name <> '$name')
+''');
+        addTearDown(
+          () => db.connection.execute(
+            'ALTER TABLE public.phantom DROP CONSTRAINT $constraint',
+          ),
+        );
+
+        final response = await submit(name, email: email, phone: phone);
+        expect(await db.people(), isEmpty);
+        expectPrivateFailure(
+          response,
+          sqlState: '23514',
+          table: 'phantom',
+          constraint: constraint,
+          exceptionType: 'ServerException',
+        );
+      });
+
+      test('a database error message omits the rejected name and keeps '
+          'diagnostics', () async {
+        const constraint = 'contact_import_probe_message_check';
+        await db.connection.execute(r'''
+CREATE FUNCTION public.contact_import_probe_reject_name() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION USING
+    MESSAGE = format('Cannot import %s', NEW.display_name),
+    ERRCODE = '23514',
+    SCHEMA = 'public',
+    TABLE = 'phantom',
+    CONSTRAINT = 'contact_import_probe_message_check';
+END;
+$$
+''');
+        addTearDown(
+          () => db.connection.execute(
+            'DROP FUNCTION public.contact_import_probe_reject_name() CASCADE',
+          ),
+        );
+        await db.connection.execute('''
+CREATE TRIGGER contact_import_probe_reject_name
+BEFORE INSERT ON public.phantom
+FOR EACH ROW EXECUTE FUNCTION public.contact_import_probe_reject_name()
+''');
+
+        final response = await submit(name, email: email, phone: phone);
+        expect(await db.people(), isEmpty);
+        expectPrivateFailure(
+          response,
+          sqlState: '23514',
+          table: 'phantom',
+          constraint: constraint,
+          exceptionType: 'ServerException',
+        );
+      });
+
+      for (final (kind, details) in [
+        ('email', (email: email, phone: null)),
+        ('phone', (email: null, phone: phone)),
+      ]) {
+        test('a duplicate $kind failure keeps diagnostics and omits the '
+            'rejected contact details', () async {
+          const constraint = 'contact_import_probe_kind_value_key';
+          await db.connection.execute('''
+ALTER TABLE public.phantom_contact_point ADD CONSTRAINT $constraint
+UNIQUE (kind, value)
+''');
+          addTearDown(
+            () => db.connection.execute(
+              'ALTER TABLE public.phantom_contact_point DROP CONSTRAINT $constraint',
+            ),
+          );
+          const existingName = 'Existing contact';
+          final seed = await submit(
+            existingName,
+            email: details.email,
+            phone: details.phone,
+          );
+          expect(
+            _expectImported(
+              jsonDecode(seed) as Map<String, Object?>,
+            )['created'],
+            hasLength(1),
+          );
+          final response = await submit(name, email: email, phone: phone);
+          expect(
+            (await db.people()).map((row) => row['display_name']),
+            [existingName],
+          );
+          expectPrivateFailure(
+            response,
+            sqlState: '23505',
+            table: 'phantom_contact_point',
+            constraint: constraint,
+            exceptionType: 'UniqueViolationException',
+          );
+        });
+      }
+    });
+
+    group('Replaying a contact import', () {
+      const op = 'op-A';
+      final contacts = [
+        _contact('Anna', email: _normalizedEmail, phone: _phone),
+        _contact('Boris', email: 'boris@example.com'),
+      ];
+
+      Future<Map<String, Object?>> submit(
+        List<_Contact> rows, {
+        bool keep = false,
+      }) => api.importContacts(
+        rows,
+        keepContacts: keep,
+        clientOpId: op,
+        selection: _outcome,
+      );
+
+      Future<List<Map<String, Object?>>> importCreated(
+        List<_Contact> rows, {
+        bool keep = false,
+      }) async {
+        final result = _expectImported(await submit(rows, keep: keep));
+        expect(result['refused'], isEmpty);
+        return (result['created']! as List<Object?>)
+            .cast<Map<String, Object?>>();
+      }
+
+      test('the same selection replays without saving extra contact details '
+          'and changing privacy is rejected', () async {
+        await db.verifyOtherEmail(_normalizedEmail);
+        final created = await importCreated(contacts);
+        final people = await db.people();
+        expect(people, hasLength(2));
+        expect(created, [
+          {
+            'rowIndex': 0,
+            'id': people[0]['id'],
+            'alreadyOnTentura': true,
+          },
+          {
+            'rowIndex': 1,
+            'id': people[1]['id'],
+            'alreadyOnTentura': false,
+          },
+        ]);
+        final points = await db.importedContactPoints();
+        expect(points, hasLength(2));
+        expect(points.map((row) => row[2]), everyElement(isNull));
+
+        expect(await importCreated(contacts), created);
+        expect(await db.people(), people);
+        expect(await db.importedContactPoints(), points);
+
+        final changedPrivacy = await submit(contacts, keep: true);
+        expect(await db.people(), people);
+        expect(await db.importedContactPoints(), points);
+        _expectReplayRejected(changedPrivacy);
+      });
+
+      final changedSelections = {
+        'adding a row': [...contacts, _contact('Clara')],
+        'reordering rows': contacts.reversed.toList(),
+        'changing a name': [
+          _contact('Anita', email: _normalizedEmail, phone: _phone),
+          contacts.last,
+        ],
+        'changing an email': [
+          _contact('Anna', email: 'anita@example.com', phone: _phone),
+          contacts.last,
+        ],
+        'changing a phone without keeping details': [
+          _contact('Anna', email: _normalizedEmail, phone: '+31 6 12345679'),
+          contacts.last,
+        ],
+      };
+
+      for (final MapEntry(key: change, value: selection)
+          in changedSelections.entries) {
+        test('$change invalidates the saved operation ID', () async {
+          expect(await importCreated(contacts), hasLength(2));
+          final people = await db.people();
+          final points = await db.importedContactPoints();
+
+          final replay = await submit(selection);
+          expect(await db.people(), people);
+          expect(await db.importedContactPoints(), points);
+          _expectReplayRejected(replay);
+        });
+      }
+
+      test('removing either a saved row or a refused row invalidates '
+          'the operation ID', () async {
+        final submitted = [...contacts, _contact('Al')];
+        final original = _expectImported(await submit(submitted));
+        expect(original['created'], hasLength(2));
+        expect(original['refused'], [containsPair('rowIndex', 2)]);
+        final people = await db.people();
+        final points = await db.importedContactPoints();
+
+        _expectReplayRejected(await submit([contacts.first, submitted.last]));
+        final replay = await submit(contacts);
+        expect(await db.people(), people);
+        expect(await db.importedContactPoints(), points);
+        _expectReplayRejected(replay);
+      });
+
+      for (final merge in [false, true]) {
+        test(
+          'a ${merge ? 'merged' : 'deleted'} person invalidates the replay',
+          () async {
+            final original = await importCreated(contacts);
+            expect(original, hasLength(2));
+            final id = original.first['id']! as String;
+            if (merge) {
+              await db.markMerged(id);
+              expect(
+                await db.people(),
+                contains(
+                  allOf(
+                    containsPair('id', id),
+                    containsPair('merged_at', isNotNull),
+                  ),
+                ),
+              );
+            } else {
+              final deleted = await api.delete(id);
+              expect(deleted['errors'], isNull, reason: jsonEncode(deleted));
+              expect(deleted['data'], containsPair('phantomDelete', true));
+              expect(
+                (await db.people()).map((row) => row['id']),
+                isNot(contains(id)),
+              );
+            }
+            final people = await db.people();
+            final points = await db.importedContactPoints();
+
+            final replay = await submit(contacts);
+            expect(await db.people(), people);
+            expect(await db.importedContactPoints(), points);
+            _expectReplayRejected(replay);
+          },
+        );
+      }
+
+      test('a first chunk failure rolls back and a later failure reports saved '
+          'rows for replay with the original selection', () async {
+        await db.failOnContact(5);
+        final firstChunkFailure = await api.importContacts(
+          _numberedContacts(25),
+          clientOpId: 'first-chunk-failure',
+          selection: _outcome,
+        );
+        expect(await db.failedInsertAttempted(), isTrue);
+        expect(firstChunkFailure['errors'], isNotEmpty);
+        expect(await db.people(), isEmpty);
+
+        await db.refuseContact(25);
+        final selection = _numberedContacts(45);
+        final pending = selection.skip(20).map((row) => row.name).toList();
+        final partialReply = await submit(selection);
+        expect(
+          await db.failedInsertAttempted(),
+          isTrue,
+          reason: jsonEncode(partialReply),
+        );
+        final firstChunk = await db.people();
+        final firstChunkIds = firstChunk.map((row) => row['id']).toSet();
+        final firstChunkPoints = await db.importedContactPoints();
+        expect(
+          firstChunk.map((row) => row['display_name']),
+          selection.take(20).map((row) => row.name),
+        );
+        expect(firstChunkPoints, hasLength(20));
+        expect(firstChunkPoints.map((row) => row.first).toSet(), firstChunkIds);
+        final chunkRecords = await db.importChunks();
+        expect(chunkRecords.keys, [(op, 0)]);
+        expect(chunkRecords[(op, 0)], firstChunkIds);
+
+        // Keep the fault active so even an incorrectly accepted retry rolls
+        // back and leaves the original selection available for the next call.
+        final changedTail = await submit([
+          ...selection.take(20),
+          _contact('Replacement contact'),
+          ...selection.skip(21),
+        ]);
+        expect(await db.people(), firstChunk);
+        expect(await db.importedContactPoints(), firstChunkPoints);
+        await db.connection.execute(
+          'DROP TRIGGER refuse_contact_import ON public.phantom',
+        );
+
+        final resumed = await importCreated(selection);
+        final people = await db.people();
+        expect(
+          people.map((row) => row['display_name']),
+          selection.map((row) => row.name),
+        );
+        expect(people.map((row) => row['merged_at']), everyElement(isNull));
+        expect(
+          resumed.map((row) => row['rowIndex']),
+          List.generate(45, (i) => i),
+        );
+        expect(resumed.map((row) => row['id']), people.map((row) => row['id']));
+        expect(
+          resumed.take(20).map((row) => row['id']),
+          firstChunk.map((row) => row['id']),
+        );
+        final added = people.where((row) => !firstChunkIds.contains(row['id']));
+        expect(added.map((row) => row['display_name']), pending);
+        expect(
+          added.map((row) => row['id']),
+          resumed.skip(20).map((row) => row['id']),
+        );
+        final points = await db.importedContactPoints();
+        expect(
+          points.where((row) => firstChunkIds.contains(row.first)),
+          firstChunkPoints,
+        );
+        expect(
+          points
+              .where((row) => !firstChunkIds.contains(row.first))
+              .map((row) => row.first),
+          unorderedEquals(added.map((row) => row['id'])),
+        );
+
+        _expectReplayRejected(changedTail);
+
+        final partial = _expectImported(partialReply);
+        expect(
+          partial['created'],
+          unorderedEquals([
+            for (final (index, row) in firstChunk.indexed)
+              allOf(
+                containsPair('rowIndex', index),
+                containsPair('id', row['id']),
+              ),
+          ]),
+        );
+        const otherRefusals = [
+          'Remove someone not on Tentura yet first.',
+          'Contact name must be at least 3 characters long',
+          'Email must be at most 254 characters long',
+          'Phone must be at most 64 characters long',
+        ];
+        expect(
+          partial['refused'],
+          unorderedEquals([
+            for (var index = 20; index < selection.length; index++)
+              allOf(
+                containsPair('rowIndex', index),
+                containsPair(
+                  'message',
+                  allOf(
+                    matches(RegExp('try again', caseSensitive: false)),
+                    isNot(isIn(otherRefusals)),
+                  ),
+                ),
+              ),
+          ]),
+        );
+      });
+
+      test('replays a 23-hour-old chunk and creates new IDs for a '
+          '25-hour-old chunk', () async {
+        const recent = 'recent-import';
+        final original = await importCreated(contacts);
+        final recentBody = await api.importContacts(
+          contacts,
+          clientOpId: recent,
+          selection: _outcome,
+        );
+        final recentCreated = _expectImported(recentBody)['created'];
+        expect(recentCreated, hasLength(2));
+        expect(await db.people(), hasLength(4));
+        await db.backdateImportChunk(op, hours: 25);
+        await db.backdateImportChunk(recent, hours: 23);
+
+        final replay = _expectImported(
+          await api.importContacts(
+            contacts,
+            clientOpId: recent,
+            selection: _outcome,
+          ),
+        );
+        expect(replay['created'], recentCreated);
+        expect(await db.people(), hasLength(4));
+
+        final fresh = await importCreated(contacts);
+        final previousIds = original.map((row) => row['id']).toSet();
+        expect(fresh, hasLength(2));
+        expect(fresh.map((row) => row['rowIndex']), [0, 1]);
+        expect(
+          fresh.map((row) => row['id']).toSet().intersection(previousIds),
+          isEmpty,
+        );
+        expect(await db.people(), hasLength(6));
+      });
+
+      test(
+        'a new import removes only expired records for earlier imports',
+        () async {
+          const recent = 'recent-import';
+          const next = 'next-import';
+          expect(await importCreated(contacts), hasLength(2));
+          _expectImported(
+            await api.importContacts(contacts, clientOpId: recent),
+          );
+          final before = await db.importChunks();
+          expect(before.keys, unorderedEquals([(op, 0), (recent, 0)]));
+          await db.backdateImportChunk(op, hours: 25);
+          await db.backdateImportChunk(recent, hours: 23);
+
+          _expectImported(await api.importContacts(contacts, clientOpId: next));
+          final after = await db.importChunks();
+          expect(after.keys, unorderedEquals([(recent, 0), (next, 0)]));
+          expect(after[(recent, 0)], before[(recent, 0)]);
+          expect(after[(next, 0)], hasLength(2));
+          expect(await db.people(), hasLength(6));
+        },
+      );
+
+      test(
+        'scheduled cleanup preserves recent chunks and imported people',
+        () async {
+          const recent = 'recent-import';
+          expect(await importCreated(contacts), hasLength(2));
+          _expectImported(
+            await api.importContacts(contacts, clientOpId: recent),
+          );
+          final before = await db.importChunks();
+          final people = await db.people();
+          expect(before.keys, unorderedEquals([(op, 0), (recent, 0)]));
+          expect(people, hasLength(4));
+          await db.backdateImportChunk(op, hours: 25);
+          await db.backdateImportChunk(recent, hours: 23);
+
+          await worker.tick().timeout(const Duration(seconds: 12));
+
+          expect(await db.importChunks(), {(recent, 0): before[(recent, 0)]});
+          expect(await db.people(), people);
+        },
+      );
+    });
 
     group('45 contacts are committed in three groups of 20, 20 and 5', () {
       for (final keepContacts in [false, true]) {
@@ -114,6 +694,220 @@ Future<void> main() async {
           },
         );
       }
+    });
+
+    group('Contact import limits and multiple details', () {
+      test('accepts 1000 rows and rejects 1001 before saving any', () async {
+        List<_Contact> rows(int count) => [
+          for (var i = 0; i < count; i++) _contact('Imported person ${i + 1}'),
+        ];
+        final atLimit = rows(1000);
+
+        // Isolate the per-import bound from the owner's active-map quota.
+        // All writes still go through the production PostgreSQL repository.
+        final repository = getIt<PhantomRepositoryPort>();
+        await getIt.resetLazySingleton<PhantomCase>();
+        getIt.pushNewScope(
+          init: (scope) => scope.registerSingleton<PhantomRepositoryPort>(
+            _RepositoryWithAvailableCapacity(repository),
+          ),
+        );
+        late final Map<String, Object?> result;
+        try {
+          result = _expectImported(
+            await api.importContacts(atLimit, selection: _outcome),
+          );
+        } finally {
+          await getIt.popScope();
+          await getIt.resetLazySingleton<PhantomCase>();
+        }
+
+        final created = (result['created']! as List<Object?>)
+            .cast<Map<String, Object?>>();
+        expect(created, hasLength(1000));
+        expect(result['refused'], isEmpty);
+        expect(
+          created.map((row) => row['rowIndex']),
+          unorderedEquals(List.generate(1000, (index) => index)),
+        );
+        expect(
+          (await db.people()).map((row) => (row['id'], row['display_name'])),
+          unorderedEquals([
+            for (final row in created)
+              (row['id'], atLimit[row['rowIndex']! as int].name),
+          ]),
+        );
+
+        await db.reset();
+        await db.seedActivePeople(1);
+        final before = await db.ownerPhantomCount();
+        final overLimit = await api.importContacts(rows(1001));
+        expect(
+          {
+            'errors': overLimit['errors'],
+            'count': await db.ownerPhantomCount(),
+          },
+          {
+            'errors': contains(
+              containsPair(
+                'message',
+                allOf(
+                  matches(RegExp(r'\b1[,.\s]?000\b')),
+                  matches(RegExp(r'\bcontacts?\b', caseSensitive: false)),
+                  matches(RegExp(r'\bimport\b', caseSensitive: false)),
+                ),
+              ),
+            ),
+            'count': before,
+          },
+        );
+      });
+
+      for (final field in ['email', 'phone']) {
+        test('refuses only the row with an overlong $field', () async {
+          final isEmail = field == 'email';
+          final maxEmail = '${'a' * 242}@example.com';
+          final maxPhone = '+${'5' * 63}';
+          final result = _expectImported(
+            await api.importContacts(
+              [
+                _contact('First Valid', email: maxEmail, phone: maxPhone),
+                _contact(
+                  'Overlong Detail',
+                  email: isEmail ? 'b$maxEmail' : 'rejected@example.com',
+                  phone: isEmail ? _phone : '${maxPhone}6',
+                ),
+                _contact('Last Valid'),
+              ],
+              keepContacts: true,
+              selection: _outcome,
+            ),
+          );
+          final people = await db.people();
+          final points = await db.connection.execute('''
+SELECT p.display_name, c.kind, c.value
+FROM public.phantom_contact_point AS c
+JOIN public.phantom AS p ON p.id = c.phantom_id
+ORDER BY p.display_name, c.kind
+''');
+          expect(
+            {
+              'refused': result['refused'],
+              'created': result['created'],
+              'names': people.map((person) => person['display_name']).toList(),
+              'points': points.map((row) => row.toList()).toList(),
+            },
+            {
+              'refused': [
+                {
+                  'rowIndex': 1,
+                  'message': isEmail
+                      ? 'Email must be at most 254 characters long'
+                      : 'Phone must be at most 64 characters long',
+                },
+              ],
+              'created': unorderedEquals([
+                allOf(
+                  containsPair('rowIndex', 0),
+                  containsPair('id', isNotEmpty),
+                ),
+                allOf(
+                  containsPair('rowIndex', 2),
+                  containsPair('id', isNotEmpty),
+                ),
+              ]),
+              'names': ['First Valid', 'Last Valid'],
+              'points': [
+                ['First Valid', 'email', maxEmail],
+                ['First Valid', 'phone', maxPhone],
+              ],
+            },
+          );
+        });
+      }
+
+      for (final keep in [true, false]) {
+        test(
+          keep
+              ? 'keeps both email addresses and both phone numbers for one person'
+              : 'keeps both email hashes without addresses and discards phones',
+          () async {
+            const emails = ['home@example.com', 'work@example.com'];
+            const phones = ['+3155550101', '+3155550102'];
+            final result = _expectImported(
+              await api.importDetails(emails, phones, keepContacts: keep),
+            );
+            expect(result['refused'], isEmpty);
+            final id = (await db.people()).single['id']! as String;
+            expect(result['created'], [
+              allOf(containsPair('rowIndex', 0), containsPair('id', id)),
+            ]);
+            expect(
+              await db.contactPoints(id),
+              unorderedEquals([
+                for (final email in emails)
+                  _expectedEmailPoint(email, keep: keep),
+                if (keep)
+                  for (final phone in phones) _expectedPhonePoint(phone),
+              ]),
+            );
+          },
+        );
+      }
+
+      test('keeps the first ten distinct details of each kind', () async {
+        final emails = List.generate(
+          12,
+          (index) => 'address$index@example.com',
+        );
+        final phones = List.generate(12, (index) => '+31555501$index');
+        final result = _expectImported(
+          await api.importDetails(
+            [
+              emails.first,
+              '  ${emails.first.toUpperCase()} ',
+              ...emails.skip(1),
+            ],
+            phones,
+            keepContacts: true,
+          ),
+        );
+        expect(result['refused'], isEmpty);
+        final id = (await db.people()).single['id']! as String;
+        expect(result['created'], [containsPair('id', id)]);
+        expect(
+          await db.contactPoints(id),
+          unorderedEquals([
+            for (final email in emails.take(10))
+              _expectedEmailPoint(email, keep: true),
+            for (final phone in phones.take(10)) _expectedPhonePoint(phone),
+          ]),
+        );
+      });
+
+      test(
+        'reports an existing Tentura account matched by a second email',
+        () async {
+          const email = 'registered@example.com';
+          await db.verifyOtherEmail(email);
+          final result = _expectImported(
+            await api.importDetails(
+              ['unregistered@example.com', email],
+              const [],
+              keepContacts: false,
+            ),
+          );
+          expect(result['refused'], isEmpty);
+          final id = (await db.people()).single['id']! as String;
+          expect(result['created'], [
+            allOf(
+              containsPair('rowIndex', 0),
+              containsPair('id', id),
+              containsPair('alreadyOnTentura', true),
+            ),
+          ]);
+        },
+      );
     });
 
     test(
@@ -386,7 +1180,7 @@ WHERE idx.indrelid = to_regclass('public.phantom_contact_point')
     test(
       'a failure within the second chunk preserves only the first chunk',
       () async {
-        await db.failOnTwentyFifthContact();
+        await db.failOnContact(25);
         final contacts = _numberedContacts(45);
 
         final reply = await api.importContacts(contacts);
@@ -430,6 +1224,16 @@ Map<String, Object?> _expectedEmailPoint(String email, {bool keep = false}) => {
   'hmac_key_version': _newestKeyVersion,
 };
 
+const _outcome =
+    'created { rowIndex id alreadyOnTentura } refused { rowIndex message }';
+
+Map<String, Object?> _expectedPhonePoint(String phone) => {
+  'kind': 'phone',
+  'value': phone,
+  'hash': null,
+  'hmac_key_version': null,
+};
+
 List<_Contact> _numberedContacts(int count, {int startAt = 1}) => [
   for (var i = startAt; i < startAt + count; i++)
     _contact(
@@ -445,6 +1249,18 @@ Map<String, Object?> _expectImported(Map<String, Object?> body) {
   return (data! as Map<String, Object?>)[_batch]! as Map<String, Object?>;
 }
 
+void _expectReplayRejected(Map<String, Object?> reply) {
+  final code = const GeneralExceptionCodes(
+    GeneralExceptionCode.idWrongException,
+  ).codeNumber;
+  expect(
+    reply['errors'],
+    contains(containsPair('extensions', containsPair('code', '$code'))),
+    reason: jsonEncode(reply),
+  );
+  expect(reply['data'], isNull, reason: jsonEncode(reply));
+}
+
 final class _ImportApi {
   const _ImportApi(this._controller);
 
@@ -453,6 +1269,7 @@ final class _ImportApi {
   Future<Map<String, Object?>> importContacts(
     List<_Contact> contacts, {
     bool keepContacts = false,
+    String? clientOpId,
     String selection = '__typename',
   }) {
     final rows = [
@@ -463,30 +1280,102 @@ final class _ImportApi {
           if (contact.phone case final phone?) 'phone: ${jsonEncode(phone)}',
         ].join(', '),
     ].map((row) => '{$row}').join(', ');
+    final operation = clientOpId == null
+        ? ''
+        : ', clientOpId: ${jsonEncode(clientOpId)}';
     return _post('''
 mutation ImportContacts {
-  $_batch(rows: [$rows], keepContacts: $keepContacts) { $selection }
+  $_batch(rows: [$rows], keepContacts: $keepContacts$operation) { $selection }
 }
 ''');
   }
+
+  Future<Map<String, Object?>> importDetails(
+    List<String> emails,
+    List<String> phones, {
+    required bool keepContacts,
+  }) => _post(
+    r'''
+mutation ImportContacts($rows: [v2_PhantomImportContactInput!]!, $keep: Boolean!) {
+  phantomCreateBatch(rows: $rows, keepContacts: $keep) {
+    created { rowIndex id alreadyOnTentura }
+    refused { rowIndex message }
+  }
+}
+''',
+    variables: {
+      'rows': [
+        {'name': 'Imported Person', 'emails': emails, 'phones': phones},
+      ],
+      'keep': keepContacts,
+    },
+  );
 
   Future<Map<String, Object?>> delete(String id) => _post(
     'mutation RemoveContact { phantomDelete(id: ${jsonEncode(id)}) }',
   );
 
-  Future<Map<String, Object?>> _post(String query) async {
+  Future<Map<String, Object?>> _post(
+    String query, {
+    Map<String, Object?>? variables,
+  }) async {
     final response = await _controller.handler(
       Request(
         'POST',
         Uri.parse('http://localhost/api/v2/graphql'),
         headers: {'content-type': 'application/json'},
         context: const {kContextJwtKey: JwtEntity(sub: _owner)},
-        body: jsonEncode({'query': query}),
+        body: jsonEncode({
+          'query': query,
+          'variables': ?variables,
+        }),
       ),
     );
     expect(response.statusCode, 200);
     return jsonDecode(await response.readAsString()) as Map<String, Object?>;
   }
+}
+
+final class _RepositoryWithAvailableCapacity extends Fake
+    implements PhantomRepositoryPort {
+  _RepositoryWithAvailableCapacity(this._repository);
+
+  final PhantomRepositoryPort _repository;
+
+  @override
+  Future<int> countActive(OwnerGraphScope scope, String ownerId) async => 0;
+
+  @override
+  Future<void> insert(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required String name,
+    required String? emoji,
+    ConstellationAnchorPosition? position,
+  }) => _repository.insert(
+    scope,
+    ownerId: ownerId,
+    id: id,
+    name: name,
+    emoji: emoji,
+    position: position,
+  );
+
+  @override
+  Future<void> saveImportedContactPoints(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required ({String normalized, bool keep})? email,
+    required String? keptPhone,
+  }) => _repository.saveImportedContactPoints(
+    scope,
+    ownerId: ownerId,
+    id: id,
+    email: email,
+    keptPhone: keptPhone,
+  );
 }
 
 final class _ImportDatabase {
@@ -507,6 +1396,30 @@ VALUES (@id, @id, @key)
     }
   }
 
+  Future<void> verifyOtherEmail(String email) async {
+    await connection.execute(
+      Sql.named('''
+INSERT INTO public.account_verified_contact
+  (id, account_id, kind, value, last_source, match_hmac, hmac_key_version)
+VALUES ('Vimportoth001', @account, 'email', @email, 'email',
+        decode(@hash, 'hex'), @version)
+'''),
+      parameters: {
+        'account': _other,
+        'email': email,
+        'hash': _expectedEmailPoint(email)['hash'],
+        'version': _newestKeyVersion,
+      },
+    );
+    await connection.execute(
+      Sql.named('''
+INSERT INTO public.user_privacy_setting (user_id, enabled)
+VALUES (@account, true)
+'''),
+      parameters: {'account': _other},
+    );
+  }
+
   Future<List<Map<String, Object?>>> people() async {
     final rows = await connection.execute('''
 SELECT id, owner_id, display_name, merged_at
@@ -514,6 +1427,79 @@ FROM public.phantom
 ORDER BY display_name COLLATE "C", id
 ''');
     return rows.map((row) => row.toColumnMap()).toList();
+  }
+
+  Future<List<List<Object?>>> importedContactPoints() async {
+    final rows = await connection.execute('''
+SELECT phantom_id, kind, value, encode(match_hmac, 'hex'), hmac_key_version
+FROM public.phantom_contact_point
+ORDER BY phantom_id, kind, value, match_hmac
+''');
+    return rows.map((row) => row.toList()).toList();
+  }
+
+  Future<Map<(String, int), Set<String>>> importChunks() async {
+    final rows = await connection.execute(
+      Sql.named('''
+SELECT client_op_id, chunk_index, created_ids
+FROM public.phantom_import_chunk
+WHERE owner_id = @owner
+'''),
+      parameters: {'owner': _owner},
+    );
+    return {
+      for (final row in rows)
+        (row[0]! as String, row[1]! as int): (row[2]! as List)
+            .cast<String>()
+            .toSet(),
+    };
+  }
+
+  Future<void> backdateImportChunk(String op, {required int hours}) async {
+    final columns = await connection.execute('''
+SELECT attname::text
+FROM pg_attribute
+WHERE attrelid = 'public.phantom_import_chunk'::regclass
+  AND NOT attisdropped
+  AND attname IN ('created_at', 'committed_at', 'expires_at')
+''');
+    // Pre-expiry schemas cannot represent age. Keep the real chunk in place
+    // so the replay and retention assertions still run against that baseline.
+    for (final row in columns) {
+      final column = row.single! as String;
+      final offset = column == 'expires_at' ? hours - 24 : hours;
+      final updated = await connection.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('''
+UPDATE public.phantom_import_chunk
+SET $column = now() - make_interval(hours => @offset)
+WHERE owner_id = @owner AND client_op_id = @op
+RETURNING chunk_index
+'''),
+        parameters: {'owner': _owner, 'op': op, 'offset': offset},
+      );
+      expect(updated.map((row) => row.single), [0]);
+    }
+  }
+
+  Future<void> markMerged(String id) async {
+    await connection.executeWithOwnerScopes(
+      [_owner],
+      Sql.named('''
+UPDATE public.phantom
+SET merged_at = now(), merged_user_id = @other, merge_origin = 2
+WHERE id = @id
+'''),
+      parameters: {'id': id, 'other': _other},
+    );
+  }
+
+  Future<int> ownerPhantomCount() async {
+    final result = await connection.execute(
+      Sql.named('SELECT count(*) FROM public.phantom WHERE owner_id = @owner'),
+      parameters: {'owner': _owner},
+    );
+    return result.single.single! as int;
   }
 
   Future<void> seedActivePeople(int count) async {
@@ -627,7 +1613,7 @@ ORDER BY min(ordinal)
     return rows.map((row) => row.single).toList();
   }
 
-  Future<void> failOnTwentyFifthContact() async {
+  Future<void> failOnContact(int ordinal) async {
     await _createProbeSchema();
     await connection.execute(
       'CREATE SEQUENCE contact_import_probe.failed_insert',
@@ -636,7 +1622,7 @@ ORDER BY min(ordinal)
 CREATE FUNCTION contact_import_probe.refuse_insertion() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  IF NEW.display_name = 'Import contact 25' THEN
+  IF NEW.display_name = TG_ARGV[0] THEN
     -- Sequence state survives the rollback so the test can confirm the fault ran.
     PERFORM nextval('contact_import_probe.failed_insert');
     RAISE EXCEPTION 'Contact import test fault';
@@ -645,10 +1631,21 @@ BEGIN
 END;
 $$
 ''');
+    await refuseContact(ordinal);
+  }
+
+  Future<void> refuseContact(int ordinal) async {
+    final name = 'Import contact ${ordinal.toString().padLeft(2, '0')}';
+    await connection.execute(
+      'DROP TRIGGER IF EXISTS refuse_contact_import ON public.phantom',
+    );
+    await connection.execute(
+      'ALTER SEQUENCE contact_import_probe.failed_insert RESTART WITH 1',
+    );
     await connection.execute('''
 CREATE TRIGGER refuse_contact_import
 BEFORE INSERT ON public.phantom
-FOR EACH ROW EXECUTE FUNCTION contact_import_probe.refuse_insertion()
+FOR EACH ROW EXECUTE FUNCTION contact_import_probe.refuse_insertion('$name')
 ''');
   }
 

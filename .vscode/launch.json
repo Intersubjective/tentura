@@ -28,6 +28,7 @@
                 "--dart-define",
 				"IMAGE_SERVER=https://tentura.ams3.cdn.digitaloceanspaces.com",
             ],
+            "linux": { "customTool": "${workspaceFolder}/scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--web-port", "8888",
@@ -44,6 +45,7 @@
             "toolArgs": [
 				"--dart-define-from-file=.env",
             ],
+            "linux": { "customTool": "${workspaceFolder}/scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--web-port", "8888",
@@ -99,6 +101,7 @@
                 "--wasm",
 				"--dart-define-from-file=.env",
             ],
+            "linux": { "customTool": "${workspaceFolder}/scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--wasm",
@@ -116,6 +119,7 @@
                 "IS_IMPORTED=true",
 				"--dart-define-from-file=.env",
             ],
+            "linux": { "customTool": "${workspaceFolder}/scripts/flutter-web-with-tmp.sh" },
             "args": [
                 "-d", "chrome",
                 "--web-port", "8888",

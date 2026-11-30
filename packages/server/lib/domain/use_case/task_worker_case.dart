@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/capability_cell_port.dart';
 import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
+import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/private_object_gc_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/verified_contact_rekey_port.dart';
@@ -77,6 +78,7 @@ final class TaskWorkerCase extends UseCaseBase {
     PostExpirySweepCase postExpirySweep,
     PostExpiryWarningSweepCase postExpiryWarningSweep,
     AttentionCaptureSettlementCase attentionCaptureSettlement, {
+    PhantomRepositoryPort? phantomRepository,
     PhantomMergeCase? phantomMerge,
     PhantomForwardDeliveryCase? phantomForwardDelivery,
     PrivateObjectGcPort? privateObjectGc,
@@ -114,6 +116,7 @@ final class TaskWorkerCase extends UseCaseBase {
       postExpirySweep: postExpirySweep,
       postExpiryWarningSweep: postExpiryWarningSweep,
       attentionCaptureSettlement: attentionCaptureSettlement,
+      phantomRepository: phantomRepository,
       phantomMerge: phantomMerge,
       phantomForwardDelivery: phantomForwardDelivery,
       privateObjectGc: privateObjectGc,
@@ -154,6 +157,7 @@ final class TaskWorkerCase extends UseCaseBase {
     this._postExpirySweep,
     this._postExpiryWarningSweep,
     this._attentionCaptureSettlement,
+    this._phantomRepository,
     this._phantomMerge,
     this._phantomForwardDelivery,
     this._verifiedContactRekey = const VerifiedContactRekeyPort.disabled(),
@@ -192,6 +196,7 @@ final class TaskWorkerCase extends UseCaseBase {
   final PostExpirySweepCase? _postExpirySweep;
   final PostExpiryWarningSweepCase? _postExpiryWarningSweep;
   final AttentionCaptureSettlementCase? _attentionCaptureSettlement;
+  final PhantomRepositoryPort? _phantomRepository;
   final PhantomMergeCase? _phantomMerge;
   final PhantomForwardDeliveryCase? _phantomForwardDelivery;
   final VerifiedContactRekeyPort _verifiedContactRekey;
@@ -203,7 +208,10 @@ final class TaskWorkerCase extends UseCaseBase {
   final _leaseOwner = generateId('W');
   var _phantomMergeNudged = false;
 
-  void nudgePhantomMerges() => _phantomMergeNudged = true;
+  void nudgePhantomMerges() {
+    _phantomMergeNudged = true;
+    _wakeIdleWorker();
+  }
 
   bool _consumePhantomMergeNudge() {
     final nudged = _phantomMergeNudged;
@@ -222,6 +230,10 @@ final class TaskWorkerCase extends UseCaseBase {
       nudged: _consumePhantomMergeNudge,
     ),
     _Job(const Duration(seconds: 30), (_) => _phantomForwardDelivery?.sweep()),
+    _Job(
+      const Duration(hours: 1),
+      (_) => _phantomRepository?.sweepExpiredImportChunks(),
+    ),
     _Job(const Duration(minutes: 15), (_) => _verifiedContactRekey.rekey()),
     // Trust publisher: cadence 10 s; nudge() forces the next tick.
     _Job(
@@ -407,15 +419,28 @@ final class TaskWorkerCase extends UseCaseBase {
   }
 
   bool _canRun = true;
+  Completer<void>? _idleWait;
+
+  void _wakeIdleWorker() {
+    final idleWait = _idleWait;
+    _idleWait = null;
+    idleWait?.complete();
+  }
 
   Future<void> dispose() {
     _canRun = false;
+    _wakeIdleWorker();
     return _runnerCompleter.future;
   }
 
   Future<void> run() async {
     while (_canRun) {
-      await Future<void>.delayed(env.taskOnEmptyDelay);
+      if (!_phantomMergeNudged) {
+        final idleWait = _idleWait = Completer<void>();
+        final timer = Timer(env.taskOnEmptyDelay, _wakeIdleWorker);
+        await idleWait.future;
+        timer.cancel();
+      }
       await tick();
     }
     _runnerCompleter.complete();

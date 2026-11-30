@@ -34,7 +34,7 @@ const _carolEmail = 'carol@example.com';
 const _dianeEmail = 'diane@example.com';
 const _unknownEmail = 'absent@example.com';
 const _origin = 'http://127.0.0.1:2080';
-const _today = "(now() AT TIME ZONE 'UTC')::date";
+const _today = 'public.utc_today()';
 const _oldKey = 'contact-check-old-key';
 const _newKey = 'contact-check-new-key';
 const _check = r'''
@@ -64,6 +64,12 @@ Future<void> main() async {
       final session = await setUpDisposablePgWriter(target: target);
       addTearDown(() => tearDownDisposablePgWriter(session: session));
       writer = session.writer;
+      // Keep the quota fixture and requests on the same UTC day, even when
+      // the suite runs across midnight.
+      await writer.execute(r'''
+CREATE OR REPLACE FUNCTION public.utc_today() RETURNS date
+LANGUAGE sql STABLE AS $$ SELECT DATE '2040-01-02' $$
+''');
       final db = target.databaseEnv;
       final env = Env(
         environment: Environment.dev,

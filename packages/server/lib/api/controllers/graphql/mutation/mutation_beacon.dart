@@ -16,6 +16,28 @@ final class MutationBeacon extends GqlNodeBase {
 
   final _endAt = InputFieldDatetime(fieldName: 'endAt');
 
+  final _deadlineDate = InputFieldString(fieldName: 'deadlineDate');
+
+  ({DateTime? startAt, DateTime? endAt, DateTime? deadlineDate}) _readTiming(
+    Map<String, dynamic> args,
+  ) {
+    final startAt = _startAt.fromArgs(args);
+    final endAt = _endAt.fromArgs(args);
+    final wire = _deadlineDate.fromArgs(args);
+    if (wire != null && (startAt != null || endAt == null)) {
+      throw ArgumentError(
+        'A calendar deadline requires an end time and no start time',
+      );
+    }
+    return (
+      startAt: startAt,
+      endAt: endAt,
+      deadlineDate: wire == null
+          ? null
+          : parseCalendarDate(wire, fieldName: 'deadlineDate'),
+    );
+  }
+
   final _tags = InputFieldString(fieldName: 'tags');
 
   final _needs = InputFieldString(fieldName: 'needs');
@@ -113,6 +135,7 @@ final class MutationBeacon extends GqlNodeBase {
       InputFieldContext.field,
       _startAt.fieldNullable,
       _endAt.fieldNullable,
+      _deadlineDate.fieldNullable,
       _tags.fieldNullable,
       _needs.fieldNullable,
       _primaryNeedSlug.fieldNullable,
@@ -137,6 +160,7 @@ final class MutationBeacon extends GqlNodeBase {
         ]);
       }
       final forwardPolicyValue = _forwardPolicy.fromArgs(args);
+      final timing = _readTiming(args);
       return _beaconCase
           .create(
             userId: getCredentials(args).sub,
@@ -149,8 +173,9 @@ final class MutationBeacon extends GqlNodeBase {
             coordinates: InputFieldCoordinates.fromArgs(args),
             imageBytes: InputFieldUpload.fromArgs(args),
             context: InputFieldContext.fromArgs(args),
-            startAt: _startAt.fromArgs(args),
-            endAt: _endAt.fromArgs(args),
+            startAt: timing.startAt,
+            endAt: timing.endAt,
+            deadlineDate: timing.deadlineDate,
             tags: _tags.fromArgs(args),
             needs: _needs.fromArgs(args),
             primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
@@ -195,31 +220,36 @@ final class MutationBeacon extends GqlNodeBase {
       InputFieldContext.field,
       _startAt.fieldNullable,
       _endAt.fieldNullable,
+      _deadlineDate.fieldNullable,
       _tags.fieldNullable,
       _needs.fieldNullable,
       _primaryNeedSlug.fieldNullable,
       _addressLabel.fieldNullable,
       _isDiscoverable.fieldNullable,
     ],
-    resolve: (_, args) => _beaconCase
-        .update(
-          userId: getCredentials(args).sub,
-          beaconId: InputFieldId.fromArgsNonNullable(args),
-          title: InputFieldBeaconTitle.fromArgsNonNullable(args),
-          description: InputFieldDescription.fromArgs(args),
-          coordinates: InputFieldCoordinates.fromArgs(args),
-          context: InputFieldContext.fromArgs(args),
-          startAt: _startAt.fromArgs(args),
-          endAt: _endAt.fromArgs(args),
-          tags: _tags.fromArgs(args),
-          needs: _needs.fromArgs(args),
-          primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
-          primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
-          addressLabel: _addressLabel.fromArgs(args),
-          isDiscoverable: _isDiscoverable.fromArgs(args),
-          isDiscoverableProvided: args.containsKey('isDiscoverable'),
-        )
-        .then((v) => v.asJson),
+    resolve: (_, args) {
+      final timing = _readTiming(args);
+      return _beaconCase
+          .update(
+            userId: getCredentials(args).sub,
+            beaconId: InputFieldId.fromArgsNonNullable(args),
+            title: InputFieldBeaconTitle.fromArgsNonNullable(args),
+            description: InputFieldDescription.fromArgs(args),
+            coordinates: InputFieldCoordinates.fromArgs(args),
+            context: InputFieldContext.fromArgs(args),
+            startAt: timing.startAt,
+            endAt: timing.endAt,
+            deadlineDate: timing.deadlineDate,
+            tags: _tags.fromArgs(args),
+            needs: _needs.fromArgs(args),
+            primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
+            primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
+            addressLabel: _addressLabel.fromArgs(args),
+            isDiscoverable: _isDiscoverable.fromArgs(args),
+            isDiscoverableProvided: args.containsKey('isDiscoverable'),
+          )
+          .then((v) => v.asJson);
+    },
   );
 
   GraphQLObjectField<dynamic, dynamic> get updateDraft => GraphQLObjectField(
@@ -233,31 +263,36 @@ final class MutationBeacon extends GqlNodeBase {
       InputFieldContext.field,
       _startAt.fieldNullable,
       _endAt.fieldNullable,
+      _deadlineDate.fieldNullable,
       _tags.fieldNullable,
       _needs.fieldNullable,
       _primaryNeedSlug.fieldNullable,
       _addressLabel.fieldNullable,
       _isDiscoverable.fieldNullable,
     ],
-    resolve: (_, args) => _beaconCase
-        .updateDraft(
-          userId: getCredentials(args).sub,
-          beaconId: InputFieldId.fromArgsNonNullable(args),
-          title: InputFieldBeaconTitle.fromArgsNonNullable(args),
-          description: InputFieldDescription.fromArgs(args),
-          coordinates: InputFieldCoordinates.fromArgs(args),
-          context: InputFieldContext.fromArgs(args),
-          startAt: _startAt.fromArgs(args),
-          endAt: _endAt.fromArgs(args),
-          tags: _tags.fromArgs(args),
-          needs: _needs.fromArgs(args),
-          primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
-          primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
-          addressLabel: _addressLabel.fromArgs(args),
-          isDiscoverable: _isDiscoverable.fromArgs(args),
-          isDiscoverableProvided: args.containsKey('isDiscoverable'),
-        )
-        .then((v) => v.asJson),
+    resolve: (_, args) {
+      final timing = _readTiming(args);
+      return _beaconCase
+          .updateDraft(
+            userId: getCredentials(args).sub,
+            beaconId: InputFieldId.fromArgsNonNullable(args),
+            title: InputFieldBeaconTitle.fromArgsNonNullable(args),
+            description: InputFieldDescription.fromArgs(args),
+            coordinates: InputFieldCoordinates.fromArgs(args),
+            context: InputFieldContext.fromArgs(args),
+            startAt: timing.startAt,
+            endAt: timing.endAt,
+            deadlineDate: timing.deadlineDate,
+            tags: _tags.fromArgs(args),
+            needs: _needs.fromArgs(args),
+            primaryNeedSlug: _primaryNeedSlug.fromArgs(args),
+            primaryNeedSlugProvided: args.containsKey('primaryNeedSlug'),
+            addressLabel: _addressLabel.fromArgs(args),
+            isDiscoverable: _isDiscoverable.fromArgs(args),
+            isDiscoverableProvided: args.containsKey('isDiscoverable'),
+          )
+          .then((v) => v.asJson);
+    },
   );
 
   GraphQLObjectField<dynamic, dynamic> get publish => GraphQLObjectField(

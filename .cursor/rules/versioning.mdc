@@ -24,7 +24,7 @@ Any **user-visible** client change (UI, copy, navigation, client-side behavior) 
 
 ## Client version gate (`MIN_CLIENT_VERSION`)
 
-The server's minimum acceptable client version is **baked into the binary** via `kDefaultMinClientVersion` in `packages/server/lib/env.dart` (currently `5.0.0`). After a client bump, decide whether to raise it using the decision table in **`DEV_GUIDELINES.md` § Client version gate**.
+The server binary uses `kDefaultMinClientVersion` in `packages/server/lib/env.dart` as its default minimum client version. After a client bump, decide whether to raise it using the decision table in **`DEV_GUIDELINES.md` § Client version gate**.
 
 When the gate must rise:
 

@@ -1,4 +1,5 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import '../entity/phantom_import.dart';
 
@@ -34,4 +35,10 @@ abstract interface class PhantomRepositoryPort {
   Future<void> link({required String phantomId, required String userId});
   Future<void> unmerge({required String phantomId, String? mergeId});
   Future<void> hintDismiss({required String phantomId, required String userId});
+
+  Future<String> createTie({
+    required String fromId,
+    required String toId,
+    required PhantomTieKind kind,
+  });
 }

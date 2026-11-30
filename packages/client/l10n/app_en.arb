@@ -2434,6 +2434,9 @@
   "@notifications": {
     "context": "NotificationCenter"
   },
+  "appUpdateBannerNative": "A new version is available. Please update the app.",
+  "appUpdateBannerWeb": "A new version is available. Refresh the page to update.",
+  "appUpdateBannerRefresh": "Refresh",
   "realtimeUpdatesPausedBanner": "Live updates are paused. Changes will catch up when the connection returns.",
   "@realtimeUpdatesPausedBanner": {
     "context": "RealtimeStatus"
@@ -10120,6 +10123,7 @@
   "@forwardScopeInvolvedEmpty": {
     "description": "Recipient picker, «Already involved» tab empty (#252)."
   },
+  "constellationNoAccountsTitle": "No contacts with accounts on your Field yet",
   "constellationNoContactsTitle": "No one is on your Field yet",
   "@constellationNoContactsTitle": {
     "description": "Field empty state when nobody but the viewer is on the field (#252). Relies on the field always showing direct contacts (#246)."
@@ -10877,6 +10881,7 @@
   "personPhotoAdd": "Add photo",
   "personPhotoChange": "Change photo",
   "personPhotoRemove": "Remove photo",
+  "personPhotoDimensionsTooLarge": "This photo is too large. Choose a smaller one.",
   "personCreateAction": "+ Person",
   "@personCreateAction": {
     "description": "Short add-person action in the Field app bar and empty banner."
@@ -10893,6 +10898,10 @@
   "contactImportNoMatches": "No matching contacts",
   "contactImportEmptyFile": "No contacts found in the file",
   "contactImportReadFailed": "Could not read the contact file",
+  "contactImportFileTooLarge": "The contact file is too large. The limit is {limit} MB.",
+  "@contactImportFileTooLarge": {"placeholders": {"limit": {"type": "int"}}},
+  "contactImportTooManyContacts": "You can import up to {limit} contacts per file.",
+  "@contactImportTooManyContacts": {"placeholders": {"limit": {"type": "int"}}},
   "contactImportFailed": "Could not finish the import. Try again.",
   "contactImportRowRefused": "Could not import this contact",
   "contactImportCapReached": "Remove someone not on Tentura yet first.",
@@ -10938,6 +10947,26 @@
   "@constellationPhantomStatus": {
     "context": "Status of a person without an account in the Field List and search"
   },
+  "suggestedTieAction": "Suggest a tie",
+  "suggestedTieSheetTitle": "Suggest a tie",
+  "suggestedTieChoosePerson": "Choose who to connect with",
+  "suggestedTieNoTargets": "No one is available to connect with.",
+  "suggestedTieKnowEachOther": "Know each other",
+  "suggestedTieFromVouchesTo": "{fromName} vouches for {toName}",
+  "@suggestedTieFromVouchesTo": {
+    "placeholders": {
+      "fromName": {"type": "String"},
+      "toName": {"type": "String"}
+    }
+  },
+  "suggestedTieToVouchesFrom": "{toName} vouches for {fromName}",
+  "@suggestedTieToVouchesFrom": {
+    "placeholders": {
+      "fromName": {"type": "String"},
+      "toName": {"type": "String"}
+    }
+  },
+  "suggestedTieCreateError": "Couldn’t save the tie. Try again.",
   "peopleWithoutAccounts": "Not on Tentura yet",
   "@peopleWithoutAccounts": {
     "description": "Heading on the People screen. The Russian heading uses the Latin brand as specified in the People design."

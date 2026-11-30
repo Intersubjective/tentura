@@ -303,6 +303,10 @@ void main() {
     ) async {
       await _withField(tester, (field) async {
         _expectBannerInvite();
+        final emptyFieldTitle = _inBanner(
+          find.text('No one is on your Field yet'),
+        );
+        expect(emptyFieldTitle, findsOneWidget);
         final centre = field.sceneAt(tester, tester.getCenter(_canvas));
         final add = _personInBanner.hitTestable();
         await _choosePerson(tester, add);
@@ -312,10 +316,12 @@ void main() {
 
         field.expectCreatedAt(centre);
         await field.deliverPersonChange(tester);
+        field.expectPersonOnMap(centre);
+        _expectBannerInvite();
+        expect(emptyFieldTitle, findsNothing);
         expect(
-          _banner,
-          findsNothing,
-          reason: 'the Field now has someone on it',
+          _inBanner(find.text('No contacts with accounts on your Field yet')),
+          findsOneWidget,
         );
       });
     },

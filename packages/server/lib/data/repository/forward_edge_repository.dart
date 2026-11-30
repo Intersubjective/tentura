@@ -104,8 +104,8 @@ class ForwardEdgeRepository implements ForwardEdgeRepositoryPort {
 
   /// Inserts one batch of forward edges atomically.
   ///
-  /// Recipient ids are deduplicated in first-request order. Per-recipient
-  /// availability advisory locks are taken in sorted id order before inserts.
+  /// Recipient ids are deduplicated in first-request order. The beacon row
+  /// is locked before per-recipient availability locks, taken in sorted order.
   /// Each insert is conditional on the recipient not being availability-paused
   /// (`resume_on` strictly after today's UTC calendar date). Active-edge dedup
   /// is separate and is reported as already forwarded, not as an availability
@@ -134,6 +134,14 @@ class ForwardEdgeRepository implements ForwardEdgeRepositoryPort {
     }
 
     final lockOrder = orderedUniqueRecipients.toList()..sort();
+    if (lockOrder.isNotEmpty) {
+      // Take the edge's foreign-key lock before availability, in the same
+      // order as saved-forward delivery's exclusive beacon row lock.
+      await _database.customStatement(
+        r'SELECT 1 FROM public.beacon WHERE id = $1 FOR KEY SHARE',
+        [beaconId],
+      );
+    }
     await _acquireAvailabilityLocks(lockOrder);
 
     final edgeIds = {

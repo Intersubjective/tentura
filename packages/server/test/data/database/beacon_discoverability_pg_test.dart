@@ -13,6 +13,7 @@ import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_repository.dart';
+import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
@@ -75,6 +76,7 @@ Future<void> main() async {
         FakeBeaconHierarchyRepository(),
         FakeBeaconChildCreatePort(),
         buildLifecycleEffectsCase(),
+        closureRepository: ClosureRepository(database),
         attentionIntents: attention.intents,
         attention: attention.transactional,
         env: Env(environment: Environment.test),

@@ -1,5 +1,6 @@
 import 'package:characters/characters.dart';
 import 'package:meta/meta.dart';
+import 'package:tentura_root/domain/deadline_date.dart';
 
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
@@ -179,16 +180,14 @@ class NotificationCopyRenderer {
     final actor = _actor(identity, ru);
     final x = readable ? _text(facts['excerpt']) : '';
     String withX(String sentence) => x.isEmpty ? sentence : '$sentence: $x';
-    String? date(String key, {bool omitMidnight = false}) =>
-        switch (DateTime.tryParse(
-          _text(facts[key]),
-        )) {
-          final at? => NotificationText.formatDate(
-            at,
+    String? date(String key) =>
+        switch (parseDeadlineDisplay(_text(facts[key]))) {
+          (:final value, :final dateOnly) => NotificationText.formatDate(
+            value,
             locale,
             tzOffsetMinutes: tzOffsetMinutes,
             now: now,
-            omitMidnight: omitMidnight,
+            dateOnly: dateOnly,
           ),
           null => null,
         };
@@ -335,7 +334,7 @@ class NotificationCopyRenderer {
       }(),
       AttentionEventType.deadlineChanged => (
         t('Deadline changed', 'Срок изменён'),
-        switch (date('newEndAt', omitMidnight: true)) {
+        switch (date('newEndAt')) {
           final d? => t(
             '$actor moved the deadline to $d',
             '$actor: новый срок — $d',
@@ -345,7 +344,7 @@ class NotificationCopyRenderer {
       ),
       AttentionEventType.deadlineReminder => (
         t('Deadline tomorrow', 'Срок завтра'),
-        switch (date('newEndAt', omitMidnight: true)) {
+        switch (date('newEndAt')) {
           final d? => t('Deadline: $d', 'Срок: $d'),
           null => t('The deadline is tomorrow', 'Срок — завтра'),
         },
@@ -552,7 +551,7 @@ class NotificationCopyRenderer {
         _staleSentence(facts, locale, date('endAt')),
       ),
       AttentionEventType.mutualConnectionFormed => (
-        t('New connection', 'Новая связь'),
+        InviteAcceptedCopy.mutualConnectionTitle(locale: locale),
         t('You and $actor are now connected', 'Вы и $actor теперь на связи'),
       ),
       AttentionEventType.inviteAccepted => () {

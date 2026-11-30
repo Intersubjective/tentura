@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/share_link.dart';
 
 const _shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
 const _header = 'Invitation Code';
@@ -40,7 +41,14 @@ void main() {
                   child: const Text('Ordinary invitation'),
                 ),
                 TextButton(
-                  onPressed: () => _open(context, text: payload),
+                  onPressed: () => unawaited(
+                    shareLink(
+                      context,
+                      link: _link.toString(),
+                      subject: _header,
+                      text: payload,
+                    ),
+                  ),
                   child: const Text('Personal invitation'),
                 ),
               ],
@@ -60,28 +68,13 @@ void main() {
     await _tap(tester, 'Close');
 
     await _tap(tester, 'Personal invitation');
-    await _tap(tester, 'Share link');
     expect(sent, hasLength(2));
     expect(sent.last['text'], payload);
   });
 }
 
-void _open(BuildContext context, {String? text}) {
-  // The current dialog can already share a link. Exercise that path on the
-  // baseline so the test reports the missing message in a real share payload.
-  const Function show = ShareCodeDialog.show;
-  if (text != null &&
-      show
-          is Future<bool> Function(
-            BuildContext, {
-            required String header,
-            required Uri link,
-            String? text,
-          })) {
-    unawaited(show(context, header: _header, link: _link, text: text));
-  } else {
-    unawaited(ShareCodeDialog.show(context, header: _header, link: _link));
-  }
+void _open(BuildContext context) {
+  unawaited(ShareCodeDialog.show(context, header: _header, link: _link));
 }
 
 Future<void> _tap(WidgetTester tester, String label) async {

@@ -29,6 +29,10 @@ bool isBenignServerThrowable(Object? error) {
               error.message == 'canceling statement due to user request')) {
     return true;
   }
+  // PostgreSQL messages and details can include user-supplied text.
+  if (error is ServerException) {
+    return false;
+  }
   // Admission saturation is capacity backpressure on session routes too.
   if (error case ConstellationException(
     code: ConstellationExceptionCodes(

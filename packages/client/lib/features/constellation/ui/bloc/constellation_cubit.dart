@@ -2745,8 +2745,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         !field.requests.any((r) => r.id == target.id) &&
             !field.posts.any((p) => p.id == target.id) &&
             !projection.pinnedRequests.any((r) => r.id == target.id),
-      ConstellationAnchorTargetKind.phantom =>
-        !projection.anchors.any((anchor) => anchor.target == target),
+      ConstellationAnchorTargetKind.phantom => !projection.anchors.any(
+        (anchor) => anchor.target == target,
+      ),
     };
   }
 
@@ -3396,7 +3397,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// while that person is still the selected one, so a late answer for
   /// someone deselected (or replaced) changes nothing on screen.
   void _ensureMutualTrust() {
-    final personId = state.selectedPersonId;
+    final personId = _selectedPeerId;
     final field = state.field;
     final case_ = _mutualTrustCase;
     if (case_ == null ||
@@ -4991,10 +4992,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     };
   }
 
-  /// Person whose trust chain the field highlights: the selected person, or the
+  String? get _selectedPeerId =>
+      state.selectedPersonId == viewerId ? null : state.selectedPersonId;
+
+  /// Person whose trust chain the field highlights: the selected peer, or the
   /// author of the selected Request/Post when only that is selected (#964).
   String? get _trustChainFocusPersonId {
-    final personId = state.selectedPersonId;
+    final personId = _selectedPeerId;
     if (personId != null) {
       return personId;
     }
@@ -5364,7 +5368,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         }
         _toggleComposingPerson(person.id);
       case FieldPersonNode(:final person):
-        if (person.id == viewerId) {
+        if (person.id == viewerId && !phantomsEnabled) {
           return;
         }
         selectPerson(person.id);
@@ -6242,6 +6246,20 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         },
       ));
     }
+    for (final person in field.phantoms) {
+      if (!scope.phantomMemberIds.contains(person.id)) continue;
+      final id = FieldPhantomNode.graphIdFor(person.id);
+      final at = _tagViewFieldPositions[id];
+      final from = ego ?? at;
+      members.add((
+        id: id,
+        angle: at == null || from == null
+            ? 0
+            : math.atan2(at.dy - from.dy, at.dx - from.dx),
+        depth: kConstellationLayoutMaxHops + 1,
+        tagIds: person.ownTagIds.where(filter.selectedOwn.contains).toSet(),
+      ));
+    }
     final followers = <GraphNodeId, GraphNodeId>{};
     for (final id in _tagViewFieldPositions.keys) {
       final node = graphController.nodePayloadForId(id);
@@ -6346,6 +6364,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       footprintMetrics: _footprintMetrics,
       profileFromPeer: _profileFromPeer,
       fieldMembershipV2Enabled: fieldMembershipV2Enabled,
+      tagViewPhantomIds: switch (state.tagView) {
+        final view? when view.others != ConstellationTagViewOthers.asIs =>
+          view.scope.phantomMemberIds,
+        _ => null,
+      },
       hiddenPersonIds: {
         ...?state.tagView?.scope.hiddenIds,
         ...?state.tagView?.scope.dotIds,

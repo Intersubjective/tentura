@@ -1,9 +1,20 @@
 import 'dart:math' show max;
 
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
 
 typedef PhantomImportedContact = ({String id, bool? alreadyOnTentura});
+typedef PhantomImportKey = ({String id, String digest});
+typedef PhantomImportProgress = ({
+  DateTime startedAt,
+  List<PhantomImportedContact>? chunk,
+});
+
+const phantomImportReplayRejected = IdWrongException(
+  description: 'Reuse the import operation ID only with the same rows.',
+);
 
 abstract interface class PhantomRepositoryPort {
   Future<int> countActive(OwnerGraphScope scope, String ownerId);
@@ -14,6 +25,7 @@ abstract interface class PhantomRepositoryPort {
     required String id,
     required String name,
     required String? emoji,
+    ConstellationAnchorPosition? position,
   });
 
   Future<void> saveImportedContactPoints(
@@ -24,18 +36,26 @@ abstract interface class PhantomRepositoryPort {
     required String? keptPhone,
   });
 
-  Future<List<PhantomImportedContact>?> findImportedChunk(
+  Future<void> deleteExpiredImportChunks(
     OwnerGraphScope scope,
     String ownerId,
-    String clientOpId,
+  );
+
+  Future<void> sweepExpiredImportChunks();
+
+  Future<PhantomImportProgress?> findImportedChunk(
+    OwnerGraphScope scope,
+    String ownerId,
+    PhantomImportKey key,
     int chunkIndex,
   );
 
   Future<void> recordImportedChunk(
     OwnerGraphScope scope,
     String ownerId,
-    String clientOpId,
+    PhantomImportKey key,
     int chunkIndex,
+    DateTime startedAt,
     List<PhantomImportedContact> created,
   );
 
@@ -72,6 +92,7 @@ abstract interface class PhantomRepositoryPort {
     required bool rotate,
   });
 
+  /// Deletes an owned entry only if it has no accepted invites or merge history.
   Future<bool> delete(
     OwnerGraphScope scope, {
     required String ownerId,

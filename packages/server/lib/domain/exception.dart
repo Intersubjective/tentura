@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
+
 import 'exception_codes.dart';
 
 part 'exception/closure_exception.dart';
@@ -60,6 +62,13 @@ final class IdWrongException extends ExceptionBase {
          ),
          description: description ?? 'Wrong Id: [$id]',
        );
+
+  const IdWrongException.contactNameLength()
+    : this(
+        description:
+            'Contact name must be $kTitleMinLength–$kTitleMaxLength '
+            'characters long',
+      );
 }
 
 final class IdDuplicateException extends ExceptionBase {

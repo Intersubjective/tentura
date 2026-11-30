@@ -47,6 +47,7 @@ import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/fake_beacon_hierarchy_repository.dart';
 import '../../support/fake_user_block_repository.dart';
+import '../../support/mocks/closure_repository_mock.dart';
 import '../../support/mocks/pair_block_query_repository_mock.dart';
 import '../../support/noop_commitment_query_case.dart';
 import '../../support/recording_commitment_repository.dart';
@@ -716,6 +717,7 @@ void main() {
         FakeBeaconHierarchyRepository(),
         FakeBeaconChildCreatePort(),
         buildLifecycleEffectsCase(),
+        closureRepository: const ClosureRepositoryMock(),
         attentionIntents: attention.intents,
         attention: attention.transactional,
         env: env,

@@ -1,8 +1,11 @@
 @Tags(['pg'])
 library;
 
+import 'dart:io';
+
 import 'package:postgres/postgres.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
@@ -17,6 +20,7 @@ import 'package:test/test.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/session_database_di_harness.dart';
 
 const _viewer = 'Uownerlayout1';
 const _otherViewer = 'Uownerlayout2';
@@ -24,33 +28,6 @@ const _person = 'Uownerperson1';
 const _secondPerson = 'Uownerperson2';
 const _initialPosition = (1.5, -2.25, 1);
 const _movedPosition = (-3.25, 4.5, 1);
-
-typedef _ScopedAnchorUpsert =
-    Future<void> Function({
-      required OwnerGraphScope scope,
-      required String viewerId,
-      required ConstellationAnchorTarget target,
-      required ConstellationAnchorPosition position,
-      required Set<ConstellationAnchorTarget> additionalWatermarkTargets,
-    });
-
-/// Resolve the new port operation at runtime while the method is absent.
-_ScopedAnchorUpsert _scopedAnchorUpsert(
-  ConstellationAnchorRepositoryPort repository,
-) {
-  final Object? method;
-  try {
-    method = (repository as dynamic).upsertScoped;
-    // The test reports an absent production method as an assertion failure.
-    // ignore: avoid_catching_errors
-  } on NoSuchMethodError {
-    fail('Scoped anchor placement is unavailable on the repository port.');
-  }
-  if (method is! _ScopedAnchorUpsert) {
-    fail('upsertScoped does not have the scoped anchor write signature.');
-  }
-  return method;
-}
 
 ConstellationAnchorPosition _anchorPosition((double, double, int) position) {
   final (x, y, version) = position;
@@ -65,6 +42,7 @@ Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
     envVarName: 'TENTURA_CONSTELLATION_OWNER_SCOPE_TEST_DB',
     defaultNamePrefix: 'tentura_test_constellation_owner_scope',
+    useDevBindings: true,
   );
   final skipReason = await pgSkipReason(target);
   if (skipReason != null) {
@@ -290,7 +268,7 @@ WHERE viewer_id = $3 AND person_id = $4
     );
 
     test(
-      'restoring the current favourite waits and restores its live positions',
+      'restoring the current favourite waits for the owner scope and keeps live positions',
       () async {
         await pin(_viewer, 'initial-pin', _initialPosition);
         final favourite = await save(
@@ -309,8 +287,8 @@ WHERE viewer_id = $3 AND person_id = $4
           ),
         );
 
-        expect(await positions(_viewer), savedPositions(favourite));
         expectWaited(waited: waited);
+        expect(await positions(_viewer), {_person: _movedPosition});
       },
     );
 
@@ -333,26 +311,56 @@ WHERE viewer_id = $3 AND person_id = $4
     );
   });
 
-  group('Anchor placement inside a read-committed owner scope', () {
+  group('Anchor batch placement', () {
     final positionedTarget = ConstellationAnchorTarget.person(_person);
     final secondTarget = ConstellationAnchorTarget.person(_secondPerson);
-    late OwnerGraphTransactionPort transactions;
 
-    setUp(() {
-      transactions = OwnerGraphUnitOfWork(db);
-    });
+    Future<AnchorApplyBatchResult> placeBoth({String viewer = _viewer}) =>
+        anchors.applyBatch(
+          viewerId: viewer,
+          ops: [
+            AnchorApplyOp(
+              clientOpId: 'place-first-anchor',
+              kind: AnchorOpKind.upsert,
+              target: positionedTarget,
+              position: _anchorPosition(_movedPosition),
+            ),
+            AnchorApplyOp(
+              clientOpId: 'place-second-anchor',
+              kind: AnchorOpKind.upsert,
+              target: secondTarget,
+              position: _anchorPosition(_initialPosition),
+            ),
+          ],
+        );
 
-    Future<void> Function(OwnerGraphScope) scopedPlacement({
-      String viewer = _viewer,
-    }) {
-      final upsert = _scopedAnchorUpsert(anchors);
-      return (scope) => upsert(
-        scope: scope,
-        viewerId: viewer,
-        target: positionedTarget,
-        position: _anchorPosition(_movedPosition),
-        additionalWatermarkTargets: {secondTarget},
-      );
+    // Observe or abort the real placement transaction at commit.
+    Future<void> installCommitProbe(String opId, String statement) async {
+      addTearDown(() async {
+        await session.writer.execute('''
+DROP TRIGGER IF EXISTS placement_commit_probe ON public.constellation_anchor_op_log
+''');
+        await session.writer.execute(
+          'DROP FUNCTION IF EXISTS public.placement_commit_probe()',
+        );
+      });
+      await session.writer.execute('''
+CREATE FUNCTION public.placement_commit_probe()
+RETURNS trigger LANGUAGE plpgsql AS \$probe\$
+BEGIN
+  IF NEW.client_op_id = '$opId' THEN
+    $statement
+  END IF;
+  RETURN NEW;
+END;
+\$probe\$
+''');
+      await session.writer.execute('''
+CREATE CONSTRAINT TRIGGER placement_commit_probe
+AFTER INSERT ON public.constellation_anchor_op_log
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.placement_commit_probe()
+''');
     }
 
     Future<Map<String, BigInt>> watermarks(String viewer) async {
@@ -372,36 +380,66 @@ WHERE viewer_id = $1 AND target_kind = 'PERSON'
       };
     }
 
-    Future<int> positionedRowCount() async {
-      final row = await db
-          .customSelect(
-            r'''
+    Future<Object?> positionedRowCount() async {
+      final rows = await session.writer.execute(
+        Sql.named('''
 SELECT count(*)::int AS count FROM public.constellation_anchor
-WHERE viewer_id = $1 AND target_kind = 'PERSON' AND target_id = $2
-''',
-            variables: [
-              Variable.withString(_viewer),
-              Variable.withString(_person),
-            ],
-          )
-          .getSingle();
-      return row.read<int>('count');
+WHERE viewer_id = @viewer AND target_kind = 'PERSON' AND target_id = @person
+'''),
+        parameters: {'viewer': _viewer, 'person': _person},
+      );
+      return rows.single.single;
     }
 
-    test('commits the exact position with the owner transaction', () async {
-      await transactions.run({_viewer}, _viewer, (scope) async {
-        await scopedPlacement()(scope);
-        expect(await positionedRowCount(), 1);
-        expect(
-          await positions(_viewer),
-          isEmpty,
-          reason:
-              'The new anchor must be invisible to other sessions before commit.',
-        );
-      });
+    test(
+      'keeps the position private until commit and exposes only the batch upsert',
+      () async {
+        await installCommitProbe('place-anchor', '''
+PERFORM pg_advisory_xact_lock(hashtextextended('owner_graph:$_otherViewer', 4242));
+''');
+        late Future<AnchorApplyOpResult> placement;
+        await whileOwnerGraphScopeHeld(ownerGraph, _otherViewer, () async {
+          placement = pin(
+            _viewer,
+            'place-anchor',
+            _movedPosition,
+          ).timeout(ownerGraphWriteLimit)..ignore();
+          expectWaited(
+            waited: await waitsForOwnerGraphScope(
+              session.writer,
+              _otherViewer,
+              placement,
+            ),
+          );
+          expect(await positionedRowCount(), 0);
+          expect(await positions(_viewer), isEmpty);
+        });
 
-      expect(await positions(_viewer), {_person: _movedPosition});
-    });
+        final placed = await placement;
+        expect(await positionedRowCount(), 1);
+        expect(await positions(_viewer), {_person: _movedPosition});
+        expect(
+          await anchors.readWatermark(_viewer),
+          placed.resultingTargetRevision,
+        );
+
+        final exposed = [
+          for (final path in [
+            'lib/data/repository/constellation_anchor_repository.dart',
+            'lib/domain/port/constellation_anchor_repository_port.dart',
+          ])
+            if (RegExp(
+              r'\bupsertScoped\s*\(',
+            ).hasMatch(File(path).readAsStringSync()))
+              path,
+        ];
+        expect(
+          exposed,
+          isEmpty,
+          reason: 'The repository and its port must expose only batch upserts.',
+        );
+      },
+    );
 
     test(
       'advances all named targets and rejects stale conditional writes',
@@ -416,10 +454,10 @@ WHERE viewer_id = $1 AND target_kind = 'PERSON' AND target_id = $2
         final before = await watermarks(_viewer);
         expect(before.keys, unorderedEquals([_person, _secondPerson]));
 
-        await transactions.run(
-          {_viewer},
-          _viewer,
-          (scope) => scopedPlacement()(scope),
+        final batch = await placeBoth();
+        expect(
+          batch.results.map((result) => result.status),
+          [AnchorOpStatus.ok, AnchorOpStatus.ok],
         );
 
         final committed = await watermarks(_viewer);
@@ -470,24 +508,31 @@ WHERE viewer_id = $1 AND target_kind = 'PERSON' AND target_id = $2
         final before = await watermarks(_viewer);
         expect(before.keys, unorderedEquals([_person, _secondPerson]));
         expect(await positionedRowCount(), 0);
-        final place = scopedPlacement();
-        final abort = StateError(
-          'Abort the owner transaction after the anchor write',
-        );
+        await installCommitProbe('place-second-anchor', '''
+IF (
+  SELECT count(*)
+  FROM public.constellation_anchor a
+  JOIN public.constellation_anchor_target_watermark w
+    USING (viewer_id, target_kind, target_id)
+  WHERE a.viewer_id = '$_viewer' AND a.revision = w.revision
+    AND a.tombstone_at IS NULL
+    AND ((a.target_id = '$_person' AND w.revision > ${before[_person]!})
+      OR (a.target_id = '$_secondPerson' AND w.revision > ${before[_secondPerson]!}))
+) <> 2 THEN
+  RAISE EXCEPTION 'batch placement did not write both anchors and watermarks';
+END IF;
+RAISE EXCEPTION 'abort after both anchor writes';
+''');
 
         await expectLater(
-          transactions.run({_viewer}, _viewer, (scope) async {
-            await place(scope);
-            expect(await positionedRowCount(), 1);
-            final inTransaction = await watermarks(_viewer);
-            expect(inTransaction[_person], greaterThan(before[_person]!));
-            expect(
-              inTransaction[_secondPerson],
-              greaterThan(before[_secondPerson]!),
-            );
-            throw abort;
-          }),
-          throwsA(same(abort)),
+          placeBoth(),
+          throwsA(
+            isA<ServerException>().having(
+              (error) => error.message,
+              'commit fault',
+              'abort after both anchor writes',
+            ),
+          ),
         );
 
         expect(await positionedRowCount(), 0);
@@ -509,12 +554,11 @@ WHERE viewer_id = $1 AND target_kind = 'PERSON' AND target_id = $2
         final beforePositions = await positions(_otherViewer);
         final beforeWatermarks = await watermarks(_otherViewer);
 
-        await transactions.run({_viewer}, _otherViewer, (scope) async {
-          final place = scopedPlacement(viewer: _otherViewer);
+        await OwnerGraphUnitOfWork(db).run({_viewer}, _otherViewer, (_) async {
           // Catch the rejection inside run so a write followed by a throw
           // would still commit and be detectable.
           await expectLater(
-            () => place(scope),
+            () => placeBoth(viewer: _otherViewer),
             throwsA(anyOf(isA<StateError>(), isA<ArgumentError>())),
           );
         });
@@ -523,6 +567,54 @@ WHERE viewer_id = $1 AND target_kind = 'PERSON' AND target_id = $2
         expect(await watermarks(_otherViewer), beforeWatermarks);
         expect(await positions(_viewer), isEmpty);
         expect(await watermarks(_viewer), isEmpty);
+      },
+    );
+
+    test(
+      'writes use the registered owner transaction when the app supplies one',
+      () async {
+        addTearDown(() async {
+          getIt.skipDoubleRegistration = false;
+          await getIt.reset();
+        });
+        await configureSessionDatabaseTestGraph(target.databaseEnv);
+        final registered = getIt.maybeGet<OwnerGraphTransactionPort>();
+        final probe = registered == null
+            ? null
+            : _ObservedOwnerGraph(registered);
+        if (probe != null) {
+          getIt.pushNewScope(
+            init: (scope) => scope.registerSingleton<OwnerGraphTransactionPort>(
+              probe,
+            ),
+          );
+          addTearDown(getIt.popScope);
+          // Startup can resolve both repositories before the probe is installed.
+          await getIt
+              .resetLazySingleton<ScopedConstellationAnchorRepositoryPort>();
+          await getIt
+              .resetLazySingleton<ConstellationLayoutSnapshotRepositoryPort>();
+        }
+
+        await pin(
+          _viewer,
+          'place-through-app',
+          _movedPosition,
+          repository: getIt<ScopedConstellationAnchorRepositoryPort>(),
+        );
+        final snapshot = await save(
+          'snapshot-through-app',
+          repository: getIt<ConstellationLayoutSnapshotRepositoryPort>(),
+        );
+        expect(await positions(_viewer), {_person: _movedPosition});
+        expect(savedPositions(snapshot), {_person: _movedPosition});
+        if (probe != null) {
+          expect(
+            probe.repeatableReads,
+            [(_viewer, _viewer), (_viewer, _viewer)],
+            reason: 'Both writes must use the app binding when registered.',
+          );
+        }
       },
     );
   });
@@ -728,4 +820,34 @@ WHERE viewer_id = @viewer AND target_kind = 'PERSON' AND target_id = @person
       },
     );
   });
+}
+
+final class _ObservedOwnerGraph implements OwnerGraphTransactionPort {
+  _ObservedOwnerGraph(this.delegate);
+
+  final OwnerGraphTransactionPort delegate;
+  final repeatableReads = <(String, String)>[];
+
+  @override
+  Future<T> run<T>(
+    Set<String> ownerIds,
+    String actorUserId,
+    Future<T> Function(OwnerGraphScope scope) body,
+  ) => delegate.run(ownerIds, actorUserId, body);
+
+  @override
+  Future<T> runRepeatableRead<T>(
+    String ownerId,
+    String actorUserId,
+    Future<T> Function(OwnerGraphScope scope) body, {
+    int maxAttempts = 3,
+  }) {
+    repeatableReads.add((ownerId, actorUserId));
+    return delegate.runRepeatableRead(
+      ownerId,
+      actorUserId,
+      body,
+      maxAttempts: maxAttempts,
+    );
+  }
 }

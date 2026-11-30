@@ -20,6 +20,7 @@ import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/capability_evidence_repository.dart';
+import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_item_repository.dart';
 import 'package:tentura_server/data/repository/forward_attribution_repository.dart';
@@ -1642,6 +1643,7 @@ _Stack _buildStack(TenturaDb db, Env env, {ImageRepositoryPort? images}) {
       env: env,
       logger: logger,
     ),
+    closureRepository: ClosureRepository(db),
     attentionIntents: intents,
     attention: attention,
     env: env,

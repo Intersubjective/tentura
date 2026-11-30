@@ -101,6 +101,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     double? longitude,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     Set<String>? tags,
     Set<String>? needs,
     int ticker = 0,
@@ -134,6 +135,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
       status: status ?? BeaconStatus.open,
       startAt: startAt,
       endAt: endAt,
+      deadlineDate: deadlineDate,
       createdAt: now,
       updatedAt: now,
       author: UserEntity(id: authorId),
@@ -165,6 +167,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     Set<String>? needs,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
@@ -189,6 +192,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
       needs: needs ?? const <String>{},
       startAt: startAt,
       endAt: endAt,
+      deadlineDate: deadlineDate,
       coordinates: latitude != null && longitude != null
           ? Coordinates(lat: latitude, long: longitude)
           : null,
@@ -213,6 +217,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
     Set<String>? needs,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
@@ -237,6 +242,7 @@ class BeaconRepositoryMock implements BeaconRepositoryPort {
       needs: needs ?? const <String>{},
       startAt: startAt,
       endAt: endAt,
+      deadlineDate: deadlineDate,
       coordinates: latitude != null && longitude != null
           ? Coordinates(lat: latitude, long: longitude)
           : null,

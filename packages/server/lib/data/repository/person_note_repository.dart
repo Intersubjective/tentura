@@ -5,12 +5,19 @@ import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/person_note_repository_port.dart';
 
+import '../database/db_pipeline_trace.dart';
 import '../database/tentura_db.dart';
 import 'owner_graph_unit_of_work.dart';
 
 @LazySingleton(as: PersonNoteRepositoryPort)
 final class PersonNoteRepository implements PersonNoteRepositoryPort {
   const PersonNoteRepository(this._database);
+
+  static const _activeMergeJoin = '''
+LEFT JOIN public.phantom_merge m ON m.id = p.current_merge_id
+  AND m.phantom_id = p.id AND m.owner_id = p.owner_id
+  AND m.user_id = p.merged_user_id AND m.undone_at IS NULL
+''';
 
   final TenturaDb _database;
 
@@ -19,21 +26,23 @@ final class PersonNoteRepository implements PersonNoteRepositoryPort {
     String ownerId,
     PersonSubject subject,
   ) async {
-    final rows = await _database.customSelect(
-      r'''
+    final rows = await _database
+        .customSelect(
+          r'''
 SELECT n.body, p.id AS phantom_id, p.display_name AS phantom_name
 FROM public.person_note n
 LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
-LEFT JOIN public.phantom_merge m ON m.id = p.current_merge_id
-  AND m.phantom_id = p.id AND m.owner_id = p.owner_id
-  AND m.user_id = p.merged_user_id AND m.undone_at IS NULL
+'''
+          '$_activeMergeJoin'
+          r'''
 WHERE n.owner_id = $1 AND (
   n.subject_user_id = $2 OR p.id = $3 OR m.user_id = $2
 )
 ORDER BY m.created_at NULLS FIRST, m.id
 ''',
-      variables: _subjectVariables(ownerId, subject),
-    ).get();
+          variables: _subjectVariables(ownerId, subject),
+        )
+        .get();
     return [
       for (final row in rows)
         (
@@ -54,20 +63,27 @@ ORDER BY m.created_at NULLS FIRST, m.id
             .replaceAll('!', '!!')
             .replaceAll('%', '!%')
             .replaceAll('_', '!_');
-        final rows = await _database
-            .customSelect(
-              r'''
-SELECT subject_user_id, subject_phantom_id
-FROM public.person_note
-WHERE owner_id = $1 AND body ILIKE $2 ESCAPE '!'
+        final rows = await DbSpanDatabase.withoutStatementLogging(
+          () => _database
+              .customSelect(
+                '''
+SELECT DISTINCT COALESCE(n.subject_user_id, m.user_id) AS subject_user_id,
+  CASE WHEN m.id IS NULL THEN n.subject_phantom_id END AS subject_phantom_id
+FROM public.person_note n
+LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
+$_activeMergeJoin
+'''
+                r'''
+WHERE n.owner_id = $1 AND n.body ILIKE $2 ESCAPE '!'
 LIMIT 50
 ''',
-              variables: [
-                Variable.withString(ownerId),
-                Variable.withString('%$escaped%'),
-              ],
-            )
-            .get();
+                variables: [
+                  Variable.withString(ownerId),
+                  Variable.withString('%$escaped%'),
+                ],
+              )
+              .get(),
+        );
         return [
           for (final row in rows)
             switch (row.readNullable<String>('subject_user_id')) {
@@ -90,8 +106,9 @@ LIMIT 50
     await _suppressNoteTextLogging();
     // Lock the referenced rows through the write, including when an account
     // is being erased outside the owner scope.
-    final count = await _database.customUpdate(
-      r'''
+    final count = await DbSpanDatabase.withoutStatementLogging(
+      () => _database.customUpdate(
+        r'''
 INSERT INTO public.person_note AS n (owner_id, subject_user_id, subject_phantom_id, body)
 SELECT author.id, $2, $3, $4 FROM public."user" author
 WHERE author.id = $1 AND (
@@ -105,10 +122,11 @@ FOR KEY SHARE OF author
 ON CONFLICT (owner_id, subject_user_id, subject_phantom_id) DO UPDATE
 SET body = EXCLUDED.body, revision = n.revision + 1, updated_at = now()
 ''',
-      variables: [
-        ..._subjectVariables(ownerId, subject),
-        Variable.withString(body),
-      ],
+        variables: [
+          ..._subjectVariables(ownerId, subject),
+          Variable.withString(body),
+        ],
+      ),
     );
     return count != 0;
   }

@@ -123,8 +123,14 @@ RETURNING 1
 @LazySingleton(as: ConstellationLayoutSnapshotRepositoryPort)
 class ConstellationLayoutSnapshotRepository
     implements ConstellationLayoutSnapshotRepositoryPort {
-  ConstellationLayoutSnapshotRepository(this._db)
-    : _ownerGraph = OwnerGraphUnitOfWork(_db);
+  ConstellationLayoutSnapshotRepository(TenturaDb db)
+    : this.withOwnerGraph(db, OwnerGraphUnitOfWork(db));
+
+  @FactoryMethod()
+  ConstellationLayoutSnapshotRepository.withOwnerGraph(
+    this._db,
+    this._ownerGraph,
+  );
 
   final TenturaDb _db;
   final OwnerGraphTransactionPort _ownerGraph;
@@ -151,7 +157,9 @@ ORDER BY kind ASC, created_at DESC, id DESC
     required ConstellationLayoutSnapshotKind kind,
     required ConstellationLayoutSnapshotReason reason,
     required String clientOpId,
-  }) => _ownerGraph.runRepeatableRead(viewerId, viewerId, (_) async {
+  }) => _ownerGraph.run({viewerId}, viewerId, (_) async {
+    // Read the operation after acquiring the owner lock so a retry can see
+    // the previous holder's commit. The insert captures anchors in one read.
     final recorded = await _byOpId(viewerId, clientOpId);
     if (recorded != null) return recorded;
     return insertConstellationLayoutSnapshot(
@@ -221,19 +229,17 @@ WHERE id = \$1 AND viewer_id = \$2
         peopleTagsCode: PeopleTagsExceptionCode.snapshotNotFound,
       );
     }
-    if (source != null &&
-        source.read<int>('kind') ==
-            ConstellationLayoutSnapshotKind.favourite.index) {
-      await _restoreLiveAnchors(viewerId, clientOpId, _fromRow(source).anchors);
-      return;
+    final alreadyFavourite =
+        source?.read<int>('kind') ==
+        ConstellationLayoutSnapshotKind.favourite.index;
+    if (!alreadyFavourite) {
+      await _db.customStatement(
+        'UPDATE public.constellation_layout_snapshot SET kind = 1, created_at = clock_timestamp() '
+        r'WHERE viewer_id = $1 AND kind = 0',
+        [viewerId],
+      );
     }
-    await _db.customStatement(
-      'UPDATE public.constellation_layout_snapshot SET kind = 1, created_at = clock_timestamp() '
-      r'WHERE viewer_id = $1 AND kind = 0',
-      [viewerId],
-    );
-    // An operation receipt also covers clearing an absent favourite; replay
-    // must not clear a newer favourite saved in the meantime.
+    // Record no-op restores too, so a replay preserves a newer favourite.
     await insertConstellationLayoutSnapshot(
       _db,
       viewerId: viewerId,
@@ -241,7 +247,7 @@ WHERE id = \$1 AND viewer_id = \$2
       reason: ConstellationLayoutSnapshotReason.restore,
       clientOpId: clientOpId,
     );
-    if (source == null) return;
+    if (source == null || alreadyFavourite) return;
     await _db.customStatement(
       'INSERT INTO public.constellation_layout_snapshot '
       '(id, viewer_id, kind, reason, anchors, anchor_count, client_op_id) '

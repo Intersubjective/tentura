@@ -271,7 +271,7 @@ The client (`AppUpdateCubit`) compares this against its own version (`PackageInf
 | **Minor** (`x.Y.z`) | Only when the old client cannot work with the new server (removed endpoint, new required WS field, etc.) |
 | **Patch** (`x.y.Z`) | Rarely — only if the old client is broken against the new server |
 
-The default minimum version is **baked into the server binary** (`kDefaultMinClientVersion` in `packages/server/lib/env.dart`, currently `5.0.0`). Bump it there when a release requires clients to update. Set `0.0.0` only to disable the check (e.g. CI or emergency rollback).
+The server binary uses `kDefaultMinClientVersion` in [`packages/server/lib/env.dart`](packages/server/lib/env.dart) as its default minimum client version. Bump it there when a release requires clients to update. Set `0.0.0` only to disable the check (e.g. CI or emergency rollback).
 
 ### Where to override it (optional)
 

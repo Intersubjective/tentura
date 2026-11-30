@@ -7,8 +7,9 @@ Publish each JSON file atomically so the observer only reads complete events.
 Field checkpoints also identify the iteration (zero-based) and unseenPersonId.
 At the waiting checkpoint the real competing operation has been started and
 the tag transaction stays open. At the after checkpoint all writes have
-finished and the disposable database still exists. The observer reads the
-database directly. Checkpoints carry identities and timing barriers only.
+finished and the disposable database still exists. The first checkpoint includes
+the PostgreSQL endpoint resolved by the wrapped benchmark so the observer
+can read the same disposable database.
 """
 
 import json
@@ -107,17 +108,17 @@ LIMIT 1
 """
 
 
-def query(database, sql, viewer, person, deadline, *, read_only=True):
+def query(database, environment, sql, viewer, person, deadline, *, read_only=True):
     env = {
-        **os.environ,
-        "PGPASSWORD": os.environ.get("POSTGRES_PASSWORD", "password"),
+        **environment,
+        "PGPASSWORD": environment.get("POSTGRES_PASSWORD", "password"),
         "PGCONNECT_TIMEOUT": "2",
         "PGOPTIONS": f"-c statement_timeout=2000 -c default_transaction_read_only={'on' if read_only else 'off'}",
     }
-    host = os.environ.get("POSTGRES_HOST", "127.0.0.1")
-    port = os.environ.get("POSTGRES_PORT", "5432")
+    host, port = environment["POSTGRES_HOST"], environment["POSTGRES_PORT"]
     client = ["psql"]
-    if not shutil.which("psql") and host in {"127.0.0.1", "localhost"}:
+    if (not shutil.which("psql", path=environment.get("PATH", os.defpath))
+            and host in {"127.0.0.1", "localhost"}):
         container = {"5432": "postgres", "5433": "postgres-test"}.get(port)
         if container:
             client = ["docker", "exec", "-i", "-e", "PGPASSWORD", "-e", "PGCONNECT_TIMEOUT",
@@ -126,14 +127,14 @@ def query(database, sql, viewer, person, deadline, *, read_only=True):
     result = subprocess.run(
         [*client, "-XAtqw", "-v", "ON_ERROR_STOP=1", "-v", f"viewer={viewer}",
          "-v", f"person={person}", "-h", host, "-p", port, "-d", database,
-        "-U", os.environ.get("POSTGRES_USERNAME", "postgres")],
+         "-U", environment.get("POSTGRES_USERNAME", "postgres")],
         input=sql, capture_output=True, text=True, env=env, check=True,
         timeout=min(3, max(0.01, deadline - time.monotonic())),
     )
     return result.stdout.strip()
 
 
-def read_checkpoint(database, event):
+def read_checkpoint(database, event, environment):
     viewer = event["viewerId"]
     person = event.get("unseenPersonId", "")
     lock = None
@@ -141,7 +142,10 @@ def read_checkpoint(database, event):
     if event["phase"] == "waiting":
         deadline = time.monotonic() + 5.5
         while time.monotonic() < deadline:
-            observed = query(database, TAG_WRITER_BLOCKS_OWNER_OPERATION, viewer, person, deadline)
+            observed = query(
+                database, environment, TAG_WRITER_BLOCKS_OWNER_OPERATION,
+                viewer, person, deadline,
+            )
             if observed:
                 lock = json.loads(observed)
                 break
@@ -149,7 +153,7 @@ def read_checkpoint(database, event):
         else:
             raise AssertionError(f"PostgreSQL showed no owner-lock wait behind the tag writer: {event}")
 
-    state = query(database, SNAPSHOT, viewer, person, deadline)
+    state = query(database, environment, SNAPSHOT, viewer, person, deadline)
     return {**event, "state": json.loads(state), "lock": lock}
 
 
@@ -158,6 +162,7 @@ def run_with_postgres_probe(command, cwd, environment, timeout):
     observations = []
     with tempfile.TemporaryDirectory(prefix="owner-scope-perf-") as directory:
         env = {**environment, PROBE_ENV: directory, TARGET_ENV: database}
+        observer_env = dict(environment)
         with tempfile.TemporaryFile(mode="w+t", encoding="utf-8") as output:
             with subprocess.Popen(command, cwd=cwd, env=env, stdout=output,
                                   stderr=subprocess.STDOUT, text=True) as process:
@@ -179,8 +184,16 @@ def run_with_postgres_probe(command, cwd, environment, timeout):
                         if not observations:
                             if event["phase"] != "before":
                                 raise AssertionError(f"Expected an initial database checkpoint: {event}")
-                            query(database, INSTALL_AUDIT, "", "", time.monotonic() + 3, read_only=False)
-                        observations.append(read_checkpoint(database, event))
+                            endpoint = event["postgres"]
+                            observer_env.update(
+                                POSTGRES_HOST=endpoint["host"],
+                                POSTGRES_PORT=str(endpoint["port"]),
+                            )
+                            query(
+                                database, observer_env, INSTALL_AUDIT,
+                                "", "", time.monotonic() + 3, read_only=False,
+                            )
+                        observations.append(read_checkpoint(database, event, observer_env))
                         checkpoint.with_suffix(".ack").touch()
                     return process.returncode, read_output(), observations
                 except (AssertionError, KeyError, OSError, TypeError, ValueError,

@@ -44,6 +44,73 @@ const _members = [
 
 void main() {
   test(
+    'delete snapshots accept a nullable member list and preserve returned data',
+    () async {
+      for (final members in [_members, const <Map<String, Object>>[], null]) {
+        await _withUndoWire((repository, sent) async {
+          final snapshot = await _delete(repository);
+          expect(sent.map((request) => request.operationName), [
+            'PersonTagDelete',
+          ]);
+          expect(
+            snapshot.tag,
+            const PersonTag(
+              id: 'Tneighbours',
+              name: 'Neighbours',
+              glyph: 'N',
+              color: 3,
+              ord: 2,
+              count: 3,
+              countOffField: 1,
+            ),
+          );
+          expect([
+            for (final member in snapshot.members)
+              {
+                'kind': member.kind.name,
+                'id': member.id,
+                'source': member.source,
+                'membershipId': member.membershipId,
+              },
+          ], members ?? isEmpty);
+        }, members: members);
+      }
+
+      final snapshot =
+          parseString(
+            File('lib/data/gql/schema.graphql').readAsStringSync(),
+          ).definitions.whereType<ObjectTypeDefinitionNode>().singleWhere(
+            (type) => type.name.value == 'v2_PersonTagSnapshot',
+          );
+      final members = snapshot.fields
+          .singleWhere(
+            (field) => field.name.value == 'members',
+          )
+          .type;
+      expect(
+        members,
+        isA<ListTypeNode>()
+            .having((type) => type.isNonNull, 'list is non-null', false)
+            .having(
+              (type) => type.type,
+              'member type',
+              isA<NamedTypeNode>()
+                  .having(
+                    (type) => type.name.value,
+                    'name',
+                    'v2_PersonTagSnapshotMember',
+                  )
+                  .having(
+                    (type) => type.isNonNull,
+                    'member is non-null',
+                    true,
+                  ),
+            ),
+      );
+    },
+  );
+
+  test(
     'deleting a people tag returns the original identity of every member',
     () async {
       await _withUndoWire((repository, _) async {
@@ -136,8 +203,9 @@ Future<PersonTagSnapshot> _delete(PeopleTagsRepository repository) =>
     );
 
 Future<void> _withUndoWire(
-  Future<void> Function(PeopleTagsRepository, List<WireSent>) exercise,
-) async {
+  Future<void> Function(PeopleTagsRepository, List<WireSent>) exercise, {
+  List<Map<String, Object>>? members = _members,
+}) async {
   final sent = <WireSent>[];
   await withRemoteWire(
     {
@@ -146,10 +214,12 @@ Future<void> _withUndoWire(
         'personTagDelete': {
           '__typename': 'v2_PersonTagSnapshot',
           'tag': _countedTag,
-          'members': [
-            for (final member in _members)
-              {'__typename': 'v2_PersonTagSnapshotMember', ...member},
-          ],
+          'members': members == null
+              ? null
+              : [
+                  for (final member in members)
+                    {'__typename': 'v2_PersonTagSnapshotMember', ...member},
+                ],
         },
       },
       'PersonTagRestore': {
@@ -177,15 +247,15 @@ Map<String, dynamic> _selectDeleteFields(
       .whereType<FieldNode>()
       .singleWhere((node) => node.name.value == 'personTagDelete');
   final fields = selection.selectionSet!.selections.whereType<FieldNode>();
+  final members = snapshot['members'] as List<Map<String, Object>>?;
   return {
     ...data,
     'personTagDelete': {
       '__typename': snapshot['__typename'],
       for (final field in fields)
-        field.name.value: field.name.value == 'members'
+        field.name.value: field.name.value == 'members' && members != null
             ? [
-                for (final member
-                    in snapshot['members'] as List<Map<String, Object>>)
+                for (final member in members)
                   {
                     '__typename': member['__typename'],
                     for (final selected

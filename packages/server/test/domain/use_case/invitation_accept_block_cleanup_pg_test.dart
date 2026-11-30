@@ -178,7 +178,6 @@ SELECT EXISTS (
 
   for (final post in [false, true]) {
     for (final byCode in [false, true]) {
-      final friendship = !post || !byCode;
       group(
         '${post ? 'Post' : 'Plain'} invitation accepted ${byCode ? 'by code' : 'by ID'}',
         () {
@@ -311,11 +310,12 @@ VALUES (@invitee, @inviter, 'Saved inviter')
                 unorderedEquals([
                   pair.claimRow(pair.invitee),
                   ['contact', pair.inviter, pair.invitee],
-                  if (friendship) ...[
+                  if (post)
+                    ['active forward', pair.inviter, pair.invitee]
+                  else ...[
                     ['vote', pair.inviter, pair.invitee],
                     ['vote', pair.invitee, pair.inviter],
                   ],
-                  if (post) ['active forward', pair.inviter, pair.invitee],
                 ]),
               );
             },

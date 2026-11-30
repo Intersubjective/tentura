@@ -33,6 +33,7 @@ import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart'
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_notification_context_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
+import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/image_object_gc_repository.dart';
@@ -316,6 +317,7 @@ Future<void> main() async {
         ),
         'BeaconAccessGuard': access,
         'BeaconHierarchyRepositoryPort': BeaconHierarchyRepository(db),
+        'ClosureRepositoryPort': ClosureRepository(db),
         'BeaconChildCreatePort': FakeBeaconChildCreatePort(),
         'BeaconLifecycleEffectsCase': BeaconLifecycleEffectsCase(
           BeaconHierarchyOutboxRepository(db),

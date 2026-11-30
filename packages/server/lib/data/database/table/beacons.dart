@@ -29,6 +29,8 @@ class Beacons extends Table
 
   late final endAt = customType(PgTypes.timestampWithTimezone).nullable()();
 
+  late final deadlineDate = customType(PgTypes.date).nullable()();
+
   late final tags = text().withDefault(const Constant(''))();
 
   late final needs = text().withDefault(const Constant(''))();
@@ -48,7 +50,9 @@ class Beacons extends Table
   late final coverImageId = customType(PgTypes.uuid).nullable()();
 
   /// 0 = photo, 1 = symbol. Membership FK is enforced in SQL (m0130).
-  late final Column<int> coverSource = integer().withDefault(const Constant(0))();
+  late final Column<int> coverSource = integer().withDefault(
+    const Constant(0),
+  )();
 
   /// Cropped square used only for card identity; not in beacon_image gallery.
   late final coverThumbImageId = customType(PgTypes.uuid).nullable()();
@@ -65,8 +69,9 @@ class Beacons extends Table
       .nullable()
       .references(Beacons, #id)();
 
-  late final Column<int> reviewReopenCount =
-      integer().withDefault(const Constant(0))();
+  late final Column<int> reviewReopenCount = integer().withDefault(
+    const Constant(0),
+  )();
 
   /// Immutable nesting parent (distinct from [lineageParentBeaconId]).
   late final parentBeaconId = text().nullable().references(Beacons, #id)();
@@ -82,11 +87,14 @@ class Beacons extends Table
   ).nullable()();
 
   /// Whether the author may still get the Post expiry warning (m0269).
-  late final expiryWarningEligible =
-      boolean().withDefault(const Constant(false))();
+  late final expiryWarningEligible = boolean().withDefault(
+    const Constant(false),
+  )();
 
   /// Monotonic hierarchy lifecycle event sequence for this source beacon.
-  late final hierarchyEventSequence = integer().withDefault(const Constant(0))();
+  late final hierarchyEventSequence = integer().withDefault(
+    const Constant(0),
+  )();
 
   /// Author opt-out for field discovery (D4). Backfilled true (D12).
   late final isDiscoverable = boolean().withDefault(const Constant(true))();
@@ -95,8 +103,9 @@ class Beacons extends Table
   late final Column<int> kind = integer().withDefault(const Constant(0))();
 
   /// 0 = closed, 1 = open; closed is valid only for posts (m0209).
-  late final Column<int> forwardPolicy =
-      integer().withDefault(const Constant(1))();
+  late final Column<int> forwardPolicy = integer().withDefault(
+    const Constant(1),
+  )();
 
   /// Newest non-system message, reaction or forward edge (m0209).
   late final lastActivityAt = customType(

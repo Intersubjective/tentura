@@ -8,14 +8,28 @@ String formatScheduleDate(
   DateTime date, {
   required String localeName,
   required DateTime now,
+  bool dateOnly = false,
 }) {
-  final local = date.toLocal();
+  final local = dateOnly ? date : date.toLocal();
   final nowLocal = now.toLocal();
   final fmt = local.year == nowLocal.year
       ? DateFormat.MMMd(localeName)
       : DateFormat.yMMMd(localeName);
   return fmt.format(local);
 }
+
+/// Formats the author's picked day, or the viewer's local day for a timed deadline.
+String formatScheduleDeadlineDate(
+  DateTime end, {
+  required String localeName,
+  required DateTime now,
+  DateTime? deadlineDate,
+}) => formatScheduleDate(
+  deadlineDate ?? end,
+  localeName: localeName,
+  now: now,
+  dateOnly: deadlineDate != null,
+);
 
 /// Absolute schedule range for an event window. Collapses to a single date when
 /// start and end fall on the same calendar day; otherwise renders both sides
@@ -46,6 +60,7 @@ String formatScheduleSummary(
   DateTime? end, {
   required L10n l10n,
   required DateTime now,
+  DateTime? deadlineDate,
 }) {
   final localeName = l10n.localeName;
   if (start != null && end != null) {
@@ -56,7 +71,12 @@ String formatScheduleSummary(
   }
   if (end != null) {
     return l10n.beaconCardScheduleDeadlineBy(
-      formatScheduleDate(end, localeName: localeName, now: now),
+      formatScheduleDeadlineDate(
+        end,
+        localeName: localeName,
+        now: now,
+        deadlineDate: deadlineDate,
+      ),
     );
   }
   return '';

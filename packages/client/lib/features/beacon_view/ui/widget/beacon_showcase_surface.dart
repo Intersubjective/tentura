@@ -369,6 +369,7 @@ class _ShowcaseFacts extends StatelessWidget {
               text: formatScheduleSummary(
                 beacon.startAt,
                 beacon.endAt,
+                deadlineDate: beacon.deadlineDate,
                 l10n: l10n,
                 now: DateTime.now(),
               ),

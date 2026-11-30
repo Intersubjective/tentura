@@ -39,13 +39,15 @@ class ConstellationNoContactsBanner extends StatelessWidget {
     return BlocBuilder<ConstellationCubit, ConstellationState>(
       buildWhen: (previous, current) =>
           previous.field != current.field ||
-          previous.viewMode != current.viewMode,
+          previous.viewMode != current.viewMode ||
+          previous.tagView != current.tagView,
       builder: (context, state) {
         final field = state.field;
         final cubit = context.read<ConstellationCubit>();
         if (field == null ||
             state.viewMode != ConstellationViewMode.map ||
-            !constellationFieldHasNoContacts(field, cubit.viewerId)) {
+            state.tagView != null ||
+            field.peers.any((person) => person.id != cubit.viewerId)) {
           return const SizedBox.shrink();
         }
         final l10n = L10n.of(context)!;
@@ -64,7 +66,9 @@ class ConstellationNoContactsBanner extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  l10n.constellationNoContactsTitle,
+                  field.phantoms.isEmpty
+                      ? l10n.constellationNoContactsTitle
+                      : l10n.constellationNoAccountsTitle,
                   style: TenturaText.titleSmall(scheme.onSurface),
                 ),
                 SizedBox(height: tt.tightGap),

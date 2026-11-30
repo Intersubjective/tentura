@@ -26,6 +26,9 @@ enum InviteAcceptedCopy {
   static const _englishUnavailable =
       ' is no longer available through this invitation.';
 
+  static String mutualConnectionTitle({String locale = 'en'}) =>
+      locale.toLowerCase().startsWith('ru') ? 'Новая связь' : 'New connection';
+
   static String mutualConnectionBody({
     required String actorDisplayName,
     required String? lapsedRequestTitle,

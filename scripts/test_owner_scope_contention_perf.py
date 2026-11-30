@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import unittest
+from unittest.mock import patch
 
 from scripts.test_support.owner_scope_perf_postgres import PROBE_ENV, run_with_postgres_probe
 
@@ -78,9 +79,13 @@ class OwnerScopeContentionPerfTest(unittest.TestCase):
 
     def test_local_postgres_run_reports_anchor_budget_and_field_wait(self):
         self.require_local_suite()
-        exit_code, output, observations = run_with_postgres_probe(
-            self.dart_command(), SERVER, self.dart_environment(), timeout=260,
-        )
+        environment = self.dart_environment()
+        # The probe must follow the wrapped benchmark's target, even when
+        # its caller supplied an environment that differs from the parent.
+        with patch.dict(os.environ, POSTGRES_PORT="1"):
+            exit_code, output, observations = run_with_postgres_probe(
+                self.dart_command(), SERVER, environment, timeout=260,
+            )
         self.assertEqual(exit_code, 0, output)
         reports = self.read_reports(output)
         self.assertLessEqual({ANCHOR_FIXTURE, FIELD_FIXTURE}, reports.keys(), output)

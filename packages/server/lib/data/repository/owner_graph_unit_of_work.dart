@@ -54,6 +54,18 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
     );
   }
 
+  Future<({T value})?> tryRun<T>(
+    String ownerId,
+    Future<T> Function(OwnerGraphScope scope) body,
+  ) => withPostgresBoundedRetry(
+    () => _database.withMutatingUser(ownerId, () async {
+      if (!await tryLockAdvisoryScope(_database, _ownerKey(ownerId))) {
+        return null;
+      }
+      return (value: await _runWithScope(Set.unmodifiable({ownerId}), body));
+    }),
+  );
+
   @override
   Future<T> runRepeatableRead<T>(
     String ownerId,

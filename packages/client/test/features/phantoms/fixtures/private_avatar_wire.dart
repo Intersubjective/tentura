@@ -30,6 +30,7 @@ const accountlessEmoji = '🌻';
 const accountlessName = 'Amira';
 const invitedCode = 'I123456789abc';
 const _downloadPath = '/api/v2/private-avatars';
+const _accessToken = 'test-token';
 const _publicImageId = 'public-face';
 
 final avatarFixtureTime = DateTime.utc(2026, 11, 24, 12);
@@ -52,15 +53,24 @@ class PrivateAvatarWire {
       otherAccountHolderId: 'Alex',
     },
     this.responseFor,
+    this.uploadError,
+    this.uploadErrorFor,
+    ({Uint8List bytes, String name})? pickedImage,
     bool pauseUploadResponse = false,
   }) : _seedPhotos = {
          for (final (index, id) in savedAvatars.indexed)
            id: _photoJpeg(20 + index * 30),
        },
-       _picker = _JpegPicker(_photoJpeg(170)),
+       _picker = _GalleryPicker(
+         pickedImage?.bytes ?? _photoJpeg(170),
+         pickedImage?.name ?? 'portrait.jpg',
+       ),
        _uploadResponseGate = pauseUploadResponse ? Completer<void>() : null {
     _privatePhotos.addAll(_seedPhotos);
   }
+
+  static int _nextFixture = 0;
+  final int _fixture = _nextFixture++;
 
   final String? emoji;
   final String accountlessDisplayName;
@@ -69,7 +79,9 @@ class PrivateAvatarWire {
   /// Overrides the payload for calls the scenario handles. Null uses the
   /// ordinary Field or avatar fixture response.
   final FutureOr<Object?> Function(AvatarWireCall)? responseFor;
-  final _JpegPicker _picker;
+  final Map<String, Object?>? uploadError;
+  final Map<String, Object?>? Function(AvatarWireCall)? uploadErrorFor;
+  final _GalleryPicker _picker;
   final Completer<void>? _uploadResponseGate;
   final calls = <AvatarWireCall>[];
   final returnedAvatarFlags = <Map<String, bool>>[];
@@ -94,7 +106,10 @@ class PrivateAvatarWire {
   String publicUrl(String id) =>
       serverImageUrl(authorId: id, imageId: _publicImageId);
 
-  Future<void> run(Future<void> Function(RemoteApiService) body) async {
+  Future<void> run(
+    Future<void> Function(RemoteApiService) body, {
+    void Function(http.BaseRequest)? beforeRequest,
+  }) async {
     final originalPicker = ImagePickerPlatform.instance;
     ImagePickerPlatform.instance = _picker;
     final originalImageClient = debugNetworkImageHttpClientProvider;
@@ -116,7 +131,10 @@ class PrivateAvatarWire {
             await remote.close();
           }
         },
-        () => MockClient.streaming(_respond),
+        () => MockClient.streaming((request, body) {
+          beforeRequest?.call(request);
+          return _respond(request, body);
+        }),
       );
     } finally {
       ImagePickerPlatform.instance = originalPicker;
@@ -124,11 +142,12 @@ class PrivateAvatarWire {
     }
   }
 
-  String _objectKey(String id) => 'private/${avatarViewer.id}/$id.jpg';
+  String objectKeyFor(String id) =>
+      'private/${avatarViewer.id}/$_fixture-$id.jpg';
 
   bool isPrivateUrl(Uri uri, String id) =>
       uri.path == _downloadPath &&
-      (uri.queryParameters['objectKey'] == _objectKey(id) ||
+      (uri.queryParameters['objectKey'] == objectKeyFor(id) ||
           uri.queryParameters['subjectUserId'] == id ||
           uri.queryParameters['subjectPhantomId'] == id);
 
@@ -155,6 +174,15 @@ class PrivateAvatarWire {
     Stream<List<int>> body,
   ) async {
     final uri = request.url;
+    if (uri.path == _downloadPath &&
+        (request.method == 'GET' || request.method == 'DELETE') &&
+        request.headers['authorization'] != 'Bearer $_accessToken') {
+      await body.drain<void>();
+      return http.StreamedResponse(
+        const Stream.empty(),
+        HttpStatus.unauthorized,
+      );
+    }
     if (uri.path == _downloadPath && request.method == 'DELETE') {
       await body.drain<void>();
       final id = _privatePhotos.keys
@@ -178,7 +206,7 @@ class PrivateAvatarWire {
       await body.drain<void>();
       return _json({
         'subject': avatarViewer.id,
-        'access_token': 'test-token',
+        'access_token': _accessToken,
         'expires_in': 3600,
       });
     }
@@ -225,6 +253,11 @@ class PrivateAvatarWire {
     calls.add(call);
     if (call.field == 'personPrivateAvatarUpload') {
       await _uploadResponseGate?.future;
+      if (uploadErrorFor?.call(call) ?? uploadError case final error?) {
+        return _json({
+          'errors': [error],
+        });
+      }
     }
     final respond = responseFor;
     final override = respond == null ? null : await respond(call);
@@ -280,7 +313,7 @@ class PrivateAvatarWire {
         final id = key == null
             ? _subjectOf(call)
             : _privatePhotos.keys
-                  .where((id) => _objectKey(id) == key)
+                  .where((id) => objectKeyFor(id) == key)
                   .singleOrNull;
         return _privatePhotos.remove(id) != null;
       default:
@@ -386,7 +419,7 @@ class PrivateAvatarWire {
     'hasPrivateAvatar': _privatePhotos.containsKey(id),
     // Support the existing objectKey GET contract as well as a subject GET.
     'privateAvatarObjectKey': _privatePhotos.containsKey(id)
-        ? _objectKey(id)
+        ? objectKeyFor(id)
         : null,
   };
 }
@@ -422,10 +455,11 @@ http.StreamedResponse _json(Map<String, Object?> body) => http.StreamedResponse(
   headers: {'content-type': 'application/json'},
 );
 
-class _JpegPicker extends ImagePickerPlatform {
-  _JpegPicker(this.bytes);
+class _GalleryPicker extends ImagePickerPlatform {
+  _GalleryPicker(this.bytes, this.name);
 
   final Uint8List bytes;
+  final String name;
   int picks = 0;
 
   @override
@@ -435,7 +469,7 @@ class _JpegPicker extends ImagePickerPlatform {
   }) async {
     expect(source, ImageSource.gallery);
     picks++;
-    return XFile.fromData(bytes, name: 'portrait.jpg', mimeType: 'image/jpeg');
+    return XFile.fromData(bytes, name: name, mimeType: lookupMimeType(name));
   }
 }
 

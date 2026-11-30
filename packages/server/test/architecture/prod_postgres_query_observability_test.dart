@@ -136,6 +136,25 @@ void main() {
       expect(settings['auto_explain.log_analyze'], 'on');
       expect(settings['auto_explain.log_buffers'], 'on');
     });
+
+    test('production logs omit bind values and constraint row details', () {
+      expect(
+        {
+          'log_parameter_max_length': settings['log_parameter_max_length'],
+          'auto_explain.log_parameter_max_length':
+              settings['auto_explain.log_parameter_max_length'],
+          'log_parameter_max_length_on_error':
+              settings['log_parameter_max_length_on_error'] ?? '0',
+          'log_error_verbosity': settings['log_error_verbosity'],
+        },
+        {
+          'log_parameter_max_length': '0',
+          'auto_explain.log_parameter_max_length': '0',
+          'log_parameter_max_length_on_error': '0',
+          'log_error_verbosity': 'terse',
+        },
+      );
+    });
   });
 
   group('production deploy guide query-observability runbook', () {

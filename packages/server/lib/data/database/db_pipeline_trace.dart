@@ -151,6 +151,13 @@ final class DbTransactionTrace {
 /// Traces a delegated database without hiding its direct delegate access.
 /// Ordinary pool queries can still bypass Drift's transaction/statement lock.
 final class DbSpanDatabase extends DelegatedDatabase {
+  static final _suppressStatementLogging = Object();
+
+  /// Drift logs bound arguments with the statement. Keep sensitive operations
+  /// out of that log without changing the executor shared by other requests.
+  static Future<T> withoutStatementLogging<T>(Future<T> Function() action) =>
+      runZoned(action, zoneValues: {_suppressStatementLogging: true});
+
   DbSpanDatabase(DelegatedDatabase database)
     : _dialect = database.dialect,
       super(
@@ -161,6 +168,10 @@ final class DbSpanDatabase extends DelegatedDatabase {
 
   final SqlDialect _dialect;
   final _spans = DbSpanInterceptor();
+
+  @override
+  bool get logStatements =>
+      super.logStatements && Zone.current[_suppressStatementLogging] != true;
 
   @override
   SqlDialect get dialect => _dialect;

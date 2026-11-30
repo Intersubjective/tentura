@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:tentura_root/domain/contact_import_limits.dart';
+
 import '../../domain/entity/imported_contact.dart';
 
 export '../../domain/entity/imported_contact.dart';
@@ -14,7 +16,7 @@ final _imageDataUri = RegExp(
   caseSensitive: false,
 );
 
-List<ImportedContact> parseVCard(List<int> bytes) {
+List<ImportedContact> parseVCard(List<int> bytes, {int? maxContacts}) {
   final text = utf8.decode(bytes, allowMalformed: true);
   final contacts = <ImportedContact>[];
   List<String>? card;
@@ -26,7 +28,10 @@ List<ImportedContact> parseVCard(List<int> bytes) {
         card = [];
       case 'END:VCARD':
         final contact = card == null ? null : _parseCard(card);
-        if (contact != null) contacts.add(contact);
+        if (contact != null) {
+          contacts.add(contact);
+          if (contacts.length == maxContacts) return contacts;
+        }
         card = null;
       default:
         card?.add(line);
@@ -62,10 +67,10 @@ ImportedContact? _parseCard(List<String> lines) {
           _vCardText(parts?[1] ?? ''),
         );
       case 'EMAIL':
-        emails.add(_vCardText(value));
+        _addDetail(emails, _vCardText(value), kContactImportMaxEmailLength);
       case 'TEL':
         final phone = _vCardText(value.replaceFirst(_telephoneScheme, ''));
-        if (phone.isNotEmpty) phones.add(phone);
+        _addDetail(phones, phone, kContactImportMaxPhoneLength);
       case 'PHOTO':
         photo ??= _decodePhoto(property, value);
     }
@@ -91,23 +96,33 @@ Uint8List? _decodePhoto(List<String> property, String value) {
   if (imageUri == null && !property.contains('ENCODING=B')) return null;
   final payload = imageUri == null ? value : value.substring(imageUri.end);
   if (payload.isEmpty) return null;
+  const maxPhotoBytes = 1024 * 1024;
+  const maxBase64Length = 4 * ((maxPhotoBytes + 2) ~/ 3);
   try {
-    return base64Decode(payload);
+    final encoded = payload.contains('%') ? base64.normalize(payload) : payload;
+    if (encoded.length > maxBase64Length) return null;
+    final decoded = base64Decode(encoded);
+    return decoded.length <= maxPhotoBytes ? decoded : null;
   } on FormatException {
     return null;
   }
 }
 
-final _csvField = RegExp(r'(?:"((?:[^"]|"")*)"|([^",\r\n]*))(,|\r\n?|\n|$)');
+final _csvUnquotedValue = RegExp(r'[^",\r\n]*');
+final _csvDelimiter = RegExp(r',|\r\n?|\n|$');
 final _lineBreak = RegExp(r'\r\n?|\n');
 final _emailHeader = RegExp(r'^E-mail [0-9]+ - Value$');
 final _phoneHeader = RegExp(r'^Phone [0-9]+ - Value$');
 
-List<ImportedContact> parseGoogleContactsCsv(List<int> bytes) {
+List<ImportedContact> parseGoogleContactsCsv(
+  List<int> bytes, {
+  int? maxContacts,
+}) {
   final text = utf8.decode(bytes, allowMalformed: true);
   final header = _readCsvRow(text, 0);
-  if (header == null) return [];
-  final columns = header.cells.map((cell) => cell.trim()).toList();
+  final headerCells = header.cells;
+  if (headerCells == null) return [];
+  final columns = headerCells.map((cell) => cell.trim()).toList();
   final name = columns.indexOf('Name');
   final firstName = _nameColumn(columns, 'First Name', 'Given Name');
   final lastName = _nameColumn(columns, 'Last Name', 'Family Name');
@@ -123,43 +138,70 @@ List<ImportedContact> parseGoogleContactsCsv(List<int> bytes) {
 
   final contacts = <ImportedContact>[];
   var offset = header.end;
+  // Short malformed rows can be skipped. Bound the work spent retrying rows
+  // after a delimiter or quote error, especially quotes that run to EOF.
+  var recoveryBudget = 64 * 1024;
   while (offset < text.length) {
     final row = _readCsvRow(text, offset);
-    if (row == null) {
-      // Retry at the next physical line only after the logical row fails,
-      // since a well-formed quoted field can span multiple lines.
+    final cells = row.cells;
+    if (cells == null) {
+      recoveryBudget -= row.end - offset + 1;
+      if (recoveryBudget < 0) break;
       final newline = _lineBreak.allMatches(text, offset).firstOrNull;
       if (newline == null) break;
       offset = newline.end;
       continue;
     }
     offset = row.end;
-    final displayName = _cell(row.cells, name).trim();
+    final displayName = _cell(cells, name).trim();
     final contact = ImportedContact.fromFields(
       displayName.isNotEmpty
           ? displayName
           : _joinName(
-              _cell(row.cells, firstName).trim(),
-              _cell(row.cells, lastName).trim(),
+              _cell(cells, firstName).trim(),
+              _cell(cells, lastName).trim(),
             ),
-      _csvValues(row.cells, emails),
-      _csvValues(row.cells, phones),
+      _csvValues(cells, emails, kContactImportMaxEmailLength),
+      _csvValues(cells, phones, kContactImportMaxPhoneLength),
     );
-    if (contact != null) contacts.add(contact);
+    if (contact != null) {
+      contacts.add(contact);
+      if (contacts.length == maxContacts) break;
+    }
   }
   return contacts;
 }
 
-({List<String> cells, int end})? _readCsvRow(String text, int start) {
+({List<String>? cells, int end}) _readCsvRow(String text, int start) {
   final cells = <String>[];
   var offset = start;
   while (true) {
-    final match = _csvField.matchAsPrefix(text, offset);
-    if (match == null) return null;
-    final value = match[1]?.replaceAll('""', '"') ?? match[2] ?? '';
-    cells.add(value);
-    if (match[3] != ',') return (cells: cells, end: match.end);
-    offset = match.end;
+    if (text.startsWith('"', offset)) {
+      final valueStart = ++offset;
+      // Scan each quoted value once. Doubled quotes are escaped characters.
+      while (true) {
+        final quote = text.indexOf('"', offset);
+        if (quote < 0) return (cells: null, end: text.length);
+        offset = quote + 1;
+        if (text.startsWith('"', offset)) {
+          offset++;
+          continue;
+        }
+        cells.add(text.substring(valueStart, quote).replaceAll('""', '"'));
+        break;
+      }
+    } else {
+      final match = _csvUnquotedValue.matchAsPrefix(text, offset);
+      if (match == null) return (cells: null, end: offset);
+      cells.add(text.substring(offset, match.end));
+      offset = match.end;
+    }
+    final delimiter = _csvDelimiter.matchAsPrefix(text, offset);
+    if (delimiter == null) return (cells: null, end: offset);
+    if (!text.startsWith(',', offset)) {
+      return (cells: cells, end: delimiter.end);
+    }
+    offset = delimiter.end;
   }
 }
 
@@ -176,11 +218,24 @@ List<int> _valueColumns(List<String> columns, RegExp header) => [
 String _cell(List<String> cells, int index) =>
     index >= 0 && index < cells.length ? cells[index] : '';
 
-List<String> _csvValues(List<String> cells, List<int> columns) => [
-  for (final index in columns)
-    for (final value in _cell(cells, index).split(' ::: ').map((v) => v.trim()))
-      if (value.isNotEmpty) value,
-];
+List<String> _csvValues(List<String> cells, List<int> columns, int maxLength) {
+  final values = <String>[];
+  for (final index in columns) {
+    for (final value in _cell(cells, index).split(' ::: ')) {
+      _addDetail(values, value.trim(), maxLength);
+      if (values.length == kContactImportMaxDetailsPerKind) return values;
+    }
+  }
+  return values;
+}
+
+void _addDetail(List<String> values, String value, int maxLength) {
+  if (values.length < kContactImportMaxDetailsPerKind &&
+      value.isNotEmpty &&
+      value.runes.length <= maxLength) {
+    values.add(value);
+  }
+}
 
 String _joinName(String first, String last) =>
     [first, last].where((part) => part.isNotEmpty).join(' ');

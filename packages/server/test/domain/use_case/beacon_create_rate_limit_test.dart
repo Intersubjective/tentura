@@ -22,6 +22,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/fake_beacon_access_guard.dart';
+import '../../support/mocks/closure_repository_mock.dart';
 import '../../support/noop_commitment_query_case.dart';
 import '../../support/test_attention_harness.dart';
 
@@ -49,6 +50,7 @@ class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
     double? longitude,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     Set<String>? tags,
     Set<String>? needs,
     int ticker = 0,
@@ -107,6 +109,7 @@ class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
     Set<String>? needs,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
@@ -137,6 +140,7 @@ class _StubBeaconRepo extends Fake implements BeaconRepositoryPort {
     Set<String>? needs,
     DateTime? startAt,
     DateTime? endAt,
+    DateTime? deadlineDate,
     double? latitude,
     double? longitude,
     String? primaryNeedSlug,
@@ -199,6 +203,7 @@ void main() {
       FakeBeaconHierarchyRepository(),
       FakeBeaconChildCreatePort(),
       buildLifecycleEffectsCase(),
+      closureRepository: const ClosureRepositoryMock(),
       attentionIntents: attention.intents,
       attention: attention.transactional,
       changeLog: changeLog,

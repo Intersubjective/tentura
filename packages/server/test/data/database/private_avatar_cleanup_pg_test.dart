@@ -1,4 +1,4 @@
-@Tags(['pg', 'multi-connection'])
+@Tags(['pg'])
 @TestOn('vm')
 library;
 
@@ -442,6 +442,7 @@ WHERE object_key = @key FOR UPDATE
           expect(await db.queue(available), isEmpty);
           expect(await db.queue(locked), before);
         },
+        tags: ['multi-connection'],
       );
 
       test(

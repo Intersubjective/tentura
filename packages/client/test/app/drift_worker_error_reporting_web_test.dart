@@ -25,6 +25,18 @@ JSObject _browserError({
   required String path,
   required String mechanism,
   String value = _bareError,
+}) => _browserErrorWithFrames(
+  [
+    {'abs_path': path, 'in_app': true},
+  ],
+  mechanism: mechanism,
+  value: value,
+);
+
+JSObject _browserErrorWithFrames(
+  List<Map<String, Object>> frames, {
+  String mechanism = 'onerror',
+  String value = _bareError,
 }) =>
     {
           'exception': {
@@ -33,11 +45,7 @@ JSObject _browserError({
                 'type': 'Error',
                 'value': value,
                 'mechanism': {'type': mechanism, 'handled': false},
-                'stacktrace': {
-                  'frames': [
-                    {'abs_path': path, 'in_app': true},
-                  ],
-                },
+                'stacktrace': {'frames': frames},
               },
             ],
           },
@@ -60,8 +68,10 @@ SentryEvent _dartBrowserError(String path, String value) => SentryEvent(
 void main() {
   late JSObject options;
   late JSFunction beforeSend;
+  var previousCalls = 0;
 
   setUp(() {
+    previousCalls = 0;
     final sentryKey = 'Sentry'.toJS;
     final originalSentry = globalContext.getProperty<JSAny?>(sentryKey);
     addTearDown(() {
@@ -75,7 +85,10 @@ void main() {
     options = JSObject()
       ..setProperty(
         'beforeSend'.toJS,
-        ((JSAny? event, JSAny? hint) => event).toJS,
+        ((JSAny? event, JSAny? hint) {
+          previousCalls++;
+          return event;
+        }).toJS,
       );
     final client = JSObject()
       ..setProperty('getOptions'.toJS, (() => options).toJS);
@@ -113,6 +126,81 @@ void main() {
       reason: 'the reported exception value or message names the worker',
     );
   }
+
+  group('Browser stack frame filenames', () {
+    void expectWorkerAnnotation(JSObject event) {
+      final callsBeforeReport = previousCalls;
+      final reported = report(event);
+      expect(reported, same(event));
+      expect(previousCalls, callsBeforeReport + 1);
+
+      final payload = reported.dartify()! as Map<Object?, Object?>;
+      final exception = payload['exception']! as Map<Object?, Object?>;
+      final values = exception['values']! as List<Object?>;
+      final entry = values.single! as Map<Object?, Object?>;
+      expect(entry['value'], 'Uncaught error in drift_worker.js');
+    }
+
+    test('names the worker in a bare error from its root asset', () {
+      for (final filename in [_mainScriptPath, 42]) {
+        expectUnchangedBrowserReport(
+          _browserErrorWithFrames([
+            {'filename': filename, 'in_app': true},
+          ]),
+        );
+      }
+      expectWorkerAnnotation(
+        _browserErrorWithFrames([
+          {'filename': _rootWorkerPath, 'in_app': true},
+        ]),
+      );
+    });
+
+    test('names a versioned worker in bare errors and preserves details', () {
+      const frames = [
+        {'filename': _versionedWorkerPath, 'in_app': true},
+      ];
+      for (final value in [_typeError, _sqliteError]) {
+        expectUnchangedBrowserReport(
+          _browserErrorWithFrames(frames, value: value),
+        );
+      }
+      expectWorkerAnnotation(_browserErrorWithFrames(frames));
+    });
+
+    test('names the worker in errors from the Sentry global handler', () {
+      expectWorkerAnnotation(
+        _browserErrorWithFrames([
+          {'filename': _versionedWorkerPath, 'in_app': true},
+        ], mechanism: _globalOnError),
+      );
+    });
+
+    test('accepts either frame path field as evidence of a worker error', () {
+      expectWorkerAnnotation(
+        _browserError(path: _rootWorkerPath, mechanism: 'onerror'),
+      );
+      expectWorkerAnnotation(
+        _browserErrorWithFrames([
+          {'abs_path': _rootWorkerPath, 'filename': 'main.dart.js'},
+        ]),
+      );
+      expectWorkerAnnotation(
+        _browserErrorWithFrames([
+          {'abs_path': _mainScriptPath, 'filename': _rootWorkerPath},
+        ]),
+      );
+    });
+
+    test('finds a worker filename after an unrelated stack frame', () {
+      expectWorkerAnnotation(
+        _browserErrorWithFrames([
+          {'abs_path': _mainScriptPath},
+          {'filename': _rootWorkerPath},
+        ]),
+      );
+    });
+  });
 
   test('names the worker in empty browser errors from the root asset', () {
     expectWorkerNamed(

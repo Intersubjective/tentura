@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../gql/_g/beacon_model.data.gql.dart';
+import '../gql/calendar_date_serializer.dart';
 import 'image_model.dart';
 import 'user_model.dart';
 
@@ -43,6 +44,10 @@ extension type const BeaconModel(GBeaconModel i) implements GBeaconModel {
       },
       startAt: i.start_at,
       endAt: i.end_at,
+      deadlineDate: switch (i.deadline_date) {
+        final date? => parseStrictUtcCalendarDateString(date),
+        null => null,
+      },
       helpOfferCount: countActiveHelpers(
         offerUserIds: i.active_help_offers.map((o) => o.user_id),
         participantUserIds: i.participant_help_offers.map((p) => p.user_id),

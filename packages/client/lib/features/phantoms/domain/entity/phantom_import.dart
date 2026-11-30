@@ -1,4 +1,8 @@
-typedef PhantomImportContact = ({String name, String? email, String? phone});
+typedef PhantomImportContact = ({
+  String name,
+  List<String> emails,
+  List<String> phones,
+});
 
 sealed class PhantomImportOutcome {
   const PhantomImportOutcome(this.rowIndex);
@@ -21,4 +25,8 @@ final class PhantomImportRefused extends PhantomImportOutcome {
   const PhantomImportRefused(super.rowIndex, this.message);
 
   final String message;
+}
+
+final class PhantomImportRetryable extends PhantomImportOutcome {
+  const PhantomImportRetryable(super.rowIndex);
 }

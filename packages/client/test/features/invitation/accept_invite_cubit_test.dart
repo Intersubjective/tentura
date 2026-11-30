@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -7,22 +9,22 @@ import 'package:tentura/features/invitation/domain/exception.dart';
 import 'package:tentura/features/invitation/ui/bloc/accept_invite_cubit.dart';
 import 'package:tentura/features/invitation/ui/message/accept_invite_messages.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
-import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 
+import '../../support/recording_post_join_navigation_cubit.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 void main() {
   group('AcceptInviteCubit', () {
     late FakeInvitationAcceptPort repo;
     late FakeUiEffectPort effects;
-    late PostJoinNavigationCubit postJoin;
+    late RecordingPostJoinNavigationCubit postJoin;
     late AcceptInviteCubit cubit;
 
     setUp(() {
       repo = FakeInvitationAcceptPort();
       effects = FakeUiEffectPort();
-      postJoin = PostJoinNavigationCubit();
+      postJoin = RecordingPostJoinNavigationCubit();
       cubit = AcceptInviteCubit.withPort(
         repo,
         effects: effects,
@@ -31,6 +33,75 @@ void main() {
     });
 
     tearDown(() => cubit.close());
+
+    group('Request invite admission', () {
+      test(
+        'routes according to the admission response after confirmation',
+        () async {
+          for (final previewLapsed in [true, false]) {
+            await _expectRequestAdmission(
+              previewLapsed: previewLapsed,
+              result: ExistingInviteAcceptance.requestLapsed,
+              destinations: [],
+              route: NavigateReplaceTarget.home,
+            );
+          }
+          await _expectRequestAdmission(
+            previewLapsed: true,
+            result: ExistingInviteAcceptance.accepted,
+            destinations: ['B1'],
+            route: NavigateReplaceTarget.homeInboxTab,
+          );
+        },
+      );
+
+      test(
+        'keeps confirmation dismissed when a preview arrives after admission',
+        () async {
+          const code = 'I806d29daebbe';
+          repo.previewResult = _requestPreview(lapsed: false);
+          await cubit.start(code);
+          expect(cubit.state.needsConfirmation, isTrue);
+          expect(cubit.state.pendingBeacon?.id, 'B1');
+
+          final admission = Completer<ExistingInviteAcceptance>();
+          repo.admissionInFlight = admission;
+          final confirmation = cubit.confirmAccept();
+          expect(repo.acceptCalls, 1);
+
+          final preview = Completer<InvitePreview>();
+          repo.previewInFlight = preview.future;
+          final loading = cubit.start(code);
+          expect(repo.previewCalls, 2);
+
+          admission.complete(ExistingInviteAcceptance.accepted);
+          await confirmation;
+          expect(cubit.state.pendingInvite, isNull);
+          expect(cubit.state.needsConfirmation, isFalse);
+          expect(postJoin.inviteBeaconIds, ['B1']);
+          expect(
+            effects.emitted.whereType<NavigateReplace>().map((e) => e.target),
+            [NavigateReplaceTarget.homeInboxTab],
+          );
+
+          final effectsBeforePreview = effects.emitted.toList();
+          final stateAfterAdmission = cubit.state;
+          final lateStates = <AcceptInviteState>[];
+          final subscription = cubit.stream.listen(lateStates.add);
+          addTearDown(subscription.cancel);
+          preview.complete(_requestPreview(lapsed: true));
+          await loading;
+          await Future<void>.delayed(Duration.zero);
+
+          expect(effects.emitted, effectsBeforePreview);
+          expect(postJoin.inviteBeaconIds, ['B1']);
+          expect(lateStates, isEmpty);
+          expect(cubit.state, stateAfterAdmission);
+          expect(cubit.state.pendingInvite, isNull);
+          expect(cubit.state.needsConfirmation, isFalse);
+        },
+      );
+    });
 
     test('trailing dash on invalid code prefers dash hint', () async {
       await cubit.start('IQAFX0000000-');
@@ -240,10 +311,75 @@ void main() {
   });
 }
 
+InvitePreview _requestPreview({required bool lapsed}) => InvitePreview(
+  codeStatus: InviteCodeStatus.available,
+  callerStatus: InviteCallerStatus.existingUser,
+  inviter: const InvitePreviewInviter(id: 'U1', displayName: 'Alice'),
+  beacon: InvitePreviewBeacon(id: 'B1', title: 'T', lapsed: lapsed),
+);
+
+Future<void> _expectRequestAdmission({
+  required bool previewLapsed,
+  required ExistingInviteAcceptance result,
+  required List<String> destinations,
+  required NavigateReplaceTarget route,
+}) async {
+  final repo = FakeInvitationAcceptPort()
+    ..previewResult = _requestPreview(lapsed: previewLapsed)
+    ..acceptResult = result;
+  final effects = FakeUiEffectPort();
+  final postJoin = RecordingPostJoinNavigationCubit();
+  final cubit = AcceptInviteCubit.withPort(
+    repo,
+    effects: effects,
+    postJoinNavigation: postJoin,
+  );
+  addTearDown(cubit.close);
+
+  await cubit.start('I806d29daebbe');
+  expect(cubit.state.needsConfirmation, isTrue);
+  expect(cubit.state.pendingBeacon?.lapsed, previewLapsed);
+  await cubit.confirmAccept();
+
+  expect(repo.acceptCalls, 1);
+  expect(cubit.state.pendingInvite, isNull);
+  expect(cubit.state.needsConfirmation, isFalse);
+  if (result == ExistingInviteAcceptance.requestLapsed) {
+    expect(
+      effects.emitted.whereType<ShowMessage>().map((effect) => effect.message),
+      isNot(
+        contains(
+          anyOf(
+            isA<InviteAcceptedMessage>(),
+            isA<BeaconInviteAcceptedMessage>(),
+            isA<InviteMapConfirmationMessage>(),
+          ),
+        ),
+      ),
+    );
+  }
+  expect(
+    {
+      'requests': postJoin.inviteBeaconIds,
+      'routes': effects.emitted.whereType<NavigateReplace>().map(
+        (e) => e.target,
+      ),
+    },
+    {
+      'requests': destinations,
+      'routes': [route],
+    },
+    reason: 'Admission was $result (preview lapsed: $previewLapsed).',
+  );
+}
+
 class FakeInvitationAcceptPort implements InvitationAcceptPort {
   FakeInvitationAcceptPort();
 
   InvitePreview? previewResult;
+  Future<InvitePreview>? previewInFlight;
+  Completer<ExistingInviteAcceptance>? admissionInFlight;
+  ExistingInviteAcceptance acceptResult = ExistingInviteAcceptance.accepted;
   InvitationException? acceptError;
   int previewCalls = 0;
   int acceptCalls = 0;
@@ -251,6 +387,7 @@ class FakeInvitationAcceptPort implements InvitationAcceptPort {
   @override
   Future<InvitePreview> fetchInvitePreview(String code) async {
     previewCalls++;
+    if (previewInFlight case final pending?) return pending;
     return previewResult ??
         const InvitePreview(
           codeStatus: InviteCodeStatus.invalid,
@@ -264,6 +401,7 @@ class FakeInvitationAcceptPort implements InvitationAcceptPort {
     if (acceptError != null) {
       throw acceptError!;
     }
-    return ExistingInviteAcceptance.accepted;
+    if (admissionInFlight case final pending?) return pending.future;
+    return acceptResult;
   }
 }

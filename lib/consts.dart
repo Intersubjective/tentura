@@ -76,6 +76,9 @@ const int kInvitationDefaultTTL = 24 * 7;
 //
 const kAppTitle = 'Tentura';
 
+/// Wire message identifying a contact import row that can be retried.
+const kContactImportRetryMessage = 'Could not import this contact. Try again.';
+
 /// Cache-busted PWA / apple-touch / notification icons at the site root.
 /// Kept out of `/app-assets/<version>/` so landing, FCM SW, and install UI
 /// share one URL. Rename the files (and these consts) when the artwork changes.
@@ -104,6 +107,12 @@ const String kUserAgent = kAppTitle;
 
 const kContentTypeHtml = 'text/html';
 const kContentTypeJpeg = 'image/jpeg';
+
+/// Bound decoder and BlurHash work while allowing a 1024×1024 private avatar.
+const kMaxPrivateAvatarPixels = 1024 * 1024;
+
+/// The API rejection for a JPEG that exceeds [kMaxPrivateAvatarPixels].
+const kPrivateAvatarDimensionsError = 'JPEG dimensions are too large';
 const kContentApplicationJson = 'application/json';
 const kContentApplicationJavaScript = 'application/javascript';
 const kContentApplicationFormUrlencoded = 'application/x-www-form-urlencoded';

@@ -66,7 +66,8 @@ enum PhantomForwardLapsed implements PhantomForwardResolution {
   forwardNoLongerAllowed('forward_no_longer_allowed'),
   parentUnavailable('parent_unavailable'),
   recipientPaused('recipient_paused'),
-  recipientGone('recipient_gone');
+  recipientGone('recipient_gone'),
+  cancelledByOwner('cancelled_by_owner');
 
   const PhantomForwardLapsed(this.reason);
 

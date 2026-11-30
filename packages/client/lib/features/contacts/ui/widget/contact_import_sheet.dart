@@ -7,9 +7,12 @@ import 'package:tentura/features/phantoms/data/repository/private_avatar_reposit
 import 'package:tentura/features/phantoms/domain/entity/phantom_import.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
+import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import '../../data/repository/contact_import_operation_store.dart';
 import '../../data/service/contact_import_file.dart';
+import '../../domain/entity/imported_contact.dart';
 import '../../domain/use_case/contact_import_case.dart';
 import '../bloc/contact_import_cubit.dart';
 
@@ -19,7 +22,26 @@ Future<void> showContactImportSheet(
   required Iterable<String> Function() namesOnMap,
   required Future<void> Function() onImported,
 }) async {
-  final contacts = await pickContactFile();
+  final List<ImportedContact>? picked;
+  try {
+    picked = await pickContactFile();
+  } on ContactImportFileLimit catch (limit) {
+    if (!context.mounted) return;
+    final l10n = L10n.of(context)!;
+    showSnackBar(
+      context,
+      text: switch (limit) {
+        ContactImportFileLimit.size => l10n.contactImportFileTooLarge(
+          kContactFileMaxMegabytes,
+        ),
+        ContactImportFileLimit.count => l10n.contactImportTooManyContacts(
+          kContactImportMaxRows,
+        ),
+      },
+    );
+    return;
+  }
+  final contacts = picked;
   if (!context.mounted || contacts == null) return;
   final operations = ContactImportOperationStore(accountId);
   final import = ContactImportCase(
@@ -138,8 +160,7 @@ class _ContactImportSheet extends StatelessWidget {
                 ],
               ),
             ),
-            if (state.status == ContactImportStatus.retry)
-              Text(l10n.contactImportFailed),
+            if (state.showFailure) Text(l10n.contactImportFailed),
             if (state.busy) const LinearProgressIndicator(),
             FilledButton(
               onPressed: state.canSubmit
@@ -179,7 +200,7 @@ class _ContactRow extends StatelessWidget {
       PhantomImportCreated(alreadyOnTentura: true) =>
         l10n.contactImportAlreadyOnTentura,
       PhantomImportCreated(alreadyOnTentura: null)
-          when row.source.emails.firstOrNull?.trim().isNotEmpty == true =>
+          when row.source.emails.isNotEmpty =>
         l10n.contactImportCheckLimitReached,
       PhantomImportRefused(
         message: 'Remove someone not on Tentura yet first.',

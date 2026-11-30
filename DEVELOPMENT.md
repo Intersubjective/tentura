@@ -36,7 +36,7 @@ docker compose up -d
 
 # 5. In a second terminal — start the Flutter web debug server (port 8888)
 cd packages/client
-flutter run -d web-server --web-port=8888 \
+bash ../../scripts/with_web_compiler_tmp.sh flutter run -d web-server --web-port=8888 \
   --dart-define=SERVER_NAME=http://localhost:8888 \
   --dart-define=WS_SERVER_NAME=http://localhost:2080 \
   --dart-define=IMAGE_SERVER=http://localhost:9000/tentura
@@ -133,7 +133,7 @@ Worker #0 web server listen [0.0.0.0:2080]
 
 ```bash
 cd packages/client
-flutter run -d web-server --web-port=8888 \
+bash ../../scripts/with_web_compiler_tmp.sh flutter run -d web-server --web-port=8888 \
   --dart-define=SERVER_NAME=http://localhost:8888 \
   --dart-define=WS_SERVER_NAME=http://localhost:2080 \
   --dart-define=IMAGE_SERVER=http://localhost:9000/tentura
@@ -148,6 +148,8 @@ Key points:
 - `WS_SERVER_NAME=http://localhost:2080` tells the WebSocket client to
   connect directly to the API (the Flutter dev server cannot proxy WS).
 - Hot reload is available via `r` in the terminal.
+- The launcher locks its compiler scratch directory while Flutter runs and removes
+  it on exit. Use the same wrapper for manual web builds and browser test runs.
 - First compilation takes ~30 seconds; subsequent hot reloads are fast.
 
 **Important:** Do not launch via `nohup` or `&` with stdio redirection —
@@ -160,7 +162,7 @@ For full DevTools integration (breakpoints, inspector):
 
 ```bash
 cd packages/client
-flutter run -d chrome --web-port=8888 \
+bash ../../scripts/with_web_compiler_tmp.sh flutter run -d chrome --web-port=8888 \
   --dart-define=SERVER_NAME=http://localhost:8888 \
   --dart-define=WS_SERVER_NAME=http://localhost:2080 \
   --dart-define=IMAGE_SERVER=http://localhost:9000/tentura
@@ -249,7 +251,8 @@ pkill -f 'bin/tentura\.dart'
 
 # Kill and restart the web dev server
 fuser -k 8888/tcp
-cd packages/client && flutter run -d web-server --web-port=8888 \
+cd packages/client
+bash ../../scripts/with_web_compiler_tmp.sh flutter run -d web-server --web-port=8888 \
   --dart-define=SERVER_NAME=http://localhost:8888 \
   --dart-define=WS_SERVER_NAME=http://localhost:2080 \
   --dart-define=IMAGE_SERVER=http://localhost:9000/tentura

@@ -14,8 +14,10 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart' hide ConstellationAnchor;
 import 'attention_dispatch_repository.dart';
+import 'constellation_viewer_tx.dart';
 import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
 
 typedef _PinUndo = ({
@@ -149,11 +151,43 @@ id = $1 AND lease_owner = $2 AND attempts = $3 AND state = 'queued'
     PhantomMergeJobLease job,
   ) {
     requireOwnerGraphScope(_database, scope, job.target.ownerId);
-    return [
-      Variable.withString(job.id),
-      Variable.withString(job.leaseOwner),
-      Variable.withInt(job.attempts),
-    ];
+    return _leaseVariables(job);
+  }
+
+  List<Variable<Object>> _leaseVariables(PhantomMergeJobLease job) => [
+    Variable.withString(job.id),
+    Variable.withString(job.leaseOwner),
+    Variable.withInt(job.attempts),
+  ];
+
+  @override
+  Future<({T value})?> tryInOwnerScope<T>(
+    PhantomMergeJobLease job,
+    Future<T> Function(OwnerGraphScope scope) body,
+  ) => OwnerGraphUnitOfWork(_database).tryRun(job.target.ownerId, body);
+
+  @override
+  Future<void> deferBusyJob(
+    PhantomMergeJobLease job,
+    DateTime retryAt, {
+    required bool restoreAttempt,
+  }) async {
+    await _database.customUpdate(
+      r'''
+UPDATE public.phantom_merge_job
+SET attempts = attempts - $4,
+    next_attempt_at = $5,
+    lease_owner = NULL,
+    lease_until = NULL
+WHERE '''
+      '$_claimedJob',
+      variables: [
+        ..._leaseVariables(job),
+        Variable.withInt(restoreAttempt && !job.exhausted ? 1 : 0),
+        Variable(TypedValue(Type.timestampTz, retryAt.toUtc())),
+      ],
+      updateKind: UpdateKind.update,
+    );
   }
 
   @override
@@ -275,6 +309,7 @@ WHERE user_id = $1 AND phantom_id = $2 AND invited_id IS NULL
 ''',
       [ownerId, phantomId],
     );
+    await _deleteTiesWithoutActiveEnd(phantomId);
     await _database.customStatement(
       r'''
 UPDATE public.phantom_merge SET undo = undo || $2::jsonb WHERE id = $1
@@ -308,6 +343,28 @@ WHERE owner_id = $1 AND id = $2
       displayName: displayName,
     );
     return mergeId;
+  }
+
+  Future<void> _deleteTiesWithoutActiveEnd(String phantomId) async {
+    const touchesEntry = r'(from_phantom_id = $1 OR to_phantom_id = $1)';
+    // Different owners can merge opposite ends at the same time. Lock shared
+    // ties in a consistent order, then read endpoints in a fresh snapshot.
+    await _database.customStatement(
+      'SELECT id FROM public.phantom_tie WHERE $touchesEntry '
+      'ORDER BY id FOR UPDATE',
+      [phantomId],
+    );
+    await _database.customStatement(
+      'DELETE FROM public.phantom_tie AS tie WHERE $touchesEntry'
+      r'''
+  AND NOT EXISTS (
+    SELECT 1 FROM public.phantom AS endpoint
+    WHERE endpoint.id IN (tie.from_phantom_id, tie.to_phantom_id)
+      AND endpoint.id <> $1 AND endpoint.merged_at IS NULL
+  )
+''',
+      [phantomId],
+    );
   }
 
   @override
@@ -397,6 +454,20 @@ UPDATE public.phantom_merge SET undone_at = now()
 WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)
 ''',
       [ownerId, mergeId, target.phantomId],
+    );
+    final tags = await _database
+        .customSelect(
+          r'SELECT tag_id FROM public.phantom_tag_member WHERE owner_id = $1 AND phantom_id = $2',
+          variables: [
+            Variable.withString(ownerId),
+            Variable.withString(target.phantomId),
+          ],
+        )
+        .get();
+    await requirePersonTagCapacity(
+      _database,
+      ownerId,
+      tags.map((row) => row.read<String>('tag_id')),
     );
     await _restorePins(scope, target, pin);
     final copiedAvatarKey = merge.readNullable<String>('copied_avatar_key');
@@ -497,7 +568,8 @@ WHERE gc.object_key = $1 AND EXISTS (
     if (prior == null) {
       await _deletePin(ownerId, person);
     } else {
-      await _anchors.upsertScoped(
+      await placeAnchorInOwnerScope(
+        _database,
         scope: scope,
         viewerId: ownerId,
         target: person,
@@ -506,7 +578,8 @@ WHERE gc.object_key = $1 AND EXISTS (
         forceRevision: true,
       );
     }
-    await _anchors.upsertScoped(
+    await placeAnchorInOwnerScope(
+      _database,
       scope: scope,
       viewerId: ownerId,
       target: phantom,
@@ -588,7 +661,8 @@ WHERE viewer_id = $1 AND (
     final person = ConstellationAnchorPersonTarget(userId);
     final phantom = ConstellationAnchorPhantomTarget(phantomId);
 
-    await _anchors.upsertScoped(
+    await placeAnchorInOwnerScope(
+      _database,
       scope: scope,
       viewerId: ownerId,
       target: person,
