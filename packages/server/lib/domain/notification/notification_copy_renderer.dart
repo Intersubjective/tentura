@@ -551,7 +551,7 @@ class NotificationCopyRenderer {
         _staleSentence(facts, locale, date('endAt')),
       ),
       AttentionEventType.mutualConnectionFormed => (
-        t('New connection', 'Новая связь'),
+        InviteAcceptedCopy.mutualConnectionTitle(locale: locale),
         t('You and $actor are now connected', 'Вы и $actor теперь на связи'),
       ),
       AttentionEventType.inviteAccepted => () {

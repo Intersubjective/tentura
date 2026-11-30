@@ -247,6 +247,9 @@ class EmailNotificationService implements EmailNotificationPort {
               )
               .firstOrNull
         : null;
+    final isConnectionTitle =
+        category == NotificationCategory.connections &&
+        title == InviteAcceptedCopy.mutualConnectionTitle();
     final unsubscribeUrl = _links.unsubscribeUrl(
       accountId: recipientUserId,
       scope: category.name,
@@ -256,7 +259,9 @@ class EmailNotificationService implements EmailNotificationPort {
         kind: connection == null && category == NotificationCategory.connections
             ? NotificationKind.inviteAccepted
             : null,
-        title: title,
+        title: isConnectionTitle
+            ? InviteAcceptedCopy.mutualConnectionTitle(locale: prefs.locale)
+            : title,
         body: connection == null
             ? body
             : InviteAcceptedCopy.mutualConnectionBody(

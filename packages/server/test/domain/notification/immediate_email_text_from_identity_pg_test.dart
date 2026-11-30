@@ -575,6 +575,10 @@ Future<void> main() async {
           'Вы теперь связаны в Tentura. '
           'Запрос «Fix the roof» больше недоступен по этому приглашению.';
       expect(sender.itemBodies, [expectedBody]);
+      final email = sender.sent.single;
+      expect(email.subject, 'Новая связь');
+      expect(email.html, contains('<h2>Новая связь</h2>'));
+      expect(email.text, startsWith('Новая связь\n\n'));
     });
   });
 
@@ -640,6 +644,24 @@ Future<void> main() async {
         );
         expect(sender.itemBodies, [englishBody, russianWithRequest]);
       });
+
+      for (final (locale, heading, body) in [
+        ('en', 'New connection', 'You and Anna are now connected.'),
+        ('ru', 'Новая связь', russianConnection),
+        ('ru-RU', 'Новая связь', russianConnection),
+      ]) {
+        test(
+          'the connection email localizes its subject and heading ($locale)',
+          () async {
+            final email = await deliverEmail([
+              await connectionDelivery(locale: locale),
+            ]);
+            expect(email.subject, heading);
+            expect(email.html, contains('<h2>$heading</h2>'));
+            expect(email.text, startsWith('$heading\n\n$body\n\n'));
+          },
+        );
+      }
 
       for (final (description, name) in [
         ('the connection sentence is localized in English and Russian', 'Anna'),

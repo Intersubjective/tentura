@@ -1395,7 +1395,7 @@ class AttentionIntentCase {
       actorUserId: actorUserId,
       priority: NotificationPriority.normal,
       kind: NotificationKind.inviteAccepted,
-      title: 'New connection',
+      title: InviteAcceptedCopy.mutualConnectionTitle(),
       body: InviteAcceptedCopy.mutualConnectionBody(
         actorDisplayName: actorName,
         lapsedRequestTitle: lapsedRequestTitle,
