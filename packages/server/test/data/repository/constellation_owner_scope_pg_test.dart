@@ -578,23 +578,18 @@ RAISE EXCEPTION 'abort after both anchor writes';
           await getIt.reset();
         });
         await configureSessionDatabaseTestGraph(target.databaseEnv);
-        final registered = getIt.maybeGet<OwnerGraphTransactionPort>();
-        final probe = registered == null
-            ? null
-            : _ObservedOwnerGraph(registered);
-        if (probe != null) {
-          getIt.pushNewScope(
-            init: (scope) => scope.registerSingleton<OwnerGraphTransactionPort>(
-              probe,
-            ),
-          );
-          addTearDown(getIt.popScope);
-          // Startup can resolve both repositories before the probe is installed.
-          await getIt
-              .resetLazySingleton<ScopedConstellationAnchorRepositoryPort>();
-          await getIt
-              .resetLazySingleton<ConstellationLayoutSnapshotRepositoryPort>();
-        }
+        final probe = _ObservedOwnerGraph(getIt<OwnerGraphTransactionPort>());
+        getIt.pushNewScope(
+          init: (scope) => scope.registerSingleton<OwnerGraphTransactionPort>(
+            probe,
+          ),
+        );
+        addTearDown(getIt.popScope);
+        // Startup can resolve both repositories before the probe is installed.
+        await getIt
+            .resetLazySingleton<ScopedConstellationAnchorRepositoryPort>();
+        await getIt
+            .resetLazySingleton<ConstellationLayoutSnapshotRepositoryPort>();
 
         await pin(
           _viewer,
@@ -608,13 +603,19 @@ RAISE EXCEPTION 'abort after both anchor writes';
         );
         expect(await positions(_viewer), {_person: _movedPosition});
         expect(savedPositions(snapshot), {_person: _movedPosition});
-        if (probe != null) {
-          expect(
-            probe.repeatableReads,
-            [(_viewer, _viewer), (_viewer, _viewer)],
-            reason: 'Both writes must use the app binding when registered.',
-          );
-        }
+        expect(
+          probe.calls.map((call) => (call.actor, call.repeatableRead)),
+          [(_viewer, true), (_viewer, false)],
+          reason:
+              'The app binding must run the anchor batch and snapshot save.',
+        );
+        expect(
+          probe.calls.map((call) => call.owners),
+          [
+            {_viewer},
+            {_viewer},
+          ],
+        );
       },
     );
   });
@@ -826,14 +827,17 @@ final class _ObservedOwnerGraph implements OwnerGraphTransactionPort {
   _ObservedOwnerGraph(this.delegate);
 
   final OwnerGraphTransactionPort delegate;
-  final repeatableReads = <(String, String)>[];
+  final calls = <({Set<String> owners, String actor, bool repeatableRead})>[];
 
   @override
   Future<T> run<T>(
     Set<String> ownerIds,
     String actorUserId,
     Future<T> Function(OwnerGraphScope scope) body,
-  ) => delegate.run(ownerIds, actorUserId, body);
+  ) {
+    calls.add((owners: ownerIds, actor: actorUserId, repeatableRead: false));
+    return delegate.run(ownerIds, actorUserId, body);
+  }
 
   @override
   Future<T> runRepeatableRead<T>(
@@ -842,7 +846,7 @@ final class _ObservedOwnerGraph implements OwnerGraphTransactionPort {
     Future<T> Function(OwnerGraphScope scope) body, {
     int maxAttempts = 3,
   }) {
-    repeatableReads.add((ownerId, actorUserId));
+    calls.add((owners: {ownerId}, actor: actorUserId, repeatableRead: true));
     return delegate.runRepeatableRead(
       ownerId,
       actorUserId,
