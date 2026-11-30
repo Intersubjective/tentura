@@ -28,7 +28,7 @@ void main() {
 
   File stagedFile(String path) => File.fromUri(release.uri.resolve(path));
 
-  void setClientVersion(Version version) {
+  void setClientVersion(Version version, {String comment = ''}) {
     final pubspec = stagedFile(_clientPubspecPath);
     final source = pubspec.readAsStringSync();
     final line = RegExp(
@@ -36,7 +36,7 @@ void main() {
       multiLine: true,
     ).allMatches(source).single;
     pubspec.writeAsStringSync(
-      source.replaceRange(line.start, line.end, 'version: $version'),
+      source.replaceRange(line.start, line.end, 'version: $version$comment'),
     );
   }
 
@@ -214,7 +214,7 @@ void main() {
       test(
         'the cutover check rejects a client release below its baseline',
         () async {
-          setClientVersion(Version(7, 76, 8));
+          setClientVersion(Version(7, 76, 9));
           await expectReleaseCheckExit(
             'server',
             _cutoverTest,
@@ -225,6 +225,31 @@ void main() {
       );
     },
   );
+
+  group('client release validation with a pubspec version comment', () {
+    for (final (description, version, exitCode) in [
+      ('accepts a later stable patch', Version(7, 77, 1), 0),
+      ('rejects a release below the floor', Version(7, 76, 9), 1),
+      (
+        'rejects a later patch with build metadata',
+        Version.parse('7.77.1+ci.1'),
+        1,
+      ),
+    ]) {
+      test(description, () async {
+        // The release bump script preserves comments on the version line.
+        setClientVersion(version, comment: ' # Client release');
+        final pubspec = stagedFile(_clientPubspecPath).readAsStringSync();
+        expect(Pubspec.parse(pubspec).version, version);
+        await expectReleaseCheckExit(
+          'server',
+          _cutoverTest,
+          testName: _cutoverVersionTest,
+          expectedExitCode: exitCode,
+        );
+      });
+    }
+  });
 
   group('staged server release validation', () {
     final floor = Version.parse(kDefaultMinClientVersion);

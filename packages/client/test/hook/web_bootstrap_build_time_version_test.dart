@@ -65,10 +65,8 @@ void main() {
                 as Map<String, dynamic>;
         expect(
           (bootstrap: bootstrapVersion, manifest: manifest['version']),
-          (bootstrap: _coordinatedRelease, manifest: _coordinatedRelease),
+          (bootstrap: packageVersion, manifest: packageVersion),
         );
-        expect(bootstrapVersion, packageVersion);
-        expect(manifest['version'], packageVersion);
         final serverEnv = File('../server/lib/env.dart').readAsStringSync();
         final floor =
             RegExp(

@@ -4,6 +4,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:pub_semver/pub_semver.dart';
+import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
@@ -11,8 +13,18 @@ const _release = '7.77.0';
 const _staleFloorVersions = ['7.76.0', '7.76.2'];
 
 void main() {
+  test('the client declares the patch release without a build suffix', () {
+    final pubspec = File('../client/pubspec.yaml').readAsStringSync();
+    final version =
+        Pubspec.parse(pubspec).version ??
+        fail('The client pubspec must declare a release version.');
+    expect(version.isPreRelease, isFalse);
+    expect(version.build, isEmpty);
+    expect(version, greaterThanOrEqualTo(Version.parse(_release)));
+  });
+
   test(
-    'the client ships a plain minor release version and localized product terminology',
+    'the client ships localized product terminology',
     () {
       final internalTerm = RegExp('phantom|фантом', caseSensitive: false);
       for (final locale in ['en', 'ru']) {
@@ -31,12 +43,6 @@ void main() {
           reason: '$path must use product terminology in user-visible strings.',
         );
       }
-
-      final pubspec = File('../client/pubspec.yaml').readAsLinesSync();
-      expect(
-        pubspec.where((line) => line.startsWith('version:')),
-        ['version: $_release'],
-      );
     },
   );
 
