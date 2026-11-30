@@ -90,7 +90,9 @@ abstract class ConstellationPerson with _$ConstellationPerson {
     ImageEntity? image,
     String? privateAvatarObjectKey,
     String? pinState,
-    String? mergedPhantomId,
+
+    /// The viewer's linked entry and its removal status.
+    ({String id, bool removalRequested})? mergedPhantom,
 
     /// False for a pinned person outside the viewer's visible set.
     @Default(true) bool visible,

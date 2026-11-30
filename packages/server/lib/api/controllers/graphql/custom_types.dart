@@ -1176,6 +1176,7 @@ final gqlTypeConstellationPeer =
       ..fields.addAll([
         field('id', graphQLString.nonNullable()),
         field('mergedPhantomId', graphQLString),
+        field('removalRequested', graphQLBoolean),
         field('hasPrivateAvatar', graphQLBoolean),
         field('privateAvatarObjectKey', graphQLString),
         field('displayName', graphQLString),

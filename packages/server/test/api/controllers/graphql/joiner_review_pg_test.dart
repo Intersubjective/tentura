@@ -333,6 +333,124 @@ Future<void> main() async {
       );
 
       test(
+        'only the owners see removal marks on people who are still linked',
+        () async {
+          final alice = await fixture.proposeLink(_alice);
+          final boris = await fixture.proposeLink(_boris);
+          final aliceOther = await fixture.proposeLink(
+            _alice,
+            recipient: _other,
+          );
+          final chloeOther = await fixture.proposeLink(
+            _chloe,
+            recipient: _other,
+          );
+          final joinerOther = await fixture.proposeLink(
+            _joiner,
+            recipient: _other,
+          );
+
+          final before = await api.fieldWithLinkedRemovalMarks(_alice);
+          expect(await api.withdrawFromMaps(), _withdrawalSuccess);
+
+          // Read the existing fields first to prove both links survived the
+          // request, even on a schema that cannot return the new peer flag.
+          for (final (owner, entry) in [
+            (_alice, alice.entry),
+            (_boris, boris.entry),
+          ]) {
+            final field = await api.fieldWithRemovalMarks(owner);
+            expect(
+              field['peers'],
+              contains(
+                equals({
+                  'id': _joiner,
+                  'mergedPhantomId': entry,
+                }),
+              ),
+              reason: 'Link in $owner’s Field',
+            );
+          }
+
+          final after = {
+            for (final viewer in [_alice, _boris, _chloe, _joiner])
+              viewer: await api.fieldWithLinkedRemovalMarks(viewer),
+          };
+
+          final beforeField = _expectLinkedRemovalField(before, viewer: _alice);
+          expect(
+            beforeField['peers'],
+            contains(
+              _linkedPeer(_joiner, alice.entry, removalRequested: false),
+            ),
+            reason: 'Alice’s Field before the removal request',
+          );
+
+          final aliceField = _expectLinkedRemovalField(
+            after[_alice]!,
+            viewer: _alice,
+          );
+          expect(
+            aliceField['peers'],
+            containsAll([
+              _linkedPeer(_joiner, alice.entry, removalRequested: true),
+              _linkedPeer(_other, aliceOther.entry, removalRequested: false),
+            ]),
+          );
+          expect(
+            aliceField['phantoms'],
+            isA<List<Object?>>().having(
+              (rows) => rows,
+              'private entries',
+              isNot(contains(containsPair('id', alice.entry))),
+            ),
+          );
+
+          final borisField = _expectLinkedRemovalField(
+            after[_boris]!,
+            viewer: _boris,
+          );
+          expect(
+            borisField['peers'],
+            contains(
+              _linkedPeer(_joiner, boris.entry, removalRequested: true),
+            ),
+          );
+
+          for (final (viewer, controlEntry) in [
+            (_chloe, chloeOther.entry),
+            (_joiner, joinerOther.entry),
+          ]) {
+            final reply = after[viewer]!;
+            final field = _expectLinkedRemovalField(reply, viewer: viewer);
+            expect(
+              field['peers'],
+              contains(
+                _linkedPeer(_other, controlEntry, removalRequested: false),
+              ),
+              reason: 'An unrelated link in $viewer’s Field',
+            );
+            expect(
+              field['peers'],
+              isNot(contains(containsPair('removalRequested', true))),
+              reason: 'Removal marks in $viewer’s Field',
+            );
+            final json = jsonEncode(reply);
+            expect(
+              json,
+              isNot(contains(alice.entry)),
+              reason: 'Field for $viewer',
+            );
+            expect(
+              json,
+              isNot(contains(boris.entry)),
+              reason: 'Field for $viewer',
+            );
+          }
+        },
+      );
+
+      test(
         'only an entry’s owner sees its mark after undoing the link',
         () async {
           final alice = await fixture.proposeLink(_alice);
@@ -727,6 +845,29 @@ String _namedType(Map<String, Object?> type) =>
     type['name'] as String? ??
     _namedType(type['ofType']! as Map<String, Object?>);
 
+Map<String, Object?> _expectLinkedRemovalField(
+  Map<String, Object?> reply, {
+  required String viewer,
+}) {
+  expect(
+    reply['errors'],
+    isNull,
+    reason: 'Field for $viewer: ${jsonEncode(reply)}',
+  );
+  final data = reply['data']! as Map<String, Object?>;
+  return data['constellationField']! as Map<String, Object?>;
+}
+
+Matcher _linkedPeer(
+  String user,
+  String entry, {
+  required bool removalRequested,
+}) => equals({
+  'id': user,
+  'mergedPhantomId': entry,
+  'removalRequested': removalRequested,
+});
+
 final class _Api {
   const _Api(this._handler);
 
@@ -784,6 +925,21 @@ query PrivateMapEntries {
     final data = reply['data']! as Map<String, Object?>;
     return data['constellationField']! as Map<String, Object?>;
   }
+
+  Future<Map<String, Object?>> fieldWithLinkedRemovalMarks(String actor) =>
+      _graphql(
+        '''
+query LinkedPeopleAndPrivateEntries {
+  constellationField {
+    phantoms { id ownerId removalRequested }
+    peers { id mergedPhantomId removalRequested }
+    linkHints { phantomId userId }
+  }
+}
+''',
+        const {},
+        actor: actor,
+      );
 
   Future<void> answer(String id, {required bool confirm}) async {
     final reply = await answerReply(id, confirm: confirm);

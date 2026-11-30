@@ -8516,6 +8516,7 @@ type v2_ConstellationBondContext {
 
 type v2_ConstellationPeer {
   mergedPhantomId: String
+  removalRequested: Boolean
   hasPrivateAvatar: Boolean
   privateAvatarObjectKey: String
   bondContexts: [v2_ConstellationBondContext!]!

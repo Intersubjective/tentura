@@ -177,7 +177,7 @@ class ConstellationPeerRecord {
     this.ownTagIds = const [],
     this.autoTagKinds = const [],
     this.firstSeenAt,
-    this.mergedPhantomId,
+    this.mergedPhantom,
     this.privateAvatarObjectKey,
   });
 
@@ -195,13 +195,13 @@ class ConstellationPeerRecord {
       ownTagIds = const [],
       autoTagKinds = const [],
       firstSeenAt = null,
-      mergedPhantomId = null,
+      mergedPhantom = null,
       privateAvatarObjectKey = null;
 
   final String id;
 
-  /// Private to the snapshot owner.
-  final String? mergedPhantomId;
+  /// The snapshot owner's current linked entry and its removal status.
+  final ({String id, bool removalRequested})? mergedPhantom;
   final String? privateAvatarObjectKey;
   final String? displayName;
   final String? handle;
@@ -250,7 +250,7 @@ class ConstellationPeerRecord {
     required List<String> ownTagIds,
     required List<int> autoTagKinds,
     required DateTime? firstSeenAt,
-    String? mergedPhantomId,
+    ({String id, bool removalRequested})? mergedPhantom,
     String? privateAvatarObjectKey,
   }) => ConstellationPeerRecord(
     id: id,
@@ -266,7 +266,7 @@ class ConstellationPeerRecord {
     ownTagIds: ownTagIds,
     autoTagKinds: autoTagKinds,
     firstSeenAt: firstSeenAt,
-    mergedPhantomId: mergedPhantomId,
+    mergedPhantom: mergedPhantom,
     privateAvatarObjectKey: privateAvatarObjectKey,
   );
 

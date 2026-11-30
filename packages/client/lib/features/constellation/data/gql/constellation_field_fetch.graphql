@@ -18,6 +18,7 @@ query ConstellationFieldFetch(
     peers {
       id
       mergedPhantomId
+      removalRequested
       hasPrivateAvatar
       privateAvatarObjectKey
       pinState

@@ -131,8 +131,9 @@ Map<String, dynamic> constellationAnchorsResetResultToGqlMap(
 
 Map<String, dynamic> _peerToGqlMap(ConstellationPeerRecord peer) => {
   'id': peer.id,
-  'mergedPhantomId': peer.mergedPhantomId,
+  'mergedPhantomId': peer.mergedPhantom?.id,
   if (peer.pinState != kConstellationPinStateTombstone) ...{
+    'removalRequested': peer.mergedPhantom?.removalRequested ?? false,
     'hasPrivateAvatar': peer.privateAvatarObjectKey != null,
     'privateAvatarObjectKey': peer.privateAvatarObjectKey,
   },
