@@ -32,8 +32,9 @@ const _withdrawalSuccess = {
   'data': {'phantomLinkProposalRemoveMe': true},
 };
 
+const _aliceName = 'Alice Petrov';
 const _accountNames = {
-  _alice: 'Alice Petrov',
+  _alice: _aliceName,
   _boris: 'Boris Khan',
   _chloe: 'Chloe Martin',
   _diana: 'Diana Rivera',
@@ -85,6 +86,152 @@ Future<void> main() async {
     });
 
     setUp(() => fixture.reset());
+
+    group('Account blocks in joiner review', () {
+      for (final (direction, blocker, blocked) in [
+        ('When the owner blocks the joiner', _alice, _joiner),
+        ('When the joiner blocks the owner', _joiner, _alice),
+      ]) {
+        group(direction, () {
+          test('hides the pending proposal and owner name', () async {
+            final proposal = await fixture.proposeLink(_alice);
+            _expectReview(await api.review(), proposals: {proposal.id: _alice});
+
+            await fixture.block(blocker: blocker, blocked: blocked);
+
+            final reply = await api.review();
+            _expectReview(reply);
+            expect(jsonEncode(reply), isNot(contains(_aliceName)));
+          });
+
+          test('excludes the inviter from the owner list and count', () async {
+            await fixture.acceptInviteFrom(_alice);
+            _expectReview(await api.review(), owners: [_alice]);
+
+            await fixture.block(blocker: blocker, blocked: blocked);
+
+            _expectReview(await api.review());
+          });
+
+          test(
+            'excludes the confirmed link owner from the owner list and count',
+            () async {
+              final proposal = await fixture.proposeLink(_alice);
+              _expectReview(
+                await api.review(),
+                proposals: {proposal.id: _alice},
+              );
+              await api.answer(proposal.id, confirm: true);
+              _expectReview(await api.review(), owners: [_alice]);
+
+              await fixture.block(blocker: blocker, blocked: blocked);
+
+              _expectReview(await api.review());
+            },
+          );
+
+          for (final (action, confirm) in [
+            ('confirming', true),
+            ('rejecting', false),
+          ]) {
+            test(
+              '$action a pending proposal returns the not-found error',
+              () async {
+                final proposal = await fixture.proposeLink(_alice);
+                await fixture.block(blocker: blocker, blocked: blocked);
+                final unknown = await api.answerReply(
+                  'LPffffffffffff',
+                  confirm: confirm,
+                );
+                expect(unknown['errors'], [
+                  containsPair('message', 'Link proposal not found'),
+                ], reason: jsonEncode(unknown));
+
+                final reply = await api.answerReply(
+                  proposal.id,
+                  confirm: confirm,
+                );
+                final data = reply['data'] as Map<String, Object?>?;
+
+                expect(
+                  {
+                    'errors': reply['errors'],
+                    'answer': data?['phantomLinkProposalAnswer'],
+                    'states': await fixture.proposalStates(),
+                    'confirmedLinks': await fixture.confirmedLinksFrom(_alice),
+                  },
+                  {
+                    'errors': unknown['errors'],
+                    'answer': isNot(true),
+                    'states': {proposal.id: 'pending'},
+                    'confirmedLinks': isEmpty,
+                  },
+                );
+              },
+            );
+          }
+        });
+      }
+
+      test(
+        'an inherited block also hides the pending proposal and owner name',
+        () async {
+          final proposal = await fixture.proposeLink(_alice);
+          _expectReview(await api.review(), proposals: {proposal.id: _alice});
+
+          await fixture.block(blocker: _alice, blocked: _boris);
+          await fixture.block(
+            blocker: _alice,
+            blocked: _joiner,
+            origin: _boris,
+          );
+
+          final reply = await api.review();
+          _expectReview(reply);
+          expect(jsonEncode(reply), isNot(contains(_aliceName)));
+        },
+      );
+
+      test('keeps the unblocked owner and proposal visible', () async {
+        await fixture.acceptInviteFrom(_alice);
+        await fixture.acceptInviteFrom(_chloe);
+        final alice = await fixture.proposeLink(_alice);
+        final chloe = await fixture.proposeLink(_chloe);
+        _expectReview(
+          await api.review(),
+          owners: [_alice, _chloe],
+          proposals: {alice.id: _alice, chloe.id: _chloe},
+        );
+
+        await fixture.block(blocker: _alice, blocked: _joiner);
+
+        _expectReview(
+          await api.review(),
+          owners: [_chloe],
+          proposals: {chloe.id: _chloe},
+        );
+      });
+
+      test(
+        'unblocking restores a pending proposal and allows confirmation',
+        () async {
+          final proposal = await fixture.proposeLink(_alice);
+          _expectReview(await api.review(), proposals: {proposal.id: _alice});
+          await fixture.block(blocker: _alice, blocked: _joiner);
+          final duringBlock = await api.review();
+          expect(await fixture.proposalStates(), {proposal.id: 'pending'});
+
+          await fixture.unblock(blocker: _alice, blocked: _joiner);
+
+          _expectReview(await api.review(), proposals: {proposal.id: _alice});
+          await api.answer(proposal.id, confirm: true);
+          expect(await fixture.proposalStates(), {proposal.id: 'confirmed'});
+          _expectReview(await api.review(), owners: [_alice]);
+          // Check both sides of the transition even when hiding regresses.
+          _expectReview(duringBlock);
+        },
+      );
+    });
 
     group('Withdrawing from other people’s maps', () {
       test(
@@ -638,10 +785,18 @@ query PrivateMapEntries {
     return data['constellationField']! as Map<String, Object?>;
   }
 
-  Future<void> answer(String id, {required bool confirm}) => mutate(
-    'phantomLinkProposalAnswer',
+  Future<void> answer(String id, {required bool confirm}) async {
+    final reply = await answerReply(id, confirm: confirm);
+    expect(reply['errors'], isNull, reason: jsonEncode(reply));
+    expect(reply['data'], {'phantomLinkProposalAnswer': true});
+  }
+
+  Future<Map<String, Object?>> answerReply(
+    String id, {
+    required bool confirm,
+  }) => _graphql(
     r'mutation Answer($id: String!, $confirm: Boolean!) {'
-        r' phantomLinkProposalAnswer(id: $id, confirm: $confirm) }',
+    r' phantomLinkProposalAnswer(id: $id, confirm: $confirm) }',
     {'id': id, 'confirm': confirm},
     actor: _joiner,
   );
@@ -709,6 +864,48 @@ final class _Fixture {
   final Connection _writer;
   final _Api _api;
   int _entryNumber = 0;
+
+  Future<void> block({
+    required String blocker,
+    required String blocked,
+    String? origin,
+  }) async {
+    await _writer.execute(
+      Sql.named('''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES (@blocker, @blocked, @origin)
+'''),
+      parameters: {
+        'blocker': blocker,
+        'blocked': blocked,
+        'origin': origin ?? blocked,
+      },
+    );
+  }
+
+  Future<void> unblock({
+    required String blocker,
+    required String blocked,
+  }) async {
+    await _writer.execute(
+      Sql.named('''
+DELETE FROM public.user_block
+WHERE blocker_id = @blocker AND blocked_id = @blocked AND origin_id = @blocked
+'''),
+      parameters: {'blocker': blocker, 'blocked': blocked},
+    );
+  }
+
+  Future<Result> confirmedLinksFrom(String owner) => _ownerSql(
+    owner,
+    '''
+SELECT m.id FROM public.phantom_merge m
+JOIN public.phantom_link_proposal p ON p.merge_id = m.id
+WHERE m.owner_id = @owner AND m.user_id = @joiner
+  AND p.state = 'confirmed' AND m.undone_at IS NULL
+''',
+    {'joiner': _joiner},
+  );
 
   Future<void> reset() async {
     await _writer.execute('TRUNCATE TABLE public."user" CASCADE');

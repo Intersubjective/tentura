@@ -428,6 +428,7 @@ WITH review_entries AS (
 )
 SELECT entry.id, entry.is_owner, account.display_name AS title
 FROM review_entries AS entry JOIN public."user" AS account ON account.id = entry.owner_id
+WHERE NOT public.block_hides(\$1, entry.owner_id)
 ORDER BY entry.id
 ''',
           variables: [
@@ -461,6 +462,7 @@ ORDER BY entry.id
 UPDATE public.phantom_link_proposal
 SET state = CASE WHEN $3 THEN 'confirmed' ELSE 'rejected' END
 WHERE id = $1 AND user_id = $2 AND state = 'pending'
+  AND NOT public.block_hides(user_id, owner_id)
 ''',
       variables: [
         Variable.withString(id),
