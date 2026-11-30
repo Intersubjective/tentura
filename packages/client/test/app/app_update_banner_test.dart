@@ -13,8 +13,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../support/app_update_banner_harness.dart';
 
 const _installedVersion = '7.64.7';
-const _previousRelease = '7.75.0';
-const _currentRelease = '7.76.0';
+const _previousRelease = '7.76.2';
+const _currentRelease = '7.77.0';
 
 void main() {
   test(
@@ -39,8 +39,8 @@ void main() {
     },
   );
 
-  group('the new server floor', () {
-    test('requires an update only from the previous minor release', () {
+  group('the default server floor', () {
+    test('requires an update only from the previous client release', () {
       final floor = _defaultServerFloor();
       expect(
         (
@@ -53,18 +53,20 @@ void main() {
     });
 
     testWidgets(
-      'shows one update banner only on the older client',
+      'shows one update banner only on the older client after successive pongs',
       (tester) async {
         final floor = _defaultServerFloor();
         final current = await updateBannerCount(
           tester,
           installedVersion: _currentRelease,
           floor: floor,
+          repeatPong: true,
         );
         final previous = await updateBannerCount(
           tester,
           installedVersion: _previousRelease,
           floor: floor,
+          repeatPong: true,
         );
         expect(
           (previous: previous, current: current),

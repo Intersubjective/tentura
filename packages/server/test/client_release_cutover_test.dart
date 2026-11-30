@@ -1,31 +1,44 @@
 @Tags(['repo-files'])
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:pub_semver/pub_semver.dart';
 import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
-const _release = '7.76.0';
-const _minimumPackageRelease = '7.76.9';
-const _previousRelease = '7.75.0';
+const _release = '7.77.0';
+const _staleFloorVersions = ['7.76.0', '7.76.2'];
 
 void main() {
-  test('the client declares the patch release without a build suffix', () {
-    final pubspec = File('../client/pubspec.yaml').readAsLinesSync();
-    const key = 'version:';
-    final declarations = pubspec.where((line) => line.startsWith(key));
-    expect(declarations, hasLength(1));
-    final declaration = declarations.single;
-    final version = Version.parse(declaration.substring(key.length).trim());
-    final stableVersion = Version(version.major, version.minor, version.patch);
-    expect(declaration, '$key $stableVersion');
-    expect(
-      version,
-      greaterThanOrEqualTo(Version.parse(_minimumPackageRelease)),
-    );
-  });
+  test(
+    'the client ships a plain minor release version and localized product terminology',
+    () {
+      final internalTerm = RegExp('phantom|фантом', caseSensitive: false);
+      for (final locale in ['en', 'ru']) {
+        final path = '../client/l10n/app_$locale.arb';
+        final messages =
+            jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+        expect(
+          [
+            for (final entry in messages.entries)
+              if (!entry.key.startsWith('@') &&
+                  entry.value is String &&
+                  internalTerm.hasMatch(entry.value as String))
+                entry.key,
+          ],
+          isEmpty,
+          reason: '$path must use product terminology in user-visible strings.',
+        );
+      }
+
+      final pubspec = File('../client/pubspec.yaml').readAsLinesSync();
+      expect(
+        pubspec.where((line) => line.startsWith('version:')),
+        ['version: $_release'],
+      );
+    },
+  );
 
   test('the server defaults to the new client release with no override', () {
     expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
@@ -49,8 +62,8 @@ void main() {
           'overrides': lines.where(
             (line) => line.startsWith('# MIN_CLIENT_VERSION='),
           ),
-          'previous release': lines.where(
-            (line) => line.contains(_previousRelease),
+          'stale floor versions': lines.where(
+            (line) => _staleFloorVersions.any(line.contains),
           ),
         },
         {
@@ -58,7 +71,7 @@ void main() {
             contains('kDefaultMinClientVersion, currently $_release)'),
           ],
           'overrides': ['# MIN_CLIENT_VERSION=$_release'],
-          'previous release': isEmpty,
+          'stale floor versions': isEmpty,
         },
       );
     },

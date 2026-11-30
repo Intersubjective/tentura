@@ -94,7 +94,11 @@ Future<int> updateBannerCount(
       final bannersBeforeRepeat = find.byType(MaterialBanner).evaluate().length;
       socket.pong(floor);
       await tester.pumpAndSettle();
-      expect(bannersBeforeRepeat, 1, reason: 'The first pong showed a banner.');
+      expect(
+        find.byType(MaterialBanner),
+        findsExactly(bannersBeforeRepeat),
+        reason: 'A repeated announcement preserves the initial banner count.',
+      );
     }
     final banners = find.byType(MaterialBanner);
     final count = banners.evaluate().length;

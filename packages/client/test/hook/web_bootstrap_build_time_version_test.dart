@@ -10,6 +10,7 @@ import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:test/test.dart';
 
 const _sourceVersion = '0.0.0-dev';
+const _coordinatedRelease = '7.77.0';
 final _firstPatchWithQaFixes = Version(7, 76, 9);
 final _clientRoot = Directory.current.absolute;
 final _sourcePubspec = File('${_clientRoot.path}/pubspec.yaml');
@@ -34,6 +35,7 @@ void main() {
         final sourceIndex = _sourceIndex.readAsStringSync();
         expect(_bootstrapVersion(sourceIndex), _sourceVersion);
         expect(sourceIndex, isNot(contains(packageVersion)));
+        expect(sourceIndex, isNot(contains(_coordinatedRelease)));
         expect(
           'flutter_bootstrap.js?v=$_sourceVersion'.allMatches(sourceIndex),
           hasLength(1),
@@ -56,12 +58,16 @@ void main() {
         final bootstrapVersion = _bootstrapVersion(
           fixture.file('build/web/index.html').readAsStringSync(),
         );
-        expect(bootstrapVersion, packageVersion);
         final manifest =
             jsonDecode(
                   fixture.file('build/web/manifest.json').readAsStringSync(),
                 )
                 as Map<String, dynamic>;
+        expect(
+          (bootstrap: bootstrapVersion, manifest: manifest['version']),
+          (bootstrap: _coordinatedRelease, manifest: _coordinatedRelease),
+        );
+        expect(bootstrapVersion, packageVersion);
         expect(manifest['version'], packageVersion);
         final serverEnv = File('../server/lib/env.dart').readAsStringSync();
         final floor =
