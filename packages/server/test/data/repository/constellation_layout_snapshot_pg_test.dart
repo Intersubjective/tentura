@@ -413,30 +413,111 @@ VALUES ('$id', '$id', 'pk-$id') ON CONFLICT (id) DO NOTHING
       );
     }
 
-    test('the current favourite adds no restore history or receipt', () async {
-      final favourite = await saveThenMove();
-      await saveHistory('existing-history');
-      final before = await snapshots.list(viewer);
+    test(
+      'restoring the current favourite records a receipt and keeps both layouts',
+      () async {
+        const opId = 'op1';
+        final favourite = await saveThenMove();
+        final history = await saveHistory('existing-history');
 
-      await restoreFavourite(favourite.id, 'op1');
+        await restoreFavourite(favourite.id, opId);
 
-      final after = await snapshots.list(viewer);
-      expect(
-        after.map((snapshot) => snapshot.id),
-        unorderedEquals(before.map((snapshot) => snapshot.id)),
-      );
-      expect(
-        after.where(
-          (s) => s.reason == ConstellationLayoutSnapshotReason.restore,
-        ),
-        isEmpty,
-      );
-      // A subsequent save can still use this operation ID.
-      final saved = await saveHistory('op1');
-      expect(saved.reason, ConstellationLayoutSnapshotReason.manual);
-      expect(saved.id, isNot(isIn(before.map((snapshot) => snapshot.id))));
-      expect(positionsOf(saved), livePositions);
-    });
+        final savedFavourite = await currentFavourite();
+        expect(savedFavourite.id, favourite.id);
+        expect(positionsOf(savedFavourite), savedPositions);
+        expect(await pinned(), livePositions);
+
+        final beforeSave = await snapshots.list(viewer);
+        final idsBeforeSave = beforeSave.map((snapshot) => snapshot.id).toSet();
+        expect(idsBeforeSave, contains(history.id));
+
+        final receipt = await db
+            .customSelect(
+              'SELECT id FROM public.constellation_layout_snapshot '
+              r'WHERE viewer_id = $1 AND client_op_id = $2',
+              variables: const [
+                Variable<String>(viewer),
+                Variable<String>(opId),
+              ],
+            )
+            .getSingleOrNull();
+        final saved = await saveHistory(opId);
+        final afterSave = await snapshots.list(viewer);
+
+        expect(
+          {
+            'operation receipt id before save': receipt?.read<String>('id'),
+            'snapshot ids': afterSave.map((snapshot) => snapshot.id).toSet(),
+            'returned an existing snapshot': idsBeforeSave.contains(saved.id),
+          },
+          {
+            'operation receipt id before save': saved.id,
+            'snapshot ids': idsBeforeSave,
+            'returned an existing snapshot': true,
+          },
+        );
+      },
+    );
+
+    test(
+      'retrying a restore keeps a newer favourite and leaves history and live pins intact',
+      () async {
+        final original = await saveThenMove();
+        await restoreFavourite(original.id, 'op1');
+        await pin(personA, 8, -6);
+        final newer = await saveFavourite('fav-b');
+        const newerPositions = {personA: (8.0, -6.0), personB: (2.0, 2.0)};
+        expect(positionsOf(newer), newerPositions);
+
+        final beforeRetry = await snapshots.list(viewer);
+        expect(
+          beforeRetry
+              .where((snapshot) => snapshot.id == original.id)
+              .single
+              .kind,
+          ConstellationLayoutSnapshotKind.history,
+        );
+        expect(
+          beforeRetry
+              .where((snapshot) => snapshot.kind == favouriteKind)
+              .single
+              .id,
+          newer.id,
+        );
+        final pinsBeforeRetry = await pinned();
+        final watermarkBeforeRetry = (await anchors.readWatermark(
+          viewer,
+        )).value;
+
+        await restoreFavourite(original.id, 'op1');
+
+        final afterRetry = await snapshots.list(viewer);
+        final favourite = afterRetry
+            .where((s) => s.kind == favouriteKind)
+            .single;
+        expect(
+          {
+            'favourite id': favourite.id,
+            'favourite pins': positionsOf(favourite),
+            'original snapshot kind': afterRetry
+                .where((snapshot) => snapshot.id == original.id)
+                .singleOrNull
+                ?.kind,
+            'snapshot ids': afterRetry.map((snapshot) => snapshot.id).toSet(),
+            'live pins': await pinned(),
+            'live watermark': (await anchors.readWatermark(viewer)).value,
+          },
+          {
+            'favourite id': newer.id,
+            'favourite pins': newerPositions,
+            'original snapshot kind': ConstellationLayoutSnapshotKind.history,
+            'snapshot ids': beforeRetry.map((snapshot) => snapshot.id).toSet(),
+            'live pins': pinsBeforeRetry,
+            'live watermark': watermarkBeforeRetry,
+          },
+        );
+      },
+    );
 
     test('the current favourite preserves the live anchor watermark', () async {
       final favourite = await saveThenMove();

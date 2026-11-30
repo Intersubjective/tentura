@@ -229,18 +229,17 @@ WHERE id = \$1 AND viewer_id = \$2
         peopleTagsCode: PeopleTagsExceptionCode.snapshotNotFound,
       );
     }
-    if (source != null &&
-        source.read<int>('kind') ==
-            ConstellationLayoutSnapshotKind.favourite.index) {
-      return;
+    final alreadyFavourite =
+        source?.read<int>('kind') ==
+        ConstellationLayoutSnapshotKind.favourite.index;
+    if (!alreadyFavourite) {
+      await _db.customStatement(
+        'UPDATE public.constellation_layout_snapshot SET kind = 1, created_at = clock_timestamp() '
+        r'WHERE viewer_id = $1 AND kind = 0',
+        [viewerId],
+      );
     }
-    await _db.customStatement(
-      'UPDATE public.constellation_layout_snapshot SET kind = 1, created_at = clock_timestamp() '
-      r'WHERE viewer_id = $1 AND kind = 0',
-      [viewerId],
-    );
-    // An operation receipt also covers clearing an absent favourite; replay
-    // must not clear a newer favourite saved in the meantime.
+    // Record no-op restores too, so a replay preserves a newer favourite.
     await insertConstellationLayoutSnapshot(
       _db,
       viewerId: viewerId,
@@ -248,7 +247,7 @@ WHERE id = \$1 AND viewer_id = \$2
       reason: ConstellationLayoutSnapshotReason.restore,
       clientOpId: clientOpId,
     );
-    if (source == null) return;
+    if (source == null || alreadyFavourite) return;
     await _db.customStatement(
       'INSERT INTO public.constellation_layout_snapshot '
       '(id, viewer_id, kind, reason, anchors, anchor_count, client_op_id) '
