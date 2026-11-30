@@ -123,10 +123,12 @@ server_files_without_tags() {
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
       skip["$f"]=1
-    done < <(server_tagged_files "$tag")
+    done < <(server_test_files --tag "$tag")
   done
-  (cd "$ROOT/packages/server" && find test -name '*_test.dart' | sort) |
-    while IFS= read -r f; do [[ -n "${skip[$f]:-}" ]] || echo "$f"; done
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    [[ -n "${skip[$f]:-}" ]] || echo "$f"
+  done < <(server_test_files)
 }
 
 # 0 when the library-level @Tags (before `library;`) of a server test file
@@ -136,8 +138,8 @@ server_header_has_tag() {
   awk -v tag="$1" '/^library/ {exit} /^@Tags/ {t=1} t && index($0, "\x27" tag "\x27") || t && index($0, "\"" tag "\"") {found=1; exit} END {exit !found}' "$ROOT/packages/server/$2"
 }
 
-server_tagged_files() {
-  (cd "$ROOT/packages/server" && python3 "$SELECT" test --tag "$1")
+server_test_files() {
+  (cd "$ROOT/packages/server" && python3 "$SELECT" test "$@")
 }
 
 # Changed or untracked files under a package, relative to the package.
@@ -263,7 +265,7 @@ server_pg() {
   # A file whose library-level @Tags has mr is excluded whole by -x mr
   # (server_mr runs it); passing it anyway makes a chunk made only of such
   # files fail with "No tests ran".
-  local -a files=() isolated=() all f; mapfile -t all < <(server_tagged_files pg)
+  local -a files=() isolated=() all f; mapfile -t all < <(server_test_files --tag pg)
   for f in "${all[@]}"; do
     if server_manual_suite "$f"; then continue; fi
     if ! server_header_has_tag mr "$f"; then
@@ -287,7 +289,7 @@ server_pg() {
 }
 
 server_mr() {
-  local -a files=() all f; mapfile -t all < <(server_tagged_files mr)
+  local -a files=() all f; mapfile -t all < <(server_test_files --tag mr)
   for f in "${all[@]}"; do
     server_manual_suite "$f" || files+=("$f")
   done
