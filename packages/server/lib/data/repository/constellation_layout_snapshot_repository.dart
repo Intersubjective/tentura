@@ -157,7 +157,9 @@ ORDER BY kind ASC, created_at DESC, id DESC
     required ConstellationLayoutSnapshotKind kind,
     required ConstellationLayoutSnapshotReason reason,
     required String clientOpId,
-  }) => _ownerGraph.runRepeatableRead(viewerId, viewerId, (_) async {
+  }) => _ownerGraph.run({viewerId}, viewerId, (_) async {
+    // Read the operation after acquiring the owner lock so a retry can see
+    // the previous holder's commit. The insert captures anchors in one read.
     final recorded = await _byOpId(viewerId, clientOpId);
     if (recorded != null) return recorded;
     return insertConstellationLayoutSnapshot(
