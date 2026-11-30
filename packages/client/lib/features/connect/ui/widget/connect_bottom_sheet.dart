@@ -208,9 +208,7 @@ class _ConnectBottomSheetState extends State<ConnectBottomSheet> {
 
       if (beacon != null) {
         final result = await _invitationRepository.acceptExistingInvite(code);
-        if (!mounted ||
-            beacon.lapsed ||
-            result == ExistingInviteAcceptance.requestLapsed) {
+        if (!mounted || result == ExistingInviteAcceptance.requestLapsed) {
           return;
         }
         await GetIt.I<AppNavigator>().openBeacon(

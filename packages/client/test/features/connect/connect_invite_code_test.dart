@@ -10,9 +10,11 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/connect/ui/widget/connect_bottom_sheet.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/invitation/domain/entity/invite_preview.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_accept_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -70,6 +72,47 @@ const _translations = [
 ];
 
 void main() {
+  group('Request invite admission', () {
+    testWidgets(
+      'the Russian phone dialog returns the chosen action and Connect follows admission',
+      (tester) async {
+        await usePhoneSurface(tester);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = kPhoneSurface;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final copy = _translations.last;
+        await _expectStandaloneLapsedDialog(tester);
+
+        final closed = _InviteWire(previewLapsed: true, acceptLapsed: true);
+        await closed.run(tester, copy.locale, copy.search, (navigator) async {
+          expect(_inDialog(copy.closedTitle), findsOneWidget);
+          await _tapDialogAction(tester, copy.accept);
+          expect(find.byType(InvitationAcceptDialog), findsNothing);
+          expect(closed.existingAcceptRequests, [_acceptPath]);
+          expect(navigator.intents, isEmpty);
+          expect(find.byType(SnackBar), findsNothing);
+        });
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        GetIt.I.pushNewScope();
+        final admitted = _InviteWire(previewLapsed: true);
+        await admitted.run(tester, copy.locale, copy.search, (navigator) async {
+          expect(_inDialog(copy.closedTitle), findsOneWidget);
+          await _tapDialogAction(tester, copy.accept);
+          expect(find.byType(InvitationAcceptDialog), findsNothing);
+          expect(admitted.existingAcceptRequests, [_acceptPath]);
+          expect(navigator.intents, [
+            const NavIntent('openBeacon', {
+              'id': _request,
+              'entry': kBeaconEntryInvite,
+            }),
+          ]);
+        });
+      },
+    );
+  });
+
   for (final copy in _translations) {
     group('Connect invite codes in ${copy.locale.languageCode}', () {
       for (final lapsed in [false, true]) {
@@ -315,6 +358,79 @@ void main() {
       });
     });
   });
+}
+
+Future<void> _expectStandaloneLapsedDialog(WidgetTester tester) async {
+  final copy = _translations.last;
+  const showLabel = 'Показать приглашение';
+  final results = <bool?>[];
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: copy.locale,
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              results.add(
+                await InvitationAcceptDialog.show(
+                  context,
+                  profile: const Profile(id: _inviter, displayName: 'Vadim'),
+                  beacon: const InvitePreviewBeacon(
+                    id: _request,
+                    title: _requestTitle,
+                    lapsed: true,
+                  ),
+                ),
+              );
+            },
+            child: const Text(showLabel),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  for (final (action, expectedResult) in [
+    (copy.cancel, isNot(true)),
+    (copy.accept, isTrue),
+  ]) {
+    await tester.tap(find.text(showLabel));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(InvitationAcceptDialog);
+    expect(dialog, findsOneWidget);
+    final context = tester.element(dialog);
+    expect(MediaQuery.sizeOf(context), kPhoneSurface);
+    expect(Localizations.localeOf(context), const Locale('ru'));
+    expect(tester.widget<InvitationAcceptDialog>(dialog).signup, isFalse);
+
+    for (final text in [
+      copy.closedTitle,
+      'Vadim',
+      copy.closedBody,
+      copy.accept,
+      copy.cancel,
+    ]) {
+      final label = _inDialog(text);
+      expect(label, findsOneWidget);
+      await tester.ensureVisible(label);
+      await tester.pumpAndSettle();
+      expect(label.hitTestable(), findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+        isFalse,
+      );
+    }
+    expect(tester.takeException(), isNull);
+
+    final returnedBeforeTap = results.length;
+    await _tapDialogAction(tester, action);
+    expect(dialog, findsNothing);
+    expect(results, hasLength(returnedBeforeTap + 1));
+    expect(results.last, expectedResult);
+  }
 }
 
 Finder _inDialog(Pattern text) => find.descendant(

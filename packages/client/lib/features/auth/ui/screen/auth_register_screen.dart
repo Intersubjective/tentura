@@ -90,7 +90,7 @@ class _AuthRegisterScreenState extends State<AuthRegisterScreen>
     }
     final preview = context.read<RegisterInviteCubit>().state.preview;
     final beacon = preview?.beacon;
-    if (beacon == null || beacon.id.isEmpty || beacon.lapsed) return;
+    if (beacon == null || beacon.id.isEmpty) return;
     GetIt.I<PostJoinNavigationCubit>().setFromBeaconInvite(
       beaconId: beacon.id,
       beaconTitle: beacon.title,

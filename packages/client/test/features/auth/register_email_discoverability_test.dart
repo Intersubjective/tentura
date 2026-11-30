@@ -26,6 +26,7 @@ import 'package:tentura/features/auth/domain/use_case/account_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/auth/ui/bloc/register_invite_cubit.dart';
 import 'package:tentura/features/auth/ui/screen/auth_register_screen.dart';
+import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/invitation/domain/entity/invite_preview.dart';
 import 'package:tentura/features/invitation/domain/port/invitation_accept_port.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
@@ -33,6 +34,7 @@ import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/recording_post_join_navigation_cubit.dart';
 import 'auth_test_helpers.dart';
 
 const _inviteCode = 'I806d29daebbe';
@@ -43,6 +45,59 @@ const _newAccountId = 'U000000000001';
 const _env = Env(needInviteCode: true);
 
 void main() {
+  group('Request invite admission', () {
+    testWidgets('signup queues only the Request that the server admitted', (
+      tester,
+    ) async {
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      for (final signupLapsed in [true, false]) {
+        final postJoin = RecordingPostJoinNavigationCubit();
+        final (auth, transport) = await _openRegisterScreen(
+          tester,
+          locale,
+          signupLapsed: signupLapsed,
+          preview: InvitePreview(
+            codeStatus: InviteCodeStatus.available,
+            callerStatus: InviteCallerStatus.anonymous,
+            inviter: const InvitePreviewInviter(id: 'U1', displayName: 'Анна'),
+            beacon: InvitePreviewBeacon(
+              id: 'B1',
+              title: 'Перевезти диван',
+              lapsed: !signupLapsed,
+            ),
+          ),
+          postJoin: postJoin,
+          newServiceScope: !signupLapsed,
+        );
+        await _fillRegistration(tester, l10n);
+        final screen = tester.element(find.byType(AuthRegisterScreen));
+        expect(
+          BlocProvider.of<RegisterInviteCubit>(
+            screen,
+          ).state.preview?.beacon?.lapsed,
+          !signupLapsed,
+        );
+        final yes = find.text(l10n.buttonYes);
+        await tester.ensureVisible(yes);
+        await tester.tap(yes);
+        await tester.pumpAndSettle();
+        await _createAccount(tester, l10n);
+
+        expect(transport.inviteCodes, [_inviteCode]);
+        expect(auth.state.currentAccountId, _newAccountId);
+        expect(auth.state.signupRequestLapsed, signupLapsed);
+        expect(tester.takeException(), isNull);
+        expect(
+          postJoin.inviteBeaconIds,
+          signupLapsed ? <String>[] : ['B1'],
+          reason: 'The signup result reports requestLapsed=$signupLapsed.',
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  });
+
   for (final (language, yes, no) in [
     ('en', 'Yes', 'No'),
     ('ru', 'Да', 'Нет'),
@@ -209,12 +264,20 @@ Future<(AuthCubit, _SignupTransport)> _openRegisterScreen(
   WidgetTester tester,
   Locale locale, {
   AuthCubit? authOverride,
+  bool? signupLapsed,
+  bool newServiceScope = false,
+  InvitePreview? preview,
+  PostJoinNavigationCubit? postJoin,
 }) async {
   await usePhoneSurface(tester);
   final gl = GetIt.I;
-  await gl.reset();
-  addTearDown(gl.reset);
-  final transport = _SignupTransport();
+  if (newServiceScope) {
+    gl.pushNewScope();
+  } else {
+    await gl.reset();
+    addTearDown(gl.reset);
+  }
+  final transport = _SignupTransport(signupLapsed: signupLapsed);
   final remote = AuthRemoteRepository(
     remoteApiService: transport,
     log: Logger('register-test'),
@@ -242,8 +305,12 @@ Future<(AuthCubit, _SignupTransport)> _openRegisterScreen(
     ..registerSingleton<Env>(_env)
     ..registerSingleton<AuthCubit>(cubit, dispose: (auth) => auth.dispose())
     ..registerFactory<RegisterInviteCubit>(
-      () => RegisterInviteCubit.withPort(_AvailableInvite(), effects: effects),
+      () => RegisterInviteCubit.withPort(
+        _AvailableInvite(preview),
+        effects: effects,
+      ),
     );
+  if (postJoin != null) gl.registerSingleton<PostJoinNavigationCubit>(postJoin);
 
   final router = RootStackRouter.build(
     routes: [
@@ -363,6 +430,9 @@ final class _SignupObserver extends Fake implements AuthCubit {
 }
 
 final class _SignupTransport extends Fake implements AuthRemoteClient {
+  _SignupTransport({required this.signupLapsed});
+
+  final bool? signupLapsed;
   final inviteCodes = <String>[];
   final signupVariables = <Map<String, dynamic>>[];
 
@@ -407,7 +477,9 @@ final class _SignupTransport extends Fake implements AuthRemoteClient {
     }
     signupVariables.add(request.varsToJson());
     final data = GSignUpData(
-      (builder) => builder.signUp.subject = _newAccountId,
+      (builder) => builder.signUp
+        ..subject = _newAccountId
+        ..requestLapsed = signupLapsed,
     );
     return Stream.value(
       OperationResponse<TData, TVars>(
@@ -433,8 +505,13 @@ final class _EmptyClipboard extends Fake implements PlatformRepositoryPort {
 }
 
 final class _AvailableInvite extends Fake implements InvitationAcceptPort {
+  _AvailableInvite(this.preview);
+
+  final InvitePreview? preview;
+
   @override
   Future<InvitePreview> fetchInvitePreview(String code) async =>
+      preview ??
       const InvitePreview(
         codeStatus: InviteCodeStatus.available,
         callerStatus: InviteCallerStatus.anonymous,
