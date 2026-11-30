@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:test/test.dart';
 
 import '../../hook/build/wasm_preload_artifacts.dart';
@@ -55,20 +56,21 @@ void main() {
             '${output.path}/$asset',
           ).writeAsStringSync('compiled artifact fixture');
         }
-        final packageVersion = resolveWebBuildVersion(buildId: '');
+        final packageVersion =
+            Pubspec.parse(File('pubspec.yaml').readAsStringSync()).version ??
+            fail('The client pubspec must declare a release version.');
 
         generateWasmPreloadArtifacts(
           buildWebDir: output.path,
-          version: packageVersion,
+          version: resolveWebBuildVersion(buildId: ''),
         );
 
         final deployed = _bootstrapVersion(File('${output.path}/index.html'));
-        expect(deployed, packageVersion);
+        expect(deployed, packageVersion.toString());
         expect(deployed, isNot('0.0.0-dev'));
         _expectReleaseAdvanced(deployed!);
         expect(source.readAsBytesSync(), sourceBytes);
         expect(_bootstrapVersion(source), '0.0.0-dev');
-        expect(deployed, '7.78.0');
       },
     );
   });

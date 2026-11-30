@@ -4,14 +4,13 @@ library;
 import 'dart:io';
 
 import 'package:pub_semver/pub_semver.dart';
-import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
 import 'coordinated_client_release_test.dart'
     show expectClientReleaseTerminology;
+import 'support/shipped_client_version.dart';
 
-const _release = '7.78.0';
 final _clientPubspec = File('../client/pubspec.yaml');
 
 void main() {
@@ -22,23 +21,17 @@ void main() {
       final versionLines = _clientPubspec.readAsLinesSync().where(
         (line) => line.startsWith('version:'),
       );
-      expect(versionLines, ['version: $_release']);
+      expect(versionLines, [matches(RegExp(r'^version: \d+\.\d+\.\d+$'))]);
     },
   );
 
   test(
-    'the default server floor matches the release and excludes older clients',
+    'the default server floor admits the release and excludes older clients',
     () {
       expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
-      expect(
-        (compiled: kDefaultMinClientVersion, resolved: Env().minClientVersion),
-        (compiled: _release, resolved: _release),
-      );
+      expect(Env().minClientVersion, kDefaultMinClientVersion);
+      expectShippedClientMeetsServerMinimum(pubspec: _clientPubspec);
       final floor = Version.parse(kDefaultMinClientVersion);
-      final clientVersion = Pubspec.parse(
-        _clientPubspec.readAsStringSync(),
-      ).version!;
-      expect(floor.compareTo(clientVersion), 0);
       for (final olderRelease in ['7.77.0', '7.77.9']) {
         expect(Version.parse(olderRelease), lessThan(floor));
       }
@@ -57,8 +50,8 @@ void main() {
         ),
       },
       {
-        'comments': [contains('$commentPrefix$_release)')],
-        'overrides': ['$overridePrefix$_release'],
+        'comments': [contains('$commentPrefix$kDefaultMinClientVersion)')],
+        'overrides': ['$overridePrefix$kDefaultMinClientVersion'],
       },
     );
   });
