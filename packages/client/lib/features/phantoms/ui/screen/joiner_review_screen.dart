@@ -10,11 +10,13 @@ class JoinerReviewScreen extends StatefulWidget {
   const JoinerReviewScreen({
     required this.review,
     required this.repository,
+    required this.onPendingChanged,
     super.key,
   });
 
   final JoinerReview review;
   final PhantomRepositoryPort repository;
+  final ValueChanged<bool> onPendingChanged;
 
   @override
   State<JoinerReviewScreen> createState() => _JoinerReviewScreenState();
@@ -39,6 +41,7 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
             if (proposalId != null && proposal.id != proposalId) proposal,
         ];
       });
+      widget.onPendingChanged(_proposals.isNotEmpty);
     } on Exception {
       if (mounted) {
         final l10n = L10n.of(context)!;

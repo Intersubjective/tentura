@@ -12,6 +12,12 @@ import 'package:gql_exec/gql_exec.dart' show Operation;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
+// The federated plugin provides an in-memory backend for widget tests.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+// Keep the same platform store when the test restarts the app.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:tentura/app/app.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
@@ -19,6 +25,7 @@ import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/port/auth_remote_repository_port.dart';
 import 'package:tentura/features/auth/domain/use_case/account_case.dart';
@@ -30,10 +37,13 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/invitation/domain/entity/invite_preview.dart';
 import 'package:tentura/features/invitation/domain/port/invitation_accept_port.dart';
+import 'package:tentura/features/phantoms/data/repository/joiner_review_dismissals.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/screen/joiner_review_screen.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile/ui/screen/profile_screen.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/bloc/app_update_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
@@ -53,7 +63,7 @@ import '../auth/auth_test_helpers.dart';
 const _env = Env(needInviteCode: true);
 const _invite = 'I806d29daebbe';
 const _viewer = 'Uviewer000001';
-const _profile = 'Signed-in profile';
+const _profile = 'Ada Lovelace';
 const _heading = '2 people already had you on their map';
 const _proposal = 'Is this you?';
 const _accept = "That's me";
@@ -62,12 +72,188 @@ const _continue = 'Continue';
 const _remove = "Remove me from everyone's maps";
 const _firstProposal = 'LP000000000001';
 const _secondProposal = 'LP000000000002';
+const _otherViewer = 'Uviewer000002';
+// Identify the tappable entry without fixing its localized wording.
+const _reviewEntryKey = ValueKey('pending-joiner-review-entry');
 const _answerField = 'phantomLinkProposalAnswer';
 const _removeField = 'phantomLinkProposalRemoveMe';
 const _publicCopy = [_heading, _proposal, _accept, _reject, _continue, _remove];
 final _privateTerm = RegExp('phantom|фантом', caseSensitive: false);
 
 void main() {
+  setUp(() {
+    final previous = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+  });
+
+  group('Pending review after Continue', () {
+    testWidgets('Reconnect reopens the review when a new proposal arrives', (
+      tester,
+    ) async {
+      final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
+      final sync = buildTestRealtimeSync();
+      await _signUp(tester, server, (_) async {
+        _expectProposals(['Vadim']);
+        await _tap(tester, find.text(_continue));
+
+        await _catchUp(tester, sync.port, epoch: 2);
+        _expectProfileWithoutReview();
+        expect(server.mutations, isEmpty);
+
+        server.pending[_secondProposal] = 'Ivan';
+        await _catchUp(tester, sync.port, epoch: 3);
+        _expectProposals(['Vadim', 'Ivan']);
+        expect(server.mutations, isEmpty);
+      }, reviewSync: sync);
+    });
+
+    testWidgets('Restart remembers shown proposals for each account', (
+      tester,
+    ) async {
+      final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
+      await _signUp(tester, server, (_) async {
+        _expectProposals(['Vadim']);
+        await _tap(tester, find.text(_continue));
+      });
+
+      await _openApp(tester, server, (_) async {
+        _expectProfileWithoutReview();
+      });
+
+      final otherAccount = _ReviewServer(
+        viewer: _otherViewer,
+        proposals: {'LP000000000003': 'Mira'},
+      );
+      await _openApp(tester, otherAccount, (_) async {
+        _expectProposals(['Mira']);
+      });
+
+      server.pending[_secondProposal] = 'Ivan';
+      await _openApp(tester, server, (_) async {
+        _expectProposals(['Vadim', 'Ivan']);
+        expect(server.mutations, isEmpty);
+      });
+    });
+
+    testWidgets('An owners-only review stays closed until a proposal arrives', (
+      tester,
+    ) async {
+      final server = _ReviewServer(
+        owners: {'U000000000001': 'Vadim', 'U000000000002': 'Ivan'},
+      );
+      final sync = buildTestRealtimeSync();
+      await _signUp(tester, server, (_) async {
+        expect(find.text(_heading, findRichText: true), findsOneWidget);
+        await _tap(tester, find.text(_continue));
+        await _catchUp(tester, sync.port, epoch: 2);
+        _expectProfileWithoutReview();
+        expect(find.byKey(_reviewEntryKey), findsNothing);
+      }, reviewSync: sync);
+
+      await _openApp(tester, server, (_) async {
+        _expectProfileWithoutReview();
+        expect(find.byKey(_reviewEntryKey), findsNothing);
+      });
+
+      server.pending[_firstProposal] = 'Oleg';
+      await _openApp(tester, server, (_) async {
+        _expectProposals(['Oleg']);
+        expect(server.mutations, isEmpty);
+      });
+    });
+
+    for (final (answer, confirm) in [(_accept, true), (_reject, false)]) {
+      testWidgets('The profile entry lets the user answer with “$answer”', (
+        tester,
+      ) async {
+        final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
+        await _signUp(tester, server, (_) async {
+          _expectProposals(['Vadim']);
+          await _tap(tester, find.text(_continue));
+          _expectProfileWithoutReview();
+          expect(server.mutations, isEmpty);
+          await _openPendingReview(tester);
+
+          await _tap(tester, find.text(answer));
+          expect(server.mutations.map((call) => call.$1), [_answerField]);
+          expect(server.mutations.single.$2, {
+            'id': _firstProposal,
+            'confirm': confirm,
+          });
+          expect(find.text('Vadim', findRichText: true), findsNothing);
+          expect(find.text(_proposal, findRichText: true), findsNothing);
+          await _tap(tester, find.text(_continue));
+          _expectProfileWithoutReview();
+          expect(find.byKey(_reviewEntryKey), findsNothing);
+        });
+      });
+    }
+
+    testWidgets('Removing yourself from maps clears the profile review entry', (
+      tester,
+    ) async {
+      await _openApp(tester, _ReviewServer(), (_) async {
+        _expectProfileWithoutReview();
+        expect(find.byKey(_reviewEntryKey), findsNothing);
+      });
+      final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
+      await _openApp(tester, server, (_) async {
+        _expectProposals(['Vadim']);
+        await _tap(tester, find.text(_continue));
+        await _openPendingReview(tester);
+
+        await _removeFromMaps(tester);
+        expect(server.mutations.map((call) => call.$1), [_removeField]);
+        expect(find.text(_proposal, findRichText: true), findsNothing);
+        await _tap(tester, find.text(_continue));
+        _expectProfileWithoutReview();
+        expect(find.byKey(_reviewEntryKey), findsNothing);
+      });
+    });
+
+    testWidgets(
+      'The Russian profile entry opens pending review after restart',
+      (
+        tester,
+      ) async {
+        final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
+        await _signUp(tester, server, (_) async {
+          _expectProposals(['Vadim']);
+          await _tap(tester, find.text(_continue));
+        });
+
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+          final entry = find.byKey(_reviewEntryKey).hitTestable();
+          expect(entry, findsOneWidget);
+          expect(
+            find.descendant(
+              of: entry,
+              matching: find.textContaining(
+                RegExp('[А-Яа-яЁё]'),
+                findRichText: true,
+              ),
+              matchRoot: true,
+            ),
+            findsWidgets,
+          );
+          _expectPublicCopy();
+          await _tap(tester, entry);
+          expect(find.text('Vadim', findRichText: true), findsOneWidget);
+          expect(find.text(l10n.joinerReviewQuestion), findsOneWidget);
+          expect(find.text(l10n.joinerReviewConfirm), findsOneWidget);
+          expect(find.text(l10n.joinerReviewReject), findsOneWidget);
+          expect(server.mutations, isEmpty);
+          expect(tester.takeException(), isNull);
+        }, locale: locale);
+      },
+    );
+  });
+
   testWidgets('Signup shows the number and names of people who mapped you', (
     tester,
   ) async {
@@ -333,6 +519,40 @@ void main() {
   });
 }
 
+void _expectProfileWithoutReview() {
+  expect(
+    find
+        .descendant(
+          of: find.byType(ProfileScreen),
+          matching: find.text(_profile),
+        )
+        .hitTestable(),
+    findsOneWidget,
+  );
+  expect(find.byType(JoinerReviewScreen), findsNothing);
+}
+
+Future<void> _openPendingReview(WidgetTester tester) async {
+  await _tap(tester, find.byKey(_reviewEntryKey).hitTestable());
+  expect(find.byType(JoinerReviewScreen), findsOneWidget);
+  _expectProposals(['Vadim']);
+  expect(find.text(_accept).hitTestable(), findsOneWidget);
+  expect(find.text(_reject).hitTestable(), findsOneWidget);
+  _expectPublicCopy();
+}
+
+Future<void> _catchUp(
+  WidgetTester tester,
+  TestRealtimeSyncPort sync, {
+  required int epoch,
+}) async {
+  sync.emitCatchUp(
+    accountId: _viewer,
+    connectionEpoch: epoch,
+  );
+  await _settle(tester);
+}
+
 void _expectProposals(List<String> ownerNames) {
   expect(
     find.text(_proposal, findRichText: true),
@@ -393,6 +613,23 @@ Future<void> _signUp(
   _ReviewServer server,
   Future<void> Function(RemoteApiService remote) verify, {
   Locale locale = const Locale('en'),
+  ({RealtimeSyncCase case_, TestRealtimeSyncPort port})? reviewSync,
+}) => _openApp(
+  tester,
+  server,
+  verify,
+  signUp: true,
+  locale: locale,
+  reviewSync: reviewSync,
+);
+
+Future<void> _openApp(
+  WidgetTester tester,
+  _ReviewServer server,
+  Future<void> Function(RemoteApiService remote) verify, {
+  bool signUp = false,
+  Locale locale = const Locale('en'),
+  ({RealtimeSyncCase case_, TestRealtimeSyncPort port})? reviewSync,
 }) => http.runWithClient(() async {
   await usePhoneSurface(tester);
   final remote = RemoteApiService(
@@ -402,32 +639,42 @@ Future<void> _signUp(
   await remote.setSessionAuth();
   final fixture = ConstellationStoreFixture(
     ConstellationRepository(remote),
-    accountId: _viewer,
+    accountId: server.viewer,
   );
   final signup = _SuccessfulSignup();
+  final authRemote = signUp
+      ? signup
+      : EmptyAuthRemote(sessionUserId: server.viewer);
   final effects = UiEffectBus();
-  final local = EmptyAuthLocal();
+  final local = signUp ? EmptyAuthLocal() : _SessionAuthLocal(server.viewer);
   final profiles = _Profiles();
   final log = Logger('JoinerMapReviewTest');
   final auth = await AuthCubit.hydrated(
     _env,
-    buildTestAuthCase(local, signup),
-    AccountCase(local, signup, _Clipboard(), profiles, env: _env, logger: log),
+    buildTestAuthCase(local, authRemote),
+    AccountCase(
+      local,
+      authRemote,
+      _Clipboard(),
+      profiles,
+      env: _env,
+      logger: log,
+    ),
     profiles,
     effects,
   );
   final settings = _Settings(locale);
   final screen = ScreenCubit(effects);
-  final sync = buildTestRealtimeSync();
+  final sync = reviewSync ?? buildTestRealtimeSync();
   final realtime = RealtimeStatusCubit.forTesting(
     sync.case_,
     pausedDelay: Duration.zero,
   );
   final postJoin = PostJoinNavigationCubit();
   final router = RootRouter(log, auth, settings, postJoin);
+  final profile = _TestProfileCubit(server.viewer);
   final homePage = HomeRoute.page;
   final workPage = MyWorkRoute.page;
-  final profilePage = ProfileRoute.page;
   HomeRoute.page = PageInfo(
     HomeRoute.name,
     builder: (_) => AutoTabsRouter(
@@ -440,10 +687,6 @@ Future<void> _signUp(
     MyWorkRoute.name,
     builder: (_) => const Scaffold(body: Center(child: Text('My Work'))),
   );
-  ProfileRoute.page = PageInfo(
-    ProfileRoute.name,
-    builder: (_) => const Scaffold(body: Center(child: Text(_profile))),
-  );
   final services = GetIt.I
     ..pushNewScope(
       init: (scope) {
@@ -453,7 +696,7 @@ Future<void> _signUp(
           ..registerSingleton<SettingsCubit>(settings)
           ..registerSingleton<RootRouter>(router)
           ..registerSingleton<ScreenCubit>(screen)
-          ..registerSingleton<ProfileCubit>(_UnusedProfile())
+          ..registerSingleton<ProfileCubit>(profile)
           ..registerSingleton<PresenceCubit>(_UnusedPresence())
           ..registerSingleton<AppUpdateCubit>(_NoUpdate())
           ..registerSingleton<RealtimeStatusCubit>(realtime)
@@ -464,6 +707,8 @@ Future<void> _signUp(
           ..registerSingleton<RemoteRequestClient>(remote)
           ..registerSingleton<ConstellationFieldStoreCase>(fixture.store)
           ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
+          ..registerSingleton(JoinerReviewDismissals())
+          ..registerSingleton<RealtimeSyncCase>(sync.case_)
           ..registerFactory<RegisterInviteCubit>(
             () => RegisterInviteCubit.withPort(
               _AvailableInvite(),
@@ -472,13 +717,15 @@ Future<void> _signUp(
           );
       },
     );
-  tester.binding.platformDispatcher.defaultRouteNameTestValue =
-      '$kPathSignUp/$_invite';
+  tester.binding.platformDispatcher.defaultRouteNameTestValue = signUp
+      ? '$kPathSignUp/$_invite'
+      : kPathProfile;
   addTearDown(tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
   addTearDown(remote.close);
   addTearDown(sync.port.dispose);
   addTearDown(realtime.close);
   addTearDown(screen.close);
+  addTearDown(profile.close);
   addTearDown(auth.dispose);
   try {
     if (server.withTies) {
@@ -494,20 +741,22 @@ Future<void> _signUp(
     }
     await tester.pumpWidget(const App());
     await _settle(tester);
-    expect(find.byType(AuthRegisterScreen), findsOneWidget);
-    final l10n = lookupL10n(locale);
-    final displayName = find.byWidgetPredicate(
-      (widget) =>
-          widget is TextField &&
-          widget.decoration?.labelText == l10n.labelDisplayName,
-    );
-    await tester.ensureVisible(displayName);
-    await tester.enterText(displayName, 'Ada Lovelace');
-    await _settle(tester);
-    await _tap(tester, find.text(l10n.buttonYes));
-    await _tap(tester, find.text(l10n.buttonCreate));
-    expect(signup.calls, 1);
-    expect(auth.state.currentAccountId, _viewer);
+    if (signUp) {
+      expect(find.byType(AuthRegisterScreen), findsOneWidget);
+      final l10n = lookupL10n(locale);
+      final displayName = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == l10n.labelDisplayName,
+      );
+      await tester.ensureVisible(displayName);
+      await tester.enterText(displayName, _profile);
+      await _settle(tester);
+      await _tap(tester, find.text(l10n.buttonYes));
+      await _tap(tester, find.text(l10n.buttonCreate));
+      expect(signup.calls, 1);
+    }
+    expect(auth.state.currentAccountId, server.viewer);
     expect(tester.takeException(), isNull);
     await verify(remote);
   } finally {
@@ -515,19 +764,20 @@ Future<void> _signUp(
     router.dispose();
     HomeRoute.page = homePage;
     MyWorkRoute.page = workPage;
-    ProfileRoute.page = profilePage;
     await services.popScope();
   }
 }, () => MockClient(server.respond));
 
 final class _ReviewServer {
   _ReviewServer({
+    this.viewer = _viewer,
     this.owners = const {},
     Map<String, String> proposals = const {},
     this.failingField,
     this.withTies = false,
   }) : pending = Map.of(proposals);
 
+  final String viewer;
   final Map<String, String> owners;
   final Map<String, String> pending;
   final String? failingField;
@@ -538,7 +788,7 @@ final class _ReviewServer {
   Future<http.Response> respond(http.Request request) async {
     if (request.url.path.endsWith('/session/access-token')) {
       return _json({
-        'subject': _viewer,
+        'subject': viewer,
         'access_token': 'test-token',
         'expires_in': 3600,
       });
@@ -609,7 +859,7 @@ final class _ReviewServer {
         payload =
             (constellationFieldWire(
                     now: now,
-                    viewerId: _viewer,
+                    viewerId: viewer,
                     contacts: {'Ualex00000001': 'Alex'},
                     phantoms: [
                       constellationPhantomWire(
@@ -666,6 +916,15 @@ final class _SuccessfulSignup extends EmptyAuthRemote {
   }
 }
 
+final class _SessionAuthLocal extends EmptyAuthLocal {
+  _SessionAuthLocal(this.viewer);
+
+  final String viewer;
+
+  @override
+  Future<bool> isSessionAccount(String id) async => id == viewer;
+}
+
 final class _Profiles extends Fake implements ProfileRepositoryPort {
   @override
   Stream<RepositoryEvent<Profile>> get changes => const Stream.empty();
@@ -698,7 +957,24 @@ final class _NoUpdate extends Fake implements AppUpdateCubit {
   Stream<AppUpdateState> get stream => const Stream.empty();
 }
 
-final class _UnusedProfile extends Fake implements ProfileCubit {}
+final class _TestProfileCubit extends Cubit<ProfileState>
+    implements ProfileCubit {
+  _TestProfileCubit(String viewer)
+    : super(
+        ProfileState(
+          profile: Profile(id: viewer, displayName: _profile),
+        ),
+      );
+
+  @override
+  Future<void> fetch({
+    bool showLoading = true,
+    bool showError = true,
+  }) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 final class _UnusedPresence extends Fake implements PresenceCubit {}
 

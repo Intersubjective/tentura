@@ -11005,6 +11005,7 @@
     }
   },
   "joinerReviewQuestion": "Is this you?",
+  "joinerReviewOpen": "Review map matches",
   "joinerReviewConfirm": "That's me",
   "joinerReviewReject": "Not me",
   "joinerReviewContinue": "Continue",

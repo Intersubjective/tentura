@@ -6940,6 +6940,7 @@
   "personPanelRemovalRequested": "Кто-то попросил удалить эту запись",
   "joinerReviewOwners": "{count, plural, one{У {count} человека вы уже были на карте} few{У {count} человек вы уже были на карте} many{У {count} человек вы уже были на карте} other{У {count} человек вы уже были на карте}}",
   "joinerReviewQuestion": "Это вы?",
+  "joinerReviewOpen": "Проверить совпадения на картах",
   "joinerReviewConfirm": "Это я",
   "joinerReviewReject": "Не я",
   "joinerReviewContinue": "Продолжить",

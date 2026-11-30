@@ -5,11 +5,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 final class JoinerReviewDismissals {
   final _preferences = SharedPreferencesAsync();
 
-  Future<bool> wasDismissed(String accountId) async =>
-      await _preferences.getBool(_key(accountId)) ?? false;
+  /// Null means the account has never closed a review.
+  Future<Set<String>?> read(String accountId) async {
+    final ids = await _preferences.getStringList(_proposalKey(accountId));
+    if (ids != null) return ids.toSet();
 
-  Future<void> dismiss(String accountId) =>
-      _preferences.setBool(_key(accountId), true);
+    // Older clients only recorded that the review was seen.
+    final dismissed = await _preferences.getBool(
+      'joinerReview:dismissed:$accountId',
+    );
+    return dismissed == true ? <String>{} : null;
+  }
 
-  static String _key(String accountId) => 'joinerReview:dismissed:$accountId';
+  Future<void> save(String accountId, Set<String> proposalIds) =>
+      _preferences.setStringList(_proposalKey(accountId), proposalIds.toList());
+
+  static String _proposalKey(String accountId) =>
+      'joinerReview:shownProposals:$accountId';
 }

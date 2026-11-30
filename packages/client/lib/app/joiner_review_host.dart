@@ -8,10 +8,11 @@ import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/phantoms/data/repository/joiner_review_dismissals.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/screen/joiner_review_screen.dart';
+import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
 
 import 'router/root_router.dart';
 
-/// Presents the first nonempty review above the account's current destination.
+/// Presents reviews with proposals the account has not seen.
 class JoinerReviewHost extends StatefulWidget {
   const JoinerReviewHost({
     required this.router,
@@ -28,12 +29,15 @@ class JoinerReviewHost extends StatefulWidget {
 
 class _JoinerReviewHostState extends State<JoinerReviewHost> {
   final _logger = Logger('JoinerReview');
-  final _dismissedAccounts = <String>{};
+  final _shownProposals = <String, Set<String>>{};
   final _repository = GetIt.I.maybeGet<PhantomRepositoryPort>();
   final _dismissals = GetIt.I.maybeGet<JoinerReviewDismissals>();
   StreamSubscription<RealtimeCatchUp>? _catchUps;
   MaterialPageRoute<void>? _visibleReview;
   bool _checking = false;
+  bool _refreshRequested = false;
+  bool _openPendingRequested = false;
+  bool _hasPending = false;
   int _accountGeneration = 0;
 
   @override
@@ -62,17 +66,35 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         previous.isBootstrapping != current.isBootstrapping,
     listener: (_, _) {
       _accountGeneration++;
+      _openPendingRequested = false;
+      _setHasPending(false);
       final route = _visibleReview;
       if (route != null && route.isActive) {
         route.navigator?.removeRoute(route);
       }
       _scheduleReview();
     },
-    child: widget.child,
+    child: JoinerReviewEntryScope(
+      openReview: _hasPending ? _openPendingReview : null,
+      child: widget.child,
+    ),
   );
+
+  void _setHasPending(bool value) {
+    if (_hasPending != value) setState(() => _hasPending = value);
+  }
+
+  void _openPendingReview() {
+    _openPendingRequested = true;
+    _scheduleReview();
+  }
 
   void _scheduleReview() {
     if (_repository == null) return;
+    if (_checking) {
+      _refreshRequested = true;
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_showReview());
     });
@@ -87,11 +109,12 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
     if (repository == null ||
         !auth.isAuthenticated ||
         auth.isBootstrapping ||
-        _checking ||
-        _dismissedAccounts.contains(accountId)) {
+        _checking) {
       return;
     }
 
+    final openPending = _openPendingRequested;
+    _openPendingRequested = false;
     _checking = true;
     final generation = _accountGeneration;
     bool isCurrent() =>
@@ -99,13 +122,22 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         generation == _accountGeneration &&
         authCubit.state.currentAccountId == accountId;
     try {
-      if (await _dismissals?.wasDismissed(accountId) ?? false) {
-        _dismissedAccounts.add(accountId);
-        return;
-      }
+      final shown =
+          _shownProposals[accountId] ?? await _dismissals?.read(accountId);
       if (!isCurrent()) return;
       final review = await repository.fetchJoinerReview();
-      if (!isCurrent() || review.isEmpty) return;
+      if (!isCurrent()) return;
+      final hasPending = review.pendingProposals.isNotEmpty;
+      _setHasPending(hasPending);
+      final proposalIds = review.pendingProposals.map(
+        (proposal) => proposal.id,
+      );
+      if (openPending) {
+        if (!hasPending) return;
+      } else if (review.isEmpty ||
+          (shown != null && proposalIds.every(shown.contains))) {
+        return;
+      }
 
       var navigator = widget.router.navigatorKey.currentState;
       if (navigator == null) {
@@ -117,21 +149,31 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
       if (navigator == null || !navigator.mounted) return;
       final route = MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) =>
-            JoinerReviewScreen(review: review, repository: repository),
+        builder: (_) => JoinerReviewScreen(
+          review: review,
+          repository: repository,
+          onPendingChanged: (hasPending) {
+            if (isCurrent()) _setHasPending(hasPending);
+          },
+        ),
       );
+      // A review opened by a catch-up also fulfils a tap queued during its read.
+      _openPendingRequested = false;
       _visibleReview = route;
       await navigator.push(route);
       _visibleReview = null;
       if (isCurrent()) {
-        _dismissedAccounts.add(accountId);
-        await _dismissals?.dismiss(accountId);
+        final seen = _shownProposals[accountId] = {...?shown, ...proposalIds};
+        await _dismissals?.save(accountId, seen);
       }
     } on Exception catch (error, trace) {
       _logger.warning('Could not check joiner review', error, trace);
     } finally {
       _checking = false;
-      if (mounted && generation != _accountGeneration) _scheduleReview();
+      if (mounted && _refreshRequested) {
+        _refreshRequested = false;
+        _scheduleReview();
+      }
     }
   }
 }
