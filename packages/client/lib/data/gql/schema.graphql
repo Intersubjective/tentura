@@ -4134,6 +4134,8 @@ type mutation_root {
   phantomInviteEnsure(id: String!): String!
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!
+  phantomLinkProposalAnswer(id: String!, confirm: Boolean!): Boolean!
+  phantomLinkProposalRemoveMe: Boolean!
   phantomForwardCancel(id: String!, mergeId: String!): Boolean!
   phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
   phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
@@ -4811,6 +4813,7 @@ input polling_variant_stream_cursor_value_input {
 }
 
 type query_root {
+  joinerReview: v2_JoinerReview!
   personFieldItems(personId: String!, bucket: String!, query: String, cursor: String): v2_PersonFieldItemsPage!
   personNote(subjectUserId: String, subjectPhantomId: String): [v2_PersonNoteSection!]
   personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
@@ -8467,6 +8470,7 @@ type v2_PhantomImportRefused {
 type v2_ConstellationPhantom {
   id: String!
   ownerId: String
+  removalRequested: Boolean
   displayName: String!
   emoji: String
   hasPrivateAvatar: Boolean!
@@ -8476,6 +8480,22 @@ type v2_ConstellationPhantom {
   inviteState: String!
   inviteCreatedAt: String
   createdAt: String!
+}
+
+type v2_JoinerReview {
+  count: Int!
+  owners: [v2_JoinerReviewOwner!]!
+  pendingProposals: [v2_JoinerReviewProposal!]!
+}
+
+type v2_JoinerReviewOwner {
+  id: String!
+  title: String!
+}
+
+type v2_JoinerReviewProposal {
+  id: String!
+  ownerTitle: String!
 }
 
 type v2_ConstellationMemberWeb {

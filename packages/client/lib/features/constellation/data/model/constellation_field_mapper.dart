@@ -110,6 +110,7 @@ Phantom _mapPhantom(
   return Phantom(
     id: row.id,
     ownerId: row.ownerId,
+    removalRequested: row.removalRequested ?? false,
     displayName: row.displayName,
     emoji: row.emoji,
     hasPrivateAvatar: row.hasPrivateAvatar,

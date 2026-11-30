@@ -1,0 +1,3 @@
+mutation PhantomLinkProposalAnswer($id: String!, $confirm: Boolean!) {
+  phantomLinkProposalAnswer(id: $id, confirm: $confirm)
+}

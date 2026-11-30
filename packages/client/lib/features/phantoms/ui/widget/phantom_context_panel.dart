@@ -173,6 +173,11 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
               ],
             ),
             TenturaStatusText(status, maxLines: null),
+            if (person.removalRequested)
+              TenturaStatusText(
+                l10n.personPanelRemovalRequested,
+                maxLines: null,
+              ),
             if (widget.tags.isNotEmpty) ...[
               SizedBox(height: tt.rowGap),
               Wrap(

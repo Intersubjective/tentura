@@ -1,0 +1,13 @@
+query JoinerReview {
+  joinerReview {
+    count
+    owners {
+      id
+      title
+    }
+    pendingProposals {
+      id
+      ownerTitle
+    }
+  }
+}
