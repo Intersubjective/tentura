@@ -25,6 +25,12 @@ const _chloe = 'U781b40000003';
 const _diana = 'U781b40000004';
 const _joiner = 'U781b40000005';
 const _other = 'U781b40000006';
+const _privateEntryName = 'Private map nickname';
+const _privateContactName = 'Private account nickname';
+const _privateNote = 'Private reminder for this contact';
+const _withdrawalSuccess = {
+  'data': {'phantomLinkProposalRemoveMe': true},
+};
 
 const _accountNames = {
   _alice: 'Alice Petrov',
@@ -79,6 +85,235 @@ Future<void> main() async {
     });
 
     setUp(() => fixture.reset());
+
+    group('Withdrawing from other people’s maps', () {
+      test(
+        'rejects only the caller’s pending proposals and preserves private map data',
+        () async {
+          final alice = await fixture.proposeLink(
+            _alice,
+            withPrivateData: true,
+          );
+          final boris = await fixture.proposeLink(
+            _boris,
+            withPrivateData: true,
+          );
+          final confirmed = await fixture.proposeLink(_chloe);
+          final rejected = await fixture.proposeLink(_diana);
+          final withdrawn = await fixture.proposeLink(_other);
+          final forOtherAccount = await fixture.proposeLink(
+            _alice,
+            recipient: _other,
+          );
+          final unrelatedEntry = await fixture._createEntry(_alice);
+          await api.answer(confirmed.id, confirm: true);
+          await api.answer(rejected.id, confirm: false);
+          await fixture.undo(owner: _other, entry: withdrawn.entry);
+
+          final before = {
+            alice.id: 'pending',
+            boris.id: 'pending',
+            confirmed.id: 'confirmed',
+            rejected.id: 'rejected',
+            withdrawn.id: 'withdrawn',
+            forOtherAccount.id: 'pending',
+          };
+          expect(await fixture.allProposalStates(), before);
+          await _expectPending(api, _joiner, [alice.id, boris.id]);
+          await _expectPending(api, _other, [forOtherAccount.id]);
+          final unmarked = {
+            alice.entry: null,
+            boris.entry: null,
+            confirmed.entry: null,
+            rejected.entry: null,
+            withdrawn.entry: null,
+            forOtherAccount.entry: null,
+            unrelatedEntry: null,
+          };
+          expect(await fixture.removalMarks(), unmarked);
+          final alicePrivate = await fixture.privateMapData(
+            _alice,
+            alice.entry,
+          );
+          final borisPrivate = await fixture.privateMapData(
+            _boris,
+            boris.entry,
+          );
+          _expectPrivateMapData(
+            alicePrivate,
+            _alice,
+            alice.entry,
+            alice.mergeId,
+          );
+          _expectPrivateMapData(
+            borisPrivate,
+            _boris,
+            boris.entry,
+            boris.mergeId,
+          );
+
+          expect(await api.withdrawFromMaps(), _withdrawalSuccess);
+
+          expect(await fixture.allProposalStates(), {
+            ...before,
+            alice.id: 'rejected',
+            boris.id: 'rejected',
+          });
+          await _expectPending(api, _joiner, []);
+          await _expectPending(api, _other, [forOtherAccount.id]);
+          expect(await fixture.removalMarks(), {
+            ...unmarked,
+            alice.entry: isA<String>().having(
+              DateTime.tryParse,
+              'timestamp',
+              isNotNull,
+            ),
+            boris.entry: isA<String>().having(
+              DateTime.tryParse,
+              'timestamp',
+              isNotNull,
+            ),
+          });
+          expect(
+            await fixture.privateMapData(_alice, alice.entry),
+            alicePrivate,
+          );
+          expect(
+            await fixture.privateMapData(_boris, boris.entry),
+            borisPrivate,
+          );
+        },
+      );
+
+      test(
+        'only an entry’s owner sees its mark after undoing the link',
+        () async {
+          final alice = await fixture.proposeLink(_alice);
+          final boris = await fixture.proposeLink(_boris);
+          final aliceUnmarked = await fixture._createEntry(_alice);
+          final joinerEntry = await fixture._createEntry(_joiner);
+          final chloeEntry = await fixture._createEntry(_chloe);
+          await _expectPending(api, _joiner, [alice.id, boris.id]);
+          final reply = await api.withdrawFromMaps();
+          expect(reply, _withdrawalSuccess);
+          await fixture.undo(owner: _alice, entry: alice.entry);
+          await fixture.undo(owner: _boris, entry: boris.entry);
+
+          final unmarked = isA<Map<String, Object?>>().having(
+            (entry) => entry['removalRequested'],
+            'removalRequested',
+            anyOf(false, isNull),
+          );
+          final aliceField = await api.fieldWithRemovalMarks(_alice);
+          expect(
+            aliceField['phantoms'],
+            unorderedEquals([
+              {'id': alice.entry, 'ownerId': _alice, 'removalRequested': true},
+              allOf(
+                containsPair('id', aliceUnmarked),
+                containsPair('ownerId', _alice),
+                unmarked,
+              ),
+            ]),
+          );
+          for (final (actor, entry, mark) in [
+            (_boris, boris.entry, true),
+            (_joiner, joinerEntry, false),
+            (_chloe, chloeEntry, false),
+          ]) {
+            final override = await api.fieldWithViewerOverride(
+              actor: actor,
+              viewer: _alice,
+            );
+            expect(
+              override['errors'],
+              contains(containsPair('message', contains('viewerId'))),
+              reason: 'Alice’s Field requested as $actor',
+            );
+            expect(override['data'], isNull);
+
+            final field = await api.fieldWithRemovalMarks(actor);
+            expect(field['phantoms'], [
+              allOf(
+                containsPair('id', entry),
+                containsPair('ownerId', actor),
+                mark ? containsPair('removalRequested', true) : unmarked,
+              ),
+            ], reason: 'Field requested as $actor');
+            expect(
+              jsonEncode(field),
+              isNot(contains(alice.entry)),
+              reason: 'Alice’s private entry in the Field requested as $actor',
+            );
+          }
+        },
+      );
+
+      test(
+        'succeeds and preserves proposal states and marks when none are pending for the caller',
+        () async {
+          final answered = await fixture.proposeLink(_alice);
+          await api.answer(answered.id, confirm: false);
+          final unrelated = await fixture.proposeLink(
+            _boris,
+            recipient: _other,
+          );
+          final states = {answered.id: 'rejected', unrelated.id: 'pending'};
+          final marks = {answered.entry: null, unrelated.entry: null};
+          expect(await fixture.allProposalStates(), states);
+          expect(await fixture.removalMarks(), marks);
+          await _expectPending(api, _joiner, []);
+
+          expect(await api.withdrawFromMaps(), _withdrawalSuccess);
+
+          expect(await fixture.allProposalStates(), states);
+          expect(await fixture.removalMarks(), marks);
+        },
+      );
+
+      test(
+        'a second request preserves the first request’s removal timestamps',
+        () async {
+          final alice = await fixture.proposeLink(_alice);
+          final boris = await fixture.proposeLink(_boris);
+          final untouched = await fixture.proposeLink(
+            _chloe,
+            recipient: _other,
+          );
+          final before = {
+            alice.id: 'pending',
+            boris.id: 'pending',
+            untouched.id: 'pending',
+          };
+          expect(await fixture.allProposalStates(), before);
+          expect(await fixture.removalMarks(), {
+            alice.entry: null,
+            boris.entry: null,
+            untouched.entry: null,
+          });
+
+          expect(await api.withdrawFromMaps(), _withdrawalSuccess);
+
+          final states = await fixture.allProposalStates();
+          final marks = await fixture.removalMarks();
+          expect(states, {
+            ...before,
+            alice.id: 'rejected',
+            boris.id: 'rejected',
+          });
+          expect(marks, {
+            alice.entry: isNotNull,
+            boris.entry: isNotNull,
+            untouched.entry: isNull,
+          });
+
+          expect(await api.withdrawFromMaps(), _withdrawalSuccess);
+
+          expect(await fixture.allProposalStates(), states);
+          expect(await fixture.removalMarks(), marks);
+        },
+      );
+    });
 
     test(
       'shows account names for both signup and later invitation merges',
@@ -258,6 +493,62 @@ Future<void> main() async {
   }, skip: skip);
 }
 
+Future<void> _expectPending(_Api api, String actor, List<String> ids) async {
+  final data = await api.pendingProposals(actor);
+  final expected = unorderedEquals([
+    for (final id in ids) {'id': id},
+  ]);
+  expect(data, {
+    'phantomLinkProposals': expected,
+    'joinerReview': {'pendingProposals': expected},
+  });
+}
+
+void _expectPrivateMapData(
+  Map<String, Object?> record,
+  String owner,
+  String entry,
+  String mergeId,
+) {
+  final tag = 'PT${entry.substring(2)}';
+  final privateRows = {
+    'pin': {
+      'viewer_id': owner,
+      'target_kind': 'PERSON',
+      'target_id': _joiner,
+      'x_units': 1.25,
+      'y_units': 2.5,
+    },
+    'entry_tag': {'tag_id': tag, 'owner_id': owner, 'phantom_id': entry},
+    'account_tag': {'tag_id': tag, 'owner_id': owner, 'person_id': _joiner},
+    'note': {
+      'owner_id': owner,
+      'subject_phantom_id': entry,
+      'body': _privateNote,
+    },
+    'contact': {
+      'viewer_id': owner,
+      'subject_id': _joiner,
+      'contact_name': _privateContactName,
+    },
+  };
+  for (final row in privateRows.entries) {
+    final raw = record[row.key];
+    expect(raw, isA<String>(), reason: 'Missing ${row.key} for $owner');
+    final decoded = jsonDecode(raw! as String);
+    for (final field in row.value.entries) {
+      expect(
+        decoded,
+        containsPair(field.key, field.value),
+        reason: '${row.key} for $owner',
+      );
+    }
+  }
+  expect(record, containsPair('display_name', _privateEntryName));
+  expect(record, containsPair('merged_user_id', _joiner));
+  expect(record, containsPair('current_merge_id', mergeId));
+}
+
 void _expectReview(
   Map<String, Object?> reply, {
   List<String> owners = const [],
@@ -296,6 +587,56 @@ final class _Api {
 
   Future<Map<String, Object?>> review({String? actor = _joiner}) =>
       _graphql(_reviewQuery, const {}, actor: actor);
+
+  Future<Map<String, Object?>> withdrawFromMaps() => _graphql(
+    'mutation WithdrawFromMaps { phantomLinkProposalRemoveMe }',
+    const {},
+    actor: _joiner,
+  );
+
+  Future<Map<String, Object?>> pendingProposals(String actor) async {
+    final reply = await _graphql(
+      '''
+query PendingMapLinks {
+  phantomLinkProposals { id }
+  joinerReview { pendingProposals { id } }
+}
+''',
+      const {},
+      actor: actor,
+    );
+    expect(reply['errors'], isNull, reason: jsonEncode(reply));
+    return reply['data']! as Map<String, Object?>;
+  }
+
+  Future<Map<String, Object?>> fieldWithViewerOverride({
+    required String actor,
+    required String viewer,
+  }) => _graphql(
+    r'query ReadAnotherField($viewerId: String!) {'
+    r' constellationField(viewerId: $viewerId) { phantoms { id } } }',
+    {'viewerId': viewer},
+    actor: actor,
+  );
+
+  Future<Map<String, Object?>> fieldWithRemovalMarks(String actor) async {
+    final reply = await _graphql(
+      '''
+query PrivateMapEntries {
+  constellationField {
+    phantoms { id ownerId removalRequested }
+    peers { id mergedPhantomId }
+    linkHints { phantomId userId }
+  }
+}
+''',
+      const {},
+      actor: actor,
+    );
+    expect(reply['errors'], isNull, reason: jsonEncode(reply));
+    final data = reply['data']! as Map<String, Object?>;
+    return data['constellationField']! as Map<String, Object?>;
+  }
 
   Future<void> answer(String id, {required bool confirm}) => mutate(
     'phantomLinkProposalAnswer',
@@ -461,35 +802,50 @@ WHERE id = @entry AND owner_id = @owner
     ], reason: 'Invitation merge for $entry');
   }
 
-  Future<({String id, String entry})> proposeLink(String owner) async {
-    final entry = await _createEntry(owner);
+  Future<({String id, String entry, String mergeId})> proposeLink(
+    String owner, {
+    String recipient = _joiner,
+    bool withPrivateData = false,
+  }) async {
+    final entry = await _createEntry(
+      owner,
+      displayName: withPrivateData ? _privateEntryName : null,
+    );
+    if (withPrivateData) {
+      await _seedPrivateMapData(owner, entry, recipient);
+    }
     await _writer.execute(
       Sql.named('''
 INSERT INTO public.vote_user (subject, object, amount) VALUES (@owner, @user, 1)
 ON CONFLICT DO NOTHING
 '''),
-      parameters: {'owner': owner, 'user': _joiner},
+      parameters: {'owner': owner, 'user': recipient},
     );
     await _api.mutate(
       'phantomLink',
       r'mutation Link($phantomId: String!, $userId: String!) {'
           r' phantomLink(phantomId: $phantomId, userId: $userId) }',
-      {'phantomId': entry, 'userId': _joiner},
+      {'phantomId': entry, 'userId': recipient},
       actor: owner,
     );
     final proposals = await _ownerSql(
       owner,
       '''
-SELECT p.id, p.state FROM public.phantom_link_proposal p
+SELECT p.id, p.state, p.merge_id FROM public.phantom_link_proposal p
 JOIN public.phantom_merge m ON m.id = p.merge_id
 WHERE m.phantom_id = @entry AND p.owner_id = @owner AND p.user_id = @user
 ''',
-      {'entry': entry, 'user': _joiner},
+      {'entry': entry, 'user': recipient},
     );
     expect(proposals, [
-      [matches(r'^LP[0-9a-f]{12}$'), 'pending'],
+      [matches(r'^LP[0-9a-f]{12}$'), 'pending', isA<String>()],
     ]);
-    return (id: proposals.single.first! as String, entry: entry);
+    final proposal = proposals.single;
+    return (
+      id: proposal[0]! as String,
+      entry: entry,
+      mergeId: proposal[2]! as String,
+    );
   }
 
   Future<void> undo({required String owner, required String entry}) async {
@@ -520,7 +876,115 @@ SELECT current_merge_id FROM public.phantom WHERE id = @entry AND owner_id = @ow
     return {for (final row in result) row[0]! as String: row[1]! as String};
   }
 
-  Future<String> _createEntry(String owner) async {
+  Future<Map<String, String>> allProposalStates() async {
+    final result = await _writer.execute(
+      'SELECT id, state FROM public.phantom_link_proposal',
+    );
+    return {for (final row in result) row[0]! as String: row[1]! as String};
+  }
+
+  Future<Map<String, String?>> removalMarks() async {
+    // Reading the optional JSON key lets the baseline reach the mutation even
+    // before the column exists. The affected entries must later have timestamps.
+    final result = await _writer.execute(
+      "SELECT id, to_jsonb(p)->>'removal_requested_at' FROM public.phantom p",
+    );
+    return {for (final row in result) row[0]! as String: row[1] as String?};
+  }
+
+  Future<void> _seedPrivateMapData(
+    String owner,
+    String entry,
+    String recipient,
+  ) async {
+    final suffix = entry.substring(2);
+    final tag = 'PT$suffix';
+    await _ownerSql(
+      owner,
+      '''
+INSERT INTO public.person_tag (id, owner_id, name, glyph, color, ord)
+VALUES (@tag, @owner, 'Neighbours', 'N', 0, 0)
+''',
+      {'tag': tag},
+    );
+    await _ownerSql(
+      owner,
+      '''
+INSERT INTO public.phantom_tag_member (tag_id, owner_id, phantom_id, source)
+VALUES (@tag, @owner, @entry, 0)
+''',
+      {'tag': tag, 'entry': entry},
+    );
+    await _ownerSql(
+      owner,
+      '''
+INSERT INTO public.person_tag_member (tag_id, owner_id, person_id, source)
+VALUES (@tag, @owner, @recipient, 0)
+''',
+      {'tag': tag, 'recipient': recipient},
+    );
+    await _ownerSql(
+      owner,
+      '''
+INSERT INTO public.user_contact (viewer_id, subject_id, contact_name)
+VALUES (@owner, @recipient, @name)
+''',
+      {'recipient': recipient, 'name': _privateContactName},
+    );
+    await _ownerSql(
+      owner,
+      '''
+INSERT INTO public.constellation_anchor_cursor (viewer_id) VALUES (@owner)
+''',
+      const {},
+    );
+    await _ownerSql(
+      owner,
+      '''
+INSERT INTO public.constellation_anchor (
+  id, viewer_id, phantom_id, x_units, y_units,
+  coordinate_space_version, revision, placed_at
+) VALUES (@id, @owner, @entry, 1.25, 2.5, 1, 0, 'epoch')
+''',
+      {'id': 'CA$suffix', 'entry': entry},
+    );
+    await _ownerSql(
+      owner,
+      '''
+INSERT INTO public.person_note (owner_id, subject_phantom_id, body)
+VALUES (@owner, @entry, @body)
+''',
+      {'entry': entry, 'body': _privateNote},
+    );
+  }
+
+  Future<Map<String, Object?>> privateMapData(
+    String owner,
+    String entry,
+  ) async {
+    final rows = await _ownerSql(
+      owner,
+      '''
+SELECT
+  (SELECT to_jsonb(a)::text FROM public.constellation_anchor a
+   WHERE a.viewer_id = @owner AND a.target_kind = 'PERSON' AND a.target_id = @user) AS pin,
+  (SELECT to_jsonb(m)::text FROM public.phantom_tag_member m
+   WHERE m.owner_id = @owner AND m.phantom_id = @entry) AS entry_tag,
+  (SELECT to_jsonb(m)::text FROM public.person_tag_member m
+   WHERE m.owner_id = @owner AND m.person_id = @user) AS account_tag,
+  (SELECT to_jsonb(n)::text FROM public.person_note n
+   WHERE n.owner_id = @owner AND n.subject_phantom_id = @entry) AS note,
+  (SELECT to_jsonb(c)::text FROM public.user_contact c
+   WHERE c.viewer_id = @owner AND c.subject_id = @user) AS contact,
+  p.display_name, p.merged_user_id, p.current_merge_id
+FROM public.phantom p WHERE p.owner_id = @owner AND p.id = @entry
+''',
+      {'entry': entry, 'user': _joiner},
+    );
+    return rows.single.toColumnMap();
+  }
+
+  Future<String> _createEntry(String owner, {String? displayName}) async {
     final number = ++_entryNumber;
     final entry = 'PH${number.toRadixString(16).padLeft(12, '0')}';
     await _ownerSql(
@@ -529,7 +993,7 @@ SELECT current_merge_id FROM public.phantom WHERE id = @entry AND owner_id = @ow
 INSERT INTO public.phantom (id, owner_id, display_name)
 VALUES (@entry, @owner, @name)
 ''',
-      {'entry': entry, 'name': 'Private map nickname $number'},
+      {'entry': entry, 'name': displayName ?? 'Private map nickname $number'},
     );
     return entry;
   }

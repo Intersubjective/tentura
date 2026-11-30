@@ -65,8 +65,10 @@ final class PhantomMergeCase {
     };
   }
 
-  Future<List<String>> pendingLinkProposalIds(String userId) =>
-      _merges.pendingLinkProposalIds(userId);
+  Future<List<String>> pendingLinkProposalIds(String userId) async => [
+    for (final proposal in await _merges.pendingLinkProposals(userId))
+      proposal.id,
+  ];
 
   Future<PhantomJoinerReview> joinerReview(String userId) =>
       _merges.joinerReview(userId);
@@ -86,6 +88,23 @@ final class PhantomMergeCase {
         )) {
       throw const IdNotFoundException(description: 'Link proposal not found');
     }
+    return true;
+  }
+
+  Future<bool> removeFromMaps(String userId) async {
+    final pending = await _merges.pendingLinkProposals(userId);
+    if (pending.isEmpty) return true;
+
+    final owners = {for (final proposal in pending) proposal.ownerId};
+    final proposalIds = [for (final proposal in pending) proposal.id];
+    // Owner invalidations must omit the requesting account's identity.
+    await _ownerGraph.run(owners, '', (scope) {
+      return _merges.rejectLinkProposalsForRemoval(
+        scope,
+        userId: userId,
+        proposalIds: proposalIds,
+      );
+    });
     return true;
   }
 

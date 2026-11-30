@@ -57,7 +57,9 @@ abstract interface class PhantomMergeRepositoryPort {
     required String displayName,
   });
 
-  Future<List<String>> pendingLinkProposalIds(String userId);
+  Future<List<({String id, String ownerId})>> pendingLinkProposals(
+    String userId,
+  );
 
   Future<PhantomJoinerReview> joinerReview(String userId);
 
@@ -66,6 +68,13 @@ abstract interface class PhantomMergeRepositoryPort {
     required String id,
     required String userId,
     required bool confirm,
+  });
+
+  /// Rejects the caller's still-pending proposals and marks the affected entries.
+  Future<void> rejectLinkProposalsForRemoval(
+    OwnerGraphScope scope, {
+    required String userId,
+    required List<String> proposalIds,
   });
 
   /// Locks an owned, current merge and returns its ID. Active and orphaned

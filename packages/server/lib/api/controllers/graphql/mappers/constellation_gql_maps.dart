@@ -48,6 +48,7 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'inviteState': phantom.inviteState.name,
         'inviteCreatedAt': phantom.inviteCreatedAt?.toIso8601String(),
         'createdAt': phantom.createdAt.toIso8601String(),
+        'removalRequested': phantom.removalRequested,
       },
   ],
   'ties': snapshot.ties.map(phantomTieToGqlMap).toList(growable: false),

@@ -81,6 +81,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationPeopleTags().all,
   ...const MutationPhantom().all,
   const PhantomLinkProposalFields().answer,
+  const PhantomLinkProposalFields().removeMe,
   const PhantomTieFields().create,
   const PhantomTieFields().delete,
   ...MutationPost().all,

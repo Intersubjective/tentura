@@ -80,4 +80,10 @@ final class PhantomLinkProposalFields extends GqlNodeBase {
       confirm: _confirm.fromArgsNonNullable(args),
     ),
   );
+
+  GraphQLObjectField<dynamic, dynamic> get removeMe => GraphQLObjectField(
+    'phantomLinkProposalRemoveMe',
+    graphQLBoolean.nonNullable(),
+    resolve: (_, args) => _case.removeFromMaps(getCredentials(args).sub),
+  );
 }

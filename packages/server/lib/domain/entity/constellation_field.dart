@@ -64,6 +64,7 @@ class PhantomRecord {
     required this.inviteCreatedAt,
     required this.createdAt,
     this.privateAvatarObjectKey,
+    this.removalRequested = false,
   });
 
   final String id;
@@ -74,6 +75,7 @@ class PhantomRecord {
   final DateTime? inviteCreatedAt;
   final DateTime createdAt;
   final String? privateAvatarObjectKey;
+  final bool removalRequested;
 
   bool get hasPrivateAvatar => privateAvatarObjectKey != null;
 

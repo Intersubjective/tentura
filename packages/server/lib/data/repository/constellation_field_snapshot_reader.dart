@@ -321,7 +321,7 @@ SELECT vu.object AS id, 'contact' AS row_type, NULL::text AS display_name,
        NULL::text[] AS own_tag_ids, NULL::text AS invite_created_at,
        NULL::text AS private_avatar_object_key, NULL::text AS kind,
        NULL::text AS from_id, NULL::text AS to_id,
-       NULL::timestamptz AS tie_created_at
+       NULL::timestamptz AS tie_created_at, false AS removal_requested
 FROM public.vote_user vu
 INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
@@ -347,12 +347,12 @@ SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
        (
          SELECT a.object_key FROM public.person_private_avatar a
          WHERE a.owner_id = p.owner_id AND a.subject_phantom_id = p.id
-       ), NULL, NULL, NULL, NULL
+       ), NULL, NULL, NULL, NULL, p.removal_requested_at IS NOT NULL
 FROM public.phantom p
 WHERE p.owner_id = $1 AND p.merged_at IS NULL AND p.merged_user_id IS NULL
 UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at
+       kind, from_id, to_id, created_at, false
 '''
           'FROM ($phantomTieRowsSql) AS ties ORDER BY tie_created_at NULLS FIRST, id',
           variables: [Variable.withString(viewerId)],
@@ -384,6 +384,7 @@ SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
             privateAvatarObjectKey: row.readNullable<String>(
               'private_avatar_object_key',
             ),
+            removalRequested: row.read<bool>('removal_requested'),
           ),
         );
       } else {
