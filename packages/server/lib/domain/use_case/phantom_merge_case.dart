@@ -65,6 +65,27 @@ final class PhantomMergeCase {
     };
   }
 
+  Future<List<String>> pendingLinkProposalIds(String userId) =>
+      _merges.pendingLinkProposalIds(userId);
+
+  static final _linkProposalId = RegExp(r'^LP[0-9a-f]{12}$');
+
+  Future<bool> answerLinkProposal({
+    required String id,
+    required String userId,
+    required bool confirm,
+  }) async {
+    if (!_linkProposalId.hasMatch(id) ||
+        !await _merges.answerLinkProposal(
+          id: id,
+          userId: userId,
+          confirm: confirm,
+        )) {
+      throw const IdNotFoundException(description: 'Link proposal not found');
+    }
+    return true;
+  }
+
   Future<bool> unmerge({
     required String ownerId,
     required String phantomId,

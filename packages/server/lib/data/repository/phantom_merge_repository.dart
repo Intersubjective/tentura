@@ -336,6 +336,15 @@ WHERE owner_id = $1 AND id = $2
 ''',
       [ownerId, phantomId, userId, origin.code, mergeId],
     );
+    if (origin == PhantomMergeOrigin.manualLink) {
+      await _database.customStatement(
+        r'''
+INSERT INTO public.phantom_link_proposal (id, merge_id, owner_id, user_id)
+SELECT $1, id, owner_id, user_id FROM public.phantom_merge WHERE id = $2
+''',
+        [generateId('LP'), mergeId],
+      );
+    }
     await _attention.recordPersonMerged(
       ownerId: ownerId,
       phantomId: phantomId,
@@ -365,6 +374,42 @@ WHERE owner_id = $1 AND id = $2
 ''',
       [phantomId],
     );
+  }
+
+  @override
+  Future<List<String>> pendingLinkProposalIds(String userId) async {
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT id FROM public.phantom_link_proposal
+WHERE user_id = $1 AND state = 'pending'
+ORDER BY id
+''',
+          variables: [Variable.withString(userId)],
+        )
+        .get();
+    return [for (final row in rows) row.read<String>('id')];
+  }
+
+  @override
+  Future<bool> answerLinkProposal({
+    required String id,
+    required String userId,
+    required bool confirm,
+  }) async {
+    final count = await _database.customUpdate(
+      r'''
+UPDATE public.phantom_link_proposal
+SET state = CASE WHEN $3 THEN 'confirmed' ELSE 'rejected' END
+WHERE id = $1 AND user_id = $2 AND state = 'pending'
+''',
+      variables: [
+        Variable.withString(id),
+        Variable.withString(userId),
+        Variable.withBool(confirm),
+      ],
+    );
+    return count == 1;
   }
 
   @override
@@ -449,6 +494,10 @@ WITH reactivated AS (
   WHERE sender_id = $1 AND merge_id = $2
     AND phantom_id IN (SELECT id FROM reactivated)
     AND state IN ('claimed', 'offered')
+), withdrawn_proposal AS (
+  UPDATE public.phantom_link_proposal SET state = 'withdrawn'
+  WHERE merge_id = $2 AND state = 'pending'
+    AND EXISTS (SELECT 1 FROM reactivated)
 )
 UPDATE public.phantom_merge SET undone_at = now()
 WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)

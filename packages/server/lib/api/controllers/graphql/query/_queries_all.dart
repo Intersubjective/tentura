@@ -2,6 +2,7 @@ import 'package:graphql_schema2/graphql_schema2.dart';
 
 import '../email_discoverability_fields.dart';
 import '../person_note_fields.dart';
+import '../phantom_link_proposal_fields.dart';
 import '../phantom_tie_fields.dart';
 import 'query_beacon_display.dart';
 import 'query_beacon_hierarchy.dart';
@@ -72,6 +73,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryContact().all,
   const PersonNoteFields().read,
   const PersonNoteFields().search,
+  const PhantomLinkProposalFields().read,
   const PhantomTieFields().read,
   ...QueryHelpOffererForwardPath().all,
   ...QueryCoordination().all,

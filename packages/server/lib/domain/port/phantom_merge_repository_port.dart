@@ -52,6 +52,15 @@ abstract interface class PhantomMergeRepositoryPort {
     required String displayName,
   });
 
+  Future<List<String>> pendingLinkProposalIds(String userId);
+
+  /// Applies an answer only while the proposal is pending for this account.
+  Future<bool> answerLinkProposal({
+    required String id,
+    required String userId,
+    required bool confirm,
+  });
+
   /// Locks an owned, current merge and returns its ID. Active and orphaned
   /// entries have no undoable merge.
   Future<String?> lockCurrentMerge(

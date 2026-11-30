@@ -11,10 +11,14 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -257,12 +261,330 @@ Future<void> main() async {
         _expectLinkRefused(reply);
       },
     );
+    group('Manual link proposals', () {
+      Future<PgNotificationRecorder> recordRealtime() async {
+        final listener = await Connection.open(
+          target.databaseEnv.pgEndpoint,
+          settings: target.databaseEnv.pgEndpointSettings,
+        );
+        addTearDown(listener.close);
+        await listener.execute('LISTEN entity_changes');
+        final recorder = PgNotificationRecorder(
+          listener.channels['entity_changes'],
+        );
+        addTearDown(recorder.cancel);
+        await recorder.drain(sendBarrier: fixtures.notifyBarrier);
+        return recorder;
+      }
+
+      Future<String> linkAndReadProposal() async {
+        _expectLinked(await api.link(_contact));
+        final ids = await api.pendingProposalIds(_contact);
+        expect(ids, [isNotEmpty]);
+        return ids.single;
+      }
+
+      test(
+        'stores one pending proposal alongside the immediate private merge',
+        () async {
+          final votes = await fixtures.votes();
+          expect(votes, isNotEmpty);
+          _expectLinked(await api.link(_contact));
+
+          final mergeId = await fixtures.expectCurrentMerge(
+            _contact,
+            origin: 3,
+          );
+          expect(await fixtures.votes(), votes);
+          final proposals = await fixtures.proposals();
+          expect(proposals, [
+            allOf(
+              containsPair('id', isNotEmpty),
+              containsPair('owner_id', _owner),
+              containsPair('user_id', _contact),
+              containsPair('merge_id', mergeId),
+              containsPair('state', 'pending'),
+            ),
+          ]);
+          expect(await api.pendingProposalIds(_contact), [
+            proposals.single['id'],
+          ]);
+        },
+      );
+
+      test(
+        'gives only the joiner the proposal and only the owner merge notices',
+        () async {
+          await fixtures.trustContact(_other);
+          final peersBefore = await api.fieldPeers(_other);
+          expect(peersBefore, contains(containsPair('id', _contact)));
+          final attentionBefore = await fixtures.attentionFor([
+            _owner,
+            _contact,
+            _other,
+          ]);
+          final recorder = await recordRealtime();
+
+          _expectLinked(await api.link(_contact));
+          await recorder.flush(sendBarrier: fixtures.notifyBarrier);
+
+          expect(
+            recorder.messages,
+            contains(
+              allOf(
+                containsPair('entity', 'phantom'),
+                containsPair('user_ids', [_owner]),
+              ),
+            ),
+          );
+          for (final message in recorder.messages) {
+            expect(message, containsPair('user_ids', everyElement(_owner)));
+          }
+          final attentionAfter = await fixtures.attentionFor([
+            _owner,
+            _contact,
+            _other,
+          ]);
+          expect(attentionAfter, containsAll(attentionBefore));
+          expect(
+            attentionAfter.where((event) => !attentionBefore.contains(event)),
+            [
+              allOf(
+                containsPair('event_type', 'phantomMerged'),
+                containsPair('account_id', _owner),
+              ),
+            ],
+          );
+          expect(
+            await api.fieldPeers(_other),
+            unorderedEquals(peersBefore),
+          );
+          expect(await api.pendingProposalIds(_contact), [isNotEmpty]);
+          expect(await api.pendingProposalIds(_owner), isEmpty);
+          expect(await api.pendingProposalIds(_other), isEmpty);
+        },
+      );
+
+      for (final (path, origin) in [
+        ('Signing up with a map entry invitation', 1),
+        ('Accepting a map entry invitation as an existing account', 2),
+      ]) {
+        test('$path merges without a link proposal', () async {
+          final code = await fixtures.seedInvite();
+          final String joiner;
+          if (origin == 1) {
+            final signup = await getIt<CredentialAuthCase>().resolveOrCreate(
+              type: CredentialType.emailOtp,
+              identifier: 'link-proposal-$code@example.test',
+              displayName: 'New account',
+              inviteId: code,
+            );
+            expect(signup.isNewAccount, isTrue);
+            joiner = signup.accountId;
+          } else {
+            _expectSuccess(await api.acceptInvite(code), 'invitationAccept');
+            joiner = _other;
+          }
+          await getIt<PhantomMergeCase>().runDue(
+            leaseOwner: 'link-proposal-test-worker',
+            clock: DateTime.timestamp,
+          );
+
+          await fixtures.expectCurrentMerge(joiner, origin: origin);
+          expect(await api.pendingProposalIds(joiner), isEmpty);
+          expect(await fixtures.proposals(), isEmpty);
+        });
+      }
+
+      test(
+        'confirming clears the pending proposal and preserves the private merge and trust',
+        () async {
+          final votes = await fixtures.votes();
+          final id = await linkAndReadProposal();
+          final mergeId = await fixtures.expectCurrentMerge(
+            _contact,
+            origin: 3,
+          );
+
+          _expectSuccess(
+            await api.answerProposal(id, confirm: true),
+            'phantomLinkProposalAnswer',
+          );
+
+          expect(await api.pendingProposalIds(_contact), isEmpty);
+          await fixtures.expectProposalState(id, 'confirmed');
+          expect(
+            await fixtures.expectCurrentMerge(_contact, origin: 3),
+            mergeId,
+          );
+          expect(await fixtures.votes(), votes);
+        },
+      );
+
+      test(
+        'rejecting clears visibility and preserves the owner’s private map data',
+        () async {
+          await fixtures.seedPin();
+          await fixtures.seedNoteAndTag();
+          await fixtures.trustContact(_other);
+          final votes = await fixtures.votes();
+          final peersBefore = await api.fieldPeers(_other);
+          final attentionBefore = await fixtures.attentionFor([
+            _contact,
+            _other,
+          ]);
+          final recorder = await recordRealtime();
+          _expectLinked(await api.link(_contact));
+          final mergeId = await fixtures.expectCurrentMerge(
+            _contact,
+            origin: 3,
+          );
+          final history = await fixtures.rows('phantom_merge');
+          final pin = await fixtures.rows('constellation_anchor');
+          expect(pin, [
+            allOf(
+              containsPair('viewer_id', _owner),
+              containsPair('target_kind', 'PERSON'),
+              containsPair('target_id', _contact),
+            ),
+          ]);
+          final contact = await fixtures.contactName();
+          expect(contact, _name);
+          final personalData = await fixtures.noteAndTagRows();
+          expect(personalData, {
+            'notes': [containsPair('subject_phantom_id', _person)],
+            'entry tags': [containsPair('phantom_id', _person)],
+            'account tags': [containsPair('person_id', _contact)],
+          });
+          final ids = await api.pendingProposalIds(_contact);
+          expect(ids, [isNotEmpty]);
+          final id = ids.single;
+          await recorder.drain(sendBarrier: fixtures.notifyBarrier);
+
+          _expectSuccess(
+            await api.answerProposal(id, confirm: false),
+            'phantomLinkProposalAnswer',
+          );
+          await recorder.flush(sendBarrier: fixtures.notifyBarrier);
+
+          expect(await api.pendingProposalIds(_contact), isEmpty);
+          expect(await api.pendingProposalIds(_other), isEmpty);
+          expect(
+            await fixtures.attentionFor([_contact, _other]),
+            attentionBefore,
+          );
+          for (final message in recorder.messages) {
+            expect(message, containsPair('user_ids', everyElement(_owner)));
+          }
+          expect(
+            await api.fieldPeers(_other),
+            unorderedEquals(peersBefore),
+          );
+          await fixtures.expectProposalState(id, 'rejected');
+          expect(
+            await fixtures.expectCurrentMerge(_contact, origin: 3),
+            mergeId,
+          );
+          expect(await fixtures.rows('phantom_merge'), history);
+          expect(await fixtures.rows('constellation_anchor'), pin);
+          expect(await fixtures.contactName(), contact);
+          expect(await fixtures.noteAndTagRows(), personalData);
+          expect(await fixtures.votes(), votes);
+        },
+      );
+
+      test(
+        'only the addressed account can answer a pending proposal',
+        () async {
+          final id = await linkAndReadProposal();
+          for (final actor in [_owner, _other]) {
+            for (final confirm in [true, false]) {
+              _expectProposalAnswerRefused(
+                await api.answerProposal(id, confirm: confirm, actor: actor),
+                code: '1002',
+              );
+              expect(await api.pendingProposalIds(_contact), [id]);
+              await fixtures.expectProposalState(id, 'pending');
+            }
+          }
+        },
+      );
+
+      test('answering an unknown proposal returns not-found', () async {
+        _expectProposalAnswerRefused(
+          await api.answerProposal('LP000000000000', confirm: true),
+          code: '1002',
+        );
+      });
+
+      for (final (confirm, state) in [
+        (true, 'confirmed'),
+        (false, 'rejected'),
+      ]) {
+        test('an already $state proposal refuses both answers', () async {
+          final id = await linkAndReadProposal();
+          _expectSuccess(
+            await api.answerProposal(id, confirm: confirm),
+            'phantomLinkProposalAnswer',
+          );
+          await fixtures.expectProposalState(id, state);
+
+          for (final nextAnswer in [true, false]) {
+            _expectProposalAnswerRefused(
+              await api.answerProposal(id, confirm: nextAnswer),
+            );
+            await fixtures.expectProposalState(id, state);
+          }
+        });
+      }
+
+      test(
+        'undoing the private merge withdraws the proposal and prevents confirmation',
+        () async {
+          final id = await linkAndReadProposal();
+          final mergeId = await fixtures.expectCurrentMerge(
+            _contact,
+            origin: 3,
+          );
+
+          _expectSuccess(await api.unmerge(mergeId), 'phantomUnmerge');
+
+          final person = (await fixtures.rows('phantom')).single;
+          expect(person['merged_user_id'], isNull);
+          expect(person['current_merge_id'], isNull);
+          expect(await api.pendingProposalIds(_contact), isEmpty);
+          _expectProposalAnswerRefused(
+            await api.answerProposal(id, confirm: true),
+          );
+          expect(await api.pendingProposalIds(_contact), isEmpty);
+        },
+      );
+    });
   }, skip: skip);
 }
 
-void _expectLinked(Map<String, Object?> reply) {
+void _expectLinked(Map<String, Object?> reply) =>
+    _expectSuccess(reply, 'phantomLink');
+
+void _expectSuccess(Map<String, Object?> reply, String field) {
   expect(reply['errors'], isNull, reason: jsonEncode(reply));
-  expect(reply['data'], {'phantomLink': true});
+  expect(reply['data'], {field: true});
+}
+
+void _expectProposalAnswerRefused(
+  Map<String, Object?> reply, {
+  String? code,
+}) {
+  expect(reply['errors'], [
+    containsPair(
+      'extensions',
+      containsPair('code', code ?? allOf(isA<String>(), isNot('1000'))),
+    ),
+  ], reason: jsonEncode(reply));
+  expect(
+    (reply['data'] as Map<String, Object?>?)?['phantomLinkProposalAnswer'],
+    isNull,
+  );
 }
 
 void _expectLinkRefused(Map<String, Object?> reply, {String? code}) {
@@ -295,18 +617,56 @@ final class _LinkApi {
     actor: _other,
   );
 
-  Future<Iterable<Object?>> fieldPeerIds({String actor = _owner}) async {
+  Future<List<String>> pendingProposalIds(String actor) async {
     final reply = await _graphql(
-      '{ constellationField { peers { id } } }',
+      '{ phantomLinkProposals { id } }',
+      const {},
+      actor: actor,
+    );
+    expect(reply['errors'], isNull, reason: jsonEncode(reply));
+    final data = reply['data']! as Map<String, Object?>;
+    return [
+      for (final row
+          in (data['phantomLinkProposals']! as List<Object?>)
+              .cast<Map<String, Object?>>())
+        row['id']! as String,
+    ];
+  }
+
+  Future<Map<String, Object?>> answerProposal(
+    String id, {
+    required bool confirm,
+    String actor = _contact,
+  }) => _graphql(
+    r'mutation Answer($id: String!, $confirm: Boolean!) {'
+    r' phantomLinkProposalAnswer(id: $id, confirm: $confirm) }',
+    {'id': id, 'confirm': confirm},
+    actor: actor,
+  );
+
+  Future<Map<String, Object?>> unmerge(String mergeId) => _graphql(
+    r'mutation Undo($phantomId: String!, $mergeId: String!) {'
+    r' phantomUnmerge(phantomId: $phantomId, mergeId: $mergeId) }',
+    {'phantomId': _person, 'mergeId': mergeId},
+    actor: _owner,
+  );
+
+  Future<Iterable<Object?>> fieldPeerIds({String actor = _owner}) async {
+    return (await fieldPeers(actor)).map((peer) => peer['id']);
+  }
+
+  Future<List<Map<String, Object?>>> fieldPeers(String actor) async {
+    final reply = await _graphql(
+      '{ constellationField { peers {'
+      ' id mergedPhantomId displayName hasPrivateAvatar privateAvatarObjectKey'
+      ' } } }',
       const {},
       actor: actor,
     );
     expect(reply['errors'], isNull, reason: jsonEncode(reply));
     final data = reply['data']! as Map<String, Object?>;
     final field = data['constellationField']! as Map<String, Object?>;
-    return (field['peers']! as List<Object?>).cast<Map<String, Object?>>().map(
-      (peer) => peer['id'],
-    );
+    return (field['peers']! as List<Object?>).cast<Map<String, Object?>>();
   }
 
   Future<Object?> previewStatus(String code) async {
@@ -420,6 +780,43 @@ RETURNING id
     return result.single.single! as String;
   }
 
+  Future<void> seedNoteAndTag() async {
+    const tag = 'T1a117e000021';
+    await _scoped(
+      '''
+INSERT INTO public.person_note (owner_id, subject_phantom_id, body)
+VALUES (@owner, @person, 'Met at the library')
+''',
+      {'owner': _owner, 'person': _person},
+    );
+    await _scoped(
+      '''
+INSERT INTO public.person_tag (id, owner_id, name, glyph, color, ord)
+VALUES (@tag, @owner, 'Library', 'L', 0, 0)
+''',
+      {'tag': tag, 'owner': _owner},
+    );
+    await _scoped(
+      '''
+INSERT INTO public.phantom_tag_member (tag_id, owner_id, phantom_id, source)
+VALUES (@tag, @owner, @person, 0)
+''',
+      {'tag': tag, 'owner': _owner, 'person': _person},
+    );
+  }
+
+  Future<Map<String, List<Map<String, Object?>>>> noteAndTagRows() async => {
+    'notes': await rows('person_note', orderBy: 'owner_id, subject_phantom_id'),
+    'entry tags': await rows(
+      'phantom_tag_member',
+      orderBy: 'tag_id, phantom_id',
+    ),
+    'account tags': await rows(
+      'person_tag_member',
+      orderBy: 'tag_id, person_id',
+    ),
+  };
+
   Future<void> queueMerge(String code) async {
     await _writer.execute(
       Sql.named('''
@@ -463,6 +860,82 @@ WHERE id = @person
 
   Future<Result> _scoped(String sql, Map<String, Object?> parameters) => _writer
       .executeWithOwnerScopes([_owner], Sql.named(sql), parameters: parameters);
+
+  Future<String> expectCurrentMerge(String user, {required int origin}) async {
+    final merges = await rows('phantom_merge');
+    expect(merges, [
+      allOf(
+        containsPair('phantom_id', _person),
+        containsPair('owner_id', _owner),
+        containsPair('user_id', user),
+        containsPair('origin', origin),
+        containsPair('undone_at', isNull),
+      ),
+    ]);
+    final mergeId = merges.single['id']! as String;
+    expect(
+      (await rows('phantom')).single,
+      allOf(
+        containsPair('merged_user_id', user),
+        containsPair('current_merge_id', mergeId),
+        containsPair('merge_origin', origin),
+      ),
+    );
+    return mergeId;
+  }
+
+  Future<List<Map<String, Object?>>> proposals() async {
+    final storage = await _writer.execute(
+      "SELECT to_regclass('public.phantom_link_proposal') IS NOT NULL",
+    );
+    expect(
+      storage.single.single,
+      isTrue,
+      reason: 'Link proposals must be stored in PostgreSQL.',
+    );
+    return rows('phantom_link_proposal');
+  }
+
+  Future<void> expectProposalState(String id, String state) async {
+    expect(await proposals(), [
+      allOf(containsPair('id', id), containsPair('state', state)),
+    ]);
+  }
+
+  Future<List<Map<String, Object?>>> votes() =>
+      rows('vote_user', orderBy: 'subject, object');
+
+  Future<Object?> contactName() async => (await _writer.execute(
+    Sql.named('''
+SELECT contact_name FROM public.user_contact
+WHERE viewer_id = @owner AND subject_id = @user
+'''),
+    parameters: {'owner': _owner, 'user': _contact},
+  )).single.single;
+
+  Future<List<Map<String, Object?>>> attentionFor(List<String> users) async => [
+    for (final row in await _writer.execute(
+      Sql.named('''
+SELECT occurrence.id, occurrence.event_type, recipient.account_id
+FROM public.attention_occurrence occurrence
+JOIN public.attention_occurrence_recipient recipient
+  ON recipient.occurrence_id = occurrence.id
+WHERE recipient.account_id = ANY(@users::text[])
+ORDER BY occurrence.id, recipient.account_id
+'''),
+      parameters: {'users': users},
+    ))
+      row.toColumnMap(),
+  ];
+
+  Future<void> notifyBarrier(String token) async {
+    await _writer.execute(
+      Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+      parameters: {
+        'payload': jsonEncode({'entity': 'barrier', 'id': token}),
+      },
+    );
+  }
 
   Future<List<Map<String, Object?>>> rows(
     String table, {

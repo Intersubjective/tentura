@@ -2,6 +2,7 @@ import 'package:graphql_schema2/graphql_schema2.dart';
 
 import '../email_discoverability_fields.dart';
 import '../person_note_fields.dart';
+import '../phantom_link_proposal_fields.dart';
 import '../phantom_tie_fields.dart';
 import 'mutation_auth.dart';
 import 'mutation_author_invite.dart';
@@ -79,6 +80,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationPolling().all,
   ...MutationPeopleTags().all,
   ...const MutationPhantom().all,
+  const PhantomLinkProposalFields().answer,
   const PhantomTieFields().create,
   const PhantomTieFields().delete,
   ...MutationPost().all,
