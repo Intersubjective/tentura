@@ -19,7 +19,7 @@ void main() {
           ..tracesSampleRate = 1.0
           ..beforeSendTransaction = (transaction, hint) {
             capturedTransaction = transaction;
-            return transaction;
+            return null;
           };
       });
     });
