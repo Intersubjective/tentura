@@ -15,9 +15,8 @@
 #   HASURA_APPLY_IMAGE - image with bash+curl+jq for metadata apply
 #                        (default: badouralix/curl-jq:ubuntu)
 #
-# Deploy order: extract web + landing archives BEFORE docker compose up -d so
-# Caddy never serves an empty {$LANDING_ROOT} or stale assets at cutover.
-# After compose is healthy, applies hasura/metadata.json via the internal network.
+# Stage the web archive and prepare the landing root before restarting the stack.
+# Publish the web archive after Compose health checks and Hasura metadata apply.
 
 set -euo pipefail
 
@@ -234,6 +233,27 @@ if [ -z "$(find "$LANDING_DIR" -mindepth 1 -maxdepth 1 2>/dev/null | head -1)" ]
 EOF
 fi
 
+# Build compose arguments (append override file if it exists)
+COMPOSE_ARGS=(-f "$COMPOSE_FILE")
+if [ -f "$OVERRIDE_FILE" ]; then
+  echo "Using override file: $OVERRIDE_FILE"
+  COMPOSE_ARGS+=(-f "$OVERRIDE_FILE")
+fi
+
+# Pull latest Docker images
+echo "Pulling latest images..."
+docker compose "${COMPOSE_ARGS[@]}" pull
+
+# Stop existing containers
+echo "Stopping existing containers..."
+docker compose "${COMPOSE_ARGS[@]}" down
+
+# Start containers and wait for healthchecks
+echo "Starting containers (waiting for healthchecks)..."
+docker compose "${COMPOSE_ARGS[@]}" up -d --wait --wait-timeout 300
+
+apply_hasura_metadata
+
 # Keep the bind-mounted web directory in place. Root synchronization must
 # not remove app-assets; retention runs separately after entry publication.
 # Landing fonts are installed before stale root assets disappear. Entry
@@ -279,30 +299,7 @@ for entry in "${WEB_ENTRY_FILES[@]}"; do
 done
 echo 'Web archive published successfully'
 prune_app_assets
-
-# --- Assets ready; restart stack (pull/down/up) -------------------------------
 cleanup_tmp_archive "$ARCHIVE_PATH"
-
-# Build compose arguments (append override file if it exists)
-COMPOSE_ARGS=(-f "$COMPOSE_FILE")
-if [ -f "$OVERRIDE_FILE" ]; then
-  echo "Using override file: $OVERRIDE_FILE"
-  COMPOSE_ARGS+=(-f "$OVERRIDE_FILE")
-fi
-
-# Pull latest Docker images
-echo "Pulling latest images..."
-docker compose "${COMPOSE_ARGS[@]}" pull
-
-# Stop existing containers
-echo "Stopping existing containers..."
-docker compose "${COMPOSE_ARGS[@]}" down
-
-# Start containers and wait for healthchecks
-echo "Starting containers (waiting for healthchecks)..."
-docker compose "${COMPOSE_ARGS[@]}" up -d --wait --wait-timeout 300
-
-apply_hasura_metadata
 
 # Each pull of a :latest tag leaves the previous image untagged (13 GB of them
 # on dev by 2026-11-01). Running containers use the new images, so drop those.

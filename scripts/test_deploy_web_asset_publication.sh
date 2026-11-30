@@ -22,12 +22,32 @@ mkdir -p "$WORK/bin" "$WEB/assets/packages" "$WEB/canvaskit" \
 cat > "$WORK/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 set -euo pipefail
+
+expect_live_entries_unchanged() {
+  if ! cmp -s web/index.html "$LIVE_ENTRIES_BEFORE/index.html" ||
+     ! cmp -s web/flutter_bootstrap.js "$LIVE_ENTRIES_BEFORE/flutter_bootstrap.js"; then
+    echo "web entries changed before $1 finished" >&2
+    return 1
+  fi
+}
+
 case "$1" in
   inspect) echo 'fixture_backend' ;;
   compose)
     case " $* " in
       *' ps -q hasura '*) echo 'fixture-hasura' ;;
+      *' up '*)
+        [[ " $* " == *' --wait '* ]]
+        expect_live_entries_unchanged 'Compose health wait'
+        touch "$LIVE_ENTRIES_BEFORE/compose-ready" ;;
     esac ;;
+  run)
+    if [[ ! -f "$LIVE_ENTRIES_BEFORE/compose-ready" ]] ||
+       ! expect_live_entries_unchanged 'Hasura metadata apply'; then
+      echo 'metadata API reported failure: deployment readiness order' >&2
+      exit 1
+    fi
+    touch "$LIVE_ENTRIES_BEFORE/metadata-applied" ;;
 esac
 DOCKER
 # Deploy hosts do not provide rsync. Fail even on a developer machine where
@@ -99,6 +119,9 @@ check() {
 
 for attempt in 1 2; do
   ARCHIVE="$WORK/web-$CASE-$attempt.tar.gz"
+  LIVE_ENTRIES_BEFORE="$WORK/live-$attempt"
+  mkdir "$LIVE_ENTRIES_BEFORE"
+  cp "$WEB/index.html" "$WEB/flutter_bootstrap.js" "$LIVE_ENTRIES_BEFORE/"
   # Archive enumeration must not decide which build an open tab can load.
   # Put entry files first to expose an unsafe direct extraction into live web.
   tar -czf "$ARCHIVE" -C "$PAYLOAD" index.html flutter_bootstrap.js \
@@ -117,7 +140,8 @@ for attempt in 1 2; do
     env PATH="$WORK/bin:$PATH" DEPLOY_DIR="$DEPLOY" WEB_DIR='./web' \
     LANDING_DIR='./landing' LANDING_ARCHIVE="$WORK/no-landing.tar.gz" \
     COMPOSE_FILE='compose.prod.yaml' OVERRIDE_FILE='compose.override.yaml' \
-    APP_ASSETS_KEEP=20 bash "$ROOT/deploy.sh" "$ARCHIVE" > "$WORK/observation.log" 2>&1; then
+    APP_ASSETS_KEEP=20 LIVE_ENTRIES_BEFORE="$LIVE_ENTRIES_BEFORE" \
+    bash "$ROOT/deploy.sh" "$ARCHIVE" > "$WORK/observation.log" 2>&1; then
     cat "$WORK/observation.log"
     :
   else
@@ -130,6 +154,8 @@ for attempt in 1 2; do
       exit 1
     fi
   fi
+  check "$CASE deployment $attempt applies Hasura metadata" \
+    test -f "$LIVE_ENTRIES_BEFORE/metadata-applied"
   [[ "$MODE" == all ]] || continue
   check "$CASE deployment $attempt serves the expected bootstrap version" \
     grep -Fq "flutter_bootstrap.js?v=$VERSION\"" "$WEB/index.html"
