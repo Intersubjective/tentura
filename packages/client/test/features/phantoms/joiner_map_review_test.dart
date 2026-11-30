@@ -1,8 +1,10 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:ferry/ferry.dart' show JsonOperationRequest;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,9 +22,12 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:tentura/app/app.dart';
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/data/service/invalidation_service.dart';
+import 'package:tentura/data/service/remote_api_client/realtime_transport_status.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
@@ -35,8 +40,11 @@ import 'package:tentura/features/auth/ui/screen/auth_register_screen.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/invitation/domain/entity/invite_preview.dart';
 import 'package:tentura/features/invitation/domain/port/invitation_accept_port.dart';
+import 'package:tentura/features/invitation/ui/bloc/accept_invite_cubit.dart';
+import 'package:tentura/features/invitation/ui/message/accept_invite_messages.dart';
 import 'package:tentura/features/phantoms/data/repository/joiner_review_dismissals.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
@@ -49,11 +57,14 @@ import 'package:tentura/ui/bloc/app_update_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/realtime_status_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 
+import '../../data/service/_session_account_test_harness.dart'
+    show FakeRealtimeSocket, FakeRealtimeSocketFactory, waitUntil;
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
@@ -73,6 +84,7 @@ const _remove = "Remove me from everyone's maps";
 const _firstProposal = 'LP000000000001';
 const _secondProposal = 'LP000000000002';
 const _otherViewer = 'Uviewer000002';
+const _olgaId = 'U000000000003';
 // Identify the tappable entry without fixing its localized wording.
 const _reviewEntryKey = ValueKey('pending-joiner-review-entry');
 const _answerField = 'phantomLinkProposalAnswer';
@@ -86,6 +98,163 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+  });
+
+  group('Review updates in the current session', () {
+    testWidgets(
+      'A WebSocket update opens the review with the new proposal from GraphQL',
+      (tester) async {
+        final server = _ReviewServer();
+        final wire = (await tester.runAsync(() => _ReviewWire.start(server)))!;
+        addTearDown(() => tester.runAsync(wire.close));
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+          final readsBefore = server.reviewReads;
+          expect(readsBefore, greaterThan(0));
+
+          server.pending[_firstProposal] = 'Olga';
+          await tester.runAsync(wire.deliver);
+          await _settle(tester);
+
+          expect(
+            server.reviewReads,
+            greaterThan(readsBefore),
+            reason: 'The socket update must trigger a new GraphQL request.',
+          );
+          _expectReviewShowing('Olga');
+          _expectProposals(['Olga']);
+        }, wire: wire);
+      },
+    );
+
+    testWidgets('An invite merge opens the review after signup', (
+      tester,
+    ) async {
+      final owners = <String, String>{};
+      final server = _ReviewServer(owners: owners);
+      final hints = _ReviewHints();
+      const locale = Locale('ru');
+      await _signUp(
+        tester,
+        server,
+        (_) async {
+          _expectProfileWithoutReview();
+          expect(server.reviewReads, greaterThan(0));
+
+          owners[_olgaId] = 'Ольга';
+          await hints.deliver(tester);
+
+          _expectReviewShowing('Ольга');
+          expect(
+            find.text(lookupL10n(locale).joinerReviewOwners(1)),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+        locale: locale,
+        reviewSync: hints.sync,
+      );
+    });
+
+    testWidgets(
+      'An accepted map invite stops checking while empty and opens on merge',
+      (tester) async {
+        final owners = <String, String>{};
+        final server = _ReviewServer(owners: owners, offersMapInvite: true);
+        final hints = _ReviewHints();
+        await _openApp(tester, server, (remote) async {
+          _expectProfileWithoutReview();
+          expect(server.reviewReads, greaterThan(0));
+          final auth = GetIt.I<AuthCubit>();
+          final account = auth.state.currentAccountId;
+          final accountChanges = <String>[];
+          final authSubscription = auth.stream
+              .where((state) => state.currentAccountId != account)
+              .listen((state) => accountChanges.add(state.currentAccountId));
+          addTearDown(authSubscription.cancel);
+
+          final effects = GetIt.I<UiEffectPort>();
+          final messages = <ShowMessage>[];
+          final effectSubscription = effects.effects
+              .where((effect) => effect is ShowMessage)
+              .cast<ShowMessage>()
+              .listen(messages.add);
+          addTearDown(effectSubscription.cancel);
+          final invitation = InvitationRepository(remote);
+          final invite = AcceptInviteCubit(
+            invitation,
+            effects,
+            GetIt.I<PostJoinNavigationCubit>(),
+          );
+          addTearDown(invitation.dispose);
+          addTearDown(invite.close);
+          await invite.start(_invite);
+          expect(invite.state.needsConfirmation, isTrue);
+          final readsBeforeAccept = server.reviewReads;
+          await invite.confirmAccept();
+          await _settle(tester);
+
+          expect(server.acceptRequests, 1);
+          expect(
+            messages.map((effect) => effect.message),
+            [isA<InviteMapConfirmationMessage>()],
+          );
+          expect(find.byType(JoinerReviewScreen), findsNothing);
+          final initialReview = await GetIt.I<PhantomRepositoryPort>()
+              .fetchJoinerReview();
+          expect(initialReview.isEmpty, isTrue);
+
+          // Advance in steps so recurring and self-rescheduling reads both
+          // run under the widget binding's fake clock.
+          for (var i = 0; i < 120; i++) {
+            await tester.pump(const Duration(seconds: 1));
+          }
+          final settledReads = server.reviewReads;
+          // Exclude the explicit snapshot used to verify the server is empty.
+          expect(settledReads - readsBeforeAccept - 1, lessThanOrEqualTo(20));
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(minutes: 1));
+          }
+          expect(server.reviewReads, settledReads);
+          expect(find.byType(JoinerReviewScreen), findsNothing);
+
+          owners[_olgaId] = 'Olga';
+          await hints.deliver(tester);
+
+          expect(auth.state.currentAccountId, account);
+          expect(accountChanges, isEmpty);
+          _expectReviewShowing('Olga');
+          expect(server.reviewReads, greaterThan(settledReads));
+        }, reviewSync: hints.sync);
+      },
+    );
+
+    testWidgets('Previously shown proposals stay available on the profile', (
+      tester,
+    ) async {
+      await JoinerReviewDismissals().save(_viewer, {
+        _firstProposal,
+        _secondProposal,
+      });
+      final server = _ReviewServer();
+      final hints = _ReviewHints();
+      await _openApp(tester, server, (_) async {
+        _expectProfileWithoutReview();
+        expect(find.byKey(_reviewEntryKey), findsNothing);
+        expect(server.reviewReads, greaterThan(0));
+
+        server.pending.addAll({
+          _firstProposal: 'Olga',
+          _secondProposal: 'Ivan',
+        });
+        await hints.deliver(tester);
+
+        _expectProfileWithoutReview();
+        expect(find.byKey(_reviewEntryKey).hitTestable(), findsOneWidget);
+        await _tap(tester, find.byKey(_reviewEntryKey));
+        _expectProposals(['Olga', 'Ivan']);
+      }, reviewSync: hints.sync);
+    });
   });
 
   group('Pending review after Continue', () {
@@ -532,6 +701,15 @@ void _expectProfileWithoutReview() {
   expect(find.byType(JoinerReviewScreen), findsNothing);
 }
 
+void _expectReviewShowing(String owner) {
+  final screen = find.byType(JoinerReviewScreen);
+  expect(screen, findsOneWidget);
+  expect(
+    find.descendant(of: screen, matching: find.text(owner, findRichText: true)),
+    findsOneWidget,
+  );
+}
+
 Future<void> _openPendingReview(WidgetTester tester) async {
   await _tap(tester, find.byKey(_reviewEntryKey).hitTestable());
   expect(find.byType(JoinerReviewScreen), findsOneWidget);
@@ -630,13 +808,13 @@ Future<void> _openApp(
   bool signUp = false,
   Locale locale = const Locale('en'),
   ({RealtimeSyncCase case_, TestRealtimeSyncPort port})? reviewSync,
+  _ReviewWire? wire,
 }) => http.runWithClient(() async {
   await usePhoneSurface(tester);
-  final remote = RemoteApiService(
-    _env,
-    const WebSocketClientRealtimeSocketFactory(),
-  );
-  await remote.setSessionAuth();
+  final remote =
+      wire?.remote ??
+      RemoteApiService(_env, const WebSocketClientRealtimeSocketFactory());
+  if (wire == null) await remote.setSessionAuth();
   final fixture = ConstellationStoreFixture(
     ConstellationRepository(remote),
     accountId: server.viewer,
@@ -708,7 +886,7 @@ Future<void> _openApp(
           ..registerSingleton<ConstellationFieldStoreCase>(fixture.store)
           ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
           ..registerSingleton(JoinerReviewDismissals())
-          ..registerSingleton<RealtimeSyncCase>(sync.case_)
+          ..registerSingleton<RealtimeSyncCase>(wire?.sync ?? sync.case_)
           ..registerFactory<RegisterInviteCubit>(
             () => RegisterInviteCubit.withPort(
               _AvailableInvite(),
@@ -721,7 +899,7 @@ Future<void> _openApp(
       ? '$kPathSignUp/$_invite'
       : kPathProfile;
   addTearDown(tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
-  addTearDown(remote.close);
+  if (wire == null) addTearDown(remote.close);
   addTearDown(sync.port.dispose);
   addTearDown(realtime.close);
   addTearDown(screen.close);
@@ -775,6 +953,7 @@ final class _ReviewServer {
     Map<String, String> proposals = const {},
     this.failingField,
     this.withTies = false,
+    this.offersMapInvite = false,
   }) : pending = Map.of(proposals);
 
   final String viewer;
@@ -782,8 +961,10 @@ final class _ReviewServer {
   final Map<String, String> pending;
   final String? failingField;
   final bool withTies;
+  final bool offersMapInvite;
   final mutations = <(String, Map<String, Object?>)>[];
   int reviewReads = 0;
+  int acceptRequests = 0;
 
   Future<http.Response> respond(http.Request request) async {
     if (request.url.path.endsWith('/session/access-token')) {
@@ -792,6 +973,22 @@ final class _ReviewServer {
         'access_token': 'test-token',
         'expires_in': 3600,
       });
+    }
+    if (offersMapInvite) {
+      switch (request.url.path) {
+        case '/api/v2/invite/$_invite/preview':
+          expect(request.method, 'GET');
+          return _json({
+            'codeStatus': 'available',
+            'callerStatus': 'existing-user',
+            'phantomInvite': true,
+            'inviter': {'id': _olgaId, 'displayName': 'Olga'},
+          });
+        case '/api/v2/invite/$_invite/accept-as-existing':
+          expect(request.method, 'POST');
+          acceptRequests++;
+          return _json({'ok': true});
+      }
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final operation = parseString(
@@ -895,6 +1092,104 @@ final class _ReviewServer {
     200,
     headers: {'content-type': 'application/json'},
   );
+}
+
+const _joinerInvalidationFrame =
+    '''
+{
+  "type": "subscription",
+  "path": "entity_changes",
+  "payload": {
+    "entity": "phantom",
+    "id": "$_viewer",
+    "event": "update",
+    "actor_user_id": "$_olgaId"
+  }
+}
+''';
+
+final class _ReviewWire {
+  _ReviewWire(this.remote, this._socket, this._invalidations) {
+    _subscription = sync.entityChanges.listen(_received.add);
+  }
+
+  final RemoteApiService remote;
+  final FakeRealtimeSocket _socket;
+  final InvalidationService _invalidations;
+  late final sync = RealtimeSyncCase(_invalidations);
+  final _received = <RealtimeEntityChange>[];
+  late final StreamSubscription<RealtimeEntityChange> _subscription;
+
+  static Future<_ReviewWire> start(_ReviewServer server) => http.runWithClient(
+    () async {
+      final socketFactory = FakeRealtimeSocketFactory();
+      final remote = RemoteApiService(_env, socketFactory);
+      try {
+        await remote.setSessionAuth();
+        await remote.bindRealtimeAccount(server.viewer);
+        final socket = socketFactory.sockets.single
+          ..addConnection(RealtimeSocketConnectionState.connected);
+        await waitUntil(
+          'The client must sign in on the socket',
+          () => socket.sent.isNotEmpty,
+        );
+        expect(
+          jsonDecode(socket.sent.single as String),
+          containsPair('token', 'test-token'),
+        );
+        socket.addMessage(
+          '{"type":"auth","intent":"sign_in","result":"success"}',
+        );
+        await remote.realtimeTransportStatus
+            .firstWhere(
+              (status) => status.phase == RealtimeTransportPhase.authenticated,
+            )
+            .timeout(const Duration(seconds: 2));
+        return _ReviewWire(remote, socket, InvalidationService(remote));
+      } on Object {
+        await remote.close();
+        rethrow;
+      }
+    },
+    () => MockClient(server.respond),
+  );
+
+  Future<void> deliver() async {
+    _socket.addMessage(_joinerInvalidationFrame);
+    await waitUntil(
+      'The realtime adapter must deliver the decoded phantom update',
+      () => _received.isNotEmpty,
+    );
+    expect(_received.single.kind, RealtimeEntityKind.phantom);
+    expect(_received.single.aggregateId, _viewer);
+  }
+
+  Future<void> close() async {
+    await _subscription.cancel();
+    await _invalidations.dispose();
+    await remote.close();
+  }
+}
+
+final class _ReviewHints {
+  final sync = buildTestRealtimeSync();
+
+  Future<void> deliver(WidgetTester tester) async {
+    final change = fakeAsync((clock) {
+      final frames = StreamController<Map<String, dynamic>>.broadcast();
+      final parser = InvalidationService.forTesting(frames.stream);
+      final parsed = <RealtimeEntityChange>[];
+      final subscription = parser.entityChanges.listen(parsed.add);
+      frames.add(jsonDecode(_joinerInvalidationFrame) as Map<String, dynamic>);
+      clock.elapse(const Duration(milliseconds: 250));
+      unawaited(subscription.cancel());
+      unawaited(parser.dispose());
+      unawaited(frames.close());
+      return parsed.single;
+    });
+    sync.port.emitChange(change);
+    await _settle(tester);
+  }
 }
 
 final class _SuccessfulSignup extends EmptyAuthRemote {

@@ -327,12 +327,20 @@ UPDATE public.phantom_merge SET undo = undo || $2::jsonb WHERE id = $1
         }),
       ],
     );
+    // The existing phantom trigger refreshes the owner's map. The same
+    // transaction invalidates the joiner's review.
     await _database.customStatement(
       r'''
-UPDATE public.phantom
-SET merged_user_id = $3, merged_at = now(), merge_origin = $4,
-    current_merge_id = $5, revision = revision + 1, updated_at = now()
-WHERE owner_id = $1 AND id = $2
+WITH merged AS (
+  UPDATE public.phantom
+  SET merged_user_id = $3, merged_at = now(), merge_origin = $4,
+      current_merge_id = $5, revision = revision + 1, updated_at = now()
+  WHERE owner_id = $1 AND id = $2
+  RETURNING merged_user_id
+)
+SELECT public.emit_realtime_entity_change_strict(
+  'phantom', merged_user_id, 'update', ARRAY[merged_user_id]
+) FROM merged
 ''',
       [ownerId, phantomId, userId, origin.code, mergeId],
     );

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/phantoms/data/repository/joiner_review_dismissals.dart';
@@ -33,6 +34,7 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
   final _repository = GetIt.I.maybeGet<PhantomRepositoryPort>();
   final _dismissals = GetIt.I.maybeGet<JoinerReviewDismissals>();
   StreamSubscription<RealtimeCatchUp>? _catchUps;
+  StreamSubscription<RealtimeEntityChange>? _phantomChanges;
   MaterialPageRoute<void>? _visibleReview;
   bool _checking = false;
   bool _refreshRequested = false;
@@ -44,11 +46,16 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
   void initState() {
     super.initState();
     if (_repository != null) {
-      // Signup and invitation acceptance can finish before the merge job.
-      // Check again on the existing resume/reconnect catch-up path.
-      _catchUps = GetIt.I.maybeGet<RealtimeSyncCase>()?.catchUps.listen(
-        (_) => _scheduleReview(),
-      );
+      final authCubit = context.read<AuthCubit>();
+      final realtime = GetIt.I.maybeGet<RealtimeSyncCase>();
+      _catchUps = realtime?.catchUps.listen((_) => _scheduleReview());
+      _phantomChanges = realtime
+          ?.changesFor(const {RealtimeEntityKind.phantom})
+          .listen((change) {
+            if (change.aggregateId == authCubit.state.currentAccountId) {
+              _scheduleReview();
+            }
+          });
       _scheduleReview();
     }
   }
@@ -56,6 +63,7 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
   @override
   void dispose() {
     unawaited(_catchUps?.cancel());
+    unawaited(_phantomChanges?.cancel());
     super.dispose();
   }
 

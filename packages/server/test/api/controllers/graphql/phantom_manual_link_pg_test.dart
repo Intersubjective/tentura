@@ -313,7 +313,7 @@ Future<void> main() async {
       );
 
       test(
-        'gives only the joiner the proposal and only the owner merge notices',
+        'notifies the joiner of the proposal and keeps the merge activity private',
         () async {
           await fixtures.trustContact(_other);
           final peersBefore = await api.fieldPeers(_other);
@@ -337,9 +337,25 @@ Future<void> main() async {
               ),
             ),
           );
-          for (final message in recorder.messages) {
-            expect(message, containsPair('user_ids', everyElement(_owner)));
-          }
+          final joinerHint = allOf(
+            containsPair('entity', 'phantom'),
+            containsPair('id', _contact),
+            containsPair('event', 'update'),
+            containsPair('user_ids', [_contact]),
+          );
+          expect(
+            recorder.messages.where(
+              (message) =>
+                  message['entity'] == 'phantom' && message['id'] == _contact,
+            ),
+            [joinerHint],
+          );
+          expect(
+            recorder.messages,
+            everyElement(
+              anyOf(joinerHint, containsPair('user_ids', everyElement(_owner))),
+            ),
+          );
           final attentionAfter = await fixtures.attentionFor([
             _owner,
             _contact,
