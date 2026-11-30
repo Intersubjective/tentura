@@ -31,6 +31,11 @@ typedef PhantomMergeJobLease = ({
   bool exhausted,
 });
 
+typedef PhantomJoinerReview = ({
+  List<({String id, String title})> owners,
+  List<({String id, String ownerTitle})> pendingProposals,
+});
+
 abstract interface class PhantomMergeRepositoryPort {
   /// Locks the owner's entry and distinguishes an inactive entry from one
   /// that no longer exists.
@@ -53,6 +58,8 @@ abstract interface class PhantomMergeRepositoryPort {
   });
 
   Future<List<String>> pendingLinkProposalIds(String userId);
+
+  Future<PhantomJoinerReview> joinerReview(String userId);
 
   /// Applies an answer only while the proposal is pending for this account.
   Future<bool> answerLinkProposal({

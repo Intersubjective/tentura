@@ -376,19 +376,65 @@ SELECT $1, id, owner_id, user_id FROM public.phantom_merge WHERE id = $2
     );
   }
 
+  static const _pendingLinkProposalsSql = r'''
+SELECT id, owner_id FROM public.phantom_link_proposal
+WHERE user_id = $1 AND state = 'pending'
+''';
+
   @override
   Future<List<String>> pendingLinkProposalIds(String userId) async {
     final rows = await _database
         .customSelect(
-          r'''
-SELECT id FROM public.phantom_link_proposal
-WHERE user_id = $1 AND state = 'pending'
-ORDER BY id
-''',
+          'SELECT id FROM ($_pendingLinkProposalsSql) AS pending ORDER BY id',
           variables: [Variable.withString(userId)],
         )
         .get();
     return [for (final row in rows) row.read<String>('id')];
+  }
+
+  @override
+  Future<PhantomJoinerReview> joinerReview(String userId) async {
+    // Read both lists from the same statement snapshot as proposals can be
+    // confirmed or withdrawn concurrently.
+    final rows = await _database
+        .customSelect(
+          '''
+WITH review_entries AS (
+  SELECT DISTINCT m.owner_id, m.owner_id AS id, true AS is_owner
+  FROM public.phantom_merge AS m
+  JOIN public.phantom AS p ON m.id = p.current_merge_id
+    AND m.phantom_id = p.id AND m.owner_id = p.owner_id
+    AND m.user_id = p.merged_user_id AND m.origin = p.merge_origin
+  WHERE m.user_id = \$1 AND p.merged_at IS NOT NULL AND m.undone_at IS NULL
+    AND (m.origin <> \$2 OR EXISTS (
+      SELECT 1 FROM public.phantom_link_proposal AS proposal
+      WHERE proposal.merge_id = m.id AND proposal.state = 'confirmed'
+    ))
+  UNION ALL
+  SELECT owner_id, id, false FROM ($_pendingLinkProposalsSql) AS pending
+)
+SELECT entry.id, entry.is_owner, account.display_name AS title
+FROM review_entries AS entry JOIN public."user" AS account ON account.id = entry.owner_id
+ORDER BY entry.id
+''',
+          variables: [
+            Variable.withString(userId),
+            Variable.withInt(PhantomMergeOrigin.manualLink.code),
+          ],
+        )
+        .get();
+    final owners = <({String id, String title})>[];
+    final pendingProposals = <({String id, String ownerTitle})>[];
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final title = row.read<String>('title');
+      if (row.read<bool>('is_owner')) {
+        owners.add((id: id, title: title));
+      } else {
+        pendingProposals.add((id: id, ownerTitle: title));
+      }
+    }
+    return (owners: owners, pendingProposals: pendingProposals);
   }
 
   @override

@@ -11,6 +11,32 @@ final class PhantomLinkProposalFields extends GqlNodeBase {
   static final _proposalType = GraphQLObjectType('PhantomLinkProposal', null)
     ..fields.add(field('id', graphQLString.nonNullable()));
 
+  static final _reviewOwnerType = GraphQLObjectType('JoinerReviewOwner', null)
+    ..fields.addAll([
+      field('id', graphQLString.nonNullable()),
+      field('title', graphQLString.nonNullable()),
+    ]);
+
+  static final _reviewProposalType =
+      GraphQLObjectType('JoinerReviewProposal', null)
+        ..fields.addAll([
+          field('id', graphQLString.nonNullable()),
+          field('ownerTitle', graphQLString.nonNullable()),
+        ]);
+
+  static final _reviewType = GraphQLObjectType('JoinerReview', null)
+    ..fields.addAll([
+      field('count', graphQLInt.nonNullable()),
+      field(
+        'owners',
+        GraphQLListType(_reviewOwnerType.nonNullable()).nonNullable(),
+      ),
+      field(
+        'pendingProposals',
+        GraphQLListType(_reviewProposalType.nonNullable()).nonNullable(),
+      ),
+    ]);
+
   static final _id = InputFieldString(fieldName: 'id');
   static final _confirm = InputFieldBool(fieldName: 'confirm');
 
@@ -23,6 +49,25 @@ final class PhantomLinkProposalFields extends GqlNodeBase {
       ))
         {'id': id},
     ],
+  );
+
+  GraphQLObjectField<dynamic, dynamic> get joinerReview => GraphQLObjectField(
+    'joinerReview',
+    _reviewType.nonNullable(),
+    resolve: (_, args) async {
+      final review = await _case.joinerReview(getCredentials(args).sub);
+      return {
+        'count': review.owners.length,
+        'owners': [
+          for (final owner in review.owners)
+            {'id': owner.id, 'title': owner.title},
+        ],
+        'pendingProposals': [
+          for (final proposal in review.pendingProposals)
+            {'id': proposal.id, 'ownerTitle': proposal.ownerTitle},
+        ],
+      };
+    },
   );
 
   GraphQLObjectField<dynamic, dynamic> get answer => GraphQLObjectField(

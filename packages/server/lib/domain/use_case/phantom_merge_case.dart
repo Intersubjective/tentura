@@ -68,6 +68,9 @@ final class PhantomMergeCase {
   Future<List<String>> pendingLinkProposalIds(String userId) =>
       _merges.pendingLinkProposalIds(userId);
 
+  Future<PhantomJoinerReview> joinerReview(String userId) =>
+      _merges.joinerReview(userId);
+
   static final _linkProposalId = RegExp(r'^LP[0-9a-f]{12}$');
 
   Future<bool> answerLinkProposal({

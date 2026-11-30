@@ -74,6 +74,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   const PersonNoteFields().read,
   const PersonNoteFields().search,
   const PhantomLinkProposalFields().read,
+  const PhantomLinkProposalFields().joinerReview,
   const PhantomTieFields().read,
   ...QueryHelpOffererForwardPath().all,
   ...QueryCoordination().all,
