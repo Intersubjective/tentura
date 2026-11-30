@@ -129,6 +129,7 @@ void main() {
     String testPath, {
     String? testName,
     int expectedExitCode = 0,
+    bool boundProcess = false,
   }) async {
     final releasePackage = release.uri.resolve('packages/$package/');
     final testFile = 'test/$testPath';
@@ -141,8 +142,13 @@ void main() {
     // Both the test entry point and its working directory are in the fixture.
     // Relative reads such as ../client/pubspec.yaml use the staged release.
     final result = await Process.run(
-      Platform.resolvedExecutable,
+      boundProcess ? 'timeout' : Platform.resolvedExecutable,
       [
+        if (boundProcess) ...[
+          '--kill-after=2s',
+          '25s',
+          Platform.resolvedExecutable,
+        ],
         '--packages=${packageConfig.path}',
         File.fromUri(testRunner).path,
         testFile,
@@ -163,6 +169,8 @@ void main() {
     if (expectedExitCode != 0) {
       expect(result.stdout, contains('Expected:'));
       expect(result.stdout, contains('Actual:'));
+    } else if (boundProcess) {
+      expect(result.stdout, contains('All tests passed!'));
     }
   }
 
@@ -347,12 +355,14 @@ exit "$status"
   );
 
   group('client release validation with a pubspec version comment', () {
+    final floor = Version.parse(kDefaultMinClientVersion);
+    final laterPatch = Version(floor.major, floor.minor, floor.patch + 1);
     for (final (description, version, exitCode) in [
-      ('accepts a later stable patch', Version(7, 77, 1), 0),
-      ('rejects a release below the floor', Version(7, 76, 9), 1),
+      ('accepts a later stable patch', laterPatch, 0),
+      ('rejects a release below the floor', Version(0, 0, 0), 1),
       (
         'rejects a later patch with build metadata',
-        Version.parse('7.77.1+ci.1'),
+        Version.parse('$laterPatch+ci.1'),
         1,
       ),
     ]) {
@@ -462,6 +472,115 @@ exit "$status"
               .replaceFirst(override, '# MIN_CLIENT_VERSION=$nextFloor'),
         );
         await expectReleaseCheckExit('server', _serverTest);
+      },
+    );
+  });
+
+  group('client release guards follow the release inputs', () {
+    final floor = Version.parse(kDefaultMinClientVersion);
+    final nextFloor = Version(floor.major, floor.minor, floor.patch + 1);
+
+    void advanceSampleOverride() {
+      final sample = stagedFile(_samplePath);
+      final lines = sample.readAsLinesSync();
+      final override = lines.singleWhere(
+        (line) => line.startsWith('# MIN_CLIENT_VERSION='),
+      );
+      expect(override, '# MIN_CLIENT_VERSION=$floor');
+      lines[lines.indexOf(override)] = '# MIN_CLIENT_VERSION=$nextFloor';
+      sample.writeAsStringSync('${lines.join('\n')}\n');
+    }
+
+    test('the cutover check accepts a coordinated floor bump', () async {
+      setClientVersion(floor);
+      await expectReleaseCheckExit('server', _cutoverTest, boundProcess: true);
+
+      setClientVersion(nextFloor);
+      advanceSampleOverride();
+      final sample = stagedFile(_samplePath);
+      final comment = 'kDefaultMinClientVersion, currently $floor)';
+      final source = sample.readAsStringSync();
+      expect(source, contains(comment));
+      sample.writeAsStringSync(
+        source.replaceFirst(
+          comment,
+          'kDefaultMinClientVersion, currently $nextFloor)',
+        ),
+      );
+      final env = stagedFile('packages/server/lib/env.dart');
+      final compiled = "const kDefaultMinClientVersion = '$floor';";
+      final envSource = env.readAsStringSync();
+      expect(envSource, contains(compiled));
+      env.writeAsStringSync(
+        envSource.replaceFirst(
+          compiled,
+          "const kDefaultMinClientVersion = '$nextFloor';",
+        ),
+      );
+      await expectReleaseCheckExit('server', _cutoverTest, boundProcess: true);
+    }, timeout: const Timeout(Duration(seconds: 60)));
+
+    test(
+      'the cutover check uses the sample override as the client floor',
+      () async {
+        setClientVersion(floor);
+        advanceSampleOverride();
+        // The prose and compiled default still describe the old floor.
+        await expectReleaseCheckExit(
+          'server',
+          _cutoverTest,
+          expectedExitCode: 1,
+          boundProcess: true,
+        );
+        await expectReleaseCheckExit(
+          'server',
+          _cutoverTest,
+          testName: _cutoverVersionTest,
+          expectedExitCode: 1,
+          boundProcess: true,
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 60)),
+    );
+
+    const discovery = 'release_assertion_discovery_test.dart';
+    const sharedAssertions = '''
+void guardRelease() {
+  expectShippedClientMeetsServerMinimum();
+  expect(Env().minClientVersion, kDefaultMinClientVersion);
+}
+''';
+    const terminologyAssertion = "final term = RegExp('phantom|фантом');";
+
+    void stageReleaseAssertions({required bool duplicateTerminology}) {
+      stagedFile('packages/server/test/$_serverTest').writeAsStringSync(
+        duplicateTerminology
+            ? '$sharedAssertions\n$terminologyAssertion\n'
+            : sharedAssertions,
+      );
+      stagedFile('packages/server/test/$_cutoverTest').writeAsStringSync(
+        '$terminologyAssertion\n',
+      );
+    }
+
+    test(
+      'discovers a release assertion present only in the cutover suite',
+      () async {
+        stageReleaseAssertions(duplicateTerminology: false);
+        await expectReleaseCheckExit('server', discovery, boundProcess: true);
+      },
+    );
+
+    test(
+      'rejects an assertion shared by the cutover and regular release suites',
+      () async {
+        stageReleaseAssertions(duplicateTerminology: true);
+        await expectReleaseCheckExit(
+          'server',
+          discovery,
+          expectedExitCode: 1,
+          boundProcess: true,
+        );
       },
     );
   });

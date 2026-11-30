@@ -5,7 +5,9 @@ import 'package:test/test.dart';
 void main() {
   test('server release suites each check terminology and the floor once', () {
     final releaseFiles = Directory('test').listSync().whereType<File>().where(
-      (file) => file.path.endsWith('_release_test.dart'),
+      (file) =>
+          file.path.endsWith('_release_test.dart') ||
+          file.uri.pathSegments.last == 'client_release_cutover_test.dart',
     );
     final sources = {
       for (final file in releaseFiles) file.path: file.readAsStringSync(),
