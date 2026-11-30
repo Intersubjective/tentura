@@ -866,6 +866,9 @@ class ConstellationSceneController {
     Set<String>? tagViewPhantomIds,
     bool fieldMembershipV2Enabled = false,
   }) {
+    final selectedPeerId = selectedPersonId == viewer.id
+        ? null
+        : selectedPersonId;
     final peersById = {
       for (final peer in field.peers) peer.id: peer,
     };
@@ -1083,7 +1086,7 @@ class ConstellationSceneController {
     // The author → item edge only while the item or its author is selected
     // (#1192): always on, it crowded the field.
     bool showsAuthorEdge(String itemId, String authorId) =>
-        selectedRequestId == itemId || selectedPersonId == authorId;
+        selectedRequestId == itemId || selectedPeerId == authorId;
 
     for (final request in drawnRequests) {
       if (!showsAuthorEdge(request.id, request.authorId)) {
@@ -1177,8 +1180,8 @@ class ConstellationSceneController {
     bool showsLinkOf(String a, String b) =>
         selectedRequestId == a ||
         selectedRequestId == b ||
-        selectedPersonId == a ||
-        selectedPersonId == b;
+        selectedPeerId == a ||
+        selectedPeerId == b;
 
     // A budded Request hangs off the Post it grew from; addEdge drops it
     // unless both nodes are on the field.
@@ -1277,10 +1280,8 @@ class ConstellationSceneController {
     if (chain != null) {
       _addTrustChainHops(chain: chain, addTrustEdge: addTrustEdge);
     } else {
-      // Edges from ego fan out to every first-hop peer and crowd the field,
-      // so only the one leading to the focus person is drawn; the dashed
-      // placeholder stands only for "no chain", on the ladder like any
-      // other trust edge of the pair (#1192).
+      // A dashed placeholder stands for "no chain" to a focused peer,
+      // on the ladder like any other trust edge of the pair (#1192).
       final egoEdgeTargets = _egoEdgeTargets(
         viewerId: viewer.id,
         paths: paths,
@@ -1297,13 +1298,12 @@ class ConstellationSceneController {
       }
     }
     // Only between people on the field: addEdge drops the rest.
-    if (selectedPersonId != null &&
-        nodeById[selectedPersonId] is FieldPersonNode) {
+    if (selectedPeerId != null && nodeById[selectedPeerId] is FieldPersonNode) {
       for (final personId in mutualTrustIds.toList()..sort()) {
-        if (personId != selectedPersonId &&
+        if (personId != selectedPeerId &&
             nodeById[personId] is FieldPersonNode) {
           addTrustEdge(
-            srcId: selectedPersonId,
+            srcId: selectedPeerId,
             dstId: personId,
             kind: ConstellationEdgeKind.mutualTrust,
           );

@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/domain/constellation_shown_field.dart';
@@ -21,13 +22,18 @@ import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.da
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/people_tags_widget_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/constellation_reference_fixture.dart'
+    show pumpConstellationBody;
 
 /// #641: selecting someone who is not a direct contact highlights the
 /// shortest chain of visible trust and names it in the person panel.
@@ -334,7 +340,122 @@ void main() {
     });
 
     test(
-      'selecting your own marker clears the selected peer’s trust paths',
+      'selecting ego shows every trust edge touching ego on the capped field',
+      () async {
+        final cubit = await _loadCubit();
+        addTearDown(cubit.close);
+        expect(_mapNodeIds(cubit), containsAll(['ego', 'quiet', 'ann', 'bob']));
+
+        cubit.selectPerson('ego');
+        expect(cubit.state.selectedPersonId, 'ego');
+        expect(
+          cubit.edgeKindByPair.keys.where(
+            (id) =>
+                id.contains('ann') &&
+                id.contains('bob') &&
+                id.endsWith('#tier1Path'),
+          ),
+          isEmpty,
+        );
+        final trustPathIds = _tierPathSemanticIds(cubit);
+        expect(
+          [
+            for (final edge in cubit.graphController.edges)
+              if (trustPathIds.contains(edge.semanticId))
+                (
+                  edge.source.id,
+                  edge.destination.id,
+                  cubit.edgeKindByPair[edge.semanticId],
+                ),
+          ],
+          unorderedEquals([
+            ('ego', 'quiet', ConstellationEdgeKind.tier1Path),
+            ('ego', 'ann', ConstellationEdgeKind.tier1Path),
+          ]),
+        );
+      },
+    );
+
+    testWidgets(
+      'selecting your own marker keeps all its trust edges visible on a capped Field',
+      (tester) async {
+        const viewer = Profile(id: 'Uviewer000001', displayName: 'Я');
+        const ann = 'Uann00000001';
+        const quiet = 'Uquiet000001';
+        final response = constellationFieldWire(
+          now: _loadedAt,
+          viewerId: viewer.id,
+          phantoms: const [],
+          contacts: const {ann: 'Анна', quiet: 'Ирина'},
+        );
+        final field = response['constellationField'] as Map<String, dynamic>;
+        field['peersCapped'] = true;
+        (field['edges'] as List<Map<String, Object>>).add({
+          '__typename': 'v2_ConstellationEdge',
+          'src': ann,
+          'dst': quiet,
+          'tier': 1,
+        });
+
+        late ConstellationCubit cubit;
+        await tester.runAsync(
+          () => withRemoteWire(
+            {'ConstellationFieldFetch': response},
+            <WireSent>[],
+            (remote) async {
+              final store = ConstellationStoreFixture(
+                ConstellationRepository(remote),
+                accountId: viewer.id,
+              );
+              cubit = store.createCubit(viewer: viewer);
+              await store.ready();
+              await cubit.load().timeout(const Duration(seconds: 15));
+            },
+          ),
+        );
+        await pumpConstellationBody(tester, cubit, size: kPhoneSurface);
+        expect(cubit.peersCapped, isTrue);
+        expect(_mapNodeIds(cubit), containsAll([viewer.id, ann, quiet]));
+        expect(cubit.state.selectedPersonId, isNull);
+        expect(cubit.graphController.edges, isEmpty);
+
+        final marker = find.byKey(TestIds.key(TestIds.graphNode(viewer.id)));
+        expect(marker, findsOneWidget);
+        await tester.tap(marker);
+
+        final edgesByFrame =
+            <int, List<(String, String, ConstellationEdgeKind?)>>{};
+        var previousFrame = 0;
+        for (final elapsed in [16, 116, 516]) {
+          await tester.pump(Duration(milliseconds: elapsed - previousFrame));
+          previousFrame = elapsed;
+          expect(cubit.state.selectedPersonId, viewer.id);
+          expect(tester.takeException(), isNull);
+          edgesByFrame[elapsed] = [
+            for (final edge in cubit.graphController.edges)
+              (
+                edge.source.id,
+                edge.destination.id,
+                cubit.edgeKindByPair[edge.semanticId],
+              ),
+          ];
+        }
+        for (final frame in edgesByFrame.entries) {
+          expect(
+            frame.value,
+            unorderedEquals([
+              (viewer.id, ann, ConstellationEdgeKind.tier1Path),
+              (viewer.id, quiet, ConstellationEdgeKind.tier1Path),
+            ]),
+            reason:
+                'The Field draws exactly two direct trust edges at ${frame.key} ms after selection',
+          );
+        }
+      },
+    );
+
+    test(
+      'selecting your own marker replaces the peer’s paths with your trust edges',
       () async {
         final cubit = await _loadCubit();
         addTearDown(cubit.close);
@@ -352,7 +473,10 @@ void main() {
         );
         cubit.selectMapNode(ownMarker);
         expect(cubit.state.selectedPersonId, _ego.id);
-        expect(_tierPathSemanticIds(cubit), isEmpty);
+        expect(
+          _tierPathSemanticIds(cubit),
+          {'fp:ego->fp:ann#tier1Path', 'fp:ego->fp:quiet#tier1Path'},
+        );
       },
     );
 
