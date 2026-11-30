@@ -322,6 +322,7 @@ ON CONFLICT DO NOTHING
           ],
         );
       }
+      await requirePersonTagCapacity(_database, ownerId, [snapshot.tag.id]);
       final ids = [for (final t in tags) t.id]
         ..insert(position - 1, snapshot.tag.id);
       await _writeOrder(ownerId, ids);

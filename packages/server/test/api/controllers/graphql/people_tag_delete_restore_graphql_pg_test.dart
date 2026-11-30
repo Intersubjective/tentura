@@ -5,6 +5,7 @@ import 'package:graphql_server2/graphql_server2.dart' show GraphQL;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/schema.dart';
@@ -370,6 +371,173 @@ RETURNING merged_at IS NOT NULL, merged_user_id, current_merge_id
         await expectVisibleMembers([_person, _active]);
       },
     );
+
+    group('Restore member capacity', () {
+      late List<Map<String, dynamic>> people;
+
+      Future<int> rowCount(String table, String condition, String value) async {
+        final rows = await writer.execute(
+          Sql.named('SELECT count(*) FROM public.$table WHERE $condition'),
+          parameters: {'value': value},
+        );
+        return rows.single.single! as int;
+      }
+
+      Future<void> expectStoredCounts({
+        required int registered,
+        required int phantoms,
+      }) async {
+        expect(
+          await rowCount('person_tag_member', 'tag_id = @value', tagId),
+          registered,
+        );
+        expect(
+          await rowCount('phantom_tag_member', 'tag_id = @value', tagId),
+          phantoms,
+        );
+      }
+
+      Future<void> expectRestoredCount() async {
+        final data = await run(_readDoc);
+        expect(data['personTags'], [
+          {'id': tagId, 'count': 1000},
+        ]);
+      }
+
+      Future<void> expectRejected(
+        Map<String, dynamic> snapshot, {
+        required String clientOpId,
+      }) async {
+        final before = (await run(_readDoc))['personTags'];
+        expect(before, isEmpty);
+        await expectLater(
+          run(_restoreDoc, {'snapshot': snapshot, 'clientOpId': clientOpId}),
+          throwsA(
+            predicate<Object>((error) {
+              return error.toString().contains('"code":"1902"');
+            }, 'a GraphQL memberLimitReached error with code 1902'),
+          ),
+        );
+        expect(await rowCount('person_tag', 'id = @value', tagId), 0);
+        expect((await run(_readDoc))['personTags'], before);
+        await expectStoredCounts(registered: 0, phantoms: 0);
+      }
+
+      setUp(() async {
+        final users = await writer.execute('''
+INSERT INTO public."user" (id, display_name, public_key)
+SELECT id, 'Bulk member', id || '-key'
+FROM (
+  SELECT 'Utagbulk' || lpad(n::text, 6, '0') AS id
+  FROM generate_series(1, 1001) AS members(n)
+) AS fixture
+RETURNING id
+''');
+        people = [
+          for (final user in users)
+            {
+              'kind': 'person',
+              'id': user.single! as String,
+              'membershipId': const Uuid().v4(),
+              'source': 0,
+            },
+        ];
+      });
+
+      test('rejects 1001 registered members and accepts a corrected retry '
+          'of 1000 with the same operation ID', () async {
+        final snapshot = await deleteTag();
+        final opId = nextOp();
+
+        await expectRejected({
+          ...snapshot,
+          'members': people,
+        }, clientOpId: opId);
+        expect(
+          await rowCount('person_tag_op_log', 'client_op_id = @value', opId),
+          0,
+        );
+
+        final result = await run(_restoreDoc, {
+          'snapshot': {...snapshot, 'members': people.take(1000).toList()},
+          'clientOpId': opId,
+        });
+        expect(result['personTagRestore'], tag);
+        await expectStoredCounts(registered: 1000, phantoms: 0);
+        await expectRestoredCount();
+      });
+
+      test('counts active phantoms alongside registered members', () async {
+        await addPhantoms([_active, _removed]);
+        final snapshot = await deleteTag();
+        final phantoms = (snapshot['members'] as List)
+            .cast<Map<String, dynamic>>()
+            .where((member) => member['kind'] == 'phantom')
+            .toList();
+        expect(phantoms, hasLength(2));
+
+        await restoreTag({
+          ...snapshot,
+          'members': [...people.take(999), phantoms.first],
+        });
+        await expectStoredCounts(registered: 999, phantoms: 1);
+        await expectRestoredCount();
+        await deleteTag();
+
+        await expectRejected({
+          ...snapshot,
+          'members': [...people.take(999), ...phantoms],
+        }, clientOpId: nextOp());
+      });
+
+      test(
+        'keeps a linked phantom without counting it toward capacity',
+        () async {
+          await addPhantoms([_merged]);
+          await linkMember(_merged);
+          final snapshot = await deleteTag();
+          final linked = (snapshot['members'] as List)
+              .cast<Map<String, dynamic>>()
+              .singleWhere((member) => member['id'] == _merged);
+
+          await restoreTag({
+            ...snapshot,
+            'members': [...people.take(1000), linked],
+          });
+          await expectStoredCounts(registered: 1000, phantoms: 1);
+          expect((await storedMembers())[_merged], linked);
+          await expectRestoredCount();
+          await deleteTag();
+
+          await expectRejected({
+            ...snapshot,
+            'members': [...people, linked],
+          }, clientOpId: nextOp());
+        },
+      );
+
+      test('skips a deleted person before checking capacity', () async {
+        final snapshot = await deleteTag();
+        final deleted = (snapshot['members'] as List).single;
+        await writer.execute(
+          Sql.named('DELETE FROM public."user" WHERE id = @id'),
+          parameters: {'id': _person},
+        );
+
+        await restoreTag({
+          ...snapshot,
+          'members': [...people.take(1000), deleted],
+        });
+        await expectStoredCounts(registered: 1000, phantoms: 0);
+        await expectRestoredCount();
+        await deleteTag();
+
+        await expectRejected({
+          ...snapshot,
+          'members': [...people, deleted],
+        }, clientOpId: nextOp());
+      });
+    });
 
     test('retrying delete returns the original entries, including a linked '
         'member hidden from the tag', () async {
