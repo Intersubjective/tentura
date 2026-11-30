@@ -61,7 +61,7 @@ RETURNING enabled
     final usage = await _database.customWriteReturning(
       r'''
 INSERT INTO public.contact_check_usage AS usage (user_id, day, count)
-VALUES ($1, (now() AT TIME ZONE 'UTC')::date, 1)
+VALUES ($1, public.utc_today(), 1)
 ON CONFLICT (user_id, day) DO UPDATE SET count = usage.count + 1
 WHERE usage.count < $2
 RETURNING count
