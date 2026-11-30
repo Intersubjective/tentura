@@ -1,3 +1,4 @@
+import 'package:postgres/postgres.dart' show ServerException;
 import 'package:sentry/sentry.dart';
 
 import 'sentry_benign_filter.dart';
@@ -37,10 +38,59 @@ Breadcrumb? scrubPrivatePersonBreadcrumb(Breadcrumb? breadcrumb, Hint _) {
 }
 
 SentryEvent? scrubAndFilterSentryEvent(SentryEvent event, Hint hint) {
+  final postgresError = _postgresError(event);
+  if (postgresError != null) {
+    final scrubbed = _scrubPostgresEvent(event, postgresError);
+    return isBenignSentryEvent(scrubbed, hint) ? null : scrubbed;
+  }
   if (isBenignSentryEvent(event, hint)) {
     return null;
   }
   return _scrubEvent(event);
+}
+
+ServerException? _postgresError(SentryEvent event) {
+  if (event.throwable case final ServerException error) {
+    return error;
+  }
+  for (final exception in event.exceptions ?? const <SentryException>[]) {
+    if (exception.throwable case final ServerException error) {
+      return error;
+    }
+  }
+  return null;
+}
+
+SentryEvent _scrubPostgresEvent(SentryEvent event, ServerException error) {
+  final operation = event.tags?['graphql.operation'];
+  final diagnostics = [
+    'PostgreSQL error',
+    if (error.code case final code?) 'SQLSTATE=$code',
+    if (error.schemaName case final schema?) 'schema=$schema',
+    if (error.tableName case final table?) 'table=$table',
+    if (error.constraintName case final constraint?) 'constraint=$constraint',
+  ];
+  // Scope data and exception text can echo a row in several event fields.
+  // Build the outgoing event from diagnostic metadata and structured SQL fields.
+  return SentryEvent(
+    eventId: event.eventId,
+    timestamp: event.timestamp,
+    sdk: event.sdk,
+    platform: event.platform,
+    release: event.release,
+    dist: event.dist,
+    environment: event.environment,
+    level: event.level,
+    transaction: event.transaction,
+    throwable: error,
+    tags: {'graphql.operation': ?operation},
+    exceptions: [
+      SentryException(
+        type: error.runtimeType.toString(),
+        value: diagnostics.join(' '),
+      ),
+    ],
+  );
 }
 
 SentryEvent _scrubEvent(SentryEvent event) {

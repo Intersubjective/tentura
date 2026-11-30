@@ -9,14 +9,19 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:mockito/mockito.dart' show Fake;
 import 'package:postgres/postgres.dart';
+import 'package:sentry/sentry.dart';
 import 'package:shelf_plus/shelf_plus.dart' show Request;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
+import 'package:tentura_server/api/controllers/graphql/unmapped_graphql_error.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/app/sentry/sentry_event_scrub.dart';
+import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/consts.dart' show kContextJwtKey;
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
@@ -86,6 +91,227 @@ Future<void> main() async {
     });
 
     setUp(() => db.reset());
+
+    group('Contact import error privacy', () {
+      const dsn = 'https://public@example.invalid/1';
+      const name = 'Alice Example';
+      const email = 'alice@example.com';
+      const phone = '+15551234567';
+      const operation = 'PhantomCreateBatch';
+      late List<SentryEvent> events;
+      late int captureAttempts;
+
+      setUp(() async {
+        events = [];
+        captureAttempts = 0;
+        addTearDown(Sentry.close);
+        await Sentry.init((options) {
+          options
+            ..dsn = dsn
+            ..beforeSend = (event, hint) {
+              captureAttempts++;
+              final scrubbed = scrubAndFilterSentryEvent(event, hint);
+              if (scrubbed != null) events.add(scrubbed);
+              return null; // Capture the result locally without sending it.
+            };
+        });
+      });
+
+      Future<String> submit(
+        String displayName, {
+        String? email,
+        String? phone,
+      }) async {
+        final handler = sentryRequestTracing(
+          env: Env(sentryDsn: dsn, printEnv: false),
+        )(api._controller.handler);
+        final response = await handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost/api/v2/graphql'),
+            headers: {'content-type': 'application/json'},
+            context: const {kContextJwtKey: JwtEntity(sub: _owner)},
+            body: jsonEncode({
+              'operationName': operation,
+              'query': r'''
+mutation PhantomCreateBatch($rows: [v2_PhantomImportContactInput!]!) {
+  phantomCreateBatch(rows: $rows, keepContacts: true) {
+    created { id }
+    refused { rowIndex message }
+  }
+}
+''',
+              'variables': {
+                'rows': [
+                  {
+                    'name': displayName,
+                    'email': ?email,
+                    'phone': ?phone,
+                  },
+                ],
+              },
+            }),
+          ),
+        );
+        expect(response.statusCode, HttpStatus.ok);
+        return response.readAsString();
+      }
+
+      void expectPrivateFailure(
+        String response, {
+        required String sqlState,
+        required String table,
+        required String constraint,
+        required String exceptionType,
+      }) {
+        expect(jsonDecode(response), {
+          'errors': [
+            const UnspecifiedException(
+              description: kUnmappedDatabaseErrorMessage,
+            ).toMap,
+          ],
+        });
+        final event = events.single;
+        expect(event.tags, containsPair('graphql.operation', operation));
+        expect(
+          event.exceptions,
+          contains(
+            isA<SentryException>().having(
+              (e) => e.type,
+              'exception type',
+              exceptionType,
+            ),
+          ),
+        );
+        final serialized = jsonEncode(event.toJson());
+        for (final value in [name, email, phone]) {
+          expect(response, isNot(contains(value)));
+        }
+        expect(
+          [name, email, phone].where(serialized.contains),
+          isEmpty,
+          reason: 'No imported contact value may occur anywhere in the event',
+        );
+        for (final fact in [sqlState, 'public', table, constraint]) {
+          expect(serialized, matches(RegExp('\\b${RegExp.escape(fact)}\\b')));
+        }
+      }
+
+      test('an invalid trimmed name returns a length error without saving '
+          'a person or reporting an exception', () async {
+        final response = await submit('  ab  ');
+        expect(await db.people(), isEmpty);
+        expect(captureAttempts, 0);
+        expect(jsonDecode(response), {
+          'errors': [const IdWrongException.contactNameLength().toMap],
+        });
+      });
+
+      test('an unexpected name constraint failure keeps diagnostics and '
+          'omits the rejected name', () async {
+        const constraint = 'contact_import_probe_name_check';
+        await db.connection.execute('''
+ALTER TABLE public.phantom ADD CONSTRAINT $constraint
+CHECK (display_name <> '$name')
+''');
+        addTearDown(
+          () => db.connection.execute(
+            'ALTER TABLE public.phantom DROP CONSTRAINT $constraint',
+          ),
+        );
+
+        final response = await submit(name, email: email, phone: phone);
+        expect(await db.people(), isEmpty);
+        expectPrivateFailure(
+          response,
+          sqlState: '23514',
+          table: 'phantom',
+          constraint: constraint,
+          exceptionType: 'ServerException',
+        );
+      });
+
+      test('a database error message omits the rejected name and keeps '
+          'diagnostics', () async {
+        const constraint = 'contact_import_probe_message_check';
+        await db.connection.execute(r'''
+CREATE FUNCTION public.contact_import_probe_reject_name() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION USING
+    MESSAGE = format('Cannot import %s', NEW.display_name),
+    ERRCODE = '23514',
+    SCHEMA = 'public',
+    TABLE = 'phantom',
+    CONSTRAINT = 'contact_import_probe_message_check';
+END;
+$$
+''');
+        addTearDown(
+          () => db.connection.execute(
+            'DROP FUNCTION public.contact_import_probe_reject_name() CASCADE',
+          ),
+        );
+        await db.connection.execute('''
+CREATE TRIGGER contact_import_probe_reject_name
+BEFORE INSERT ON public.phantom
+FOR EACH ROW EXECUTE FUNCTION public.contact_import_probe_reject_name()
+''');
+
+        final response = await submit(name, email: email, phone: phone);
+        expect(await db.people(), isEmpty);
+        expectPrivateFailure(
+          response,
+          sqlState: '23514',
+          table: 'phantom',
+          constraint: constraint,
+          exceptionType: 'ServerException',
+        );
+      });
+
+      for (final (kind, details) in [
+        ('email', (email: email, phone: null)),
+        ('phone', (email: null, phone: phone)),
+      ]) {
+        test('a duplicate $kind failure keeps diagnostics and omits the '
+            'rejected contact details', () async {
+          const constraint = 'contact_import_probe_kind_value_key';
+          await db.connection.execute('''
+ALTER TABLE public.phantom_contact_point ADD CONSTRAINT $constraint
+UNIQUE (kind, value)
+''');
+          addTearDown(
+            () => db.connection.execute(
+              'ALTER TABLE public.phantom_contact_point DROP CONSTRAINT $constraint',
+            ),
+          );
+          const existingName = 'Existing contact';
+          final seed = await submit(
+            existingName,
+            email: details.email,
+            phone: details.phone,
+          );
+          expect(
+            _expectImported(
+              jsonDecode(seed) as Map<String, Object?>,
+            )['created'],
+            hasLength(1),
+          );
+          final response = await submit(name, email: email, phone: phone);
+          expect(
+            (await db.people()).map((row) => row['display_name']),
+            [existingName],
+          );
+          expectPrivateFailure(
+            response,
+            sqlState: '23505',
+            table: 'phantom_contact_point',
+            constraint: constraint,
+            exceptionType: 'UniqueViolationException',
+          );
+        });
+      }
+    });
 
     group('Replaying a contact import', () {
       const op = 'op-A';

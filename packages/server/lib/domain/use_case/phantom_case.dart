@@ -116,6 +116,9 @@ final class PhantomCase {
         trimmedName.runes.take(kTitleMaxLength),
       );
       if (name.runes.length < kTitleMinLength) {
+        if (contacts.length == 1) {
+          throw const IdWrongException.contactNameLength();
+        }
         refused.add((rowIndex: index, reason: PhantomImportRefusal.shortName));
         continue;
       }
