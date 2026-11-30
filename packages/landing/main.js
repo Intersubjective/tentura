@@ -34,6 +34,7 @@ const GOOGLE_ENABLED = Boolean(
 );
 const QA_TEST_LOGIN = Boolean(LANDING_CONFIG.qaTestLogin);
 const API_BASE = (window.TENTURA || {}).apiBase || '';
+const PRIVACY_EMAIL = 'privacy@tentura.io';
 const requestId = new URLSearchParams(location.search).get('r');
 
 // #663: pick the reader's language (and set <html lang>) before any render.
@@ -919,7 +920,15 @@ function renderNoInvite() {
     children.push(ctaOpenApp());
   }
 
-  card.replaceChildren(el('div', { class: 'content' }, ...children));
+  const privacyContact = el(
+    'p',
+    {},
+    t('For privacy requests, email'),
+    ' ',
+    el('a', { href: `mailto:${PRIVACY_EMAIL}` }, PRIVACY_EMAIL),
+    '.',
+  );
+  card.replaceChildren(el('div', { class: 'content' }, ...children, privacyContact));
 }
 
 function applyGoogleReturnAttemptId() {

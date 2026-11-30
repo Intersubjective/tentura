@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
 import 'package:tentura_server/env.dart';
 
+import '../database/contact_match_storage.dart';
 import '../database/tentura_db.dart';
 import 'constellation_viewer_tx.dart';
 import 'owner_graph_unit_of_work.dart';
@@ -396,6 +397,98 @@ WHERE p.id = $1 AND p.owner_id = $2
       variables: [Variable.withString(id), Variable.withString(ownerId)],
     );
     return count != 0;
+  }
+
+  /// Operator-only lookup. The email comparison uses every configured key.
+  Stream<({String id, String ownerId})> eraseByEmail(String normalizedEmail) {
+    final hashes = _contactKeys
+        .candidateHashesForNormalizedEmail(
+          normalizedEmail,
+          _contactKeys.versions,
+        )
+        .toList();
+    if (hashes.isEmpty) {
+      throw StateError(
+        '${ContactMatchKeyRing.envName} is required for email lookup.',
+      );
+    }
+    return _eraseMatching(
+      r'''
+EXISTS (
+  SELECT 1
+  FROM unnest($1::smallint[], $2::bytea[]) AS candidate(version, digest)
+  JOIN public.phantom_contact_point AS contact
+    ON contact.hmac_key_version = candidate.version
+   AND contact.match_hmac = candidate.digest
+  WHERE contact.phantom_id = p.id AND contact.kind = 'email'
+)
+''',
+      [
+        for (final parameter in emailMatchParameters(hashes))
+          Variable(parameter),
+      ],
+    );
+  }
+
+  Stream<({String id, String ownerId})> eraseByName(
+    String ownerId,
+    String name,
+  ) => _eraseMatching(
+    r'p.display_name = $1',
+    [Variable.withString(name)],
+    ownerId: ownerId,
+  );
+
+  Stream<({String id, String ownerId})> _eraseMatching(
+    String predicate,
+    List<Variable> variables, {
+    String? ownerId,
+  }) async* {
+    final owners = ownerId != null
+        ? [ownerId]
+        : await _database.withConnectionScope(
+            () async {
+              final rows = await _database
+                  .customSelect(
+                    'SELECT DISTINCT p.owner_id FROM public.phantom p WHERE $predicate',
+                    variables: variables,
+                  )
+                  .get();
+              return [for (final row in rows) row.read<String>('owner_id')];
+            },
+          );
+    final OwnerGraphTransactionPort ownerGraph = OwnerGraphUnitOfWork(
+      _database,
+    );
+    for (final owner in owners) {
+      final deleted = await ownerGraph.run({owner}, owner, (scope) async {
+        // Recheck the lookup after taking the owner lock. A display name or
+        // contact point can change between finding an owner and locking it.
+        final matches = await _database
+            .customSelect(
+              'SELECT p.id FROM public.phantom p WHERE $predicate '
+              'AND p.owner_id = \$${variables.length + 1} ORDER BY p.id',
+              variables: [...variables, Variable.withString(owner)],
+            )
+            .get();
+        final ids = <String>[];
+        for (final match in matches) {
+          final id = match.read<String>('id');
+          final joining = await lockInvitesAndFindJoiningName(
+            scope,
+            ownerId: owner,
+            id: id,
+          );
+          if (joining == null && await delete(scope, ownerId: owner, id: id)) {
+            ids.add(id);
+          }
+        }
+        return ids;
+      });
+      for (final id in deleted) {
+        yield (id: id, ownerId: owner);
+      }
+    }
   }
 
   @override

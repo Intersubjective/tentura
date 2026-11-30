@@ -22,7 +22,7 @@ JOIN public.$_verifiedContacts AS contact
  AND contact.kind = 'email'
 ''';
 
-List<TypedValue> verifiedEmailMatchParameters(
+List<TypedValue> emailMatchParameters(
   List<ContactMatchHash> hashes,
 ) => [
   TypedValue(Type.smallIntegerArray, [for (final hash in hashes) hash.version]),
@@ -161,7 +161,7 @@ Future<Set<String>> findMatchingVerifiedAccounts(
       if (hashes.isEmpty) return <String>{};
       final rows = await session.execute(
         'SELECT DISTINCT contact.account_id $verifiedEmailMatchRowsSql',
-        parameters: verifiedEmailMatchParameters(hashes),
+        parameters: emailMatchParameters(hashes),
       );
       return {
         for (final row in rows)

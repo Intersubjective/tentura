@@ -86,7 +86,7 @@ SELECT EXISTS (
 ) AS matched
 ''',
           variables: [
-            for (final parameter in verifiedEmailMatchParameters(hashes))
+            for (final parameter in emailMatchParameters(hashes))
               Variable(parameter),
           ],
         )
