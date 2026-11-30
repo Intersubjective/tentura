@@ -9,11 +9,16 @@ import 'package:pubspec_parse/pubspec_parse.dart';
 import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
+import 'coordinated_client_release_test.dart' as coordinated;
+import 'support/shipped_client_version.dart';
+
 const _clientPubspecPath = 'packages/client/pubspec.yaml';
 const _cutoverTest = 'client_release_cutover_test.dart';
 const _cutoverVersionTest =
     'the client declares the patch release without a build suffix';
 const _serverTest = 'coordinated_client_release_test.dart';
+const _coordinatedReleaseAcceptance =
+    'the coordinated release check accepts the existing floor';
 const _floorTest = 'the shipped client meets the server minimum version';
 const _sampleTest =
     'the sample environment documents the coordinated client floor';
@@ -177,12 +182,24 @@ void main() {
       );
 
       test(
-        'the coordinated release check accepts the existing floor',
+        _coordinatedReleaseAcceptance,
         () async {
-          await expectReleaseCheckExit(
-            'server',
-            _serverTest,
+          await Future.wait([
+            // Only the runtime Env assertion needs a separate process with
+            // MIN_CLIENT_VERSION removed. Start it alongside the file reads.
+            expectReleaseCheckExit(
+              'server',
+              _serverTest,
+              testName: coordinated.compiledFloorTestName,
+            ),
+            coordinated.expectClientReleaseTerminology(
+              Directory.fromUri(release.uri.resolve('packages/client/l10n/')),
+            ),
+          ]);
+          expectShippedClientMeetsServerMinimum(
+            pubspec: stagedFile(_clientPubspecPath),
           );
+          coordinated.expectSampleDocumentsClientFloor(stagedFile(_samplePath));
         },
       );
 
@@ -224,6 +241,109 @@ void main() {
         },
       );
     },
+  );
+
+  test(
+    'a compatible client patch passes when release inputs take longer to read',
+    () async {
+      final server = release.uri.resolve('packages/server/');
+      const thisTest = 'compatible_client_release_checks_test.dart';
+      for (final name in [thisTest, _serverTest]) {
+        final path = 'test/$name';
+        File.fromUri(sourcePackages.resolve('server/$path')).copySync(
+          File.fromUri(server.resolve(path)).path,
+        );
+      }
+
+      // The staged test reads the real locale data through this pipe. Start
+      // the delay only when it opens the file, so compile speed cannot absorb
+      // the simulated delay. The read itself fits within the normal 30-second
+      // deadline, which also has to cover the real runner startup and checks.
+      final locales = stagedFile('packages/client/l10n');
+      Link(locales.path).deleteSync();
+      Directory(locales.path).createSync();
+      final sourceLocales = sourcePackages.resolve('client/l10n/');
+      Link('${locales.path}/app_ru.arb').createSync(
+        sourceLocales.resolve('app_ru.arb').toFilePath(),
+      );
+      final pipe = '${locales.path}/app_en.arb';
+      final madePipe = await Process.run('mkfifo', [pipe]);
+      expect(madePipe.exitCode, 0, reason: '${madePipe.stderr}');
+
+      final opened = File('$pipe.opened');
+      Future<ProcessResult> runWithDelayedLocale({String? testTimeout}) async {
+        if (opened.existsSync()) opened.deleteSync();
+        final result = await Process.run(
+          'timeout',
+          [
+            '--kill-after=2s',
+            '60s',
+            'bash',
+            '-c',
+            r'''
+pipe=$1
+locale=$2
+shift 2
+(
+  exec 3>"$pipe"
+  touch "$pipe.opened"
+  sleep 29
+  cat "$locale" >&3
+) &
+writer=$!
+status=0
+"$@" || status=$?
+if [[ -f "$pipe.opened" ]]; then
+  wait "$writer" || exit 125
+else
+  kill "$writer"
+  wait "$writer" 2>/dev/null || true
+fi
+exit "$status"
+''',
+            'release-check',
+            pipe,
+            sourceLocales.resolve('app_en.arb').toFilePath(),
+            Platform.resolvedExecutable,
+            '--packages=${packageConfig.path}',
+            File.fromUri(testRunner).path,
+            'test/$thisTest',
+            '--reporter=expanded',
+            '--plain-name=$_coordinatedReleaseAcceptance',
+            if (testTimeout != null) '--timeout=$testTimeout',
+          ],
+          workingDirectory: server.toFilePath(),
+        );
+        expect(
+          opened.existsSync(),
+          isTrue,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        return result;
+      }
+
+      void expectCheckPassed(ProcessResult result, String run) {
+        expect(
+          result.exitCode,
+          0,
+          reason: '$run\n${result.stdout}\n${result.stderr}',
+        );
+        expect(result.stdout, contains('All tests passed!'));
+      }
+
+      // First show that the complete release check accepts these inputs when
+      // the runner gives it enough time. Then use the normal runner settings
+      // to exercise the timeout policy used in the server test suite.
+      expectCheckPassed(
+        await runWithDelayedLocale(testTimeout: '50s'),
+        'Release check with time for the delayed read',
+      );
+      expectCheckPassed(
+        await runWithDelayedLocale(),
+        'Release check with the server suite defaults',
+      );
+    },
+    timeout: const Timeout(Duration(seconds: 130)),
   );
 
   group('client release validation with a pubspec version comment', () {
