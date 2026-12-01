@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/port/phantom_tie_repository_port.dart';
 import '../database/tentura_db.dart';
 import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'shared_phantom_sql.dart';
 
 @LazySingleton(as: PhantomTieRepositoryPort)
 final class PhantomTieRepository implements PhantomTieRepositoryPort {
@@ -150,17 +151,24 @@ FOR KEY SHARE OF u
   Future<List<PhantomTie>> list(String author) => _db
       .customSelect(
         'SELECT * FROM (${phantomTieRowsSql()}) AS ties ORDER BY created_at, id',
-        variables: [Variable.withString(author)],
+        variables: [
+          Variable.withString(author),
+          Variable.withString(kConstellationContext),
+        ],
       )
       .map(phantomTieFromRow)
       .get();
 }
 
-/// Resolves ties by the viewer ($1) and, for the Field, unblocked peers ($2).
-String phantomTieRowsSql({bool includeShared = false}) {
-  final authors = includeShared
+/// Resolves ties for the viewer ($1). Field reads supply unblocked peers ($2)
+/// and the capped foreign_phantoms CTE. Standalone reads supply context ($2).
+String phantomTieRowsSql({bool forField = false}) {
+  final authors = forField
       ? r'(t.author_id = $1 OR t.author_id = ANY($2::text[]))'
       : r't.author_id = $1';
+  final visibleForeignPhantom = forField
+      ? 'p.id IN (SELECT id FROM foreign_phantoms)'
+      : visibleSharedPhantomPredicateSql(contextSql: r'$2');
   // Pending links resolve privately on ties authored by the entry's owner (D25).
   return '''
 WITH resolved AS (
@@ -190,6 +198,12 @@ WITH resolved AS (
 )
 SELECT id, author_id, kind, from_id, to_id, created_at FROM resolved
 WHERE from_id IS NOT NULL AND to_id IS NOT NULL
+  AND (author_id <> \$1 OR NOT EXISTS (
+    SELECT 1 FROM public.phantom p
+    WHERE p.id IN (resolved.from_id, resolved.to_id)
+      AND p.owner_id <> \$1
+      AND ($visibleForeignPhantom) IS NOT TRUE
+  ))
 ''';
 }
 

@@ -395,7 +395,7 @@ UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
        kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL
 '''
-          'FROM (${phantomTieRowsSql(includeShared: true)}) AS ties\n'
+          'FROM (${phantomTieRowsSql(forField: true)}) AS ties\n'
           r'''
 WHERE author_id = $1 OR NOT EXISTS (
   SELECT 1 FROM blocked_people WHERE id IN (ties.from_id, ties.to_id)
