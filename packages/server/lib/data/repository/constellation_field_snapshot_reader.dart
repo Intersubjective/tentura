@@ -340,7 +340,7 @@ WITH blocked_people AS (
   FROM public.phantom p
   WHERE p.owner_id = ANY($2::text[]) AND
 '''
-          '$sharedPhantomPredicateSql'
+          '${sharedPhantomPredicateSql()}'
           r'''
   ORDER BY p.created_at DESC, p.id
   LIMIT $3

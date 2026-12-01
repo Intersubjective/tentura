@@ -13,10 +13,23 @@ import 'main_db_scope_admission.dart';
 const _verifiedContacts = 'account_verified_contact';
 const _contactTables = [_verifiedContacts, 'phantom_contact_point'];
 
+const _emailMatchCandidatesSql = r'''
+FROM unnest($1::smallint[], $2::bytea[]) AS candidate(version, digest)
+''';
+
 const verifiedEmailMatchRowsSql =
     '''
-FROM unnest(\$1::smallint[], \$2::bytea[]) AS candidate(version, digest)
+$_emailMatchCandidatesSql
 JOIN public.$_verifiedContacts AS contact
+  ON contact.hmac_key_version = candidate.version
+ AND contact.match_hmac = candidate.digest
+ AND contact.kind = 'email'
+''';
+
+const phantomEmailMatchRowsSql =
+    '''
+$_emailMatchCandidatesSql
+JOIN public.phantom_contact_point AS contact
   ON contact.hmac_key_version = candidate.version
  AND contact.match_hmac = candidate.digest
  AND contact.kind = 'email'

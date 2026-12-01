@@ -1,11 +1,13 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
 import 'package:tentura_server/env.dart';
 
 import '../database/contact_match_storage.dart';
 import '../database/tentura_db.dart';
+import 'shared_phantom_sql.dart';
 
 @Injectable(as: EmailDiscoverabilityPort)
 class EmailDiscoverabilityRepository implements EmailDiscoverabilityPort {
@@ -79,15 +81,22 @@ RETURNING count
     final matches = await _database
         .customSelect(
           '''
-SELECT EXISTS (
+SELECT (EXISTS (
   SELECT 1
   $verifiedEmailMatchRowsSql
   WHERE ${_enabledFor('contact.account_id')}
-) AS matched
+) OR EXISTS (
+  SELECT 1
+  $phantomEmailMatchRowsSql
+  JOIN public.phantom p ON p.id = contact.phantom_id
+  WHERE ${visibleSharedPhantomPredicateSql(viewerSql: r'$3', contextSql: r'$4')}
+)) AS matched
 ''',
           variables: [
             for (final parameter in emailMatchParameters(hashes))
               Variable(parameter),
+            Variable.withString(callerId),
+            Variable.withString(kConstellationContext),
           ],
         )
         .getSingle();

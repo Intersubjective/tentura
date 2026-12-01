@@ -53,7 +53,7 @@ final class PhantomRepository implements PhantomRepositoryPort {
 SELECT p.owner_id, p.display_name FROM public.phantom p
 WHERE p.id = $2 AND
 '''
-        '$visibleSharedPhantomPredicateSql',
+        '${visibleSharedPhantomPredicateSql()}',
         variables: [
           Variable.withString(viewerId),
           Variable.withString(id),
@@ -551,14 +551,11 @@ WHERE p.id = $1 AND p.owner_id = $2
       );
     }
     return _eraseMatching(
-      r'''
+      '''
 EXISTS (
   SELECT 1
-  FROM unnest($1::smallint[], $2::bytea[]) AS candidate(version, digest)
-  JOIN public.phantom_contact_point AS contact
-    ON contact.hmac_key_version = candidate.version
-   AND contact.match_hmac = candidate.digest
-  WHERE contact.phantom_id = p.id AND contact.kind = 'email'
+  $phantomEmailMatchRowsSql
+  WHERE contact.phantom_id = p.id
 )
 ''',
       [

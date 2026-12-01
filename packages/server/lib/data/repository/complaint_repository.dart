@@ -33,7 +33,7 @@ WITH target AS (
     SELECT 1 FROM public.phantom p
     WHERE p.id = $2 AND
 '''
-      '$visibleSharedPhantomPredicateSql'
+      '${visibleSharedPhantomPredicateSql()}'
       r'''
   ) ELSE true END AS visible
 ), written AS (
