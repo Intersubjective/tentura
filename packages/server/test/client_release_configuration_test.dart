@@ -9,7 +9,6 @@ import 'package:test/test.dart';
 import 'coordinated_client_release_test.dart'
     show expectClientReleaseTerminology;
 
-const _releaseVersion = '7.82.1';
 const _minimumClientVersion = '7.82.0';
 
 void main() {
@@ -23,7 +22,13 @@ void main() {
     final versions = File('../client/pubspec.yaml').readAsLinesSync().where(
       (line) => line.startsWith('version:'),
     );
-    expect(versions, ['version: $_releaseVersion']);
+    expect(versions, hasLength(1));
+    // Unsuffixed (no `+build`/`-pre`) and at or above the coordinated floor:
+    // a compatible patch bump must not need this test edited.
+    expect(
+      versions.single,
+      matches(RegExp(r'^version: 7\.82\.\d+$')),
+    );
   });
 
   test('the server defaults to the coordinated client floor', () {
