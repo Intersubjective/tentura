@@ -21,6 +21,7 @@ import 'package:tentura_server/env.dart' show Env;
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/pg_notification_recorder.dart';
 import '../../../support/session_database_di_harness.dart';
 
 const _owner = 'Umapowner0001';
@@ -290,6 +291,111 @@ mutation {
       expect(await api.removalCards(_asker), isEmpty);
       expect(await api.removalCards(_third), isEmpty);
     });
+
+    test(
+      'only a newly committed removal request invalidates the owner’s Field',
+      () async {
+        await api.expectVisible(_asker, source, visible: true);
+        await api.expectVisible(_third, source, visible: true);
+        expect(await api.removalCards(_owner), isEmpty);
+
+        final db = target.databaseEnv;
+        final listener = await Connection.open(
+          db.pgEndpoint,
+          settings: db.pgEndpointSettings,
+        );
+        addTearDown(listener.close);
+        await listener.execute('LISTEN entity_changes');
+        final recorder = PgNotificationRecorder(
+          listener.channels['entity_changes'],
+        );
+        addTearDown(recorder.cancel);
+
+        Future<void> barrier(String token) async {
+          await fixture.writer.execute(
+            Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+            parameters: {
+              'payload': jsonEncode({'entity': 'barrier', 'id': token}),
+            },
+          );
+        }
+
+        final ownerFieldUpdate = allOf(
+          containsPair('entity', 'phantom'),
+          containsPair('id', _owner),
+          containsPair('event', 'update'),
+          containsPair('user_ids', [_owner]),
+        );
+        Iterable<Map<String, dynamic>> phantomMessages() => recorder.messages
+            .where((message) => message['entity'] == 'phantom');
+
+        await recorder.drain(sendBarrier: barrier);
+        final otherEntry = (await fixture.seedEntries(_owner)).single;
+        await recorder.flush(sendBarrier: barrier);
+        expect(phantomMessages(), [ownerFieldUpdate]);
+        recorder.messages.clear();
+        await api.expectVisible(_asker, otherEntry, visible: true);
+
+        expect(_result(await api.act(_ask, source), _ask), isTrue);
+        await recorder.flush(sendBarrier: barrier);
+        final committedMessages = List.of(recorder.messages);
+        recorder.messages.clear();
+
+        final card = _card(source, _asker, 'Ivan');
+        expect(await api.removalCards(_owner), [card]);
+        expect(
+          (await fixture.entries(_owner)).singleWhere(
+            (entry) => entry['id'] == source,
+          ),
+          allOf(
+            containsPair('display_name', _name),
+            containsPair('emoji', '🌻'),
+            containsPair('merged_at', null),
+            containsPair('removal_requested_at', null),
+          ),
+        );
+
+        expect(_result(await api.act(_ask, source), _ask), isTrue);
+        await recorder.flush(sendBarrier: barrier);
+        expect(phantomMessages(), isEmpty, reason: 'Duplicate request');
+        recorder.messages.clear();
+
+        final quota = await fixture.writer.executeWithOwnerScopes(
+          [_asker],
+          Sql.named('''
+UPDATE public.phantom_removal_request_quota
+SET request_count = @limit
+WHERE asker_id = @asker
+RETURNING request_count
+'''),
+          parameters: {'asker': _asker, 'limit': kPhantomRemovalRequestLimit},
+        );
+        expect(quota.single[0], kPhantomRemovalRequestLimit);
+        await recorder.flush(sendBarrier: barrier);
+        expect(phantomMessages(), isEmpty, reason: 'Quota-only update');
+        recorder.messages.clear();
+
+        _error(
+          await api.act(_ask, otherEntry),
+          _ask,
+          const RateLimitedException(),
+        );
+        await recorder.flush(sendBarrier: barrier);
+        expect(phantomMessages(), isEmpty, reason: 'Rate-limited request');
+        expect(await api.removalCards(_owner), [card]);
+
+        expect(
+          committedMessages.where((message) => message['entity'] == 'phantom'),
+          [ownerFieldUpdate],
+          reason: 'The committed request must send exactly one Field update',
+        );
+        expect(
+          committedMessages,
+          everyElement(containsPair('user_ids', [_owner])),
+        );
+      },
+      timeout: const Timeout(Duration(seconds: 45)),
+    );
 
     test('each asker has a separate removal request allowance', () async {
       expect(_result(await api.act(_ask, source), _ask), isTrue);
