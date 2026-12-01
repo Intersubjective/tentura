@@ -95,6 +95,11 @@ ConstellationField mapConstellationFieldFromFieldFetch(
             id: entry.id,
             displayName: entry.displayName,
             owner: (id: owner.id, displayName: owner.displayName),
+            additionalVisibleOwners: [
+              for (final other in entry.attribution.visibleOwners.skip(1))
+                (id: other.id, displayName: other.displayName),
+            ],
+            otherOwnerCount: entry.attribution.otherOwnerCount,
           ),
   ],
   ties: [

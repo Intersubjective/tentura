@@ -70,6 +70,10 @@ class _SharedPhantomContextPanelState extends State<SharedPhantomContextPanel> {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     final person = widget.person;
+    final ownerNames = [
+      person.owner.displayName,
+      for (final owner in person.additionalVisibleOwners) owner.displayName,
+    ].join(', ');
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(tt.cardRadius),
@@ -95,6 +99,13 @@ class _SharedPhantomContextPanelState extends State<SharedPhantomContextPanel> {
               ],
             ),
             TenturaStatusText(l10n.constellationPhantomStatus, maxLines: null),
+            TenturaStatusText(
+              l10n.sharedPlaceholderAttribution(
+                ownerNames,
+                person.otherOwnerCount,
+              ),
+              maxLines: null,
+            ),
             SizedBox(height: tt.sectionGap),
             OutlinedButton(
               onPressed: _busy

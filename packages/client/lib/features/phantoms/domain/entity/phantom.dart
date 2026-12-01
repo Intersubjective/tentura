@@ -21,6 +21,8 @@ abstract class SharedPhantom with _$SharedPhantom implements MapPlaceholder {
     required String id,
     required String displayName,
     required SharedPhantomOwner owner,
+    required List<SharedPhantomOwner> additionalVisibleOwners,
+    required int otherOwnerCount,
   }) = _SharedPhantom;
 }
 

@@ -118,6 +118,7 @@ query ConstellationFieldFetch(
           id
           displayName
         }
+        otherOwnerCount
       }
     }
     ties {

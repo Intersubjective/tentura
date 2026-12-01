@@ -10997,6 +10997,13 @@
   "linkedPersonForwardQuestion": "Forward «{title}» to {name} now?",
   "@linkedPersonForwardQuestion": {"placeholders": {"title": {"type": "String"}, "name": {"type": "String"}}},
   "personPanelNewLink": "New link",
+  "sharedPlaceholderAttribution": "{count, plural, =0{Added by {owners}} one{Added by {owners} and {count} other} other{Added by {owners} and {count} others}}",
+  "@sharedPlaceholderAttribution": {
+    "placeholders": {
+      "owners": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
   "sharedPlaceholderAdd": "I know {name} too — add to my map",
   "@sharedPlaceholderAdd": {
     "placeholders": {
