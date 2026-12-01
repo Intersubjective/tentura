@@ -115,6 +115,32 @@ Future<void> main() async {
     },
     skip: skip,
   );
+
+  test(
+    'websocket session errors send the internal error close frame',
+    () async {
+      final opened = Completer<WebSocketSession>();
+      final endpoint = await _serveVersionEndpoint(
+        target.databaseEnv,
+        onOpen: opened.complete,
+      );
+      final (socket, frames) = await _signIn(endpoint, _currentRelease);
+      expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+      expect(frames.current, _signInSuccess);
+
+      final session = await opened.future.timeout(_frameTimeout);
+      final errorHandler = session.onError;
+      if (errorHandler == null) fail('Missing WebSocket error handler');
+      await Future<void>.sync(
+        () => errorHandler(session, StateError('test session error')),
+      ).timeout(_frameTimeout);
+
+      expect(await frames.moveNext().timeout(_frameTimeout), isFalse);
+      expect(socket.closeCode, 4011);
+      expect(socket.closeReason, 'Internal error');
+    },
+    skip: skip,
+  );
 }
 
 Future<Map<String, dynamic>> _receiveVersionPong(Env env) async {
@@ -128,7 +154,10 @@ Future<Map<String, dynamic>> _receiveVersionPong(Env env) async {
   return frames.current;
 }
 
-Future<({String url, String token})> _serveVersionEndpoint(Env env) async {
+Future<({String url, String token})> _serveVersionEndpoint(
+  Env env, {
+  void Function(WebSocketSession)? onOpen,
+}) async {
   final logger = Logger('WebsocketClientVersionFloorTest');
   final notifications = await PgNotificationService.create(
     env,
@@ -157,7 +186,8 @@ Future<({String url, String token})> _serveVersionEndpoint(Env env) async {
     notifications,
   );
   addTearDown(controller.dispose);
-  final app = Router().plus..get(kPathWebSocketEndpoint, controller.handler);
+  final app = Router().plus
+    ..get(kPathWebSocketEndpoint, () => controller.handler()..onOpen = onOpen);
   final server = await shelf_io.serve(
     app.call,
     InternetAddress.loopbackIPv4,
