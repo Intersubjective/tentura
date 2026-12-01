@@ -143,6 +143,14 @@ final class PhantomCase {
         return true;
       });
 
+  Future<bool> hideSharedEntry({
+    required String viewerId,
+    required String id,
+  }) => _withSharedSource(viewerId, id, (scope, _) async {
+    await _repository.hideSharedEntry(scope, viewerId, id);
+    return true;
+  });
+
   Future<String> _copyToMap(
     OwnerGraphScope scope,
     String viewerId,

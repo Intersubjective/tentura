@@ -4134,6 +4134,7 @@ type mutation_root {
   phantomAddToMyMap(id: String!): String!
   phantomInviteFromShared(id: String!): String!
   phantomRequestRemoval(id: String!): Boolean!
+  phantomHide(id: String!): Boolean!
   phantomInviteEnsure(id: String!): String!
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!

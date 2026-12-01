@@ -6939,6 +6939,7 @@
   "personPanelNewLink": "Новая ссылка",
   "sharedPlaceholderAdd": "Я тоже знаю {name} — добавить на мою карту",
   "sharedPlaceholderInvite": "Пригласить её",
+  "sharedPlaceholderReport": "Пожаловаться",
   "sharedPlaceholderAskRemoval": "Попросить {owner} удалить эту запись",
   "personPanelNamedRemovalRequest": "{asker} попросил(а) удалить «{name}» с вашей карты",
   "personPanelRemovalRequested": "Кто-то попросил удалить эту запись",

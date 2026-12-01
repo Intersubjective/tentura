@@ -3,6 +3,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/domain/port/beacon_write_port.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
@@ -17,18 +18,19 @@ final class ComplaintCase {
     this._credentialsCase,
     this._beacons,
     this._profiles,
+    this._field,
   );
 
   final ComplaintRepository _complaintRepository;
   final CredentialsCase _credentialsCase;
   final BeaconWritePort _beacons;
   final ProfileRepositoryPort _profiles;
+  final ConstellationRepositoryPort _field;
 
   /// The app logger used by the complaint form for best-effort lookups.
   Logger get logger => Logger.root;
 
-  /// What is being reported, looked up by [id] (#488): a beacon's title and
-  /// author name, or a person's name (no author). Null for other ids.
+  /// The visible name and attribution for the target of a complaint.
   Future<({String title, String author})?> fetchReportedItem(String id) async {
     if (id.startsWith('B')) {
       final beacon = await _beacons.fetchBeaconById(id);
@@ -37,6 +39,12 @@ final class ComplaintCase {
     if (id.startsWith('U')) {
       final profile = await _profiles.fetchById(id);
       return (title: profile.shownName, author: '');
+    }
+    if (id.startsWith('PH')) {
+      final person = await _field.findSharedPhantom(id);
+      if (person != null) {
+        return (title: person.displayName, author: person.owner.displayName);
+      }
     }
     return null;
   }

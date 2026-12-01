@@ -109,7 +109,7 @@ class _ComplaintScreenState extends State<ComplaintScreen> {
           return HomeRailFrame(
             selectedTab: isAccountDeletionRequest
                 ? HomeTab.me
-                : widget.id.startsWith('U')
+                : widget.id.startsWith('U') || widget.id.startsWith('PH')
                 ? HomeTab.network
                 : HomeTab.work,
             child: Scaffold(

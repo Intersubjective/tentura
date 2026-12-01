@@ -410,6 +410,7 @@ class _V2RoutingLink extends Link {
     'PhantomAddToMyMap',
     'PhantomInviteFromShared',
     'PhantomRequestRemoval',
+    'PhantomHide',
     'PhantomInviteEnsure',
     'PhantomInviteRotate',
     'PhantomLink',

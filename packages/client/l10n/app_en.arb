@@ -11006,6 +11006,7 @@
     }
   },
   "sharedPlaceholderInvite": "Invite her",
+  "sharedPlaceholderReport": "Report",
   "sharedPlaceholderAskRemoval": "Ask {owner} to remove this placeholder",
   "@sharedPlaceholderAskRemoval": {
     "placeholders": {

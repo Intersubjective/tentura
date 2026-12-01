@@ -64,6 +64,8 @@ final class PhantomActions {
 
   Future<void> requestRemoval(String id) => _people.requestRemoval(id: id);
 
+  Future<void> hideSharedEntry(String id) => _people.hideSharedEntry(id: id);
+
   Future<String> invite(String id, {required bool rotate}) async {
     final code = rotate
         ? await _people.inviteRotate(id: id)

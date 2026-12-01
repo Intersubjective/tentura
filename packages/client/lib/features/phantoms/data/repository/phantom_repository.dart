@@ -20,6 +20,7 @@ import '../gql/_g/phantom_add_to_my_map.req.gql.dart';
 import '../gql/_g/phantom_create.req.gql.dart';
 import '../gql/_g/phantom_create_batch.req.gql.dart';
 import '../gql/_g/phantom_delete.req.gql.dart';
+import '../gql/_g/phantom_hide.req.gql.dart';
 import '../gql/_g/phantom_hint_dismiss.req.gql.dart';
 import '../gql/_g/phantom_invite_ensure.req.gql.dart';
 import '../gql/_g/phantom_invite_from_shared.req.gql.dart';
@@ -176,6 +177,12 @@ final class PhantomRepository implements PhantomRepositoryPort {
   Future<void> requestRemoval({required String id}) => _write(
     GPhantomRequestRemovalReq((b) => b.vars.id = id),
     (data) => data.phantomRequestRemoval,
+  );
+
+  @override
+  Future<void> hideSharedEntry({required String id}) => _write(
+    GPhantomHideReq((b) => b.vars.id = id),
+    (data) => data.phantomHide,
   );
 
   @override

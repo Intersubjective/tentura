@@ -1,27 +1,37 @@
 @TestOn('vm')
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
+import 'package:tentura/consts.dart' show kPathComplaint;
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 
 const _owner = Profile(id: 'Umapowner0001', displayName: 'Vadim');
 const _asker = Profile(id: 'Uviewer000001', displayName: 'Ivan');
 const _personId = 'PH000000000012';
+const _hideField = 'phantomHide';
 const _newId = 'PH000000000013';
 const _name = 'Anna K.';
 const _ownerCard = 'Ivan asked you to remove «Anna K.» from your map';
@@ -49,12 +59,85 @@ const _actions = [
 ];
 
 void main() {
+  group('Reporting and hiding shared Field entries', () {
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'Report opens the complaint for the selected entry in $language',
+        (
+          tester,
+        ) async {
+          final navigator = registerFakeAppNavigator();
+          final effects = FakeUiEffectPort();
+          await _withField(tester, _asker, Locale(language), (writes, _) async {
+            await _tapSharedEntry(tester);
+            final report = _findPanelAction(
+              language,
+              language == 'en'
+                  ? r'^(Report|Complaint)\b'
+                  : '^(Пожаловаться|Жалоба)',
+            );
+            _expectActionLabelInCatalog(tester, report, language);
+            await tester.ensureVisible(report);
+            await tester.tap(report);
+            await _settle(tester);
+
+            final paths = [
+              for (final effect in effects.emitted.whereType<NavigatePush>())
+                effect.path,
+              for (final intent in navigator.named('openPath'))
+                intent.args['path'],
+            ];
+            expect(paths, ['$kPathComplaint/$_personId']);
+            expect(writes, isEmpty);
+            expect(tester.takeException(), isNull);
+          }, effects: effects);
+        },
+      );
+
+      testWidgets(
+        'Hide refreshes my Field and closes the selected entry in $language',
+        (
+          tester,
+        ) async {
+          await _withField(tester, _asker, Locale(language), (
+            writes,
+            cubit,
+          ) async {
+            await _tapSharedEntry(tester);
+            expect(
+              cubit.state.field?.foreignPhantoms.map((entry) => entry.id),
+              [_personId],
+            );
+            final hide = _findPanelAction(
+              language,
+              language == 'en' ? r'^Hide\b' : '^Скрыть',
+            );
+            _expectActionLabelInCatalog(tester, hide, language);
+            expect(writes, isEmpty);
+            await tester.ensureVisible(hide);
+            await tester.tap(hide);
+            await _settle(tester);
+
+            expect(writes, [(field: _hideField, id: _personId)]);
+            expect(cubit.state.field?.foreignPhantoms, isEmpty);
+            expect(cubit.state.loadError, isNull);
+            expect(find.byType(SharedPhantomContextPanel), findsNothing);
+            expect(_node('fh:$_personId'), findsNothing);
+            expect(_node(_owner.id), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          });
+        },
+      );
+    }
+  });
+
   for (final action in _actions) {
     testWidgets(action.behavior, (
       tester,
     ) async {
       await _withField(tester, _asker, const Locale('en'), (
         writes,
+        _,
       ) async {
         await _tapSharedEntry(tester);
         for (final choice in _actions) {
@@ -81,7 +164,7 @@ void main() {
   testWidgets(
     'a phone-width Russian Field shows all three shared entry actions',
     (tester) async {
-      await _withField(tester, _asker, const Locale('ru'), (_) async {
+      await _withField(tester, _asker, const Locale('ru'), (_, _) async {
         await _tapSharedEntry(tester);
 
         for (final pattern in [
@@ -105,7 +188,7 @@ void main() {
     testWidgets(
       'the owner’s card names who asked to remove the entry in $language',
       (tester) async {
-        await _withField(tester, _owner, Locale(language), (_) async {
+        await _withField(tester, _owner, Locale(language), (_, _) async {
           final entry = _node('fh:$_personId');
           expect(entry.hitTestable(), findsOneWidget);
           await tester.tap(entry);
@@ -130,6 +213,60 @@ void main() {
       },
     );
   }
+}
+
+Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(
+  const Duration(milliseconds: 100),
+  EnginePhase.sendSemanticsUpdate,
+  const Duration(seconds: 5),
+);
+
+Finder _findPanelAction(String language, String pattern) {
+  final panel = find.byType(SharedPhantomContextPanel);
+  expect(panel, findsOneWidget);
+  expect(
+    find.descendant(
+      of: panel,
+      matching: find.text(
+        language == 'en' ? 'Not on Tentura yet' : 'Ещё не в Тентуре',
+      ),
+    ),
+    findsOneWidget,
+  );
+  _expectUserFacingTerms();
+
+  final label = find.descendant(
+    of: panel,
+    matching: find.textContaining(RegExp(pattern, caseSensitive: false)),
+  );
+  expect(label, findsOneWidget);
+  return label;
+}
+
+void _expectActionLabelInCatalog(
+  WidgetTester tester,
+  Finder action,
+  String language,
+) {
+  final path = 'l10n/app_$language.arb';
+  final text = tester.widget<Text>(action).data;
+  expect(text?.trim(), isNotEmpty, reason: 'The $language label is blank');
+  final catalog =
+      jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
+  final labels = catalog.entries
+      .where((entry) => !entry.key.startsWith('@'))
+      .map((entry) => entry.value)
+      .whereType<String>();
+  expect(
+    labels,
+    contains(text),
+    reason: 'The displayed label must come from $path',
+  );
+  expect(
+    labels.where(RegExp('phantom|фантом', caseSensitive: false).hasMatch),
+    isEmpty,
+    reason: 'Internal entry terminology must stay out of app_$language.arb',
+  );
 }
 
 Finder _node(String id) => find.byKey(TestIds.key(TestIds.graphNode(id)));
@@ -163,8 +300,10 @@ Future<void> _withField(
   WidgetTester tester,
   Profile viewer,
   Locale locale,
-  Future<void> Function(List<_Write> writes) exercise,
-) async {
+  Future<void> Function(List<_Write> writes, ConstellationCubit cubit)
+  exercise, {
+  FakeUiEffectPort? effects,
+}) async {
   final seen = <WireSent>[];
   final paths = <String>[];
   final writes = <_Write>[];
@@ -198,8 +337,9 @@ Future<void> _withField(
           locale: locale,
           size: kPhoneSurface,
           disableAnimations: true,
+          effects: effects,
         );
-        await exercise(writes);
+        await exercise(writes, cubit);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         await getIt.popScope();
@@ -208,10 +348,14 @@ Future<void> _withField(
     requestPaths: paths,
     responseFor: (request) async =>
         request.operationName == 'ConstellationFieldFetch'
-        ? _fieldWire(viewer)
+        ? _fieldWire(
+            viewer,
+            hidden: writes.contains((field: _hideField, id: _personId)),
+          )
         : {
             '__typename': 'mutation_root',
             for (final action in _actions) action.field: action.result,
+            _hideField: true,
           },
     selectResponse: (query, data) {
       final document = parseString(query);
@@ -249,7 +393,7 @@ Future<void> _withField(
   );
 }
 
-Map<String, dynamic> _fieldWire(Profile viewer) {
+Map<String, dynamic> _fieldWire(Profile viewer, {required bool hidden}) {
   final ownsEntry = viewer.id == _owner.id;
   final payload = constellationFieldWire(
     now: _now,
@@ -274,7 +418,7 @@ Map<String, dynamic> _fieldWire(Profile viewer) {
   final field = payload['constellationField'] as Map<String, dynamic>;
   field['ties'] = <Object?>[];
   field['foreignPhantoms'] = [
-    if (!ownsEntry)
+    if (!ownsEntry && !hidden)
       {
         '__typename': 'v2_ConstellationForeignPhantom',
         'id': _personId,

@@ -8,12 +8,14 @@ import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
 import 'package:shelf_plus/shelf_plus.dart' show Request;
 import 'package:test/test.dart';
+import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart'
     show kGlobalInputQueryJwt;
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -76,6 +78,158 @@ Future<void> main() async {
     });
 
     setUp(() => fixture.reset());
+
+    group('Reporting and hiding shared Field entries', () {
+      test(
+        'a visible shared entry and existing complaint targets can be reported',
+        () async {
+          final entry = await fixture.addEntry(_author);
+          final field = await fixture.field([_author]);
+          expect(field['foreignPhantoms'], _hasId(entry));
+
+          const reportType = ComplaintType.violatesPlatformRules;
+          final legacyComplaints = [
+            (generateId('B'), reportType, _complaintDetails),
+            (_author, reportType, _complaintDetails),
+            (_viewer, ComplaintType.accountDeletionRequest, 'x'),
+          ];
+          for (final (id, type, details) in legacyComplaints) {
+            expect(
+              await fixture.report(id, type: type, details: details),
+              {
+                'data': {'complaintCreate': true},
+              },
+            );
+          }
+
+          final shortDetails = await fixture.report(
+            generateId('B'),
+            details: 'x',
+          );
+          expect(shortDetails['errors'], [
+            containsPair('extensions', containsPair('path', 'details')),
+          ]);
+          for (final malformed in [
+            'B123456789ab',
+            'PH123456789abcd',
+            'PH123456789abz',
+          ]) {
+            final invalid = await fixture.report(malformed);
+            expect((invalid['data'] as Map?)?['complaintCreate'], isNull);
+            expect(
+              invalid['errors'],
+              contains(
+                anyOf(
+                  // GraphQL input validation or the public wrong-id response.
+                  containsPair(
+                    'message',
+                    matches(
+                      RegExp(
+                        r'(coercion|invalid|argument|variable).*\bid\b',
+                        caseSensitive: false,
+                      ),
+                    ),
+                  ),
+                  _hasErrorCode(const IdWrongException().code.codeNumber),
+                ),
+              ),
+              reason: 'Invalid complaint target $malformed',
+            );
+          }
+          final existing = [
+            for (final (id, type, details) in legacyComplaints)
+              [id, _viewer, type.index, _complaintEmail, details],
+          ];
+          expect(await fixture.complaints(), unorderedEquals(existing));
+
+          expect(await fixture.report(entry), {
+            'data': {'complaintCreate': true},
+          });
+          expect(
+            await fixture.complaints(),
+            unorderedEquals([
+              ...existing,
+              [
+                entry,
+                _viewer,
+                reportType.index,
+                _complaintEmail,
+                _complaintDetails,
+              ],
+            ]),
+          );
+        },
+      );
+
+      for (final scenario in [
+        'owner outside my Field',
+        'owner blocks me',
+        'missing entry',
+      ]) {
+        test('reporting a shared entry is not-found with $scenario', () async {
+          final exists = scenario != 'missing entry';
+          final entry = exists
+              ? await fixture.addEntry(_author)
+              : generateId('PH');
+          if (scenario == 'owner blocks me') {
+            final before = await fixture.field([_author]);
+            expect(before['foreignPhantoms'], _hasId(entry));
+            await fixture.block(_author, _viewer);
+          }
+          final field = await fixture.field(
+            scenario == 'owner outside my Field' ? [] : [_author],
+          );
+          expect(field['foreignPhantoms'], isNot(_hasId(entry)));
+
+          final result = await fixture.report(entry);
+          expect(await fixture.complaints(), isEmpty);
+          expect((result['data'] as Map?)?['complaintCreate'], isNull);
+          expect(result['errors'], [
+            _hasErrorCode(const IdNotFoundException().code.codeNumber),
+          ]);
+        });
+      }
+
+      test(
+        'hiding a shared entry removes it and its ties only from my Field',
+        () async {
+          final entry = await fixture.addEntry(_author);
+          final tie = await fixture.suggest(entry, _peer);
+          const visiblePeers = [_author, _peer];
+          final before = await fixture.field(visiblePeers);
+          expect(before['foreignPhantoms'], _hasId(entry));
+          expect(before['ties'], [tie]);
+          expect(
+            (await fixture.field(
+              visiblePeers,
+              viewer: _otherOwner,
+            ))['foreignPhantoms'],
+            _hasId(entry),
+          );
+          expect(
+            (await fixture.field([_peer], viewer: _author))['phantoms'],
+            _hasId(entry),
+          );
+
+          expect(await fixture.hideSharedEntry(entry), {
+            'data': {'phantomHide': true},
+          });
+          expect(await fixture.viewerHides(), [
+            [_viewer, entry],
+          ]);
+
+          final mine = await fixture.field(visiblePeers);
+          final theirs = await fixture.field(visiblePeers, viewer: _otherOwner);
+          final owners = await fixture.field([_peer], viewer: _author);
+          expect(mine['foreignPhantoms'], isNot(_hasId(entry)));
+          expect(mine['ties'], isEmpty);
+          expect(theirs['foreignPhantoms'], _hasId(entry));
+          expect(theirs['ties'], [tie]);
+          expect(owners['phantoms'], _hasId(entry));
+          expect(owners['ties'], [tie]);
+        },
+      );
+    });
 
     test('returns a visible author’s tie between people on my Field', () async {
       final entry = await fixture.addEntry(_author);
@@ -382,6 +536,12 @@ Future<void> main() async {
 
 Matcher _hasId(String id) => contains(containsPair('id', id));
 
+Matcher _hasErrorCode(int code) =>
+    containsPair('extensions', containsPair('code', '$code'));
+
+final _complaintDetails = 'x' * kComplaintDetailsMinLength;
+const _complaintEmail = 'reporter@example.com';
+
 final class _FieldFixture {
   const _FieldFixture(this._writer, this._controller);
 
@@ -467,6 +627,40 @@ VALUES (@viewer, @id)
     parameters: {'viewer': _viewer, 'id': id},
   );
 
+  Future<Map<String, Object?>> report(
+    String id, {
+    ComplaintType type = ComplaintType.violatesPlatformRules,
+    String? details,
+  }) => _payload(
+    _viewer,
+    r'''
+mutation Report($id: String!, $type: String!, $email: String!, $details: String!) {
+  complaintCreate(id: $id, type: $type, email: $email, details: $details)
+}
+''',
+    {
+      'id': id,
+      'type': type.name,
+      'email': _complaintEmail,
+      'details': details ?? _complaintDetails,
+    },
+  );
+
+  Future<Result> complaints() => _writer.execute(
+    'SELECT id, user_id, type, email, details FROM public.complaint',
+  );
+
+  Future<Map<String, Object?>> hideSharedEntry(String id) => _payload(
+    _viewer,
+    r'mutation Hide($id: String!) { phantomHide(id: $id) }',
+    {'id': id},
+  );
+
+  Future<Result> viewerHides() => _writer.executeWithOwnerScopes(
+    [_viewer],
+    'SELECT viewer_id, phantom_id FROM public.phantom_viewer_hide',
+  );
+
   Future<Map<String, Object?>> field(
     List<String> peers, {
     String viewer = _viewer,
@@ -532,6 +726,16 @@ query ConstellationFieldFetch {
     String query, [
     Map<String, Object?> variables = const {},
   ]) async {
+    final payload = await _payload(viewer, query, variables);
+    expect(payload['errors'], isNull, reason: jsonEncode(payload));
+    return payload['data']! as Map<String, Object?>;
+  }
+
+  Future<Map<String, Object?>> _payload(
+    String viewer,
+    String query, [
+    Map<String, Object?> variables = const {},
+  ]) async {
     final response = await _controller.handler(
       Request(
         'POST',
@@ -543,8 +747,6 @@ query ConstellationFieldFetch {
     );
     final body = await response.readAsString();
     expect(response.statusCode, 200, reason: body);
-    final payload = jsonDecode(body) as Map<String, Object?>;
-    expect(payload['errors'], isNull, reason: body);
-    return payload['data']! as Map<String, Object?>;
+    return jsonDecode(body) as Map<String, Object?>;
   }
 }

@@ -1,0 +1,3 @@
+mutation PhantomHide($id: String!) {
+  phantomHide(id: $id)
+}

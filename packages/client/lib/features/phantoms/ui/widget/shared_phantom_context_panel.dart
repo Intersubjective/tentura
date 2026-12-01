@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -49,14 +50,14 @@ class _SharedPhantomContextPanelState extends State<SharedPhantomContextPanel> {
     }
   }
 
-  Future<void> _addedOrInvited(String? code) async {
+  Future<void> _refreshAndClose([String? shareCode]) async {
     if (!mounted) return;
     final onChanged = widget.onChanged;
-    if (code != null) {
+    if (shareCode != null) {
       await ShareCodeDialog.show(
         context,
         header: L10n.of(context)!.inviteAction,
-        link: inviteShareUri(code),
+        link: inviteShareUri(shareCode),
       );
     }
     await onChanged();
@@ -100,7 +101,7 @@ class _SharedPhantomContextPanelState extends State<SharedPhantomContextPanel> {
                   ? null
                   : () => _submit((actions, id) async {
                       await actions.addToMyMap(id);
-                      await _addedOrInvited(null);
+                      await _refreshAndClose();
                     }),
               child: Text(l10n.sharedPlaceholderAdd(person.displayName)),
             ),
@@ -108,7 +109,9 @@ class _SharedPhantomContextPanelState extends State<SharedPhantomContextPanel> {
               onPressed: _busy
                   ? null
                   : () => _submit((actions, id) async {
-                      await _addedOrInvited(await actions.inviteFromShared(id));
+                      await _refreshAndClose(
+                        await actions.inviteFromShared(id),
+                      );
                     }),
               child: Text(l10n.sharedPlaceholderInvite),
             ),
@@ -122,6 +125,21 @@ class _SharedPhantomContextPanelState extends State<SharedPhantomContextPanel> {
               child: Text(
                 l10n.sharedPlaceholderAskRemoval(person.owner.displayName),
               ),
+            ),
+            OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => context.read<ScreenCubit>().showComplaint(person.id),
+              child: Text(l10n.sharedPlaceholderReport),
+            ),
+            OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _submit((actions, id) async {
+                      await actions.hideSharedEntry(id);
+                      await _refreshAndClose();
+                    }),
+              child: Text(l10n.constellationHideFromField),
             ),
           ],
         ),

@@ -33,6 +33,7 @@ abstract interface class PhantomRepositoryPort {
   Future<String> addToMyMap({required String id});
   Future<String> inviteFromShared({required String id});
   Future<void> requestRemoval({required String id});
+  Future<void> hideSharedEntry({required String id});
   Future<String> inviteEnsure({required String id});
   Future<String> inviteRotate({required String id});
 

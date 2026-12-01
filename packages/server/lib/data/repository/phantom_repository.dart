@@ -51,11 +51,9 @@ final class PhantomRepository implements PhantomRepositoryPort {
       .customSelect(
         r'''
 SELECT p.owner_id, p.display_name FROM public.phantom p
-WHERE p.id = $2 AND p.owner_id = ANY(public.person_visible_peer_ids_tx($1, $3))
-  AND NOT public.block_hides($1, p.owner_id)
-  AND
+WHERE p.id = $2 AND
 '''
-        '$sharedPhantomPredicateSql',
+        '$visibleSharedPhantomPredicateSql',
         variables: [
           Variable.withString(viewerId),
           Variable.withString(id),
@@ -63,6 +61,23 @@ WHERE p.id = $2 AND p.owner_id = ANY(public.person_visible_peer_ids_tx($1, $3))
         ],
       )
       .getSingleOrNull();
+
+  @override
+  Future<void> hideSharedEntry(
+    OwnerGraphScope scope,
+    String viewerId,
+    String id,
+  ) {
+    requireOwnerGraphScope(_database, scope, viewerId);
+    return _database.customStatement(
+      r'''
+INSERT INTO public.phantom_viewer_hide (viewer_id, phantom_id)
+VALUES ($1, $2)
+ON CONFLICT (viewer_id, phantom_id) DO NOTHING
+''',
+      [viewerId, id],
+    );
+  }
 
   @override
   Future<String?> findActiveCopy(
