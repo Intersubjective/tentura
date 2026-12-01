@@ -8,6 +8,7 @@ import 'package:meta/meta.dart';
 import 'package:tentura_root/domain/enums.dart' show WebSocketState;
 import 'package:tentura/features/auth/domain/exception.dart';
 
+import '../app_version.dart';
 import 'auth_box.dart';
 import 'realtime_socket.dart';
 import 'realtime_transport_status.dart';
@@ -511,5 +512,6 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     'type': 'auth',
     'intent': AuthRequestIntent.cnameSignIn,
     'token': (await getAuthToken()).accessToken,
+    'client_version': await readAppVersion(),
   });
 }

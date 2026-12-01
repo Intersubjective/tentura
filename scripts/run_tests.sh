@@ -207,6 +207,12 @@ server_manual_suite() {
   return 1
 }
 
+server_file_chunks() {
+  local j="$1"; shift
+  (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
+    run_chunked 30m dart test -j "$j" -x perf -x load -- "$@")
+}
+
 server_files() {
   local -a requested=("$@") files=()
   local f
@@ -216,18 +222,27 @@ server_files() {
     server_manual_suite "$f" || files+=("$f")
   done
   (( ${#files[@]} > 0 )) || { log "no server test files"; return 0; }
-  local j; j="$(concurrency server-files)"
   # mr-tagged files must not share the run with others: split them out.
   # rss-isolated files (RSS-growth bound) run one by one, after the shared run.
-  local -a mr=() rest=() isolated=() f
+  # A wide affected selection can include both suites. Use each suite's
+  # measured concurrency instead of sharing the lower targeted-file cap.
+  local -a mr=() rest=() isolated=() unit=()
   local rc=0
   for f in "${files[@]}"; do
     if grep -qE "['\"]mr['\"]" "$ROOT/packages/server/$f" 2>/dev/null; then mr+=("$f")
     elif server_header_has_tag rss-isolated "$f"; then isolated+=("$f")
+    elif [[ "$profile" == server-affected ]] &&
+      ! server_header_has_tag pg "$f" && ! server_header_has_tag toolchain "$f"; then
+      unit+=("$f")
     else rest+=("$f"); fi
   done
+  if (( ${#unit[@]} > 0 )); then
+    server_file_chunks "$(concurrency server-unit)" "${unit[@]}" || rc=1
+  fi
   if (( ${#rest[@]} > 0 )); then
-    (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && run_chunked 30m dart test -j "$j" -x perf -x load -- "${rest[@]}") || rc=1
+    local budget=server-files
+    if [[ "$profile" == server-affected ]]; then budget=server-pg; fi
+    server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || rc=1
   fi
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && run 30m dart test -j 1 -x perf -x load "${mr[@]}") || rc=1

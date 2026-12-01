@@ -284,6 +284,7 @@ SELECT public.beacon_can_read_content('$_request', '$_reader'),
             // Sign and validate real JWTs through the production auth handler.
             await sockets.handler.onAuth(socket, {
               'intent': AuthRequestIntent.cnameSignIn,
+              'client_version': kDefaultMinClientVersion,
               'token': auth.issueAccessToken(accountId).rawToken,
             });
           }

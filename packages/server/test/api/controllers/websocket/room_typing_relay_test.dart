@@ -612,6 +612,7 @@ final class _Cluster {
     _sessions.add(session);
     await worker.onAuth(session, {
       'intent': AuthRequestIntent.cnameSignIn,
+      'client_version': kDefaultMinClientVersion,
       'token': authCase.issueAccessToken(userId).rawToken,
     });
   }

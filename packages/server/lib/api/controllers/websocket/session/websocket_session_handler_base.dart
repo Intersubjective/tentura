@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:logging/logging.dart';
+import 'package:pub_semver/pub_semver.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 
 import 'package:tentura_root/domain/entity/auth_request_intent.dart';
@@ -41,6 +42,7 @@ base class WebsocketSessionHandlerBase {
   static const defaultPresenceOfflineGrace = Duration(seconds: 3);
 
   final Env env;
+  late final _minimumClientVersion = Version.parse(env.minClientVersion);
 
   final Logger logger;
 
@@ -354,13 +356,25 @@ base class WebsocketSessionHandlerBase {
   ) async {
     final jwt = touchSession(session);
     if (jwt != null) {
-      session.send(
-        jsonEncode({
-          'type': 'pong',
-          'min_client_version': env.minClientVersion,
-        }),
-      );
+      _announceClientVersion(session);
       await userPresenceCase.touch(userId: jwt.sub);
+    }
+  }
+
+  void _announceClientVersion(WebSocketSession session) => session.send(
+    jsonEncode({
+      'type': 'pong',
+      'min_client_version': env.minClientVersion,
+    }),
+  );
+
+  bool _supportsClientVersion(Object? raw) {
+    if (_minimumClientVersion == Version.none) return true;
+    if (raw is! String) return false;
+    try {
+      return Version.parse(raw) >= _minimumClientVersion;
+    } on FormatException {
+      return false;
     }
   }
 
@@ -373,6 +387,13 @@ base class WebsocketSessionHandlerBase {
         final jwt = authCase.parseAndVerifyJwt(
           token: message['token']! as String,
         );
+        if (!_supportsClientVersion(message['client_version'])) {
+          await onSessionGone(session);
+          session.send(_authUpgradeRequiredResponse);
+          _announceClientVersion(session);
+          await session.sender.close(4406, 'Client upgrade required');
+          return;
+        }
         if (qaRealtimeSocketGate.isAuthenticationSuspended(jwt.sub)) {
           await session.sender.close(4003, 'QA realtime authentication paused');
           return;
@@ -422,6 +443,11 @@ base class WebsocketSessionHandlerBase {
   static const _authLogInResponse =
       '{"type":"auth", '
       '"result":"success", '
+      '"intent":"${AuthRequestIntent.cnameSignIn}"}';
+
+  static const _authUpgradeRequiredResponse =
+      '{"type":"auth", '
+      '"result":"upgrade_required", '
       '"intent":"${AuthRequestIntent.cnameSignIn}"}';
 
   static const _authLogOutResponse =

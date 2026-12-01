@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'package:tentura/app/router/unknown_hash_route_notice.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
@@ -22,6 +23,13 @@ const kWidgetTestTimeout = Timeout(Duration(minutes: 2));
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  PackageInfo.setMockInitialValues(
+    appName: 'Tentura',
+    packageName: 'tentura',
+    version: '0.0.0',
+    buildNumber: '0',
+    buildSignature: '',
+  );
   if (binding is AutomatedTestWidgetsFlutterBinding) {
     binding.defaultTestTimeout = kWidgetTestTimeout;
   }
