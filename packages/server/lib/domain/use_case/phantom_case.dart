@@ -11,6 +11,7 @@ import 'package:tentura_root/domain/contact_import_limits.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
@@ -65,8 +66,9 @@ final class PhantomCase {
     this._forwardCase,
     this._pendingForwards,
     this._peopleTags,
-    this._contactChecks,
-  );
+    this._contactChecks, {
+    this._lockStepHook,
+  });
 
   final OwnerGraphTransactionPort _ownerGraph;
   final PhantomRepositoryPort _repository;
@@ -75,6 +77,7 @@ final class PhantomCase {
   final PhantomPendingForwardRepositoryPort _pendingForwards;
   final ScopedPeopleTagsRepositoryPort _peopleTags;
   final ContactCheckCase _contactChecks;
+  final LockStepHook? _lockStepHook;
 
   Future<String> create({
     required String ownerId,
@@ -319,6 +322,7 @@ final class PhantomCase {
     var readyToCommit = false;
     Future<_ImportChunkResult> write(OwnerGraphScope scope) async {
       readyToCommit = false;
+      await _lockStepHook?.pause(LockStepHook.importAfterScope);
       var operationStart = startedAt ?? DateTime.timestamp();
       if (key != null) {
         if (startedAt == null) {

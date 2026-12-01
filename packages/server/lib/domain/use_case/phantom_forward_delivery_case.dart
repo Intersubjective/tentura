@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import '../entity/forward_delivery_result.dart';
 import '../entity/phantom_pending_forward.dart';
 import '../exception.dart';
+import '../port/lock_step_hook.dart';
 import '../port/owner_graph_transaction_port.dart';
 import '../port/phantom_pending_forward_repository_port.dart';
 import '../port/post_lock_port.dart';
@@ -20,8 +21,9 @@ final class PhantomForwardDeliveryCase {
     this._pendingForwards,
     this._attention,
     this._forward,
-    this._logger,
-  );
+    this._logger, {
+    this._lockStepHook,
+  });
 
   final OwnerGraphTransactionPort _ownerGraph;
   final PostLockPort _postLock;
@@ -29,6 +31,7 @@ final class PhantomForwardDeliveryCase {
   final TransactionalAttentionCase _attention;
   final ForwardCase _forward;
   final Logger _logger;
+  final LockStepHook? _lockStepHook;
 
   Future<void> sweep() async => deliver(await _pendingForwards.findClaims());
 
@@ -141,6 +144,7 @@ final class PhantomForwardDeliveryCase {
           claim.beaconId,
           senderId: senderId,
         );
+        await _lockStepHook?.pause(LockStepHook.deliveryAfterPostLock);
         final parentIsLive = await _pendingForwards.lockParentChain(
           scope,
           claim,

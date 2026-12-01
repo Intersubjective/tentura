@@ -13,6 +13,7 @@ import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
@@ -55,6 +56,7 @@ final class UserBlockCase extends UseCaseBase {
     required BeaconRoomRepositoryPort roomRepository,
     TransactionalAttentionCase? attention,
     BeaconPlanCase? beaconPlan,
+    this._lockStepHook,
     required super.env,
     required super.logger,
   }) : _trustLedger = trustLedger,
@@ -89,6 +91,7 @@ final class UserBlockCase extends UseCaseBase {
   final BeaconRoomRepositoryPort _roomRepository;
   final TransactionalAttentionCase? _attention;
   final BeaconPlanCase? _beaconPlan;
+  final LockStepHook? _lockStepHook;
 
   Future<void> block({
     required String blockerId,
@@ -115,6 +118,7 @@ final class UserBlockCase extends UseCaseBase {
       // Direct blocks only — cascade-derived rows must never trigger cleanup
       // (the user was never shown a warning for people they did not choose).
       await _cleanupDirectPair(blockerId, blockedId, transaction);
+      await _lockStepHook?.pause(LockStepHook.blockAfterCleanup);
       await _blocks.block(
         blockerId: blockerId,
         blockedId: blockedId,

@@ -1,0 +1,806 @@
+@Tags(['pg', 'multi-connection'])
+library;
+
+import 'dart:async';
+
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:postgres/postgres.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/consts/people_tag_consts.dart';
+import 'package:tentura_server/data/service/lock_step_hook.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/entity/invite_acceptance.dart';
+import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
+import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
+import 'package:tentura_server/domain/use_case/contact_case.dart';
+import 'package:tentura_server/domain/use_case/invitation_case.dart';
+import 'package:tentura_server/domain/use_case/people_tags_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
+import 'package:tentura_server/domain/use_case/user_block_case.dart';
+import 'package:tentura_server/domain/use_case/user_erasure_case.dart';
+import 'package:test/test.dart';
+
+import '../../support/disposable_pg_target.dart';
+import '../../support/lock_step_hook_contract.dart';
+import '../../support/owner_graph_contention.dart';
+import '../../support/pg_test_public_keys.dart';
+import '../../support/session_database_di_harness.dart';
+
+const _acceptPoint = 'accept.afterClaim';
+const _mergePoint = 'merge.afterScope';
+const _blockPoint = 'block.afterCleanup';
+
+final _lockUnavailable = throwsA(
+  isA<ServerException>().having((error) => error.code, 'SQLSTATE', '55P03'),
+);
+
+Future<void> main() async {
+  final target = DisposablePgTarget.fromNamedEnvironment(
+    envVarName: 'TENTURA_LOCK_STEP_TRANSACTIONS_TEST_DB',
+    defaultNamePrefix: 'tentura_test_lock_step',
+    useDevBindings: true,
+  );
+  final skip = await pgSkipReason(target);
+
+  group('Pausing real PostgreSQL transactions', () {
+    late _Fixture fixture;
+    LockStepHook? testHook;
+
+    setUpAll(() async {
+      final previousWarning =
+          driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      addTearDown(() {
+        driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousWarning;
+      });
+      final session = await setUpDisposablePgWriter(target: target);
+      addTearDown(() => tearDownDisposablePgWriter(session: session));
+      await enforceOwnerScope(session);
+      fixture = _Fixture(session.writer);
+
+      try {
+        await configureLockStepTestGraph();
+        testHook = resolveLockStepHook();
+      } finally {
+        await resetLockStepGraph();
+      }
+    });
+
+    setUp(() => fixture.reset());
+    tearDown(resetLockStepGraph);
+
+    Future<BarrierLockStepHook> configureBarrierGraph() async {
+      final hook = requireLockStepHook<BarrierLockStepHook>(
+        testHook,
+        graph: 'The test DI graph',
+      );
+      getIt.registerSingleton<LockStepHook>(hook);
+      await configureSessionDatabaseTestGraph(target.databaseEnv);
+      expect(
+        resolveLockStepHook(),
+        same(hook),
+        reason: 'The real repositories must use the barrier from test DI.',
+      );
+      return hook;
+    }
+
+    test(
+      'an invite claim keeps its row locked and uncommitted until release',
+      () async {
+        // Verify the real accept fixture before requiring the test binding.
+        await configureSessionDatabaseTestGraph(target.databaseEnv);
+        final control = await fixture.prepare(LockStepPath.accept);
+        expect(await control.read(), control.before);
+        await control.run().timeout(ownerGraphWriteLimit);
+        expect(await control.read(), control.after);
+        await resetLockStepGraph();
+        await fixture.reset();
+
+        final barrier = await configureBarrierGraph();
+        final accept = await fixture.prepare(LockStepPath.accept);
+        final pending = _Pending(barrier, _acceptPoint, accept);
+        try {
+          await pending.expectReached();
+          expect(
+            await accept.read(),
+            accept.before,
+            reason: 'The other connection must see no claim, job or votes.',
+          );
+          expect(
+            pending.completed,
+            isFalse,
+            reason: 'Accept must stay pending until the claim is released.',
+          );
+          await expectLater(accept.probeLock!(), _lockUnavailable);
+        } finally {
+          pending.release();
+          await pending.finish();
+        }
+        await pending.expectCommitted();
+        await accept.probeLock!();
+      },
+    );
+
+    test(
+      'a merge job keeps its first scope lock until its link and done state commit',
+      () async {
+        final barrier = await configureBarrierGraph();
+        final merge = await fixture.prepare(LockStepPath.merge);
+        final probeScope =
+            merge.probeLock ?? fail('The merge needs an owner scope probe.');
+        await _checkPause(
+          fixture,
+          barrier,
+          _mergePoint,
+          merge,
+          probeHeldLock: probeScope,
+        );
+      },
+    );
+
+    test('a block and its contact cleanup commit only after release', () async {
+      final barrier = await configureBarrierGraph();
+      await _checkPause(
+        fixture,
+        barrier,
+        _blockPoint,
+        await fixture.prepare(LockStepPath.block),
+      );
+    });
+
+    const points = LockStepHook.points;
+    test('the registry selects a real write scenario for every path', () {
+      expect(
+        points.map(pathForLockStep).toSet(),
+        unorderedEquals(LockStepPath.values),
+      );
+    });
+    for (final point in points) {
+      test(
+        'the transaction stays open and commits after release at $point',
+        () async {
+          final barrier = await configureBarrierGraph();
+          final scenario = await fixture.prepare(pathForLockStep(point));
+          await _checkPause(fixture, barrier, point, scenario);
+        },
+      );
+    }
+
+    test(
+      'releasing one of two paused transactions commits only that one',
+      () async {
+        final barrier = await configureBarrierGraph();
+        final accept = await fixture.prepare(LockStepPath.accept);
+        final block = await fixture.prepare(LockStepPath.block);
+        final first = _Pending(barrier, _acceptPoint, accept);
+        try {
+          final second = _Pending(barrier, _blockPoint, block);
+          try {
+            await Future.wait([first.expectReached(), second.expectReached()]);
+            await first.expectHeld();
+            await second.expectHeld();
+
+            second.release();
+            await second.expectCommitted();
+            await first.expectStillHeld();
+
+            first.release();
+            await first.expectCommitted();
+          } finally {
+            second.release();
+            await second.finish();
+          }
+        } finally {
+          first.release();
+          await first.finish();
+        }
+      },
+    );
+
+    test(
+      'every write completes with the same result with an unarmed barrier and a no-op',
+      () async {
+        Future<Map<LockStepPath, _Rows>> exercisePaths() async {
+          final observed = <LockStepPath, _Rows>{};
+          for (final path in LockStepPath.values) {
+            await fixture.reset();
+            final scenario = await fixture.prepare(path);
+            expect(await scenario.read(), scenario.before, reason: path.name);
+            await scenario.run().timeout(ownerGraphWriteLimit);
+            final rows = await scenario.read();
+            expect(rows, scenario.after, reason: path.name);
+            observed[path] = rows;
+          }
+          return observed;
+        }
+
+        await configureBarrierGraph();
+        final unarmed = await exercisePaths();
+        await resetLockStepGraph();
+        await configureSessionDatabaseTestGraph(target.databaseEnv);
+        requireLockStepHook<NoopLockStepHook>(
+          resolveLockStepHook(),
+          graph: 'The dev DI graph',
+        );
+        final noop = await exercisePaths();
+        expect(unarmed, noop);
+      },
+    );
+  }, skip: skip);
+}
+
+Future<void> _checkPause(
+  _Fixture fixture,
+  BarrierLockStepHook barrier,
+  String point,
+  _Scenario scenario, {
+  Future<void> Function()? probeHeldLock,
+}) async {
+  expect(await scenario.read(), scenario.before, reason: 'before $point');
+  expect(await fixture.openTransactions(), isEmpty);
+  await probeHeldLock?.call();
+  final pending = _Pending(barrier, point, scenario);
+  try {
+    await pending.expectReached();
+    expect(
+      await fixture.openTransactions(),
+      hasLength(1),
+      reason: 'PostgreSQL must have an open transaction while held at $point.',
+    );
+    if (probeHeldLock != null) {
+      await expectLater(probeHeldLock(), _lockUnavailable);
+    }
+    await pending.expectHeld();
+  } finally {
+    pending.release();
+    await pending.finish();
+  }
+  await pending.expectCommitted();
+  await probeHeldLock?.call();
+}
+
+final class _Pending {
+  _Pending(this.barrier, this.point, this.scenario) {
+    barrier.arm(point);
+    _completion = Future<void>.sync(scenario.run).whenComplete(() {
+      _finished = true;
+    })..ignore();
+  }
+
+  final BarrierLockStepHook barrier;
+  final String point;
+  final _Scenario scenario;
+  late final Future<void> _completion;
+  bool _finished = false;
+  bool _released = false;
+
+  bool get completed => _finished;
+
+  Future<void> expectReached() async {
+    final reached = await Future.any([
+      barrier.waitUntilReached(point).then((_) => true),
+      _completion.then((_) => false),
+    ]).timeout(ownerGraphWriteLimit);
+    if (!reached) {
+      // Check the outcome so an invalid fixture cannot masquerade as an
+      // operation escaping the barrier.
+      await expectCommitted();
+      fail('The real write committed without stopping at $point.');
+    }
+  }
+
+  Future<void> expectHeld() async {
+    expect(
+      await scenario.read(),
+      scenario.before,
+      reason: 'while held at $point',
+    );
+    expect(_finished, isFalse, reason: 'The call must stay pending at $point.');
+  }
+
+  Future<void> expectStillHeld() async {
+    final stayedPending = await Future.any([
+      _completion.then((_) => false),
+      Future.delayed(const Duration(milliseconds: 100), () => true),
+    ]).timeout(ownerGraphWriteLimit);
+    expect(stayedPending, isTrue, reason: '$point has not been released.');
+    await expectHeld();
+  }
+
+  void release() {
+    if (_released) return;
+    _released = true;
+    barrier.release(point);
+  }
+
+  Future<void> finish() => _completion.timeout(ownerGraphWriteLimit);
+
+  Future<void> expectCommitted() async {
+    await finish();
+    expect(
+      await scenario.read(),
+      scenario.after,
+      reason: 'after releasing $point',
+    );
+  }
+}
+
+typedef _Rows = List<List<Object?>>;
+
+final class _Scenario {
+  const _Scenario({
+    required this.run,
+    required this.read,
+    required this.after,
+    this.before = const [],
+    this.probeLock,
+  });
+
+  final Future<void> Function() run;
+  final Future<_Rows> Function() read;
+  final _Rows before;
+  final _Rows after;
+  final Future<void> Function()? probeLock;
+}
+
+typedef _Pair = ({String owner, String joiner});
+typedef _Invite = ({String person, String code});
+
+final class _Fixture {
+  _Fixture(this.observer);
+
+  // The graph uses the app pool. This separate session sees committed rows.
+  final Connection observer;
+  int _pairNumber = 0;
+
+  Future<Result> _sql(String sql, [Map<String, Object?> args = const {}]) =>
+      observer.execute(
+        Sql.named(sql),
+        parameters: args,
+        timeout: ownerGraphWriteLimit,
+      );
+
+  Future<_Rows> _rows(String sql, Map<String, Object?> args) async =>
+      (await _sql(sql, args)).map((row) => row.toList()).toList();
+
+  Future<Result> openTransactions() => _sql('''
+SELECT pid FROM pg_stat_activity
+WHERE datname = current_database()
+  AND backend_type = 'client backend'
+  AND pid <> pg_backend_pid()
+  AND xact_start IS NOT NULL
+''');
+
+  Future<void> _probeRowLock(String sql, String code) => observer
+      .runTx((tx) async {
+        final locked = await tx.execute(
+          Sql.named(sql),
+          parameters: {'code': code},
+          timeout: const Duration(seconds: 1),
+        );
+        expect(locked.single.single, code);
+      })
+      .timeout(ownerGraphWriteLimit);
+
+  Future<void> reset() async {
+    await _sql('TRUNCATE public."user", public.attention_occurrence CASCADE');
+    _pairNumber = 0;
+  }
+
+  Future<_Pair> _seedPair() async {
+    final suffix = (++_pairNumber).toString().padLeft(9, '0');
+    final pair = (owner: 'Ula$suffix', joiner: 'Ulb$suffix');
+    for (final (offset, id) in [pair.owner, pair.joiner].indexed) {
+      await _sql(
+        'INSERT INTO public."user" (id, display_name, public_key) '
+        'VALUES (@id, @id, @key)',
+        {
+          'id': id,
+          'key': pgTestPublicKey('lock-step', _pairNumber * 2 - 1 + offset),
+        },
+      );
+    }
+    return pair;
+  }
+
+  Future<_Scenario> prepare(LockStepPath path) async {
+    final pair = await _seedPair();
+    return switch (path) {
+      LockStepPath.accept => _accept(pair),
+      LockStepPath.merge => _merge(pair),
+      LockStepPath.manualLink => _manualLink(pair, undo: false),
+      LockStepPath.unmerge => _manualLink(pair, undo: true),
+      LockStepPath.block => _block(pair),
+      LockStepPath.delivery => _delivery(pair),
+      LockStepPath.tag => _tag(pair),
+      LockStepPath.anchor => _anchor(pair),
+      LockStepPath.import => _import(pair),
+      LockStepPath.erasure => _erasure(pair),
+      LockStepPath.tie => _tie(pair),
+    };
+  }
+
+  Future<void> _probeMergeScope(String owner) {
+    return observer
+        .runTx((tx) async {
+          // Advisory locks have no NOWAIT clause. A short nonzero server
+          // timeout gives the same real SQLSTATE when the lock is held.
+          await tx.execute("SET LOCAL lock_timeout = '100ms'");
+          await tx.execute(
+            Sql.named(
+              'SELECT pg_advisory_xact_lock(hashtextextended(@key, 4242))',
+            ),
+            parameters: {'key': 'owner_graph:$owner'},
+            timeout: const Duration(seconds: 1),
+          );
+        })
+        .timeout(ownerGraphWriteLimit);
+  }
+
+  Future<String> _person(_Pair pair) => getIt<PhantomCase>().create(
+    ownerId: pair.owner,
+    name: 'Private neighbour',
+  );
+
+  Future<_Invite> _invite(_Pair pair) async {
+    final person = await _person(pair);
+    final code = await getIt<PhantomCase>().saveInvite(
+      ownerId: pair.owner,
+      id: person,
+      rotate: false,
+    );
+    return (person: person, code: code);
+  }
+
+  Future<void> _acceptInvite(_Pair pair, String code) async {
+    expect(
+      await getIt<InvitationCase>().acceptAsExisting(
+        code: code,
+        userId: pair.joiner,
+      ),
+      InviteAcceptance.accepted,
+    );
+  }
+
+  Future<void> _runMerge() => getIt<PhantomMergeCase>().runDue(
+    leaseOwner: 'lock-step-test-worker',
+    clock: DateTime.timestamp,
+  );
+
+  Future<_Scenario> _accept(_Pair pair) async {
+    final invite = await _invite(pair);
+    return _Scenario(
+      run: () => _acceptInvite(pair, invite.code),
+      read: () => _rows(
+        '''
+SELECT i.invited_id, j.state, (
+  SELECT count(*) FROM public.vote_user
+  WHERE (subject, object) IN ((i.user_id, @joiner), (@joiner, i.user_id))
+    AND amount = 1
+)
+FROM public.invitation i
+LEFT JOIN public.phantom_merge_job j ON j.invitation_id = i.id
+WHERE i.id = @code
+''',
+        {'code': invite.code, 'joiner': pair.joiner},
+      ),
+      before: const [
+        [null, null, 0],
+      ],
+      after: [
+        [pair.joiner, 'queued', 2],
+      ],
+      probeLock: () => _probeRowLock(
+        'SELECT id FROM public.invitation WHERE id = @code FOR UPDATE NOWAIT',
+        invite.code,
+      ),
+    );
+  }
+
+  Future<_Scenario> _merge(_Pair pair) async {
+    final invite = await _invite(pair);
+    await _acceptInvite(pair, invite.code);
+    return _Scenario(
+      run: _runMerge,
+      read: () => _rows(
+        '''
+SELECT j.state, m.user_id
+FROM public.phantom_merge_job j
+LEFT JOIN public.phantom_merge m ON m.phantom_id = j.phantom_id
+WHERE j.invitation_id = @code
+''',
+        {'code': invite.code},
+      ),
+      before: const [
+        ['queued', null],
+      ],
+      after: [
+        ['done', pair.joiner],
+      ],
+      probeLock: () => _probeMergeScope(pair.owner),
+    );
+  }
+
+  Future<_Scenario> _manualLink(_Pair pair, {required bool undo}) async {
+    final person = await _person(pair);
+    await _seedLinkCandidate(pair);
+    final merges = getIt<PhantomMergeCase>();
+    Future<void> link() async {
+      expect(
+        await merges.link(
+          ownerId: pair.owner,
+          phantomId: person,
+          userId: pair.joiner,
+        ),
+        isTrue,
+      );
+    }
+
+    if (undo) await link();
+    return _Scenario(
+      run: undo
+          ? () async {
+              expect(
+                await merges.unmerge(ownerId: pair.owner, phantomId: person),
+                isTrue,
+              );
+            }
+          : link,
+      read: () => _rows(
+        '''
+SELECT user_id, undone_at IS NOT NULL
+FROM public.phantom_merge WHERE phantom_id = @person
+''',
+        {'person': person},
+      ),
+      before: undo
+          ? [
+              [pair.joiner, false],
+            ]
+          : const [],
+      after: [
+        [pair.joiner, undo],
+      ],
+    );
+  }
+
+  Future<_Scenario> _block(_Pair pair) async {
+    await getIt<ContactCase>().set(
+      viewerId: pair.owner,
+      subjectId: pair.joiner,
+      contactName: 'Saved neighbour',
+    );
+    return _Scenario(
+      run: () => getIt<UserBlockCase>().block(
+        blockerId: pair.owner,
+        blockedId: pair.joiner,
+        cascadeMode: 0,
+      ),
+      read: () => _rows(
+        '''
+SELECT EXISTS (
+  SELECT 1 FROM public.user_block WHERE blocker_id = @owner AND blocked_id = @joiner
+), (
+  SELECT contact_name FROM public.user_contact WHERE viewer_id = @owner AND subject_id = @joiner
+)
+''',
+        {'owner': pair.owner, 'joiner': pair.joiner},
+      ),
+      before: const [
+        [false, 'Saved neighbour'],
+      ],
+      after: const [
+        [true, null],
+      ],
+    );
+  }
+
+  Future<_Scenario> _delivery(_Pair pair) async {
+    final person = await _person(pair);
+    final beacon =
+        (await _sql(
+              '''
+INSERT INTO public.beacon
+  (user_id, title, description, status, kind, is_discoverable, published_at)
+VALUES (@owner, 'Help with the garden', '', @status, @kind, false, now())
+RETURNING id
+''',
+              {
+                'owner': pair.owner,
+                'status': BeaconStatus.open.smallintValue,
+                'kind': BeaconKind.request.value,
+              },
+            )).single.single!
+            as String;
+    await getIt<PhantomCase>().forwardRequest(
+      ownerId: pair.owner,
+      phantomId: person,
+      beaconId: beacon,
+      note: 'For our neighbour',
+    );
+    await _seedLinkCandidate(pair);
+    // Direct delivery needs mutual visibility, even though linking does not.
+    await _seedLinkCandidate((owner: pair.joiner, joiner: pair.owner));
+    expect(
+      await getIt<PhantomMergeCase>().link(
+        ownerId: pair.owner,
+        phantomId: person,
+        userId: pair.joiner,
+      ),
+      isTrue,
+    );
+    final offer =
+        (await _sql(
+              '''
+SELECT id FROM public.phantom_pending_forward
+WHERE beacon_id = @beacon AND sender_id = @owner AND state = 'offered'
+''',
+              {'beacon': beacon, 'owner': pair.owner},
+            )).single.single!
+            as String;
+    return _Scenario(
+      run: () async {
+        expect(
+          await getIt<PhantomForwardDeliveryCase>().confirm(
+            senderId: pair.owner,
+            id: offer,
+          ),
+          isTrue,
+        );
+      },
+      read: () => _rows(
+        '''
+SELECT sender_id, recipient_id FROM public.beacon_forward_edge
+WHERE beacon_id = @beacon AND recipient_id = @joiner AND cancelled_at IS NULL
+''',
+        {'beacon': beacon, 'joiner': pair.joiner},
+      ),
+      after: [
+        [pair.owner, pair.joiner],
+      ],
+    );
+  }
+
+  Future<void> _seedLinkCandidate(_Pair pair) => _sql(
+    'INSERT INTO public.vote_user (subject, object, amount) VALUES (@owner, @joiner, 1)',
+    {'owner': pair.owner, 'joiner': pair.joiner},
+  );
+
+  Future<_Scenario> _tag(_Pair pair) async {
+    final person = await _person(pair);
+    final tags = getIt<PeopleTagsCase>();
+    final tag = await tags.create(
+      ownerId: pair.owner,
+      name: 'Neighbours',
+      clientOpId: 'new-tag',
+    );
+    return _Scenario(
+      run: () => tags.applyMembers(
+        ownerId: pair.owner,
+        clientOpId: 'tag-entry',
+        ops: [
+          {
+            'tagId': tag.id,
+            'personId': person,
+            'op': 'add',
+            'source': kPersonTagSourceManual,
+          },
+        ],
+      ),
+      read: () => _rows(
+        '''
+SELECT owner_id FROM public.phantom_tag_member WHERE tag_id = @tag AND phantom_id = @person
+''',
+        {'tag': tag.id, 'person': person},
+      ),
+      after: [
+        [pair.owner],
+      ],
+    );
+  }
+
+  Future<_Scenario> _anchor(_Pair pair) async {
+    final person = await _person(pair);
+    return _Scenario(
+      run: () async {
+        final result = await getIt<ConstellationAnchorCase>().apply(
+          viewerId: pair.owner,
+          ops: [
+            AnchorApplyOp(
+              clientOpId: 'place-pin',
+              kind: AnchorOpKind.upsert,
+              target: ConstellationAnchorPhantomTarget(person),
+              position: const ConstellationAnchorPosition(
+                xUnits: 9.5,
+                yUnits: 18.75,
+                coordinateSpaceVersion: 1,
+              ),
+            ),
+          ],
+        );
+        expect(result.results.map((op) => op.status), [AnchorOpStatus.ok]);
+      },
+      read: () => _rows(
+        '''
+SELECT x_units, y_units FROM public.constellation_anchor
+WHERE viewer_id = @owner AND target_kind = 'PHANTOM' AND target_id = @person
+''',
+        {'owner': pair.owner, 'person': person},
+      ),
+      after: const [
+        [9.5, 18.75],
+      ],
+    );
+  }
+
+  _Scenario _import(_Pair pair) => _Scenario(
+    run: () async {
+      final result = await getIt<PhantomCase>().createBatch(
+        ownerId: pair.owner,
+        contacts: const [(name: 'Imported neighbour', emails: [], phones: [])],
+        keepContacts: false,
+        clientOpId: 'import-neighbour',
+      );
+      expect(result.refused, isEmpty);
+      expect(result.created, hasLength(1));
+    },
+    read: () => _rows(
+      'SELECT display_name FROM public.phantom WHERE owner_id = @owner',
+      {'owner': pair.owner},
+    ),
+    after: const [
+      ['Imported neighbour'],
+    ],
+  );
+
+  _Scenario _erasure(_Pair pair) => _Scenario(
+    run: () async {
+      expect(
+        await getIt<AccountErasureCase>().deleteById(id: pair.joiner),
+        isTrue,
+      );
+    },
+    read: () => _rows('SELECT id FROM public."user" WHERE id = @id', {
+      'id': pair.joiner,
+    }),
+    before: [
+      [pair.joiner],
+    ],
+    after: const [],
+  );
+
+  Future<_Scenario> _tie(_Pair pair) async {
+    final person = await _person(pair);
+    const kind = PhantomTieKind.knowEachOther;
+    return _Scenario(
+      run: () async {
+        expect(
+          await getIt<PhantomTieCase>().create(
+            author: pair.owner,
+            from: PersonSubject.user(pair.owner),
+            to: PersonSubject.phantom(person),
+            kind: kind,
+          ),
+          isNotEmpty,
+        );
+      },
+      read: () => _rows(
+        '''
+SELECT from_user_id, kind FROM public.phantom_tie WHERE author_id = @owner AND to_phantom_id = @person
+''',
+        {'owner': pair.owner, 'person': person},
+      ),
+      after: [
+        [pair.owner, kind.value],
+      ],
+    );
+  }
+}

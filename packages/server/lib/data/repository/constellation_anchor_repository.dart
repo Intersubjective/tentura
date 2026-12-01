@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/constellation_db_admission_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -37,10 +38,15 @@ class ConstellationAnchorRepository
   ]) : this(db);
 
   @FactoryMethod()
-  ConstellationAnchorRepository.withOwnerGraph(this._db, this._ownerGraph);
+  ConstellationAnchorRepository.withOwnerGraph(
+    this._db,
+    this._ownerGraph, {
+    this._lockStepHook,
+  });
 
   final TenturaDb _db;
   final OwnerGraphTransactionPort _ownerGraph;
+  final LockStepHook? _lockStepHook;
 
   @override
   Future<void> advanceScopedWatermarks({
@@ -88,6 +94,7 @@ DO UPDATE SET revision = EXCLUDED.revision
         _db,
         viewerId,
       );
+      await _lockStepHook?.pause(LockStepHook.anchorAfterCursor);
       final existingTargets = await _existingUpsertTargets(viewerId, ops);
       final recordedRows = await _db
           .customSelect(
