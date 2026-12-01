@@ -529,7 +529,8 @@ WHERE p.id = $1 AND p.owner_id = $2
     WHERE i.phantom_id = p.id AND i.invited_id IS NOT NULL
   )
   AND NOT EXISTS (
-    SELECT 1 FROM public.phantom_merge m WHERE m.phantom_id = p.id
+    SELECT 1 FROM public.phantom_merge m
+    WHERE m.phantom_id = p.id AND m.undone_at IS NULL
   )
 ''',
       variables: [Variable.withString(id), Variable.withString(ownerId)],

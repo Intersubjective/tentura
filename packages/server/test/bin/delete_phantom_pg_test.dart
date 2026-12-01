@@ -9,6 +9,8 @@ import 'package:crypto/crypto.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/data/repository/owner_graph_unit_of_work.dart';
+import 'package:tentura_server/data/repository/phantom_repository.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../support/disposable_pg_target.dart';
@@ -240,7 +242,209 @@ WHERE u.id = @id AND c.id = 'verified-alice'
         _expectErasureLines(output, 'email', [], [bob]);
       },
     );
+
+    group('Erasure after manual linking', () {
+      Future<void> recordManualLink(
+        _Placeholder person, {
+        required bool undone,
+      }) => withPgOwnerScopes(writer, [person.owner], (tx) async {
+        final parameters = {
+          'merge': generateId('PM'),
+          'id': person.id,
+          'owner': person.owner,
+          'user': thirdOwner,
+        };
+        await _sql(
+          tx,
+          '''
+INSERT INTO public.phantom_merge
+  (id, phantom_id, owner_id, user_id, origin, undo, undone_at)
+VALUES
+  (@merge, @id, @owner, @user, 2, '{}'::jsonb,
+   CASE WHEN @undone THEN now() END)
+''',
+          {...parameters, 'undone': undone},
+        );
+        if (!undone) {
+          await _sql(
+            tx,
+            '''
+UPDATE public.phantom
+SET merged_user_id = @user, merged_at = now(),
+    merge_origin = 2, current_merge_id = @merge
+WHERE id = @id AND owner_id = @owner
+''',
+            parameters,
+          );
+        }
+      });
+
+      Future<Map<String, List<Object?>>> privateRows(
+        _Placeholder person,
+      ) async {
+        final rows = <String, List<Object?>>{};
+        for (final (table, key) in const [
+          ('phantom', 'id'),
+          ('phantom_contact_point', 'phantom_id'),
+          ('phantom_merge', 'phantom_id'),
+        ]) {
+          final result = await _sql(
+            writer,
+            '''
+SELECT row_to_json(stored)::text AS snapshot
+FROM public.$table AS stored WHERE stored.$key = @id
+ORDER BY snapshot
+''',
+            {'id': person.id},
+          );
+          rows[table] = [for (final row in result) row.single];
+        }
+        return rows;
+      }
+
+      Future<void> expectErased(_Placeholder person) async {
+        expect(await privateRows(person), {
+          'phantom': <Object?>[],
+          'phantom_contact_point': <Object?>[],
+          'phantom_merge': <Object?>[],
+        });
+      }
+
+      for (final method in ['email', 'name+owner']) {
+        test(
+          '$method erases a placeholder after its link was undone',
+          () async {
+            const name = 'Alice Smith';
+            final person = await createPlaceholder(
+              firstOwner,
+              name,
+              email: _aliceEmail,
+            );
+            await recordManualLink(person, undone: true);
+
+            final output = await _runDeletion(
+              target,
+              method == 'email'
+                  ? ['--email', _aliceEmail]
+                  : ['--owner', person.owner, '--name', name],
+            );
+
+            _expectExactErasure(output, person, method);
+            await expectErased(person);
+          },
+        );
+      }
+
+      test(
+        'email erases the unlinked match and preserves the linked matches',
+        () async {
+          final linked = await createPlaceholder(
+            firstOwner,
+            'Linked Alice',
+            email: _aliceEmail,
+          );
+          final relinked = await createPlaceholder(
+            secondOwner,
+            'Relinked Alice',
+            email: _aliceEmail,
+          );
+          await recordManualLink(linked, undone: false);
+          await recordManualLink(relinked, undone: true);
+          await recordManualLink(relinked, undone: false);
+          final linkedBefore = await privateRows(linked);
+          final relinkedBefore = await privateRows(relinked);
+          expect(linkedBefore.values.map((rows) => rows.length), [1, 1, 1]);
+          expect(relinkedBefore.values.map((rows) => rows.length), [1, 1, 2]);
+
+          final protectedOnly = await _runDeletion(target, [
+            '--email',
+            _aliceEmail,
+          ]);
+          expect(_erasureLines(protectedOnly), isEmpty);
+          expect(
+            const LineSplitter().convert(protectedOnly),
+            contains('No matching phantom eligible for deletion.'),
+          );
+          expect(await privateRows(linked), linkedBefore);
+          expect(await privateRows(relinked), relinkedBefore);
+
+          final unlinked = await createPlaceholder(
+            firstOwner,
+            'Unlinked Alice',
+            email: _aliceEmail,
+          );
+          await recordManualLink(unlinked, undone: true);
+
+          final mixed = await _runDeletion(target, ['--email', _aliceEmail]);
+
+          expect(await privateRows(linked), linkedBefore);
+          expect(await privateRows(relinked), relinkedBefore);
+          _expectExactErasure(mixed, unlinked, 'email');
+          await expectErased(unlinked);
+        },
+      );
+
+      test(
+        'owner deletion allows undone links and protects a current link',
+        () async {
+          final unlinked = await createPlaceholder(
+            firstOwner,
+            'Unlinked Alice',
+            email: _aliceEmail,
+          );
+          await recordManualLink(unlinked, undone: true);
+          await recordManualLink(unlinked, undone: true);
+          final relinked = await createPlaceholder(
+            firstOwner,
+            'Relinked Alice',
+            email: _aliceEmail,
+          );
+          await recordManualLink(relinked, undone: true);
+          await recordManualLink(relinked, undone: false);
+          final relinkedBefore = await privateRows(relinked);
+
+          final db = openDisposablePgDatabase(target);
+          addTearDown(db.close);
+          final graph = OwnerGraphUnitOfWork(db);
+          final repository = PhantomRepository(db, target.databaseEnv);
+          Future<bool> delete(_Placeholder person) => graph.run(
+            {person.owner},
+            person.owner,
+            (scope) => repository.delete(
+              scope,
+              ownerId: person.owner,
+              id: person.id,
+            ),
+          );
+
+          expect(await delete(relinked), isFalse);
+          expect(await privateRows(relinked), relinkedBefore);
+          expect(
+            await delete(unlinked),
+            isTrue,
+            reason: 'Undone links should no longer protect owner data.',
+          );
+          await expectErased(unlinked);
+        },
+      );
+    });
   }, skip: await pgSkipReason(target));
+}
+
+Iterable<String> _erasureLines(String output) => const LineSplitter()
+    .convert(output)
+    .where((line) => line.startsWith('erasure id='));
+
+void _expectExactErasure(
+  String output,
+  _Placeholder person,
+  String method,
+) {
+  expect(
+    _erasureLines(output),
+    ['erasure id=${person.id} owner=${person.owner} method=$method'],
+    reason: output,
+  );
 }
 
 Future<Result> _sql(
