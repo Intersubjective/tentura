@@ -87,7 +87,7 @@ Future<void> main() async {
 
     group('Suggested ties in the Field snapshot', () {
       test(
-        'only the viewer’s ties appear even with visible foreign ends',
+        'visible authors share ties while their unconfirmed links stay private',
         () async {
           const p1 = _ownEntry;
           final p2 = generateId('PH');
@@ -100,9 +100,14 @@ Future<void> main() async {
             p2,
             actor: _peer,
           );
-          expect(await api.list(actor: _peer), [
-            _listedTie(foreignId, _peer, p2),
-          ]);
+          final linkTieId = await api.create(_peerEntry, p2, actor: _peer);
+          final ownTie = _listedTie(ownId, _author, p1);
+          final foreignTie = _listedTie(foreignId, _peer, p2);
+          final linkTie = _listedTie(linkTieId, _peerEntry, p2);
+          expect(
+            await api.list(actor: _peer),
+            unorderedEquals([foreignTie, linkTie]),
+          );
           final field = _snapshotData(
             await api.fieldSnapshot(includeTies: false),
           );
@@ -115,9 +120,21 @@ Future<void> main() async {
             ),
           );
 
-          expect(_snapshotTies(await api.fieldSnapshot()), [
-            _listedTie(ownId, _author, p1),
-          ]);
+          expect(
+            _snapshotTies(await api.fieldSnapshot()),
+            unorderedEquals([ownTie, foreignTie, linkTie]),
+          );
+
+          await api.linkEntry(_peerEntry, _author, actor: _peer);
+
+          expect(
+            await api.list(actor: _peer),
+            unorderedEquals([foreignTie, _listedTie(linkTieId, _author, p2)]),
+          );
+          expect(
+            _snapshotTies(await api.fieldSnapshot()),
+            unorderedEquals([ownTie, foreignTie]),
+          );
         },
       );
 
@@ -606,7 +623,7 @@ Future<void> main() async {
       );
 
       test(
-        'a peer’s link preserves the tie until the author links the other end',
+        'a peer’s linked destination stays private until confirmed',
         () async {
           final id = await api.create(_ownEntry, _peerEntry);
           final row = await fixtures.tieRow(id);
@@ -618,13 +635,27 @@ Future<void> main() async {
             ),
           );
 
+          final original = [_listedTie(id, _ownEntry, _peerEntry)];
+          expect(await api.list(), original);
+          expect(_snapshotTies(await api.fieldSnapshot()), original);
+
           await api.linkEntry(_peerEntry, _outsider, actor: _peer);
           expect(await fixtures.tieRow(id), row);
-          expect(await api.list(), [_listedTie(id, _ownEntry, _outsider)]);
+          final pendingReads = {
+            'tie list': await api.list(),
+            'Field ties': _snapshotTies(await api.fieldSnapshot()),
+          };
+
+          await api.confirmPendingLink(actor: _outsider);
+
+          final resolved = [_listedTie(id, _ownEntry, _outsider)];
+          expect(await api.list(), resolved);
+          expect(_snapshotTies(await api.fieldSnapshot()), resolved);
 
           await api.linkEntry(_ownEntry, _peer);
 
           expect(await readTie(id), absentTie);
+          expect(pendingReads, {'tie list': isEmpty, 'Field ties': isEmpty});
         },
       );
 
@@ -939,6 +970,24 @@ final class _TieApi {
   }) async {
     final reply = await linkResponse(id, user, actor: actor);
     expect(_success(reply, 'phantomLink'), isTrue);
+  }
+
+  Future<void> confirmPendingLink({required String actor}) async {
+    final reply = await _post(
+      '{ phantomLinkProposals { id } }',
+      const {},
+      actor: actor,
+    );
+    final pending = _success(reply, 'phantomLinkProposals')! as List<Object?>;
+    expect(pending, hasLength(1));
+    final proposal = pending.single! as Map<String, Object?>;
+    final answer = await _post(
+      r'mutation ConfirmLink($id: String!) {'
+      r' phantomLinkProposalAnswer(id: $id, confirm: true) }',
+      {'id': proposal['id']},
+      actor: actor,
+    );
+    expect(_success(answer, 'phantomLinkProposalAnswer'), isTrue);
   }
 
   Future<void> unmergeEntry(String id, String mergeId) async {

@@ -254,6 +254,12 @@ final class ConstellationFieldSnapshotReader {
           peer,
     ];
     final peerIds = {for (final peer in peers) peer.id};
+    final tieNodeIds = {
+      viewerId,
+      ...peerIds,
+      for (final phantom in phantoms) phantom.id,
+      for (final phantom in foreignPhantoms) phantom.id,
+    };
     final shownPeerIds = peerIds.difference({viewerId}).toList();
     population
       ..addAll(shownPeerIds)
@@ -285,7 +291,13 @@ final class ConstellationFieldSnapshotReader {
       linkHints: linkHints,
       phantoms: phantoms,
       foreignPhantoms: foreignPhantoms,
-      ties: ties,
+      ties: [
+        for (final (:isOwn, :tie) in ties)
+          if (isOwn ||
+              (tieNodeIds.contains(tie.fromId) &&
+                  tieNodeIds.contains(tie.toId)))
+            tie,
+      ],
       directContactIds: [
         for (final id in directContactIds)
           if (peerIds.contains(id)) id,
@@ -296,13 +308,13 @@ final class ConstellationFieldSnapshotReader {
     );
   }
 
-  /// Reads contacts, active entries and authored ties in one statement.
+  /// Reads contacts, active entries and candidate ties in one statement.
   Future<
     ({
       List<String> directContactIds,
       List<PhantomRecord> phantoms,
       List<ForeignPhantomRecord> foreignPhantoms,
-      List<PhantomTie> ties,
+      List<({bool isOwn, PhantomTie tie})> ties,
     })
   >
   _readFieldGraph(
@@ -317,7 +329,11 @@ final class ConstellationFieldSnapshotReader {
     final rows = await _database
         .customSelect(
           r'''
-WITH foreign_phantoms AS (
+WITH blocked_people AS (
+  SELECT blocked_id AS id FROM public.user_block WHERE blocker_id = $1
+  UNION ALL
+  SELECT blocker_id AS id FROM public.user_block WHERE blocked_id = $1
+), foreign_phantoms AS (
   SELECT p.id, p.display_name, p.owner_id, p.created_at
   FROM public.phantom p
   WHERE p.owner_id = ANY($2::text[])
@@ -343,11 +359,7 @@ INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
   AND vu.amount > 0
   AND vu.object <> $1
-  AND NOT EXISTS (
-    SELECT 1 FROM public.user_block ub
-    WHERE (ub.blocker_id = $1 AND ub.blocked_id = vu.object)
-       OR (ub.blocker_id = vu.object AND ub.blocked_id = $1)
-  )
+  AND NOT EXISTS (SELECT 1 FROM blocked_people WHERE id = vu.object)
 UNION ALL
 SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
        ARRAY(
@@ -374,10 +386,15 @@ FROM foreign_phantoms p
 JOIN public."user" u ON u.id = p.owner_id
 UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at, false, NULL, NULL, NULL
+       kind, from_id, to_id, created_at, false, author_id, NULL, NULL
 '''
-          'FROM ($phantomTieRowsSql) AS ties '
-          'ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id',
+          'FROM (${phantomTieRowsSql(includeShared: true)}) AS ties\n'
+          r'''
+WHERE author_id = $1 OR NOT EXISTS (
+  SELECT 1 FROM blocked_people WHERE id IN (ties.from_id, ties.to_id)
+)
+ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
+''',
           variables: [
             Variable.withString(viewerId),
             Variable(TypedValue(Type.textArray, visiblePeerIds)),
@@ -388,11 +405,14 @@ SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
     final directContactIds = <String>[];
     final phantoms = <PhantomRecord>[];
     final foreignPhantoms = <ForeignPhantomRecord>[];
-    final ties = <PhantomTie>[];
+    final ties = <({bool isOwn, PhantomTie tie})>[];
     for (final row in rows) {
       final rowType = row.read<String>('row_type');
       if (rowType == 'tie') {
-        ties.add(phantomTieFromRow(row));
+        ties.add((
+          isOwn: row.read<String>('owner_id') == viewerId,
+          tie: phantomTieFromRow(row),
+        ));
       } else if (rowType == 'phantom') {
         final id = row.read<String>('id');
         final inviteCreatedAt = row.readNullable<String>('invite_created_at');
