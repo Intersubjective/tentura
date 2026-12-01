@@ -1,4 +1,6 @@
 tags:
+  lock-gate:
+    description: Opt-in lock coverage and disposable collision fixture under tool/lock_gate.
   pg:
     description: Requires a live Postgres instance (local dev / compose).
   mr:
