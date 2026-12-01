@@ -324,6 +324,7 @@ final class _Dependencies {
     final token = authCase.issueAccessToken(userId).rawToken;
     await handler.onAuth(session, {
       'intent': AuthRequestIntent.cnameSignIn,
+      'client_version': kDefaultMinClientVersion,
       'token': token,
     });
   }

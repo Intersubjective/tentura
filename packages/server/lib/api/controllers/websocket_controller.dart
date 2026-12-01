@@ -30,7 +30,7 @@ final class WebSocketController extends WebsocketRouterBase {
       // error path, so do not rely on it for cleanup. removeSession is
       // idempotent, so a subsequent onClose is a harmless no-op.
       await onSessionGone(session);
-      await session.sender.close(1011, 'Internal error');
+      await session.sender.close(4011, 'Internal error');
     },
     onMessage: (session, data) => switch (data) {
       final String message => onTextMessage(session, message),

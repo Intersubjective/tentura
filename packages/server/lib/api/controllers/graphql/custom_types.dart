@@ -87,6 +87,10 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationAnchorsApplyResult,
   gqlTypeConstellationLinkHint,
   gqlTypeConstellationPhantom,
+  gqlTypePhantomRemovalRequest,
+  gqlTypeConstellationPhantomVisibleOwner,
+  gqlTypeConstellationPhantomAttribution,
+  gqlTypeConstellationForeignPhantom,
   gqlTypeConstellationField,
   gqlTypeMutualScore,
   gqlTypeImagePublic,
@@ -1494,12 +1498,25 @@ final gqlTypeConstellationLinkHint =
         field('userId', graphQLString.nonNullable()),
       ]);
 
+final gqlTypePhantomRemovalRequest =
+    GraphQLObjectType('PhantomRemovalRequest', null)
+      ..fields.addAll([
+        field('askerId', graphQLString.nonNullable()),
+        field('askerDisplayName', graphQLString.nonNullable()),
+      ]);
+
 final gqlTypeConstellationPhantom =
     GraphQLObjectType('ConstellationPhantom', null)
       ..fields.addAll([
         field('id', graphQLString.nonNullable()),
         field('ownerId', graphQLString),
         field('removalRequested', graphQLBoolean.nonNullable()),
+        field(
+          'removalRequests',
+          GraphQLListType(
+            gqlTypePhantomRemovalRequest.nonNullable(),
+          ).nonNullable(),
+        ),
         field('displayName', graphQLString.nonNullable()),
         field('emoji', graphQLString),
         field('hasPrivateAvatar', graphQLBoolean.nonNullable()),
@@ -1512,6 +1529,36 @@ final gqlTypeConstellationPhantom =
         field('inviteState', graphQLString.nonNullable()),
         field('inviteCreatedAt', graphQLString),
         field('createdAt', graphQLString.nonNullable()),
+      ]);
+
+final gqlTypeConstellationPhantomVisibleOwner =
+    GraphQLObjectType('ConstellationPhantomVisibleOwner', null)
+      ..fields.addAll([
+        field('id', graphQLString.nonNullable()),
+        field('displayName', graphQLString.nonNullable()),
+      ]);
+
+final gqlTypeConstellationPhantomAttribution =
+    GraphQLObjectType('ConstellationPhantomAttribution', null)
+      ..fields.addAll([
+        field(
+          'visibleOwners',
+          GraphQLListType(
+            gqlTypeConstellationPhantomVisibleOwner.nonNullable(),
+          ).nonNullable(),
+        ),
+        field('otherOwnerCount', graphQLInt.nonNullable()),
+      ]);
+
+final gqlTypeConstellationForeignPhantom =
+    GraphQLObjectType('ConstellationForeignPhantom', null)
+      ..fields.addAll([
+        field('id', graphQLString.nonNullable()),
+        field('displayName', graphQLString.nonNullable()),
+        field(
+          'attribution',
+          gqlTypeConstellationPhantomAttribution.nonNullable(),
+        ),
       ]);
 
 final gqlTypePhantomTie = GraphQLObjectType('PhantomTie', null)
@@ -1557,6 +1604,12 @@ final gqlTypeConstellationField =
           'phantoms',
           GraphQLListType(
             gqlTypeConstellationPhantom.nonNullable(),
+          ).nonNullable(),
+        ),
+        field(
+          'foreignPhantoms',
+          GraphQLListType(
+            gqlTypeConstellationForeignPhantom.nonNullable(),
           ).nonNullable(),
         ),
         field(

@@ -80,6 +80,7 @@ void main() {
         final token = sockets.authCase.issueAccessToken(entry.$2).rawToken;
         await sockets.onAuth(entry.$1, {
           'intent': AuthRequestIntent.cnameSignIn,
+          'client_version': kDefaultMinClientVersion,
           'token': token,
         });
       }

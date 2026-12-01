@@ -575,6 +575,7 @@ void main() {
         credentials,
         FakeComplaintBeacons(),
         FakeComplaintProfiles(),
+        _FakeConstellationRepository(),
       ]);
     },
   );

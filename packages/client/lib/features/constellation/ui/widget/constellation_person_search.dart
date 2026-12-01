@@ -315,7 +315,8 @@ class _ConstellationPersonSearchButtonState
     };
 
     final phantomSuggestions = [
-      for (final phantom in cubit.shownField?.phantoms ?? const <Phantom>[])
+      for (final phantom
+          in cubit.shownField?.mapPlaceholders ?? const <MapPlaceholder>[])
         if (constellationNameMatches(phantom.displayName, query) ||
             notePhantomIds.contains(phantom.id))
           ListTile(

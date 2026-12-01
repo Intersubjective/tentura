@@ -292,6 +292,7 @@ final class _Cluster {
     String userId,
   ) => worker.onAuth(session, {
     'intent': AuthRequestIntent.cnameSignIn,
+    'client_version': kDefaultMinClientVersion,
     'token': authCase.issueAccessToken(userId).rawToken,
   });
 

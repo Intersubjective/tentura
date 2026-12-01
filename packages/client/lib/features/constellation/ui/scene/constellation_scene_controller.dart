@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
 import '../../domain/constellation_anchor_composition.dart';
 import '../../domain/constellation_consts.dart';
@@ -903,12 +904,12 @@ class ConstellationSceneController {
     layoutPaths = paths;
     final phantomNodes = [
       if (!isComposing && forwardTree == null)
-        for (final phantom in field.phantoms)
+        for (final phantom in field.mapPlaceholders)
           if (tagViewPhantomIds == null ||
               tagViewPhantomIds.contains(phantom.id))
             FieldPhantomNode(
               phantom: phantom,
-              pinned: phantom.pinState != null,
+              pinned: phantom is Phantom && phantom.pinState != null,
             ),
     ];
     final phantomGraphIds = {

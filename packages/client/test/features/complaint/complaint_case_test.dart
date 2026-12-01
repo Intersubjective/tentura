@@ -9,7 +9,10 @@ import 'package:tentura/features/credentials/domain/use_case/credentials_case.da
 import '../credentials/credentials_case_test.dart'
     show FakeCredentialsRepository, TrackingAuthLocal;
 import 'recording_complaint_case.dart'
-    show FakeComplaintBeacons, FakeComplaintProfiles;
+    show
+        EmptyComplaintFieldRepository,
+        FakeComplaintBeacons,
+        FakeComplaintProfiles;
 
 class _FakeComplaintRepository extends Fake implements ComplaintRepository {}
 
@@ -29,6 +32,7 @@ void main() {
       credentialsCase,
       FakeComplaintBeacons(),
       FakeComplaintProfiles(),
+      EmptyComplaintFieldRepository(),
     );
   });
 

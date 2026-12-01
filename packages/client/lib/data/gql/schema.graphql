@@ -4131,6 +4131,10 @@ type mutation_root {
   phantomUpdate(id: String!, name: String!, emoji: String): Boolean!
   phantomDelete(id: String!): Boolean!
   beaconForwardToPhantom(beaconId: String!, phantomId: String!, note: String): String!
+  phantomAddToMyMap(id: String!): String!
+  phantomInviteFromShared(id: String!): String!
+  phantomRequestRemoval(id: String!): Boolean!
+  phantomHide(id: String!): Boolean!
   phantomInviteEnsure(id: String!): String!
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!
@@ -8413,6 +8417,7 @@ type v2_ConstellationField {
   peersCapped: Boolean!
   # Older snapshot payloads may omit this additive field.
   phantoms: [v2_ConstellationPhantom!]
+  foreignPhantoms: [v2_ConstellationForeignPhantom!]
   ties: [v2_PhantomTie!]
   linkHints: [v2_ConstellationLinkHint!]
   posts: [v2_ConstellationPost!]!
@@ -8467,10 +8472,32 @@ type v2_PhantomImportRefused {
   message: String!
 }
 
+type v2_PhantomRemovalRequest {
+  askerId: String!
+  askerDisplayName: String!
+}
+
+type v2_ConstellationForeignPhantom {
+  id: String!
+  displayName: String!
+  attribution: v2_ConstellationPhantomAttribution!
+}
+
+type v2_ConstellationPhantomAttribution {
+  visibleOwners: [v2_ConstellationPhantomVisibleOwner!]!
+  otherOwnerCount: Int!
+}
+
+type v2_ConstellationPhantomVisibleOwner {
+  id: String!
+  displayName: String!
+}
+
 type v2_ConstellationPhantom {
   id: String!
   ownerId: String
   removalRequested: Boolean
+  removalRequests: [v2_PhantomRemovalRequest!]
   displayName: String!
   emoji: String
   hasPrivateAvatar: Boolean!

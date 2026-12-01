@@ -1,10 +1,13 @@
 import 'package:injectable/injectable.dart';
+import 'package:tentura_root/consts.dart' show kIdLength;
 
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/complaint_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/complaint_repository_port.dart';
 
 import '../database/tentura_db.dart';
+import 'shared_phantom_sql.dart';
 
 @Injectable(
   as: ComplaintRepositoryPort,
@@ -21,25 +24,37 @@ class ComplaintRepository implements ComplaintRepositoryPort {
 
   @override
   Future<void> create(ComplaintEntity complaint) async {
-    try {
-      await _database.managers.complaints.create(
-        (o) => o(
-          id: complaint.id,
-          email: complaint.email,
-          userId: complaint.userId,
-          details: complaint.details,
-          type: Value(complaint.type),
-        ),
-        mode: InsertMode.insertOrIgnore,
-      );
-    } on UniqueViolationException catch (_) {
-      throw IdDuplicateException(
-        description:
-            'Complaint already exists! [ '
-            'id: ${complaint.id}, userId: ${complaint.userId} ]',
-      );
-    } catch (_) {
-      rethrow;
+    // Authorize and insert against the same snapshot. A visible duplicate
+    // remains a success even though ON CONFLICT inserts no row.
+    final rows = await _database.customWriteReturning(
+      r'''
+WITH target AS (
+  SELECT CASE WHEN $4::boolean THEN EXISTS (
+    SELECT 1 FROM public.phantom p
+    WHERE p.id = $2 AND
+'''
+      '${visibleSharedPhantomPredicateSql()}'
+      r'''
+  ) ELSE true END AS visible
+), written AS (
+  INSERT INTO public.complaint (user_id, id, email, details, type)
+  SELECT $1, $2, $5, $6, $7 FROM target WHERE visible
+  ON CONFLICT (id, user_id) DO NOTHING
+)
+SELECT visible FROM target
+''',
+      variables: [
+        Variable.withString(complaint.userId),
+        Variable.withString(complaint.id),
+        Variable.withString(kConstellationContext),
+        Variable.withBool(complaint.id.length > kIdLength),
+        Variable.withString(complaint.email),
+        Variable.withString(complaint.details),
+        Variable.withInt(complaint.type.index),
+      ],
+    );
+    if (!rows.single.read<bool>('visible')) {
+      throw const IdNotFoundException();
     }
   }
 }

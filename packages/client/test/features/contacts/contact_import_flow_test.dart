@@ -684,6 +684,89 @@ void main() {
       },
     );
 
+    for (final (language, placeholder, registered, notice, limitNotice)
+        in const [
+          ('en', 'Anna Kim', 'Boris Lane', _alreadyOnTentura, _checkLimit),
+          ('ru', 'Анна Ким', 'Борис Лейн', _alreadyOnTenturaRu, _checkLimitRu),
+        ]) {
+      testWidgets(
+        'contact import shows the account notice only for a registered account in $language',
+        (tester) async {
+          const placeholderEmail = 'anna@example.com';
+          const registeredEmail = 'boris@example.com';
+          final locale = Locale(language);
+          final l10n = lookupL10n(locale);
+          // The paired PostgreSQL baseline supplies both real mutation results.
+          // Standalone widget runs exercise the same wire contract.
+          final responseDirectory =
+              Platform.environment['TENTURA_TEST_CONTACT_IMPORT_RESPONSES'];
+          final options = [
+            l10n.contactImportUsePhoto,
+            l10n.contactImportKeepDetails,
+          ];
+          final accountNotice = find.text(notice);
+          await _withField(
+            tester,
+            _ContactPicker(
+              _vCard([
+                _Card(placeholder, email: placeholderEmail),
+                _Card(registered, email: registeredEmail),
+              ]),
+            ),
+            (flow) async {
+              await flow.openPicker(label: l10n.contactImportEntry);
+              final checkbox = _contactCheck(placeholder, options: options);
+              await _tap(tester, checkbox);
+              await flow.submit(label: l10n.contactImportAction);
+              expect(flow.rows.single['email'], placeholderEmail);
+              expect(find.text(placeholder), findsOneWidget);
+              expect(checkbox, findsOneWidget);
+              expect(tester.widget<Checkbox>(checkbox).onChanged, isNull);
+              final noticesAfterPlaceholderImport = accountNotice
+                  .evaluate()
+                  .length;
+
+              await _tap(tester, _contactCheck(registered, options: options));
+              await _tap(tester, find.text(l10n.contactImportAction));
+              expect(flow.batches, hasLength(2));
+              expect(
+                _submittedRows(flow.batches.last).single['email'],
+                registeredEmail,
+              );
+              _expectSavedRow(tester, registered, l10n, others: [placeholder]);
+              expect(
+                _rowFor(registered, accountNotice, others: [placeholder]),
+                findsOneWidget,
+              );
+              expect(find.text(limitNotice), findsNothing);
+              expect(noticesAfterPlaceholderImport, 0);
+              expect(accountNotice, findsOneWidget);
+            },
+            respond: (call) {
+              if (call.field != _batch) return null;
+              final email = _submittedRows(call).single['email'];
+              expect(email, anyOf(placeholderEmail, registeredEmail));
+              final matched = email == registeredEmail;
+              if (responseDirectory != null) {
+                final file = matched ? 'registered.json' : 'placeholder.json';
+                return jsonDecode(
+                      File('$responseDirectory/$file').readAsStringSync(),
+                    )
+                    as Map<String, Object?>;
+              }
+              final name = matched ? registered : placeholder;
+              return _batchResult(
+                call,
+                created: {name: matched ? _secondId : _createdId},
+                matchAnswers: {name: matched},
+              );
+            },
+            locale: locale,
+          );
+        },
+      );
+    }
+
     for (final (answer, description, message, otherMessage) in const [
       (true, 'an existing account', _alreadyOnTenturaRu, _checkLimitRu),
       (null, 'the daily check limit', _checkLimitRu, _alreadyOnTenturaRu),

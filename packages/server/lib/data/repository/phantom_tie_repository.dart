@@ -4,11 +4,13 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_tie_repository_port.dart';
 
 import '../database/tentura_db.dart';
 import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'shared_phantom_sql.dart';
 
 @LazySingleton(as: PhantomTieRepositoryPort)
 final class PhantomTieRepository implements PhantomTieRepositoryPort {
@@ -148,17 +150,29 @@ FOR KEY SHARE OF u
   @override
   Future<List<PhantomTie>> list(String author) => _db
       .customSelect(
-        'SELECT * FROM ($phantomTieRowsSql) AS ties ORDER BY created_at, id',
-        variables: [Variable.withString(author)],
+        'SELECT * FROM (${phantomTieRowsSql()}) AS ties ORDER BY created_at, id',
+        variables: [
+          Variable.withString(author),
+          Variable.withString(kConstellationContext),
+        ],
       )
       .map(phantomTieFromRow)
       .get();
 }
 
-/// Ties authored by the account in parameter one, with both endpoints resolved.
-const phantomTieRowsSql = r'''
+/// Resolves ties for the viewer ($1). Field reads supply unblocked peers ($2)
+/// and the capped foreign_phantoms CTE. Standalone reads supply context ($2).
+String phantomTieRowsSql({bool forField = false}) {
+  final authors = forField
+      ? r'(t.author_id = $1 OR t.author_id = ANY($2::text[]))'
+      : r't.author_id = $1';
+  final visibleForeignPhantom = forField
+      ? 'p.id IN (SELECT id FROM foreign_phantoms)'
+      : visibleSharedPhantomPredicateSql(contextSql: r'$2');
+  // Pending links resolve privately on ties authored by the entry's owner (D25).
+  return '''
 WITH resolved AS (
-  SELECT t.id, t.kind, t.created_at,
+  SELECT t.id, t.author_id, t.kind, t.created_at,
          coalesce(t.from_user_id,
            CASE WHEN f.merged_at IS NULL THEN f.id ELSE f.merged_user_id END
          ) AS from_id,
@@ -168,11 +182,30 @@ WITH resolved AS (
   FROM public.phantom_tie t
   LEFT JOIN public.phantom f ON f.id = t.from_phantom_id
   LEFT JOIN public.phantom d ON d.id = t.to_phantom_id
-  WHERE t.author_id = $1
+  WHERE $authors
+    AND NOT EXISTS (
+      SELECT 1
+      FROM (VALUES (f.owner_id, f.merge_origin, f.current_merge_id),
+                   (d.owner_id, d.merge_origin, d.current_merge_id)
+      ) AS endpoint(owner_id, origin, merge_id)
+      WHERE endpoint.origin = ${PhantomMergeOrigin.manualLink.code}
+        AND (t.author_id <> \$1 OR endpoint.owner_id <> \$1)
+        AND NOT EXISTS (
+          SELECT 1 FROM public.phantom_link_proposal proposal
+          WHERE proposal.merge_id = endpoint.merge_id AND proposal.state = 'confirmed'
+        )
+    )
 )
-SELECT id, kind, from_id, to_id, created_at FROM resolved
+SELECT id, author_id, kind, from_id, to_id, created_at FROM resolved
 WHERE from_id IS NOT NULL AND to_id IS NOT NULL
+  AND (author_id <> \$1 OR NOT EXISTS (
+    SELECT 1 FROM public.phantom p
+    WHERE p.id IN (resolved.from_id, resolved.to_id)
+      AND p.owner_id <> \$1
+      AND ($visibleForeignPhantom) IS NOT TRUE
+  ))
 ''';
+}
 
 PhantomTie phantomTieFromRow(QueryRow row) => (
   id: row.read<String>('id'),

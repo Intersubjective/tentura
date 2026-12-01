@@ -22,6 +22,7 @@ class ConstellationFieldSnapshot {
     this.directContactIds = const [],
     this.linkHints = const [],
     this.phantoms = const [],
+    this.foreignPhantoms = const [],
     this.ties = const [],
     ConstellationAnchorProjection? anchorProjection,
   }) : anchorProjection =
@@ -44,6 +45,7 @@ class ConstellationFieldSnapshot {
   final List<String> directContactIds;
   final List<ConstellationLinkHint> linkHints;
   final List<PhantomRecord> phantoms;
+  final List<ForeignPhantomRecord> foreignPhantoms;
   final List<PhantomTie> ties;
   final ConstellationAnchorProjection anchorProjection;
 }
@@ -65,6 +67,7 @@ class PhantomRecord {
     required this.createdAt,
     this.privateAvatarObjectKey,
     this.removalRequested = false,
+    this.removalRequests = const [],
   });
 
   final String id;
@@ -76,12 +79,29 @@ class PhantomRecord {
   final DateTime createdAt;
   final String? privateAvatarObjectKey;
   final bool removalRequested;
+  final List<({String askerId, String askerDisplayName})> removalRequests;
 
   bool get hasPrivateAvatar => privateAvatarObjectKey != null;
 
   PhantomInviteState get inviteState => inviteCreatedAt == null
       ? PhantomInviteState.none
       : PhantomInviteState.live;
+}
+
+/// A shared entry attributed to its visible owner.
+@immutable
+class ForeignPhantomRecord {
+  const ForeignPhantomRecord({
+    required this.id,
+    required this.displayName,
+    required this.ownerId,
+    required this.ownerDisplayName,
+  });
+
+  final String id;
+  final String displayName;
+  final String ownerId;
+  final String ownerDisplayName;
 }
 
 @immutable

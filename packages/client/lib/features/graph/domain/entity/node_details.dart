@@ -371,7 +371,7 @@ final class FieldPersonNode extends NodeDetails {
       other.person == person;
 }
 
-/// A private Field marker for someone without a Tentura account.
+/// A Field marker for someone without a Tentura account.
 final class FieldPhantomNode extends NodeDetails {
   const FieldPhantomNode({
     required this.phantom,
@@ -383,7 +383,7 @@ final class FieldPhantomNode extends NodeDetails {
 
   static String graphIdFor(String id) => '$graphPrefix$id';
 
-  final Phantom phantom;
+  final MapPlaceholder phantom;
 
   @override
   String get id => phantom.id;

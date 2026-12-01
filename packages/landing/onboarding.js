@@ -112,6 +112,7 @@ const RU = {
   'Tentura — invite-only': 'Tentura — только по приглашению',
   'Sign in to Tentura': 'Вход в Tentura',
   'Private coordination network': 'Закрытая сеть для координации',
+  'For privacy requests, email': 'По вопросам конфиденциальности пишите на',
   // QA-only test login (dev/staging)
   'Test login': 'Тестовый вход',
   'Signing in…': 'Входим…',

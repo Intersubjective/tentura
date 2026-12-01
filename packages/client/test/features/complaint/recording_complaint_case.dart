@@ -7,6 +7,9 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/beacon_write_port.dart';
 import 'package:tentura/features/complaint/data/repository/complaint_repository.dart';
 import 'package:tentura/features/complaint/domain/use_case/complaint_case.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 
@@ -80,11 +83,21 @@ class FakeComplaintProfiles extends Fake implements ProfileRepositoryPort {
   }
 }
 
+final class EmptyComplaintFieldRepository
+    implements ConstellationRepositoryPort {
+  @override
+  Future<ConstellationField> fetch({
+    ConstellationFieldMembershipFilters membershipFilters =
+        ConstellationFieldMembershipFilters.defaults,
+    ConstellationProjection projection = ConstellationProjection.full,
+  }) async => ConstellationField(loadedAt: DateTime.utc(2026), context: '');
+}
+
 /// A real [ComplaintCase] (final class, cannot be faked) wired to a recording
 /// repository and an empty credentials store (no default feedback email).
 ///
 /// `beacon` / `profile` are what the reported-item fetch finds (#488); with
-/// neither, every fetch fails.
+/// neither, their lookups fail. The Field has no shared entries.
 class RecordingComplaintCase {
   RecordingComplaintCase({Beacon? beacon, Profile? profile})
     : beacons = FakeComplaintBeacons(beacon),
@@ -97,6 +110,7 @@ class RecordingComplaintCase {
       ),
       beacons,
       profiles,
+      EmptyComplaintFieldRepository(),
     );
   }
 

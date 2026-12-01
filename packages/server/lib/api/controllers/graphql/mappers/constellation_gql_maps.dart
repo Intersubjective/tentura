@@ -49,6 +49,30 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'inviteCreatedAt': phantom.inviteCreatedAt?.toIso8601String(),
         'createdAt': phantom.createdAt.toIso8601String(),
         'removalRequested': phantom.removalRequested,
+        'removalRequests': [
+          for (final request in phantom.removalRequests)
+            {
+              'askerId': request.askerId,
+              'askerDisplayName': request.askerDisplayName,
+            },
+        ],
+      },
+  ],
+  'foreignPhantoms': [
+    for (final phantom in snapshot.foreignPhantoms)
+      {
+        'id': phantom.id,
+        'displayName': phantom.displayName,
+        'attribution': {
+          'visibleOwners': [
+            {
+              'id': phantom.ownerId,
+              'displayName': phantom.ownerDisplayName,
+            },
+          ],
+          // Each entry has one owner, whose visibility was checked on read.
+          'otherOwnerCount': 0,
+        },
       },
   ],
   'ties': snapshot.ties.map(phantomTieToGqlMap).toList(growable: false),

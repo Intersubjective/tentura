@@ -5,6 +5,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/constellation_request_identity.dart';
+import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -245,17 +246,25 @@ class GraphNodeWidget extends StatelessWidget {
         beacon: constellationRequestAsIdentityBeacon(request),
         size: nodeDetails.size,
       ),
-      FieldPhantomNode(:final phantom) => PrivatePersonAvatar(
-        objectKey: phantom.privateAvatarObjectKey,
-        size: nodeDetails.size,
-        fallback: CircleAvatar(
-          radius: nodeDetails.size / 2,
-          backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-          child: switch (phantom.emoji) {
-            final emoji? when emoji.isNotEmpty => Text(emoji),
-            _ => Icon(Icons.person_outline, size: nodeDetails.size / 2),
-          },
+      FieldPhantomNode(
+        phantom: Phantom(:final privateAvatarObjectKey, :final emoji),
+      ) =>
+        PrivatePersonAvatar(
+          objectKey: privateAvatarObjectKey,
+          size: nodeDetails.size,
+          fallback: CircleAvatar(
+            radius: nodeDetails.size / 2,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+            child: switch (emoji) {
+              final emoji? when emoji.isNotEmpty => Text(emoji),
+              _ => Icon(Icons.person_outline, size: nodeDetails.size / 2),
+            },
+          ),
         ),
+      FieldPhantomNode() => CircleAvatar(
+        radius: nodeDetails.size / 2,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+        child: Icon(Icons.person_outline, size: nodeDetails.size / 2),
       ),
       FieldBeaconNode() || FieldDraftNode() => CircleAvatar(
         radius: nodeDetails.size / 2,

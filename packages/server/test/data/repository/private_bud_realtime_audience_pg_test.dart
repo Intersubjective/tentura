@@ -666,6 +666,7 @@ UPDATE public.polling SET question = 'What time?' WHERE id = '$poll'
           jsonEncode({
             'type': 'auth',
             'intent': AuthRequestIntent.cnameSignIn,
+            'client_version': kDefaultMinClientVersion,
             'token': auth.issueAccessToken(user).rawToken,
           }),
         );

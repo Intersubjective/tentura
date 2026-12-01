@@ -63,6 +63,7 @@ abstract class ConstellationField with _$ConstellationField {
     @Default([]) List<ConstellationPost> posts,
     @Default([]) List<ConstellationMemberWeb> memberWebs,
     @Default([]) List<Phantom> phantoms,
+    @Default([]) List<SharedPhantom> foreignPhantoms,
     @Default([]) List<PhantomTie> ties,
     @Default([]) List<ConstellationLinkHint> linkHints,
     @Default(false) bool peersCapped,
@@ -76,6 +77,11 @@ abstract class ConstellationField with _$ConstellationField {
   }) = _ConstellationField;
 
   const ConstellationField._();
+
+  Iterable<MapPlaceholder> get mapPlaceholders sync* {
+    yield* phantoms;
+    yield* foreignPhantoms;
+  }
 
   ConstellationAnchorProjection get resolvedAnchorProjection =>
       anchorProjection ?? ConstellationAnchorProjection.empty;

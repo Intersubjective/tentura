@@ -19,6 +19,9 @@ Working metaphor: **reactor, not bomb**.
 - **No automatic connectivity maximization.** Preserve useful paths; do not maximize ties.
 - **Selective visibility over universal visibility.** Scoped, relational, path-dependent.
 - **Local memory over global social truth.** Continuity without a dossier machine.
+  **Shared placeholder amendment.** Each shared placeholder is an entry in an attributed,
+  owner-authored list of people the owner vouches for. Shared projections are limited to
+  the display name, ties, and owner attribution. [D10 and D27](plans/issue-781-phantoms-architecture.md#1-decisions).
 - **Protocols over discourse.** Coordination objects with explicit state transitions, not open-ended discussion.
 
 ## 3. Decisive simplification (v1)

@@ -13,16 +13,29 @@ import 'main_db_scope_admission.dart';
 const _verifiedContacts = 'account_verified_contact';
 const _contactTables = [_verifiedContacts, 'phantom_contact_point'];
 
+const _emailMatchCandidatesSql = r'''
+FROM unnest($1::smallint[], $2::bytea[]) AS candidate(version, digest)
+''';
+
 const verifiedEmailMatchRowsSql =
     '''
-FROM unnest(\$1::smallint[], \$2::bytea[]) AS candidate(version, digest)
+$_emailMatchCandidatesSql
 JOIN public.$_verifiedContacts AS contact
   ON contact.hmac_key_version = candidate.version
  AND contact.match_hmac = candidate.digest
  AND contact.kind = 'email'
 ''';
 
-List<TypedValue> verifiedEmailMatchParameters(
+const phantomEmailMatchRowsSql =
+    '''
+$_emailMatchCandidatesSql
+JOIN public.phantom_contact_point AS contact
+  ON contact.hmac_key_version = candidate.version
+ AND contact.match_hmac = candidate.digest
+ AND contact.kind = 'email'
+''';
+
+List<TypedValue> emailMatchParameters(
   List<ContactMatchHash> hashes,
 ) => [
   TypedValue(Type.smallIntegerArray, [for (final hash in hashes) hash.version]),
@@ -161,7 +174,7 @@ Future<Set<String>> findMatchingVerifiedAccounts(
       if (hashes.isEmpty) return <String>{};
       final rows = await session.execute(
         'SELECT DISTINCT contact.account_id $verifiedEmailMatchRowsSql',
-        parameters: verifiedEmailMatchParameters(hashes),
+        parameters: emailMatchParameters(hashes),
       );
       return {
         for (final row in rows)

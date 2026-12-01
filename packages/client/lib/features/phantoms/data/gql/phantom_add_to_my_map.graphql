@@ -1,0 +1,3 @@
+mutation PhantomAddToMyMap($id: String!) {
+  phantomAddToMyMap(id: $id)
+}

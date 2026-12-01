@@ -4,10 +4,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
+import 'package:tentura_root/domain/entity/auth_request_intent.dart';
 
 import 'package:tentura/app/app.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/repository/app_update_repository.dart';
+import 'package:tentura/data/repository/platform_repository.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/env.dart';
@@ -30,15 +32,19 @@ const _accountId = 'Uviewer000001';
 
 Future<int> updateBannerCount(
   WidgetTester tester, {
-  required String installedVersion,
   required String floor,
+  String? installedVersion,
   bool repeatPong = false,
+  VoidCallback? beforeReconnect,
+  bool rejectSignIn = false,
 }) async {
   final socket = _PongSocket();
   final remote = RemoteApiService(const Env(), socket);
   final update = AppUpdateCubit(
     appUpdateRepository: AppUpdateRepository(remote),
-    platformRepository: _InstalledPlatform(installedVersion),
+    platformRepository: installedVersion == null
+        ? PlatformRepository(log: Logger.root)
+        : _InstalledPlatform(installedVersion),
   );
   final sync = buildTestRealtimeSync();
   final realtime = RealtimeStatusCubit.forTesting(
@@ -84,10 +90,26 @@ Future<int> updateBannerCount(
     if (l10n == null) fail('Russian localizations were not loaded.');
 
     await remote.bindRealtimeAccount(_accountId);
-    socket.pong(installedVersion);
-    await tester.pumpAndSettle();
-    expect(find.byType(MaterialBanner), findsNothing);
+    if (installedVersion != null) {
+      socket.pong(installedVersion);
+      await tester.pumpAndSettle();
+      expect(find.byType(MaterialBanner), findsNothing);
+    }
+    if (beforeReconnect != null) {
+      socket.pong(floor);
+      await tester.pumpAndSettle();
+      expect(find.byType(MaterialBanner), findsNothing);
+      beforeReconnect();
+      socket.reconnect();
+    }
 
+    if (rejectSignIn) {
+      socket.receive({
+        'type': 'auth',
+        'intent': AuthRequestIntent.cnameSignIn,
+        'result': 'upgrade_required',
+      });
+    }
     socket.pong(floor);
     await tester.pumpAndSettle();
     if (repeatPong) {
@@ -134,6 +156,9 @@ Future<int> updateBannerCount(
     return count;
   } finally {
     await tester.pumpWidget(const SizedBox.shrink());
+    if (beforeReconnect != null || rejectSignIn) {
+      await tester.runAsync(remote.unbindRealtimeAccount);
+    }
     router.dispose();
     await GetIt.I.popScope();
   }
@@ -157,6 +182,9 @@ class _PongSocket implements RealtimeSocket, RealtimeSocketFactory {
 
   void pong(String floor) =>
       receive({'type': 'pong', 'min_client_version': floor});
+
+  void reconnect() =>
+      _connection.add(RealtimeSocketConnectionState.reconnected);
 
   @override
   void send(Object message) {}

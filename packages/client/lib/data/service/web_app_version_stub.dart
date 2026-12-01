@@ -1,2 +1,3 @@
-/// Off web, platform repository uses PackageInfo.fromPlatform for app version.
-Future<String> getWebAppVersion() async => '';
+import 'package:pub_semver/pub_semver.dart';
+
+Future<Version?> getDeployedWebAppVersion() async => null;

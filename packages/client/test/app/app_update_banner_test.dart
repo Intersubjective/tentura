@@ -13,8 +13,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../support/app_update_banner_harness.dart';
 
 const _installedVersion = '7.64.7';
-const _previousRelease = '7.77.0';
-const _currentRelease = '7.78.0';
+const _previousRelease = '7.81.0';
+const _currentRelease = '7.82.0';
+const _olderReleases = ['7.77.0', '7.77.9', _previousRelease];
 
 void main() {
   test(
@@ -96,23 +97,20 @@ void main() {
   );
 
   testWidgets(
-    'the default floor prompts the previous client release to update '
-    'and lets the current release continue',
+    'the default floor shows an update banner on older releases '
+    'and none on the supported release',
     (tester) async {
       final floor = _defaultServerFloor();
-      final current = await updateBannerCount(
-        tester,
-        installedVersion: _currentRelease,
-        floor: floor,
-      );
-      final previous = await updateBannerCount(
-        tester,
-        installedVersion: _previousRelease,
-        floor: floor,
-      );
       expect(
-        (previous: previous, current: current),
-        (previous: 1, current: 0),
+        {
+          for (final version in [..._olderReleases, _currentRelease])
+            version: await updateBannerCount(
+              tester,
+              installedVersion: version,
+              floor: floor,
+            ),
+        },
+        {for (final version in _olderReleases) version: 1, _currentRelease: 0},
         reason: 'Update banners after receiving min_client_version $floor.',
       );
     },

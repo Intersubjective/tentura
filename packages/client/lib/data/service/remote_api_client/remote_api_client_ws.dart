@@ -8,6 +8,7 @@ import 'package:meta/meta.dart';
 import 'package:tentura_root/domain/enums.dart' show WebSocketState;
 import 'package:tentura/features/auth/domain/exception.dart';
 
+import '../app_version.dart';
 import 'auth_box.dart';
 import 'realtime_socket.dart';
 import 'realtime_transport_status.dart';
@@ -165,6 +166,7 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     _activeSocketEpoch = epoch;
     _webSocket = socket;
     _lastPongAt = null;
+    _lastEmittedMinClientVersion = null;
     _emitTransportStatus(
       RealtimeTransportStatus(
         accountId: accountId,
@@ -202,6 +204,8 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
         onRealtimeServerReached();
         unawaited(_authenticate(epoch, cause));
       case RealtimeSocketConnectionState.reconnected:
+        // The deployed web build may have changed even if the floor stayed put.
+        _lastEmittedMinClientVersion = null;
         onRealtimeServerReached();
         unawaited(_authenticate(epoch, RealtimeReconnectCause.network));
       case RealtimeSocketConnectionState.connecting:
@@ -511,5 +515,6 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     'type': 'auth',
     'intent': AuthRequestIntent.cnameSignIn,
     'token': (await getAuthToken()).accessToken,
+    'client_version': await readAppVersion(),
   });
 }

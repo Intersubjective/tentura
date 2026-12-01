@@ -1,0 +1,3 @@
+mutation PhantomRequestRemoval($id: String!) {
+  phantomRequestRemoval(id: $id)
+}

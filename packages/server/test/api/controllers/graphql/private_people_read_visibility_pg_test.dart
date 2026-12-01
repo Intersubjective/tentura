@@ -21,6 +21,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/env.dart';
@@ -58,6 +59,27 @@ Future<void> main() async {
   final hasDocker =
       skip == null &&
       await IsolatedHasuraSession.isDockerAvailable(requiredForPg: false);
+  final storage = _AvatarStorage();
+  late (_Api, Connection) fixture;
+
+  // The GraphQL schema retains its resolvers for the life of the isolate.
+  setUpAll(() async {
+    if (skip != null) return;
+    fixture = await _startPrivacyApi(target, storage);
+    final (api, writer) = fixture;
+    if (hasDocker) {
+      await _startPrivacyGraph(api, writer, target);
+    }
+  });
+
+  Future<(_Api, Connection)> prepareFixture() async {
+    final (_, writer) = fixture;
+    await writer.execute(
+      'TRUNCATE public."user", public.person_visible_set_cache CASCADE',
+    );
+    storage.objects.clear();
+    return fixture;
+  }
 
   group('Private Field entries on a shared Request', () {
     late _Api api;
@@ -66,7 +88,6 @@ Future<void> main() async {
     late _JsonReply previewBeforeForward;
     late Connection writer;
     late List<String> avatarKeys;
-    final storage = _AvatarStorage();
     final jpeg = image.encodeJpg(image.Image(width: 8, height: 8));
 
     void expectNoPrivateNotesOrAvatarKeys(String wire, {String? read}) {
@@ -94,50 +115,7 @@ Future<void> main() async {
     }
 
     setUpAll(() async {
-      final previousWarning =
-          driftRuntimeOptions.dontWarnAboutMultipleDatabases;
-      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-      addTearDown(() {
-        driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousWarning;
-      });
-      final session = await setUpDisposablePgWriter(
-        target: target,
-        createPgmer2Extension: true,
-      );
-      writer = session.writer;
-      addTearDown(() => tearDownDisposablePgWriter(session: session));
-      addTearDown(() async {
-        getIt.skipDoubleRegistration = false;
-        await getIt.reset();
-      });
-
-      final jwt = loadJwtKeysForHasuraPgTests();
-      final db = target.databaseEnv;
-      getIt.registerSingleton<RemoteStoragePort>(storage);
-      await configureSessionDatabaseTestGraph(
-        Env(
-          environment: Environment.dev,
-          serverUri: Uri.parse(_origin),
-          publicOrigin: _origin,
-          publicKey: jwt.publicKey,
-          privateKey: jwt.privateKey,
-          pgHost: db.pgHost,
-          pgPort: db.pgPort,
-          pgDatabase: db.pgDatabase,
-          pgUsername: db.pgUsername,
-          pgPassword: db.pgPassword,
-          maxConnectionCount: 1,
-          workersCount: 1,
-          printEnv: false,
-          isDebugModeOn: false,
-          sentryDsn: '',
-        ),
-      );
-      final handler = (await getIt.getAsync<RootRouter>()).routeHandler();
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
-      shelf_io.serveRequests(server, handler);
-      api = _Api(handler, Uri.parse('http://127.0.0.1:${server.port}'));
+      (api, writer) = await prepareFixture();
       await _seedSharedRequest(writer);
       privateIds = [
         for (final name in _privateNames) await api.createPerson(name),
@@ -224,17 +202,6 @@ WHERE sender_id = @owner AND phantom_id = @person AND beacon_id = @request
 INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
 VALUES ('$_requestId', '$_viewer', 6, 0, 3)
 ''');
-
-      if (hasDocker) {
-        await _seedMeritRankGraph(writer);
-        final hasura = await IsolatedHasuraSession.start(
-          databaseEnv: db,
-          jwtPublicPem: jwt.publicKey,
-        );
-        addTearDown(hasura.stop);
-        await hasura.applyRepoMetadata();
-        api.hasura = hasura;
-      }
     });
 
     test(
@@ -277,14 +244,7 @@ VALUES ('$_requestId', '$_viewer', 6, 0, 3)
     );
 
     test('people tags show the viewer’s tags and members', () async {
-      const tags = r'''
-query PeopleTags($person: String!) {
-  personTags { id name }
-  personTagMemberships { tagId personIds inherited { personId inviterId } }
-  personTagsOf(personId: $person) { own auto { kind n direction } }
-}
-''';
-      final asOwner = await api.query(_owner, tags, {'person': _viewer});
+      final asOwner = await api.query(_owner, _peopleTags, {'person': _viewer});
       expect(
         asOwner['personTagMemberships'],
         contains(
@@ -295,7 +255,9 @@ query PeopleTags($person: String!) {
         ),
       );
 
-      final asViewer = await api.query(_viewer, tags, {'person': _owner});
+      final asViewer = await api.query(_viewer, _peopleTags, {
+        'person': _owner,
+      });
       expect(asViewer['personTags'], contains(containsPair('id', _viewerTag)));
       expect(
         asViewer['personTagMemberships'],
@@ -319,17 +281,7 @@ query PeopleTags($person: String!) {
       () async {
         final response = await api.query(
           _viewer,
-          '''
-query RequestForwardCandidates {
-  forwardCandidates(context: "") {
-    id displayName
-    forward_reach {
-      via { id displayName }
-      shared_request_id shared_request_title
-    }
-  }
-}
-''',
+          _forwardCandidates,
         );
         expect(
           response['forwardCandidates'],
@@ -357,19 +309,7 @@ query RequestForwardCandidates {
       () async {
         final response = await api.query(
           _viewer,
-          r'''
-query RequestForwards($request: String!) {
-  beaconForwardGraph(id: $request) {
-    beaconId authorId viewerId helpOffererIds
-    edges {
-      id senderId recipientId
-      sender { userId displayName }
-      recipient { userId displayName }
-    }
-  }
-  beaconEligibleInboundForwards(id: $request) { edgeId senderId senderName }
-}
-''',
+          _requestForwards,
           {'request': _requestId},
         );
         final graph = response['beaconForwardGraph']! as Map;
@@ -407,15 +347,9 @@ query RequestForwards($request: String!) {
     test(
       'only the issuer sees the linked person when opening the invite code',
       () async {
-        const document = r'''
-query InvitationDetails($code: String!) {
-  invitationById(id: $code) {
-    id issuer_id invited_id beacon_id phantom_id addressee_name
-    issuer { id displayName }
-  }
-}
-''';
-        final asOwner = await api.query(_owner, document, {'code': inviteCode});
+        final asOwner = await api.query(_owner, _invitationDetails, {
+          'code': inviteCode,
+        });
         expect(
           asOwner['invitationById'],
           allOf(
@@ -425,7 +359,7 @@ query InvitationDetails($code: String!) {
           ),
         );
 
-        final asViewer = await api.query(_viewer, document, {
+        final asViewer = await api.query(_viewer, _invitationDetails, {
           'code': inviteCode,
         });
         final invitation = asViewer['invitationById']! as Map;
@@ -493,22 +427,7 @@ query InvitationDetails($code: String!) {
     test('the attention feed shows the real Request forward', () async {
       final response = await api.query(
         _viewer,
-        '''
-query SharedRequestActivity {
-  attentionFeed(view: "all") {
-    page {
-      items {
-        ...Receipt
-        eventsPreview { ...Receipt }
-      }
-    }
-  }
-}
-fragment Receipt on AttentionReceipt {
-  id beaconId actorUserId beaconAuthorId beaconAuthorName
-  title body targetEntityId presentationPayloadJson provenanceJson
-}
-''',
+        _activity,
       );
       final feed = response['attentionFeed']! as Map;
       final page = feed['page']! as Map;
@@ -880,7 +799,819 @@ query RenamedInvite($id: String!) {
       },
     );
   }, skip: skip);
+
+  _testSharedEntries(
+    prepareFixture,
+    storage,
+    skip: skip,
+    hasDocker: hasDocker,
+  );
 }
+
+const _unconnectedViewer = 'U781c00000003';
+const _otherOwner = 'U781d00000004';
+const _entryName = 'Juniper Field Contact 372';
+const _entryEmoji = '🪻';
+const _entryEmail = 'juniper-372@example.test';
+const _entryPhone = '+12025550183';
+const _otherEntryName = 'Aster Field Contact 683';
+
+void _testSharedEntries(
+  Future<(_Api, Connection)> Function() prepareFixture,
+  _AvatarStorage storage, {
+  required String? skip,
+  required bool hasDocker,
+}) {
+  group(
+    'Privacy of shared Field entries',
+    () {
+      late _Api api;
+      late Connection writer;
+      late String entry;
+      late String invite;
+      late Map<String, Object?> tie;
+      late String avatarKey;
+      late Map<String, String> ownTags;
+      final jpeg = image.encodeJpg(image.Image(width: 8, height: 8));
+
+      Future<_JsonReply> field(String viewer) => api.query(viewer, _fullField);
+
+      Future<_JsonReply> suggestedTies(String viewer) =>
+          api.query(viewer, '{ phantomTies { id fromId toId kind } }');
+
+      Matcher hasEntry(String id) => contains(containsPair('id', id));
+
+      Future<void> suggestTieToSharedEntry(String viewer) async {
+        final savedTie = await _createSharedPrivacyTie(
+          api,
+          entry,
+          author: viewer,
+        );
+        addTearDown(() async {
+          final deleted = await api.query(
+            viewer,
+            r'''
+mutation DeleteSuggestedTie($id: String!) { phantomTieDelete(id: $id) }
+''',
+            {'id': savedTie['id']},
+          );
+          expect(deleted['phantomTieDelete'], isTrue);
+        });
+
+        final before = (await field(viewer))['constellationField']! as Map;
+        expect(before['foreignPhantoms'], hasEntry(entry));
+        expect(before['ties'], unorderedEquals([tie, savedTie]));
+        expect((await suggestedTies(viewer))['phantomTies'], [savedTie]);
+      }
+
+      void expectHiddenEntry(String wire, String read) {
+        expect(
+          wire,
+          isNot(contains(entry)),
+          reason: '$read leaked the entry ID',
+        );
+        expect(
+          wire,
+          isNot(contains(_entryName)),
+          reason: '$read leaked the entry name',
+        );
+        expect(wire, isNot(matches(_phantomIdPattern)), reason: read);
+      }
+
+      void expectNoPrivateFields(String wire, String read) {
+        for (final (label, marker) in [
+          ('note', _entryNote),
+          ('avatar', avatarKey),
+          ('encoded avatar', Uri.encodeComponent(avatarKey)),
+          ('emoji', _entryEmoji),
+          ('JSON-encoded emoji', r'\ud83e\udebb'),
+          for (final tag in ownTags.entries) ...[
+            ('tag identifier', tag.key),
+            ('tag name', tag.value),
+          ],
+          ('email', _entryEmail),
+          ('phone', _entryPhone),
+        ]) {
+          expect(wire, isNot(contains(marker)), reason: '$read leaked $label');
+        }
+      }
+
+      Future<_JsonReply> contactCheck(String viewer) => api.query(
+        viewer,
+        r'''
+mutation CheckSavedEmail($value: String!) {
+  contactCheck(kind: "email", value: $value) { alreadyOnTentura }
+}
+''',
+        {'value': _entryEmail},
+      );
+
+      void expectContactReply(_JsonReply reply, {required bool matched}) {
+        expectHiddenEntry(reply.wire, 'contactCheck');
+        expectNoPrivateFields(reply.wire, 'contactCheck');
+        expect(reply['contactCheck'], {'alreadyOnTentura': matched});
+      }
+
+      Future<Map<String, String>> otherReads(
+        String viewer, {
+        bool blocked = false,
+      }) async {
+        final person = {'person': _owner};
+        final tags = await api.query(viewer, _peopleTags, person);
+        expect(tags['personTags'], isA<List<Object?>>());
+        expect(tags['personTagMemberships'], isA<List<Object?>>());
+        expect(tags['personTagsOf'], containsPair('own', isA<List<Object?>>()));
+        if (viewer == _viewer && !blocked) {
+          expect(tags['personTags'], contains(containsPair('id', _viewerTag)));
+          expect(tags['personTagsOf'], containsPair('own', [_viewerTag]));
+        }
+        final candidates = await api.query(viewer, _forwardCandidates);
+        expect(candidates['forwardCandidates'], isA<List<Object?>>());
+
+        final forwards = await api.post(viewer, _requestForwards, {
+          'request': _requestId,
+        });
+        final graphDenied = _expectForwardRead(
+          forwards,
+          allOf(
+            containsPair(
+              'beaconForwardGraph',
+              containsPair('beaconId', _requestId),
+            ),
+            containsPair('beaconEligibleInboundForwards', isA<List<Object?>>()),
+          ),
+          allowDenied: blocked,
+        );
+        // A denied non-null graph nulls the entire GraphQL data object.
+        // Read the inbound field on its own so its response is checked too.
+        final inbound = graphDenied
+            ? await api.post(viewer, _inboundForwards, {'request': _requestId})
+            : null;
+        if (inbound != null) {
+          _expectForwardRead(
+            inbound,
+            containsPair(
+              'beaconEligibleInboundForwards',
+              anyOf(isNull, isA<List<Object?>>()),
+            ),
+            allowDenied: true,
+          );
+        }
+
+        final invitation = await api.query(viewer, _invitationDetails, {
+          'code': invite,
+        });
+        expect(invitation['invitationById'], containsPair('id', invite));
+
+        final preview = await api.preview(invite, viewer: viewer);
+        final requestPreview = await api.preview(
+          invite,
+          viewer: viewer,
+          requestId: _requestId,
+        );
+        for (final reply in [preview, requestPreview]) {
+          expect(reply['codeStatus'], 'available');
+          expect(reply['callerStatus'], 'existing-user');
+        }
+        expect(preview['beacon'], isNull);
+        if (!blocked) {
+          expect(requestPreview['beacon'], containsPair('id', _requestId));
+        }
+
+        final activity = await api.query(viewer, _activity);
+        expect(
+          activity['attentionFeed'],
+          containsPair('page', containsPair('items', isA<List<Object?>>())),
+        );
+        if (!blocked) {
+          final page = (activity['attentionFeed']! as Map)['page']! as Map;
+          expect(page['items'], contains(containsPair('beaconId', _requestId)));
+        }
+
+        final graph = await api.graph(viewer, viewer: viewer);
+        expect(graph['graph'], isA<List<Object?>>());
+        if (!blocked) {
+          expect(graph['graph'], contains(containsPair('dst', viewer)));
+        }
+
+        return {
+          'people tags': tags.wire,
+          'forwardCandidates': candidates.wire,
+          'Request forwards': forwards,
+          'inbound Request forwards': ?inbound,
+          'invitationById': invitation.wire,
+          'invite preview': preview.wire,
+          'invite preview with r': requestPreview.wire,
+          'attentionFeed': activity.wire,
+          'graph()': graph.wire,
+        };
+      }
+
+      Future<void> expectEntryHiddenFromOtherReads(
+        String viewer, {
+        bool blocked = false,
+      }) async {
+        final reads = await otherReads(viewer, blocked: blocked);
+        for (final read in reads.entries) {
+          expectHiddenEntry(read.value, read.key);
+        }
+        final list = await suggestedTies(viewer);
+        expect(list['phantomTies'], isEmpty);
+        expectHiddenEntry(list.wire, 'phantomTies');
+      }
+
+      setUpAll(() async {
+        if (!hasDocker) {
+          await IsolatedHasuraSession.isDockerAvailable();
+        }
+        (api, writer) = await prepareFixture();
+        await _seedSharedRequest(writer);
+        await _insertSharedPrivacyAccount(
+          writer,
+          id: _unconnectedViewer,
+          name: 'Jordan Request Recipient',
+          keyIndex: 1,
+        );
+        await writer.execute('''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES ('$_owner', '$_unconnectedViewer', 1)
+''');
+        await writer.execute('''
+INSERT INTO public.user_trust_edge (subject, object, trust_w, target_w)
+VALUES ('$_owner', '$_unconnectedViewer', 1, 1)
+ON CONFLICT (subject, object) DO NOTHING
+''');
+        await _cacheSharedPrivacyPeers(writer, _owner, [
+          _viewer,
+          _unconnectedViewer,
+        ]);
+        await _cacheSharedPrivacyPeers(writer, _viewer, [_owner]);
+        await _cacheSharedPrivacyPeers(writer, _unconnectedViewer, []);
+
+        final imported = await api.query(
+          _owner,
+          r'''
+mutation SaveFieldContact($name: String!, $email: String!, $phone: String!) {
+  phantomCreateBatch(
+    rows: [{name: $name, email: $email, phone: $phone}]
+    keepContacts: true
+  ) {
+    created { id }
+    refused { rowIndex message }
+  }
+}
+''',
+          {'name': _entryName, 'email': _entryEmail, 'phone': _entryPhone},
+        );
+        final batch = imported['phantomCreateBatch']! as Map;
+        expect(batch['refused'], isEmpty);
+        expect(batch['created'], [
+          containsPair('id', matches(_phantomIdPattern)),
+        ]);
+        entry = ((batch['created']! as List).single! as Map)['id']! as String;
+        final contacts = await writer.executeWithOwnerScopes(
+          [_owner],
+          Sql.named('''
+SELECT kind, match_hmac IS NOT NULL, value
+FROM public.phantom_contact_point
+WHERE phantom_id = @id
+'''),
+          parameters: {'id': entry},
+        );
+        expect(
+          contacts.map((row) => row.toList()),
+          unorderedEquals([
+            ['email', true, _entryEmail],
+            ['phone', false, _entryPhone],
+          ]),
+        );
+
+        final edited = await api.query(
+          _owner,
+          r'''
+mutation SetEntryEmoji($id: String!, $name: String!, $emoji: String!) {
+  phantomUpdate(id: $id, name: $name, emoji: $emoji)
+}
+''',
+          {'id': entry, 'name': _entryName, 'emoji': _entryEmoji},
+        );
+        expect(edited['phantomUpdate'], isTrue);
+        await _seedTags(writer, [entry]);
+        final subject = {'phantomId': entry};
+        await api.saveNote(subject, _entryNote);
+        final note = await api.query(_owner, _readNote, subject);
+        expect(note['personNote'], [containsPair('body', _entryNote)]);
+        await api.uploadAvatar(subject, jpeg);
+        avatarKey = storage.objects.keys.single;
+        invite = await api.ensureInvite(entry);
+        final saved = await api.query(
+          _owner,
+          r'''
+mutation SaveInviteForward($request: String!, $person: String!) {
+  beaconForwardToPhantom(beaconId: $request, phantomId: $person)
+}
+''',
+          {'request': _requestId, 'person': entry},
+        );
+        expect(
+          saved['beaconForwardToPhantom'],
+          '/invite/$invite?r=$_requestId',
+        );
+
+        final delivered = await api.query(
+          _owner,
+          r'''
+mutation ShareRequest($request: String!, $recipients: [String!]!) {
+  beaconForward(id: $request, recipientIds: $recipients) { deliveredRecipientIds }
+}
+''',
+          {
+            'request': _requestId,
+            'recipients': [_viewer, _unconnectedViewer],
+          },
+        );
+        expect(
+          delivered['beaconForward'],
+          containsPair(
+            'deliveredRecipientIds',
+            unorderedEquals([_viewer, _unconnectedViewer]),
+          ),
+        );
+        tie = await _createSharedPrivacyTie(api, entry);
+
+        final ownerField = (await field(_owner))['constellationField']! as Map;
+        expect(ownerField['phantoms'], [
+          allOf(
+            containsPair('id', entry),
+            containsPair('displayName', _entryName),
+            containsPair('emoji', _entryEmoji),
+            containsPair('ownTagIds', contains(_privateTag)),
+            containsPair('privateAvatarObjectKey', avatarKey),
+          ),
+        ]);
+        expect(ownerField['ties'], [tie]);
+        final ownerTags = await api.query(_owner, _peopleTags, {
+          'person': _viewer,
+        });
+        final ownTagIds =
+            ((ownerField['phantoms']! as List).single! as Map)['ownTagIds']!
+                as List;
+        ownTags = {
+          for (final tag
+              in (ownerTags['personTags']! as List)
+                  .cast<Map<String, Object?>>())
+            if (ownTagIds.contains(tag['id']))
+              tag['id']! as String: tag['name']! as String,
+        };
+        expect(ownTags, containsPair(_privateTag, _privateTagName));
+        expect(ownTags.keys, unorderedEquals(ownTagIds));
+      });
+
+      test(
+        'omits previously suggested ties when the viewer can see no owner',
+        () async {
+          await _cacheSharedPrivacyPeers(writer, _unconnectedViewer, [_owner]);
+          addTearDown(
+            () => _cacheSharedPrivacyPeers(writer, _unconnectedViewer, []),
+          );
+          await suggestTieToSharedEntry(_unconnectedViewer);
+
+          await _cacheSharedPrivacyPeers(writer, _unconnectedViewer, []);
+          expect(
+            await _cachedSharedPrivacyPeers(writer, _unconnectedViewer),
+            isEmpty,
+          );
+          final reply = await field(_unconnectedViewer);
+          await expectEntryHiddenFromOtherReads(_unconnectedViewer);
+          final contact = await contactCheck(_unconnectedViewer);
+
+          final snapshot = reply['constellationField']! as Map;
+          expect(snapshot['foreignPhantoms'], isEmpty);
+          expectContactReply(contact, matched: false);
+          expect(snapshot['ties'], isEmpty);
+          expectHiddenEntry(reply.wire, 'constellationField');
+        },
+      );
+
+      test(
+        'a visible owner shares an attributed name and tie while their private data stays private',
+        () async {
+          final reply = await field(_viewer);
+          final reads = await otherReads(_viewer);
+          final contact = await contactCheck(_viewer);
+          final denied = await api.downloadAvatar(_viewer, avatarKey);
+          final permitted = await api.downloadAvatar(_owner, avatarKey);
+
+          final snapshot = reply['constellationField']! as Map;
+          expect(snapshot['foreignPhantoms'], [
+            {
+              'id': entry,
+              'displayName': _entryName,
+              'attribution': {
+                'visibleOwners': [
+                  {'id': _owner, 'displayName': _ownerName},
+                ],
+                'otherOwnerCount': 0,
+              },
+            },
+          ]);
+          expect(snapshot['ties'], contains(equals(tie)));
+          expect(snapshot['phantoms'], isEmpty);
+          expectNoPrivateFields(reply.wire, 'constellationField');
+          for (final read in reads.entries) {
+            expectNoPrivateFields(read.value, read.key);
+          }
+          expect(denied.statusCode, HttpStatus.forbidden);
+          expect(
+            await denied.read().expand((chunk) => chunk).toList(),
+            isNot(equals(jpeg)),
+          );
+          expect(permitted.statusCode, HttpStatus.ok);
+          expect(
+            await permitted.read().expand((chunk) => chunk).toList(),
+            jpeg,
+          );
+          expectContactReply(contact, matched: false);
+        },
+      );
+
+      for (final (relationship, blocker, blocked) in [
+        ('the viewer blocks the owner', _viewer, _owner),
+        ('the owner blocks the viewer', _owner, _viewer),
+      ]) {
+        test(
+          'omits previously suggested ties when $relationship even with a cached owner',
+          () async {
+            await suggestTieToSharedEntry(_viewer);
+            final contactBeforeBlock = await contactCheck(_viewer);
+
+            // Write the block without removing the preexisting visibility input.
+            final parameters = {'blocker': blocker, 'blocked': blocked};
+            await writer.executeWithOwnerScopes(
+              [blocker],
+              Sql.named('''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES (@blocker, @blocked, @blocker)
+'''),
+              parameters: parameters,
+            );
+            addTearDown(
+              () => writer.executeWithOwnerScopes(
+                [blocker],
+                Sql.named('''
+DELETE FROM public.user_block
+WHERE blocker_id = @blocker AND blocked_id = @blocked
+'''),
+                parameters: parameters,
+              ),
+            );
+            await _cacheSharedPrivacyPeers(writer, _viewer, [_owner]);
+            expect(await _cachedSharedPrivacyPeers(writer, _viewer), [_owner]);
+
+            final reply = await field(_viewer);
+            await expectEntryHiddenFromOtherReads(_viewer, blocked: true);
+            expectContactReply(await contactCheck(_viewer), matched: false);
+            final avatar = await api.downloadAvatar(_viewer, avatarKey);
+            expect(avatar.statusCode, HttpStatus.forbidden);
+            expectHiddenEntry(
+              await avatar.readAsString(),
+              'private avatar GET',
+            );
+
+            final snapshot = reply['constellationField']! as Map;
+            expect(snapshot['foreignPhantoms'], isEmpty);
+            expect(snapshot['ties'], isEmpty);
+            expectHiddenEntry(reply.wire, 'constellationField');
+            expectContactReply(contactBeforeBlock, matched: false);
+          },
+        );
+      }
+
+      test(
+        'omits a visible author’s tie to an entry whose owner is outside the viewer’s Field',
+        () async {
+          await _insertSharedPrivacyAccount(
+            writer,
+            id: _otherOwner,
+            name: 'Morgan Contact Owner',
+            keyIndex: 2,
+          );
+          await _cacheSharedPrivacyPeers(writer, _owner, [
+            _viewer,
+            _unconnectedViewer,
+            _otherOwner,
+          ]);
+          final other = await api.createPerson(
+            _otherEntryName,
+            owner: _otherOwner,
+          );
+          final otherTie = await _createSharedPrivacyTie(api, other);
+          final ownerField =
+              (await field(_owner))['constellationField']! as Map;
+          expect(ownerField['foreignPhantoms'], hasEntry(other));
+          expect(ownerField['ties'], contains(equals(otherTie)));
+
+          final reply = await field(_viewer);
+          final snapshot = reply['constellationField']! as Map;
+          expect(snapshot['foreignPhantoms'], hasEntry(entry));
+          expect(snapshot['ties'], [tie]);
+          expect(reply.wire, isNot(contains(other)));
+          expect(reply.wire, isNot(contains(_otherEntryName)));
+        },
+      );
+    },
+    skip:
+        skip ??
+        (hasDocker || isPgTestsRequired()
+            ? null
+            : 'Docker required for the authenticated Hasura reads'),
+  );
+}
+
+bool _expectForwardRead(
+  String wire,
+  Matcher data, {
+  required bool allowDenied,
+}) {
+  final payload = jsonDecode(wire) as Map<String, Object?>;
+  if (allowDenied && payload['errors'] != null) {
+    expect(
+      payload['errors'],
+      [
+        containsPair(
+          'extensions',
+          containsPair(
+            'code',
+            '${const UnauthorizedException().code.codeNumber}',
+          ),
+        ),
+      ],
+      reason: wire,
+    );
+    expect(payload['data'], isNull, reason: wire);
+    return true;
+  }
+  expect(payload['errors'], isNull, reason: wire);
+  expect(payload['data'], data, reason: wire);
+  return false;
+}
+
+Future<void> _insertSharedPrivacyAccount(
+  Connection writer, {
+  required String id,
+  required String name,
+  required int keyIndex,
+}) => writer.execute(
+  Sql.named('''
+INSERT INTO public."user" (id, display_name, public_key)
+VALUES (@id, @name, @key)
+'''),
+  parameters: {
+    'id': id,
+    'name': name,
+    'key': pgTestPublicKey('shared-field-privacy', keyIndex),
+  },
+);
+
+Future<void> _cacheSharedPrivacyPeers(
+  Connection writer,
+  String viewer,
+  List<String> peers,
+) => writer.execute(
+  Sql.named('''
+INSERT INTO public.person_visible_set_cache
+  (viewer_id, ctx, mr_epoch, trust_gen, peer_ids)
+VALUES (
+  @viewer, '',
+  coalesce((SELECT epoch FROM public.mr_publish_epoch WHERE id = true), 0),
+  (SELECT generation FROM public.visibility_trust_generation WHERE id = true),
+  @peers::text[]
+)
+ON CONFLICT (viewer_id, ctx) DO UPDATE
+SET mr_epoch = EXCLUDED.mr_epoch,
+    trust_gen = EXCLUDED.trust_gen,
+    peer_ids = EXCLUDED.peer_ids
+'''),
+  parameters: {
+    'viewer': viewer,
+    'peers': TypedValue(Type.textArray, peers),
+  },
+);
+
+Future<List<Object?>> _cachedSharedPrivacyPeers(
+  Connection writer,
+  String viewer,
+) async {
+  final rows = await writer.execute(
+    Sql.named("SELECT public.person_visible_peer_ids_tx(@viewer, '')"),
+    parameters: {'viewer': viewer},
+  );
+  return rows.single.single! as List<Object?>;
+}
+
+Future<Map<String, Object?>> _createSharedPrivacyTie(
+  _Api api,
+  String entry, {
+  String author = _owner,
+}) async {
+  const kind = 'know_each_other';
+  final reply = await api.query(
+    author,
+    r'''
+mutation SuggestTie($from: String!, $to: String!, $kind: String!) {
+  phantomTieCreate(fromId: $from, toId: $to, kind: $kind)
+}
+''',
+    {'from': author, 'to': entry, 'kind': kind},
+  );
+  expect(reply['phantomTieCreate'], allOf(isA<String>(), isNotEmpty));
+  return {
+    'id': reply['phantomTieCreate'],
+    'fromId': author,
+    'toId': entry,
+    'kind': kind,
+  };
+}
+
+const _fullField = '''
+query SharedFieldWithAllFields {
+  constellationField(projection: FULL) {
+    loadedAt context peersCapped requestsCapped directContactIds
+    peers { ...Peer }
+    edges { ...Edge }
+    requests { ...Request }
+    linkHints { phantomId userId }
+    phantoms {
+      id ownerId removalRequested removalRequests { askerId askerDisplayName }
+      displayName emoji hasPrivateAvatar privateAvatarObjectKey ownTagIds
+      pinState inviteState inviteCreatedAt createdAt
+    }
+    foreignPhantoms {
+      id displayName attribution { visibleOwners { id displayName } otherOwnerCount }
+    }
+    ties { id fromId toId kind }
+    posts {
+      has_unread id authorId lastActivityAt expiresAt status rootExcerpt
+      isPinned hiddenReachCount
+    }
+    memberWebs { beaconId personId state }
+    anchorProjection {
+      revision
+      anchors { targetKind targetId xUnits yUnits coordinateSpaceVersion revision placedAt }
+      pinnedPeers { ...Peer }
+      pinnedRequests { ...Request }
+      supportPeers { ...Peer }
+      supportEdges { ...Edge }
+      serverFilteredBeaconIds serverFilteredBeaconCount
+    }
+  }
+}
+fragment Peer on ConstellationPeer {
+  id mergedPhantomId removalRequested hasPrivateAvatar privateAvatarObjectKey
+  displayName handle image { ...Image } pinState visible contactOnly isNew presence
+  temporaryBeaconId bondContexts { beaconId title }
+}
+fragment Edge on ConstellationEdge { src dst tier }
+fragment Request on ConstellationRequest {
+  has_unread id authorId title status lastActivityAt needs primaryNeedSlug
+  startAt endAt deadlineDate addressLabel hasCoordinates isMine
+  viewerHasActiveHelpOffer viewerIsRoomParticipant viewerHasForwardEdge
+  forwardedById forwardedByName helpOfferCount kind coverSource
+  coverThumb { ...Image } coverImage { ...Image } pinState parentBeaconId
+}
+fragment Image on image { id hash height width author_id created_at }
+''';
+
+Future<(_Api, Connection)> _startPrivacyApi(
+  DisposablePgTarget target,
+  _AvatarStorage storage,
+) async {
+  final previousWarning = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  addTearDown(() {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousWarning;
+  });
+  final session = await setUpDisposablePgWriter(
+    target: target,
+    createPgmer2Extension: true,
+  );
+  final writer = session.writer;
+  addTearDown(() => tearDownDisposablePgWriter(session: session));
+  addTearDown(() async {
+    getIt.skipDoubleRegistration = false;
+    await getIt.reset();
+  });
+
+  final jwt = loadJwtKeysForHasuraPgTests();
+  final db = target.databaseEnv;
+  getIt.registerSingleton<RemoteStoragePort>(storage);
+  await configureSessionDatabaseTestGraph(
+    Env(
+      environment: Environment.dev,
+      serverUri: Uri.parse(_origin),
+      publicOrigin: _origin,
+      publicKey: jwt.publicKey,
+      privateKey: jwt.privateKey,
+      pgHost: db.pgHost,
+      pgPort: db.pgPort,
+      pgDatabase: db.pgDatabase,
+      pgUsername: db.pgUsername,
+      pgPassword: db.pgPassword,
+      maxConnectionCount: 1,
+      workersCount: 1,
+      printEnv: false,
+      isDebugModeOn: false,
+      sentryDsn: '',
+      contactMatchHmacKeys: '1:shared-field-privacy-test-key',
+    ),
+  );
+  final handler = (await getIt.getAsync<RootRouter>()).routeHandler();
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => server.close(force: true));
+  shelf_io.serveRequests(server, handler);
+  return (_Api(handler, Uri.parse('http://127.0.0.1:${server.port}')), writer);
+}
+
+Future<void> _startPrivacyGraph(
+  _Api api,
+  Connection writer,
+  DisposablePgTarget target,
+) async {
+  await _seedMeritRankGraph(writer);
+  final session = await IsolatedHasuraSession.start(
+    databaseEnv: target.databaseEnv,
+    jwtPublicPem: loadJwtKeysForHasuraPgTests().publicKey,
+  );
+  addTearDown(session.stop);
+  await session.applyRepoMetadata();
+  api.hasura = session;
+}
+
+const _peopleTags = r'''
+query PeopleTags($person: String!) {
+  personTags { id name }
+  personTagMemberships { tagId personIds inherited { personId inviterId } }
+  personTagsOf(personId: $person) { own auto { kind n direction } }
+}
+''';
+
+const _forwardCandidates = '''
+query RequestForwardCandidates {
+  forwardCandidates(context: "") {
+    id displayName
+    forward_reach {
+      via { id displayName }
+      shared_request_id shared_request_title
+    }
+  }
+}
+''';
+
+const _requestForwards = r'''
+query RequestForwards($request: String!) {
+  beaconForwardGraph(id: $request) {
+    beaconId authorId viewerId helpOffererIds
+    edges {
+      id senderId recipientId
+      sender { userId displayName }
+      recipient { userId displayName }
+    }
+  }
+  beaconEligibleInboundForwards(id: $request) { edgeId senderId senderName }
+}
+''';
+
+const _inboundForwards = r'''
+query InboundRequestForwards($request: String!) {
+  beaconEligibleInboundForwards(id: $request) { edgeId senderId senderName }
+}
+''';
+
+const _invitationDetails = r'''
+query InvitationDetails($code: String!) {
+  invitationById(id: $code) {
+    id issuer_id invited_id beacon_id phantom_id addressee_name
+    issuer { id displayName }
+  }
+}
+''';
+
+const _activity = '''
+query SharedRequestActivity {
+  attentionFeed(view: "all") {
+    page {
+      items {
+        ...Receipt
+        eventsPreview { ...Receipt }
+      }
+    }
+  }
+}
+fragment Receipt on AttentionReceipt {
+  id beaconId actorUserId beaconAuthorId beaconAuthorName
+  title body targetEntityId presentationPayloadJson provenanceJson
+}
+''';
 
 const _field = '''
 query PrivatePeopleField {
@@ -999,9 +1730,9 @@ final class _Api {
   String _authorization(String person) =>
       'Bearer ${getIt<AuthCase>().issueAccessToken(person).rawToken}';
 
-  Future<String> createPerson(String name) async {
+  Future<String> createPerson(String name, {String owner = _owner}) async {
     final data = await query(
-      _owner,
+      owner,
       r'mutation CreatePrivatePerson($name: String!) { phantomCreate(name: $name) }',
       {'name': name},
     );
@@ -1021,7 +1752,11 @@ final class _Api {
     return code! as String;
   }
 
-  Future<_JsonReply> preview(String code, {String? requestId}) async {
+  Future<_JsonReply> preview(
+    String code, {
+    String? requestId,
+    String viewer = _viewer,
+  }) async {
     final uri = Uri.parse('$_origin/api/v2/invite/$code/preview');
     final response = await _handler(
       Request(
@@ -1029,7 +1764,7 @@ final class _Api {
         requestId == null
             ? uri
             : uri.replace(queryParameters: {'r': requestId}),
-        headers: {'authorization': _authorization(_viewer)},
+        headers: {'authorization': _authorization(viewer)},
       ),
     );
     final body = await response.readAsString();
@@ -1130,12 +1865,12 @@ mutation UploadAvatar($userId: String, $phantomId: String, $file: Upload) {
     Map<String, Object?> variables = const {},
   ]) async => _responseData(await post(person, document, variables));
 
-  Future<_JsonReply> graph(String centre) async {
+  Future<_JsonReply> graph(String centre, {String viewer = _viewer}) async {
     final response = await http.post(
       Uri.parse('${hasura.baseUrl}/v1/graphql'),
       headers: {
         'content-type': 'application/json',
-        'authorization': _authorization(_viewer),
+        'authorization': _authorization(viewer),
       },
       body: jsonEncode({
         'query': r'''

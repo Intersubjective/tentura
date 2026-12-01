@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:injectable/injectable.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/data/service/web_app_version.dart';
 
 /// Exposes app-update signals from the remote API layer without pulling
 /// [RemoteApiService] into UI cubits.
@@ -14,4 +16,6 @@ class AppUpdateRepository {
 
   Stream<String> get minClientVersionStream =>
       _remoteApiService.minClientVersionStream;
+
+  Future<Version?> readDeployedWebVersion() => getDeployedWebAppVersion();
 }

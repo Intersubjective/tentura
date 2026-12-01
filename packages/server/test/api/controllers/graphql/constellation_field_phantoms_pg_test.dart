@@ -9,7 +9,10 @@ import 'package:postgres/postgres.dart';
 import 'package:shelf_plus/shelf_plus.dart' show Request;
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart'
+    show kGlobalInputQueryJwt;
 import 'package:tentura_server/api/controllers/graphql/mappers/constellation_gql_maps.dart';
+import 'package:tentura_server/api/controllers/graphql/query/query_constellation_field.dart';
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
@@ -24,6 +27,8 @@ import '../../../support/session_database_di_harness.dart';
 
 const _owner = 'Ufieldowner01';
 const _other = 'Ufieldowner02';
+const _otherName = 'Vadim';
+const _anotherViewer = 'Ufieldviewer1';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -89,7 +94,7 @@ Future<void> main() async {
       );
     }
 
-    Future<Object?> mutate(
+    Future<Object?> graphqlOperation(
       String operation,
       String resultField,
       Map<String, Object?> variables,
@@ -176,7 +181,7 @@ Future<void> main() async {
         final id = await fixture.addPhantom();
         final before = await field();
 
-        final invitation = await mutate(
+        final invitation = await graphqlOperation(
           r'mutation($id: String!) { phantomInviteEnsure(id: $id) }',
           'phantomInviteEnsure',
           {'id': id},
@@ -246,7 +251,7 @@ Future<void> main() async {
 
         await fixture.cacheVisiblePeers(_owner, candidates);
         expect(
-          await mutate(
+          await graphqlOperation(
             r'mutation($id: String!, $user: String!) { phantomLink(phantomId: $id, userId: $user) }',
             'phantomLink',
             {'id': willMerge, 'user': linkedUser},
@@ -309,8 +314,237 @@ Future<void> main() async {
         );
       },
     );
+
+    group('Shared Field entries', () {
+      // Run the real resolver and wire mapper so every case can inspect the
+      // snapshot even while the new GraphQL fields are pending.
+      Future<Map<String, Object?>> readField({
+        required List<String> visiblePeers,
+        String viewer = _owner,
+      }) async {
+        await fixture.cacheVisiblePeers(viewer, visiblePeers);
+        return await QueryConstellationField().constellationField.resolve!(
+              null,
+              {
+                kGlobalInputQueryJwt: JwtEntity(sub: viewer),
+                'showClosed': false,
+                'participatedOnly': false,
+                'projection': 'FULL',
+              },
+            )
+            as Map<String, Object?>;
+      }
+
+      test('show the name and attribution with no private details', () async {
+        final id = await fixture.addPhantom(
+          owner: _other,
+          name: 'Anna K',
+          emoji: '🌻',
+        );
+        await fixture.addTag('Neighbours', id, owner: _other);
+        await fixture.addPrivateAvatar(_other, id, 'private/anna.webp');
+        await fixture.addPrivateNoteAndPhone(_other, id);
+
+        final snapshot = await readField(visiblePeers: [_other]);
+        expect(snapshot['foreignPhantoms'], [_sharedAnna(id)]);
+      });
+
+      test('can be selected in a GraphQL Field query', () async {
+        final id = await fixture.addPhantom(owner: _other, name: 'Anna K');
+        await fixture.cacheVisiblePeers(_owner, [_other]);
+
+        expect(
+          await graphqlOperation(
+            '''
+query {
+  constellationField {
+    foreignPhantoms {
+      id
+      displayName
+      attribution {
+        visibleOwners { id displayName }
+        otherOwnerCount
+      }
+    }
+  }
+}
+''',
+            'constellationField',
+            const {},
+          ),
+          {
+            'foreignPhantoms': [_sharedAnna(id)],
+          },
+        );
+      });
+
+      test('appear only while their owner is visible', () async {
+        final id = await fixture.addPhantom(owner: _other);
+
+        final withoutOwner = await readField(visiblePeers: []);
+        final withOwner = await readField(visiblePeers: [_other]);
+
+        expect(withOwner['foreignPhantoms'], [containsPair('id', id)]);
+        expect(withoutOwner['foreignPhantoms'], isEmpty);
+      });
+
+      for (final (label, blocker, blocked) in [
+        ('the viewer has blocked the owner', _owner, _other),
+        ('the owner has blocked the viewer', _other, _owner),
+      ]) {
+        test('disappear when $label', () async {
+          final id = await fixture.addPhantom(owner: _other);
+          final before = await readField(visiblePeers: [_other]);
+
+          await fixture.addBlock(blocker: blocker, blocked: blocked);
+          final after = await readField(visiblePeers: [_other]);
+          expect(await fixture.visiblePeerIds(_owner), contains(_other));
+
+          expect(
+            [before['foreignPhantoms'], after['foreignPhantoms']],
+            [
+              [containsPair('id', id)],
+              isEmpty,
+            ],
+          );
+        });
+      }
+
+      test('stay visible to other viewers after a personal hide', () async {
+        final hidden = await fixture.addPhantom(owner: _other);
+        final kept = await fixture.addPhantom(owner: _other);
+        final both = unorderedEquals([
+          containsPair('id', hidden),
+          containsPair('id', kept),
+        ]);
+        const visibleOwners = [_other];
+        final viewerBefore = await readField(visiblePeers: visibleOwners);
+        final otherBefore = await readField(
+          viewer: _anotherViewer,
+          visiblePeers: visibleOwners,
+        );
+        expect(await fixture.visiblePeerIds(_anotherViewer), visibleOwners);
+        expect(viewerBefore['foreignPhantoms'], both);
+        expect(otherBefore['foreignPhantoms'], both);
+
+        await fixture.hidePhantom(viewer: _owner, phantom: hidden);
+        final viewerSnapshot = await readField(visiblePeers: visibleOwners);
+        final otherSnapshot = await readField(
+          viewer: _anotherViewer,
+          visiblePeers: visibleOwners,
+        );
+
+        final remaining = viewerSnapshot['foreignPhantoms'];
+        expect(remaining, hasLength(1));
+        expect(remaining, [containsPair('id', kept)]);
+        expect(otherSnapshot['foreignPhantoms'], both);
+      });
+
+      test('show active entries and omit entries linked to accounts', () async {
+        final active = await fixture.addPhantom(owner: _other);
+        final merged = await fixture.addPhantom(owner: _other);
+        await fixture.linkPhantom(
+          owner: _other,
+          phantom: merged,
+          person: _anotherViewer,
+        );
+
+        expect((await readField(visiblePeers: [_other]))['foreignPhantoms'], [
+          containsPair('id', active),
+        ]);
+      });
+
+      test('keep the viewer’s own entries in their private list', () async {
+        final own = await fixture.addPhantom(emoji: '🌻');
+        final ownTag = await fixture.addTag('Friends', own);
+        const avatar = 'private/own.webp';
+        await fixture.addPrivateAvatar(_owner, own, avatar);
+        final foreign = await fixture.addPhantom(owner: _other);
+
+        final snapshot = await readField(visiblePeers: [_other]);
+
+        expect(snapshot['phantoms'], [
+          allOf(
+            containsPair('id', own),
+            containsPair('emoji', '🌻'),
+            containsPair('ownTagIds', [ownTag]),
+            containsPair('hasPrivateAvatar', true),
+            containsPair('privateAvatarObjectKey', avatar),
+          ),
+        ]);
+        expect(snapshot['foreignPhantoms'], [containsPair('id', foreign)]);
+      });
+
+      test(
+        'return the 50 newest visible entries in newest-first order',
+        () async {
+          final oldestFirst = await fixture.addPhantoms(
+            55,
+            owner: _other,
+            creationStepSeconds: 1,
+          );
+
+          expect((await readField(visiblePeers: [_other]))['foreignPhantoms'], [
+            for (final id in oldestFirst.reversed.take(50))
+              containsPair('id', id),
+          ]);
+        },
+      );
+
+      test(
+        'leave the same peer slots available with a full shared list',
+        () async {
+          final visible = [_other, ...await fixture.addPeerCandidates()];
+          final withoutOwn = await readField(visiblePeers: visible);
+          final own = await fixture.addPhantoms(2);
+          final before = await readField(visiblePeers: visible);
+          final foreign = await fixture.addPhantoms(50, owner: _other);
+          final after = await readField(visiblePeers: visible);
+          final peerBudgetWithOwnEntries = 400 - own.length;
+          final beforePeerIds = _peerIds(before);
+          final afterPeerIds = _peerIds(after);
+
+          expect(_peerIds(withoutOwn), hasLength(400));
+          expect(before['peersCapped'], isTrue);
+          expect(after['peersCapped'], isTrue);
+          expect(beforePeerIds, hasLength(peerBudgetWithOwnEntries));
+          expect(beforePeerIds.toSet(), hasLength(peerBudgetWithOwnEntries));
+          expect(beforePeerIds, everyElement(isIn(visible)));
+          expect(afterPeerIds, hasLength(peerBudgetWithOwnEntries));
+          expect(afterPeerIds, unorderedEquals(beforePeerIds));
+          final ownEntries = unorderedEquals([
+            for (final id in own) containsPair('id', id),
+          ]);
+          expect(before['phantoms'], ownEntries);
+          expect(after['phantoms'], ownEntries);
+          expect(
+            after['foreignPhantoms'],
+            unorderedEquals([
+              for (final id in foreign) containsPair('id', id),
+            ]),
+          );
+          expect(before['foreignPhantoms'], isEmpty);
+        },
+      );
+    });
   }, skip: skip);
 }
+
+Map<String, Object?> _sharedAnna(String id) => {
+  'id': id,
+  'displayName': 'Anna K',
+  'attribution': {
+    'visibleOwners': [
+      {'id': _other, 'displayName': _otherName},
+    ],
+    'otherOwnerCount': 0,
+  },
+};
+
+List<Object?> _peerIds(Map<String, Object?> snapshot) => [
+  for (final peer in snapshot['peers']! as List<Map<String, Object?>>)
+    peer['id'],
+];
 
 Object? _phantoms(ConstellationFieldSnapshot snapshot) =>
     constellationFieldToGqlMap(snapshot)['phantoms'];
@@ -339,15 +573,16 @@ final class _FieldFixture {
     await writer.execute(
       'TRUNCATE public."user", public.person_visible_set_cache CASCADE',
     );
-    await _addUsers([_owner, _other]);
+    await _addUsers([_owner, _other, _anotherViewer]);
   }
 
   Future<void> _addUsers(List<String> ids) => writer.execute(
     Sql.named('''
 INSERT INTO public."user" (id, display_name, public_key)
-SELECT id, id, 'pk-' || id FROM unnest(@ids::text[]) AS id
+SELECT id, CASE WHEN id = @other THEN @otherName::text ELSE id END, 'pk-' || id
+FROM unnest(@ids::text[]) AS id
 '''),
-    parameters: {'ids': ids},
+    parameters: {'ids': ids, 'other': _other, 'otherName': _otherName},
   );
 
   Future<List<String>> addPeerCandidates() async {
@@ -382,6 +617,34 @@ SET mr_epoch = EXCLUDED.mr_epoch,
         },
       );
 
+  Future<List<String>> visiblePeerIds(String viewer) async {
+    final rows = await writer.execute(
+      Sql.named('SELECT person_visible_peer_ids_tx(@viewer, @context)'),
+      parameters: {'viewer': viewer, 'context': kConstellationContext},
+    );
+    return (rows.single.single! as List).cast<String>();
+  }
+
+  Future<void> addBlock({required String blocker, required String blocked}) =>
+      writer.executeWithOwnerScopes(
+        [blocker],
+        Sql.named('''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES (@blocker, @blocked, @blocker)
+'''),
+        parameters: {'blocker': blocker, 'blocked': blocked},
+      );
+
+  Future<void> hidePhantom({required String viewer, required String phantom}) =>
+      writer.executeWithOwnerScopes(
+        [viewer],
+        Sql.named('''
+INSERT INTO public.phantom_viewer_hide (viewer_id, phantom_id)
+VALUES (@viewer, @phantom)
+'''),
+        parameters: {'viewer': viewer, 'phantom': phantom},
+      );
+
   Future<String> addPhantom({
     String owner = _owner,
     String name = 'An acquaintance',
@@ -394,16 +657,25 @@ SET mr_epoch = EXCLUDED.mr_epoch,
     String owner = _owner,
     String name = 'An acquaintance',
     String? emoji,
+    int creationStepSeconds = 0,
   }) async {
     final ids = List.generate(count, (_) => generateId('PH'));
     await writer.executeWithOwnerScopes(
       [owner],
       Sql.named('''
 INSERT INTO public.phantom (id, owner_id, display_name, emoji, created_at)
-SELECT id, @owner, @name, @emoji, '2026-01-02T03:04:05.123456Z'::timestamptz
-FROM unnest(@ids::text[]) AS id
+SELECT id, @owner, @name, @emoji,
+       '2026-01-02T03:04:05.123456Z'::timestamptz
+         + (@creationStepSeconds::int * (entry_number - 1)) * interval '1 second'
+FROM unnest(@ids::text[]) WITH ORDINALITY AS entries(id, entry_number)
 '''),
-      parameters: {'ids': ids, 'owner': owner, 'name': name, 'emoji': emoji},
+      parameters: {
+        'ids': ids,
+        'owner': owner,
+        'name': name,
+        'emoji': emoji,
+        'creationStepSeconds': creationStepSeconds,
+      },
     );
     return ids;
   }
@@ -435,26 +707,89 @@ RETURNING created_at
     return createdAt.toUtc();
   }
 
-  Future<String> addTag(String name, String phantom) async {
+  Future<String> addTag(
+    String name,
+    String phantom, {
+    String owner = _owner,
+  }) async {
     final id = generateId('PT');
-    await withPgOwnerScopes(writer, [_owner], (tx) async {
+    await withPgOwnerScopes(writer, [owner], (tx) async {
       await tx.execute(
         Sql.named('''
 INSERT INTO public.person_tag (id, owner_id, name, glyph, color, ord)
 VALUES (@id, @owner, @name, 'T', 0, 0)
 '''),
-        parameters: {'id': id, 'owner': _owner, 'name': name},
+        parameters: {'id': id, 'owner': owner, 'name': name},
       );
       await tx.execute(
         Sql.named('''
 INSERT INTO public.phantom_tag_member (tag_id, owner_id, phantom_id, source)
 VALUES (@tag, @owner, @phantom, 0)
 '''),
-        parameters: {'tag': id, 'owner': _owner, 'phantom': phantom},
+        parameters: {'tag': id, 'owner': owner, 'phantom': phantom},
       );
     });
     return id;
   }
+
+  Future<void> addPrivateAvatar(String owner, String phantom, String key) =>
+      writer.executeWithOwnerScopes(
+        [owner],
+        Sql.named('''
+INSERT INTO public.person_private_avatar
+  (owner_id, subject_phantom_id, object_key, blurhash, width, height)
+VALUES (@owner, @phantom, @key, 'blurhash', 100, 100)
+'''),
+        parameters: {'owner': owner, 'phantom': phantom, 'key': key},
+      );
+
+  Future<void> addPrivateNoteAndPhone(String owner, String phantom) =>
+      withPgOwnerScopes(writer, [owner], (tx) async {
+        await tx.execute(
+          Sql.named('''
+INSERT INTO public.person_note (owner_id, subject_phantom_id, body)
+VALUES (@owner, @phantom, 'Private reminder')
+'''),
+          parameters: {'owner': owner, 'phantom': phantom},
+        );
+        await tx.execute(
+          Sql.named('''
+INSERT INTO public.phantom_contact_point (phantom_id, kind, value)
+VALUES (@phantom, 'phone', '+12025550123')
+'''),
+          parameters: {'phantom': phantom},
+        );
+      });
+
+  Future<void> linkPhantom({
+    required String owner,
+    required String phantom,
+    required String person,
+  }) => withPgOwnerScopes(writer, [owner], (tx) async {
+    final merge = generateId('PM');
+    final parameters = {
+      'owner': owner,
+      'phantom': phantom,
+      'person': person,
+      'merge': merge,
+    };
+    await tx.execute(
+      Sql.named('''
+INSERT INTO public.phantom_merge (id, phantom_id, owner_id, user_id, origin, undo)
+VALUES (@merge, @phantom, @owner, @person, 2, '{}'::jsonb)
+'''),
+      parameters: parameters,
+    );
+    await tx.execute(
+      Sql.named('''
+UPDATE public.phantom
+SET merged_user_id = @person, merged_at = now(),
+    merge_origin = 2, current_merge_id = @merge
+WHERE id = @phantom AND owner_id = @owner
+'''),
+      parameters: parameters,
+    );
+  });
 
   Future<void> pin(String phantom) => withPgOwnerScopes(writer, [_owner], (
     tx,

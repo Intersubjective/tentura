@@ -10997,6 +10997,42 @@
   "linkedPersonForwardQuestion": "Forward «{title}» to {name} now?",
   "@linkedPersonForwardQuestion": {"placeholders": {"title": {"type": "String"}, "name": {"type": "String"}}},
   "personPanelNewLink": "New link",
+  "sharedPlaceholderAttribution": "{count, plural, =0{Added by {owners}} one{Added by {owners} and {count} other} other{Added by {owners} and {count} others}}",
+  "@sharedPlaceholderAttribution": {
+    "placeholders": {
+      "owners": {"type": "String"},
+      "count": {"type": "int"}
+    }
+  },
+  "sharedPlaceholderAdd": "I know {name} too — add to my map",
+  "@sharedPlaceholderAdd": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedPlaceholderInvite": "Invite her",
+  "sharedPlaceholderReport": "Report",
+  "sharedPlaceholderAskRemoval": "Ask {owner} to remove this placeholder",
+  "@sharedPlaceholderAskRemoval": {
+    "placeholders": {
+      "owner": {
+        "type": "String"
+      }
+    }
+  },
+  "personPanelNamedRemovalRequest": "{asker} asked you to remove «{name}» from your map",
+  "@personPanelNamedRemovalRequest": {
+    "placeholders": {
+      "asker": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "personPanelRemovalRequested": "Someone asked to remove it",
   "joinerReviewOwners": "{count, plural, one{{count} person already had you on their map} other{{count} people already had you on their map}}",
   "@joinerReviewOwners": {

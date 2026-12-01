@@ -16,15 +16,19 @@ import '../../domain/exception.dart';
 import '../../domain/port/phantom_repository_port.dart';
 import '../gql/_g/forward_request_to_placeholder.req.gql.dart';
 import '../gql/_g/joiner_review.req.gql.dart';
+import '../gql/_g/phantom_add_to_my_map.req.gql.dart';
 import '../gql/_g/phantom_create.req.gql.dart';
 import '../gql/_g/phantom_create_batch.req.gql.dart';
 import '../gql/_g/phantom_delete.req.gql.dart';
+import '../gql/_g/phantom_hide.req.gql.dart';
 import '../gql/_g/phantom_hint_dismiss.req.gql.dart';
 import '../gql/_g/phantom_invite_ensure.req.gql.dart';
+import '../gql/_g/phantom_invite_from_shared.req.gql.dart';
 import '../gql/_g/phantom_invite_rotate.req.gql.dart';
 import '../gql/_g/phantom_link.req.gql.dart';
 import '../gql/_g/phantom_link_proposal_answer.req.gql.dart';
 import '../gql/_g/phantom_link_proposal_remove_me.req.gql.dart';
+import '../gql/_g/phantom_request_removal.req.gql.dart';
 import '../gql/_g/phantom_tie_create.req.gql.dart';
 import '../gql/_g/phantom_unmerge.req.gql.dart';
 import '../gql/_g/phantom_update.req.gql.dart';
@@ -155,6 +159,30 @@ final class PhantomRepository implements PhantomRepositoryPort {
   Future<void> delete({required String id}) => _write(
     GPhantomDeleteReq((builder) => builder.vars.id = id),
     (data) => data.phantomDelete,
+  );
+
+  @override
+  Future<String> addToMyMap({required String id}) => _mutate(
+    GPhantomAddToMyMapReq((b) => b.vars.id = id),
+    (data) => data.phantomAddToMyMap,
+  );
+
+  @override
+  Future<String> inviteFromShared({required String id}) => _mutate(
+    GPhantomInviteFromSharedReq((b) => b.vars.id = id),
+    (data) => data.phantomInviteFromShared,
+  );
+
+  @override
+  Future<void> requestRemoval({required String id}) => _write(
+    GPhantomRequestRemovalReq((b) => b.vars.id = id),
+    (data) => data.phantomRequestRemoval,
+  );
+
+  @override
+  Future<void> hideSharedEntry({required String id}) => _write(
+    GPhantomHideReq((b) => b.vars.id = id),
+    (data) => data.phantomHide,
   );
 
   @override

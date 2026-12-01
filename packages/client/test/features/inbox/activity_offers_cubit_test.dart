@@ -34,6 +34,16 @@ Future<void> _settle([int turns = 12]) async {
   await Future<void>.delayed(const Duration(milliseconds: 150));
 }
 
+/// Polls [done] instead of trusting a fixed pause: a loaded CI runner can take
+/// far longer than any wall-clock margin, a condition wait only costs what the
+/// work really takes.
+Future<void> _waitFor(bool Function() done) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (!done() && DateTime.now().isBefore(deadline)) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+}
+
 InboxItem _offer(String beaconId, DateTime at) => InboxItem(
   beaconId: beaconId,
   latestForwardAt: at,
@@ -320,6 +330,7 @@ void main() {
           .toList();
       forwardRepo.emitHelpOffer(const HelpOfferCreated('B2'));
       await _settle(20);
+      await _waitFor(() => cubit.state.items.isEmpty && demoted.isNotEmpty);
 
       expect(cubit.state.items, isEmpty);
       expect(demoted, ['B2']);

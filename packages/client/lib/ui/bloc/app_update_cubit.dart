@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'package:tentura/data/repository/app_update_repository.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
@@ -48,13 +49,15 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
   AppUpdateCubit({
     required AppUpdateRepository appUpdateRepository,
     required this._platformRepository,
-  }) : super(const AppUpdateState()) {
+  }) : _appUpdateRepository = appUpdateRepository,
+       super(const AppUpdateState()) {
     _minVersionSubscription = appUpdateRepository.minClientVersionStream.listen(
       _onMinClientVersion,
       cancelOnError: false,
     );
   }
 
+  final AppUpdateRepository _appUpdateRepository;
   final PlatformRepositoryPort _platformRepository;
 
   late final StreamSubscription<String> _minVersionSubscription;
@@ -65,7 +68,11 @@ class AppUpdateCubit extends Cubit<AppUpdateState> {
     }
     try {
       final current = await _platformRepository.getAppVersion();
-      if (compareSemver(current, min) < 0) {
+      if (compareSemver(current, min) >= 0) {
+        final deployed = await _appUpdateRepository.readDeployedWebVersion();
+        if (deployed == null || Version.parse(current) >= deployed) return;
+      }
+      if (!isClosed && !state.dismissed && !state.updateAvailable) {
         emit(
           state.copyWith(
             updateAvailable: true,

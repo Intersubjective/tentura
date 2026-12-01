@@ -107,6 +107,7 @@ final class ProfileTrustGraphPgFixture {
     _aliceSession = _RecordingSession((frame) => onViewerFrame?.call(frame));
     await _router.onAuth(_aliceSession, {
       'intent': 'sign_in',
+      'client_version': kDefaultMinClientVersion,
       'token': _router.authCase.issueAccessToken(alice).rawToken,
     });
     for (final (index, id) in [alice, bob].indexed) {
