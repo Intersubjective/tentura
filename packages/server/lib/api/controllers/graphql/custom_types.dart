@@ -87,6 +87,9 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationAnchorsApplyResult,
   gqlTypeConstellationLinkHint,
   gqlTypeConstellationPhantom,
+  gqlTypeConstellationPhantomVisibleOwner,
+  gqlTypeConstellationPhantomAttribution,
+  gqlTypeConstellationForeignPhantom,
   gqlTypeConstellationField,
   gqlTypeMutualScore,
   gqlTypeImagePublic,
@@ -1514,6 +1517,36 @@ final gqlTypeConstellationPhantom =
         field('createdAt', graphQLString.nonNullable()),
       ]);
 
+final gqlTypeConstellationPhantomVisibleOwner =
+    GraphQLObjectType('ConstellationPhantomVisibleOwner', null)
+      ..fields.addAll([
+        field('id', graphQLString.nonNullable()),
+        field('displayName', graphQLString.nonNullable()),
+      ]);
+
+final gqlTypeConstellationPhantomAttribution =
+    GraphQLObjectType('ConstellationPhantomAttribution', null)
+      ..fields.addAll([
+        field(
+          'visibleOwners',
+          GraphQLListType(
+            gqlTypeConstellationPhantomVisibleOwner.nonNullable(),
+          ).nonNullable(),
+        ),
+        field('otherOwnerCount', graphQLInt.nonNullable()),
+      ]);
+
+final gqlTypeConstellationForeignPhantom =
+    GraphQLObjectType('ConstellationForeignPhantom', null)
+      ..fields.addAll([
+        field('id', graphQLString.nonNullable()),
+        field('displayName', graphQLString.nonNullable()),
+        field(
+          'attribution',
+          gqlTypeConstellationPhantomAttribution.nonNullable(),
+        ),
+      ]);
+
 final gqlTypePhantomTie = GraphQLObjectType('PhantomTie', null)
   ..fields.addAll([
     field('id', graphQLString.nonNullable()),
@@ -1557,6 +1590,12 @@ final gqlTypeConstellationField =
           'phantoms',
           GraphQLListType(
             gqlTypeConstellationPhantom.nonNullable(),
+          ).nonNullable(),
+        ),
+        field(
+          'foreignPhantoms',
+          GraphQLListType(
+            gqlTypeConstellationForeignPhantom.nonNullable(),
           ).nonNullable(),
         ),
         field(

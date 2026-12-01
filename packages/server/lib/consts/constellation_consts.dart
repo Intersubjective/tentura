@@ -2,6 +2,7 @@ export 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 /// Server-side transport guard rails for the constellation field (§5.2 / N2).
 const kConstellationPeerCap = 400;
+const kConstellationForeignPhantomCap = 50;
 const kConstellationRequestCap = 150;
 
 /// Most operations one `constellationAnchorsApply` batch may hold.

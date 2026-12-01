@@ -51,6 +51,23 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'removalRequested': phantom.removalRequested,
       },
   ],
+  'foreignPhantoms': [
+    for (final phantom in snapshot.foreignPhantoms)
+      {
+        'id': phantom.id,
+        'displayName': phantom.displayName,
+        'attribution': {
+          'visibleOwners': [
+            {
+              'id': phantom.ownerId,
+              'displayName': phantom.ownerDisplayName,
+            },
+          ],
+          // Each entry has one owner, whose visibility was checked on read.
+          'otherOwnerCount': 0,
+        },
+      },
+  ],
   'ties': snapshot.ties.map(phantomTieToGqlMap).toList(growable: false),
   'posts': snapshot.posts.map(_postToGqlMap).toList(growable: false),
   'memberWebs': snapshot.memberWebs

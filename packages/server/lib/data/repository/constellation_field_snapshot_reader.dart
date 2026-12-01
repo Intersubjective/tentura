@@ -98,10 +98,8 @@ final class ConstellationFieldSnapshotReader {
     // Everyone the viewer trusts directly is on the field (#246) and outside
     // the peer cap (Q6): a visible one as an ordinary peer, any other as a
     // contact node without content (Q5).
-    final (:directContactIds, :phantoms, :ties) = await _readPrivateGraph(
-      viewerId,
-      anchorProjection,
-    );
+    final (:directContactIds, :phantoms, :foreignPhantoms, :ties) =
+        await _readFieldGraph(viewerId, anchorProjection, visiblePeerIds);
     final visibleSet = visiblePeerIds.toSet();
     final directVisibleIds = <String>{
       for (final id in directContactIds)
@@ -286,6 +284,7 @@ final class ConstellationFieldSnapshotReader {
       memberWebs: postFeed.memberWebs,
       linkHints: linkHints,
       phantoms: phantoms,
+      foreignPhantoms: foreignPhantoms,
       ties: ties,
       directContactIds: [
         for (final id in directContactIds)
@@ -297,17 +296,19 @@ final class ConstellationFieldSnapshotReader {
     );
   }
 
-  /// Reads contacts, active placeholders and authored ties in one statement.
+  /// Reads contacts, active entries and authored ties in one statement.
   Future<
     ({
       List<String> directContactIds,
       List<PhantomRecord> phantoms,
+      List<ForeignPhantomRecord> foreignPhantoms,
       List<PhantomTie> ties,
     })
   >
-  _readPrivateGraph(
+  _readFieldGraph(
     String viewerId,
     ConstellationAnchorProjection projection,
+    List<String> visiblePeerIds,
   ) async {
     final pinnedIds = {
       for (final anchor in projection.anchors)
@@ -316,12 +317,27 @@ final class ConstellationFieldSnapshotReader {
     final rows = await _database
         .customSelect(
           r'''
+WITH foreign_phantoms AS (
+  SELECT p.id, p.display_name, p.owner_id, p.created_at
+  FROM public.phantom p
+  WHERE p.owner_id = ANY($2::text[])
+    AND p.owner_id <> $1
+    AND p.merged_at IS NULL AND p.merged_user_id IS NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM public.phantom_viewer_hide h
+      WHERE h.viewer_id = $1 AND h.phantom_id = p.id
+    )
+  ORDER BY p.created_at DESC, p.id
+  LIMIT $3
+)
 SELECT vu.object AS id, 'contact' AS row_type, NULL::text AS display_name,
        NULL::text AS emoji, NULL::text AS created_at,
        NULL::text[] AS own_tag_ids, NULL::text AS invite_created_at,
        NULL::text AS private_avatar_object_key, NULL::text AS kind,
        NULL::text AS from_id, NULL::text AS to_id,
-       NULL::timestamptz AS tie_created_at, false AS removal_requested
+       NULL::timestamptz AS tie_created_at, false AS removal_requested,
+       NULL::text AS owner_id, NULL::text AS owner_display_name,
+       NULL::timestamptz AS foreign_created_at
 FROM public.vote_user vu
 INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
@@ -347,19 +363,31 @@ SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
        (
          SELECT a.object_key FROM public.person_private_avatar a
          WHERE a.owner_id = p.owner_id AND a.subject_phantom_id = p.id
-       ), NULL, NULL, NULL, NULL, p.removal_requested_at IS NOT NULL
+       ), NULL, NULL, NULL, NULL, p.removal_requested_at IS NOT NULL,
+       NULL, NULL, NULL
 FROM public.phantom p
 WHERE p.owner_id = $1 AND p.merged_at IS NULL AND p.merged_user_id IS NULL
 UNION ALL
+SELECT p.id, 'foreign_phantom', p.display_name, NULL, NULL, NULL, NULL, NULL,
+       NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at
+FROM foreign_phantoms p
+JOIN public."user" u ON u.id = p.owner_id
+UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at, false
+       kind, from_id, to_id, created_at, false, NULL, NULL, NULL
 '''
-          'FROM ($phantomTieRowsSql) AS ties ORDER BY tie_created_at NULLS FIRST, id',
-          variables: [Variable.withString(viewerId)],
+          'FROM ($phantomTieRowsSql) AS ties '
+          'ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(TypedValue(Type.textArray, visiblePeerIds)),
+            Variable.withInt(kConstellationForeignPhantomCap),
+          ],
         )
         .get();
     final directContactIds = <String>[];
     final phantoms = <PhantomRecord>[];
+    final foreignPhantoms = <ForeignPhantomRecord>[];
     final ties = <PhantomTie>[];
     for (final row in rows) {
       final rowType = row.read<String>('row_type');
@@ -387,11 +415,25 @@ SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
             removalRequested: row.read<bool>('removal_requested'),
           ),
         );
+      } else if (rowType == 'foreign_phantom') {
+        foreignPhantoms.add(
+          ForeignPhantomRecord(
+            id: row.read<String>('id'),
+            displayName: row.read<String>('display_name'),
+            ownerId: row.read<String>('owner_id'),
+            ownerDisplayName: row.read<String>('owner_display_name'),
+          ),
+        );
       } else {
         directContactIds.add(row.read<String>('id'));
       }
     }
-    return (directContactIds: directContactIds, phantoms: phantoms, ties: ties);
+    return (
+      directContactIds: directContactIds,
+      phantoms: phantoms,
+      foreignPhantoms: foreignPhantoms,
+      ties: ties,
+    );
   }
 
   /// Bond peers (people sharing a live Request with the viewer) outside
