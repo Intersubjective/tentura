@@ -17,6 +17,35 @@ const phantomImportReplayRejected = IdWrongException(
 );
 
 abstract interface class PhantomRepositoryPort {
+  Future<String?> findForeignOwner(String viewerId, String id);
+
+  Future<String?> readSharedName(
+    OwnerGraphScope scope, {
+    required String viewerId,
+    required String sourceOwnerId,
+    required String id,
+  });
+
+  Future<String?> findActiveCopy(
+    OwnerGraphScope scope,
+    String viewerId,
+    String sourceId,
+  );
+
+  Future<void> rememberCopy(
+    OwnerGraphScope scope,
+    String viewerId,
+    String sourceId,
+    String copyId,
+  );
+
+  Future<void> recordRemovalRequest(
+    OwnerGraphScope scope,
+    String askerId,
+    String id, {
+    required int limit,
+  });
+
   Future<int> countActive(OwnerGraphScope scope, String ownerId);
 
   Future<void> insert(

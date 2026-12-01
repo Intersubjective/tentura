@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' show max;
 
 import 'package:postgres/postgres.dart' show Type, TypedValue;
@@ -18,6 +19,7 @@ import 'constellation_anchor_projection_reader.dart';
 import 'constellation_field_repository.dart';
 import 'phantom_tie_repository.dart';
 import 'room_unread_sql.dart';
+import 'shared_phantom_sql.dart';
 
 /// Builds [ConstellationFieldSnapshot] inside an existing read snapshot transaction.
 final class ConstellationFieldSnapshotReader {
@@ -336,13 +338,10 @@ WITH blocked_people AS (
 ), foreign_phantoms AS (
   SELECT p.id, p.display_name, p.owner_id, p.created_at
   FROM public.phantom p
-  WHERE p.owner_id = ANY($2::text[])
-    AND p.owner_id <> $1
-    AND p.merged_at IS NULL AND p.merged_user_id IS NULL
-    AND NOT EXISTS (
-      SELECT 1 FROM public.phantom_viewer_hide h
-      WHERE h.viewer_id = $1 AND h.phantom_id = p.id
-    )
+  WHERE p.owner_id = ANY($2::text[]) AND
+'''
+          '$sharedPhantomPredicateSql'
+          r'''
   ORDER BY p.created_at DESC, p.id
   LIMIT $3
 )
@@ -353,7 +352,7 @@ SELECT vu.object AS id, 'contact' AS row_type, NULL::text AS display_name,
        NULL::text AS from_id, NULL::text AS to_id,
        NULL::timestamptz AS tie_created_at, false AS removal_requested,
        NULL::text AS owner_id, NULL::text AS owner_display_name,
-       NULL::timestamptz AS foreign_created_at
+       NULL::timestamptz AS foreign_created_at, NULL::text[] AS removal_askers
 FROM public.vote_user vu
 INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
@@ -376,17 +375,25 @@ SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
          SELECT a.object_key FROM public.person_private_avatar a
          WHERE a.owner_id = p.owner_id AND a.subject_phantom_id = p.id
        ), NULL, NULL, NULL, NULL, p.removal_requested_at IS NOT NULL,
-       NULL, NULL, NULL
+       NULL, NULL, NULL,
+       ARRAY(
+         SELECT json_build_object(
+           'askerId', u.id, 'askerDisplayName', u.display_name
+         )::text FROM public.phantom_removal_request r
+         JOIN public."user" u ON u.id = r.asker_id
+         WHERE r.phantom_id = p.id
+         ORDER BY r.created_at, r.asker_id
+       )
 FROM public.phantom p
 WHERE p.owner_id = $1 AND p.merged_at IS NULL AND p.merged_user_id IS NULL
 UNION ALL
 SELECT p.id, 'foreign_phantom', p.display_name, NULL, NULL, NULL, NULL, NULL,
-       NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at
+       NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at, NULL
 FROM foreign_phantoms p
 JOIN public."user" u ON u.id = p.owner_id
 UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at, false, author_id, NULL, NULL
+       kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL
 '''
           'FROM (${phantomTieRowsSql(includeShared: true)}) AS ties\n'
           r'''
@@ -433,6 +440,15 @@ ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
               'private_avatar_object_key',
             ),
             removalRequested: row.read<bool>('removal_requested'),
+            removalRequests: [
+              for (final request
+                  in row.read<List<Object?>>('removal_askers').cast<String>())
+                if (jsonDecode(request) case {
+                  'askerId': final String id,
+                  'askerDisplayName': final String name,
+                })
+                  (askerId: id, askerDisplayName: name),
+            ],
           ),
         );
       } else if (rowType == 'foreign_phantom') {

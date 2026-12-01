@@ -87,6 +87,7 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypeConstellationAnchorsApplyResult,
   gqlTypeConstellationLinkHint,
   gqlTypeConstellationPhantom,
+  gqlTypePhantomRemovalRequest,
   gqlTypeConstellationPhantomVisibleOwner,
   gqlTypeConstellationPhantomAttribution,
   gqlTypeConstellationForeignPhantom,
@@ -1497,12 +1498,25 @@ final gqlTypeConstellationLinkHint =
         field('userId', graphQLString.nonNullable()),
       ]);
 
+final gqlTypePhantomRemovalRequest =
+    GraphQLObjectType('PhantomRemovalRequest', null)
+      ..fields.addAll([
+        field('askerId', graphQLString.nonNullable()),
+        field('askerDisplayName', graphQLString.nonNullable()),
+      ]);
+
 final gqlTypeConstellationPhantom =
     GraphQLObjectType('ConstellationPhantom', null)
       ..fields.addAll([
         field('id', graphQLString.nonNullable()),
         field('ownerId', graphQLString),
         field('removalRequested', graphQLBoolean.nonNullable()),
+        field(
+          'removalRequests',
+          GraphQLListType(
+            gqlTypePhantomRemovalRequest.nonNullable(),
+          ).nonNullable(),
+        ),
         field('displayName', graphQLString.nonNullable()),
         field('emoji', graphQLString),
         field('hasPrivateAvatar', graphQLBoolean.nonNullable()),

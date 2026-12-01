@@ -153,6 +153,33 @@ final class MutationPhantom extends GqlNodeBase {
       ),
     ),
     GraphQLObjectField(
+      'phantomAddToMyMap',
+      graphQLString.nonNullable(),
+      arguments: [_id.field],
+      resolve: (_, args) => _case.addToMyMap(
+        viewerId: getCredentials(args).sub,
+        id: _id.fromArgsNonNullable(args),
+      ),
+    ),
+    GraphQLObjectField(
+      'phantomInviteFromShared',
+      graphQLString.nonNullable(),
+      arguments: [_id.field],
+      resolve: (_, args) => _case.inviteFromShared(
+        viewerId: getCredentials(args).sub,
+        id: _id.fromArgsNonNullable(args),
+      ),
+    ),
+    GraphQLObjectField(
+      'phantomRequestRemoval',
+      graphQLBoolean.nonNullable(),
+      arguments: [_id.field],
+      resolve: (_, args) => _case.requestRemoval(
+        viewerId: getCredentials(args).sub,
+        id: _id.fromArgsNonNullable(args),
+      ),
+    ),
+    GraphQLObjectField(
       'phantomInviteEnsure',
       graphQLString.nonNullable(),
       arguments: [_id.field],

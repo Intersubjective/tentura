@@ -33,6 +33,7 @@ import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
+import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/suggested_tie_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
@@ -1445,7 +1446,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final targets = <SuggestedTieTarget>[
       for (final node in cubit.graphController.nodes)
         if (node.id != fromId)
-          if (node case FieldPhantomNode(:final phantom))
+          if (node case FieldPhantomNode(:final Phantom phantom))
             (id: phantom.id, name: phantom.displayName, hasAccount: false)
           else if (node case FieldPersonNode(:final person)
               when fromId != cubit.viewerId &&
@@ -1471,8 +1472,21 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationState state, {
     required double mapStackHeight,
   }) {
-    final personWithoutAccount = state.selectedPhantom;
-    if (personWithoutAccount != null) {
+    final placeholder = state.selectedMapPlaceholder;
+    if (placeholder is SharedPhantom) {
+      return _wrapAdaptiveContextOverlay(
+        context,
+        cubit,
+        SharedPhantomContextPanel(
+          key: ValueKey(placeholder.id),
+          person: placeholder,
+          onChanged: cubit.refreshAfterPhantomWrite,
+          onClose: () => cubit.selectPhantom(null),
+        ),
+        mapStackHeight: mapStackHeight,
+      );
+    }
+    if (placeholder case final Phantom personWithoutAccount) {
       final peopleTags = _peopleTags;
       return _wrapAdaptiveContextOverlay(
         context,
@@ -1828,7 +1842,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
               previous.selectedPersonId != current.selectedPersonId ||
               previous.selectedRequestId != current.selectedRequestId ||
               previous.selectedPhantomId != current.selectedPhantomId ||
-              previous.selectedPhantom != current.selectedPhantom ||
+              previous.selectedMapPlaceholder !=
+                  current.selectedMapPlaceholder ||
               previous.field?.linkHints != current.field?.linkHints ||
               (current.selectedPersonId != null &&
                   previous.field?.peers != current.field?.peers) ||

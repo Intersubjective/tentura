@@ -44,6 +44,10 @@ const _privateGraphTables = {
   'phantom_pending_forward',
   'phantom_tag_member',
   'phantom_tie',
+  'phantom_viewer_hide',
+  'phantom_shared_copy',
+  'phantom_removal_request',
+  'phantom_removal_request_quota',
 };
 
 const _enableEnforcement = "SET LOCAL tentura.owner_scope_enforce = 'on'";

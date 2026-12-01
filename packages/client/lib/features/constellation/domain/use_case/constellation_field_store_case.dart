@@ -681,12 +681,14 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
       final visibleProjection = projection?.withoutPhantomAnchors();
       final hasMerges = field.peers.any((peer) => peer.mergedPhantom != null);
       if (field.phantoms.isNotEmpty ||
+          field.foreignPhantoms.isNotEmpty ||
           field.linkHints.isNotEmpty ||
           hasMerges ||
           !identical(visibleProjection, projection)) {
         next = ConstellationFieldStoreState(
           field: field.copyWith(
             phantoms: const [],
+            foreignPhantoms: const [],
             linkHints: const [],
             peers: hasMerges
                 ? [

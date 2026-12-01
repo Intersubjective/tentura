@@ -1,0 +1,3 @@
+mutation PhantomInviteFromShared($id: String!) {
+  phantomInviteFromShared(id: $id)
+}

@@ -87,6 +87,16 @@ ConstellationField mapConstellationFieldFromFieldFetch(
   directContactIds: payload.directContactIds.toList(growable: false),
   phantoms:
       payload.phantoms?.map(_mapPhantom).toList(growable: false) ?? const [],
+  foreignPhantoms: [
+    if (payload.foreignPhantoms case final entries?)
+      for (final entry in entries)
+        if (entry.attribution.visibleOwners.firstOrNull case final owner?)
+          SharedPhantom(
+            id: entry.id,
+            displayName: entry.displayName,
+            owner: (id: owner.id, displayName: owner.displayName),
+          ),
+  ],
   ties: [
     if (payload.ties case final ties?)
       for (final tie in ties)
@@ -111,6 +121,14 @@ Phantom _mapPhantom(
     id: row.id,
     ownerId: row.ownerId,
     removalRequested: row.removalRequested ?? false,
+    removalRequests: [
+      if (row.removalRequests case final requests?)
+        for (final request in requests)
+          (
+            askerId: request.askerId,
+            askerDisplayName: request.askerDisplayName,
+          ),
+    ],
     displayName: row.displayName,
     emoji: row.emoji,
     hasPrivateAvatar: row.hasPrivateAvatar,

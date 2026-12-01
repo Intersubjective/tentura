@@ -3201,7 +3201,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     final selectedPhantomId = state.selectedPhantomId;
     final clearPhantom =
         selectedPhantomId != null &&
-        !(shownField?.phantoms.any(
+        !(shownField?.mapPlaceholders.any(
               (phantom) => phantom.id == selectedPhantomId,
             ) ??
             false);

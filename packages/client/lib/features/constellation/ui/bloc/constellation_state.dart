@@ -105,10 +105,10 @@ abstract class ConstellationState extends StateBase with _$ConstellationState {
       selectedRequestId != null ||
       selectedPhantomId != null;
 
-  Phantom? get selectedPhantom {
+  MapPlaceholder? get selectedMapPlaceholder {
     final id = selectedPhantomId;
     if (id == null) return null;
-    return field?.phantoms.firstWhereOrNull((person) => person.id == id);
+    return field?.mapPlaceholders.firstWhereOrNull((person) => person.id == id);
   }
 
   ConstellationFilters get filters => (

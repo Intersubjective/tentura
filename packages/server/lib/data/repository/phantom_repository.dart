@@ -4,6 +4,7 @@ import 'package:postgres/postgres.dart' show ServerException, Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
@@ -14,6 +15,7 @@ import '../database/contact_match_storage.dart';
 import '../database/tentura_db.dart';
 import 'constellation_viewer_tx.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'shared_phantom_sql.dart';
 
 @LazySingleton(as: PhantomRepositoryPort)
 final class PhantomRepository implements PhantomRepositoryPort {
@@ -22,6 +24,127 @@ final class PhantomRepository implements PhantomRepositoryPort {
 
   final TenturaDb _database;
   final ContactMatchKeyRing _contactKeys;
+
+  @override
+  Future<String?> findForeignOwner(String viewerId, String id) async =>
+      (await _readSharedEntry(viewerId, id))?.read<String>('owner_id');
+
+  @override
+  Future<String?> readSharedName(
+    OwnerGraphScope scope, {
+    required String viewerId,
+    required String sourceOwnerId,
+    required String id,
+  }) async {
+    requireOwnerGraphScope(_database, scope, viewerId);
+    requireOwnerGraphScope(_database, scope, sourceOwnerId);
+    await _database.customStatement(
+      r'SELECT public.user_block_pair_lock($1, $2)',
+      [viewerId, sourceOwnerId],
+    );
+    final entry = await _readSharedEntry(viewerId, id);
+    if (entry?.read<String>('owner_id') != sourceOwnerId) return null;
+    return entry?.read<String>('display_name');
+  }
+
+  Future<QueryRow?> _readSharedEntry(String viewerId, String id) => _database
+      .customSelect(
+        r'''
+SELECT p.owner_id, p.display_name FROM public.phantom p
+WHERE p.id = $2 AND p.owner_id = ANY(public.person_visible_peer_ids_tx($1, $3))
+  AND NOT public.block_hides($1, p.owner_id)
+  AND
+'''
+        '$sharedPhantomPredicateSql',
+        variables: [
+          Variable.withString(viewerId),
+          Variable.withString(id),
+          Variable.withString(kConstellationContext),
+        ],
+      )
+      .getSingleOrNull();
+
+  @override
+  Future<String?> findActiveCopy(
+    OwnerGraphScope scope,
+    String viewerId,
+    String sourceId,
+  ) async {
+    requireOwnerGraphScope(_database, scope, viewerId);
+    final row = await _database
+        .customSelect(
+          r'''
+SELECT p.id FROM public.phantom_shared_copy c
+JOIN public.phantom p ON p.id = c.copy_id AND p.owner_id = c.viewer_id
+WHERE c.viewer_id = $1 AND c.source_id = $2
+  AND p.merged_at IS NULL AND p.merged_user_id IS NULL
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(sourceId),
+          ],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('id');
+  }
+
+  @override
+  Future<void> rememberCopy(
+    OwnerGraphScope scope,
+    String viewerId,
+    String sourceId,
+    String copyId,
+  ) {
+    requireOwnerGraphScope(_database, scope, viewerId);
+    return _database.customStatement(
+      r'''
+INSERT INTO public.phantom_shared_copy (viewer_id, source_id, copy_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (viewer_id, source_id) DO UPDATE SET copy_id = EXCLUDED.copy_id
+''',
+      [viewerId, sourceId, copyId],
+    );
+  }
+
+  @override
+  Future<void> recordRemovalRequest(
+    OwnerGraphScope scope,
+    String askerId,
+    String id, {
+    required int limit,
+  }) async {
+    requireOwnerGraphScope(_database, scope, askerId);
+    final request = await _database.customWriteReturning(
+      r'''
+INSERT INTO public.phantom_removal_request (asker_id, phantom_id)
+VALUES ($1, $2)
+ON CONFLICT (phantom_id, asker_id) DO NOTHING
+RETURNING phantom_id
+''',
+      variables: [Variable.withString(askerId), Variable.withString(id)],
+    );
+    if (request.isEmpty) return;
+
+    final quota = await _database.customWriteReturning(
+      r'''
+INSERT INTO public.phantom_removal_request_quota AS q
+  (asker_id, window_start, request_count)
+VALUES ($1, statement_timestamp(), 1)
+ON CONFLICT (asker_id) DO UPDATE
+SET window_start = CASE
+      WHEN q.window_start <= EXCLUDED.window_start - interval '24 hours'
+      THEN EXCLUDED.window_start ELSE q.window_start END,
+    request_count = CASE
+      WHEN q.window_start <= EXCLUDED.window_start - interval '24 hours'
+      THEN 1 ELSE q.request_count + 1 END
+WHERE q.request_count < $2
+   OR q.window_start <= EXCLUDED.window_start - interval '24 hours'
+RETURNING request_count
+''',
+      variables: [Variable.withString(askerId), Variable.withInt(limit)],
+    );
+    if (quota.isEmpty) throw const RateLimitedException();
+  }
 
   @override
   Future<int> countActive(OwnerGraphScope scope, String ownerId) async {

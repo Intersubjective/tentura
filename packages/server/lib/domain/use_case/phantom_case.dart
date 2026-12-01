@@ -23,6 +23,8 @@ import 'contact_case.dart';
 import 'contact_check_case.dart';
 import 'forward_case.dart';
 
+const kPhantomRemovalRequestLimit = 5;
+
 typedef PhantomImportContact = ({
   String name,
   List<String> emails,
@@ -82,18 +84,98 @@ final class PhantomCase {
   }) {
     final displayName = ContactCase.normalizeName(name);
     _validateEmoji(emoji);
-    final id = generateId('PH');
-    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
-      await _repository.requireActiveCapacity(scope, ownerId);
-      await _repository.insert(
+    return _ownerGraph.run(
+      {ownerId},
+      ownerId,
+      (scope) => _createInScope(
         scope,
         ownerId: ownerId,
-        id: id,
         name: displayName,
         emoji: emoji,
         position: position,
+      ),
+    );
+  }
+
+  Future<String> _createInScope(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String name,
+    String? emoji,
+    ConstellationAnchorPosition? position,
+  }) async {
+    await _repository.requireActiveCapacity(scope, ownerId);
+    final id = generateId('PH');
+    await _repository.insert(
+      scope,
+      ownerId: ownerId,
+      id: id,
+      name: name,
+      emoji: emoji,
+      position: position,
+    );
+    return id;
+  }
+
+  Future<String> addToMyMap({required String viewerId, required String id}) =>
+      _withSharedSource(
+        viewerId,
+        id,
+        (scope, name) => _copyToMap(scope, viewerId, id, name),
       );
-      return id;
+
+  Future<String> inviteFromShared({
+    required String viewerId,
+    required String id,
+  }) => _withSharedSource(viewerId, id, (scope, name) async {
+    final copyId = await _copyToMap(scope, viewerId, id, name);
+    return saveInvite(ownerId: viewerId, id: copyId, rotate: false);
+  });
+
+  Future<bool> requestRemoval({required String viewerId, required String id}) =>
+      _withSharedSource(viewerId, id, (scope, _) async {
+        await _repository.recordRemovalRequest(
+          scope,
+          viewerId,
+          id,
+          limit: kPhantomRemovalRequestLimit,
+        );
+        return true;
+      });
+
+  Future<String> _copyToMap(
+    OwnerGraphScope scope,
+    String viewerId,
+    String sourceId,
+    String name,
+  ) async {
+    final existing = await _repository.findActiveCopy(
+      scope,
+      viewerId,
+      sourceId,
+    );
+    if (existing != null) return existing;
+    final id = await _createInScope(scope, ownerId: viewerId, name: name);
+    await _repository.rememberCopy(scope, viewerId, sourceId, id);
+    return id;
+  }
+
+  Future<T> _withSharedSource<T>(
+    String viewerId,
+    String id,
+    Future<T> Function(OwnerGraphScope, String) action,
+  ) async {
+    final owner = await _repository.findForeignOwner(viewerId, id);
+    if (owner == null) throw const IdNotFoundException();
+    return _ownerGraph.run({viewerId, owner}, viewerId, (scope) async {
+      final name = await _repository.readSharedName(
+        scope,
+        viewerId: viewerId,
+        sourceOwnerId: owner,
+        id: id,
+      );
+      if (name == null) throw const IdNotFoundException();
+      return action(scope, name);
     });
   }
 

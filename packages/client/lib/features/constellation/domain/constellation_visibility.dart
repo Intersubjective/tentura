@@ -232,6 +232,7 @@ ConstellationField constellationVisibleField({
   if (visibility.requests && visibility.posts && !visibility.hidesPeople) {
     return field.copyWith(
       phantoms: const [],
+      foreignPhantoms: const [],
       anchorProjection: field.anchorProjection?.withoutPhantomAnchors(),
     );
   }
@@ -283,6 +284,11 @@ ConstellationField constellationVisibleField({
     requests: requests,
     posts: posts,
     phantoms: visibility.phantoms ? field.phantoms : const [],
+    foreignPhantoms: [
+      if (visibility.phantoms)
+        for (final entry in field.foreignPhantoms)
+          if (shown(entry.owner.id)) entry,
+    ],
     memberWebs: [
       for (final web in field.memberWebs)
         if (keptBeaconIds.contains(web.beaconId) && shown(web.personId)) web,

@@ -54,6 +54,16 @@ final class PhantomActions {
 
   final PhantomRepositoryPort _people;
 
+  Future<String> addToMyMap(String id) => _people.addToMyMap(id: id);
+
+  Future<String> inviteFromShared(String id) async {
+    final code = await _people.inviteFromShared(id: id);
+    _invalidateInvites();
+    return code;
+  }
+
+  Future<void> requestRemoval(String id) => _people.requestRemoval(id: id);
+
   Future<String> invite(String id, {required bool rotate}) async {
     final code = rotate
         ? await _people.inviteRotate(id: id)

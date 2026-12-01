@@ -49,6 +49,13 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'inviteCreatedAt': phantom.inviteCreatedAt?.toIso8601String(),
         'createdAt': phantom.createdAt.toIso8601String(),
         'removalRequested': phantom.removalRequested,
+        'removalRequests': [
+          for (final request in phantom.removalRequests)
+            {
+              'askerId': request.askerId,
+              'askerDisplayName': request.askerDisplayName,
+            },
+        ],
       },
   ],
   'foreignPhantoms': [

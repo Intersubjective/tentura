@@ -67,6 +67,7 @@ class PhantomRecord {
     required this.createdAt,
     this.privateAvatarObjectKey,
     this.removalRequested = false,
+    this.removalRequests = const [],
   });
 
   final String id;
@@ -78,6 +79,7 @@ class PhantomRecord {
   final DateTime createdAt;
   final String? privateAvatarObjectKey;
   final bool removalRequested;
+  final List<({String askerId, String askerDisplayName})> removalRequests;
 
   bool get hasPrivateAvatar => privateAvatarObjectKey != null;
 
