@@ -907,9 +907,9 @@ mutation CheckSavedEmail($value: String!) {
       );
 
       void expectContactReply(_JsonReply reply, {required bool matched}) {
-        expect(reply['contactCheck'], {'alreadyOnTentura': matched});
         expectHiddenEntry(reply.wire, 'contactCheck');
         expectNoPrivateFields(reply.wire, 'contactCheck');
+        expect(reply['contactCheck'], {'alreadyOnTentura': matched});
       }
 
       Future<Map<String, String>> otherReads(
@@ -1221,7 +1221,6 @@ mutation ShareRequest($request: String!, $recipients: [String!]!) {
           for (final read in reads.entries) {
             expectNoPrivateFields(read.value, read.key);
           }
-          expectContactReply(contact, matched: true);
           expect(denied.statusCode, HttpStatus.forbidden);
           expect(
             await denied.read().expand((chunk) => chunk).toList(),
@@ -1232,6 +1231,7 @@ mutation ShareRequest($request: String!, $recipients: [String!]!) {
             await permitted.read().expand((chunk) => chunk).toList(),
             jpeg,
           );
+          expectContactReply(contact, matched: false);
         },
       );
 
@@ -1243,7 +1243,7 @@ mutation ShareRequest($request: String!, $recipients: [String!]!) {
           'omits previously suggested ties when $relationship even with a cached owner',
           () async {
             await suggestTieToSharedEntry(_viewer);
-            expectContactReply(await contactCheck(_viewer), matched: true);
+            final contactBeforeBlock = await contactCheck(_viewer);
 
             // Write the block without removing the preexisting visibility input.
             final parameters = {'blocker': blocker, 'blocked': blocked};
@@ -1282,6 +1282,7 @@ WHERE blocker_id = @blocker AND blocked_id = @blocked
             expect(snapshot['foreignPhantoms'], isEmpty);
             expect(snapshot['ties'], isEmpty);
             expectHiddenEntry(reply.wire, 'constellationField');
+            expectContactReply(contactBeforeBlock, matched: false);
           },
         );
       }

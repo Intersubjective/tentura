@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -25,6 +26,7 @@ const _asker = 'U0123456789a0';
 const _owner = 'U0123456789a1';
 const _otherViewer = 'U0123456789a2';
 const _email = 'anna@example.com';
+const _registeredEmail = 'boris@example.com';
 const _oldVersion = 1;
 const _newVersion = 2;
 const _keys = {
@@ -39,8 +41,10 @@ Future<void> main() async {
     defaultNamePrefix: 'tentura_test_contact_visibility',
   );
   final skip = await pgSkipReason(target);
+  final responseDirectory =
+      Platform.environment['TENTURA_TEST_CONTACT_IMPORT_RESPONSES'];
 
-  group('Email matches against contacts saved by other people', () {
+  group('Account discovery by contact email', () {
     late _ContactFixtures fixtures;
     late _ContactApi api;
 
@@ -98,22 +102,30 @@ Future<void> main() async {
 
     setUp(() => fixtures.reset());
 
-    test('report a saved email when its owner is visible', () async {
+    test('a visible shared contact alone consumes one check without '
+        'reporting an account', () async {
       await fixtures.saveContact(_owner);
       await fixtures.cacheVisiblePeers(_asker, [_owner]);
 
-      expect(await api.check(), isTrue);
+      final sharedContactAnswer = await api.check();
+      expect(await fixtures.checkUsage(_asker), [1]);
+      expect(
+        await api.check(value: 'unknown@example.com', caller: _otherViewer),
+        isFalse,
+      );
+      expect(await fixtures.checkUsage(_otherViewer), [1]);
+      expect(sharedContactAnswer, isFalse);
     });
 
     test(
-      'withhold the same match while its owner is outside the visible set',
+      'a saved email alone reports no account whether its owner is visible',
       () async {
         await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, []);
         expect(await api.check(), isFalse);
 
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
-        expect(await api.check(), isTrue);
+        expect(await api.check(), isFalse);
       },
     );
 
@@ -121,22 +133,22 @@ Future<void> main() async {
       ('the asker blocks the owner', _asker, _owner),
       ('the owner blocks the asker', _owner, _asker),
     ]) {
-      test('stop reporting the match when $label', () async {
+      test('a saved email reports no account before or after $label', () async {
         await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
         final beforeBlock = await api.check();
 
         await fixtures.block(blocker, blocked);
-        // Keep the owner in the peer set so the block must suppress the match.
+        // Keep the owner in the cached set after the block.
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
         expect(await fixtures.visiblePeerIds(_asker), contains(_owner));
         expect(await api.check(), isFalse);
-        expect(beforeBlock, isTrue, reason: 'Visible match before the block');
+        expect(beforeBlock, isFalse, reason: 'Answer before the block');
       });
     }
 
     test(
-      'hiding a saved contact removes the match for that viewer only',
+      'hiding a shared contact leaves both viewers without an account match',
       () async {
         final contact = await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
@@ -154,17 +166,17 @@ Future<void> main() async {
             'other viewer after hide': await api.check(caller: _otherViewer),
           },
           {
-            'asker before hide': true,
+            'asker before hide': false,
             'asker after hide': false,
-            'other viewer before hide': true,
-            'other viewer after hide': true,
+            'other viewer before hide': false,
+            'other viewer after hide': false,
           },
         );
       },
     );
 
     test(
-      'linking a saved contact to an account without its email removes the match',
+      'linking a shared contact to an account without its email does not report an account',
       () async {
         final contact = await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
@@ -173,7 +185,7 @@ Future<void> main() async {
         await fixtures.linkToAccount(contact);
 
         expect(await api.check(), isFalse);
-        expect(beforeLink, isTrue, reason: 'Visible match before linking');
+        expect(beforeLink, isFalse, reason: 'Answer before linking');
       },
     );
 
@@ -186,30 +198,36 @@ Future<void> main() async {
       await fixtures.saveContact(_owner);
       expect(
         await api.check(),
-        isTrue,
+        isFalse,
         reason: 'A visible owner also saved it',
       );
     });
 
     test(
-      'match visible emails after trimming whitespace and folding case',
+      'a normalized email must be verified to report an account',
       () async {
         await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
 
+        final savedOnly = await api.check(value: '  Anna@Example.COM ');
+        await fixtures.verifyEmail();
         expect(await api.check(value: '  Anna@Example.COM '), isTrue);
+        expect(savedOnly, isFalse);
       },
     );
 
-    test('match a visible email saved before key rotation', () async {
-      await fixtures.saveContact(_owner, keyVersion: _oldVersion);
-      await fixtures.cacheVisiblePeers(_asker, [_owner]);
+    test(
+      'a shared contact saved before key rotation does not report an account',
+      () async {
+        await fixtures.saveContact(_owner, keyVersion: _oldVersion);
+        await fixtures.cacheVisiblePeers(_asker, [_owner]);
 
-      expect(await api.check(), isTrue);
-    });
+        expect(await api.check(), isFalse);
+      },
+    );
 
     test(
-      'the same single-row import matches only when the owner is visible',
+      'importing a saved email alone reports no account whether its owner is visible',
       () async {
         await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, []);
@@ -219,9 +237,84 @@ Future<void> main() async {
         await fixtures.reset();
         await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
-        await api.expectImportedEmail(matched: true);
+        await api.expectImportedEmail(
+          matched: false,
+          responseFile: responseDirectory == null
+              ? null
+              : File('$responseDirectory/placeholder.json'),
+        );
       },
     );
+
+    test(
+      'a verified email reports an account by default and with '
+      'discoverability enabled even when a shared contact has the same email',
+      () async {
+        await fixtures.saveContact(_owner);
+        await fixtures.cacheVisiblePeers(_asker, [_owner]);
+        final savedOnly = await api.check();
+
+        await fixtures.reset();
+        await fixtures.verifyEmail();
+        expect(await api.check(), isTrue, reason: 'Default discoverability');
+        await fixtures.saveContact(_owner);
+        await fixtures.cacheVisiblePeers(_asker, [_owner]);
+        await fixtures.setDiscoverability(enabled: true);
+        expect(
+          await api.check(),
+          isTrue,
+          reason: 'Enabled with a shared contact',
+        );
+        expect(
+          savedOnly,
+          isFalse,
+          reason: 'Shared contact without a verified email',
+        );
+      },
+    );
+
+    test('an import reports an account with discoverability enabled '
+        'for the verified email', () async {
+      await fixtures.verifyEmail(email: _registeredEmail);
+      await fixtures.setDiscoverability(enabled: true);
+      await api.expectImportedEmail(
+        email: _registeredEmail,
+        matched: true,
+        responseFile: responseDirectory == null
+            ? null
+            : File('$responseDirectory/registered.json'),
+      );
+
+      await fixtures.reset();
+      await fixtures.saveContact(_owner);
+      await fixtures.cacheVisiblePeers(_asker, [_owner]);
+      await api.expectImportedEmail(matched: false);
+    });
+
+    test('a checked email stays undiscoverable with discoverability disabled '
+        'even when a shared contact has it', () async {
+      await fixtures.verifyEmail();
+      await fixtures.setDiscoverability(enabled: false);
+      expect(await api.check(), isFalse);
+
+      await fixtures.saveContact(_owner);
+      await fixtures.cacheVisiblePeers(_asker, [_owner]);
+      expect(await api.check(), isFalse);
+    });
+
+    test('an imported email stays undiscoverable with discoverability disabled '
+        'even when a shared contact has it', () async {
+      await fixtures.verifyEmail();
+      await fixtures.setDiscoverability(enabled: false);
+      await api.expectImportedEmail(matched: false);
+
+      await fixtures.reset();
+      await fixtures.verifyEmail();
+      await fixtures.setDiscoverability(enabled: false);
+      await fixtures.saveContact(_owner);
+      await fixtures.cacheVisiblePeers(_asker, [_owner]);
+      await api.expectImportedEmail(matched: false);
+    });
   }, skip: skip);
 }
 
@@ -278,15 +371,54 @@ SET mr_epoch = EXCLUDED.mr_epoch,
     return (rows.single.single! as List).cast<String>();
   }
 
+  Future<List<Object?>> checkUsage(String caller) async {
+    final rows = await writer.execute(
+      Sql.named('''
+SELECT count FROM public.contact_check_usage
+WHERE user_id = @caller AND day = public.utc_today()
+'''),
+      parameters: {'caller': caller},
+    );
+    return rows.map((row) => row.single).toList();
+  }
+
+  Future<void> verifyEmail({String email = _email}) async {
+    await writer.execute(
+      Sql.named('''
+INSERT INTO public.account_verified_contact
+  (id, account_id, kind, value, last_source, match_hmac, hmac_key_version)
+VALUES (@id, @account, 'email', @email, 'email', decode(@digest, 'hex'), @version)
+'''),
+      parameters: {
+        'id': 'V${_otherViewer.substring(1)}',
+        'account': _otherViewer,
+        'email': email,
+        'digest': _emailDigest(_newVersion, email: email),
+        'version': _newVersion,
+      },
+    );
+  }
+
+  Future<void> setDiscoverability({required bool enabled}) async {
+    await writer.execute(
+      Sql.named('''
+INSERT INTO public.user_privacy_setting (user_id, enabled)
+VALUES (@account, @enabled)
+'''),
+      parameters: {'account': _otherViewer, 'enabled': enabled},
+    );
+  }
+
+  String _emailDigest(int keyVersion, {String email = _email}) => Hmac(
+    sha256,
+    utf8.encode(_keys[keyVersion]!),
+  ).convert(utf8.encode(email)).toString();
+
   Future<String> saveContact(
     String owner, {
     int keyVersion = _newVersion,
   }) async {
     final id = generateId('PH');
-    final digest = Hmac(
-      sha256,
-      utf8.encode(_keys[keyVersion]!),
-    ).convert(utf8.encode(_email));
     await withPgOwnerScopes(writer, [owner], (tx) async {
       await tx.execute(
         Sql.named('''
@@ -303,7 +435,7 @@ VALUES (@id, 'email', decode(@digest, 'hex'), @version)
 '''),
         parameters: {
           'id': id,
-          'digest': digest.toString(),
+          'digest': _emailDigest(keyVersion),
           'version': keyVersion,
         },
       );
@@ -384,23 +516,36 @@ mutation HideSavedContact($id: String!) {
     );
   }
 
-  Future<void> expectImportedEmail({required bool matched}) async {
+  Future<void> expectImportedEmail({
+    required bool matched,
+    String email = _email,
+    File? responseFile,
+  }) async {
     final result = await _post(
       r'''
 mutation ImportContact($email: String!) {
   phantomCreateBatch(rows: [{name: "Anna", email: $email}], keepContacts: false) {
-    created { rowIndex id alreadyOnTentura }
-    refused { rowIndex message }
+    __typename
+    created { __typename rowIndex id alreadyOnTentura }
+    refused { __typename rowIndex message }
   }
 }
 ''',
       'phantomCreateBatch',
-      {'email': _email},
+      {'email': email},
     );
+    // Let the widget baseline replay the real response even when it fails here.
+    await responseFile?.writeAsString(jsonEncode(result));
     expect(result, {
+      '__typename': 'PhantomImportResult',
       'refused': isEmpty,
       'created': [
-        {'rowIndex': 0, 'id': isNotEmpty, 'alreadyOnTentura': matched},
+        {
+          '__typename': 'PhantomImportCreated',
+          'rowIndex': 0,
+          'id': isNotEmpty,
+          'alreadyOnTentura': matched,
+        },
       ],
     });
   }
