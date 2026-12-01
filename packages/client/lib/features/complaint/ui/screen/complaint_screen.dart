@@ -165,6 +165,7 @@ class _ComplaintScreenState extends State<ComplaintScreen> {
                               final (type, isLoading) = state;
                               return DropdownButtonFormField<ComplaintType>(
                                 initialValue: type,
+                                isExpanded: true,
                                 items: [
                                   DropdownMenuItem(
                                     value: ComplaintType.violatesCsaePolicy,

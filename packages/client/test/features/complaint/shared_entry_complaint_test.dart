@@ -21,6 +21,7 @@ import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
+import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../credentials/credentials_case_test.dart'
@@ -80,6 +81,22 @@ void main() {
         }, visible: true);
       },
     );
+
+    testWidgets('the Russian complaint category fits on a narrow phone', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      await _withComplaints((complaints, sent) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _pumpComplaint(tester, _entryId, complaints, locale: locale);
+
+        expect(find.text(_entryName), findsOneWidget);
+        expect(find.text(_ownerShownName), findsOneWidget);
+        expect(find.text(l10n.complaintTypeHint), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }, visible: true);
+    });
 
     testWidgets(
       'an unavailable shared entry leaves the complaint form usable without a title',
