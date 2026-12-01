@@ -1,3 +1,5 @@
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
+
 enum ResourceKind {
   owner('owner'),
   pair('pair'),
@@ -13,6 +15,43 @@ enum ResourceKind {
 }
 
 typedef LockStep = (ResourceKind kind, String target, String? when);
+typedef PathPair = (String, String);
+
+PathPair pathPair(String first, String second) =>
+    first.compareTo(second) <= 0 ? (first, second) : (second, first);
+
+final pathResources = {
+  for (final MapEntry(key: name, value: locks) in pathTable.entries)
+    name: {for (final (kind, _, _) in locks) kind},
+};
+
+Iterable<(PathPair, Set<ResourceKind>)> resourcePairs(
+  Map<String, Set<ResourceKind>> paths,
+) sync* {
+  final entries = paths.entries.toList();
+  for (var i = 0; i < entries.length; i++) {
+    final first = entries[i];
+    for (final second in entries.skip(i)) {
+      final shared = first.value.intersection(second.value);
+      if (shared.isNotEmpty) yield (pathPair(first.key, second.key), shared);
+    }
+  }
+}
+
+List<String> pathPoints(String path) => switch (path) {
+  'anchor batch' => const [LockStepHook.anchorAfterCursor],
+  'tag ops' => const [LockStepHook.tagAfterScope],
+  'phantom batch create' || 'import' => const [LockStepHook.importAfterScope],
+  'merge job' => const [LockStepHook.mergeAfterScope],
+  'manual link' => const [LockStepHook.manualLinkAfterInvites],
+  'unmerge' => const [LockStepHook.unmergeAfterCurrentMerge],
+  'delivery' => const [LockStepHook.deliveryAfterPostLock],
+  'tie creation' => const [LockStepHook.tieAfterScope],
+  'invite accept' => const [LockStepHook.acceptAfterClaim],
+  'block' => const [LockStepHook.blockAfterCleanup],
+  'account erasure' => const [LockStepHook.erasureAfterHierarchy],
+  _ => const [],
+};
 
 const _viewer = (ResourceKind.owner, 'viewer', null);
 const _actor = (ResourceKind.owner, 'actor', null);

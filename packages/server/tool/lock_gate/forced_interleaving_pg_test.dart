@@ -1,0 +1,665 @@
+@Tags(['lock-gate', 'pg'])
+@Timeout(Duration(minutes: 10))
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:postgres/postgres.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
+import 'package:test/test.dart';
+
+import 'matrix_cli_test_support.dart';
+import 'matrix_invitation_pg_test_support.dart';
+
+const _tag = (path: 'tag ops', point: LockStepHook.tagAfterScope);
+const _tie = (path: 'tie creation', point: LockStepHook.tieAfterScope);
+const _accept = (path: 'invite accept', point: LockStepHook.acceptAfterClaim);
+const _copy = (path: 'Copy link', point: transactionStart);
+const _merge = (path: 'merge job', point: LockStepHook.mergeAfterScope);
+const _block = (path: 'block', point: LockStepHook.blockAfterCleanup);
+const _unblock = (path: 'unblock', point: transactionStart);
+const _retryStates = {'40001', '40P01'};
+
+List<String> _recordedOutcomes(Map<String, Object?> row) => [
+  for (final role in ['first', 'second'])
+    _outcome(row[role]! as Map<String, Object?>, '${row['name']} ($role)'),
+];
+
+Future<void> _expectObservedPathPoints(
+  List<Map<String, Object?>> rows,
+) async {
+  final declared = await readPathPoints();
+  final observed = <String, Set<String>>{};
+  for (final row in rows) {
+    for (final role in ['first', 'second']) {
+      final path = side(row, role).path;
+      final fields = row[role]! as Map<String, Object?>;
+      final call = fields['call']! as Map<String, Object?>;
+      final points = call['points'];
+      expect(
+        points,
+        isA<List<Object?>>(),
+        reason: 'Record actual LockStepHook visits for ${row['name']} ($role)',
+      );
+      observed
+          .putIfAbsent(path, () => {})
+          .addAll(
+            (points! as List<Object?>).cast<String>(),
+          );
+    }
+  }
+  expect(observed.keys, unorderedEquals(declared.keys));
+  for (final MapEntry(key: path, value: points) in declared.entries) {
+    expect(
+      observed[path],
+      unorderedEquals(points),
+      reason: 'Checkpoints reached by $path',
+    );
+  }
+}
+
+String _outcome(Map<String, Object?> side, String reason) {
+  // Compare the label with evidence from the use-case boundary and its
+  // PostgreSQL transaction attempts for this side.
+  final call = side['call']! as Map<String, Object?>;
+  final completion = call['completion'];
+  expect(completion, isIn(['returned', 'threw']), reason: reason);
+  final sqlState = call['sqlstate'];
+  expect(sqlState, anyOf(isNull, matches(r'^[0-9A-Z]{5}$')), reason: reason);
+  if (completion == 'returned') expect(sqlState, isNull, reason: reason);
+
+  // Only a later commit of the same transaction counts as a server retry.
+  // A worker can roll back work, record a recovery action, and return.
+  final transactions = (call['transactions']! as List<Object?>)
+      .cast<List<Object?>>();
+  var retried = false;
+  for (final transaction in transactions) {
+    final attempts = transaction.cast<Map<String, Object?>>();
+    expect(attempts, isNotEmpty, reason: reason);
+    for (final (index, attempt) in attempts.indexed) {
+      final result = attempt['result'];
+      final state = attempt['sqlstate'];
+      expect(result, isIn(['committed', 'rolled back']), reason: reason);
+      expect(state, anyOf(isNull, matches(r'^[0-9A-Z]{5}$')), reason: reason);
+      if (result == 'committed') {
+        expect(state, isNull, reason: reason);
+        expect(index, attempts.length - 1, reason: reason);
+      }
+    }
+    if (attempts.last['result'] == 'committed' &&
+        attempts.any((attempt) => _retryStates.contains(attempt['sqlstate']))) {
+      retried = true;
+    }
+  }
+  final expected = switch ((completion, sqlState, retried)) {
+    ('threw', '55P03', _) => 'lock timeout',
+    ('threw', _, _) => 'user-visible error',
+    ('returned', _, true) => 'retried',
+    _ => 'success',
+  };
+  expect(side['outcome'], expected, reason: reason);
+  return side['outcome']! as String;
+}
+
+Future<String> _nameOf(ScenarioSide first, ScenarioSide second) async {
+  final rows = scenarios(
+    readReport(await runLockGate(['matrix', '--list']), 'matrix --list'),
+  );
+  return rows.singleWhere(
+        (row) => interleaving(row) == (first: first, second: second),
+      )['name']!
+      as String;
+}
+
+Future<Connection> _connect(String database) => Connection.open(
+  Endpoint(
+    host: Platform.environment['POSTGRES_HOST'] ?? '127.0.0.1',
+    port: int.parse(Platform.environment['POSTGRES_PORT'] ?? '5432'),
+    database: database,
+    username: Platform.environment['POSTGRES_USERNAME'] ?? 'postgres',
+    password: Platform.environment['POSTGRES_PASSWORD'] ?? 'password',
+  ),
+  settings: const ConnectionSettings(
+    sslMode: SslMode.disable,
+    connectTimeout: Duration(seconds: 5),
+    queryTimeout: Duration(seconds: 10),
+  ),
+);
+
+Future<void> _withFixture(
+  List<String> command,
+  Future<void> Function(
+    Connection connection,
+    String database,
+    Future<Map<String, Object?>> Function() resume,
+  )
+  inspect,
+) async {
+  final process = await startLockGate(command, limit: '90s');
+  final lines = StreamIterator(
+    process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+  );
+  final err = utf8.decoder.bind(process.stderr).join();
+  try {
+    if (!await lines.moveNext()) {
+      fail(
+        'Expected a ready fixture from ${command.join(' ')}. '
+        'Exit ${await process.exitCode}: ${await err}',
+      );
+    }
+    final ready = jsonDecode(lines.current) as Map<String, Object?>;
+    final database = ready['database']! as String;
+    final connection = await _connect(database);
+    try {
+      expect(
+        (await connection.execute(
+          'SHOW tentura.owner_scope_enforce',
+        )).single.single,
+        'on',
+      );
+      await inspect(connection, database, () async {
+        process.stdin.writeln('run');
+        await process.stdin.flush();
+        final hasReport = await lines.moveNext().timeout(
+          const Duration(seconds: 12),
+          onTimeout: () {
+            process.kill();
+            throw TimeoutException(
+              'Both scenario sides must finish after release',
+            );
+          },
+        );
+        if (!hasReport) {
+          fail(
+            'Expected a scenario report. Exit ${await process.exitCode}: ${await err}',
+          );
+        }
+        return jsonDecode(lines.current) as Map<String, Object?>;
+      });
+    } finally {
+      await connection.close();
+    }
+    await process.stdin.close();
+    expect(await lines.moveNext(), isFalse, reason: 'One report per scenario');
+    expect(await process.exitCode, 0, reason: await err);
+  } finally {
+    await process.stdin.close();
+    await lines.cancel();
+    await process.exitCode;
+  }
+}
+
+Future<void> _withPausedScenario(
+  ScenarioSide first,
+  ScenarioSide second,
+  Future<void> Function(
+    Connection connection,
+    String database,
+    Future<List<String>> Function() run,
+  )
+  inspect, {
+  Matcher? firstCall,
+}) async {
+  final name = await _nameOf(first, second);
+  await _withFixture(
+    ['matrix', '--scenario=$name', '--pause-before=run'],
+    (connection, database, resume) async {
+      await inspect(connection, database, () async {
+        final row = scenarios(await resume()).single;
+        expect(row['name'], name);
+        expect(interleaving(row), (first: first, second: second));
+        if (firstCall != null) {
+          expect((row['first']! as Map<String, Object?>)['call'], firstCall);
+        }
+        return _recordedOutcomes(row);
+      });
+    },
+  );
+}
+
+Matcher _callWithRollback(String sqlState) => containsPair(
+  'transactions',
+  contains(
+    contains(
+      allOf(
+        containsPair('result', 'rolled back'),
+        containsPair('sqlstate', sqlState),
+      ),
+    ),
+  ),
+);
+
+Future<void> _installWaitProbe(Connection db) async {
+  await db.execute('''
+CREATE TABLE public.matrix_write_probe (
+  sequence_number bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  transaction_id text NOT NULL,
+  action text NOT NULL,
+  owner_id text NOT NULL,
+  phantom_ids text[] NOT NULL,
+  has_waiter boolean NOT NULL,
+  UNIQUE (transaction_id, action)
+)
+''');
+  await db.execute(r'''
+CREATE FUNCTION public.matrix_probe_write() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO public.matrix_write_probe (transaction_id, action, owner_id, phantom_ids, has_waiter)
+  SELECT pg_current_xact_id()::text, TG_ARGV[0], to_jsonb(NEW)->>TG_ARGV[1],
+    array_remove(ARRAY[
+      to_jsonb(NEW)->>'phantom_id',
+      to_jsonb(NEW)->>'from_phantom_id',
+      to_jsonb(NEW)->>'to_phantom_id'
+    ], NULL),
+    EXISTS (
+    SELECT 1 FROM pg_stat_activity AS activity
+    WHERE activity.datname = current_database()
+      AND pg_backend_pid() = ANY(pg_blocking_pids(activity.pid))
+  ) ON CONFLICT (transaction_id, action) DO NOTHING;
+  RETURN NEW;
+END;
+$$
+''');
+  await db.execute('''
+CREATE TRIGGER matrix_probe_tag_write
+BEFORE INSERT ON public.phantom_tag_member
+FOR EACH ROW EXECUTE FUNCTION public.matrix_probe_write('tag ops', 'owner_id')
+''');
+  await db.execute('''
+CREATE TRIGGER matrix_probe_tie_write
+BEFORE INSERT ON public.phantom_tie
+FOR EACH ROW EXECUTE FUNCTION public.matrix_probe_write('tie creation', 'author_id')
+''');
+}
+
+Future<Result> _observedWrites(Connection db) => db.execute('''
+SELECT transaction_id, action, owner_id, phantom_ids, has_waiter
+FROM public.matrix_write_probe ORDER BY sequence_number
+''');
+
+Future<void> _installBlockPairProbe(Connection db) async {
+  await db.execute('''
+CREATE TABLE public.matrix_block_pair_witness (
+  sequence_number bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  operation text NOT NULL,
+  blocker_id text NOT NULL,
+  blocked_id text NOT NULL,
+  xact_id text NOT NULL,
+  has_pair_lock boolean NOT NULL
+)
+''');
+  await db.execute(r'''
+CREATE FUNCTION public.matrix_observe_block_pair() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  edge public.user_block;
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    edge := NEW;
+  ELSE
+    edge := OLD;
+  END IF;
+  IF edge.origin_id = edge.blocked_id THEN
+    INSERT INTO public.matrix_block_pair_witness
+      (operation, blocker_id, blocked_id, xact_id, has_pair_lock)
+    VALUES (
+      TG_OP, edge.blocker_id, edge.blocked_id, pg_current_xact_id()::text,
+      public.matrix_holds_key(edge.blocker_id || chr(31) || edge.blocked_id)
+    );
+  END IF;
+  RETURN NULL;
+END;
+$$
+''');
+  // The use cases project trust after changing the row. At the deferred
+  // trigger both the row change and the directed advisory key are observable.
+  await db.execute('''
+CREATE CONSTRAINT TRIGGER matrix_observe_block_pair
+AFTER INSERT OR DELETE ON public.user_block DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.matrix_observe_block_pair()
+''');
+}
+
+Future<void> _installTagFault(Connection db, String fault) async {
+  // Sequence increments survive rollback and distinguish a retry from a
+  // successful first attempt. Only the tag action writes these memberships.
+  await db.execute('CREATE SEQUENCE public.matrix_tag_attempts');
+  await db.execute('''
+CREATE FUNCTION public.matrix_fault_tag_write() RETURNS trigger
+LANGUAGE plpgsql AS \$\$
+BEGIN
+  IF nextval('public.matrix_tag_attempts') = 1 THEN
+    $fault
+  END IF;
+  RETURN NEW;
+END;
+\$\$
+''');
+  await db.execute('''
+CREATE TRIGGER matrix_fault_tag_write
+BEFORE INSERT ON public.phantom_tag_member
+FOR EACH ROW EXECUTE FUNCTION public.matrix_fault_tag_write()
+''');
+}
+
+Future<int> _attempts(Connection db) async =>
+    (await db.execute(
+          'SELECT last_value FROM public.matrix_tag_attempts WHERE is_called',
+        )).single.single!
+        as int;
+
+Future<int> _committedMemberships(Connection db) async =>
+    (await db.execute(
+          'SELECT count(*) FROM public.phantom_tag_member',
+        )).single.single!
+        as int;
+
+void main() {
+  setUpAll(() async {
+    await _withFixture(['fixture'], (connection, _, _) async {
+      final result = await connection.execute(
+        'SELECT count(*) FROM public.phantom',
+      );
+      expect(result.single.single, greaterThan(0));
+      await _installWaitProbe(connection);
+      await _installTagFault(
+        connection,
+        "RAISE EXCEPTION 'serialization conflict' USING ERRCODE = '40001';",
+      );
+      await installInviteProbe(connection, InviteCollision.phantom);
+      await _installBlockPairProbe(connection);
+    });
+  });
+
+  test(
+    'every reported outcome matches the call and transaction results and a named replay agrees',
+    () async {
+      final full = scenarios(
+        readReport(
+          await runLockGate(['matrix'], limit: '8m'),
+          'matrix',
+        ),
+      );
+      final listed = scenarios(
+        readReport(await runLockGate(['matrix', '--list']), 'matrix --list'),
+      );
+      expect(listed, isNotEmpty);
+      expect(
+        full.map((row) => (row['name'], interleaving(row))),
+        orderedEquals(listed.map((row) => (row['name'], interleaving(row)))),
+      );
+      full.forEach(_recordedOutcomes);
+      await _expectObservedPathPoints(full);
+      final original = full.singleWhere(
+        (row) => interleaving(row) == (first: _tag, second: _tag),
+      );
+      final name = original['name']! as String;
+      await _withFixture(
+        ['matrix', '--scenario=$name', '--pause-before=run'],
+        (db, _, resume) async {
+          expect(
+            await _committedMemberships(db),
+            0,
+            reason: 'Replay starts on a fresh fixture',
+          );
+          final replay = scenarios(await resume()).single;
+          expect(replay['name'], name);
+          expect(interleaving(replay), interleaving(original));
+          final outcomes = _recordedOutcomes(replay);
+          expect(outcomes, _recordedOutcomes(original));
+          expect(outcomes, ['success', 'success']);
+          expect(await _committedMemberships(db), greaterThan(0));
+        },
+      );
+    },
+  );
+
+  test(
+    'blocking and unblocking take the same directed pair lock',
+    () async {
+      final coverage = await runLockGate(
+        ['check'],
+        input: {'scenarios': const <List<String>>[]},
+      );
+      expect(coverage.code, 1, reason: coverage.err);
+      final pairs = (jsonDecode(coverage.out) as Map<String, Object?>)['pairs'];
+      expect(
+        pairs,
+        contains(
+          allOf(
+            containsPair(
+              'paths',
+              unorderedEquals([_block.path, _unblock.path]),
+            ),
+            containsPair('sharedResources', contains('pair')),
+          ),
+        ),
+      );
+      await _withPausedScenario(_block, _unblock, (db, _, run) async {
+        await installAdvisoryKeyProbe(db);
+        await _installBlockPairProbe(db);
+        expect(await run(), ['success', 'success']);
+        final writes = await db.execute('''
+SELECT operation, blocker_id, blocked_id, xact_id, has_pair_lock
+FROM public.matrix_block_pair_witness ORDER BY sequence_number
+''');
+        expect(writes, hasLength(2));
+        final [block, unblock] = writes;
+        expect([block[0], unblock[0]], ['INSERT', 'DELETE']);
+        expect(block[1], isNot(block[2]));
+        expect((block[1], block[2]), (unblock[1], unblock[2]));
+        expect(
+          block[3],
+          isNot(unblock[3]),
+          reason: 'Two committed transactions',
+        );
+        expect(
+          [block[4], unblock[4]],
+          [true, true],
+          reason: 'Both transactions held the exact pair key',
+        );
+      });
+    },
+  );
+
+  test(
+    'two invite claims lock the same trust pair and invitation and enqueue the same job key',
+    () async {
+      await _withPausedScenario(_accept, _accept, (db, _, run) async {
+        await installInviteProbe(db, InviteCollision.phantom);
+        expect(await run(), ['user-visible error', 'success']);
+        await expectClaimAttempts(db, InviteCollision.phantom);
+      });
+    },
+  );
+
+  for (final collision in [InviteCollision.request, InviteCollision.post]) {
+    final resource = collision == InviteCollision.request ? 'Request' : 'Post';
+    test('two invite claims take the same $resource lock', () async {
+      await _withPausedScenario(_accept, _accept, (db, _, run) async {
+        await installInviteProbe(db, collision);
+        expect(await run(), ['user-visible error', 'success']);
+        await expectClaimAttempts(db, collision);
+      });
+    });
+  }
+
+  test(
+    'an invitation accept that commits after its server deadlock retry is reported as retried',
+    () async {
+      await _withPausedScenario(
+        _accept,
+        _copy,
+        (db, _, run) async {
+          await installInviteProbe(
+            db,
+            InviteCollision.phantom,
+            firstFailure: '40P01',
+          );
+          expect((await run()).first, 'retried');
+          await expectClaimAttempts(db, InviteCollision.phantom);
+        },
+        firstCall: _callWithRollback('40P01'),
+      );
+    },
+  );
+
+  test(
+    'a merge worker that persists a caught failure returns without a user-visible error',
+    () async {
+      await _withPausedScenario(
+        _merge,
+        _merge,
+        (db, _, run) async {
+          final job = (await db.execute(
+            "SELECT id, phantom_id FROM public.phantom_merge_job WHERE state = 'queued'",
+          )).single;
+          await db.execute(r'''
+CREATE FUNCTION public.matrix_refuse_merge() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'fixture refused merge write' USING ERRCODE = '23514';
+END;
+$$
+''');
+          await db.execute('''
+CREATE TRIGGER matrix_refuse_merge
+BEFORE UPDATE OF merged_user_id ON public.phantom
+FOR EACH ROW WHEN (OLD.merged_user_id IS NULL AND NEW.merged_user_id IS NOT NULL)
+EXECUTE FUNCTION public.matrix_refuse_merge()
+''');
+          expect(await run(), ['success', 'success']);
+          final deferred = await db.execute(
+            Sql.named('''
+SELECT j.state, j.attempts, j.last_error, p.merged_user_id
+FROM public.phantom_merge_job j JOIN public.phantom p ON p.id = j.phantom_id
+WHERE j.id = @job AND p.id = @phantom
+'''),
+            parameters: {'job': job[0], 'phantom': job[1]},
+          );
+          expect(deferred.single[0], 'queued');
+          expect(deferred.single[1], 1);
+          expect(deferred.single[2], contains('fixture refused merge write'));
+          expect(deferred.single[3], isNull);
+        },
+        firstCall: allOf(
+          containsPair('completion', 'returned'),
+          _callWithRollback('23514'),
+        ),
+      );
+    },
+  );
+
+  test(
+    'two tag edits target the same owner and person and commit after a lock wait',
+    () async {
+      await _withPausedScenario(_tag, _tag, (db, _, run) async {
+        await _installWaitProbe(db);
+        expect(await run(), ['success', 'success']);
+        final writes = await _observedWrites(db);
+        expect(writes, hasLength(2));
+        final [first, second] = writes;
+        expect(
+          first[0],
+          isNot(second[0]),
+          reason: 'Two committed transactions',
+        );
+        expect(first[2], second[2], reason: 'Same owner');
+        expect(first[3], hasLength(1));
+        expect(first[3], second[3], reason: 'Same person being tagged');
+        expect(first[4], isTrue, reason: 'The other edit was already blocked');
+        expect(second[4], isFalse);
+      });
+    },
+  );
+
+  test(
+    'a tag edit and a suggested tie each hold their shared owner lock when run first',
+    () async {
+      for (final (first, second) in [(_tag, _tie), (_tie, _tag)]) {
+        await _withPausedScenario(first, second, (db, _, run) async {
+          await _installWaitProbe(db);
+          expect(await run(), ['success', 'success']);
+          final writes = await _observedWrites(db);
+          expect(writes.map((row) => row[1]), [first.path, second.path]);
+          expect(writes.first[2], writes.last[2], reason: 'Same owner');
+          final tag = writes.singleWhere((row) => row[1] == _tag.path);
+          final tie = writes.singleWhere((row) => row[1] == _tie.path);
+          expect(tie[3], contains((tag[3]! as List<Object?>).single));
+          expect(
+            writes.first[4],
+            isTrue,
+            reason: '${second.path} waits behind ${first.path}',
+          );
+        });
+      }
+    },
+  );
+
+  test(
+    'a tag edit that commits after a PostgreSQL serialization failure is retried',
+    () async {
+      await _withPausedScenario(_tag, _tie, (db, _, run) async {
+        final before = await _committedMemberships(db);
+        await _installTagFault(
+          db,
+          "RAISE EXCEPTION 'serialization conflict' USING ERRCODE = '40001';",
+        );
+        final outcomes = await run();
+        expect(outcomes.first, 'retried');
+        expect(await _attempts(db), 2);
+        expect(await _committedMemberships(db), before + 1);
+      });
+    },
+  );
+
+  test(
+    'a failed tag edit that escapes to its caller is a user-visible error',
+    () async {
+      await _withPausedScenario(_tag, _tie, (db, _, run) async {
+        final before = await _committedMemberships(db);
+        await _installTagFault(
+          db,
+          "RAISE EXCEPTION 'invalid membership' USING ERRCODE = '23514';",
+        );
+        final outcomes = await run();
+        expect(outcomes.first, 'user-visible error');
+        expect(await _attempts(db), 1);
+        expect(await _committedMemberships(db), before);
+      });
+    },
+  );
+
+  test(
+    'a real PostgreSQL lock timeout is reported for the side that timed out',
+    () async {
+      await _withPausedScenario(_tag, _tie, (db, database, run) async {
+        final before = await _committedMemberships(db);
+        await db.execute(
+          'CREATE TABLE public.matrix_guard (id integer PRIMARY KEY)',
+        );
+        await db.execute('INSERT INTO public.matrix_guard VALUES (1)');
+        await _installTagFault(db, '''
+        PERFORM set_config('lock_timeout', '100ms', true);
+        PERFORM id FROM public.matrix_guard WHERE id = 1 FOR UPDATE;
+      ''');
+        final blocker = await _connect(database);
+        try {
+          await blocker.runTx((tx) async {
+            await tx.execute(
+              'SELECT id FROM public.matrix_guard WHERE id = 1 FOR UPDATE',
+            );
+            final outcomes = await run();
+            expect(outcomes.first, 'lock timeout');
+          });
+        } finally {
+          await blocker.close();
+        }
+        expect(await _attempts(db), 1);
+        expect(await _committedMemberships(db), before);
+      });
+    },
+  );
+}

@@ -5,6 +5,8 @@ import 'package:postgres/postgres.dart' show ServerException;
 import 'package:tentura_server/app/sentry/sentry_db_span.dart';
 import 'package:tentura_server/domain/request_context.dart';
 
+import 'postgres_observation.dart';
+
 /// Retries [action] once after PostgreSQL deadlock (`40P01`) or serialization
 /// failure (`40001`). The failed attempt must run inside a transaction that
 /// fully rolls back before the retry (caller's responsibility).
@@ -12,7 +14,7 @@ Future<T> withPostgresDeadlockOrSerializationRetry<T>(
   Future<T> Function() action, {
   int maxRetries = 1,
   bool Function(Object error)? isRetryable,
-}) async {
+}) => PostgresObservation.retrying(() async {
   final retryable = isRetryable ?? isPostgresDeadlockOrSerializationFailure;
   var attempts = 0;
   while (true) {
@@ -27,7 +29,7 @@ Future<T> withPostgresDeadlockOrSerializationRetry<T>(
       }
     }
   }
-}
+});
 
 bool isPostgresDeadlockOrSerializationFailure(Object error) {
   if (error is PostgresSnapshotUnavailableException) return true;
@@ -74,7 +76,7 @@ Future<T> withPostgresBoundedRetry<T>(
   Duration baseBackoff = const Duration(milliseconds: 20),
   Future<void> Function(Duration)? sleep,
   Random? random,
-}) async {
+}) => PostgresObservation.retrying(() async {
   final doSleep = sleep ?? Future<void>.delayed;
   final rng = random ?? Random();
   final clock = Stopwatch()..start();
@@ -99,4 +101,4 @@ Future<T> withPostgresBoundedRetry<T>(
       }
     }
   }
-}
+});

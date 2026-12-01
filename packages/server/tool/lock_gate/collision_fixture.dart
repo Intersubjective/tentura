@@ -10,65 +10,101 @@ import 'package:tentura_server/utils/id.dart';
 
 /// Serves a fresh migrated fixture until stdin closes.
 Future<void> runCollisionFixture({required bool pauseBeforeSeed}) async {
-  final database = generateId('tentura_test_lock_gate_');
-  final environment = Platform.environment;
-  final port = int.parse(environment['POSTGRES_PORT'] ?? '5432');
-  Future<Connection> connect(String name) => Connection.open(
-    Endpoint(
-      host: environment['POSTGRES_HOST'] ?? '127.0.0.1',
-      port: port,
-      database: name,
-      username: environment['POSTGRES_USERNAME'] ?? 'postgres',
-      password: environment['POSTGRES_PASSWORD'] ?? 'password',
-    ),
-    settings: const ConnectionSettings(sslMode: SslMode.disable),
-  );
-  final admin = await connect(
-    environment['POSTGRES_ADMIN_DBNAME'] ?? 'postgres',
-  );
+  final store = await CollisionFixtureStore.open();
   final lines = StreamIterator(
     stdin.transform(utf8.decoder).transform(const LineSplitter()),
   );
-  Future<void> reportDatabase() async {
+  Future<void> reportDatabase(String database) async {
     stdout.writeln(jsonEncode({'database': database}));
     await stdout.flush();
   }
 
   try {
-    // Never replace an existing database, even if a generated name collides.
-    await admin.execute('CREATE DATABASE "$database" TEMPLATE template0');
-    try {
-      final writer = await connect(database);
-      try {
-        await writer.execute('CREATE EXTENSION pgmer2');
-        await migrateDbSchema(writer);
-        await admin.execute(
-          'ALTER DATABASE "$database" SET tentura.owner_scope_enforce = on',
-        );
-        await writer.execute('SET tentura.owner_scope_enforce = on');
-        if (pauseBeforeSeed) {
-          await reportDatabase();
-          if (!await lines.moveNext() || lines.current != 'seed') {
-            throw const FormatException(
-              'Expected seed to resume fixture setup',
-            );
-          }
+    await store.withDatabase(
+      beforeSeed: pauseBeforeSeed
+          ? (database) async {
+              await reportDatabase(database);
+              if (!await lines.moveNext() || lines.current != 'seed') {
+                throw const FormatException(
+                  'Expected seed to resume fixture setup',
+                );
+              }
+            }
+          : null,
+      run: (database) async {
+        await reportDatabase(database);
+        while (await lines.moveNext()) {
+          // Keep the database available until the caller closes stdin.
         }
-        await _seed(writer);
-      } finally {
-        await writer.close();
-      }
-      await reportDatabase();
-      while (await lines.moveNext()) {
-        // Keep the database available until the caller closes stdin.
-      }
-    } finally {
-      await admin.execute('DROP DATABASE "$database" WITH (FORCE)');
-    }
+      },
+    );
   } finally {
-    await admin.close();
+    await store.close();
     await lines.cancel();
   }
+}
+
+final class CollisionFixtureStore {
+  const CollisionFixtureStore._(this._admin);
+
+  final Connection _admin;
+
+  static final _environment = Platform.environment;
+
+  static Endpoint endpoint(String name) => Endpoint(
+    host: _environment['POSTGRES_HOST'] ?? '127.0.0.1',
+    port: int.parse(_environment['POSTGRES_PORT'] ?? '5432'),
+    database: name,
+    username: _environment['POSTGRES_USERNAME'] ?? 'postgres',
+    password: _environment['POSTGRES_PASSWORD'] ?? 'password',
+  );
+
+  static Future<Connection> connect(String name) => Connection.open(
+    endpoint(name),
+    settings: const ConnectionSettings(sslMode: SslMode.disable),
+  );
+
+  static Future<CollisionFixtureStore> open() async => CollisionFixtureStore._(
+    await connect(_environment['POSTGRES_ADMIN_DBNAME'] ?? 'postgres'),
+  );
+
+  Future<void> close() => _admin.close();
+
+  Future<T> withDatabase<T>({
+    required Future<T> Function(String) run,
+    String? template,
+    Future<void> Function(String)? beforeSeed,
+  }) async {
+    final database = generateId('tentura_test_lock_gate_');
+    // Never replace an existing database, even if a generated name collides.
+    await _admin.execute(
+      'CREATE DATABASE "$database" TEMPLATE "${template ?? 'template0'}"',
+    );
+    try {
+      if (template == null) {
+        final writer = await connect(database);
+        try {
+          await writer.execute('CREATE EXTENSION pgmer2');
+          await migrateDbSchema(writer);
+          await _enforceOwnerScope(database);
+          await writer.execute('SET tentura.owner_scope_enforce = on');
+          await beforeSeed?.call(database);
+          await _seed(writer);
+        } finally {
+          await writer.close();
+        }
+      } else {
+        await _enforceOwnerScope(database);
+      }
+      return await run(database);
+    } finally {
+      await _admin.execute('DROP DATABASE "$database" WITH (FORCE)');
+    }
+  }
+
+  Future<void> _enforceOwnerScope(String database) => _admin.execute(
+    'ALTER DATABASE "$database" SET tentura.owner_scope_enforce = on',
+  );
 }
 
 Future<void> _seed(Connection writer) => writer.runTx((tx) async {

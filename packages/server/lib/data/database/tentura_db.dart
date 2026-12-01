@@ -29,6 +29,7 @@ import 'main_db_pool.dart';
 import 'request_db_scope.dart';
 import 'package:tentura_server/domain/request_context.dart';
 import 'main_db_scope_admission.dart';
+import 'postgres_observation.dart';
 import 'postgres_serialization_retry.dart';
 import 'custom_types/mentions_text_array_type.dart';
 import 'table/account_credentials.dart';
@@ -321,6 +322,12 @@ class TenturaDb extends _$TenturaDb {
           );
           try {
             await trace?.acquired(connection: connection);
+            final observer = PostgresObservation.current;
+            if (observer != null) {
+              observer.acquiredBackend(
+                await DbTransactionTrace.backendPid(connection),
+              );
+            }
             return await runZoned(
               action,
               zoneValues: {_connectionScopeZoneKey: scope},
@@ -366,7 +373,29 @@ class TenturaDb extends _$TenturaDb {
     () {
       final owner = _connectionScope?.attachedDatabase ?? this;
       final trace = DbTransactionTrace.begin(owner, leasesConnection: false);
-      Future<T> run() => owner.transaction(action, requireNew: requireNew);
+      final observer = resolvedEngine.executor is TransactionExecutor
+          ? null
+          : PostgresObservation.current;
+      Future<T> run() async {
+        Object? failure;
+        try {
+          return await owner.transaction(
+            observer == null
+                ? action
+                : () async {
+                    await observer.transactionStarted();
+                    return action();
+                  },
+            requireNew: requireNew,
+          );
+        } on Object catch (error) {
+          failure = error;
+          rethrow;
+        } finally {
+          observer?.transactionEnded(PostgresObservation.retryGroup, failure);
+        }
+      }
+
       return trace == null ? run() : trace.run(run);
     },
     actorUserId: actorUserId,

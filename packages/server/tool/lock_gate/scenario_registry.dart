@@ -1,0 +1,46 @@
+import 'path_table.dart';
+
+typedef ScenarioSide = ({String path, String? checkpoint});
+typedef Scenario = ({ScenarioSide first, ScenarioSide second});
+
+String scenarioName(Scenario scenario) =>
+    '${scenario.first.path}@${pointName(scenario.first)} → '
+    '${scenario.second.path}@${pointName(scenario.second)}';
+
+String pointName(ScenarioSide side) => side.checkpoint ?? 'transaction.start';
+
+Iterable<String?> _points(String path) {
+  final named = pathPoints(path);
+  return named.isEmpty ? const [null] : named;
+}
+
+Iterable<Scenario> _order(String first, String second) sync* {
+  for (final a in _points(first)) {
+    for (final b in _points(second)) {
+      yield (
+        first: (path: first, checkpoint: a),
+        second: (path: second, checkpoint: b),
+      );
+    }
+  }
+}
+
+final scenarios = {
+  for (final ((first, second), _) in resourcePairs(pathResources))
+    for (final scenario in [
+      ..._order(first, second),
+      if (first != second) ..._order(second, first),
+    ])
+      scenarioName(scenario): scenario,
+};
+
+Map<String, Object> describeSide(ScenarioSide side) => {
+  'path': side.path,
+  'point': pointName(side),
+};
+
+Map<String, Object> describeScenario(Scenario scenario) => {
+  'name': scenarioName(scenario),
+  'first': describeSide(scenario.first),
+  'second': describeSide(scenario.second),
+};
