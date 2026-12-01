@@ -22,7 +22,7 @@ import 'package:tentura_server/env.dart';
 import '../../../support/disposable_pg_target.dart';
 import 'websocket_realtime_protocol_test.mocks.dart';
 
-const _previousReleases = ['7.77.0', '7.77.9', '7.81.0'];
+const _previousReleases = ['7.77.0', '7.77.9', '7.78.3', '7.81.0'];
 const _currentRelease = '7.82.0';
 const _frameTimeout = Duration(seconds: 5);
 final _signInSuccess = allOf(
@@ -117,6 +117,64 @@ Future<void> main() async {
   );
 
   test(
+    'legacy reconnect without a version receives the floor before closing',
+    () async {
+      final endpoint = await _serveVersionEndpoint(target.databaseEnv);
+      final (socket, frames) = await _signIn(endpoint, null);
+      expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+      expect(frames.current, containsPair('result', 'upgrade_required'));
+      expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+      expect(frames.current, {
+        'type': 'pong',
+        'min_client_version': _currentRelease,
+      });
+      expect(await frames.moveNext().timeout(_frameTimeout), isFalse);
+      expect(socket.closeCode, 4406);
+    },
+    skip: skip,
+  );
+
+  test(
+    'legacy and supported tabs receive the appropriate WebSocket admission',
+    () async {
+      final endpoint = await _serveVersionEndpoint(target.databaseEnv);
+      for (final version in [null, '7.78.3']) {
+        final (socket, frames) = await _signIn(endpoint, version);
+        final client = version ?? 'no client_version';
+        expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+        expect(
+          frames.current,
+          allOf(
+            containsPair('type', 'auth'),
+            containsPair('intent', AuthRequestIntent.cnameSignIn),
+            containsPair('result', 'upgrade_required'),
+          ),
+          reason: client,
+        );
+        expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+        expect(frames.current, {
+          'type': 'pong',
+          'min_client_version': _currentRelease,
+        }, reason: client);
+        expect(await frames.moveNext().timeout(_frameTimeout), isFalse);
+        expect(socket.closeCode, 4406, reason: client);
+      }
+
+      final (socket, frames) = await _signIn(endpoint, _currentRelease);
+      expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+      expect(frames.current, _signInSuccess);
+      socket.add(jsonEncode({'type': 'ping'}));
+      expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+      expect(frames.current, {
+        'type': 'pong',
+        'min_client_version': _currentRelease,
+      });
+      expect(socket.closeCode, isNull);
+    },
+    skip: skip,
+  );
+
+  test(
     'websocket session errors send the internal error close frame',
     () async {
       final opened = Completer<WebSocketSession>();
@@ -202,7 +260,7 @@ Future<({String url, String token})> _serveVersionEndpoint(
 
 Future<(WebSocket, StreamIterator<Map<String, dynamic>>)> _signIn(
   ({String url, String token}) endpoint,
-  String version,
+  String? version,
 ) async {
   final socket = await WebSocket.connect(endpoint.url).timeout(_frameTimeout);
   addTearDown(socket.close);
@@ -215,7 +273,7 @@ Future<(WebSocket, StreamIterator<Map<String, dynamic>>)> _signIn(
       'type': 'auth',
       'intent': AuthRequestIntent.cnameSignIn,
       'token': endpoint.token,
-      'client_version': version,
+      'client_version': ?version,
     }),
   );
   return (socket, frames);

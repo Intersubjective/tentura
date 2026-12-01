@@ -9,7 +9,8 @@ import 'package:test/test.dart';
 import 'coordinated_client_release_test.dart'
     show expectClientReleaseTerminology;
 
-const _releaseVersion = '7.82.0';
+const _releaseVersion = '7.82.1';
+const _minimumClientVersion = '7.82.0';
 
 void main() {
   test('the coordinated client ships one unsuffixed release version', () async {
@@ -25,11 +26,11 @@ void main() {
     expect(versions, ['version: $_releaseVersion']);
   });
 
-  test('the server defaults to the coordinated client release', () {
+  test('the server defaults to the coordinated client floor', () {
     expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
     expect(
       (compiled: kDefaultMinClientVersion, resolved: Env().minClientVersion),
-      (compiled: _releaseVersion, resolved: _releaseVersion),
+      (compiled: _minimumClientVersion, resolved: _minimumClientVersion),
     );
   });
 
@@ -45,8 +46,8 @@ void main() {
         ),
       },
       {
-        'comments': [contains('$comment$_releaseVersion)')],
-        'overrides': ['$override$_releaseVersion'],
+        'comments': [contains('$comment$_minimumClientVersion)')],
+        'overrides': ['$override$_minimumClientVersion'],
       },
     );
   });

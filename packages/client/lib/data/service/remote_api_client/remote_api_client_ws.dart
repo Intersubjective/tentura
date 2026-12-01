@@ -166,6 +166,7 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
     _activeSocketEpoch = epoch;
     _webSocket = socket;
     _lastPongAt = null;
+    _lastEmittedMinClientVersion = null;
     _emitTransportStatus(
       RealtimeTransportStatus(
         accountId: accountId,
@@ -203,6 +204,8 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
         onRealtimeServerReached();
         unawaited(_authenticate(epoch, cause));
       case RealtimeSocketConnectionState.reconnected:
+        // The deployed web build may have changed even if the floor stayed put.
+        _lastEmittedMinClientVersion = null;
         onRealtimeServerReached();
         unawaited(_authenticate(epoch, RealtimeReconnectCause.network));
       case RealtimeSocketConnectionState.connecting:
