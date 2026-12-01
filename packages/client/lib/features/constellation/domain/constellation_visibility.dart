@@ -425,7 +425,7 @@ ConstellationVisibilityCounts constellationVisibilityCounts({
   return (
     requests: requestIds.length,
     posts: posts.length,
-    phantoms: field.phantoms.length,
+    phantoms: field.mapPlaceholders.length,
     people: people,
   );
 }

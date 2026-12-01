@@ -1446,7 +1446,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final targets = <SuggestedTieTarget>[
       for (final node in cubit.graphController.nodes)
         if (node.id != fromId)
-          if (node case FieldPhantomNode(:final Phantom phantom))
+          if (node case FieldPhantomNode(:final phantom))
             (id: phantom.id, name: phantom.displayName, hasAccount: false)
           else if (node case FieldPersonNode(:final person)
               when fromId != cubit.viewerId &&

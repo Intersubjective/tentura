@@ -7,6 +7,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
@@ -162,7 +163,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           for (final person in cubit.fieldPeople)
             if (!person.isViewer || _hasRows(cubit, person.id)) person,
         ];
-        final phantoms = cubit.shownField?.phantoms ?? const [];
+        final phantoms = cubit.shownField?.mapPlaceholders ?? const [];
         if (people.isEmpty &&
             phantoms.isEmpty &&
             !cubit.hasActiveFilters &&

@@ -11,6 +11,13 @@ sealed class MapPlaceholder {
   String get displayName;
 }
 
+extension MapPlaceholderAvatar on MapPlaceholder {
+  String? get privateAvatarObjectKey => switch (this) {
+    Phantom(:final privateAvatarObjectKey) => privateAvatarObjectKey,
+    SharedPhantom() => null,
+  };
+}
+
 typedef PhantomRemovalRequest = ({String askerId, String askerDisplayName});
 typedef SharedPhantomOwner = ({String id, String displayName});
 
