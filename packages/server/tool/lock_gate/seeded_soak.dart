@@ -8,6 +8,7 @@ import 'package:postgres/postgres.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/postgres_observation.dart';
 import 'package:tentura_server/data/database/postgres_serialization_retry.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../test/support/session_database_di_harness.dart';
@@ -17,12 +18,18 @@ import 'soak_measurements.dart';
 
 enum _Pause { run, checks }
 
-typedef _Options = ({int seed, Duration duration, Set<_Pause> pauses});
+typedef _Options = ({
+  int seed,
+  Duration duration,
+  Set<_Pause> pauses,
+  int scaleUsers,
+});
 
 _Options _parse(List<String> args) {
   int? seed;
   Duration? duration;
   final pauses = <_Pause>{};
+  var scaleUsers = 0;
   for (final argument in args) {
     switch (argument.split('=')) {
       case ['--seed', final value] when seed == null:
@@ -44,6 +51,12 @@ _Options _parse(List<String> args) {
             continue;
           }
         }
+      case ['--scale-users', final value] when scaleUsers == 0:
+        final count = int.tryParse(value);
+        if (count != null && count > 0 && count <= 100000) {
+          scaleUsers = count;
+          continue;
+        }
       case ['--pause-before', 'run'] when pauses.add(_Pause.run):
       case ['--pause-before', 'checks'] when pauses.add(_Pause.checks):
         continue;
@@ -54,6 +67,7 @@ _Options _parse(List<String> args) {
     seed: seed ?? Random.secure().nextInt(1 << 32),
     duration: duration ?? const Duration(minutes: 30),
     pauses: pauses,
+    scaleUsers: scaleUsers,
   );
 }
 
@@ -70,6 +84,9 @@ Future<void> main(List<String> args) async {
     try {
       await store.withDatabase(
         measureLocks: true,
+        beforeSeed: options.scaleUsers == 0
+            ? null
+            : (database) => _populateScale(database, options.scaleUsers),
         run: (database) => _soak(database, options),
       );
     } finally {
@@ -355,4 +372,39 @@ Map<String, Object> _summarize(SoakActions actions, List<_Result> results) {
       ),
     },
   };
+}
+
+/// Bulk background population (users with ~4 Requests each) so the soak runs
+/// against tables of realistic size (perfsynth scale: 3.3k users, 14k beacons).
+Future<void> _populateScale(String database, int users) async {
+  final db = await CollisionFixtureStore.connect(database);
+  try {
+    await db.execute(
+      Sql.named('''
+INSERT INTO public."user" (id, display_name, public_key)
+SELECT 'US' || lpad(i::text, 11, '0'), 'Scale ' || i,
+       'S' || lpad(i::text, 43, 'a')
+FROM generate_series(1, @n) AS i
+'''),
+      parameters: {'n': users},
+    );
+    await db.execute(
+      Sql.named('''
+INSERT INTO public.beacon
+  (id, user_id, title, description, kind, forward_policy, is_discoverable,
+   published_at)
+SELECT 'BS' || lpad(i::text, 11, '0'),
+       'US' || lpad(((i - 1) % @n + 1)::text, 11, '0'),
+       'Scale request ' || i, '', @kind, @policy, false, now()
+FROM generate_series(1, @n * 4) AS i
+'''),
+      parameters: {
+        'n': users,
+        'kind': BeaconKind.request.value,
+        'policy': BeaconForwardPolicyValue.open.value,
+      },
+    );
+  } finally {
+    await db.close();
+  }
 }
