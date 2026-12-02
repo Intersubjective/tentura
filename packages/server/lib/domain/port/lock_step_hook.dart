@@ -1,6 +1,7 @@
 /// A checkpoint where a test can pause a caller to control an interleaving.
 abstract interface class LockStepHook {
   static const acceptAfterClaim = 'accept.afterClaim';
+  static const acceptAfterReciprocalVotes = 'accept.afterReciprocalVotes';
   static const mergeAfterScope = 'merge.afterScope';
   static const manualLinkAfterInvites = 'manualLink.afterInvites';
   static const unmergeAfterCurrentMerge = 'unmerge.afterCurrentMerge';
@@ -20,6 +21,7 @@ abstract interface class LockStepHook {
 
   static const points = [
     acceptAfterClaim,
+    acceptAfterReciprocalVotes,
     mergeAfterScope,
     manualLinkAfterInvites,
     unmergeAfterCurrentMerge,

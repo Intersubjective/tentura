@@ -22,6 +22,10 @@ $pairLock
   END IF;
 '''),
   );
+  return holdLedgerPairCheckpoint(db);
+}
+
+Future<int> holdLedgerPairCheckpoint(Connection db) async {
   final result = await db.execute(
     'SELECT pg_backend_pid(), pg_advisory_lock($_ledgerGateKey)',
   );

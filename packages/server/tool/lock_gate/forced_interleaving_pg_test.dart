@@ -30,6 +30,10 @@ const _block = (path: 'block', point: LockStepHook.blockAfterCleanup);
 const _unblock = (path: 'unblock', point: transactionStart);
 const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
 const _ledger = (path: 'ledger', point: LockStepHook.ledgerAfterPair);
+const _reciprocal = (
+  path: 'invite accept',
+  point: LockStepHook.acceptAfterReciprocalVotes,
+);
 const _import = (path: 'import', point: LockStepHook.importAfterScope);
 const _anchor = (
   path: 'anchor batch',
@@ -584,6 +588,131 @@ WHERE evidence.source_key IN ('lock-gate:first', 'lock-gate:second')
         },
       );
     });
+  }
+
+  for (final (first, second) in [
+    (_reciprocal, _ledger),
+    (_ledger, _reciprocal),
+  ]) {
+    test(
+      'invite_accept_two_consecutive_pair_deadlocks with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(
+          name,
+          startsWith('invite_accept_two_consecutive_pair_deadlocks: '),
+        );
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final invitation = (await db.execute('''
+SELECT i.id, issuer.id, invitee.id
+FROM public.invitation i
+JOIN public."user" issuer ON issuer.id = i.user_id
+CROSS JOIN public."user" invitee
+WHERE issuer.display_name = 'Blair' AND invitee.display_name = 'Casey'
+  AND i.invited_id IS NULL AND i.phantom_id IS NULL AND i.beacon_id IS NULL
+''')).single;
+            await db.execute('CREATE SEQUENCE public.matrix_invite_attempt');
+            await db.execute(r'''
+CREATE FUNCTION public.matrix_retry_invite_once() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF nextval('public.matrix_invite_attempt') = 1 THEN
+    RAISE EXCEPTION 'fixture serialization failure' USING ERRCODE = '40001';
+  END IF;
+  RETURN NEW;
+END;
+$$
+''');
+            await db.execute('''
+CREATE CONSTRAINT TRIGGER matrix_retry_invite_once
+AFTER UPDATE ON public.invitation DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW WHEN (OLD.invited_id IS NULL AND NEW.invited_id IS NOT NULL)
+EXECUTE FUNCTION public.matrix_retry_invite_once()
+''');
+
+            final row = scenarios(await resume()).single;
+            final acceptFirst = first == _reciprocal;
+            const commit = {'result': 'committed', 'sqlstate': null};
+            expect(
+              _recordedOutcomes(row),
+              acceptFirst ? ['retried', 'success'] : ['success', 'retried'],
+              reason: '$row',
+            );
+            expect(
+              row[acceptFirst ? 'first' : 'second'],
+              containsPair(
+                'call',
+                allOf(
+                  containsPair('points', [
+                    LockStepHook.acceptAfterClaim,
+                    _reciprocal.point,
+                  ]),
+                  containsPair('transactions', [
+                    [
+                      {'result': 'rolled back', 'sqlstate': '40001'},
+                      commit,
+                    ],
+                  ]),
+                ),
+              ),
+            );
+            expect(
+              row[acceptFirst ? 'second' : 'first'],
+              containsPair(
+                'call',
+                allOf(
+                  containsPair('points', [LockStepHook.ledgerAfterPair]),
+                  containsPair('transactions', [
+                    [commit],
+                    [commit],
+                  ]),
+                ),
+              ),
+            );
+
+            final [id, issuer, invitee] = invitation;
+            final users = {'issuer': issuer, 'invitee': invitee};
+            expect(
+              (await db.execute(
+                Sql.named(
+                  'SELECT invited_id, accepted_at IS NOT NULL FROM public.invitation WHERE id = @id',
+                ),
+                parameters: {'id': id},
+              )).single,
+              [invitee, true],
+            );
+            expect(
+              await db.execute(
+                Sql.named('''
+SELECT subject, object, amount, from_existing_invite
+FROM public.vote_user
+WHERE (subject, object) IN ((@issuer, @invitee), (@invitee, @issuer))
+'''),
+                parameters: users,
+              ),
+              unorderedEquals([
+                [issuer, invitee, 1, true],
+                [invitee, issuer, 1, true],
+              ]),
+            );
+            final pair = [issuer, invitee].whereType<String>().toList()..sort();
+            expect(
+              await db.execute('''
+SELECT source_key, subject_user_id, object_user_id
+FROM public.trust_evidence
+WHERE source_key IN ('lock-gate:invite-ledger-1', 'lock-gate:invite-ledger-2')
+'''),
+              unorderedEquals([
+                ['lock-gate:invite-ledger-1', ...pair],
+                ['lock-gate:invite-ledger-2', ...pair],
+              ]),
+            );
+          },
+        );
+      },
+    );
   }
 
   test(

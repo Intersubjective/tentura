@@ -55,7 +55,10 @@ List<String> pathPoints(String path) => switch (path) {
   'unmerge' => const [LockStepHook.unmergeAfterCurrentMerge],
   'delivery' => const [LockStepHook.deliveryAfterPostLock],
   'tie creation' => const [LockStepHook.tieAfterScope],
-  'invite accept' => const [LockStepHook.acceptAfterClaim],
+  'invite accept' => const [
+    LockStepHook.acceptAfterClaim,
+    LockStepHook.acceptAfterReciprocalVotes,
+  ],
   'block' => const [LockStepHook.blockAfterCleanup],
   'account erasure' => const [
     LockStepHook.erasureAfterHierarchy,

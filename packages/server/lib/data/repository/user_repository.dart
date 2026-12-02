@@ -1108,6 +1108,9 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
       '$onConflict',
       [...subjects, existingInvite],
     );
+    if (existingInvite) {
+      await _lockStepHook?.pause(LockStepHook.acceptAfterReciprocalVotes);
+    }
     const projection = r'SELECT public.trust_project_pair($1, $2)';
     await _database.customStatement(projection, subjects);
     await _database.customStatement(projection, subjects.reversed.toList());

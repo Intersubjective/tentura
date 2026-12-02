@@ -152,6 +152,9 @@ Future<Map<String, Object>> _interleave(
   if (isImportAnchor(scenario)) {
     return _interleaveImportAnchor(db, scenario, first, second);
   }
+  if (isInviteLedger(scenario)) {
+    return _interleaveInviteLedger(db, scenario, first, second);
+  }
 
   final a = _Caller(scenario.first);
   // In the erasure-first replay, keep erasure paused until restore reaches
@@ -199,6 +202,92 @@ Future<Map<String, Object>> _interleave(
     'name': scenarioName(scenario),
     'first': results[0],
     'second': results[1],
+  };
+}
+
+Future<Map<String, Object>> _interleaveInviteLedger(
+  Connection db,
+  Scenario scenario,
+  ScenarioAction first,
+  ScenarioAction second,
+) async {
+  final acceptFirst = scenario.first.path == 'invite accept';
+  final accept = _Caller(acceptFirst ? scenario.first : scenario.second);
+  final ledger = _Caller(
+    acceptFirst ? scenario.second : scenario.first,
+    pauseAtCheckpoint: false,
+  );
+  final allowSecondWrite = Completer<bool>();
+  final firstWrite = Completer<void>();
+  final watch = Stopwatch()..start();
+  Future<void> wait(Future<void> event) =>
+      event.timeout(const Duration(seconds: 9) - watch.elapsed);
+
+  Future<Map<String, Object>> runLedger() => ledger.run(() async {
+    final write = acceptFirst ? second : first;
+    await write();
+    firstWrite.complete();
+    if (await allowSecondWrite.future) await write();
+  });
+
+  var gate = await armLedgerPairCheckpoint(db);
+  var gateHeld = true;
+  Future<void> releaseGate() async {
+    await releaseLedgerPairCheckpoint(db);
+    gateHeld = false;
+  }
+
+  Future<Map<String, Object>>? acceptResult;
+  Future<Map<String, Object>>? ledgerResult;
+  try {
+    if (acceptFirst) {
+      acceptResult = accept.run(first);
+      await wait(Future.any<void>([accept.reached, acceptResult]));
+      ledgerResult = runLedger();
+      await wait(_waitForStop(db, ledger, ledgerGate: gate));
+    } else {
+      ledgerResult = runLedger();
+      await wait(_waitForStop(db, ledger, ledgerGate: gate));
+      acceptResult = accept.run(second);
+      await wait(Future.any<void>([accept.reached, acceptResult]));
+    }
+
+    // Both operations have reached their checkpoints. Ledger projection
+    // must finish even while acceptance still holds the generation row.
+    await releaseGate();
+    await wait(Future.any<void>([firstWrite.future, ledgerResult]));
+
+    accept.resumeAndRearm();
+    await wait(Future.any<void>([accept.reached, acceptResult]));
+    // A replay without an injected failure has no second accept attempt.
+    // When acceptance retries, repeat the overlap before it projects again.
+    if (!accept.completed) {
+      gate = await holdLedgerPairCheckpoint(db);
+      gateHeld = true;
+    }
+    allowSecondWrite.complete(true);
+    if (gateHeld) {
+      await wait(_waitForStop(db, ledger, ledgerGate: gate));
+      await releaseGate();
+    }
+    await wait(ledgerResult);
+  } finally {
+    if (!allowSecondWrite.isCompleted) allowSecondWrite.complete(false);
+    accept.release();
+    if (gateHeld) await releaseGate();
+    await wait(
+      Future.wait([
+        ?acceptResult,
+        ?ledgerResult,
+      ]),
+    );
+  }
+  final accepted = await acceptResult;
+  final recorded = await ledgerResult;
+  return {
+    'name': scenarioName(scenario),
+    'first': acceptFirst ? accepted : recorded,
+    'second': acceptFirst ? recorded : accepted,
   };
 }
 

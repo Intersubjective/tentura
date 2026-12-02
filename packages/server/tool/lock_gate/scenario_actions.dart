@@ -45,6 +45,7 @@ Future<(ScenarioAction, ScenarioAction)> prepareActions(
   Scenario scenario,
 ) async {
   final paths = {scenario.first.path, scenario.second.path};
+  final inviteLedger = isInviteLedger(scenario);
   final users = {
     for (final row in await db.execute(
       'SELECT display_name, id FROM public."user"',
@@ -73,11 +74,19 @@ WHERE owner_id = @owner AND display_name = @name
   late final String invitation;
   if (paths.contains('invite accept') || paths.contains('signup')) {
     final invites = await db.execute(
-      Sql.named('''
+      Sql.named(
+        inviteLedger
+            ? '''
+SELECT id FROM public.invitation WHERE user_id = @owner AND invited_id IS NULL
+  AND phantom_id IS NULL AND beacon_id IS NULL
+ORDER BY id LIMIT 1
+'''
+            : '''
 SELECT id FROM public.invitation WHERE user_id = @owner AND invited_id IS NULL
 ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
-'''),
-      parameters: {'owner': owner, 'phantom': phantom},
+''',
+      ),
+      parameters: {'owner': owner, if (!inviteLedger) 'phantom': phantom},
     );
     invitation = invites.single.single! as String;
   }
@@ -209,6 +218,8 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       parameters: {'request': request, 'owner': owner, 'peer': peer},
     );
   }
+  final invitePair = [owner, peer]..sort();
+  var inviteLedgerWrite = 0;
   ScenarioAction bind(ScenarioSide side, String op) => switch (side.path) {
     'anchor batch' => () async {
       await getIt<ConstellationAnchorCase>().apply(
@@ -404,11 +415,13 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
         );
         await getIt<TrustLedgerPort>().record([
           LedgerEvidence(
-            subjectId: owner,
-            objectId: peer,
+            subjectId: inviteLedger ? invitePair.first : owner,
+            objectId: inviteLedger ? invitePair.last : peer,
             kind: TrustEvidenceKind.vouch,
             count: 1,
-            sourceKey: 'lock-gate:$op',
+            sourceKey: inviteLedger
+                ? 'lock-gate:invite-ledger-${++inviteLedgerWrite}'
+                : 'lock-gate:$op',
           ),
         ]);
         // The coordinator records pauses observed while both callers run.
