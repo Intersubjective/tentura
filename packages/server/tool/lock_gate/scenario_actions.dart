@@ -280,6 +280,31 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       parameters: {'request': request, 'owner': owner, 'peer': peer},
     );
   }
+  final checkpoints = {scenario.first.checkpoint, scenario.second.checkpoint};
+  final erasesPinnedPerson =
+      paths.containsAll({'anchor batch', 'account erasure'}) ||
+      checkpoints.contains(LockStepHook.erasureAnchorBeforeCursor);
+  final sharesPersonTarget =
+      erasesPinnedPerson ||
+      checkpoints.contains(LockStepHook.tagRestoreBeforeMemberFk);
+  final personTarget = ConstellationAnchorPersonTarget(peer);
+  if (erasesPinnedPerson) {
+    await getIt<ConstellationAnchorCase>().apply(
+      viewerId: owner,
+      ops: [
+        AnchorApplyOp(
+          clientOpId: 'fixture-person-anchor',
+          kind: AnchorOpKind.upsert,
+          target: personTarget,
+          position: const ConstellationAnchorPosition(
+            xUnits: 1,
+            yUnits: 2,
+            coordinateSpaceVersion: 1,
+          ),
+        ),
+      ],
+    );
+  }
   final invitePair = [owner, peer]..sort();
   var inviteLedgerWrite = 0;
   ScenarioAction bind(ScenarioSide side, String op) => switch (side.path) {
@@ -290,7 +315,9 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
           AnchorApplyOp(
             clientOpId: op,
             kind: AnchorOpKind.upsert,
-            target: ConstellationAnchorPhantomTarget(phantom),
+            target: sharesPersonTarget
+                ? personTarget
+                : ConstellationAnchorPhantomTarget(phantom),
             position: const ConstellationAnchorPosition(
               xUnits: 9.5,
               yUnits: 18.75,
@@ -528,6 +555,9 @@ String? sqlCheckpoint(ScenarioSide side) => switch (side.path) {
   'ledger' => ledgerCheckpoint(side),
   'delivery' when side.checkpoint == deliveryEngagementAfterPair =>
     deliveryEngagementAfterPair,
+  'account erasure'
+      when side.checkpoint == LockStepHook.erasureAnchorBeforeCursor =>
+    LockStepHook.erasureAnchorBeforeCursor,
   'votes' when side.checkpoint == votesAfterSubjectCounter =>
     votesAfterSubjectCounter,
   _ => null,

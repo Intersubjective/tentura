@@ -18,6 +18,7 @@ import 'scenario_actions.dart';
 import 'scenario_registry.dart';
 
 const _voteCounterSetting = 'tentura.lock_gate_vote_counter';
+const _erasureAnchorSetting = 'tentura.lock_gate_erasure_anchor';
 
 Future<void> _installVoteCounterCheckpoint(Connection db) async {
   const counterUpdate = 'RETURNING counter INTO NEW.ticker;';
@@ -35,6 +36,26 @@ $counterUpdate
   IF current_setting('$_voteCounterSetting', true) = 'on' THEN
     $waitAtSqlCheckpoint
   END IF;
+'''),
+  );
+}
+
+Future<void> _installErasureAnchorCheckpoint(Connection db) async {
+  const branch =
+      '-- A Request or account was deleted (FK SET NULL): keep the placement.';
+  final definition = (await db.execute(
+    "SELECT pg_get_functiondef('public.bump_constellation_anchor_revision()'::regprocedure)",
+  )).single.single;
+  if (definition is! String || !definition.contains(branch)) {
+    throw StateError('Cannot locate the anchor SET NULL trigger branch');
+  }
+  await db.execute(
+    definition.replaceFirst(branch, '''
+$branch
+    IF current_setting('$_erasureAnchorSetting', true) = 'on'
+       AND OLD.person_id IS NOT NULL AND NEW.person_id IS NULL THEN
+      $waitAtSqlCheckpoint
+    END IF;
 '''),
   );
 }
@@ -157,6 +178,14 @@ Future<T> _inFixture<T>(
       ),
     );
     return await run(db, first, second);
+  } on TimeoutException catch (error, stack) {
+    Error.throwWithStackTrace(
+      TimeoutException(
+        '${scenarioName(scenario)}: ${error.message}',
+        error.duration,
+      ),
+      stack,
+    );
   } finally {
     try {
       await getIt.reset();
@@ -180,14 +209,17 @@ Future<Map<String, Object>> _interleave(
   }
 
   final a = _Caller(scenario.first);
-  // In the erasure-first replay, keep erasure paused until restore reaches
-  // its PostgreSQL lock wait, even if restore has already visited its hook.
+  // In the erasure-first replays, hold erasure until the competing write
+  // reaches its PostgreSQL lock wait, even if it has already visited a hook.
   final b = _Caller(
     scenario.second,
     pauseAtCheckpoint:
         !(isTagRestoreErasure(scenario) &&
             scenario.first.checkpoint ==
-                LockStepHook.erasureAfterUserDeleteLock),
+                LockStepHook.erasureAfterUserDeleteLock) &&
+        !(isErasureAnchor(scenario) &&
+            scenario.first.checkpoint ==
+                LockStepHook.erasureAnchorBeforeCursor),
   );
   final sqlPoints = [
     for (final side in [a.side, b.side]) ?sqlCheckpoint(side),
@@ -195,7 +227,15 @@ Future<Map<String, Object>> _interleave(
   if (sqlPoints.contains(votesAfterSubjectCounter)) {
     await _installVoteCounterCheckpoint(db);
   }
-  final sqlGate = sqlPoints.any((point) => point != votesAfterSubjectCounter)
+  if (sqlPoints.contains(LockStepHook.erasureAnchorBeforeCursor)) {
+    await _installErasureAnchorCheckpoint(db);
+  }
+  final sqlGate =
+      sqlPoints.any(
+        (point) =>
+            point != votesAfterSubjectCounter &&
+            point != LockStepHook.erasureAnchorBeforeCursor,
+      )
       ? await armLedgerPairCheckpoint(
           db,
           deliveryEngagementPoint:
@@ -232,6 +272,24 @@ Future<Map<String, Object>> _interleave(
           : a,
       sqlGate: sqlGate,
     ).timeout(limit - budget.elapsed);
+    if (isErasureAnchor(scenario) &&
+        a.side.checkpoint == LockStepHook.anchorAfterCursor) {
+      final erasureAtTrigger = b.stopped;
+      a.release();
+      if (erasureAtTrigger) {
+        // With the old order, the FK action already owns the anchor row.
+        // Confirm the batch is waiting for it before releasing the trigger.
+        await _waitForStop(db, a, first: b).timeout(limit - budget.elapsed);
+      } else {
+        // Erasure waited upstream. Keep the SQL gate armed until the FK
+        // action actually owns the anchor row and visits the checkpoint.
+        await _waitForStop(
+          db,
+          b,
+          sqlGate: sqlGate,
+        ).timeout(limit - budget.elapsed);
+      }
+    }
   } finally {
     a.release();
     b.release();
@@ -478,7 +536,11 @@ final class _Caller implements PostgresObservation {
 
   Future<void> visit(String point) async {
     _points.add(point);
-    if (pauseAtCheckpoint && point == side.checkpoint) _reached = true;
+    if (pauseAtCheckpoint &&
+        !_continue.isCompleted &&
+        point == side.checkpoint) {
+      _reached = true;
+    }
     await _barrier.pause(point);
   }
 
@@ -487,10 +549,13 @@ final class _Caller implements PostgresObservation {
 
   @override
   Future<void> transactionStarted() async {
-    if (side.checkpoint == votesAfterSubjectCounter) {
-      await getIt<TenturaDb>().customStatement(
-        "SET LOCAL $_voteCounterSetting = 'on'",
-      );
+    final setting = switch (side.checkpoint) {
+      votesAfterSubjectCounter => _voteCounterSetting,
+      LockStepHook.erasureAnchorBeforeCursor => _erasureAnchorSetting,
+      _ => null,
+    };
+    if (setting != null) {
+      await getIt<TenturaDb>().customStatement("SET LOCAL $setting = 'on'");
     }
     if (side.checkpoint != null || _start.isCompleted) return;
     _reached = true;
@@ -519,6 +584,8 @@ final class _Caller implements PostgresObservation {
   }
 
   void release() {
+    if (_continue.isCompleted) return;
+    _reached = false;
     if (_dartCheckpoint case final point?) {
       _barrier.release(point);
     }

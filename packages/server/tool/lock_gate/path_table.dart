@@ -8,7 +8,8 @@ enum ResourceKind {
   invitation('invitation'),
   phantom('phantom'),
   job('job'),
-  user('user');
+  user('user'),
+  anchorCursor('anchor cursor');
 
   const ResourceKind(this.wireName);
 
@@ -75,6 +76,7 @@ List<String> pathPoints(String path) => switch (path) {
   ],
   'account erasure' => const [
     LockStepHook.erasureAfterHierarchy,
+    LockStepHook.erasureAnchorBeforeCursor,
     LockStepHook.erasureAfterUserDeleteLock,
   ],
   'signup' => const [LockStepHook.signupAfterForwardBeforeVotes],
@@ -144,7 +146,15 @@ const _acceptPair = (
 // under the owner scope. "when" records branch-specific acquisitions in their
 // transaction order, including mutually exclusive contact and merge writes.
 const pathTable = <String, List<LockStep>>{
-  'anchor batch': [_viewer],
+  'anchor batch': [
+    _viewer,
+    (
+      ResourceKind.user,
+      'PERSON target accounts in id order',
+      'batch names a PERSON',
+    ),
+    (ResourceKind.anchorCursor, 'viewer cursor', null),
+  ],
   'layout snapshot save': [_viewer],
   'layout snapshot restore': [_viewer],
   'tag ops': [
@@ -277,6 +287,11 @@ const pathTable = <String, List<LockStep>>{
     (ResourceKind.request, 'owned Request row', 'has owned Request'),
     (ResourceKind.post, 'owned Post row', 'has owned Post'),
     (ResourceKind.user, 'erased account', null),
+    (
+      ResourceKind.anchorCursor,
+      'affected viewer cursor',
+      'erases a pinned person',
+    ),
   ],
   'draft deletion': [
     _hierarchy,

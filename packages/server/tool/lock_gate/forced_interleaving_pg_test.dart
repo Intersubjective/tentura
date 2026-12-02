@@ -55,6 +55,14 @@ const _anchor = (
   path: 'anchor batch',
   point: LockStepHook.anchorBeforeScopeAttempt,
 );
+const _movePersonAnchor = (
+  path: 'anchor batch',
+  point: LockStepHook.anchorAfterCursor,
+);
+const _erasePinnedPerson = (
+  path: 'account erasure',
+  point: LockStepHook.erasureAnchorBeforeCursor,
+);
 const _retryStates = {'40001', '40P01'};
 
 List<String> _recordedOutcomes(Map<String, Object?> row) => [
@@ -481,6 +489,100 @@ SELECT count(*) FROM public.constellation_anchor
 WHERE x_units = 9.5 AND y_units = 18.75 AND tombstone_at IS NULL
 ''')).single.single,
               1,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  for (final (first, second) in [
+    (_movePersonAnchor, _erasePinnedPerson),
+    (_erasePinnedPerson, _movePersonAnchor),
+  ]) {
+    test(
+      'erasure_anchor_set_null_vs_cursor with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(name, startsWith('erasure_anchor_set_null_vs_cursor: '));
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final peer = (await db.execute(
+              "SELECT id FROM public.\"user\" WHERE display_name = 'Casey'",
+            )).single.single;
+            final anchorState = Sql.named('''
+SELECT a.person_id, a.tombstone_at IS NOT NULL, a.x_units, a.y_units,
+       a.revision = c.revision
+FROM public.constellation_anchor a
+JOIN public."user" u ON u.id = a.viewer_id
+JOIN public.constellation_anchor_cursor c ON c.viewer_id = a.viewer_id
+WHERE u.display_name = 'Blair' AND a.target_kind = 'PERSON'
+  AND a.target_id = @peer
+''');
+            final parameters = {'peer': peer};
+            expect(
+              (await db.execute(anchorState, parameters: parameters)).single,
+              [peer, false, 1.0, 2.0, true],
+            );
+
+            final row = scenarios(await resume()).single;
+            for (final role in ['first', 'second']) {
+              expect(
+                row[role],
+                containsPair(
+                  'call',
+                  isNot(_callWithRollback('40P01')),
+                ),
+                reason: '$row',
+              );
+            }
+            final anchorFirst = first == _movePersonAnchor;
+            expect(
+              _recordedOutcomes(row),
+              anchorFirst ? ['success', 'success'] : ['success', 'retried'],
+              reason: '$row',
+            );
+            final erasureRole = anchorFirst ? 'second' : 'first';
+            final anchorRole = anchorFirst ? 'first' : 'second';
+            expect(
+              row[erasureRole],
+              containsPair(
+                'call',
+                containsPair(
+                  'points',
+                  containsAllInOrder([
+                    LockStepHook.erasureAfterHierarchy,
+                    LockStepHook.erasureAnchorBeforeCursor,
+                  ]),
+                ),
+              ),
+            );
+            expect(
+              row[anchorRole],
+              containsPair(
+                'call',
+                containsPair(
+                  'points',
+                  contains(LockStepHook.anchorAfterCursor),
+                ),
+              ),
+            );
+            expect(
+              await db.execute(
+                Sql.named('SELECT id FROM public."user" WHERE id = @peer'),
+                parameters: parameters,
+              ),
+              isEmpty,
+            );
+            expect(
+              (await db.execute(anchorState, parameters: parameters)).single,
+              [
+                null,
+                true,
+                if (anchorFirst) ...[9.5, 18.75] else ...[1.0, 2.0],
+                true,
+              ],
             );
           },
         );

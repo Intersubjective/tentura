@@ -93,6 +93,7 @@ DO UPDATE SET revision = EXCLUDED.revision
         ? null
         : () => _lockStepHook.pause(LockStepHook.anchorAfterScopeWait),
     (_) async {
+      final existingTargets = await _resolveBatchTargets(viewerId, ops);
       final (
         watermark: before,
         :resetRevision,
@@ -101,7 +102,6 @@ DO UPDATE SET revision = EXCLUDED.revision
         viewerId,
       );
       await _lockStepHook?.pause(LockStepHook.anchorAfterCursor);
-      final existingTargets = await _existingUpsertTargets(viewerId, ops);
       final recordedRows = await _db
           .customSelect(
             r'''
@@ -253,23 +253,31 @@ WHERE viewer_id = $1 AND (target_kind, target_id) IN (
     },
   );
 
-  Future<Set<ConstellationAnchorTarget>> _existingUpsertTargets(
+  Future<Set<ConstellationAnchorTarget>> _resolveBatchTargets(
     String viewerId,
     List<AnchorApplyOp> ops,
   ) async {
     final targets = [
       for (final op in ops)
-        if (op.kind == AnchorOpKind.upsert) op.target,
+        if (op.kind == AnchorOpKind.upsert ||
+            op.target.kind == ConstellationAnchorTargetKind.person)
+          op.target,
     ];
     if (targets.isEmpty) return {};
+    // Erasure locks the person before its FK action advances the viewer
+    // cursor. Follow that order even when the batch only removes the pin.
     final rows = await _db
         .customSelect(
           r'''
         WITH targets AS (
           SELECT * FROM unnest($1::text[], $2::text[]) AS t(kind, id)
+        ), people AS (
+          SELECT u.id FROM public."user" u
+          WHERE u.id IN (SELECT id FROM targets WHERE kind = 'PERSON')
+          ORDER BY u.id
+          FOR KEY SHARE OF u
         )
-        SELECT t.kind AS target_kind, t.id AS target_id FROM targets t
-        JOIN public."user" u ON u.id = t.id WHERE t.kind = 'PERSON'
+        SELECT 'PERSON' AS target_kind, id AS target_id FROM people
         UNION ALL
         SELECT t.kind, t.id FROM targets t
         JOIN public.beacon b ON b.id = t.id WHERE t.kind = 'BEACON'

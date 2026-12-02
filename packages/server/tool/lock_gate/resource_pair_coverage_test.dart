@@ -22,6 +22,7 @@ const _kinds = {
   'phantom',
   'job',
   'user',
+  'anchor cursor',
 };
 
 typedef _Lock = (String kind, String target, String? when);
@@ -77,7 +78,11 @@ const _acceptPair = (
 // under the owner scope. "when" records branch-specific acquisitions in their
 // transaction order, including mutually exclusive contact and merge writes.
 const _sequences = <String, List<_Lock>>{
-  'anchor batch': [_viewer],
+  'anchor batch': [
+    _viewer,
+    ('user', 'PERSON target accounts in id order', 'batch names a PERSON'),
+    ('anchor cursor', 'viewer cursor', null),
+  ],
   'layout snapshot save': [_viewer],
   'layout snapshot restore': [_viewer],
   'tag ops': [
@@ -187,6 +192,7 @@ const _sequences = <String, List<_Lock>>{
     ('Request', 'owned Request row', 'has owned Request'),
     ('Post', 'owned Post row', 'has owned Post'),
     ('user', 'erased account', null),
+    ('anchor cursor', 'affected viewer cursor', 'erases a pinned person'),
   ],
   'draft deletion': [
     _hierarchy,

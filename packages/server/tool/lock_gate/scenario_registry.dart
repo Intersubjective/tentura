@@ -14,6 +14,17 @@ bool isTagRestoreErasure(Scenario scenario) =>
       LockStepHook.erasureAfterUserDeleteLock,
     });
 
+const erasureAnchorScenario = 'erasure_anchor_set_null_vs_cursor';
+
+bool isErasureAnchor(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.anchorAfterCursor,
+      LockStepHook.erasureAnchorBeforeCursor,
+    });
+
 const importAnchorScenario = 'import_chunks_exhaust_anchor_snapshot_retries';
 const inviteLedgerScenario = 'invite_accept_two_consecutive_pair_deadlocks';
 const blockLedgerScenario = 'block_generation_vs_ledger_pair';
@@ -95,6 +106,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$inviteLedgerScenario: ${_orderedName(scenario)}'
     : isTagRestoreErasure(scenario)
     ? 'tag_restore_parent_disappears_during_fk_check: ${_orderedName(scenario)}'
+    : isErasureAnchor(scenario)
+    ? '$erasureAnchorScenario: ${_orderedName(scenario)}'
     : isBlockLedger(scenario)
     ? '$blockLedgerScenario: ${_orderedName(scenario)}'
     : isLedgerBatchVsSingle(scenario)
