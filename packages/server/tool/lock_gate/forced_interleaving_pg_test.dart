@@ -1086,8 +1086,10 @@ WHERE request.title = 'Shared Request' AND sender.display_name = 'Blair'
                   'call',
                   allOf(
                     containsPair('points', [
-                      if (side == _engagement)
+                      if (side == _engagement) ...[
                         LockStepHook.deliveryAfterPostLock,
+                        LockStepHook.deliveryBeforeForwardInsert,
+                      ],
                       side.point,
                     ]),
                     containsPair('transactions', [
