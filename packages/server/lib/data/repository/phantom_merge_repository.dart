@@ -44,6 +44,12 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
   final LockStepHook _lockStepHook;
 
   @override
+  Future<bool> lockOwnerParent(OwnerGraphScope scope, String ownerId) {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    return _lockAccountParent(ownerId);
+  }
+
+  @override
   Future<({String displayName, bool active})?> lockEntry(
     OwnerGraphScope scope,
     PhantomMergeTarget target,
@@ -201,13 +207,7 @@ WHERE '''
     final variables = _claimVariables(scope, job);
     // Erasure locks the account before cascading to the job. Match that order
     // so a worker waiting on the account never holds the job row.
-    final account = await _database
-        .customSelect(
-          r'SELECT id FROM public."user" WHERE id = $1 FOR KEY SHARE',
-          variables: [Variable.withString(job.target.userId)],
-        )
-        .getSingleOrNull();
-    if (account == null) return false;
+    if (!await _lockAccountParent(job.target.userId)) return false;
     final row = await _database
         .customSelect(
           'SELECT 1 FROM public.phantom_merge_job WHERE $_claimedJob FOR UPDATE',
@@ -215,6 +215,16 @@ WHERE '''
         )
         .getSingleOrNull();
     return row != null;
+  }
+
+  Future<bool> _lockAccountParent(String userId) async {
+    final account = await _database
+        .customSelect(
+          r'SELECT id FROM public."user" WHERE id = $1 FOR KEY SHARE',
+          variables: [Variable.withString(userId)],
+        )
+        .getSingleOrNull();
+    return account != null;
   }
 
   @override

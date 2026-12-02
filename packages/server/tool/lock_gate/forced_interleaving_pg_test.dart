@@ -23,6 +23,10 @@ const _erase = (
   path: 'account erasure',
   point: LockStepHook.erasureAfterUserDeleteLock,
 );
+const _manualLink = (
+  path: 'manual link',
+  point: LockStepHook.manualLinkAfterInvites,
+);
 const _tie = (path: 'tie creation', point: LockStepHook.tieAfterScope);
 const _accept = (path: 'invite accept', point: LockStepHook.acceptAfterClaim);
 const _copy = (path: 'Copy link', point: transactionStart);
@@ -416,6 +420,79 @@ void main() {
       await _installBlockPairProbe(connection);
     });
   });
+
+  for (final (first, second) in [
+    (_manualLink, _erase),
+    (_erase, _manualLink),
+  ]) {
+    test(
+      'owner_erasure_vs_manual_link_parent_fk with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(name, startsWith('owner_erasure_vs_manual_link_parent_fk: '));
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final fixture = (await db.execute('''
+SELECT p.owner_id, p.id, i.id
+FROM public.phantom p
+JOIN public.invitation i ON i.phantom_id = p.id AND i.user_id = p.owner_id
+WHERE p.display_name = 'Blair contact 1' AND p.merged_user_id IS NULL
+  AND i.invited_id IS NULL
+''')).single;
+            final row = scenarios(await resume()).single;
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            for (final (role, side) in [('first', first), ('second', second)]) {
+              expect(
+                row[role],
+                containsPair(
+                  'call',
+                  allOf(
+                    containsPair(
+                      'points',
+                      side == _erase
+                          ? containsAllInOrder([
+                              LockStepHook.erasureAfterHierarchy,
+                              _erase.point,
+                            ])
+                          : first == _manualLink
+                          ? contains(_manualLink.point)
+                          : isNot(contains(_manualLink.point)),
+                    ),
+                    containsPair(
+                      'transactions',
+                      everyElement([
+                        {'result': 'committed', 'sqlstate': null},
+                      ]),
+                    ),
+                  ),
+                ),
+              );
+            }
+            expect(
+              (await db.execute(
+                Sql.named('''
+SELECT EXISTS (SELECT 1 FROM public."user" WHERE id = @owner),
+       EXISTS (SELECT 1 FROM public.phantom WHERE id = @phantom),
+       EXISTS (SELECT 1 FROM public.invitation WHERE id = @invite),
+       EXISTS (SELECT 1 FROM public.phantom_merge WHERE phantom_id = @phantom)
+'''),
+                parameters: {
+                  'owner': fixture[0],
+                  'phantom': fixture[1],
+                  'invite': fixture[2],
+                },
+              )).single,
+              [false, false, false, false],
+            );
+          },
+        );
+      },
+    );
+  }
 
   for (final (first, second) in [(_import, _anchor), (_anchor, _import)]) {
     test(

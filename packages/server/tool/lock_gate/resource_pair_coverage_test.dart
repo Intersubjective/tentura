@@ -118,7 +118,13 @@ const _sequences = <String, List<_Lock>>{
     _contact,
     ('invitation', 'live invite for target phantom', 'has live invitation'),
   ],
-  'manual link': [_owner, _invites, _phantom, _contact],
+  'manual link': [
+    _owner,
+    ('user', 'phantom owner parent', null),
+    _invites,
+    _phantom,
+    _contact,
+  ],
   'unmerge': [
     _owner,
     _phantom,

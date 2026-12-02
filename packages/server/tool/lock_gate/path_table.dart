@@ -197,7 +197,13 @@ const pathTable = <String, List<LockStep>>{
       'has live invitation',
     ),
   ],
-  'manual link': [_owner, _invites, _phantom, _contact],
+  'manual link': [
+    _owner,
+    (ResourceKind.user, 'phantom owner parent', null),
+    _invites,
+    _phantom,
+    _contact,
+  ],
   'unmerge': [
     _owner,
     _phantom,

@@ -272,6 +272,13 @@ Future<Map<String, Object>> _interleave(
           : a,
       sqlGate: sqlGate,
     ).timeout(limit - budget.elapsed);
+    if (isOwnerErasureManualLink(scenario) && b.stopped && !b.completed) {
+      // If both callers reached their checkpoints, resume the second until
+      // it actually waits on the first. Releasing both together could let
+      // either finish before the lock cycle is exercised.
+      b.release();
+      await _waitForStop(db, b, first: a).timeout(limit - budget.elapsed);
+    }
     if (isErasureAnchor(scenario) &&
         a.side.checkpoint == LockStepHook.anchorAfterCursor) {
       final erasureAtTrigger = b.stopped;

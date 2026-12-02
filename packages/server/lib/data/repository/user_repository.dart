@@ -953,6 +953,8 @@ class UserRepository implements UserRepositoryPort {
         )
         .getSingleOrNull();
     if (account == null) return;
+    // Stop with the parent row locked before the DELETE runs FK cascades.
+    await _lockStepHook?.pause(LockStepHook.erasureAfterUserDeleteLock);
 
     // An unchanged pin created by a link belongs to that link. Remove it
     // before the account FK turns it into a retained map placement.
@@ -968,7 +970,6 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
       [id],
     );
     await _database.managers.users.filter((e) => e.id(id)).delete();
-    await _lockStepHook?.pause(LockStepHook.erasureAfterUserDeleteLock);
   }
 
   @override

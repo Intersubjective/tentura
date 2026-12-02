@@ -161,6 +161,10 @@ final class PhantomMergeCase {
     final (:ownerId, :phantomId, :userId) = target;
     final origin = authorizedOrigin ?? PhantomMergeOrigin.manualLink;
     if (origin == PhantomMergeOrigin.manualLink) {
+      // Erasure locks the owner before cascading to their invitations.
+      if (!await _merges.lockOwnerParent(scope, ownerId)) {
+        return PhantomMergeGuardFailure.deleted;
+      }
       final joiningName = await _phantoms.lockInvitesAndFindJoiningName(
         scope,
         ownerId: ownerId,

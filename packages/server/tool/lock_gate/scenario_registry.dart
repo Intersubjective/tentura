@@ -14,6 +14,17 @@ bool isTagRestoreErasure(Scenario scenario) =>
       LockStepHook.erasureAfterUserDeleteLock,
     });
 
+const ownerErasureManualLinkScenario = 'owner_erasure_vs_manual_link_parent_fk';
+
+bool isOwnerErasureManualLink(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.erasureAfterUserDeleteLock,
+      LockStepHook.manualLinkAfterInvites,
+    });
+
 const erasureAnchorScenario = 'erasure_anchor_set_null_vs_cursor';
 
 bool isErasureAnchor(Scenario scenario) =>
@@ -106,6 +117,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$inviteLedgerScenario: ${_orderedName(scenario)}'
     : isTagRestoreErasure(scenario)
     ? 'tag_restore_parent_disappears_during_fk_check: ${_orderedName(scenario)}'
+    : isOwnerErasureManualLink(scenario)
+    ? '$ownerErasureManualLinkScenario: ${_orderedName(scenario)}'
     : isErasureAnchor(scenario)
     ? '$erasureAnchorScenario: ${_orderedName(scenario)}'
     : isBlockLedger(scenario)

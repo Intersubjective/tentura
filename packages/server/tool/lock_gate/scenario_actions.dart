@@ -82,6 +82,14 @@ WHERE owner_id = @owner AND display_name = @name
   final phantoms = getIt<PhantomCase>();
   final merges = getIt<PhantomMergeCase>();
   final subject = PersonSubject.phantom(phantom);
+  final ownerErasure = isOwnerErasureManualLink(scenario);
+  if (ownerErasure) {
+    await getIt<UserTrustEdgeCase>().setUserVote(
+      subjectUserId: owner,
+      objectUserId: peer,
+      amount: 1,
+    );
+  }
 
   late final String invitation;
   if (isSignupEngagementVote(scenario)) {
@@ -430,6 +438,19 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       leaseOwner: op,
       clock: DateTime.timestamp,
     ),
+    'manual link' when ownerErasure => () async {
+      final result = await merges.merge(
+        ownerId: owner,
+        phantomId: phantom,
+        userId: peer,
+      );
+      // If erasure wins, the merge operation should report the missing
+      // phantom through its normal guard result.
+      final valid = scenario.first.path == 'manual link'
+          ? result is PhantomMerged
+          : result == PhantomMergeGuardFailure.inactive;
+      if (!valid) throw StateError('Unexpected manual merge result: $result');
+    },
     'manual link' => () async {
       await merges.link(ownerId: owner, phantomId: phantom, userId: peer);
     },
@@ -485,7 +506,9 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       blockedId: peer,
     ),
     'account erasure' => () async {
-      await getIt<AccountErasureCase>().deleteById(id: peer);
+      await getIt<AccountErasureCase>().deleteById(
+        id: ownerErasure ? owner : peer,
+      );
     },
     'draft deletion' => () async {
       await getIt<BeaconCase>().deleteById(beaconId: draft, userId: owner);
