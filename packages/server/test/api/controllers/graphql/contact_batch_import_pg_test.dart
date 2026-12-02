@@ -372,6 +372,66 @@ UNIQUE (kind, value)
         _expectReplayRejected(changedPrivacy);
       });
 
+      group('Contact import replay after a block', () {
+        const thirdAccount = 'Uimportoth002';
+        const thirdEmail = 'clara@example.com';
+
+        for (final (label, blocker, blocked, rows, flags) in [
+          (
+            'the importer blocks the matched account',
+            _owner,
+            _other,
+            [...contacts, _contact('Clara')],
+            [true, false, null],
+          ),
+          (
+            'the matched account blocks the importer',
+            _other,
+            _owner,
+            [contacts.first, _contact('Clara', email: thirdEmail)],
+            [true, true],
+          ),
+        ]) {
+          test('only the blocked match is hidden when $label', () async {
+            await db.addAccount(thirdAccount);
+            await db.verifyOtherEmail(_normalizedEmail);
+            await db.verifyEmail(thirdAccount, thirdEmail);
+
+            final first = _expectImported(await submit(rows));
+            final people = await db.people();
+            final points = await db.importedContactPoints();
+            expect(people, hasLength(rows.length));
+            expect(points, hasLength(2));
+            final created = [
+              for (final (index, flag) in flags.indexed)
+                {
+                  'rowIndex': index,
+                  'id': people[index]['id'],
+                  'alreadyOnTentura': flag,
+                },
+            ];
+            expect(first, {'created': created, 'refused': isEmpty});
+            expect(_expectImported(await submit(rows)), first);
+
+            await db.block(blocker, blocked);
+
+            final replay = _expectImported(await submit(rows));
+            expect(await db.people(), people);
+            expect(await db.importedContactPoints(), points);
+            expect(replay, {
+              'created': [
+                {
+                  ...created.first,
+                  'alreadyOnTentura': anyOf(isFalse, isNull),
+                },
+                ...created.skip(1),
+              ],
+              'refused': isEmpty,
+            });
+          });
+        }
+      });
+
       final changedSelections = {
         'adding a row': [...contacts, _contact('Clara')],
         'reordering rows': contacts.reversed.toList(),
@@ -1386,26 +1446,33 @@ final class _ImportDatabase {
   Future<void> reset() async {
     await connection.execute('TRUNCATE TABLE public."user" CASCADE');
     for (final id in [_owner, _other]) {
-      await connection.execute(
-        Sql.named('''
-INSERT INTO public."user" (id, display_name, public_key)
-VALUES (@id, @id, @key)
-'''),
-        parameters: {'id': id, 'key': 'pk-$id'},
-      );
+      await addAccount(id);
     }
   }
 
-  Future<void> verifyOtherEmail(String email) async {
+  Future<void> addAccount(String id) async {
+    await connection.execute(
+      Sql.named('''
+INSERT INTO public."user" (id, display_name, public_key)
+VALUES (@id, @id, @key)
+'''),
+      parameters: {'id': id, 'key': 'pk-$id'},
+    );
+  }
+
+  Future<void> verifyOtherEmail(String email) => verifyEmail(_other, email);
+
+  Future<void> verifyEmail(String account, String email) async {
     await connection.execute(
       Sql.named('''
 INSERT INTO public.account_verified_contact
   (id, account_id, kind, value, last_source, match_hmac, hmac_key_version)
-VALUES ('Vimportoth001', @account, 'email', @email, 'email',
+VALUES (@id, @account, 'email', @email, 'email',
         decode(@hash, 'hex'), @version)
 '''),
       parameters: {
-        'account': _other,
+        'id': 'V${account.substring(1)}',
+        'account': account,
         'email': email,
         'hash': _expectedEmailPoint(email)['hash'],
         'version': _newestKeyVersion,
@@ -1416,7 +1483,18 @@ VALUES ('Vimportoth001', @account, 'email', @email, 'email',
 INSERT INTO public.user_privacy_setting (user_id, enabled)
 VALUES (@account, true)
 '''),
-      parameters: {'account': _other},
+      parameters: {'account': account},
+    );
+  }
+
+  Future<void> block(String blocker, String blocked) async {
+    await connection.executeWithOwnerScopes(
+      [blocker],
+      Sql.named('''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES (@blocker, @blocked, @blocker)
+'''),
+      parameters: {'blocker': blocker, 'blocked': blocked},
     );
   }
 

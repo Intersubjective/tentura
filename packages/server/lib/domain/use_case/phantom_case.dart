@@ -343,9 +343,23 @@ final class PhantomCase {
         }
         operationStart = progress?.startedAt ?? operationStart;
         if (progress?.chunk case final prior?) {
+          // Revalidate positive matches against current visibility. A replay
+          // must never turn a saved miss or an unchecked row into a match.
+          final created = [
+            for (final (index, row) in prior.indexed)
+              (
+                id: row.id,
+                alreadyOnTentura: row.alreadyOnTentura == true
+                    ? await _contactChecks.hasVisibleEmailMatch(
+                        ownerId,
+                        rows[index].emails,
+                      )
+                    : row.alreadyOnTentura,
+              ),
+          ];
           readyToCommit = true;
           return (
-            created: prior,
+            created: created,
             startedAt: operationStart,
             reachedDailyLimit: false,
           );
