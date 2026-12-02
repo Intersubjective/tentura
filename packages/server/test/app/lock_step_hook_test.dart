@@ -1,14 +1,18 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart' show Environment;
+import 'package:logging/logging.dart';
 import 'package:tentura_server/data/service/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:test/test.dart';
 
 import '../support/lock_step_hook_contract.dart';
+import '../support/mocks/barrier_lock_step_hook.dart';
 import '../support/session_database_di_harness.dart';
 import '../support/smoke_env.dart';
+import '../support/test_di.config.dart' show GetItInjectableX;
 
 void main() {
   group('Lock step names', () {
@@ -86,6 +90,15 @@ void main() {
       );
     });
 
+    test('the test initializer itself supplies the barrier', () {
+      final testOnly = GetIt.asNewInstance()
+        ..registerSingleton<Logger>(Logger.root);
+      addTearDown(testOnly.reset);
+      testOnly.initTestMocks(environment: Environment.test);
+
+      expect(testOnly.maybeGet<LockStepHook>(), isA<BarrierLockStepHook>());
+    });
+
     test(
       'an armed point resumes independently of another armed point',
       () async {
@@ -160,7 +173,10 @@ void main() {
         'lib/data/service/lock_step_hook.dart',
       ).readAsStringSync();
       expect(adapterSource, contains('class NoopLockStepHook'));
-      expect(adapterSource, contains('class BarrierLockStepHook'));
+      final barrierSource = File(
+        'test/support/mocks/barrier_lock_step_hook.dart',
+      ).readAsStringSync();
+      expect(barrierSource, contains('class BarrierLockStepHook'));
       expect(const NoopLockStepHook(), isA<LockStepHook>());
       expect(BarrierLockStepHook(), isA<LockStepHook>());
     },

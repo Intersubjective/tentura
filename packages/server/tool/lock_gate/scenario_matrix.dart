@@ -6,10 +6,10 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:postgres/postgres.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/postgres_observation.dart';
-import 'package:tentura_server/data/service/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../test/support/mocks/barrier_lock_step_hook.dart';
 import '../../test/support/session_database_di_harness.dart';
 import 'collision_fixture.dart';
 import 'scenario_actions.dart';

@@ -30,6 +30,7 @@ import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/lock_step_hook_contract.dart';
+import '../../support/mocks/barrier_lock_step_hook.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
