@@ -10,12 +10,17 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
+import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/service/lock_step_hook.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
+import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/trust_ledger_port.dart';
+import 'package:tentura_server/domain/trust/ledger_evidence.dart';
+import 'package:tentura_server/domain/trust/trust_evidence_kind.dart';
 import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura_server/domain/use_case/contact_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
@@ -26,9 +31,11 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/domain/use_case/user_erasure_case.dart';
+import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/ledger_pair_checkpoint.dart';
 import '../../support/lock_step_hook_contract.dart';
 import '../../support/mocks/barrier_lock_step_hook.dart';
 import '../../support/owner_graph_contention.dart';
@@ -169,7 +176,10 @@ Future<void> main() async {
         'the transaction stays open and commits after release at $point',
         () async {
           final barrier = await configureBarrierGraph();
-          final scenario = await fixture.prepare(pathForLockStep(point));
+          final scenario = await fixture.prepare(
+            pathForLockStep(point),
+            barrier: barrier,
+          );
           await _checkPause(fixture, barrier, point, scenario);
         },
       );
@@ -412,7 +422,10 @@ WHERE datname = current_database()
     return pair;
   }
 
-  Future<_Scenario> prepare(LockStepPath path) async {
+  Future<_Scenario> prepare(
+    LockStepPath path, {
+    BarrierLockStepHook? barrier,
+  }) async {
     final pair = await _seedPair();
     return switch (path) {
       LockStepPath.accept => _accept(pair),
@@ -426,7 +439,94 @@ WHERE datname = current_database()
       LockStepPath.import => _import(pair),
       LockStepPath.erasure => _erasure(pair),
       LockStepPath.tie => _tie(pair),
+      LockStepPath.votes => _vote(pair),
+      LockStepPath.ledger => _ledger(pair, barrier),
     };
+  }
+
+  _Scenario _vote(_Pair pair) => _Scenario(
+    run: () => getIt<UserTrustEdgeCase>().setUserVote(
+      subjectUserId: pair.owner,
+      objectUserId: pair.joiner,
+      amount: 1,
+    ),
+    read: () => _rows(
+      'SELECT amount FROM public.vote_user '
+      'WHERE subject = @owner AND object = @joiner',
+      {'owner': pair.owner, 'joiner': pair.joiner},
+    ),
+    after: const [
+      [1],
+    ],
+  );
+
+  _Scenario _ledger(_Pair pair, BarrierLockStepHook? barrier) {
+    const source = 'lock-step-ledger';
+    Future<void> record() => getIt<MutatingUnitOfWorkPort>().run(
+      actorUserId: pair.owner,
+      action: () async {
+        if (barrier != null) {
+          await getIt<TenturaDb>().customStatement(
+            "SET LOCAL $ledgerPairCheckpointSetting = 'armed'",
+          );
+        }
+        await getIt<TrustLedgerPort>().record([
+          LedgerEvidence(
+            subjectId: pair.owner,
+            objectId: pair.joiner,
+            kind: TrustEvidenceKind.vouch,
+            count: 1,
+            sourceKey: source,
+          ),
+        ]);
+      },
+    );
+    return _Scenario(
+      run: barrier == null
+          ? record
+          : () => _pauseLedgerProjection(record, barrier),
+      read: () => _rows(
+        'SELECT count FROM public.trust_evidence WHERE source_key = @source '
+        'AND subject_user_id = @owner AND object_user_id = @joiner',
+        {'owner': pair.owner, 'joiner': pair.joiner, 'source': source},
+      ),
+      after: const [
+        [1.0],
+      ],
+    );
+  }
+
+  Future<void> _pauseLedgerProjection(
+    Future<void> Function() record,
+    BarrierLockStepHook barrier,
+  ) async {
+    final gate = await armLedgerPairCheckpoint(observer);
+    var completed = false;
+    final operation = record().whenComplete(() => completed = true)..ignore();
+    final clock = Stopwatch()..start();
+    try {
+      while (!completed && clock.elapsed < ownerGraphWriteLimit) {
+        final waiting = await _sql(
+          '''
+SELECT EXISTS (
+  SELECT 1 FROM pg_stat_activity
+  WHERE datname = current_database() AND @gate = ANY(pg_blocking_pids(pid))
+)
+''',
+          {'gate': gate},
+        );
+        if (waiting.single.single == true) {
+          await barrier.pause(LockStepHook.ledgerAfterPair);
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+      }
+      if (completed) await operation;
+      fail('The projection did not wait at ${LockStepHook.ledgerAfterPair}.');
+    } finally {
+      await releaseLedgerPairCheckpoint(observer);
+      await operation.timeout(ownerGraphWriteLimit);
+    }
   }
 
   Future<void> _probeMergeScope(String owner) {

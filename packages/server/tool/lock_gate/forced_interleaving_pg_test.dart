@@ -20,6 +20,8 @@ const _copy = (path: 'Copy link', point: transactionStart);
 const _merge = (path: 'merge job', point: LockStepHook.mergeAfterScope);
 const _block = (path: 'block', point: LockStepHook.blockAfterCleanup);
 const _unblock = (path: 'unblock', point: transactionStart);
+const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
+const _ledger = (path: 'ledger', point: LockStepHook.ledgerAfterPair);
 const _retryStates = {'40001', '40P01'};
 
 List<String> _recordedOutcomes(Map<String, Object?> row) => [
@@ -373,6 +375,60 @@ void main() {
       await _installBlockPairProbe(connection);
     });
   });
+
+  for (final (first, second) in [(_vote, _ledger), (_ledger, _vote)]) {
+    test('vote_generation_vs_ledger_pair with ${first.path} first', () async {
+      final name = await _nameOf(first, second);
+      expect(name, startsWith('vote_generation_vs_ledger_pair: '));
+      await _withFixture(
+        ['matrix', '--scenario=$name', '--pause-before=run'],
+        (db, _, resume) async {
+          expect(
+            (await db.execute('''
+SELECT vote.amount FROM public.vote_user vote
+JOIN public."user" subject ON subject.id = vote.subject
+JOIN public."user" object ON object.id = vote.object
+WHERE subject.display_name = 'Blair' AND object.display_name = 'Casey'
+''')).singleOrNull?.single,
+            isNot(1),
+            reason: 'The vote must change inside the caller transaction',
+          );
+          final row = scenarios(await resume()).single;
+          expect(_recordedOutcomes(row), [
+            'success',
+            'success',
+          ], reason: '$row');
+          for (final (role, side) in [('first', first), ('second', second)]) {
+            expect(
+              row[role],
+              containsPair(
+                'call',
+                allOf(
+                  containsPair('points', contains(side.point)),
+                  containsPair('transactions', [
+                    [
+                      {'result': 'committed', 'sqlstate': null},
+                    ],
+                  ]),
+                ),
+              ),
+            );
+          }
+          expect(
+            (await db.execute('''
+SELECT vote.amount
+FROM public.trust_evidence evidence
+JOIN public.vote_user vote ON vote.subject = evidence.subject_user_id
+  AND vote.object = evidence.object_user_id
+WHERE evidence.source_key IN ('lock-gate:first', 'lock-gate:second')
+''')).single.single,
+            1,
+            reason: 'The vote and ledger evidence committed for the same pair',
+          );
+        },
+      );
+    });
+  }
 
   test(
     'every reported outcome matches the call and transaction results and a named replay agrees',

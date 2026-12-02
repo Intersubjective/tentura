@@ -4,10 +4,12 @@ import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
+import 'package:tentura_server/data/database/tentura_db.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
@@ -30,6 +32,7 @@ import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/domain/use_case/user_erasure_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 
+import '../../test/support/ledger_pair_checkpoint.dart';
 import 'scenario_registry.dart';
 
 typedef ScenarioAction = Future<void> Function();
@@ -351,15 +354,32 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
     ),
     'ledger' => () => getIt<MutatingUnitOfWorkPort>().run(
       actorUserId: owner,
-      action: () => getIt<TrustLedgerPort>().record([
-        LedgerEvidence(
-          subjectId: owner,
-          objectId: peer,
-          kind: TrustEvidenceKind.vouch,
-          count: 1,
-          sourceKey: 'lock-gate:$op',
-        ),
-      ]),
+      action: () async {
+        final database = getIt<TenturaDb>();
+        await database.customStatement(
+          "SET LOCAL $ledgerPairCheckpointSetting = 'armed'",
+        );
+        await getIt<TrustLedgerPort>().record([
+          LedgerEvidence(
+            subjectId: owner,
+            objectId: peer,
+            kind: TrustEvidenceKind.vouch,
+            count: 1,
+            sourceKey: 'lock-gate:$op',
+          ),
+        ]);
+        // The coordinator records pauses observed while both callers run.
+        // This records a visit when the projection reached the point only
+        // after the coordinator released the first caller and its SQL gate.
+        final reached = await database
+            .customSelect(
+              "SELECT current_setting('$ledgerPairCheckpointSetting') = 'reached' AS reached",
+            )
+            .getSingle();
+        if (reached.read<bool>('reached')) {
+          await getIt<LockStepHook>().pause(LockStepHook.ledgerAfterPair);
+        }
+      },
     ),
     'closure review' => () => getIt<ClosureCase>().setMark(
       userId: owner,

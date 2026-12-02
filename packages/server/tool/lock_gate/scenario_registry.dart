@@ -1,9 +1,22 @@
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
+
 import 'path_table.dart';
 
 typedef ScenarioSide = ({String path, String? checkpoint});
 typedef Scenario = ({ScenarioSide first, ScenarioSide second});
 
 String scenarioName(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.votesAfterVoteWrite,
+      LockStepHook.ledgerAfterPair,
+    })
+    ? 'vote_generation_vs_ledger_pair: ${_orderedName(scenario)}'
+    : _orderedName(scenario);
+
+String _orderedName(Scenario scenario) =>
     '${scenario.first.path}@${pointName(scenario.first)} → '
     '${scenario.second.path}@${pointName(scenario.second)}';
 

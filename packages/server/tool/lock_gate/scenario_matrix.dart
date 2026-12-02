@@ -9,6 +9,7 @@ import 'package:tentura_server/data/database/postgres_observation.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../test/support/ledger_pair_checkpoint.dart';
 import '../../test/support/mocks/barrier_lock_step_hook.dart';
 import '../../test/support/session_database_di_harness.dart';
 import 'collision_fixture.dart';
@@ -150,18 +151,32 @@ Future<Map<String, Object>> _interleave(
 ) async {
   final a = _Caller(scenario.first);
   final b = _Caller(scenario.second);
+  final ledgerGate = [a, b].any((caller) => caller.hasLedgerCheckpoint)
+      ? await armLedgerPairCheckpoint(db)
+      : null;
   final firstResult = a.run(first);
   Future<Map<String, Object>>? secondResult;
   final budget = Stopwatch()..start();
   const limit = Duration(seconds: 9);
   try {
-    await Future.any<void>([a.reached, firstResult]).timeout(limit);
+    await (a.hasLedgerCheckpoint
+            ? _waitForStop(db, a, ledgerGate: ledgerGate)
+            : Future.any<void>([a.reached, firstResult]))
+        .timeout(limit);
     final started = b.run(second);
     secondResult = started;
-    await _waitForSecond(db, a, b).timeout(limit - budget.elapsed);
+    await _waitForStop(
+      db,
+      b,
+      first: a,
+      ledgerGate: ledgerGate,
+    ).timeout(limit - budget.elapsed);
   } finally {
     a.release();
     b.release();
+    if (ledgerGate != null) {
+      await releaseLedgerPairCheckpoint(db);
+    }
     if (secondResult == null) await firstResult;
   }
 
@@ -175,27 +190,32 @@ Future<Map<String, Object>> _interleave(
   };
 }
 
-Future<void> _waitForSecond(
+Future<void> _waitForStop(
   Connection db,
-  _Caller first,
-  _Caller second,
-) async {
-  while (!second.stopped) {
-    final a = first.backend;
-    final b = second.backend;
-    if (first.stopped && a == null) return;
-    if (a != null && b != null && a != b) {
+  _Caller caller, {
+  _Caller? first,
+  int? ledgerGate,
+}) async {
+  while (!caller.stopped) {
+    final otherPid = first?.backend;
+    final pid = caller.backend;
+    if (first != null && first.stopped && otherPid == null) return;
+    if (pid != null) {
       final result = await db.execute(
         Sql.named('''
-SELECT EXISTS (
-  SELECT 1 FROM pg_stat_activity
-  WHERE datname = current_database() AND pid = @second::int
-    AND @first::int = ANY(pg_blocking_pids(pid))
-)
+SELECT pg_blocking_pids(pid) FROM pg_stat_activity
+WHERE datname = current_database() AND pid = @pid::int
 '''),
-        parameters: {'first': a, 'second': b},
+        parameters: {'pid': pid},
       );
-      if (result.single.single == true) return;
+      final blockers = result.singleOrNull?.single;
+      if (blockers is List<Object?>) {
+        if (caller.hasLedgerCheckpoint && blockers.contains(ledgerGate)) {
+          unawaited(caller.visit(LockStepHook.ledgerAfterPair));
+          return;
+        }
+        if (blockers.contains(int.tryParse(otherPid ?? ''))) return;
+      }
     }
     await Future<void>.delayed(const Duration(milliseconds: 5));
   }
@@ -242,6 +262,8 @@ final class _Caller implements PostgresObservation {
   };
 
   bool get stopped => _completed || _reached;
+  bool get hasLedgerCheckpoint =>
+      side.checkpoint == LockStepHook.ledgerAfterPair;
 
   Future<void> visit(String point) async {
     _points.add(point);

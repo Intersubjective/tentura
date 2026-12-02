@@ -19,6 +19,8 @@ enum LockStepPath {
   import,
   erasure,
   tie,
+  votes,
+  ledger,
 }
 
 LockStepPath pathForLockStep(String point) =>

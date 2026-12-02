@@ -554,6 +554,18 @@ WHERE source_key = @source AND retracted_at IS NULL
             on: 'AFTER INSERT ON public.trust_evidence',
             when: "NEW.source_key = '${evidence.sourceKey}'",
           );
+          // Recreate the removed generation dependency in this fixture so
+          // the test still exercises a real deadlock and invite retry.
+          await fixture.sql('''
+CREATE TRIGGER test_ledger_generation_wait
+AFTER INSERT OR UPDATE ON public.user_trust_edge
+FOR EACH STATEMENT EXECUTE FUNCTION public.bump_visibility_trust_generation()
+''');
+          addTearDown(
+            () => fixture.sql(
+              'DROP TRIGGER test_ledger_generation_wait ON public.user_trust_edge',
+            ),
+          );
           // The vote statement takes the generation row. While it is paused,
           // the ledger takes the pair lock and reaches its generation wait.
           // When accept resumes, it starts waiting with the cycle already closed.
