@@ -80,6 +80,7 @@ const _acceptPair = (
 const _sequences = <String, List<_Lock>>{
   'anchor batch': [
     _viewer,
+    ('Request', 'pinned Request rows', 'batch pins a Request'),
     ('user', 'PERSON target accounts in id order', 'batch names a PERSON'),
     ('anchor cursor', 'viewer cursor', null),
   ],

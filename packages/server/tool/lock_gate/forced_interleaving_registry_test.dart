@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:test/test.dart';
 
 import 'ci_selection_probe.dart';
@@ -57,6 +58,40 @@ Iterable<Interleaving> _atEveryPoint(
 }
 
 void main() {
+  test(
+    'the Request pin and account erasure collision is named in both orders',
+    () async {
+      const batch = (
+        path: 'anchor batch',
+        point: LockStepHook.anchorAfterCursor,
+      );
+      const erasure = (
+        path: 'account erasure',
+        point: LockStepHook.erasureAfterHierarchy,
+      );
+      final rows = await _list();
+      final names = <String, String>{};
+      for (final (first, second) in [(batch, erasure), (erasure, batch)]) {
+        final matches = rows.where(
+          (row) => interleaving(row) == (first: first, second: second),
+        );
+        expect(matches, hasLength(1));
+        final name = matches.single['name']! as String;
+        final orderedName =
+            '${first.path}@${first.point} → ${second.path}@${second.point}';
+        names[orderedName] = name;
+      }
+      expect(names, {
+        for (final orderedName in names.keys)
+          orderedName: matches(RegExp('^.+: ${RegExp.escape(orderedName)}\$')),
+      });
+      expect(
+        names.values.map((name) => name.split(': ').first).toSet(),
+        hasLength(1),
+      );
+    },
+  );
+
   test(
     'the opt-in scenario registry covers every built-in resource pair',
     () async {

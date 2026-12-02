@@ -331,10 +331,22 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
   final erasesPinnedPerson =
       paths.containsAll({'anchor batch', 'account erasure'}) ||
       checkpoints.contains(LockStepHook.erasureAnchorBeforeCursor);
-  final sharesPersonTarget =
-      erasesPinnedPerson ||
-      checkpoints.contains(LockStepHook.tagRestoreBeforeMemberFk);
+  final peerRequest = isMixedAnchorErasure(scenario)
+      ? (await getIt<BeaconCase>().create(
+          userId: peer,
+          title: 'Request pinned during erasure',
+          description: 'A published Request owned by the pinned person.',
+        )).id
+      : null;
   final personTarget = ConstellationAnchorPersonTarget(peer);
+  final anchorTarget = switch (peerRequest) {
+    final request? => ConstellationAnchorBeaconTarget(request),
+    null
+        when erasesPinnedPerson ||
+            checkpoints.contains(LockStepHook.tagRestoreBeforeMemberFk) =>
+      personTarget,
+    null => ConstellationAnchorPhantomTarget(phantom),
+  };
   if (erasesPinnedPerson) {
     await getIt<ConstellationAnchorCase>().apply(
       viewerId: owner,
@@ -362,15 +374,19 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
           AnchorApplyOp(
             clientOpId: op,
             kind: AnchorOpKind.upsert,
-            target: sharesPersonTarget
-                ? personTarget
-                : ConstellationAnchorPhantomTarget(phantom),
+            target: anchorTarget,
             position: const ConstellationAnchorPosition(
               xUnits: 9.5,
               yUnits: 18.75,
               coordinateSpaceVersion: 1,
             ),
           ),
+          if (peerRequest != null)
+            AnchorApplyOp(
+              clientOpId: '$op-unpin-author',
+              kind: AnchorOpKind.delete,
+              target: personTarget,
+            ),
         ],
       );
     },

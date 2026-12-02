@@ -149,6 +149,7 @@ const _acceptPair = (
 const pathTable = <String, List<LockStep>>{
   'anchor batch': [
     _viewer,
+    (ResourceKind.request, 'pinned Request rows', 'batch pins a Request'),
     (
       ResourceKind.user,
       'PERSON target accounts in id order',

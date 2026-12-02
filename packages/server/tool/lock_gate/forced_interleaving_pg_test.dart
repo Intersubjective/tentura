@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import 'matrix_cli_test_support.dart';
 import 'matrix_invitation_pg_test_support.dart';
+import 'mixed_anchor_erasure_pg_test_support.dart';
 import 'path_table.dart';
 
 const _tag = (path: 'tag ops', point: LockStepHook.tagAfterScope);
@@ -413,6 +414,8 @@ Future<int> _committedMemberships(Connection db) async =>
         as int;
 
 void main() {
+  mixedAnchorErasureTests();
+
   setUpAll(() async {
     await _withFixture(['fixture'], (connection, _, _) async {
       final result = await connection.execute(

@@ -4,6 +4,8 @@ import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show ServerException, Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
@@ -93,7 +95,10 @@ DO UPDATE SET revision = EXCLUDED.revision
         ? null
         : () => _lockStepHook.pause(LockStepHook.anchorAfterScopeWait),
     (_) async {
-      final existingTargets = await _resolveBatchTargets(viewerId, ops);
+      final (:existingTargets, :requestAuthors) = await _resolveBatchTargets(
+        viewerId,
+        ops,
+      );
       final (
         watermark: before,
         :resetRevision,
@@ -155,10 +160,8 @@ WHERE viewer_id = $1 AND (target_kind, target_id) IN (
           (row.read<String>('target_kind'), row.read<String>('target_id')):
               ConstellationAnchorRevision(row.read<BigInt>('revision')),
       };
-      // Decide every operation in input order. The cursor is locked, so each
-      // accepted write advances it by exactly one: the resulting revisions are
-      // known before any write, and the writes, watermarks and op-log rows go
-      // to the server in one round trip (m0231 verifies the predicted revisions).
+      // Decide every operation in input order under the cursor lock. The
+      // writes, watermarks and op-log rows go to the server in one round trip.
       final results = <AnchorApplyOpResult>[];
       final writes = _BatchWrites(viewerId);
       var revision = before.revision.value;
@@ -189,7 +192,26 @@ WHERE viewer_id = $1 AND (target_kind, target_id) IN (
         if (rejection != null) {
           result = rejection;
         } else {
-          revision += BigInt.one;
+          // A fresh pin of a Request followed by unpinning the author is one
+          // replacement. Its two per-target results share the same revision.
+          final sharesRequestRevision = switch ((ops, results)) {
+            (
+              [
+                AnchorApplyOp(
+                  kind: AnchorOpKind.upsert,
+                  target: ConstellationAnchorBeaconTarget(id: final request),
+                ),
+                AnchorApplyOp(
+                  kind: AnchorOpKind.delete,
+                  target: ConstellationAnchorPersonTarget(id: final author),
+                ),
+              ],
+              [AnchorApplyOpResult(status: AnchorOpStatus.ok, replayed: false)],
+            ) =>
+              requestAuthors[request] == author,
+            _ => false,
+          };
+          if (!sharesRequestRevision) revision += BigInt.one;
           result = AnchorApplyOpResult(
             clientOpId: op.clientOpId,
             status: AnchorOpStatus.ok,
@@ -253,19 +275,60 @@ WHERE viewer_id = $1 AND (target_kind, target_id) IN (
     },
   );
 
-  Future<Set<ConstellationAnchorTarget>> _resolveBatchTargets(
+  Future<
+    ({
+      Set<ConstellationAnchorTarget> existingTargets,
+      Map<String, String> requestAuthors,
+    })
+  >
+  _resolveBatchTargets(
     String viewerId,
     List<AnchorApplyOp> ops,
   ) async {
     final targets = [
       for (final op in ops)
-        if (op.kind == AnchorOpKind.upsert ||
-            op.target.kind == ConstellationAnchorTargetKind.person)
+        if (op.target.kind == ConstellationAnchorTargetKind.person ||
+            (op.kind == AnchorOpKind.upsert &&
+                op.target.kind == ConstellationAnchorTargetKind.phantom))
           op.target,
     ];
-    if (targets.isEmpty) return {};
-    // Erasure locks the person before its FK action advances the viewer
-    // cursor. Follow that order even when the batch only removes the pin.
+    final beaconIds = [
+      for (final op in ops)
+        if (op.kind == AnchorOpKind.upsert &&
+            op.target.kind == ConstellationAnchorTargetKind.beacon)
+          op.target.id,
+    ];
+    // Erasure takes the owned Request row before the account row, then
+    // advances affected viewer cursors. Acquire the same locks in that order.
+    final beacons = beaconIds.isEmpty
+        ? const <QueryRow>[]
+        : await _db
+              .customSelect(
+                r'''
+SELECT id, kind, user_id FROM public.beacon
+WHERE id = ANY($1::text[]) AND (status <> $2 OR user_id IS NOT NULL)
+ORDER BY id
+FOR KEY SHARE
+''',
+                variables: [
+                  Variable(TypedValue(Type.textArray, beaconIds)),
+                  Variable<int>(BeaconStatus.deleted.smallintValue),
+                ],
+              )
+              .get();
+    final existingTargets = <ConstellationAnchorTarget>{};
+    final requestAuthors = <String, String>{};
+    for (final row in beacons) {
+      final id = row.read<String>('id');
+      final author = row.readNullable<String>('user_id');
+      existingTargets.add(ConstellationAnchorTarget.beacon(id));
+      if (author != null && row.read<int>('kind') == BeaconKind.request.value) {
+        requestAuthors[id] = author;
+      }
+    }
+    if (targets.isEmpty) {
+      return (existingTargets: existingTargets, requestAuthors: requestAuthors);
+    }
     final rows = await _db
         .customSelect(
           r'''
@@ -278,9 +341,6 @@ WHERE viewer_id = $1 AND (target_kind, target_id) IN (
           FOR KEY SHARE OF u
         )
         SELECT 'PERSON' AS target_kind, id AS target_id FROM people
-        UNION ALL
-        SELECT t.kind, t.id FROM targets t
-        JOIN public.beacon b ON b.id = t.id WHERE t.kind = 'BEACON'
         UNION ALL
         SELECT t.kind, t.id FROM targets t
         JOIN public.phantom p ON p.id = t.id
@@ -300,7 +360,8 @@ WHERE viewer_id = $1 AND (target_kind, target_id) IN (
           ],
         )
         .get();
-    return rows.map(readConstellationAnchorTarget).toSet();
+    existingTargets.addAll(rows.map(readConstellationAnchorTarget));
+    return (existingTargets: existingTargets, requestAuthors: requestAuthors);
   }
 
   Future<Map<ConstellationAnchorTarget, ConstellationAnchor>> _storedAnchors(

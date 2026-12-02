@@ -10,9 +10,10 @@ import 'package:test/test.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
-    hide ConstellationAnchor;
+    hide ConstellationAnchor, isNotNull, isNull;
 import 'package:tentura_server/data/repository/constellation_anchor_repository.dart';
 import 'package:tentura_server/data/database/postgres_serialization_retry.dart';
+import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../database/constellation_anchor_pg_retry_probe.dart';
@@ -134,6 +135,73 @@ ON CONFLICT (id) DO NOTHING
       await writer.close();
       await target.drop();
     });
+
+    test(
+      'pinning a Request and unpinning its author retains a tombstone and advances the cursor once',
+      () async {
+        await repo1.applyAnchorUpsert(
+          viewerId: viewer,
+          context: kConstellationContext,
+          target: ConstellationAnchorTarget.person(person),
+          position: pos(1, 2),
+        );
+        final before = await repo1.readWatermark(viewer);
+        final requestPosition = pos(9.5, 18.75);
+        final result = await repo1.applyBatch(
+          viewerId: viewer,
+          ops: [
+            AnchorApplyOp(
+              clientOpId: 'pin-request',
+              kind: AnchorOpKind.upsert,
+              target: ConstellationAnchorTarget.beacon(beacon),
+              position: requestPosition,
+            ),
+            AnchorApplyOp(
+              clientOpId: 'unpin-author',
+              kind: AnchorOpKind.delete,
+              target: ConstellationAnchorTarget.person(person),
+            ),
+          ],
+        );
+        expect(result.results.map((op) => (op.clientOpId, op.status)), [
+          ('pin-request', AnchorOpStatus.ok),
+          ('unpin-author', AnchorOpStatus.ok),
+        ]);
+        final rows = await readStoredConstellationAnchors(
+          writer,
+          viewerId: viewer,
+        );
+        final request = rows.singleWhere((row) => row['beacon_id'] == beacon);
+        expect(request['x_units'], requestPosition.xUnits);
+        expect(request['y_units'], requestPosition.yUnits);
+        expect(
+          request['coordinate_space_version'],
+          requestPosition.coordinateSpaceVersion,
+        );
+        expect(request['tombstone_at'], isNull);
+        final after = await repo1.readWatermark(viewer);
+        expect(result.beforeRevision, before);
+        expect(result.afterRevision, after);
+        expect(
+          {
+            'author pin': rows
+                .where((row) => row['target_kind'] == 'PERSON')
+                .toList(),
+            'revision advance': after.value - before.value,
+          },
+          {
+            'author pin': [
+              allOf(
+                containsPair('target_id', person),
+                containsPair('person_id', isNull),
+                containsPair('tombstone_at', isNotNull),
+              ),
+            ],
+            'revision advance': BigInt.one,
+          },
+        );
+      },
+    );
 
     test(
       'same-target concurrent upserts settle with last-write-wins ordering',
