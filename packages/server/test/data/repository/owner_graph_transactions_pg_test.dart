@@ -453,8 +453,9 @@ Future<void> main() async {
           sql.statements.firstWhere(
             (statement) => !statement.startsWith('set '),
           ),
-          contains('pg_try_advisory_xact_lock'),
-          reason: 'The try-lock must precede snapshot-acquiring statements.',
+          contains('pg_try_advisory_lock'),
+          reason:
+              'The session lock must precede snapshot-acquiring statements.',
         );
         await _expectScopeCleared(db, state.pid);
       },
@@ -505,12 +506,12 @@ Future<void> main() async {
           );
           expect(
             otherSql.statements,
-            contains(contains('pg_try_advisory_xact_lock')),
+            contains(contains('pg_try_advisory_lock')),
           );
           expect(
             readerCalls,
             0,
-            reason: 'The stale attempt must not reach the body.',
+            reason: 'The snapshot body must wait for the owner lock.',
           );
         } finally {
           releaseWriter.complete();
@@ -522,7 +523,8 @@ Future<void> main() async {
 
         expect(readerCalls, 1);
         expect(otherSql.begins, 2);
-        expect(otherSql.rollbacks, 1);
+        expect(otherSql.rollbacks, 0);
+        expect(await _tryOwnerLock(session.writer, _ownerA), isTrue);
       },
     );
 
@@ -567,7 +569,7 @@ Future<void> main() async {
           expect(bodyRan, isFalse);
           expect(
             sql.statements,
-            contains(contains('pg_try_advisory_xact_lock')),
+            contains(contains('pg_try_advisory_lock')),
           );
           expect(await _tryOwnerLock(session.writer, _ownerA), isFalse);
         } finally {

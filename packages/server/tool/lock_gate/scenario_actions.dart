@@ -281,12 +281,17 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       await phantoms.create(ownerId: owner, name: 'Private neighbour');
     },
     'phantom batch create' || 'import' => () async {
-      await phantoms.createBatch(
-        ownerId: owner,
-        contacts: const [(name: 'Imported neighbour', emails: [], phones: [])],
-        keepContacts: false,
-        clientOpId: op,
-      );
+      final chunks = isImportAnchor(scenario) ? 3 : 1;
+      for (var chunk = 0; chunk < chunks; chunk++) {
+        await phantoms.createBatch(
+          ownerId: owner,
+          contacts: [
+            (name: 'Imported neighbour ${chunk + 1}', emails: [], phones: []),
+          ],
+          keepContacts: false,
+          clientOpId: '$op-$chunk',
+        );
+      }
     },
     'phantom delete' => () async {
       await phantoms.delete(ownerId: owner, id: phantom);

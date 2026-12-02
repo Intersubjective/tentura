@@ -1,4 +1,4 @@
-/// A checkpoint that a test can pause while the caller owns its transaction.
+/// A checkpoint where a test can pause a caller to control an interleaving.
 abstract interface class LockStepHook {
   static const acceptAfterClaim = 'accept.afterClaim';
   static const mergeAfterScope = 'merge.afterScope';
@@ -8,6 +8,8 @@ abstract interface class LockStepHook {
   static const deliveryAfterPostLock = 'delivery.afterPostLock';
   static const tagAfterScope = 'tag.afterScope';
   static const tagRestoreBeforeMemberFk = 'tag.restoreBeforeMemberFk';
+  static const anchorBeforeScopeAttempt = 'anchor.beforeScopeAttempt';
+  static const anchorAfterScopeWait = 'anchor.afterScopeWait';
   static const anchorAfterCursor = 'anchor.afterCursor';
   static const importAfterScope = 'import.afterScope';
   static const erasureAfterHierarchy = 'erasure.afterHierarchy';
@@ -25,6 +27,8 @@ abstract interface class LockStepHook {
     deliveryAfterPostLock,
     tagAfterScope,
     tagRestoreBeforeMemberFk,
+    anchorBeforeScopeAttempt,
+    anchorAfterScopeWait,
     anchorAfterCursor,
     importAfterScope,
     erasureAfterHierarchy,

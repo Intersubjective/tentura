@@ -149,6 +149,10 @@ Future<Map<String, Object>> _interleave(
   ScenarioAction first,
   ScenarioAction second,
 ) async {
+  if (isImportAnchor(scenario)) {
+    return _interleaveImportAnchor(db, scenario, first, second);
+  }
+
   final a = _Caller(scenario.first);
   // In the erasure-first replay, keep erasure paused until restore reaches
   // its PostgreSQL lock wait, even if restore has already visited its hook.
@@ -185,6 +189,58 @@ Future<Map<String, Object>> _interleave(
     if (ledgerGate != null) {
       await releaseLedgerPairCheckpoint(db);
     }
+    if (secondResult == null) await firstResult;
+  }
+
+  final results = await Future.wait([firstResult, secondResult]).timeout(
+    limit - budget.elapsed,
+  );
+  return {
+    'name': scenarioName(scenario),
+    'first': results[0],
+    'second': results[1],
+  };
+}
+
+Future<Map<String, Object>> _interleaveImportAnchor(
+  Connection db,
+  Scenario scenario,
+  ScenarioAction first,
+  ScenarioAction second,
+) async {
+  final importFirst = scenario.first.path == 'import';
+  final a = _Caller(scenario.first);
+  final b = _Caller(scenario.second);
+  final importer = importFirst ? a : b;
+  final anchor = importFirst ? b : a;
+  final budget = Stopwatch()..start();
+  const limit = Duration(seconds: 9);
+  Future<void> wait(Future<void> event) =>
+      event.timeout(limit - budget.elapsed);
+
+  final firstResult = a.run(first);
+  Future<Map<String, Object>>? secondResult;
+  try {
+    await wait(Future.any<void>([a.reached, firstResult]));
+    final started = b.run(second);
+    secondResult = started;
+    final importResult = importFirst ? firstResult : started;
+    final anchorResult = importFirst ? started : firstResult;
+
+    while (!anchor.completed && !importer.completed) {
+      await wait(Future.any<void>([importer.reached, importResult]));
+      await wait(Future.any<void>([anchor.reached, anchorResult]));
+      if (anchor.completed || importer.completed) break;
+
+      anchor.resumeAndRearm();
+      // Keep the chunk paused until PostgreSQL confirms the anchor has
+      // actually started waiting for its lock.
+      await wait(_waitForStop(db, anchor, first: importer));
+      importer.resumeAndRearm();
+    }
+  } finally {
+    a.release();
+    b.release();
     if (secondResult == null) await firstResult;
   }
 
@@ -272,7 +328,8 @@ final class _Caller implements PostgresObservation {
     null => _start.future,
   };
 
-  bool get stopped => _completed || _reached;
+  bool get completed => _completed;
+  bool get stopped => completed || _reached;
   bool get hasLedgerCheckpoint =>
       side.checkpoint == LockStepHook.ledgerAfterPair;
 
@@ -302,6 +359,15 @@ final class _Caller implements PostgresObservation {
         _ => null,
       },
     ));
+  }
+
+  void resumeAndRearm() {
+    final point = side.checkpoint;
+    if (point == null) throw StateError('A repeating checkpoint is required');
+    _barrier
+      ..release(point)
+      ..arm(point);
+    _reached = false;
   }
 
   void release() {

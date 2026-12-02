@@ -845,6 +845,8 @@ final class _ObservedOwnerGraph implements OwnerGraphTransactionPort {
     String actorUserId,
     Future<T> Function(OwnerGraphScope scope) body, {
     int maxAttempts = 3,
+    Future<void> Function()? beforeScopeAttempt,
+    Future<void> Function()? afterScopeWait,
   }) {
     calls.add((owners: {ownerId}, actor: actorUserId, repeatableRead: true));
     return delegate.runRepeatableRead(
@@ -852,6 +854,8 @@ final class _ObservedOwnerGraph implements OwnerGraphTransactionPort {
       actorUserId,
       body,
       maxAttempts: maxAttempts,
+      beforeScopeAttempt: beforeScopeAttempt,
+      afterScopeWait: afterScopeWait,
     );
   }
 }

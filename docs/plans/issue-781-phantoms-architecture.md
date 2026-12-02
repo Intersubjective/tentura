@@ -669,12 +669,13 @@ correct.
   held one — no savepoint, no inner retry, held set unchanged — and throws
   otherwise.
 - `runRepeatableRead(ownerId, actorUserId, …)` — the anchor batch and layout
-  snapshots: opens the REPEATABLE READ transaction, try-locks the scope as
-  its first statement and retries after a wait (today's
-  `lockConstellationViewerBatch` logic on the new key), and sets
-  `tentura.owner_scopes` like `run`. It retries on *any* wait, and the one
-  key now also covers first-seen writes and tag ops, so M0b carries a perf
-  test of batch retries under the 3-attempt / 5 s budget. M0b is therefore
+  snapshots: takes the owner advisory lock on the leased PostgreSQL session
+  before opening the REPEATABLE READ transaction. It then takes the
+  transaction lock on the same backend and sets `tentura.owner_scopes` like
+  `run`. The session keeps the lock through transaction completion and
+  releases it before returning the lease. A wait leaves the retry attempts
+  available for transaction conflicts and uses the same five-second budget.
+  The owner key also covers first-seen writes and tag ops. M0b is therefore
   not contention-neutral: a tag edit or an import now competes with an
   in-flight anchor batch. Imports commit in chunks of ≤ 20 phantoms so no
   scope is held long, and the perf test also covers a Field read's

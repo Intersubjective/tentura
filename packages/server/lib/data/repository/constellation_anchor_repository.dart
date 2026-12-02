@@ -86,6 +86,12 @@ DO UPDATE SET revision = EXCLUDED.revision
     viewerId,
     viewerId,
     maxAttempts: applyBatchMaxAttempts,
+    beforeScopeAttempt: _lockStepHook == null
+        ? null
+        : () => _lockStepHook.pause(LockStepHook.anchorBeforeScopeAttempt),
+    afterScopeWait: _lockStepHook == null
+        ? null
+        : () => _lockStepHook.pause(LockStepHook.anchorAfterScopeWait),
     (_) async {
       final (
         watermark: before,

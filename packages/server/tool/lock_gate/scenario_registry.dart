@@ -14,7 +14,21 @@ bool isTagRestoreErasure(Scenario scenario) =>
       LockStepHook.erasureAfterUserDeleteLock,
     });
 
-String scenarioName(Scenario scenario) => isTagRestoreErasure(scenario)
+const importAnchorScenario = 'import_chunks_exhaust_anchor_snapshot_retries';
+
+bool isImportAnchor(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.importAfterScope,
+      LockStepHook.anchorBeforeScopeAttempt,
+    }) &&
+    {scenario.first.path, scenario.second.path}.contains('import');
+
+String scenarioName(Scenario scenario) => isImportAnchor(scenario)
+    ? '$importAnchorScenario: ${_orderedName(scenario)}'
+    : isTagRestoreErasure(scenario)
     ? 'tag_restore_parent_disappears_during_fk_check: ${_orderedName(scenario)}'
     : {
         scenario.first.checkpoint,

@@ -22,5 +22,7 @@ abstract interface class OwnerGraphTransactionPort {
     String actorUserId,
     Future<T> Function(OwnerGraphScope scope) body, {
     int maxAttempts = 3,
+    Future<void> Function()? beforeScopeAttempt,
+    Future<void> Function()? afterScopeWait,
   });
 }

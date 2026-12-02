@@ -1006,5 +1006,7 @@ final class _InterruptedDelivery implements OwnerGraphTransactionPort {
     String actorUserId,
     Future<T> Function(OwnerGraphScope scope) body, {
     int maxAttempts = 3,
+    Future<void> Function()? beforeScopeAttempt,
+    Future<void> Function()? afterScopeWait,
   }) => throw UnsupportedError('Delivery requires a write transaction');
 }

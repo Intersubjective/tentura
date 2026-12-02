@@ -40,7 +40,11 @@ Iterable<(PathPair, Set<ResourceKind>)> resourcePairs(
 }
 
 List<String> pathPoints(String path) => switch (path) {
-  'anchor batch' => const [LockStepHook.anchorAfterCursor],
+  'anchor batch' => const [
+    LockStepHook.anchorBeforeScopeAttempt,
+    LockStepHook.anchorAfterScopeWait,
+    LockStepHook.anchorAfterCursor,
+  ],
   'tag ops' => const [
     LockStepHook.tagAfterScope,
     LockStepHook.tagRestoreBeforeMemberFk,

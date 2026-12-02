@@ -30,6 +30,11 @@ const _block = (path: 'block', point: LockStepHook.blockAfterCleanup);
 const _unblock = (path: 'unblock', point: transactionStart);
 const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
 const _ledger = (path: 'ledger', point: LockStepHook.ledgerAfterPair);
+const _import = (path: 'import', point: LockStepHook.importAfterScope);
+const _anchor = (
+  path: 'anchor batch',
+  point: LockStepHook.anchorBeforeScopeAttempt,
+);
 const _retryStates = {'40001', '40P01'};
 
 List<String> _recordedOutcomes(Map<String, Object?> row) => [
@@ -383,6 +388,85 @@ void main() {
       await _installBlockPairProbe(connection);
     });
   });
+
+  for (final (first, second) in [(_import, _anchor), (_anchor, _import)]) {
+    test(
+      'import_chunks_exhaust_anchor_snapshot_retries with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(
+          name,
+          startsWith('import_chunks_exhaust_anchor_snapshot_retries: '),
+        );
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final row = scenarios(await resume()).single;
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            final importFirst = first == _import;
+            expect(
+              row[importFirst ? 'first' : 'second'],
+              containsPair(
+                'call',
+                allOf(
+                  containsPair(
+                    'points',
+                    contains(LockStepHook.importAfterScope),
+                  ),
+                  containsPair(
+                    'transactions',
+                    List.filled(3, [
+                      {'result': 'committed', 'sqlstate': null},
+                    ]),
+                  ),
+                ),
+              ),
+            );
+            expect(
+              row[importFirst ? 'second' : 'first'],
+              containsPair(
+                'call',
+                allOf(
+                  containsPair(
+                    'points',
+                    containsAll([
+                      LockStepHook.anchorBeforeScopeAttempt,
+                      LockStepHook.anchorAfterScopeWait,
+                      LockStepHook.anchorAfterCursor,
+                    ]),
+                  ),
+                  containsPair(
+                    'transactions',
+                    List.filled(2, [
+                      {'result': 'committed', 'sqlstate': null},
+                    ]),
+                  ),
+                ),
+              ),
+              reason: 'Waiting for the scope must leave a usable snapshot.',
+            );
+            expect(
+              (await db.execute('''
+SELECT count(*) FROM public.phantom
+WHERE display_name LIKE 'Imported neighbour %'
+''')).single.single,
+              3,
+            );
+            expect(
+              (await db.execute('''
+SELECT count(*) FROM public.constellation_anchor
+WHERE x_units = 9.5 AND y_units = 18.75 AND tombstone_at IS NULL
+''')).single.single,
+              1,
+            );
+          },
+        );
+      },
+    );
+  }
 
   for (final (first, second) in [(_erase, _restore), (_restore, _erase)]) {
     test(
