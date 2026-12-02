@@ -42,7 +42,7 @@ Future<void> main(List<String> args) async {
           }),
         );
       case ['matrix']:
-        await _runMatrix(const []);
+        await _run('scenario_matrix.dart', const []);
       case ['matrix', final String selection, ...final rest]
           when selection.startsWith('--scenario=') &&
               (rest.isEmpty ||
@@ -51,10 +51,12 @@ Future<void> main(List<String> args) async {
         if (!scenarios.containsKey(name)) {
           throw FormatException('Unknown scenario "$name"');
         }
-        await _runMatrix([name, ...rest]);
+        await _run('scenario_matrix.dart', [name, ...rest]);
+      case ['soak', ...final options]:
+        await _run('seeded_soak.dart', options);
       default:
         throw const FormatException(
-          'Usage: dart tool/lock_gate/lock_gate.dart paths | check | fixture [--pause-before=seed] | matrix [--list | --scenario=NAME [--pause-before=run]]',
+          'Usage: dart tool/lock_gate/lock_gate.dart paths | check | fixture [--pause-before=seed] | matrix [--list | --scenario=NAME [--pause-before=run]] | soak [--seed=INTEGER] [--duration=30m]',
         );
     }
   } on FormatException catch (error) {
@@ -65,10 +67,10 @@ Future<void> main(List<String> args) async {
 
 // Keep metadata queries independent of the server graph. The runner inherits
 // the same streams for the fixture's interactive inspection protocol.
-Future<void> _runMatrix(List<String> args) async {
+Future<void> _run(String script, List<String> args) async {
   final runner = await Process.start(
     Platform.resolvedExecutable,
-    [Platform.script.resolve('scenario_matrix.dart').toFilePath(), ...args],
+    [Platform.script.resolve(script).toFilePath(), ...args],
     mode: ProcessStartMode.inheritStdio,
   );
   exitCode = await runner.exitCode;

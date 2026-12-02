@@ -1,0 +1,31 @@
+query SoakPrivacy($invite: String!, $request: String!) {
+  invitationById(id: $invite) {
+    phantom_id
+    addressee_name
+    issuer { id displayName }
+  }
+  beaconForwardGraph(id: $request) {
+    authorId
+    viewerId
+    helpOffererIds
+    edges {
+      senderId
+      recipientId
+      sender { userId displayName }
+      recipient { userId displayName }
+    }
+    path { userId displayName }
+  }
+  attentionFeed(view: "all") {
+    page {
+      items {
+        actorUserId
+        title
+        body
+        targetEntityId
+        presentationPayloadJson
+        provenanceJson
+      }
+    }
+  }
+}

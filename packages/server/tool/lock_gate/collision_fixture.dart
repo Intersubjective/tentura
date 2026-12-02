@@ -74,6 +74,7 @@ final class CollisionFixtureStore {
     required Future<T> Function(String) run,
     String? template,
     Future<void> Function(String)? beforeSeed,
+    bool measureLocks = false,
   }) async {
     final database = generateId('tentura_test_lock_gate_');
     // Never replace an existing database, even if a generated name collides.
@@ -81,6 +82,14 @@ final class CollisionFixtureStore {
       'CREATE DATABASE "$database" TEMPLATE "${template ?? 'template0'}"',
     );
     try {
+      if (measureLocks) {
+        await _admin.execute(
+          "ALTER DATABASE \"$database\" SET deadlock_timeout = '100ms'",
+        );
+        await _admin.execute(
+          'ALTER DATABASE "$database" SET log_lock_waits = on',
+        );
+      }
       if (template == null) {
         final writer = await connect(database);
         try {
