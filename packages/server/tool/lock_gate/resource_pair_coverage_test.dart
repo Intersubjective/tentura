@@ -146,6 +146,7 @@ const _sequences = <String, List<_Lock>>{
     _sender,
     ('Post', 'delivery advisory lock for forwarded Request', null),
     ('Request', 'forwarded Request row', null),
+    ('user', 'pending forward recipient', 'recipient still exists'),
     _chain,
     ('Request', 'pending forward row', null),
     _forwardTrust,
@@ -198,6 +199,7 @@ const _sequences = <String, List<_Lock>>{
     ('Request', 'owned Request row', 'has owned Request'),
     ('Post', 'owned Post row', 'has owned Post'),
     ('user', 'erased account', null),
+    ('Request', 'pending forward row', 'erased account is recipient'),
     ('anchor cursor', 'affected viewer cursor', 'erases a pinned person'),
   ],
   'draft deletion': [

@@ -216,6 +216,27 @@ ORDER BY created_at, id
   );
 
   @override
+  Future<void> lockDeliveryRecipient(
+    OwnerGraphScope scope,
+    PhantomForwardClaim claim,
+  ) {
+    requireOwnerGraphScope(_database, scope, claim.senderId);
+    // Erasure locks the user before cascading to forward and pending rows.
+    // Read the pending row without locking it until the recipient is pinned.
+    return _database.customStatement(
+      r'''
+SELECT id FROM public."user"
+WHERE id = (
+  SELECT recipient_id FROM public.phantom_pending_forward
+  WHERE id = $1 AND sender_id = $2
+)
+FOR KEY SHARE
+''',
+      [claim.id, claim.senderId],
+    );
+  }
+
+  @override
   Future<bool> lockParentChain(
     OwnerGraphScope scope,
     PhantomForwardClaim claim,

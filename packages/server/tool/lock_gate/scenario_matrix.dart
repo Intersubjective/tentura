@@ -208,12 +208,21 @@ Future<Map<String, Object>> _interleave(
     return _interleaveInviteLedger(db, scenario, first, second);
   }
 
-  final a = _Caller(scenario.first);
-  // In the erasure-first replays, hold erasure until the competing write
-  // reaches its PostgreSQL lock wait, even if it has already visited a hook.
+  final recipientErasureDelivery = isRecipientErasureDelivery(scenario);
+  final a = _Caller(
+    scenario.first,
+    // Let erasure reach the user row before starting delivery in this order.
+    pausePoint:
+        recipientErasureDelivery && scenario.first.path == 'account erasure'
+        ? LockStepHook.erasureAfterUserDeleteLock
+        : null,
+  );
+  // In these replays, let the second caller pass its checkpoint so the
+  // first caller stays paused until the second hits its PostgreSQL lock wait.
   final b = _Caller(
     scenario.second,
     pauseAtCheckpoint:
+        !recipientErasureDelivery &&
         !(isTagRestoreErasure(scenario) &&
             scenario.first.checkpoint ==
                 LockStepHook.erasureAfterUserDeleteLock) &&
@@ -248,6 +257,7 @@ Future<Map<String, Object>> _interleave(
       : null;
   final firstResult = a.run(first);
   Future<Map<String, Object>>? secondResult;
+  var secondBlocked = false;
   final budget = Stopwatch()..start();
   const limit = Duration(seconds: 9);
   try {
@@ -272,6 +282,7 @@ Future<Map<String, Object>> _interleave(
           : a,
       sqlGate: sqlGate,
     ).timeout(limit - budget.elapsed);
+    secondBlocked = !a.completed && !b.stopped;
     if (isOwnerErasureManualLink(scenario) && b.stopped && !b.completed) {
       // If both callers reached their checkpoints, resume the second until
       // it actually waits on the first. Releasing both together could let
@@ -309,6 +320,9 @@ Future<Map<String, Object>> _interleave(
   final results = await Future.wait([firstResult, secondResult]).timeout(
     limit - budget.elapsed,
   );
+  if (recipientErasureDelivery && !secondBlocked) {
+    throw StateError('Expected the second caller to block on the first');
+  }
   return {
     'name': scenarioName(scenario),
     'first': results[0],
@@ -514,7 +528,8 @@ enum _Outcome {
 }
 
 final class _Caller implements PostgresObservation {
-  _Caller(this.side, {this.pauseAtCheckpoint = true}) {
+  _Caller(this.side, {this.pauseAtCheckpoint = true, String? pausePoint})
+    : _pausePoint = pausePoint ?? side.checkpoint {
     if (_dartCheckpoint case final point?) {
       _barrier.arm(point);
     }
@@ -522,8 +537,9 @@ final class _Caller implements PostgresObservation {
 
   final ScenarioSide side;
   final bool pauseAtCheckpoint;
+  final String? _pausePoint;
   String? get _dartCheckpoint =>
-      pauseAtCheckpoint && sqlCheckpoint(side) == null ? side.checkpoint : null;
+      pauseAtCheckpoint && sqlCheckpoint(side) == null ? _pausePoint : null;
   final _barrier = BarrierLockStepHook();
   final _start = Completer<void>();
   final _continue = Completer<void>();
@@ -533,7 +549,7 @@ final class _Caller implements PostgresObservation {
   bool _reached = false;
   String? backend;
 
-  Future<void> get reached => switch (side.checkpoint) {
+  Future<void> get reached => switch (_pausePoint) {
     final point? => _barrier.waitUntilReached(point),
     null => _start.future,
   };
@@ -543,9 +559,7 @@ final class _Caller implements PostgresObservation {
 
   Future<void> visit(String point) async {
     _points.add(point);
-    if (pauseAtCheckpoint &&
-        !_continue.isCompleted &&
-        point == side.checkpoint) {
+    if (pauseAtCheckpoint && !_continue.isCompleted && point == _pausePoint) {
       _reached = true;
     }
     await _barrier.pause(point);

@@ -145,6 +145,7 @@ final class PhantomForwardDeliveryCase {
           senderId: senderId,
         );
         await _lockStepHook?.pause(LockStepHook.deliveryAfterPostLock);
+        await _pendingForwards.lockDeliveryRecipient(scope, claim);
         final parentIsLive = await _pendingForwards.lockParentChain(
           scope,
           claim,
@@ -169,6 +170,7 @@ final class PhantomForwardDeliveryCase {
             claim: claim,
             delivery: target,
             source: source,
+            lockStepHook: _lockStepHook,
           ),
         };
         if (confirming && resolution is PhantomForwardLapsed) {

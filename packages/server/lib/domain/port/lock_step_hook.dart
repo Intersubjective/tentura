@@ -9,6 +9,7 @@ abstract interface class LockStepHook {
   static const blockAfterCleanup = 'block.afterCleanup';
   static const blockAfterBlockWrite = 'block.afterBlockWrite';
   static const deliveryAfterPostLock = 'delivery.afterPostLock';
+  static const deliveryBeforeForwardInsert = 'delivery.beforeForwardInsert';
   static const tagAfterScope = 'tag.afterScope';
   static const tagRestoreBeforeMemberFk = 'tag.restoreBeforeMemberFk';
   static const anchorBeforeScopeAttempt = 'anchor.beforeScopeAttempt';
@@ -34,6 +35,7 @@ abstract interface class LockStepHook {
     blockAfterCleanup,
     blockAfterBlockWrite,
     deliveryAfterPostLock,
+    deliveryBeforeForwardInsert,
     tagAfterScope,
     tagRestoreBeforeMemberFk,
     anchorBeforeScopeAttempt,

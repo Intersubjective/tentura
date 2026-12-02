@@ -36,6 +36,14 @@ const _blockWrite = (path: 'block', point: LockStepHook.blockAfterBlockWrite);
 const _unblock = (path: 'unblock', point: transactionStart);
 const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
 const _engagement = (path: 'delivery', point: deliveryEngagementAfterPair);
+const _pendingDelivery = (
+  path: 'delivery',
+  point: LockStepHook.deliveryBeforeForwardInsert,
+);
+const _eraseRecipient = (
+  path: 'account erasure',
+  point: LockStepHook.erasureAfterHierarchy,
+);
 const _signupForward = (
   path: 'signup',
   point: LockStepHook.signupAfterForwardBeforeVotes,
@@ -926,6 +934,110 @@ WHERE m.id = @id
               )).single,
               [true, true, true, true],
             );
+          },
+        );
+      },
+    );
+  }
+
+  for (final (first, second) in [
+    (_pendingDelivery, _eraseRecipient),
+    (_eraseRecipient, _pendingDelivery),
+  ]) {
+    test(
+      'recipient_erasure_vs_locked_pending_delivery with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(
+          name,
+          startsWith('recipient_erasure_vs_locked_pending_delivery: '),
+        );
+        final deliveryFirst = first == _pendingDelivery;
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final before = (await db.execute('''
+SELECT f.id, m.id, u.id, b.user_id <> u.id,
+       NOT EXISTS (SELECT 1 FROM public.beacon owned WHERE owned.user_id = u.id)
+FROM public.phantom_pending_forward f
+JOIN public.phantom p ON p.id = f.phantom_id
+JOIN public.phantom_merge m ON m.id = f.merge_id AND m.id = p.current_merge_id
+JOIN public."user" u ON u.id = f.recipient_id AND u.id = m.user_id
+JOIN public.beacon b ON b.id = f.beacon_id
+WHERE f.state = 'claimed' AND u.display_name = 'Casey'
+''')).single;
+            expect(before.skip(3), [true, true]);
+
+            final row = scenarios(await resume()).single;
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            final deliveryRole = deliveryFirst ? 'first' : 'second';
+            final erasureRole = deliveryFirst ? 'second' : 'first';
+            for (final (role, points) in [
+              (
+                deliveryRole,
+                [
+                  LockStepHook.deliveryAfterPostLock,
+                  if (deliveryFirst) LockStepHook.deliveryBeforeForwardInsert,
+                ],
+              ),
+              (
+                erasureRole,
+                [
+                  LockStepHook.erasureAfterHierarchy,
+                  LockStepHook.erasureAfterUserDeleteLock,
+                ],
+              ),
+            ]) {
+              expect(
+                row[role],
+                containsPair(
+                  'call',
+                  allOf(
+                    containsPair('points', points),
+                    containsPair('transactions', [
+                      [
+                        {'result': 'committed', 'sqlstate': null},
+                      ],
+                    ]),
+                  ),
+                ),
+                reason: '$row',
+              );
+            }
+            final after = await db.execute(
+              Sql.named('''
+SELECT f.state, f.recipient_id, f.merge_id, f.forward_edge_id,
+       p.current_merge_id, u.id, m.id,
+       EXISTS (
+         SELECT 1 FROM public.beacon_forward_edge edge
+         WHERE edge.beacon_id = f.beacon_id AND edge.recipient_id = @recipient
+       )
+FROM public.phantom_pending_forward f
+JOIN public.phantom p ON p.id = f.phantom_id
+LEFT JOIN public."user" u ON u.id = @recipient
+LEFT JOIN public.phantom_merge m ON m.id = @merge
+WHERE f.id = @claim
+'''),
+              parameters: {
+                'claim': before[0],
+                'merge': before[1],
+                'recipient': before[2],
+              },
+            );
+            final expectedState = deliveryFirst ? 'delivered' : 'claimed';
+            expect(after.single, [
+              expectedState,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              false,
+            ]);
           },
         );
       },

@@ -26,6 +26,17 @@ bool isOwnerErasureManualLink(Scenario scenario) =>
     });
 
 const erasureAnchorScenario = 'erasure_anchor_set_null_vs_cursor';
+const recipientErasureDeliveryScenario =
+    'recipient_erasure_vs_locked_pending_delivery';
+
+bool isRecipientErasureDelivery(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.deliveryBeforeForwardInsert,
+      LockStepHook.erasureAfterHierarchy,
+    });
 
 bool isErasureAnchor(Scenario scenario) =>
     {
@@ -121,6 +132,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$ownerErasureManualLinkScenario: ${_orderedName(scenario)}'
     : isErasureAnchor(scenario)
     ? '$erasureAnchorScenario: ${_orderedName(scenario)}'
+    : isRecipientErasureDelivery(scenario)
+    ? '$recipientErasureDeliveryScenario: ${_orderedName(scenario)}'
     : isBlockLedger(scenario)
     ? '$blockLedgerScenario: ${_orderedName(scenario)}'
     : isLedgerBatchVsSingle(scenario)

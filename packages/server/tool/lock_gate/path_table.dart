@@ -63,6 +63,7 @@ List<String> pathPoints(String path) => switch (path) {
   ],
   'delivery' => const [
     LockStepHook.deliveryAfterPostLock,
+    LockStepHook.deliveryBeforeForwardInsert,
     deliveryEngagementAfterPair,
   ],
   'tie creation' => const [LockStepHook.tieAfterScope],
@@ -237,6 +238,7 @@ const pathTable = <String, List<LockStep>>{
     _sender,
     (ResourceKind.post, 'delivery advisory lock for forwarded Request', null),
     (ResourceKind.request, 'forwarded Request row', null),
+    (ResourceKind.user, 'pending forward recipient', 'recipient still exists'),
     _chain,
     (ResourceKind.request, 'pending forward row', null),
     _forwardTrust,
@@ -293,6 +295,11 @@ const pathTable = <String, List<LockStep>>{
     (ResourceKind.request, 'owned Request row', 'has owned Request'),
     (ResourceKind.post, 'owned Post row', 'has owned Post'),
     (ResourceKind.user, 'erased account', null),
+    (
+      ResourceKind.request,
+      'pending forward row',
+      'erased account is recipient',
+    ),
     (
       ResourceKind.anchorCursor,
       'affected viewer cursor',

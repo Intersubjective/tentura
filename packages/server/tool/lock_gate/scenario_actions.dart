@@ -9,11 +9,14 @@ import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
+import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
+import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/trust/ledger_evidence.dart';
@@ -182,6 +185,8 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
     );
   }
   late final String offer;
+  final recipientErasureDelivery = isRecipientErasureDelivery(scenario);
+  late final PhantomForwardClaim deliveryClaim;
   final delivery = paths.contains('delivery');
   final workingMerge = paths.contains('merge job');
   final inviteUnmerge = [scenario.first, scenario.second].any(
@@ -259,16 +264,50 @@ WHERE owner_id = @owner AND display_name = 'Avery contact 2'
       objectUserId: owner,
       amount: 1,
     );
-    await merges.link(ownerId: owner, phantomId: linkTarget, userId: peer);
-    if (delivery) {
-      offer = await _id(
-        db,
-        '''
+    if (recipientErasureDelivery) {
+      // Stop setup at the committed invite claim, before post-merge delivery.
+      deliveryClaim = await getIt<OwnerGraphTransactionPort>().run(
+        {owner},
+        owner,
+        (scope) async {
+          final repository = getIt<PhantomMergeRepositoryPort>();
+          final target = (ownerId: owner, phantomId: linkTarget, userId: peer);
+          final entry = await repository.lockEntry(scope, target);
+          if (entry == null || !entry.active) {
+            throw StateError(
+              'Expected an active phantom for the delivery claim',
+            );
+          }
+          final mergeId = await repository.merge(
+            scope,
+            target,
+            origin: PhantomMergeOrigin.inviteExisting,
+            displayName: entry.displayName,
+          );
+          final claims = await getIt<PhantomPendingForwardRepositoryPort>()
+              .assignForMerge(
+                scope,
+                phantomId: linkTarget,
+                senderId: owner,
+                mergeId: mergeId,
+                recipientId: peer,
+                source: PhantomForwardDeliverySource.inviteClaim,
+              );
+          return claims.single;
+        },
+      );
+    } else {
+      await merges.link(ownerId: owner, phantomId: linkTarget, userId: peer);
+      if (delivery) {
+        offer = await _id(
+          db,
+          '''
 SELECT id FROM public.phantom_pending_forward
 WHERE phantom_id = @phantom AND state = 'offered'
 ''',
-        {'phantom': linkTarget},
-      );
+          {'phantom': linkTarget},
+        );
+      }
     }
   }
   if (paths.contains('closure review')) {
@@ -466,10 +505,12 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       );
     },
     'delivery' => () async {
-      await getIt<PhantomForwardDeliveryCase>().confirm(
-        senderId: owner,
-        id: offer,
-      );
+      final delivery = getIt<PhantomForwardDeliveryCase>();
+      if (recipientErasureDelivery) {
+        await delivery.deliver([deliveryClaim]);
+      } else {
+        await delivery.confirm(senderId: owner, id: offer);
+      }
     },
     'tie creation' => () async {
       await getIt<PhantomTieCase>().create(
