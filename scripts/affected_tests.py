@@ -109,6 +109,7 @@ import re
 import statistics
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -1028,19 +1029,18 @@ def _snapshot_tree(root: Path) -> str:
         index = root / index
     if not index.is_file():
         return ""
-    tmp = index.with_name(f"affected-snapshot-{os.getpid()}.index")
-    env = {**os.environ, "GIT_INDEX_FILE": str(tmp)}
-    try:
+    # Keep index writes outside Git metadata, which may be mounted read-only.
+    with tempfile.TemporaryDirectory(prefix="affected-snapshot-") as directory:
+        tmp = Path(directory) / "index"
+        env = {**os.environ, "GIT_INDEX_FILE": str(tmp)}
         tmp.write_bytes(index.read_bytes())
         added = subprocess.run(["git", "add", "-A"], cwd=root, env=env, capture_output=True)
+        if added.returncode:
+            return ""
         out = subprocess.run(
             ["git", "write-tree"], cwd=root, env=env, capture_output=True, text=True
         )
-        if added.returncode or out.returncode:
-            return ""
-        return out.stdout.strip()
-    finally:
-        tmp.unlink(missing_ok=True)
+        return out.stdout.strip() if out.returncode == 0 else ""
 
 
 def _tree_changes(root: Path, since: str, now: str) -> list[str]:

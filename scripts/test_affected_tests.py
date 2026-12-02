@@ -800,6 +800,25 @@ class SinceSnapshotTest(unittest.TestCase):
         (self.repo / CLIENT / "lib/a.dart").rename(self.repo / CLIENT / "lib/moved.dart")
         self.assertIn("test/a_test.dart", self.cli(CLIENT, "--since", snapshot))
 
+    def test_snapshot_with_read_only_index_directory(self):
+        git_dir = self.repo / ".git"
+        index = git_dir / "index"
+        original_index = index.read_bytes()
+        git_dir.chmod(0o555)
+        self.addCleanup(git_dir.chmod, 0o755)
+        source = self.repo / CLIENT / "lib/a.dart"
+        source.write_text("library; // before snapshot\n")
+
+        [snapshot] = self.cli("--snapshot")
+
+        self.assertEqual(
+            self.git("show", f"{snapshot}:{CLIENT}/lib/a.dart"),
+            "library; // before snapshot",
+        )
+        source.write_text("library; // after snapshot\n")
+        self.assertEqual(self.cli(CLIENT, "--since", snapshot), ["test/a_test.dart"])
+        self.assertEqual(index.read_bytes(), original_index)
+
 
 class RealTreeTest(unittest.TestCase):
     def test_cli_runs_on_the_real_tree(self):
