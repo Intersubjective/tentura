@@ -22,8 +22,15 @@ import 'package:tentura_server/env.dart';
 import '../../../support/disposable_pg_target.dart';
 import 'websocket_realtime_protocol_test.mocks.dart';
 
-const _previousReleases = ['7.77.0', '7.77.9', '7.78.3', '7.81.0'];
-const _currentRelease = '7.82.0';
+const _previousRelease = '7.82.2';
+const _previousReleases = [
+  '7.77.0',
+  '7.77.9',
+  '7.78.3',
+  '7.81.0',
+  _previousRelease,
+];
+const _currentRelease = '7.83.0';
 const _frameTimeout = Duration(seconds: 5);
 final _signInSuccess = allOf(
   containsPair('type', 'auth'),
@@ -138,7 +145,7 @@ Future<void> main() async {
     'legacy and supported tabs receive the appropriate WebSocket admission',
     () async {
       final endpoint = await _serveVersionEndpoint(target.databaseEnv);
-      for (final version in [null, '7.78.3']) {
+      for (final version in [null, '7.78.3', _previousRelease]) {
         final (socket, frames) = await _signIn(endpoint, version);
         final client = version ?? 'no client_version';
         expect(await frames.moveNext().timeout(_frameTimeout), isTrue);

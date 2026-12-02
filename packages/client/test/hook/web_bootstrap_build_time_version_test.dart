@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 const _sourceVersion = '0.0.0-dev';
 const _coordinatedRelease = '7.77.0';
 final _firstPatchWithQaFixes = Version(7, 76, 9);
+final _firstReleaseWithTheCoordinatedCutover = Version(7, 83, 0);
 final _clientRoot = Directory.current.absolute;
 final _sourcePubspec = File('${_clientRoot.path}/pubspec.yaml');
 final _sourceIndex = File('${_clientRoot.path}/web/index.html');
@@ -66,6 +67,11 @@ void main() {
         expect(
           (bootstrap: bootstrapVersion, manifest: manifest['version']),
           (bootstrap: packageVersion, manifest: packageVersion),
+        );
+        expect(
+          Version.parse(bootstrapVersion!),
+          greaterThanOrEqualTo(_firstReleaseWithTheCoordinatedCutover),
+          reason: 'The deployed bootstrap must serve the coordinated release.',
         );
         final serverEnv = File('../server/lib/env.dart').readAsStringSync();
         final floor =
