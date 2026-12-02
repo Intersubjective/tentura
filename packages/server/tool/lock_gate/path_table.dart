@@ -7,7 +7,8 @@ enum ResourceKind {
   post('Post'),
   invitation('invitation'),
   phantom('phantom'),
-  job('job');
+  job('job'),
+  user('user');
 
   const ResourceKind(this.wireName);
 
@@ -40,7 +41,10 @@ Iterable<(PathPair, Set<ResourceKind>)> resourcePairs(
 
 List<String> pathPoints(String path) => switch (path) {
   'anchor batch' => const [LockStepHook.anchorAfterCursor],
-  'tag ops' => const [LockStepHook.tagAfterScope],
+  'tag ops' => const [
+    LockStepHook.tagAfterScope,
+    LockStepHook.tagRestoreBeforeMemberFk,
+  ],
   'phantom batch create' || 'import' => const [LockStepHook.importAfterScope],
   'merge job' => const [LockStepHook.mergeAfterScope],
   'manual link' => const [LockStepHook.manualLinkAfterInvites],
@@ -49,7 +53,10 @@ List<String> pathPoints(String path) => switch (path) {
   'tie creation' => const [LockStepHook.tieAfterScope],
   'invite accept' => const [LockStepHook.acceptAfterClaim],
   'block' => const [LockStepHook.blockAfterCleanup],
-  'account erasure' => const [LockStepHook.erasureAfterHierarchy],
+  'account erasure' => const [
+    LockStepHook.erasureAfterHierarchy,
+    LockStepHook.erasureAfterUserDeleteLock,
+  ],
   'votes' => const [LockStepHook.votesAfterVoteWrite],
   'ledger' => const [LockStepHook.ledgerAfterPair],
   _ => const [],
@@ -116,6 +123,7 @@ const pathTable = <String, List<LockStep>>{
   'tag ops': [
     _actor,
     (ResourceKind.phantom, 'tagged phantom', 'adds a phantom tag member'),
+    (ResourceKind.user, 'restored member parent', 'restores a real tag member'),
   ],
   'tag magnet': [_actor],
   'auto-tag prefs': [_actor],
@@ -241,6 +249,7 @@ const pathTable = <String, List<LockStep>>{
     ),
     (ResourceKind.request, 'owned Request row', 'has owned Request'),
     (ResourceKind.post, 'owned Post row', 'has owned Post'),
+    (ResourceKind.user, 'erased account', null),
   ],
   'draft deletion': [
     _hierarchy,

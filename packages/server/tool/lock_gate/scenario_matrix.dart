@@ -150,7 +150,15 @@ Future<Map<String, Object>> _interleave(
   ScenarioAction second,
 ) async {
   final a = _Caller(scenario.first);
-  final b = _Caller(scenario.second);
+  // In the erasure-first replay, keep erasure paused until restore reaches
+  // its PostgreSQL lock wait, even if restore has already visited its hook.
+  final b = _Caller(
+    scenario.second,
+    pauseAtCheckpoint:
+        !(isTagRestoreErasure(scenario) &&
+            scenario.first.checkpoint ==
+                LockStepHook.erasureAfterUserDeleteLock),
+  );
   final ledgerGate = [a, b].any((caller) => caller.hasLedgerCheckpoint)
       ? await armLedgerPairCheckpoint(db)
       : null;
@@ -242,11 +250,14 @@ enum _Outcome {
 }
 
 final class _Caller implements PostgresObservation {
-  _Caller(this.side) {
-    if (side.checkpoint case final point?) _barrier.arm(point);
+  _Caller(this.side, {this.pauseAtCheckpoint = true}) {
+    if (side.checkpoint case final point? when pauseAtCheckpoint) {
+      _barrier.arm(point);
+    }
   }
 
   final ScenarioSide side;
+  final bool pauseAtCheckpoint;
   final _barrier = BarrierLockStepHook();
   final _start = Completer<void>();
   final _continue = Completer<void>();
@@ -267,7 +278,7 @@ final class _Caller implements PostgresObservation {
 
   Future<void> visit(String point) async {
     _points.add(point);
-    if (point == side.checkpoint) _reached = true;
+    if (pauseAtCheckpoint && point == side.checkpoint) _reached = true;
     await _barrier.pause(point);
   }
 
@@ -294,7 +305,9 @@ final class _Caller implements PostgresObservation {
   }
 
   void release() {
-    if (side.checkpoint case final point?) _barrier.release(point);
+    if (side.checkpoint case final point? when pauseAtCheckpoint) {
+      _barrier.release(point);
+    }
     _continue.complete();
   }
 

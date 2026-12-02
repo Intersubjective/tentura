@@ -295,6 +295,11 @@ ORDER BY is_phantom, id
           ord: tags.length + 1,
         ),
       );
+      if (snapshot.members.any(
+        (m) => m.kind == PersonTagSnapshotMemberKind.person,
+      )) {
+        await _lockStepHook?.pause(LockStepHook.tagRestoreBeforeMemberFk);
+      }
       for (final member in snapshot.members) {
         await _database.customStatement(
           switch (member.kind) {
@@ -305,6 +310,8 @@ INSERT INTO public.person_tag_member
 SELECT $1, $2, u.id, $4, $5::text::uuid
   FROM public."user" u
  WHERE u.id = $3 AND u.id <> $2
+   -- Recheck the parent after a concurrent delete before inserting the FK.
+   FOR KEY SHARE OF u
 ON CONFLICT DO NOTHING
 ''',
             PersonTagSnapshotMemberKind.phantom =>

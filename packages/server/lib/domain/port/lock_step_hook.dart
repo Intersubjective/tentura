@@ -7,9 +7,11 @@ abstract interface class LockStepHook {
   static const blockAfterCleanup = 'block.afterCleanup';
   static const deliveryAfterPostLock = 'delivery.afterPostLock';
   static const tagAfterScope = 'tag.afterScope';
+  static const tagRestoreBeforeMemberFk = 'tag.restoreBeforeMemberFk';
   static const anchorAfterCursor = 'anchor.afterCursor';
   static const importAfterScope = 'import.afterScope';
   static const erasureAfterHierarchy = 'erasure.afterHierarchy';
+  static const erasureAfterUserDeleteLock = 'erasure.afterUserDeleteLock';
   static const tieAfterScope = 'tie.afterScope';
   static const votesAfterVoteWrite = 'votes.afterVoteWrite';
   static const ledgerAfterPair = 'ledger.afterPair';
@@ -22,9 +24,11 @@ abstract interface class LockStepHook {
     blockAfterCleanup,
     deliveryAfterPostLock,
     tagAfterScope,
+    tagRestoreBeforeMemberFk,
     anchorAfterCursor,
     importAfterScope,
     erasureAfterHierarchy,
+    erasureAfterUserDeleteLock,
     tieAfterScope,
     votesAfterVoteWrite,
     ledgerAfterPair,

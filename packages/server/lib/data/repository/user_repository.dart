@@ -967,6 +967,7 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
       [id],
     );
     await _database.managers.users.filter((e) => e.id(id)).delete();
+    await _lockStepHook?.pause(LockStepHook.erasureAfterUserDeleteLock);
   }
 
   @override

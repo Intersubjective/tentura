@@ -7,6 +7,7 @@ import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
@@ -88,6 +89,36 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
       name: 'Neighbours',
       clientOpId: 'fixture-tag',
     )).id;
+  }
+  final tagSnapshots = <String, PersonTagSnapshot>{};
+  for (final (side, op) in [
+    (scenario.first, 'first'),
+    (scenario.second, 'second'),
+  ]) {
+    if (side.checkpoint != LockStepHook.tagRestoreBeforeMemberFk) continue;
+    final tags = getIt<PeopleTagsCase>();
+    final restored = await tags.create(
+      ownerId: owner,
+      name: 'Restore $op',
+      clientOpId: 'fixture-tag-$op',
+    );
+    await tags.applyMembers(
+      ownerId: owner,
+      clientOpId: 'fixture-member-$op',
+      ops: [
+        {
+          'tagId': restored.id,
+          'personId': peer,
+          'op': 'add',
+          'source': kPersonTagSourceManual,
+        },
+      ],
+    );
+    tagSnapshots[op] = await tags.delete(
+      ownerId: owner,
+      id: restored.id,
+      clientOpId: 'fixture-delete-$op',
+    );
   }
   late final String snapshot;
   if (paths.contains('layout snapshot restore')) {
@@ -208,6 +239,13 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       await getIt<ConstellationLayoutSnapshotCase>().restore(
         viewerId: owner,
         snapshotId: snapshot,
+        clientOpId: op,
+      );
+    },
+    'tag ops' when tagSnapshots.containsKey(op) => () async {
+      await getIt<PeopleTagsCase>().restore(
+        ownerId: owner,
+        snapshot: tagSnapshots[op]!,
         clientOpId: op,
       );
     },

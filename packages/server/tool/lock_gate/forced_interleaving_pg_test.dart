@@ -14,6 +14,14 @@ import 'matrix_cli_test_support.dart';
 import 'matrix_invitation_pg_test_support.dart';
 
 const _tag = (path: 'tag ops', point: LockStepHook.tagAfterScope);
+const _restore = (
+  path: 'tag ops',
+  point: LockStepHook.tagRestoreBeforeMemberFk,
+);
+const _erase = (
+  path: 'account erasure',
+  point: LockStepHook.erasureAfterUserDeleteLock,
+);
 const _tie = (path: 'tie creation', point: LockStepHook.tieAfterScope);
 const _accept = (path: 'invite accept', point: LockStepHook.acceptAfterClaim);
 const _copy = (path: 'Copy link', point: transactionStart);
@@ -375,6 +383,70 @@ void main() {
       await _installBlockPairProbe(connection);
     });
   });
+
+  for (final (first, second) in [(_erase, _restore), (_restore, _erase)]) {
+    test(
+      'tag_restore_parent_disappears_during_fk_check with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(
+          name,
+          startsWith('tag_restore_parent_disappears_during_fk_check: '),
+        );
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final peer = (await db.execute(
+              'SELECT id FROM public."user" '
+              "WHERE display_name = 'Casey'",
+            )).single.single;
+            final restoredName = first == _restore
+                ? 'Restore first'
+                : 'Restore second';
+            final tagState = Sql.named('''
+SELECT count(DISTINCT tag.id), count(member.person_id)
+FROM public.person_tag tag
+JOIN public."user" owner ON owner.id = tag.owner_id
+LEFT JOIN public.person_tag_member member ON member.tag_id = tag.id
+WHERE owner.display_name = 'Blair' AND tag.name = @tag
+''');
+            final parameters = {'tag': restoredName};
+            expect(
+              (await db.execute(tagState, parameters: parameters)).single,
+              [0, 0],
+            );
+
+            final row = scenarios(await resume()).single;
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            for (final (role, side) in [('first', first), ('second', second)]) {
+              expect(
+                row[role],
+                containsPair(
+                  'call',
+                  containsPair('points', contains(side.point)),
+                ),
+              );
+            }
+
+            expect(
+              await db.execute(
+                Sql.named('SELECT id FROM public."user" WHERE id = @peer'),
+                parameters: {'peer': peer},
+              ),
+              isEmpty,
+            );
+            expect(
+              (await db.execute(tagState, parameters: parameters)).single,
+              [1, 0],
+            );
+          },
+        );
+      },
+    );
+  }
 
   for (final (first, second) in [(_vote, _ledger), (_ledger, _vote)]) {
     test('vote_generation_vs_ledger_pair with ${first.path} first', () async {

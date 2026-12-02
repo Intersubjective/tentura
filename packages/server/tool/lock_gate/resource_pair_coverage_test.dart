@@ -21,6 +21,7 @@ const _kinds = {
   'invitation',
   'phantom',
   'job',
+  'user',
 };
 
 typedef _Lock = (String kind, String target, String? when);
@@ -82,6 +83,7 @@ const _sequences = <String, List<_Lock>>{
   'tag ops': [
     _actor,
     ('phantom', 'tagged phantom', 'adds a phantom tag member'),
+    ('user', 'restored member parent', 'restores a real tag member'),
   ],
   'tag magnet': [_actor],
   'auto-tag prefs': [_actor],
@@ -184,6 +186,7 @@ const _sequences = <String, List<_Lock>>{
     ('Request', 'owned Request closure lock', 'erasing active Request'),
     ('Request', 'owned Request row', 'has owned Request'),
     ('Post', 'owned Post row', 'has owned Post'),
+    ('user', 'erased account', null),
   ],
   'draft deletion': [
     _hierarchy,

@@ -5,14 +5,24 @@ import 'path_table.dart';
 typedef ScenarioSide = ({String path, String? checkpoint});
 typedef Scenario = ({ScenarioSide first, ScenarioSide second});
 
-String scenarioName(Scenario scenario) =>
+bool isTagRestoreErasure(Scenario scenario) =>
     {
       scenario.first.checkpoint,
       scenario.second.checkpoint,
     }.containsAll({
-      LockStepHook.votesAfterVoteWrite,
-      LockStepHook.ledgerAfterPair,
-    })
+      LockStepHook.tagRestoreBeforeMemberFk,
+      LockStepHook.erasureAfterUserDeleteLock,
+    });
+
+String scenarioName(Scenario scenario) => isTagRestoreErasure(scenario)
+    ? 'tag_restore_parent_disappears_during_fk_check: ${_orderedName(scenario)}'
+    : {
+        scenario.first.checkpoint,
+        scenario.second.checkpoint,
+      }.containsAll({
+        LockStepHook.votesAfterVoteWrite,
+        LockStepHook.ledgerAfterPair,
+      })
     ? 'vote_generation_vs_ledger_pair: ${_orderedName(scenario)}'
     : _orderedName(scenario);
 
