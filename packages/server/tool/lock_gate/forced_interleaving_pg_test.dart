@@ -30,6 +30,10 @@ const _block = (path: 'block', point: LockStepHook.blockAfterCleanup);
 const _blockWrite = (path: 'block', point: LockStepHook.blockAfterBlockWrite);
 const _unblock = (path: 'unblock', point: transactionStart);
 const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
+const _unmergeVote = (
+  path: 'unmerge',
+  point: LockStepHook.unmergeAfterVoteDelete,
+);
 const _ledger = (path: 'ledger', point: LockStepHook.ledgerAfterPair);
 const _ledgerBatch = (
   path: 'ledger',
@@ -665,6 +669,81 @@ WHERE block.origin_id = block.blocked_id
         },
       );
     });
+  }
+
+  for (final (first, second) in [
+    (_unmergeVote, _ledger),
+    (_ledger, _unmergeVote),
+  ]) {
+    test(
+      'invite_unmerge_generation_vs_ledger_pair with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(name, startsWith('invite_unmerge_generation_vs_ledger_pair: '));
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final before = (await db.execute('''
+SELECT m.id, m.owner_id, m.user_id
+FROM public.phantom_merge m
+JOIN public.phantom p ON p.current_merge_id = m.id
+JOIN public.vote_user v ON v.subject = m.owner_id AND v.object = m.user_id
+WHERE m.origin = 2 AND v.from_existing_invite
+''')).single;
+            final [id, owner, peer] = before;
+            final row = scenarios(await resume()).single;
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            for (final (role, side) in [('first', first), ('second', second)]) {
+              expect(
+                row[role],
+                containsPair(
+                  'call',
+                  allOf(
+                    containsPair('points', [
+                      if (side == _unmergeVote)
+                        LockStepHook.unmergeAfterCurrentMerge,
+                      side.point,
+                    ]),
+                    containsPair('transactions', [
+                      [
+                        {'result': 'committed', 'sqlstate': null},
+                      ],
+                    ]),
+                  ),
+                ),
+              );
+            }
+            expect(
+              (await db.execute(
+                Sql.named('''
+SELECT m.undone_at IS NOT NULL, p.current_merge_id IS NULL,
+       NOT EXISTS (SELECT FROM public.vote_user WHERE subject = @owner AND object = @peer),
+       EXISTS (
+         SELECT FROM public.trust_evidence
+         WHERE subject_user_id = @owner AND object_user_id = @peer
+           AND source_key = @source
+       )
+FROM public.phantom_merge m JOIN public.phantom p ON p.id = m.phantom_id
+WHERE m.id = @id
+'''),
+                parameters: {
+                  'id': id,
+                  'owner': owner,
+                  'peer': peer,
+                  'source': first == _ledger
+                      ? 'lock-gate:first'
+                      : 'lock-gate:second',
+                },
+              )).single,
+              [true, true, true, true],
+            );
+          },
+        );
+      },
+    );
   }
 
   for (final (first, second) in [(_vote, _ledger), (_ledger, _vote)]) {

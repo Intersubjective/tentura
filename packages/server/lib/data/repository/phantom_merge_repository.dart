@@ -7,6 +7,7 @@ import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
@@ -33,12 +34,14 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
     this._anchors,
     this._contacts,
     this._attention,
+    this._lockStepHook,
   );
 
   final TenturaDb _database;
   final ScopedConstellationAnchorRepositoryPort _anchors;
   final UserContactRepositoryPort _contacts;
   final AttentionDispatchRepository _attention;
+  final LockStepHook _lockStepHook;
 
   @override
   Future<({String displayName, bool active})?> lockEntry(
@@ -630,6 +633,7 @@ WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)
         r'DELETE FROM public.vote_user WHERE subject = $1 AND object = $2',
         pair,
       );
+      await _lockStepHook.pause(LockStepHook.unmergeAfterVoteDelete);
       await _database.customStatement(
         r'SELECT public.trust_project_pair($1, $2)',
         pair,

@@ -52,7 +52,10 @@ List<String> pathPoints(String path) => switch (path) {
   'phantom batch create' || 'import' => const [LockStepHook.importAfterScope],
   'merge job' => const [LockStepHook.mergeAfterScope],
   'manual link' => const [LockStepHook.manualLinkAfterInvites],
-  'unmerge' => const [LockStepHook.unmergeAfterCurrentMerge],
+  'unmerge' => const [
+    LockStepHook.unmergeAfterCurrentMerge,
+    LockStepHook.unmergeAfterVoteDelete,
+  ],
   'delivery' => const [LockStepHook.deliveryAfterPostLock],
   'tie creation' => const [LockStepHook.tieAfterScope],
   'invite accept' => const [

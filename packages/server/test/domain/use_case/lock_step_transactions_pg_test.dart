@@ -432,8 +432,12 @@ WHERE datname = current_database()
     return switch (path) {
       LockStepPath.accept => _accept(pair),
       LockStepPath.merge => _merge(pair),
-      LockStepPath.manualLink => _manualLink(pair, undo: false),
-      LockStepPath.unmerge => _manualLink(pair, undo: true),
+      LockStepPath.manualLink => _link(pair, undo: false),
+      LockStepPath.unmerge => _link(
+        pair,
+        undo: true,
+        invite: checkpoint == LockStepHook.unmergeAfterVoteDelete,
+      ),
       LockStepPath.block => _block(pair),
       LockStepPath.delivery => _delivery(pair),
       LockStepPath.tag => _tag(pair),
@@ -637,9 +641,13 @@ WHERE j.invitation_id = @code
     );
   }
 
-  Future<_Scenario> _manualLink(_Pair pair, {required bool undo}) async {
-    final person = await _person(pair);
-    await _seedLinkCandidate(pair);
+  Future<_Scenario> _link(
+    _Pair pair, {
+    required bool undo,
+    bool invite = false,
+  }) async {
+    final invitation = invite ? await _invite(pair) : null;
+    final person = invitation?.person ?? await _person(pair);
     final merges = getIt<PhantomMergeCase>();
     Future<void> link() async {
       expect(
@@ -652,7 +660,13 @@ WHERE j.invitation_id = @code
       );
     }
 
-    if (undo) await link();
+    if (invitation != null) {
+      await _acceptInvite(pair, invitation.code);
+      await _runMerge();
+    } else {
+      await _seedLinkCandidate(pair);
+      if (undo) await link();
+    }
     return _Scenario(
       run: undo
           ? () async {

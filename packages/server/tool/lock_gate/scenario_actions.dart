@@ -6,12 +6,14 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
+import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/trust/ledger_evidence.dart';
@@ -164,7 +166,51 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
   late final String offer;
   final delivery = paths.contains('delivery');
   final workingMerge = paths.contains('merge job');
-  if (delivery || (paths.contains('unmerge') && !workingMerge)) {
+  final inviteUnmerge = [scenario.first, scenario.second].any(
+    (side) => side.checkpoint == LockStepHook.unmergeAfterVoteDelete,
+  );
+  // The competing merge job and a manual delivery offer need separate
+  // phantom lifecycles when unmerge starts from an invite.
+  final unmergeTarget = inviteUnmerge && (delivery || workingMerge)
+      ? await _id(
+          db,
+          'SELECT id FROM public.phantom WHERE owner_id = @owner AND display_name = @name',
+          {'owner': owner, 'name': '$ownerName contact 2'},
+        )
+      : phantom;
+  if (isInviteUnmergeLedger(scenario)) {
+    final code = await phantoms.saveInvite(
+      ownerId: owner,
+      id: unmergeTarget,
+      rotate: false,
+    );
+    final accepted = await getIt<InvitationCase>().acceptAsExisting(
+      code: code,
+      userId: peer,
+    );
+    if (accepted != InviteAcceptance.accepted) {
+      throw StateError('The fixture phantom invite was not accepted');
+    }
+    await merges.runDue(
+      leaseOwner: 'fixture-invite',
+      clock: DateTime.timestamp,
+    );
+  } else if (inviteUnmerge) {
+    // Seed the invite-origin branch without claiming unrelated fixture jobs.
+    await getIt<UserTrustEdgeCase>().setUserVote(
+      subjectUserId: owner,
+      objectUserId: peer,
+      amount: 1,
+    );
+    await merges.merge(
+      ownerId: owner,
+      phantomId: unmergeTarget,
+      userId: peer,
+      origin: PhantomMergeOrigin.inviteExisting.code,
+    );
+  }
+  if (delivery ||
+      (paths.contains('unmerge') && !workingMerge && !inviteUnmerge)) {
     // The queued job and a previously linked forward have distinct phantom
     // lifecycles, but still act on the same owner and contact pair.
     final linkTarget = workingMerge
@@ -351,7 +397,7 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       await merges.link(ownerId: owner, phantomId: phantom, userId: peer);
     },
     'unmerge' => () async {
-      await merges.unmerge(ownerId: owner, phantomId: phantom);
+      await merges.unmerge(ownerId: owner, phantomId: unmergeTarget);
     },
     'pending-forward recording' => () async {
       await phantoms.forwardRequest(

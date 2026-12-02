@@ -185,7 +185,10 @@ Future<Map<String, Object>> _interleave(
       b,
       // These replays need both callers to reach their checkpoints before
       // the coordinator opens the gate.
-      first: isBlockLedger(scenario) || isLedgerBatchVsSingle(scenario)
+      first:
+          isBlockLedger(scenario) ||
+              isLedgerBatchVsSingle(scenario) ||
+              isInviteUnmergeLedger(scenario)
           ? null
           : a,
       ledgerGate: ledgerGate,

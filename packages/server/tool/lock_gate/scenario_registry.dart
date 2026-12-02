@@ -18,6 +18,16 @@ const importAnchorScenario = 'import_chunks_exhaust_anchor_snapshot_retries';
 const inviteLedgerScenario = 'invite_accept_two_consecutive_pair_deadlocks';
 const blockLedgerScenario = 'block_generation_vs_ledger_pair';
 const ledgerBatchScenario = 'sorted_ledger_batch_vs_single_pair';
+const inviteUnmergeLedgerScenario = 'invite_unmerge_generation_vs_ledger_pair';
+
+bool isInviteUnmergeLedger(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.unmergeAfterVoteDelete,
+      LockStepHook.ledgerAfterPair,
+    });
 
 bool isLedgerBatchVsSingle(Scenario scenario) =>
     scenario.first.path == 'ledger' &&
@@ -68,6 +78,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$blockLedgerScenario: ${_orderedName(scenario)}'
     : isLedgerBatchVsSingle(scenario)
     ? '$ledgerBatchScenario: ${_orderedName(scenario)}'
+    : isInviteUnmergeLedger(scenario)
+    ? '$inviteUnmergeLedgerScenario: ${_orderedName(scenario)}'
     : {
         scenario.first.checkpoint,
         scenario.second.checkpoint,
