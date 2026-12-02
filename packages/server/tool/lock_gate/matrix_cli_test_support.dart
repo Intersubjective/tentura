@@ -69,7 +69,11 @@ Future<Map<String, List<String>>> readPathPoints() async {
   }
   expect(
     pointsByPath.values.expand((points) => points).toSet(),
-    unorderedEquals([...LockStepHook.points, deliveryEngagementAfterPair]),
+    unorderedEquals([
+      ...LockStepHook.points,
+      deliveryEngagementAfterPair,
+      votesAfterSubjectCounter,
+    ]),
   );
   return pointsByPath;
 }

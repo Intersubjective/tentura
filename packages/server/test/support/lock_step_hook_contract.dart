@@ -19,6 +19,7 @@ enum LockStepPath {
   import,
   erasure,
   tie,
+  signup,
   votes,
   ledger,
 }

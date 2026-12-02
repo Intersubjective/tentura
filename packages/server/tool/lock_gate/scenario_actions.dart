@@ -84,7 +84,13 @@ WHERE owner_id = @owner AND display_name = @name
   final subject = PersonSubject.phantom(phantom);
 
   late final String invitation;
-  if (paths.contains('invite accept') || paths.contains('signup')) {
+  if (isSignupEngagementVote(scenario)) {
+    invitation = (await getIt<InvitationCase>().create(
+      userId: owner,
+      addresseeName: 'Fixture joiner',
+      beaconId: request,
+    )).id;
+  } else if (paths.contains('invite accept') || paths.contains('signup')) {
     final invites = await db.execute(
       Sql.named(
         inviteLedger
@@ -518,10 +524,12 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
 String ledgerCheckpoint(ScenarioSide side) =>
     side.checkpoint ?? LockStepHook.ledgerAfterPair;
 
-String? projectionCheckpoint(ScenarioSide side) => switch (side.path) {
+String? sqlCheckpoint(ScenarioSide side) => switch (side.path) {
   'ledger' => ledgerCheckpoint(side),
   'delivery' when side.checkpoint == deliveryEngagementAfterPair =>
     deliveryEngagementAfterPair,
+  'votes' when side.checkpoint == votesAfterSubjectCounter =>
+    votesAfterSubjectCounter,
   _ => null,
 };
 

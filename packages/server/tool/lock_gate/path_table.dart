@@ -28,6 +28,7 @@ final pathResources = {
 
 // This checkpoint is injected into the contact projection in the fixture DB.
 const deliveryEngagementAfterPair = 'delivery.engagementAfterPair';
+const votesAfterSubjectCounter = 'votes.afterSubjectCounter';
 
 Iterable<(PathPair, Set<ResourceKind>)> resourcePairs(
   Map<String, Set<ResourceKind>> paths,
@@ -76,7 +77,11 @@ List<String> pathPoints(String path) => switch (path) {
     LockStepHook.erasureAfterHierarchy,
     LockStepHook.erasureAfterUserDeleteLock,
   ],
-  'votes' => const [LockStepHook.votesAfterVoteWrite],
+  'signup' => const [LockStepHook.signupAfterForwardBeforeVotes],
+  'votes' => const [
+    votesAfterSubjectCounter,
+    LockStepHook.votesAfterVoteWrite,
+  ],
   'ledger' => const [
     LockStepHook.ledgerAfterPair,
     LockStepHook.ledgerAfterProjectedPair,

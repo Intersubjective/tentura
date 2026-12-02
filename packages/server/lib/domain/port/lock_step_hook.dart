@@ -18,6 +18,7 @@ abstract interface class LockStepHook {
   static const erasureAfterHierarchy = 'erasure.afterHierarchy';
   static const erasureAfterUserDeleteLock = 'erasure.afterUserDeleteLock';
   static const tieAfterScope = 'tie.afterScope';
+  static const signupAfterForwardBeforeVotes = 'signup.afterForwardBeforeVotes';
   static const votesAfterVoteWrite = 'votes.afterVoteWrite';
   static const ledgerAfterPair = 'ledger.afterPair';
   static const ledgerAfterProjectedPair = 'ledger.afterProjectedPair';
@@ -41,6 +42,7 @@ abstract interface class LockStepHook {
     erasureAfterHierarchy,
     erasureAfterUserDeleteLock,
     tieAfterScope,
+    signupAfterForwardBeforeVotes,
     votesAfterVoteWrite,
     ledgerAfterPair,
     ledgerAfterProjectedPair,

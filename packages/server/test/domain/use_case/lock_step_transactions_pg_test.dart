@@ -12,17 +12,20 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/service/lock_step_hook.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/trust/ledger_evidence.dart';
 import 'package:tentura_server/domain/trust/trust_evidence_kind.dart';
 import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura_server/domain/use_case/contact_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
@@ -172,8 +175,13 @@ Future<void> main() async {
       );
     });
     for (final point in points) {
+      final beforeSnapshot =
+          point == LockStepHook.anchorBeforeScopeAttempt ||
+          point == LockStepHook.anchorAfterScopeWait;
       test(
-        'the transaction stays open and commits after release at $point',
+        beforeSnapshot
+            ? 'the write waits before opening its snapshot at $point'
+            : 'the transaction stays open and commits after release at $point',
         () async {
           final barrier = await configureBarrierGraph();
           final scenario = await fixture.prepare(
@@ -181,7 +189,14 @@ Future<void> main() async {
             barrier: barrier,
             checkpoint: point,
           );
-          await _checkPause(fixture, barrier, point, scenario);
+          await _checkPause(
+            fixture,
+            barrier,
+            point,
+            scenario,
+            openTransactionsWhilePaused: beforeSnapshot ? 0 : 1,
+            probeHeldLock: scenario.probeLock,
+          );
         },
       );
     }
@@ -254,6 +269,7 @@ Future<void> _checkPause(
   BarrierLockStepHook barrier,
   String point,
   _Scenario scenario, {
+  int openTransactionsWhilePaused = 1,
   Future<void> Function()? probeHeldLock,
 }) async {
   expect(await scenario.read(), scenario.before, reason: 'before $point');
@@ -264,8 +280,8 @@ Future<void> _checkPause(
     await pending.expectReached();
     expect(
       await fixture.openTransactions(),
-      hasLength(1),
-      reason: 'PostgreSQL must have an open transaction while held at $point.',
+      hasLength(openTransactionsWhilePaused),
+      reason: 'Unexpected PostgreSQL transaction state at $point.',
     );
     if (probeHeldLock != null) {
       await expectLater(probeHeldLock(), _lockUnavailable);
@@ -440,11 +456,18 @@ WHERE datname = current_database()
       ),
       LockStepPath.block => _block(pair),
       LockStepPath.delivery => _delivery(pair),
+      LockStepPath.tag
+          when checkpoint == LockStepHook.tagRestoreBeforeMemberFk =>
+        _tagRestore(pair),
       LockStepPath.tag => _tag(pair),
-      LockStepPath.anchor => _anchor(pair),
+      LockStepPath.anchor => _anchor(
+        pair,
+        waitForScope: checkpoint == LockStepHook.anchorAfterScopeWait,
+      ),
       LockStepPath.import => _import(pair),
       LockStepPath.erasure => _erasure(pair),
       LockStepPath.tie => _tie(pair),
+      LockStepPath.signup => _signup(pair),
       LockStepPath.votes => _vote(pair),
       LockStepPath.ledger => _ledger(
         pair,
@@ -452,6 +475,38 @@ WHERE datname = current_database()
         checkpoint ?? LockStepHook.ledgerAfterPair,
       ),
     };
+  }
+
+  Future<_Scenario> _signup(_Pair pair) async {
+    final invite = await getIt<InvitationCase>().create(
+      userId: pair.owner,
+      addresseeName: 'New neighbour',
+    );
+    return _Scenario(
+      run: () async {
+        await getIt<CredentialAuthCase>().resolveOrCreate(
+          type: CredentialType.emailOtp,
+          identifier: '${pair.owner}@lock-step.invalid',
+          displayName: 'New neighbour',
+          inviteId: invite.id,
+        );
+      },
+      read: () => _rows(
+        '''
+SELECT outbound.amount, inbound.amount
+FROM public.invitation i
+JOIN public.vote_user outbound ON outbound.subject = i.user_id
+  AND outbound.object = i.invited_id
+JOIN public.vote_user inbound ON inbound.subject = i.invited_id
+  AND inbound.object = i.user_id
+WHERE i.id = @code
+''',
+        {'code': invite.id},
+      ),
+      after: const [
+        [1, 1],
+      ],
+    );
   }
 
   _Scenario _vote(_Pair pair) => _Scenario(
@@ -535,7 +590,7 @@ SELECT EXISTS (
       if (completed) await operation;
       fail('The projection did not wait at $point.');
     } finally {
-      await releaseLedgerPairCheckpoint(observer);
+      await releaseSqlCheckpoint(observer);
       await operation.timeout(ownerGraphWriteLimit);
     }
   }
@@ -829,27 +884,85 @@ SELECT owner_id FROM public.phantom_tag_member WHERE tag_id = @tag AND phantom_i
     );
   }
 
-  Future<_Scenario> _anchor(_Pair pair) async {
-    final person = await _person(pair);
+  Future<_Scenario> _tagRestore(_Pair pair) async {
+    final tags = getIt<PeopleTagsCase>();
+    final tag = await tags.create(
+      ownerId: pair.owner,
+      name: 'Neighbours',
+      clientOpId: 'new-tag',
+    );
+    await tags.applyMembers(
+      ownerId: pair.owner,
+      clientOpId: 'tag-entry',
+      ops: [
+        {
+          'tagId': tag.id,
+          'personId': pair.joiner,
+          'op': 'add',
+          'source': kPersonTagSourceManual,
+        },
+      ],
+    );
+    final snapshot = await tags.delete(
+      ownerId: pair.owner,
+      id: tag.id,
+      clientOpId: 'delete-tag',
+    );
     return _Scenario(
-      run: () async {
-        final result = await getIt<ConstellationAnchorCase>().apply(
-          viewerId: pair.owner,
-          ops: [
-            AnchorApplyOp(
-              clientOpId: 'place-pin',
-              kind: AnchorOpKind.upsert,
-              target: ConstellationAnchorPhantomTarget(person),
-              position: const ConstellationAnchorPosition(
-                xUnits: 9.5,
-                yUnits: 18.75,
-                coordinateSpaceVersion: 1,
-              ),
+      run: () => tags.restore(
+        ownerId: pair.owner,
+        snapshot: snapshot,
+        clientOpId: 'restore-tag',
+      ),
+      read: () => _rows(
+        'SELECT person_id FROM public.person_tag_member WHERE tag_id = @tag',
+        {'tag': tag.id},
+      ),
+      after: [
+        [pair.joiner],
+      ],
+    );
+  }
+
+  Future<_Scenario> _anchor(_Pair pair, {required bool waitForScope}) async {
+    final person = await _person(pair);
+    Future<void> apply() async {
+      final result = await getIt<ConstellationAnchorCase>().apply(
+        viewerId: pair.owner,
+        ops: [
+          AnchorApplyOp(
+            clientOpId: 'place-pin',
+            kind: AnchorOpKind.upsert,
+            target: ConstellationAnchorPhantomTarget(person),
+            position: const ConstellationAnchorPosition(
+              xUnits: 9.5,
+              yUnits: 18.75,
+              coordinateSpaceVersion: 1,
             ),
-          ],
-        );
-        expect(result.results.map((op) => op.status), [AnchorOpStatus.ok]);
-      },
+          ),
+        ],
+      );
+      expect(result.results.map((op) => op.status), [AnchorOpStatus.ok]);
+    }
+
+    return _Scenario(
+      run: waitForScope
+          ? () async {
+              late Future<void> write;
+              await whileOwnerGraphScopeHeld(
+                getIt<OwnerGraphTransactionPort>(),
+                pair.owner,
+                () async {
+                  write = apply()..ignore();
+                  expect(
+                    await waitsForOwnerGraphScope(observer, pair.owner, write),
+                    isTrue,
+                  );
+                },
+              );
+              await write;
+            }
+          : apply,
       read: () => _rows(
         '''
 SELECT x_units, y_units FROM public.constellation_anchor
@@ -860,6 +973,7 @@ WHERE viewer_id = @owner AND target_kind = 'PHANTOM' AND target_id = @person
       after: const [
         [9.5, 18.75],
       ],
+      probeLock: waitForScope ? () => _probeMergeScope(pair.owner) : null,
     );
   }
 

@@ -506,6 +506,7 @@ class UserRepository implements UserRepositoryPort {
           recipientId: user.id,
           parentForwardEdgeId: parentEdgeId,
         );
+    await _lockStepHook?.pause(LockStepHook.signupAfterForwardBeforeVotes);
     await _applyReciprocalTrustEdges(
       user.id,
       invitation.userId,

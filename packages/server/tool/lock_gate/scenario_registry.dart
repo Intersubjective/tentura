@@ -20,6 +20,17 @@ const blockLedgerScenario = 'block_generation_vs_ledger_pair';
 const ledgerBatchScenario = 'sorted_ledger_batch_vs_single_pair';
 const inviteUnmergeLedgerScenario = 'invite_unmerge_generation_vs_ledger_pair';
 const deliveryEngagementVoteScenario = 'delivery_engagement_vs_sender_vote';
+const signupEngagementVoteScenario =
+    'signup_engagement_generation_vs_inviter_counter';
+
+bool isSignupEngagementVote(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.signupAfterForwardBeforeVotes,
+      votesAfterSubjectCounter,
+    });
 
 bool isDeliveryEngagementVote(Scenario scenario) =>
     {
@@ -92,6 +103,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$inviteUnmergeLedgerScenario: ${_orderedName(scenario)}'
     : isDeliveryEngagementVote(scenario)
     ? '$deliveryEngagementVoteScenario: ${_orderedName(scenario)}'
+    : isSignupEngagementVote(scenario)
+    ? '$signupEngagementVoteScenario: ${_orderedName(scenario)}'
     : {
         scenario.first.checkpoint,
         scenario.second.checkpoint,

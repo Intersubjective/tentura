@@ -17,6 +17,28 @@ import 'path_table.dart';
 import 'scenario_actions.dart';
 import 'scenario_registry.dart';
 
+const _voteCounterSetting = 'tentura.lock_gate_vote_counter';
+
+Future<void> _installVoteCounterCheckpoint(Connection db) async {
+  const counterUpdate = 'RETURNING counter INTO NEW.ticker;';
+  final definition = (await db.execute(
+    "SELECT pg_get_functiondef('public.vote_user_before_insert()'::regprocedure)",
+  )).single.single;
+  if (definition is! String || !definition.contains(counterUpdate)) {
+    throw StateError('Cannot locate the vote subject counter update');
+  }
+  // Only the disposable fixture is instrumented. The setting opts in the
+  // vote caller without pausing any reciprocal votes written by signup.
+  await db.execute(
+    definition.replaceFirst(counterUpdate, '''
+$counterUpdate
+  IF current_setting('$_voteCounterSetting', true) = 'on' THEN
+    $waitAtSqlCheckpoint
+  END IF;
+'''),
+  );
+}
+
 Future<void> main(List<String> args) async {
   try {
     final selected = args.isEmpty ? null : scenarios[args.first];
@@ -167,26 +189,30 @@ Future<Map<String, Object>> _interleave(
             scenario.first.checkpoint ==
                 LockStepHook.erasureAfterUserDeleteLock),
   );
-  final projectionPoints = [
-    for (final side in [scenario.first, scenario.second])
-      ?projectionCheckpoint(side),
+  final sqlPoints = [
+    for (final side in [a.side, b.side]) ?sqlCheckpoint(side),
   ];
-  final ledgerGate = projectionPoints.isNotEmpty
+  if (sqlPoints.contains(votesAfterSubjectCounter)) {
+    await _installVoteCounterCheckpoint(db);
+  }
+  final sqlGate = sqlPoints.any((point) => point != votesAfterSubjectCounter)
       ? await armLedgerPairCheckpoint(
           db,
           deliveryEngagementPoint:
-              projectionPoints.contains(deliveryEngagementAfterPair)
+              sqlPoints.contains(deliveryEngagementAfterPair)
               ? deliveryEngagementAfterPair
               : null,
         )
+      : sqlPoints.isNotEmpty
+      ? await holdSqlCheckpoint(db)
       : null;
   final firstResult = a.run(first);
   Future<Map<String, Object>>? secondResult;
   final budget = Stopwatch()..start();
   const limit = Duration(seconds: 9);
   try {
-    await (projectionCheckpoint(a.side) != null
-            ? _waitForStop(db, a, ledgerGate: ledgerGate)
+    await (sqlCheckpoint(a.side) != null
+            ? _waitForStop(db, a, sqlGate: sqlGate)
             : Future.any<void>([a.reached, firstResult]))
         .timeout(limit);
     final started = b.run(second);
@@ -200,16 +226,17 @@ Future<Map<String, Object>> _interleave(
           isBlockLedger(scenario) ||
               isLedgerBatchVsSingle(scenario) ||
               isInviteUnmergeLedger(scenario) ||
-              isDeliveryEngagementVote(scenario)
+              isDeliveryEngagementVote(scenario) ||
+              isSignupEngagementVote(scenario)
           ? null
           : a,
-      ledgerGate: ledgerGate,
+      sqlGate: sqlGate,
     ).timeout(limit - budget.elapsed);
   } finally {
     a.release();
     b.release();
-    if (ledgerGate != null) {
-      await releaseLedgerPairCheckpoint(db);
+    if (sqlGate != null) {
+      await releaseSqlCheckpoint(db);
     }
     if (secondResult == null) await firstResult;
   }
@@ -252,7 +279,7 @@ Future<Map<String, Object>> _interleaveInviteLedger(
   var gate = await armLedgerPairCheckpoint(db);
   var gateHeld = true;
   Future<void> releaseGate() async {
-    await releaseLedgerPairCheckpoint(db);
+    await releaseSqlCheckpoint(db);
     gateHeld = false;
   }
 
@@ -263,10 +290,10 @@ Future<Map<String, Object>> _interleaveInviteLedger(
       acceptResult = accept.run(first);
       await wait(Future.any<void>([accept.reached, acceptResult]));
       ledgerResult = runLedger();
-      await wait(_waitForStop(db, ledger, ledgerGate: gate));
+      await wait(_waitForStop(db, ledger, sqlGate: gate));
     } else {
       ledgerResult = runLedger();
-      await wait(_waitForStop(db, ledger, ledgerGate: gate));
+      await wait(_waitForStop(db, ledger, sqlGate: gate));
       acceptResult = accept.run(second);
       await wait(Future.any<void>([accept.reached, acceptResult]));
     }
@@ -281,12 +308,12 @@ Future<Map<String, Object>> _interleaveInviteLedger(
     // A replay without an injected failure has no second accept attempt.
     // When acceptance retries, repeat the overlap before it projects again.
     if (!accept.completed) {
-      gate = await holdLedgerPairCheckpoint(db);
+      gate = await holdSqlCheckpoint(db);
       gateHeld = true;
     }
     allowSecondWrite.complete(true);
     if (gateHeld) {
-      await wait(_waitForStop(db, ledger, ledgerGate: gate));
+      await wait(_waitForStop(db, ledger, sqlGate: gate));
       await releaseGate();
     }
     await wait(ledgerResult);
@@ -366,7 +393,7 @@ Future<void> _waitForStop(
   Connection db,
   _Caller caller, {
   _Caller? first,
-  int? ledgerGate,
+  int? sqlGate,
 }) async {
   while (!caller.stopped) {
     final otherPid = first?.backend;
@@ -382,8 +409,8 @@ WHERE datname = current_database() AND pid = @pid::int
       );
       final blockers = result.singleOrNull?.single;
       if (blockers is List<Object?>) {
-        final point = projectionCheckpoint(caller.side);
-        if (point != null && blockers.contains(ledgerGate)) {
+        final point = sqlCheckpoint(caller.side);
+        if (point != null && blockers.contains(sqlGate)) {
           unawaited(caller.visit(point));
           return;
         }
@@ -431,9 +458,7 @@ final class _Caller implements PostgresObservation {
   final ScenarioSide side;
   final bool pauseAtCheckpoint;
   String? get _dartCheckpoint =>
-      pauseAtCheckpoint && projectionCheckpoint(side) == null
-      ? side.checkpoint
-      : null;
+      pauseAtCheckpoint && sqlCheckpoint(side) == null ? side.checkpoint : null;
   final _barrier = BarrierLockStepHook();
   final _start = Completer<void>();
   final _continue = Completer<void>();
@@ -462,6 +487,11 @@ final class _Caller implements PostgresObservation {
 
   @override
   Future<void> transactionStarted() async {
+    if (side.checkpoint == votesAfterSubjectCounter) {
+      await getIt<TenturaDb>().customStatement(
+        "SET LOCAL $_voteCounterSetting = 'on'",
+      );
+    }
     if (side.checkpoint != null || _start.isCompleted) return;
     _reached = true;
     _start.complete();

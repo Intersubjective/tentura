@@ -2,7 +2,9 @@ import 'package:postgres/postgres.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 
 const ledgerPairCheckpointSetting = 'tentura.lock_gate_ledger';
-const _ledgerGateKey = '781, 1';
+const _sqlGateKey = '781, 1';
+const waitAtSqlCheckpoint =
+    'PERFORM pg_advisory_xact_lock_shared($_sqlGateKey);';
 
 // Add the pause to the migrated projection in this disposable database only.
 // The coordinator holds the gate while both callers acquire their real locks.
@@ -32,7 +34,7 @@ Future<int> armLedgerPairCheckpoint(
 
   IF current_setting('$ledgerPairCheckpointSetting', true) = '$armedValue'$condition THEN
     PERFORM set_config('$ledgerPairCheckpointSetting', 'reached', true);
-    PERFORM pg_advisory_xact_lock_shared($_ledgerGateKey);
+    $waitAtSqlCheckpoint
   END IF;
 ''';
 
@@ -57,18 +59,18 @@ Future<int> armLedgerPairCheckpoint(
           '$engagementCheckpoint',
         ),
   );
-  return holdLedgerPairCheckpoint(db);
+  return holdSqlCheckpoint(db);
 }
 
-Future<int> holdLedgerPairCheckpoint(Connection db) async {
+Future<int> holdSqlCheckpoint(Connection db) async {
   final result = await db.execute(
-    'SELECT pg_backend_pid(), pg_advisory_lock($_ledgerGateKey)',
+    'SELECT pg_backend_pid(), pg_advisory_lock($_sqlGateKey)',
   );
   final pid = result.single.first;
   if (pid is int) return pid;
-  throw StateError('Missing ledger checkpoint coordinator PID');
+  throw StateError('Missing SQL checkpoint coordinator PID');
 }
 
-Future<void> releaseLedgerPairCheckpoint(Connection db) async {
-  await db.execute('SELECT pg_advisory_unlock($_ledgerGateKey)');
+Future<void> releaseSqlCheckpoint(Connection db) async {
+  await db.execute('SELECT pg_advisory_unlock($_sqlGateKey)');
 }
