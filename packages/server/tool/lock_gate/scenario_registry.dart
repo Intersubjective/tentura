@@ -16,6 +16,16 @@ bool isTagRestoreErasure(Scenario scenario) =>
 
 const importAnchorScenario = 'import_chunks_exhaust_anchor_snapshot_retries';
 const inviteLedgerScenario = 'invite_accept_two_consecutive_pair_deadlocks';
+const blockLedgerScenario = 'block_generation_vs_ledger_pair';
+
+bool isBlockLedger(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      LockStepHook.blockAfterBlockWrite,
+      LockStepHook.ledgerAfterPair,
+    });
 
 bool isInviteLedger(Scenario scenario) =>
     {
@@ -42,6 +52,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$inviteLedgerScenario: ${_orderedName(scenario)}'
     : isTagRestoreErasure(scenario)
     ? 'tag_restore_parent_disappears_during_fk_check: ${_orderedName(scenario)}'
+    : isBlockLedger(scenario)
+    ? '$blockLedgerScenario: ${_orderedName(scenario)}'
     : {
         scenario.first.checkpoint,
         scenario.second.checkpoint,

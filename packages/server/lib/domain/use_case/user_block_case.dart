@@ -124,6 +124,7 @@ final class UserBlockCase extends UseCaseBase {
         blockedId: blockedId,
         cascadeMode: cascadeMode,
       );
+      await _lockStepHook?.pause(LockStepHook.blockAfterBlockWrite);
       await _blocks.applyWithdrawal(
         blockerId: blockerId,
         blockedId: blockedId,

@@ -183,7 +183,9 @@ Future<Map<String, Object>> _interleave(
     await _waitForStop(
       db,
       b,
-      first: a,
+      // The block/ledger replay must hold generation and pair simultaneously.
+      // A wait before either checkpoint must not release the first caller.
+      first: isBlockLedger(scenario) ? null : a,
       ledgerGate: ledgerGate,
     ).timeout(limit - budget.elapsed);
   } finally {

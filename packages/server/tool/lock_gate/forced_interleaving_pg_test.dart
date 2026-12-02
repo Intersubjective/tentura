@@ -27,6 +27,7 @@ const _accept = (path: 'invite accept', point: LockStepHook.acceptAfterClaim);
 const _copy = (path: 'Copy link', point: transactionStart);
 const _merge = (path: 'merge job', point: LockStepHook.mergeAfterScope);
 const _block = (path: 'block', point: LockStepHook.blockAfterCleanup);
+const _blockWrite = (path: 'block', point: LockStepHook.blockAfterBlockWrite);
 const _unblock = (path: 'unblock', point: transactionStart);
 const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
 const _ledger = (path: 'ledger', point: LockStepHook.ledgerAfterPair);
@@ -534,6 +535,72 @@ WHERE owner.display_name = 'Blair' AND tag.name = @tag
         );
       },
     );
+  }
+
+  for (final (first, second) in [
+    (_blockWrite, _ledger),
+    (_ledger, _blockWrite),
+  ]) {
+    test('block_generation_vs_ledger_pair with ${first.path} first', () async {
+      final name = await _nameOf(first, second);
+      expect(name, startsWith('block_generation_vs_ledger_pair: '));
+      await _withFixture(
+        ['matrix', '--scenario=$name', '--pause-before=run'],
+        (db, _, resume) async {
+          expect(
+            (await db.execute('''
+SELECT
+  NOT EXISTS (SELECT FROM public.user_block),
+  NOT EXISTS (SELECT FROM public.vote_user WHERE from_existing_invite)
+''')).single,
+            [true, true],
+            reason: 'A fresh direct block reaches the hook before projecting',
+          );
+          final row = scenarios(await resume()).single;
+          expect(_recordedOutcomes(row), [
+            'success',
+            'success',
+          ], reason: '$row');
+          for (final (role, side) in [('first', first), ('second', second)]) {
+            expect(
+              row[role],
+              containsPair(
+                'call',
+                allOf(
+                  containsPair(
+                    'points',
+                    containsAll([
+                      if (side == _blockWrite) LockStepHook.blockAfterCleanup,
+                      side.point,
+                    ]),
+                  ),
+                  containsPair('transactions', [
+                    [
+                      {'result': 'committed', 'sqlstate': null},
+                    ],
+                  ]),
+                ),
+              ),
+            );
+          }
+          expect(
+            (await db.execute('''
+SELECT blocker.display_name, blocked.display_name
+FROM public.user_block block
+JOIN public.trust_evidence evidence ON evidence.subject_user_id = block.blocker_id
+  AND evidence.object_user_id = block.blocked_id
+JOIN public."user" blocker ON blocker.id = block.blocker_id
+JOIN public."user" blocked ON blocked.id = block.blocked_id
+WHERE block.origin_id = block.blocked_id
+  AND evidence.source_key IN ('lock-gate:first', 'lock-gate:second')
+''')).single,
+            ['Blair', 'Casey'],
+            reason:
+                'The direct block and ledger evidence committed for the same pair',
+          );
+        },
+      );
+    });
   }
 
   for (final (first, second) in [(_vote, _ledger), (_ledger, _vote)]) {

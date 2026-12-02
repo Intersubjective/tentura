@@ -6,6 +6,7 @@ abstract interface class LockStepHook {
   static const manualLinkAfterInvites = 'manualLink.afterInvites';
   static const unmergeAfterCurrentMerge = 'unmerge.afterCurrentMerge';
   static const blockAfterCleanup = 'block.afterCleanup';
+  static const blockAfterBlockWrite = 'block.afterBlockWrite';
   static const deliveryAfterPostLock = 'delivery.afterPostLock';
   static const tagAfterScope = 'tag.afterScope';
   static const tagRestoreBeforeMemberFk = 'tag.restoreBeforeMemberFk';
@@ -26,6 +27,7 @@ abstract interface class LockStepHook {
     manualLinkAfterInvites,
     unmergeAfterCurrentMerge,
     blockAfterCleanup,
+    blockAfterBlockWrite,
     deliveryAfterPostLock,
     tagAfterScope,
     tagRestoreBeforeMemberFk,

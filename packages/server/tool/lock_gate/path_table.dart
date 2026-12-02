@@ -59,7 +59,10 @@ List<String> pathPoints(String path) => switch (path) {
     LockStepHook.acceptAfterClaim,
     LockStepHook.acceptAfterReciprocalVotes,
   ],
-  'block' => const [LockStepHook.blockAfterCleanup],
+  'block' => const [
+    LockStepHook.blockAfterCleanup,
+    LockStepHook.blockAfterBlockWrite,
+  ],
   'account erasure' => const [
     LockStepHook.erasureAfterHierarchy,
     LockStepHook.erasureAfterUserDeleteLock,
