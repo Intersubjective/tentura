@@ -19,6 +19,7 @@ abstract interface class LockStepHook {
   static const tieAfterScope = 'tie.afterScope';
   static const votesAfterVoteWrite = 'votes.afterVoteWrite';
   static const ledgerAfterPair = 'ledger.afterPair';
+  static const ledgerAfterProjectedPair = 'ledger.afterProjectedPair';
 
   static const points = [
     acceptAfterClaim,
@@ -40,6 +41,7 @@ abstract interface class LockStepHook {
     tieAfterScope,
     votesAfterVoteWrite,
     ledgerAfterPair,
+    ledgerAfterProjectedPair,
   ];
 
   Future<void> pause(String point);

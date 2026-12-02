@@ -179,6 +179,7 @@ Future<void> main() async {
           final scenario = await fixture.prepare(
             pathForLockStep(point),
             barrier: barrier,
+            checkpoint: point,
           );
           await _checkPause(fixture, barrier, point, scenario);
         },
@@ -425,6 +426,7 @@ WHERE datname = current_database()
   Future<_Scenario> prepare(
     LockStepPath path, {
     BarrierLockStepHook? barrier,
+    String? checkpoint,
   }) async {
     final pair = await _seedPair();
     return switch (path) {
@@ -440,7 +442,11 @@ WHERE datname = current_database()
       LockStepPath.erasure => _erasure(pair),
       LockStepPath.tie => _tie(pair),
       LockStepPath.votes => _vote(pair),
-      LockStepPath.ledger => _ledger(pair, barrier),
+      LockStepPath.ledger => _ledger(
+        pair,
+        barrier,
+        checkpoint ?? LockStepHook.ledgerAfterPair,
+      ),
     };
   }
 
@@ -460,14 +466,14 @@ WHERE datname = current_database()
     ],
   );
 
-  _Scenario _ledger(_Pair pair, BarrierLockStepHook? barrier) {
+  _Scenario _ledger(_Pair pair, BarrierLockStepHook? barrier, String point) {
     const source = 'lock-step-ledger';
     Future<void> record() => getIt<MutatingUnitOfWorkPort>().run(
       actorUserId: pair.owner,
       action: () async {
         if (barrier != null) {
           await getIt<TenturaDb>().customStatement(
-            "SET LOCAL $ledgerPairCheckpointSetting = 'armed'",
+            "SET LOCAL $ledgerPairCheckpointSetting = '$point'",
           );
         }
         await getIt<TrustLedgerPort>().record([
@@ -484,7 +490,7 @@ WHERE datname = current_database()
     return _Scenario(
       run: barrier == null
           ? record
-          : () => _pauseLedgerProjection(record, barrier),
+          : () => _pauseLedgerProjection(record, barrier, point),
       read: () => _rows(
         'SELECT count FROM public.trust_evidence WHERE source_key = @source '
         'AND subject_user_id = @owner AND object_user_id = @joiner',
@@ -499,6 +505,7 @@ WHERE datname = current_database()
   Future<void> _pauseLedgerProjection(
     Future<void> Function() record,
     BarrierLockStepHook barrier,
+    String point,
   ) async {
     final gate = await armLedgerPairCheckpoint(observer);
     var completed = false;
@@ -516,13 +523,13 @@ SELECT EXISTS (
           {'gate': gate},
         );
         if (waiting.single.single == true) {
-          await barrier.pause(LockStepHook.ledgerAfterPair);
+          await barrier.pause(point);
           return;
         }
         await Future<void>.delayed(const Duration(milliseconds: 15));
       }
       if (completed) await operation;
-      fail('The projection did not wait at ${LockStepHook.ledgerAfterPair}.');
+      fail('The projection did not wait at $point.');
     } finally {
       await releaseLedgerPairCheckpoint(observer);
       await operation.timeout(ownerGraphWriteLimit);

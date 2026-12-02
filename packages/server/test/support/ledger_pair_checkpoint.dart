@@ -1,4 +1,5 @@
 import 'package:postgres/postgres.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 
 const ledgerPairCheckpointSetting = 'tentura.lock_gate_ledger';
 const _ledgerGateKey = '781, 1';
@@ -13,14 +14,31 @@ Future<int> armLedgerPairCheckpoint(Connection db) async {
   if (definition is! String || !definition.contains(pairLock)) {
     throw StateError('Cannot locate the projection pair lock');
   }
-  await db.execute(
-    definition.replaceFirst(pairLock, '''
-$pairLock
-  IF current_setting('$ledgerPairCheckpointSetting', true) = 'armed' THEN
+  final end = definition.lastIndexOf('\nEND;');
+  if (end < 0) throw StateError('Cannot locate the end of the projection');
+
+  String checkpoint(String armedValue) =>
+      '''
+
+  IF current_setting('$ledgerPairCheckpointSetting', true) = '$armedValue' THEN
     PERFORM set_config('$ledgerPairCheckpointSetting', 'reached', true);
-    PERFORM pg_advisory_xact_lock($_ledgerGateKey);
+    PERFORM pg_advisory_xact_lock_shared($_ledgerGateKey);
   END IF;
-'''),
+''';
+
+  // Both writers can pass the gate once opened, without blocking each other
+  // on the fixture lock. The transaction-local setting pauses only one pair.
+  await db.execute(
+    definition
+        .replaceRange(
+          end,
+          end,
+          checkpoint(LockStepHook.ledgerAfterProjectedPair),
+        )
+        .replaceFirst(
+          pairLock,
+          '$pairLock${checkpoint(LockStepHook.ledgerAfterPair)}',
+        ),
   );
   return holdLedgerPairCheckpoint(db);
 }

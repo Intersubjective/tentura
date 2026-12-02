@@ -31,6 +31,10 @@ const _blockWrite = (path: 'block', point: LockStepHook.blockAfterBlockWrite);
 const _unblock = (path: 'unblock', point: transactionStart);
 const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
 const _ledger = (path: 'ledger', point: LockStepHook.ledgerAfterPair);
+const _ledgerBatch = (
+  path: 'ledger',
+  point: LockStepHook.ledgerAfterProjectedPair,
+);
 const _reciprocal = (
   path: 'invite accept',
   point: LockStepHook.acceptAfterReciprocalVotes,
@@ -530,6 +534,66 @@ WHERE owner.display_name = 'Blair' AND tag.name = @tag
             expect(
               (await db.execute(tagState, parameters: parameters)).single,
               [1, 0],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  for (final (first, second) in [
+    (_ledgerBatch, _ledger),
+    (_ledger, _ledgerBatch),
+  ]) {
+    test(
+      'sorted_ledger_batch_vs_single_pair with ${first.point} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(name, startsWith('sorted_ledger_batch_vs_single_pair: '));
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            final row = scenarios(await resume()).single;
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            for (final (role, side) in [('first', first), ('second', second)]) {
+              expect(
+                row[role],
+                containsPair(
+                  'call',
+                  allOf(
+                    containsPair('points', [side.point]),
+                    containsPair('transactions', [
+                      [
+                        {'result': 'committed', 'sqlstate': null},
+                      ],
+                    ]),
+                  ),
+                ),
+              );
+            }
+
+            final peers = await db.execute('''
+SELECT id FROM public."user"
+WHERE display_name IN ('Avery', 'Casey') ORDER BY id
+''');
+            final batch = first == _ledgerBatch ? 'first' : 'second';
+            expect(
+              await db.execute('''
+SELECT evidence.source_key, evidence.object_user_id, edge.target_w > 0
+FROM public.trust_evidence evidence
+JOIN public."user" subject ON subject.id = evidence.subject_user_id
+JOIN public.user_trust_edge edge
+  ON (edge.subject, edge.object) = (evidence.subject_user_id, evidence.object_user_id)
+WHERE subject.display_name = 'Blair' AND evidence.source_key LIKE 'lock-gate:%'
+'''),
+              unorderedEquals([
+                ['lock-gate:$batch:batch-first-pair', peers.first.single, true],
+                ['lock-gate:first', peers.last.single, true],
+                ['lock-gate:second', peers.last.single, true],
+              ]),
             );
           },
         );

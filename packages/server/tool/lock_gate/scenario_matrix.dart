@@ -183,9 +183,11 @@ Future<Map<String, Object>> _interleave(
     await _waitForStop(
       db,
       b,
-      // The block/ledger replay must hold generation and pair simultaneously.
-      // A wait before either checkpoint must not release the first caller.
-      first: isBlockLedger(scenario) ? null : a,
+      // These replays need both callers to reach their checkpoints before
+      // the coordinator opens the gate.
+      first: isBlockLedger(scenario) || isLedgerBatchVsSingle(scenario)
+          ? null
+          : a,
       ledgerGate: ledgerGate,
     ).timeout(limit - budget.elapsed);
   } finally {
@@ -366,7 +368,7 @@ WHERE datname = current_database() AND pid = @pid::int
       final blockers = result.singleOrNull?.single;
       if (blockers is List<Object?>) {
         if (caller.hasLedgerCheckpoint && blockers.contains(ledgerGate)) {
-          unawaited(caller.visit(LockStepHook.ledgerAfterPair));
+          unawaited(caller.visit(ledgerCheckpoint(caller.side)));
           return;
         }
         if (blockers.contains(int.tryParse(otherPid ?? ''))) return;
@@ -421,8 +423,7 @@ final class _Caller implements PostgresObservation {
 
   bool get completed => _completed;
   bool get stopped => completed || _reached;
-  bool get hasLedgerCheckpoint =>
-      side.checkpoint == LockStepHook.ledgerAfterPair;
+  bool get hasLedgerCheckpoint => side.path == 'ledger';
 
   Future<void> visit(String point) async {
     _points.add(point);

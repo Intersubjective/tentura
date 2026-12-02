@@ -48,13 +48,19 @@ Future<(ScenarioAction, ScenarioAction)> prepareActions(
   final inviteLedger = isInviteLedger(scenario);
   final users = {
     for (final row in await db.execute(
-      'SELECT display_name, id FROM public."user"',
+      'SELECT display_name, id FROM public."user" ORDER BY id',
     ))
       row[0]! as String: row[1]! as String,
   };
   final ownerName = paths.contains('merge job') ? 'Avery' : 'Blair';
   final owner = users[ownerName]!;
   final peer = users['Casey']!;
+  final batchPeers = isLedgerBatchVsSingle(scenario)
+      ? [
+          for (final MapEntry(key: name, value: id) in users.entries)
+            if (name == 'Avery' || name == 'Casey') id,
+        ]
+      : null;
   final phantom = await _id(
     db,
     '''
@@ -410,13 +416,23 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       actorUserId: owner,
       action: () async {
         final database = getIt<TenturaDb>();
+        final point = ledgerCheckpoint(side);
+        final afterProjection = point == LockStepHook.ledgerAfterProjectedPair;
         await database.customStatement(
-          "SET LOCAL $ledgerPairCheckpointSetting = 'armed'",
+          "SET LOCAL $ledgerPairCheckpointSetting = '$point'",
         );
         await getIt<TrustLedgerPort>().record([
+          if (batchPeers != null && afterProjection)
+            LedgerEvidence(
+              subjectId: owner,
+              objectId: batchPeers.first,
+              kind: TrustEvidenceKind.vouch,
+              count: 1,
+              sourceKey: 'lock-gate:$op:batch-first-pair',
+            ),
           LedgerEvidence(
             subjectId: inviteLedger ? invitePair.first : owner,
-            objectId: inviteLedger ? invitePair.last : peer,
+            objectId: inviteLedger ? invitePair.last : batchPeers?.last ?? peer,
             kind: TrustEvidenceKind.vouch,
             count: 1,
             sourceKey: inviteLedger
@@ -433,7 +449,7 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
             )
             .getSingle();
         if (reached.read<bool>('reached')) {
-          await getIt<LockStepHook>().pause(LockStepHook.ledgerAfterPair);
+          await getIt<LockStepHook>().pause(point);
         }
       },
     ),
@@ -448,6 +464,9 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
   };
   return (bind(scenario.first, 'first'), bind(scenario.second, 'second'));
 }
+
+String ledgerCheckpoint(ScenarioSide side) =>
+    side.checkpoint ?? LockStepHook.ledgerAfterPair;
 
 Future<String> _id(
   Connection db,

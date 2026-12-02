@@ -199,7 +199,7 @@ const _sequences = <String, List<_Lock>>{
     ('pair', 'vote trust pair', null),
   ],
   'ledger': [
-    ('pair', 'ledger trust pair', null),
+    ('pair', 'ledger trust pairs in subject and object id order', null),
   ],
   'closure review': [
     ('Request', 'reviewed Request closure lock', null),

@@ -68,7 +68,10 @@ List<String> pathPoints(String path) => switch (path) {
     LockStepHook.erasureAfterUserDeleteLock,
   ],
   'votes' => const [LockStepHook.votesAfterVoteWrite],
-  'ledger' => const [LockStepHook.ledgerAfterPair],
+  'ledger' => const [
+    LockStepHook.ledgerAfterPair,
+    LockStepHook.ledgerAfterProjectedPair,
+  ],
   _ => const [],
 };
 
@@ -272,7 +275,11 @@ const pathTable = <String, List<LockStep>>{
     (ResourceKind.pair, 'vote trust pair', null),
   ],
   'ledger': [
-    (ResourceKind.pair, 'ledger trust pair', null),
+    (
+      ResourceKind.pair,
+      'ledger trust pairs in subject and object id order',
+      null,
+    ),
   ],
   'closure review': [
     (ResourceKind.request, 'reviewed Request closure lock', null),
