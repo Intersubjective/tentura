@@ -178,6 +178,57 @@ ConstellationBounds constellationPlacedNodeBounds({
   return constellationRenderedBounds(centre: centre, size: size);
 }
 
+/// Keeps the preferred point when clear, otherwise looks in nearby rings for
+/// room for the marker and its label before the position becomes a hard pin.
+ConstellationPoint constellationFindFreePin({
+  required ConstellationPoint preferred,
+  required ConstellationSize bodySize,
+  required Iterable<ConstellationPoint> occupiedPositions,
+  ConstellationFootprint? footprint,
+}) {
+  ConstellationBounds boundsAt(ConstellationPoint point) =>
+      constellationPlacedNodeBounds(
+        centre: point,
+        size: bodySize,
+        footprint: footprint,
+      );
+  final occupied = occupiedPositions.map(boundsAt).toList();
+  bool isClear(ConstellationPoint point) {
+    final bounds = boundsAt(point);
+    return constellationPointWithinEnvelope(point) &&
+        constellationBoundsWithinCanvas(bounds) &&
+        !occupied.any((other) => _intersectionArea(a: bounds, b: other) > 0);
+  }
+
+  if (isClear(preferred)) return preferred;
+  final bounds = boundsAt(preferred);
+  final step = math.max(bounds.right - bounds.left, bounds.bottom - bounds.top);
+  for (final ring in _candidateRings(preferred, step)) {
+    for (final point in ring) {
+      if (isClear(point)) return point;
+    }
+  }
+  return preferred;
+}
+
+Iterable<Iterable<ConstellationPoint>> _candidateRings(
+  ConstellationPoint ideal,
+  double step,
+) sync* {
+  final centre = constellationCanvasCentrePoint();
+  final radial = math.atan2(ideal.y - centre.y, ideal.x - centre.x);
+  for (final multiplier in _kCandidateRadiiMultipliers) {
+    final radius = step * multiplier;
+    yield Iterable.generate(_kCandidateAngleCount, (i) {
+      final angle = radial + (2 * math.pi / _kCandidateAngleCount) * i;
+      return (
+        x: ideal.x + math.cos(angle) * radius,
+        y: ideal.y + math.sin(angle) * radius,
+      );
+    });
+  }
+}
+
 ConstellationLayout computeConstellationLayout({
   required String egoId,
   required ConstellationPathResolution paths,
@@ -714,20 +765,10 @@ Iterable<void> _chooseAutomaticPosition({
   }
 
   final step = math.max(effectiveSize.width, effectiveSize.height) + spacing;
-  final radial = math.atan2(
-    ideal.y - constellationCanvasCentrePoint().y,
-    ideal.x - constellationCanvasCentrePoint().x,
-  );
-  for (final multiplier in _kCandidateRadiiMultipliers) {
+  for (final ring in _candidateRings(ideal, step)) {
     yield null;
-    final radius = step * multiplier;
-    for (var i = 0; i < _kCandidateAngleCount; i++) {
+    for (final candidate in ring) {
       yield null;
-      final angle = radial + (2 * math.pi / _kCandidateAngleCount) * i;
-      final candidate = (
-        x: ideal.x + math.cos(angle) * radius,
-        y: ideal.y + math.sin(angle) * radius,
-      );
       if (_envelopeValid(candidate, size: effectiveSize)) {
         candidates.add(candidate);
       }

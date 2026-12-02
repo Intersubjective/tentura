@@ -1,11 +1,13 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -21,8 +23,10 @@ import 'package:tentura/features/constellation/domain/port/constellation_account
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_create_entry.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
@@ -30,13 +34,17 @@ import 'package:tentura/features/people_tags/data/repository/people_tags_reposit
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_composer_screen_harness.dart';
+import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 
 const _viewer = Profile(id: 'Uviewer000001', displayName: 'Viewer');
@@ -44,6 +52,8 @@ const _newPerson = 'PH0123456789ab';
 const _code = 'I123456789abc';
 const _canvasAction = 'Add someone not on Tentura yet';
 const _personAction = '+ Person';
+const _ruPersonAction = '+ Человек';
+const _ruPeople = ['Анна', 'Иван', 'Ольга', 'Павел'];
 const _save = 'Save without inviting';
 const _copy = 'Copy invite link';
 const _share = 'Share…';
@@ -83,6 +93,203 @@ Finder get _message => _editableNamed(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Separate places for new people on the Field Map', () {
+    testWidgets(
+      'default saves separate named markers while canvas saves keep exact pins',
+      (tester) async {
+        await _withField(tester, (field) async {
+          await _savePeopleFromAppBar(tester, field);
+          final ids = _savedPeople(field);
+          expect(ids.keys, unorderedEquals(_ruPeople));
+          final graph = field.cubit.graphController;
+          final positions = {
+            for (final entry in ids.entries)
+              entry.key: graph.getPositionForId('fh:${entry.value}'),
+          };
+
+          await frameConstellationFieldAtCloseDetailForTests(
+            tester,
+            field.cubit,
+          );
+          final frame = field.presentation.frame!;
+          final labelNames = <String>[];
+          final mapBounds = tester.getRect(_canvas);
+          for (final entry in ids.entries) {
+            final id = 'fh:${entry.value}';
+            expect(find.byKey(ValueKey(id)), findsOneWidget);
+            final name = find.descendant(
+              of: find.byKey(ValueKey('constellation.label.$id')),
+              matching: find.text(entry.key),
+            );
+            if (name.evaluate().length == 1) {
+              final paragraph = tester.renderObject<RenderParagraph>(name);
+              final bounds = tester.getRect(name);
+              if (!paragraph.didExceedMaxLines &&
+                  mapBounds.intersect(bounds) == bounds) {
+                labelNames.add(entry.key);
+              }
+            }
+          }
+          final overlapping = _overlappingMarkers([
+            for (final id in ids.values) frame.bodies['fh:$id']!,
+          ]);
+
+          // Start with Olga offscreen so selecting her result must move the map.
+          final olga = ids['Ольга']!;
+          final olgaPosition = positions['Ольга']!;
+          graph.jumpToPosition(olgaPosition + const Offset(900, 0));
+          await tester.pumpAndSettle();
+          final viewport = Offset.zero & graph.viewportSize!;
+          expect(
+            viewport.contains(graph.sceneToViewportLocal(olgaPosition)),
+            isFalse,
+          );
+          await _findPrivatePerson(tester, 'Ольга', olga);
+          expect(field.cubit.state.selectedPhantomId, olga);
+          expect(
+            viewport.contains(graph.sceneToViewportLocal(olgaPosition)),
+            isTrue,
+          );
+
+          await _tap(tester, _inPrivatePanel(find.byTooltip('Закрыть')));
+          await _saveAtCanvasPoint(tester, field, name: 'Ирина', xUnits: 39.5);
+          _expectSavedPin(field, 'Ирина', xUnits: 39.5);
+          await _saveAtCanvasPoint(tester, field, name: 'Борис', xUnits: 40);
+          // Reopen against the same wire endpoint with a fresh Field store.
+          await tester.pumpWidget(const SizedBox.shrink());
+          await field.mount(tester, enabled: true);
+          _expectSavedPin(field, 'Ирина', xUnits: 39.5);
+          _expectSavedPin(field, 'Борис', xUnits: 40);
+
+          expect(
+            [positions.values.toSet().length, labelNames.toSet(), overlapping],
+            [4, _ruPeople.toSet(), 0],
+            reason:
+                'Each saved person has a distinct position, a readable label and a clear marker. Positions: $positions',
+          );
+        }, locale: const Locale('ru'));
+      },
+    );
+
+    testWidgets(
+      'the empty-account banner adds separate people across centering',
+      (
+        tester,
+      ) async {
+        await _withField(tester, (field) async {
+          final bannerAdd = _inBanner(find.text(_ruPersonAction)).hitTestable();
+          await _tap(tester, bannerAdd);
+          await _savePrivatePerson(tester, field, 'Анна');
+          expect(_savedPeople(field).keys, ['Анна']);
+          expect(bannerAdd, findsOneWidget);
+
+          final graph = field.cubit.graphController;
+          final viewer = graph.getPositionForId('fp:${_viewer.id}');
+          graph.jumpToPosition(viewer + const Offset(900, 0));
+          await tester.pumpAndSettle();
+          final viewport = Offset.zero & graph.viewportSize!;
+          expect(
+            viewport.contains(graph.sceneToViewportLocal(viewer)),
+            isFalse,
+          );
+          await _centerMap(tester);
+          expect(viewport.contains(graph.sceneToViewportLocal(viewer)), isTrue);
+          expect(bannerAdd, findsOneWidget);
+          await _tap(tester, bannerAdd);
+          await _savePrivatePerson(tester, field, 'Иван');
+
+          final ids = _savedPeople(field);
+          expect(ids.keys, unorderedEquals(['Анна', 'Иван']));
+          await frameConstellationFieldAtCloseDetailForTests(
+            tester,
+            field.cubit,
+          );
+          final frame = field.presentation.frame!;
+          final markers = [
+            for (final id in ids.values) frame.bodies['fh:$id']!,
+          ];
+          expect(
+            (
+              markers.map((rect) => rect.center).toSet().length,
+              _overlappingMarkers(markers),
+            ),
+            (2, 0),
+            reason:
+                'The two banner saves should leave separate markers. Markers: $markers',
+          );
+        }, locale: const Locale('ru'));
+      },
+    );
+
+    testWidgets('linked accounts take over their own saved places', (
+      tester,
+    ) async {
+      const contacts = {'Umarina000001': 'Марина', 'Uoleg00000001': 'Олег'};
+      await _withField(
+        tester,
+        (field) async {
+          await _savePeopleFromAppBar(tester, field);
+          final ids = _savedPeople(field);
+          expect(ids.keys, unorderedEquals(_ruPeople));
+          final graph = field.cubit.graphController;
+          final saved = {
+            for (final entry in ids.entries)
+              entry.key: graph.getPositionForId('fh:${entry.value}'),
+          };
+          expect(
+            field.cubit.state.field!.resolvedAnchorProjection.anchors.map(
+              (anchor) => anchor.target.id,
+            ),
+            unorderedEquals(ids.values),
+            reason: 'The two accounts have no pins before linking',
+          );
+          final replacements = {
+            'Ольга': contacts.entries.first,
+            'Павел': contacts.entries.last,
+          };
+          for (final entry in replacements.entries) {
+            final id = ids[entry.key]!;
+            await _findPrivatePerson(tester, entry.key, id);
+            await _tap(
+              tester,
+              _inPrivatePanel(find.text('Этот человек уже в Тентуре…')),
+            );
+            await _tap(
+              tester,
+              find.widgetWithText(ListTile, entry.value.value),
+            );
+            expect(_savedPeople(field), isNot(contains(entry.key)));
+            expect(graph.getPositionOrNullForId('fh:$id'), isNull);
+            expect(
+              graph.nodes
+                  .where((node) => node.graphNodeId == 'fp:${entry.value.key}')
+                  .map((node) => node.label),
+              [entry.value.value],
+            );
+          }
+
+          final positionsAfterLink = {
+            for (final name in _ruPeople)
+              name: graph.getPositionForId(
+                replacements.containsKey(name)
+                    ? 'fp:${replacements[name]!.key}'
+                    : 'fh:${ids[name]}',
+              ),
+          };
+          expect(positionsAfterLink, saved);
+          expect(
+            positionsAfterLink.values.toSet(),
+            hasLength(4),
+            reason:
+                'The two linked accounts and two private people should occupy four places. Positions: $positionsAfterLink',
+          );
+        },
+        locale: const Locale('ru'),
+        contacts: contacts,
+      );
+    });
+  });
 
   group('Adding people in the default Field', () {
     for (final (gesture, rightClick) in [
@@ -639,6 +846,126 @@ void main() {
   });
 }
 
+Future<void> _centerMap(WidgetTester tester) =>
+    _tap(tester, find.byTooltip('Центрировать'));
+
+Future<void> _savePeopleFromAppBar(
+  WidgetTester tester,
+  _FieldHarness field,
+) async {
+  for (final name in _ruPeople) {
+    await _centerMap(tester);
+    await _openAppBarMenu(tester);
+    await _tap(tester, _personInMenu(_ruPersonAction));
+    await _savePrivatePerson(tester, field, name);
+  }
+}
+
+Future<void> _savePrivatePerson(
+  WidgetTester tester,
+  _FieldHarness field,
+  String name,
+) async {
+  final input = _editableNamed('Имя');
+  await tester.enterText(input, name);
+  await tester.pump();
+  await _tap(tester, find.text('Сохранить без приглашения'));
+  expect(input, findsNothing, reason: 'Saving $name should close the sheet');
+  expect(field.creates.last.variables['name'], name);
+  final id = _createdPersonId(field.creates.length - 1);
+  await field.deliverPersonChange(tester, id: id);
+  expect(_savedPeople(field), contains(name));
+  expect(tester.takeException(), isNull);
+}
+
+Future<void> _saveAtCanvasPoint(
+  WidgetTester tester,
+  _FieldHarness field, {
+  required String name,
+  required double xUnits,
+}) async {
+  final body = find.byType(ConstellationBody);
+  final context = tester.element(body);
+  final point = constellationV1AnchorToPoint(
+    ConstellationAnchorPosition(
+      xUnits: xUnits,
+      yUnits: 1.25,
+      coordinateSpaceVersion: 1,
+    ),
+  );
+  // Open the production menu with an exact scene coordinate, independently
+  // of the camera's fractional translation and scale on the phone.
+  unawaited(
+    showConstellationCreateMenu(
+      context,
+      cubit: field.cubit,
+      composer: maybeConstellationComposer(context)!,
+      globalPosition: tester.getCenter(body),
+      scenePosition: Offset(point.x, point.y),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await _tap(
+    tester,
+    _personInMenu('Добавить человека, которого ещё нет в Тентуре'),
+  );
+  await _savePrivatePerson(tester, field, name);
+}
+
+void _expectSavedPin(
+  _FieldHarness field,
+  String name, {
+  required double xUnits,
+}) {
+  final target = ConstellationAnchorPhantomTarget(_savedPeople(field)[name]!);
+  final anchor = field.cubit.state.confirmedProjection!.anchors.singleWhere(
+    (anchor) => anchor.target == target,
+  );
+  final point = anchor.position;
+  expect(
+    (point.xUnits, point.yUnits, point.coordinateSpaceVersion),
+    (xUnits, 1.25, 1),
+    reason: '$name should keep the selected canvas point',
+  );
+}
+
+Map<String, String> _savedPeople(_FieldHarness field) {
+  final people = field.cubit.state.field!.phantoms;
+  final ids = {for (final person in people) person.displayName: person.id};
+  expect(ids, hasLength(people.length), reason: 'One entry per saved name');
+  return ids;
+}
+
+Finder _inPrivatePanel(Finder child) =>
+    find.descendant(of: find.byType(PhantomContextPanel), matching: child);
+
+Future<void> _findPrivatePerson(
+  WidgetTester tester,
+  String name,
+  String id,
+) async {
+  await _tap(tester, find.byKey(const Key('constellation.app_bar.search')));
+  final input = find.byWidgetPredicate(
+    (widget) =>
+        widget is TextField && widget.decoration?.hintText == 'Поиск по «Полю»',
+  );
+  await tester.enterText(input, name);
+  await tester.pumpAndSettle();
+  final result = find.byKey(Key('constellation.field_search.phantom.$id'));
+  expect(
+    find.descendant(of: result, matching: find.text(name)),
+    findsOneWidget,
+  );
+  await _tap(tester, result);
+  expect(_inPrivatePanel(find.text(name)), findsOneWidget);
+}
+
+int _overlappingMarkers(List<Rect> markers) => [
+  for (final (index, marker) in markers.indexed)
+    for (final other in markers.skip(index + 1))
+      if (marker.overlaps(other)) (marker, other),
+].length;
+
 void _expectBannerInvite() {
   expect(_banner, findsOneWidget);
   expect(
@@ -796,14 +1123,18 @@ class _Account implements ConstellationAccountPort {
 
 const _tags = {'Gardening': 'tag-gardening', 'Neighbours': 'tag-neighbours'};
 
+String _createdPersonId(int index) =>
+    index == 0 ? _newPerson : 'PH${index.toString().padLeft(12, '0')}';
+
 Future<void> _withField(
   WidgetTester tester,
   Future<void> Function(_FieldHarness) body, {
   bool? enabled = true,
   Locale locale = const Locale('en'),
+  Map<String, String> contacts = const {},
 }) async {
   final sent = <WireSent>[];
-  final server = _FieldServer();
+  final server = _FieldServer(contacts);
   await withRemoteWire(
     {},
     sent,
@@ -850,6 +1181,7 @@ class _FieldHarness {
   final List<WireSent> sent;
   final Locale locale;
   final ConstellationRepository repository;
+  final presentation = ConstellationPresentationFrameHolder();
   late ConstellationCubit cubit;
   late FakeClockPort _clock;
   late FakeWakeUpPort _wakeUp;
@@ -916,6 +1248,7 @@ class _FieldHarness {
       cubit,
       size: phone ? kPhoneSurface : const Size(1200, 900),
       locale: locale,
+      presentationFrameHolder: presentation,
       wrapBody: (body) => BlocProvider<ConstellationComposerCubit>.value(
         value: composer,
         child: Scaffold(
@@ -1006,7 +1339,11 @@ class _FieldHarness {
 }
 
 class _FieldServer {
+  _FieldServer(this.contacts);
+
+  final Map<String, String> contacts;
   final _people = <String, Map<String, dynamic>>{};
+  final _linked = <String, String>{};
   final _invited = <String>{};
   final _memberTags = <String, Set<String>>{};
 
@@ -1016,9 +1353,7 @@ class _FieldServer {
       case 'ConstellationAnchorsFetch':
         return _snapshot();
       case 'PhantomCreate':
-        final id = _people.isEmpty
-            ? _newPerson
-            : 'PH${_people.length.toString().padLeft(12, '0')}';
+        final id = _createdPersonId(_people.length);
         _people[id] = call.variables;
         return {'phantomCreate': id};
       case 'PhantomInviteEnsure':
@@ -1026,6 +1361,14 @@ class _FieldServer {
         expect(_people, contains(id));
         _invited.add(id);
         return {'phantomInviteEnsure': _code};
+      case 'PhantomLink':
+        final phantomId = call.variables['phantomId']! as String;
+        final userId = call.variables['userId']! as String;
+        expect(_people, contains(phantomId));
+        expect(contacts, contains(userId));
+        expect(_linked.values, isNot(contains(userId)));
+        _linked[phantomId] = userId;
+        return {'phantomLink': true};
       case 'PersonTags':
         return {
           'personTags': [
@@ -1060,56 +1403,47 @@ class _FieldServer {
     }
   }
 
-  Map<String, dynamic> _snapshot() => {
-    'constellationField': {
-      '__typename': 'v2_ConstellationField',
-      'loadedAt': _now.toIso8601String(),
-      'context': '',
-      'peersCapped': false,
-      'requestsCapped': false,
-      'directContactIds': <String>[],
-      'peers': <Object?>[],
-      'edges': <Object?>[],
-      'requests': <Object?>[],
-      'posts': <Object?>[],
-      'memberWebs': <Object?>[],
-      'phantoms': [
+  Map<String, dynamic> _snapshot() {
+    final snapshot = constellationFieldWire(
+      now: _now,
+      viewerId: _viewer.id,
+      contacts: contacts,
+      phantoms: [
         for (final person in _people.entries)
-          {
-            '__typename': 'v2_ConstellationPhantom',
-            'id': person.key,
-            'displayName': person.value['name'],
-            'emoji': person.value['emoji'],
-            'hasPrivateAvatar': false,
-            'ownTagIds': _memberTags[person.key]?.toList() ?? <String>[],
-            'pinState': 'pinned',
-            'inviteState': _invited.contains(person.key) ? 'live' : 'none',
-            'createdAt': _now.toIso8601String(),
-          },
+          if (!_linked.containsKey(person.key))
+            {
+              '__typename': 'v2_ConstellationPhantom',
+              'id': person.key,
+              'displayName': person.value['name'],
+              'emoji': person.value['emoji'],
+              'hasPrivateAvatar': false,
+              'ownTagIds': _memberTags[person.key]?.toList() ?? <String>[],
+              'pinState': 'pinned',
+              'inviteState': _invited.contains(person.key) ? 'live' : 'none',
+              'createdAt': _now.toIso8601String(),
+            },
       ],
-      'anchorProjection': {
-        '__typename': 'v2_ConstellationAnchorProjection',
-        'revision': '${_people.length}',
-        'anchors': [
-          for (final (index, person) in _people.entries.indexed)
-            if (person.value['position']
-                case final Map<String, dynamic> position)
-              {
-                '__typename': 'v2_ConstellationAnchor',
-                'targetKind': 'PHANTOM',
-                'targetId': person.key,
-                ...position,
-                'revision': '${index + 1}',
-                'placedAt': _now.toIso8601String(),
-              },
-        ],
-        'pinnedPeers': <Object?>[],
-        'pinnedRequests': <Object?>[],
-        'supportPeers': <Object?>[],
-        'supportEdges': <Object?>[],
-        'serverFilteredBeaconIds': <String>[],
-        'serverFilteredBeaconCount': 0,
-      },
-    },
-  };
+    );
+    final field = snapshot['constellationField'] as Map<String, dynamic>;
+    field['anchorProjection'] = {
+      ...field['anchorProjection'] as Map<String, dynamic>,
+      'revision': '${_people.length + _linked.length}',
+      // The server transfers a placeholder's pin to an account with no pin.
+      'anchors': [
+        for (final (index, person) in _people.entries.indexed)
+          if (person.value['position'] case final Map<String, dynamic> position)
+            {
+              '__typename': 'v2_ConstellationAnchor',
+              'targetKind': _linked.containsKey(person.key)
+                  ? 'PERSON'
+                  : 'PHANTOM',
+              'targetId': _linked[person.key] ?? person.key,
+              ...position,
+              'revision': '${index + 1}',
+              'placedAt': _now.toIso8601String(),
+            },
+      ],
+    };
+    return snapshot;
+  }
 }

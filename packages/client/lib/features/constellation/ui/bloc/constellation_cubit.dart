@@ -3973,6 +3973,37 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   bool get canClearFilters => hasActiveFilters;
 
+  ConstellationPoint newPersonPositionNear(ConstellationPoint preferred) {
+    final anchors =
+        state.composition?.anchorOverlay.anchors ??
+        state.confirmedProjection?.anchors ??
+        const <ConstellationAnchor>[];
+    final metrics = _footprintMetrics;
+    const body = kConstellationDragPersonBodySize;
+    return constellationFindFreePin(
+      preferred: preferred,
+      bodySize: body,
+      footprint: metrics == null
+          ? null
+          : constellationNodeFootprint(
+              kind: ConstellationFootprintKind.person,
+              bodySize: body.width,
+              hasAuthorChip: false,
+              metrics: metrics,
+            ),
+      occupiedPositions: [
+        for (final node in graphController.nodes)
+          if (node is FieldPersonNode || node is FieldPhantomNode)
+            if (graphController.getPositionOrNullForId(node.graphNodeId)
+                case final point?)
+              (x: point.dx, y: point.dy),
+        for (final anchor in anchors)
+          if (anchor.target.kind != ConstellationAnchorTargetKind.beacon)
+            constellationV1AnchorToPoint(anchor.position),
+      ],
+    );
+  }
+
   int get hiddenPinnedBeaconCount {
     final composition = state.composition;
     final projection = state.confirmedProjection;

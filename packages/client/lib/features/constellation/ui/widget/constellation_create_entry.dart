@@ -63,18 +63,22 @@ Future<void> startConstellationCreate(
   required ConstellationComposerCubit composer,
   Offset? scenePosition,
 }) async {
-  final point = scenePosition ?? _viewportCentre(cubit);
-  if (point == null) return;
   switch (action) {
     case ConstellationCreateAction.request:
-      composer.start(BeaconKind.request, point);
     case ConstellationCreateAction.post:
-      composer.start(BeaconKind.post, point);
+      final point = scenePosition ?? _viewportCentre(cubit);
+      if (point == null) return;
+      composer.start(
+        action == ConstellationCreateAction.request
+            ? BeaconKind.request
+            : BeaconKind.post,
+        point,
+      );
     case ConstellationCreateAction.person:
       await showConstellationAddPerson(
         context,
         cubit: cubit,
-        scenePosition: point,
+        scenePosition: scenePosition,
       );
   }
 }
@@ -86,7 +90,10 @@ Future<void> showConstellationAddPerson(
 }) async {
   final point = scenePosition ?? _viewportCentre(cubit);
   if (point == null) return;
-  final position = constellationPointToV1Anchor((x: point.dx, y: point.dy));
+  final preferred = (x: point.dx, y: point.dy);
+  final position = constellationPointToV1Anchor(
+    scenePosition == null ? cubit.newPersonPositionNear(preferred) : preferred,
+  );
   if (!ConstellationAnchorPosition.isFiniteV1Axis(position.xUnits) ||
       !ConstellationAnchorPosition.isFiniteV1Axis(position.yUnits)) {
     showSnackBar(context, text: L10n.of(context)!.personCreateOutsideField);
@@ -95,7 +102,7 @@ Future<void> showConstellationAddPerson(
   await showPhantomCreateSheet(
     context,
     position: position,
-    onPhotoSaved: cubit.refreshAfterPhantomWrite,
+    onSaved: cubit.refreshAfterPhantomWrite,
     onImportContacts: (context) => showContactImportSheet(
       context,
       accountId: cubit.viewerId,
