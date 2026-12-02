@@ -145,6 +145,25 @@ Future<void> main() async {
         expect(await api.check(), isFalse);
         expect(beforeBlock, isFalse, reason: 'Answer before the block');
       });
+
+      test('a fresh check hides a verified email when $label', () async {
+        await fixtures.verifyEmail(account: _owner);
+        expect(await api.check(), isTrue);
+
+        await fixtures.block(blocker, blocked);
+
+        expect(await api.check(), isFalse);
+        expect(await api.check(caller: _otherViewer), isTrue);
+      });
+
+      test('a fresh import hides a verified email when $label', () async {
+        await fixtures.verifyEmail(account: _owner);
+        await api.expectImportedEmail(matched: true);
+
+        await fixtures.block(blocker, blocked);
+
+        await api.expectImportedEmail(matched: false);
+      });
     }
 
     test(
@@ -382,7 +401,10 @@ WHERE user_id = @caller AND day = public.utc_today()
     return rows.map((row) => row.single).toList();
   }
 
-  Future<void> verifyEmail({String email = _email}) async {
+  Future<void> verifyEmail({
+    String account = _otherViewer,
+    String email = _email,
+  }) async {
     await writer.execute(
       Sql.named('''
 INSERT INTO public.account_verified_contact
@@ -390,8 +412,8 @@ INSERT INTO public.account_verified_contact
 VALUES (@id, @account, 'email', @email, 'email', decode(@digest, 'hex'), @version)
 '''),
       parameters: {
-        'id': 'V${_otherViewer.substring(1)}',
-        'account': _otherViewer,
+        'id': 'V${account.substring(1)}',
+        'account': account,
         'email': email,
         'digest': _emailDigest(_newVersion, email: email),
         'version': _newVersion,
