@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:test/test.dart';
 
+import 'path_table.dart';
+
 const transactionStart = 'transaction.start';
 
 typedef ToolResult = ({int code, String out, String err});
@@ -62,13 +64,12 @@ Future<Map<String, List<String>>> readPathPoints() async {
           'paths must declare the checkpoints for $name, including an explicit empty list when there are none',
     );
     final named = (points! as List<Object?>).cast<String>();
-    expect(named, everyElement(isIn(LockStepHook.points)), reason: name);
     expect(named.toSet(), hasLength(named.length), reason: name);
     pointsByPath[name] = named;
   }
   expect(
     pointsByPath.values.expand((points) => points).toSet(),
-    unorderedEquals(LockStepHook.points),
+    unorderedEquals([...LockStepHook.points, deliveryEngagementAfterPair]),
   );
   return pointsByPath;
 }

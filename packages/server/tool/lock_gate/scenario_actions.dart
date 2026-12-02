@@ -36,6 +36,7 @@ import 'package:tentura_server/domain/use_case/user_erasure_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 
 import '../../test/support/ledger_pair_checkpoint.dart';
+import 'path_table.dart';
 import 'scenario_registry.dart';
 
 typedef ScenarioAction = Future<void> Function();
@@ -57,6 +58,9 @@ Future<(ScenarioAction, ScenarioAction)> prepareActions(
   final ownerName = paths.contains('merge job') ? 'Avery' : 'Blair';
   final owner = users[ownerName]!;
   final peer = users['Casey']!;
+  // The fixture author already forwarded to Blair. Vote on that inbound
+  // contact while Blair delivers to the linked recipient Casey.
+  final votePeer = isDeliveryEngagementVote(scenario) ? users['Avery']! : peer;
   final batchPeers = isLedgerBatchVsSingle(scenario)
       ? [
           for (final MapEntry(key: name, value: id) in users.entries)
@@ -455,7 +459,7 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
     },
     'votes' => () => getIt<UserTrustEdgeCase>().setUserVote(
       subjectUserId: owner,
-      objectUserId: peer,
+      objectUserId: votePeer,
       amount: 1,
     ),
     'ledger' => () => getIt<MutatingUnitOfWorkPort>().run(
@@ -513,6 +517,13 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
 
 String ledgerCheckpoint(ScenarioSide side) =>
     side.checkpoint ?? LockStepHook.ledgerAfterPair;
+
+String? projectionCheckpoint(ScenarioSide side) => switch (side.path) {
+  'ledger' => ledgerCheckpoint(side),
+  'delivery' when side.checkpoint == deliveryEngagementAfterPair =>
+    deliveryEngagementAfterPair,
+  _ => null,
+};
 
 Future<String> _id(
   Connection db,

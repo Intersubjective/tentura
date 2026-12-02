@@ -26,6 +26,9 @@ final pathResources = {
     name: {for (final (kind, _, _) in locks) kind},
 };
 
+// This checkpoint is injected into the contact projection in the fixture DB.
+const deliveryEngagementAfterPair = 'delivery.engagementAfterPair';
+
 Iterable<(PathPair, Set<ResourceKind>)> resourcePairs(
   Map<String, Set<ResourceKind>> paths,
 ) sync* {
@@ -56,7 +59,10 @@ List<String> pathPoints(String path) => switch (path) {
     LockStepHook.unmergeAfterCurrentMerge,
     LockStepHook.unmergeAfterVoteDelete,
   ],
-  'delivery' => const [LockStepHook.deliveryAfterPostLock],
+  'delivery' => const [
+    LockStepHook.deliveryAfterPostLock,
+    deliveryEngagementAfterPair,
+  ],
   'tie creation' => const [LockStepHook.tieAfterScope],
   'invite accept' => const [
     LockStepHook.acceptAfterClaim,

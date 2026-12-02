@@ -19,6 +19,16 @@ const inviteLedgerScenario = 'invite_accept_two_consecutive_pair_deadlocks';
 const blockLedgerScenario = 'block_generation_vs_ledger_pair';
 const ledgerBatchScenario = 'sorted_ledger_batch_vs_single_pair';
 const inviteUnmergeLedgerScenario = 'invite_unmerge_generation_vs_ledger_pair';
+const deliveryEngagementVoteScenario = 'delivery_engagement_vs_sender_vote';
+
+bool isDeliveryEngagementVote(Scenario scenario) =>
+    {
+      scenario.first.checkpoint,
+      scenario.second.checkpoint,
+    }.containsAll({
+      deliveryEngagementAfterPair,
+      LockStepHook.votesAfterVoteWrite,
+    });
 
 bool isInviteUnmergeLedger(Scenario scenario) =>
     {
@@ -80,6 +90,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$ledgerBatchScenario: ${_orderedName(scenario)}'
     : isInviteUnmergeLedger(scenario)
     ? '$inviteUnmergeLedgerScenario: ${_orderedName(scenario)}'
+    : isDeliveryEngagementVote(scenario)
+    ? '$deliveryEngagementVoteScenario: ${_orderedName(scenario)}'
     : {
         scenario.first.checkpoint,
         scenario.second.checkpoint,

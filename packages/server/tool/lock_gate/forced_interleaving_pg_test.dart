@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import 'matrix_cli_test_support.dart';
 import 'matrix_invitation_pg_test_support.dart';
+import 'path_table.dart';
 
 const _tag = (path: 'tag ops', point: LockStepHook.tagAfterScope);
 const _restore = (
@@ -30,6 +31,7 @@ const _block = (path: 'block', point: LockStepHook.blockAfterCleanup);
 const _blockWrite = (path: 'block', point: LockStepHook.blockAfterBlockWrite);
 const _unblock = (path: 'unblock', point: transactionStart);
 const _vote = (path: 'votes', point: LockStepHook.votesAfterVoteWrite);
+const _engagement = (path: 'delivery', point: deliveryEngagementAfterPair);
 const _unmergeVote = (
   path: 'unmerge',
   point: LockStepHook.unmergeAfterVoteDelete,
@@ -740,6 +742,68 @@ WHERE m.id = @id
               )).single,
               [true, true, true, true],
             );
+          },
+        );
+      },
+    );
+  }
+
+  for (final (first, second) in [(_engagement, _vote), (_vote, _engagement)]) {
+    test(
+      'delivery_engagement_vs_sender_vote with ${first.path} first',
+      () async {
+        final name = await _nameOf(first, second);
+        expect(name, startsWith('delivery_engagement_vs_sender_vote: '));
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            Future<Result> state() => db.execute('''
+SELECT inbound.contact_resolved_at IS NOT NULL,
+       evidence.kind,
+       outgoing.id IS NOT NULL,
+       vote.amount
+FROM public.beacon_forward_edge inbound
+JOIN public.beacon request ON request.id = inbound.beacon_id
+JOIN public."user" sender ON sender.id = inbound.recipient_id
+JOIN public."user" contact ON contact.id = inbound.sender_id
+JOIN public."user" recipient ON recipient.display_name = 'Casey'
+LEFT JOIN public.beacon_forward_edge outgoing
+  ON outgoing.beacon_id = request.id AND outgoing.sender_id = sender.id
+  AND outgoing.recipient_id = recipient.id
+LEFT JOIN public.trust_evidence evidence
+  ON evidence.subject_user_id = sender.id AND evidence.object_user_id = contact.id
+  AND evidence.source_key = 'contact:' || inbound.id || ':engaged'
+LEFT JOIN public.vote_user vote ON vote.subject = sender.id AND vote.object = contact.id
+WHERE request.title = 'Shared Request' AND sender.display_name = 'Blair'
+  AND contact.display_name = 'Avery' AND inbound.contact_deadline_at IS NOT NULL
+''');
+            expect((await state()).single, [false, null, false, null]);
+            final row = scenarios(await resume()).single;
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            for (final (role, side) in [('first', first), ('second', second)]) {
+              expect(
+                row[role],
+                containsPair(
+                  'call',
+                  allOf(
+                    containsPair('points', [
+                      if (side == _engagement)
+                        LockStepHook.deliveryAfterPostLock,
+                      side.point,
+                    ]),
+                    containsPair('transactions', [
+                      [
+                        {'result': 'committed', 'sqlstate': null},
+                      ],
+                    ]),
+                  ),
+                ),
+              );
+            }
+            expect((await state()).single, [true, 6, true, 1]);
           },
         );
       },

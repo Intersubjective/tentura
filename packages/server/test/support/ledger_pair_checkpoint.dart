@@ -6,7 +6,10 @@ const _ledgerGateKey = '781, 1';
 
 // Add the pause to the migrated projection in this disposable database only.
 // The coordinator holds the gate while both callers acquire their real locks.
-Future<int> armLedgerPairCheckpoint(Connection db) async {
+Future<int> armLedgerPairCheckpoint(
+  Connection db, {
+  String? deliveryEngagementPoint,
+}) async {
   const pairLock = 'PERFORM public.trust_pair_lock(p_subject, p_object);';
   final definition = (await db.execute(
     "SELECT pg_get_functiondef('public.trust_project_pair(text,text)'::regprocedure)",
@@ -17,15 +20,28 @@ Future<int> armLedgerPairCheckpoint(Connection db) async {
   final end = definition.lastIndexOf('\nEND;');
   if (end < 0) throw StateError('Cannot locate the end of the projection');
 
-  String checkpoint(String armedValue) =>
+  const contactProjection = 'tentura.lock_gate_contact_projection';
+  if (deliveryEngagementPoint != null) {
+    await db.execute(
+      "ALTER FUNCTION public.contact_engage(text, text) SET $contactProjection = 'on'",
+    );
+  }
+
+  String checkpoint(String armedValue, {String condition = ''}) =>
       '''
 
-  IF current_setting('$ledgerPairCheckpointSetting', true) = '$armedValue' THEN
+  IF current_setting('$ledgerPairCheckpointSetting', true) = '$armedValue'$condition THEN
     PERFORM set_config('$ledgerPairCheckpointSetting', 'reached', true);
     PERFORM pg_advisory_xact_lock_shared($_ledgerGateKey);
   END IF;
 ''';
 
+  final engagementCheckpoint = deliveryEngagementPoint == null
+      ? ''
+      : checkpoint(
+          deliveryEngagementPoint,
+          condition: " AND current_setting('$contactProjection', true) = 'on'",
+        );
   // Both writers can pass the gate once opened, without blocking each other
   // on the fixture lock. The transaction-local setting pauses only one pair.
   await db.execute(
@@ -37,7 +53,8 @@ Future<int> armLedgerPairCheckpoint(Connection db) async {
         )
         .replaceFirst(
           pairLock,
-          '$pairLock${checkpoint(LockStepHook.ledgerAfterPair)}',
+          '$pairLock${checkpoint(LockStepHook.ledgerAfterPair)}'
+          '$engagementCheckpoint',
         ),
   );
   return holdLedgerPairCheckpoint(db);

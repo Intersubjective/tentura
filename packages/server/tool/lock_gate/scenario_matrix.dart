@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:postgres/postgres.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/postgres_observation.dart';
+import 'package:tentura_server/data/database/tentura_db.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/env.dart';
 
@@ -13,6 +13,7 @@ import '../../test/support/ledger_pair_checkpoint.dart';
 import '../../test/support/mocks/barrier_lock_step_hook.dart';
 import '../../test/support/session_database_di_harness.dart';
 import 'collision_fixture.dart';
+import 'path_table.dart';
 import 'scenario_actions.dart';
 import 'scenario_registry.dart';
 
@@ -166,15 +167,25 @@ Future<Map<String, Object>> _interleave(
             scenario.first.checkpoint ==
                 LockStepHook.erasureAfterUserDeleteLock),
   );
-  final ledgerGate = [a, b].any((caller) => caller.hasLedgerCheckpoint)
-      ? await armLedgerPairCheckpoint(db)
+  final projectionPoints = [
+    for (final side in [scenario.first, scenario.second])
+      ?projectionCheckpoint(side),
+  ];
+  final ledgerGate = projectionPoints.isNotEmpty
+      ? await armLedgerPairCheckpoint(
+          db,
+          deliveryEngagementPoint:
+              projectionPoints.contains(deliveryEngagementAfterPair)
+              ? deliveryEngagementAfterPair
+              : null,
+        )
       : null;
   final firstResult = a.run(first);
   Future<Map<String, Object>>? secondResult;
   final budget = Stopwatch()..start();
   const limit = Duration(seconds: 9);
   try {
-    await (a.hasLedgerCheckpoint
+    await (projectionCheckpoint(a.side) != null
             ? _waitForStop(db, a, ledgerGate: ledgerGate)
             : Future.any<void>([a.reached, firstResult]))
         .timeout(limit);
@@ -188,7 +199,8 @@ Future<Map<String, Object>> _interleave(
       first:
           isBlockLedger(scenario) ||
               isLedgerBatchVsSingle(scenario) ||
-              isInviteUnmergeLedger(scenario)
+              isInviteUnmergeLedger(scenario) ||
+              isDeliveryEngagementVote(scenario)
           ? null
           : a,
       ledgerGate: ledgerGate,
@@ -370,8 +382,9 @@ WHERE datname = current_database() AND pid = @pid::int
       );
       final blockers = result.singleOrNull?.single;
       if (blockers is List<Object?>) {
-        if (caller.hasLedgerCheckpoint && blockers.contains(ledgerGate)) {
-          unawaited(caller.visit(ledgerCheckpoint(caller.side)));
+        final point = projectionCheckpoint(caller.side);
+        if (point != null && blockers.contains(ledgerGate)) {
+          unawaited(caller.visit(point));
           return;
         }
         if (blockers.contains(int.tryParse(otherPid ?? ''))) return;
@@ -387,7 +400,14 @@ final class _ScenarioHook implements LockStepHook {
   @override
   Future<void> pause(String point) async {
     final caller = PostgresObservation.current;
-    if (caller is _Caller) await caller.visit(point);
+    if (caller is! _Caller) return;
+    await caller.visit(point);
+    if (point == LockStepHook.deliveryAfterPostLock &&
+        caller.side.checkpoint == deliveryEngagementAfterPair) {
+      await getIt<TenturaDb>().customStatement(
+        "SET LOCAL $ledgerPairCheckpointSetting = '$deliveryEngagementAfterPair'",
+      );
+    }
   }
 }
 
@@ -403,13 +423,17 @@ enum _Outcome {
 
 final class _Caller implements PostgresObservation {
   _Caller(this.side, {this.pauseAtCheckpoint = true}) {
-    if (side.checkpoint case final point? when pauseAtCheckpoint) {
+    if (_dartCheckpoint case final point?) {
       _barrier.arm(point);
     }
   }
 
   final ScenarioSide side;
   final bool pauseAtCheckpoint;
+  String? get _dartCheckpoint =>
+      pauseAtCheckpoint && projectionCheckpoint(side) == null
+      ? side.checkpoint
+      : null;
   final _barrier = BarrierLockStepHook();
   final _start = Completer<void>();
   final _continue = Completer<void>();
@@ -426,7 +450,6 @@ final class _Caller implements PostgresObservation {
 
   bool get completed => _completed;
   bool get stopped => completed || _reached;
-  bool get hasLedgerCheckpoint => side.path == 'ledger';
 
   Future<void> visit(String point) async {
     _points.add(point);
@@ -466,7 +489,7 @@ final class _Caller implements PostgresObservation {
   }
 
   void release() {
-    if (side.checkpoint case final point? when pauseAtCheckpoint) {
+    if (_dartCheckpoint case final point?) {
       _barrier.release(point);
     }
     _continue.complete();
