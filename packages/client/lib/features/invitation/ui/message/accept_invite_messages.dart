@@ -157,6 +157,7 @@ final class BeaconInviteAcceptedMessage extends LocalizableActionMessage {
     required this.beaconId,
     required this.beaconTitle,
     this.isPost = false,
+    this.requestAlreadyOpen = false,
   });
 
   final String inviterName;
@@ -165,6 +166,8 @@ final class BeaconInviteAcceptedMessage extends LocalizableActionMessage {
 
   /// The invite shared a Post (#501): name the post, not a request.
   final bool isPost;
+
+  final bool requestAlreadyOpen;
 
   @override
   String get toEn {
@@ -175,7 +178,8 @@ final class BeaconInviteAcceptedMessage extends LocalizableActionMessage {
           : '$who shared the post «$beaconTitle» with you.';
     }
     final title = beaconTitle.isEmpty ? 'a request' : beaconTitle;
-    return "$who shared $title with you. It's in your Inbox.";
+    final activityHint = requestAlreadyOpen ? '' : " It's in your Activity.";
+    return '$who shared $title with you.$activityHint';
   }
 
   @override
@@ -187,7 +191,8 @@ final class BeaconInviteAcceptedMessage extends LocalizableActionMessage {
           : '$who поделился(ась) с вами постом «$beaconTitle».';
     }
     final title = beaconTitle.isEmpty ? 'запрос' : beaconTitle;
-    return '$who поделился(ась) «$title» с вами. Он в ваших входящих.';
+    final activityHint = requestAlreadyOpen ? '' : ' Он в вашей Активности.';
+    return '$who поделился(ась) «$title» с вами.$activityHint';
   }
 
   @override
