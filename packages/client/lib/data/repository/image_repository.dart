@@ -110,7 +110,7 @@ class ImageRepository implements BeaconImagePort {
       );
       if (croppedFile == null) return null;
 
-      return _croppedFileToPicked(croppedFile);
+      return await _croppedFileToPicked(croppedFile);
     } finally {
       setAvatarCropMaskEnabled(false);
     }
