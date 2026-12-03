@@ -37,6 +37,7 @@ import 'package:tentura_server/domain/use_case/user_erasure_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 import 'package:test/test.dart';
 
+import '../../../tool/lock_gate/scenario_registry.dart' as lock_gate;
 import '../../support/disposable_pg_target.dart';
 import '../../support/ledger_pair_checkpoint.dart';
 import '../../support/lock_step_hook_contract.dart';
@@ -48,6 +49,16 @@ import '../../support/session_database_di_harness.dart';
 const _acceptPoint = 'accept.afterClaim';
 const _mergePoint = 'merge.afterScope';
 const _blockPoint = 'block.afterCleanup';
+
+// For each exclusion, name the covering lock-gate scenario in a comment.
+// The value is its full name in the scenario registry.
+const _checkpointsCoveredByLockGate = <String, String>{
+  // erasure_anchor_set_null_vs_cursor pauses erasure at the FK SET NULL trigger.
+  LockStepHook.erasureAnchorBeforeCursor:
+      '${lock_gate.erasureAnchorScenario}: '
+      'anchor batch@${LockStepHook.anchorAfterCursor} → '
+      'account erasure@${LockStepHook.erasureAnchorBeforeCursor}',
+};
 
 final _lockUnavailable = throwsA(
   isA<ServerException>().having((error) => error.code, 'SQLSTATE', '55P03'),
@@ -174,32 +185,83 @@ Future<void> main() async {
         unorderedEquals(LockStepPath.values),
       );
     });
-    for (final point in points) {
-      final beforeSnapshot =
-          point == LockStepHook.anchorBeforeScopeAttempt ||
-          point == LockStepHook.anchorAfterScopeWait;
-      test(
-        beforeSnapshot
-            ? 'the write waits before opening its snapshot at $point'
-            : 'the transaction stays open and commits after release at $point',
-        () async {
-          final barrier = await configureBarrierGraph();
-          final scenario = await fixture.prepare(
-            pathForLockStep(point),
-            barrier: barrier,
-            checkpoint: point,
-          );
-          await _checkPause(
-            fixture,
-            barrier,
-            point,
-            scenario,
-            openTransactionsWhilePaused: beforeSnapshot ? 0 : 1,
-            probeHeldLock: scenario.probeLock,
-          );
-        },
+
+    bool waitsBeforeSnapshot(String point) =>
+        point == LockStepHook.anchorBeforeScopeAttempt ||
+        point == LockStepHook.anchorAfterScopeWait;
+
+    Future<void> checkPoint(BarrierLockStepHook barrier, String point) async {
+      final scenario = await fixture.prepare(
+        pathForLockStep(point),
+        barrier: barrier,
+        checkpoint: point,
+      );
+      await _checkPause(
+        fixture,
+        barrier,
+        point,
+        scenario,
+        openTransactionsWhilePaused: waitsBeforeSnapshot(point) ? 0 : 1,
+        probeHeldLock: scenario.probeLock,
       );
     }
+
+    const erasurePoint = LockStepHook.erasureAnchorBeforeCursor;
+    final registeredPoints = <String>[];
+    for (final point in points) {
+      if (point == erasurePoint) continue;
+      if (_checkpointsCoveredByLockGate.containsKey(point)) continue;
+      registeredPoints.add(point);
+      test(
+        waitsBeforeSnapshot(point)
+            ? 'the write waits before opening its snapshot at $point'
+            : 'the transaction stays open and commits after release at $point',
+        () async => checkPoint(await configureBarrierGraph(), point),
+      );
+    }
+
+    final erasureRunsHere = !_checkpointsCoveredByLockGate.containsKey(
+      erasurePoint,
+    );
+    if (erasureRunsHere) registeredPoints.add(erasurePoint);
+    test(
+      'every checkpoint is accounted for and erasure stays pending until released',
+      () async {
+        expect(
+          [...registeredPoints, ..._checkpointsCoveredByLockGate.keys],
+          unorderedEquals(points.toSet()),
+        );
+        for (final MapEntry(key: point, value: name)
+            in _checkpointsCoveredByLockGate.entries) {
+          final scenario = lock_gate.scenarios[name];
+          expect(
+            scenario,
+            isNotNull,
+            reason: 'Missing lock-gate scenario $name.',
+          );
+          expect(
+            [scenario!.first.checkpoint, scenario.second.checkpoint],
+            contains(point),
+            reason: '$name must exercise $point.',
+          );
+        }
+
+        if (!erasureRunsHere) return;
+        final barrier = await configureBarrierGraph();
+        try {
+          await checkPoint(barrier, erasurePoint);
+        } finally {
+          final unarmedErasure = await fixture.prepare(
+            LockStepPath.erasure,
+            checkpoint: erasurePoint,
+          );
+          expect(await unarmedErasure.read(), unarmedErasure.before);
+          await unarmedErasure.run().timeout(ownerGraphWriteLimit);
+          expect(await unarmedErasure.read(), isEmpty);
+          expect(await fixture.openTransactions(), isEmpty);
+        }
+      },
+    );
 
     test(
       'releasing one of two paused transactions commits only that one',
