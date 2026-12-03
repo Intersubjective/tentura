@@ -20,6 +20,11 @@ extension MapPlaceholderAvatar on MapPlaceholder {
 
 typedef PhantomRemovalRequest = ({String askerId, String askerDisplayName});
 typedef SharedPhantomOwner = ({String id, String displayName});
+typedef SharedPhantomHiddenEntry = ({
+  String id,
+  String displayName,
+  String ownerDisplayName,
+});
 
 /// A shared entry only carries its display name and visible attribution.
 @freezed

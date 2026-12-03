@@ -80,6 +80,48 @@ ON CONFLICT (viewer_id, phantom_id) DO NOTHING
   }
 
   @override
+  Future<void> unhideSharedEntry(
+    OwnerGraphScope scope,
+    String viewerId,
+    String id,
+  ) {
+    requireOwnerGraphScope(_database, scope, viewerId);
+    return _database.customStatement(
+      r'''
+DELETE FROM public.phantom_viewer_hide
+WHERE viewer_id = $1 AND phantom_id = $2
+''',
+      [viewerId, id],
+    );
+  }
+
+  @override
+  Future<List<({String id, String displayName, String ownerDisplayName})>>
+  hiddenSharedEntries(String viewerId) => _database
+      .customSelect(
+        r'''
+SELECT p.id, p.display_name, u.display_name AS owner_display_name
+FROM public.phantom_viewer_hide h
+JOIN public.phantom p ON p.id = h.phantom_id
+JOIN public."user" u ON u.id = p.owner_id
+WHERE h.viewer_id = $1
+  AND p.owner_id <> $1
+  AND p.merged_at IS NULL
+  AND p.merged_user_id IS NULL
+ORDER BY p.display_name, p.id
+''',
+        variables: [Variable.withString(viewerId)],
+      )
+      .map(
+        (row) => (
+          id: row.read<String>('id'),
+          displayName: row.read<String>('display_name'),
+          ownerDisplayName: row.read<String>('owner_display_name'),
+        ),
+      )
+      .get();
+
+  @override
   Future<String?> findActiveCopy(
     OwnerGraphScope scope,
     String viewerId,

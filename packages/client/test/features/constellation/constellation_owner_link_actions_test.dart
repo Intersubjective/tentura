@@ -807,6 +807,8 @@ class _OwnerWire {
           if (ids != null) seenReceiptIds.addAll(ids);
         }
         return {'attentionMarkSeen': 1};
+      case 'PhantomHiddenEntries':
+        return {'phantomHiddenEntries': const <Object?>[]};
       case 'ConstellationFieldFetch':
       case 'ConstellationAnchorsFetch':
         return _field();

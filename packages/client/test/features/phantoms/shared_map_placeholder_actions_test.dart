@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:get_it/get_it.dart';
+import 'package:logging/logging.dart';
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
 import 'package:tentura/consts.dart' show kPathComplaint;
@@ -38,6 +39,7 @@ const _otherOwner = Profile(id: 'Umapowner0002', displayName: 'Olga');
 const _asker = Profile(id: 'Uviewer000001', displayName: 'Ivan');
 const _personId = 'PH000000000012';
 const _hideField = 'phantomHide';
+const _unhideField = 'phantomUnhide';
 const _newId = 'PH000000000013';
 const _name = 'Anna K.';
 const _borisId = 'PH000000000014';
@@ -46,27 +48,6 @@ const _missingId = 'PH000000000016';
 const _hideLabel = 'Hide from Field';
 const _ownerCard = 'Ivan asked you to remove «Anna K.» from your map';
 final _now = DateTime.utc(2026, 12);
-
-const _actions = [
-  (
-    behavior: 'adding a shared entry to my map submits the selected id',
-    label: 'I know $_name too — add to my map',
-    field: 'phantomAddToMyMap',
-    result: _newId,
-  ),
-  (
-    behavior: 'inviting from the Field submits the selected shared entry id',
-    label: 'Invite her',
-    field: 'phantomInviteFromShared',
-    result: 'I123456789abc',
-  ),
-  (
-    behavior: 'asking for removal submits the selected shared entry id',
-    label: 'Ask Vadim to remove this placeholder',
-    field: 'phantomRequestRemoval',
-    result: true,
-  ),
-];
 
 void main() {
   group('Attribution on shared Field entries', () {
@@ -116,22 +97,25 @@ void main() {
               of: _inSharedPanel(find.byType(Text)),
               matching: find.bySubtype<ButtonStyleButton>(),
             );
-            expect(actionButtons, findsNWidgets(5));
+            expect(actionButtons, findsNWidgets(2));
             final enabledButton = find.byWidgetPredicate(
               (widget) =>
                   widget is ButtonStyleButton && widget.onPressed != null,
               description: 'enabled action button',
             );
-            for (final label in [
-              for (final action in _actions) action.label,
-              'Report',
-              _hideLabel,
-            ]) {
+            for (final label in ['Report', _hideLabel]) {
               expect(
                 find.ancestor(of: _panelText(label), matching: enabledButton),
                 findsOneWidget,
                 reason: 'The panel offers "$label"',
               );
+            }
+            for (final label in [
+              'I know $_name too — add to my map',
+              'Invite her',
+              'Ask Vadim to remove this placeholder',
+            ]) {
+              expect(_panelText(label), findsNothing);
             }
             expect(_inSharedPanel(find.byType(IconButton)), findsOneWidget);
             expect(_inSharedPanel(find.byTooltip('Close')), findsOneWidget);
@@ -157,9 +141,9 @@ void main() {
             await _settle(tester);
 
             expect(writes, [(field: _hideField, id: _personId)]);
-            expect(snapshotHiddenStates, containsAllInOrder([false, true]));
-            expect(find.byType(SharedPhantomContextPanel), findsNothing);
-            expect(find.text(_name), findsNothing);
+            cubit.selectPhantom(null);
+            await tester.runAsync(cubit.refreshAfterPhantomWrite);
+            await _settle(tester);
             expect(_node('fh:$_personId'), findsNothing);
             expect(_node(_owner.id), findsOneWidget);
             expect(_node('fh:$_borisId'), findsOneWidget);
@@ -321,9 +305,11 @@ void main() {
             await _settle(tester);
 
             expect(writes, [(field: _hideField, id: _personId)]);
-            expect(cubit.state.field?.foreignPhantoms, isEmpty);
             expect(cubit.state.loadError, isNull);
-            expect(find.byType(SharedPhantomContextPanel), findsNothing);
+            cubit.selectPhantom(null);
+            await tester.runAsync(cubit.refreshAfterPhantomWrite);
+            await _settle(tester);
+            expect(cubit.state.field?.foreignPhantoms, isEmpty);
             expect(_node('fh:$_personId'), findsNothing);
             expect(_node(_owner.id), findsOneWidget);
             expect(tester.takeException(), isNull);
@@ -333,58 +319,60 @@ void main() {
     }
   });
 
-  for (final action in _actions) {
-    testWidgets(action.behavior, (
-      tester,
-    ) async {
-      await _withField(tester, _asker, const Locale('en'), (
-        writes,
-        _,
-      ) async {
-        await _tapSharedEntry(tester);
-        for (final choice in _actions) {
-          expect(find.text(choice.label), findsOneWidget);
-        }
-        _expectUserFacingTerms();
-
-        expect(writes, isEmpty);
-        final control = find.text(action.label);
-        await tester.ensureVisible(control);
-        await tester.tap(control);
-        await tester.pumpAndSettle(
-          const Duration(milliseconds: 100),
-          EnginePhase.sendSemanticsUpdate,
-          const Duration(seconds: 5),
+  testWidgets('the Russian phone panel offers only hide and report', (
+    tester,
+  ) async {
+    await _withField(tester, _asker, const Locale('ru'), (_, _) async {
+      await _tapSharedEntry(tester);
+      _expectSharedPanel('Ещё не в Тентуре');
+      expect(_panelText('Пожаловаться'), findsOneWidget);
+      expect(_panelText('Скрыть с «Поля»'), findsOneWidget);
+      for (final pattern in [
+        'добавить на мою карту',
+        'Пригласить',
+        'Попросить',
+      ]) {
+        expect(
+          _inSharedPanel(
+            find.textContaining(
+              RegExp(pattern, caseSensitive: false),
+              findRichText: true,
+            ),
+          ),
+          findsNothing,
         );
-
-        expect(writes, [(field: action.field, id: _personId)]);
-        expect(tester.takeException(), isNull);
-      });
+      }
+      _expectUserFacingTerms();
+      expect(tester.takeException(), isNull);
     });
-  }
+  });
 
-  testWidgets(
-    'a phone-width Russian Field shows all three shared entry actions',
-    (tester) async {
-      await _withField(tester, _asker, const Locale('ru'), (_, _) async {
-        await _tapSharedEntry(tester);
+  testWidgets('hide and unhide restore the shared entry on my Field', (
+    tester,
+  ) async {
+    await _withField(tester, _asker, const Locale('en'), (writes, cubit) async {
+      await _tapSharedEntry(tester);
+      await tester.tap(_panelText(_hideLabel));
+      await _settle(tester);
+      expect(writes, [(field: _hideField, id: _personId)]);
+      cubit.selectPhantom(null);
+      await tester.runAsync(cubit.refreshAfterPhantomWrite);
+      await _settle(tester);
+      expect(_node('fh:$_personId'), findsNothing);
 
-        for (final pattern in [
-          r'(?=.*Anna K\.)(?=.*добав)(?=.*карт)',
-          'приглас',
-          '(?=.*Vadim)(?=.*попрос)(?=.*(?:удал|убра))',
-        ]) {
-          final action = find.textContaining(
-            RegExp(pattern, caseSensitive: false),
-            findRichText: true,
-          );
-          expect(action, findsOneWidget);
-        }
-        _expectUserFacingTerms();
-        expect(tester.takeException(), isNull);
-      });
-    },
-  );
+      await tester.runAsync(
+        () => GetIt.I<PhantomRepositoryPort>().unhideSharedEntry(id: _personId),
+      );
+      expect(writes, [
+        (field: _hideField, id: _personId),
+        (field: _unhideField, id: _personId),
+      ]);
+      await tester.runAsync(cubit.refreshAfterPhantomWrite);
+      await _settle(tester);
+      expect(_node('fh:$_personId'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 
   for (final language in ['en', 'ru']) {
     testWidgets(
@@ -573,9 +561,12 @@ Future<void> _withField(
     (remote) async {
       final getIt = GetIt.I
         ..pushNewScope(
-          init: (scope) => scope.registerSingleton<PhantomRepositoryPort>(
-            PhantomRepository(remote),
-          ),
+          init: (scope) {
+            scope.registerSingleton<PhantomRepositoryPort>(
+              PhantomRepository(remote),
+            );
+            scope.registerSingleton<Logger>(Logger('shared-map-placeholder'));
+          },
         );
       final cubit = ConstellationStoreFixture(
         ConstellationRepository(remote),
@@ -606,14 +597,45 @@ Future<void> _withField(
     },
     requestPaths: paths,
     responseFor: (request) async {
+      if (request.operationName == 'PhantomHiddenEntries') {
+        var hidden = false;
+        for (final write in writes) {
+          if (write.field == _hideField && write.id == _personId) {
+            hidden = true;
+          }
+          if (write.field == _unhideField && write.id == _personId) {
+            hidden = false;
+          }
+        }
+        return {
+          'phantomHiddenEntries': hidden
+              ? [
+                  {
+                    '__typename': 'v2_PhantomHiddenEntry',
+                    'id': _personId,
+                    'displayName': _name,
+                    'ownerDisplayName': _owner.displayName,
+                  },
+                ]
+              : <Object>[],
+        };
+      }
       if (request.operationName == 'ConstellationFieldFetch') {
-        final hidden = writes.contains((field: _hideField, id: _personId));
+        var hidden = false;
+        for (final write in writes) {
+          if (write.field == _hideField && write.id == _personId) {
+            hidden = true;
+          }
+          if (write.field == _unhideField && write.id == _personId) {
+            hidden = false;
+          }
+        }
         return fieldWire?.call(hidden) ?? _fieldWire(viewer, hidden: hidden);
       }
       return {
         '__typename': 'mutation_root',
-        for (final action in _actions) action.field: action.result,
         _hideField: true,
+        _unhideField: true,
       };
     },
     selectResponse: (query, data) {

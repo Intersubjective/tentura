@@ -35,6 +35,7 @@ import 'query_forward_graph.dart';
 import 'query_field_hidden_items.dart';
 import 'query_field_search.dart';
 import 'query_person_field_items.dart';
+import 'query_phantom_hidden_entries.dart';
 import 'query_forward_inbound.dart';
 import 'query_forward_reasons.dart';
 import 'query_invite_genealogy.dart';
@@ -89,6 +90,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryForwardCandidateContext().all,
   ...QueryForwardGraph().all,
   ...QueryFieldHiddenItems().all,
+  ...QueryPhantomHiddenEntries().all,
   ...QueryFieldSearch().all,
   ...QueryPersonFieldItems().all,
   ...QueryForwardInbound().all,

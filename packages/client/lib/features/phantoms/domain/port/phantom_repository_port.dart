@@ -2,6 +2,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import '../entity/joiner_review.dart';
+import '../entity/phantom.dart';
 import '../entity/phantom_import.dart';
 
 abstract interface class PhantomRepositoryPort {
@@ -34,6 +35,8 @@ abstract interface class PhantomRepositoryPort {
   Future<String> inviteFromShared({required String id});
   Future<void> requestRemoval({required String id});
   Future<void> hideSharedEntry({required String id});
+  Future<void> unhideSharedEntry({required String id});
+  Future<List<SharedPhantomHiddenEntry>> fetchHiddenSharedEntries();
   Future<String> inviteEnsure({required String id});
   Future<String> inviteRotate({required String id});
 

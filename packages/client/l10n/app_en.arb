@@ -11014,6 +11014,22 @@
   },
   "sharedPlaceholderInvite": "Invite her",
   "sharedPlaceholderReport": "Report",
+  "sharedPlaceholderHiddenTitle": "Hidden «Not on Tentura yet» entries",
+  "@sharedPlaceholderHiddenTitle": {
+    "description": "Sheet title for shared placeholders the viewer hid from the Field"
+  },
+  "sharedPlaceholderHiddenEmpty": "No hidden shared entries",
+  "@sharedPlaceholderHiddenEmpty": {
+    "description": "Empty state when the viewer has not hidden any shared placeholders"
+  },
+  "sharedPlaceholderHiddenRow": "Hidden shared entries ({count})",
+  "@sharedPlaceholderHiddenRow": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sharedPlaceholderAskRemoval": "Ask {owner} to remove this placeholder",
   "@sharedPlaceholderAskRemoval": {
     "placeholders": {

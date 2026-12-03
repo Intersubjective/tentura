@@ -7,6 +7,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
 
 import '../../data/repository/complaint_repository.dart';
 import '../util/feedback_email.dart';
@@ -54,12 +55,21 @@ final class ComplaintCase {
     required ComplaintType type,
     required String email,
     required String details,
-  }) => _complaintRepository.create(
-    id: id,
-    type: type,
-    email: email,
-    details: details,
-  );
+  }) async {
+    await _complaintRepository.create(
+      id: id,
+      type: type,
+      email: email,
+      details: details,
+    );
+    if (id.startsWith('PH')) {
+      try {
+        await PhantomActions().hideSharedEntry(id);
+      } on Object catch (error) {
+        logger.info('Hidden shared entry $id after report: $error');
+      }
+    }
+  }
 
   /// First linked email-OTP credential identifier, if it looks like an email.
   Future<String?> resolveDefaultFeedbackEmail() async {

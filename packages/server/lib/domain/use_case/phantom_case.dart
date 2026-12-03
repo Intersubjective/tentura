@@ -154,6 +154,22 @@ final class PhantomCase {
     return true;
   });
 
+  Future<bool> unhideSharedEntry({
+    required String viewerId,
+    required String id,
+  }) async {
+    final owner = await _repository.findForeignOwner(viewerId, id);
+    if (owner == null) throw const IdNotFoundException();
+    return _ownerGraph.run({viewerId, owner}, viewerId, (scope) async {
+      await _repository.unhideSharedEntry(scope, viewerId, id);
+      return true;
+    });
+  }
+
+  Future<List<({String id, String displayName, String ownerDisplayName})>>
+  hiddenSharedEntries({required String viewerId}) =>
+      _repository.hiddenSharedEntries(viewerId);
+
   Future<String> _copyToMap(
     OwnerGraphScope scope,
     String viewerId,

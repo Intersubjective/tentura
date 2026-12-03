@@ -12,6 +12,7 @@ import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import '../../domain/constellation_filters.dart';
 import '../bloc/constellation_cubit.dart';
 import 'constellation_field_hidden_sheet.dart';
+import 'package:tentura/features/phantoms/ui/widget/shared_phantom_hidden_sheet.dart';
 
 Future<void> showConstellationFilterSheet(
   BuildContext context, {
@@ -49,7 +50,9 @@ class _ConstellationFilterSheet extends StatelessWidget {
           previous.membershipFilters != current.membershipFilters ||
           previous.field != current.field ||
           previous.composition != current.composition ||
-          previous.hiddenByYouCount != current.hiddenByYouCount,
+          previous.hiddenByYouCount != current.hiddenByYouCount ||
+          previous.hiddenSharedPlaceholderCount !=
+              current.hiddenSharedPlaceholderCount,
       builder: (context, state) {
         final cubit = context.read<ConstellationCubit>();
         return ConstrainedBox(
@@ -189,7 +192,9 @@ class ConstellationFilterBar extends StatelessWidget {
           previous.membershipFilters != current.membershipFilters ||
           previous.field != current.field ||
           previous.composition != current.composition ||
-          previous.hiddenByYouCount != current.hiddenByYouCount,
+          previous.hiddenByYouCount != current.hiddenByYouCount ||
+          previous.hiddenSharedPlaceholderCount !=
+              current.hiddenSharedPlaceholderCount,
       builder: (context, state) {
         final cubit = context.read<ConstellationCubit>();
         final l10n = L10n.of(context)!;
@@ -230,23 +235,41 @@ class ConstellationFilterBar extends StatelessWidget {
                 value: state.filterIncludeUnspecified,
                 onChanged: cubit.setFilterIncludeUnspecified,
               ),
-              if (state.hiddenByYouCount > 0) ...[
+              if (state.hiddenByYouCount > 0 ||
+                  state.hiddenSharedPlaceholderCount > 0) ...[
                 SizedBox(height: tt.sectionGap),
                 TenturaMenuGroup(
                   children: [
-                    TenturaMenuTile(
-                      key: TestIds.key(TestIds.constellationHiddenByYouRow),
-                      icon: Icons.visibility_off_outlined,
-                      title: l10n.constellationHiddenByYouRow(
-                        state.hiddenByYouCount,
-                      ),
-                      onTap: () => unawaited(
-                        showConstellationFieldHiddenSheet(
-                          context,
-                          cubit: cubit,
+                    if (state.hiddenByYouCount > 0)
+                      TenturaMenuTile(
+                        key: TestIds.key(TestIds.constellationHiddenByYouRow),
+                        icon: Icons.visibility_off_outlined,
+                        title: l10n.constellationHiddenByYouRow(
+                          state.hiddenByYouCount,
+                        ),
+                        onTap: () => unawaited(
+                          showConstellationFieldHiddenSheet(
+                            context,
+                            cubit: cubit,
+                          ),
                         ),
                       ),
-                    ),
+                    if (state.hiddenSharedPlaceholderCount > 0)
+                      TenturaMenuTile(
+                        key: const Key(
+                          'constellation.filter.hidden_shared_placeholders',
+                        ),
+                        icon: Icons.person_off_outlined,
+                        title: l10n.sharedPlaceholderHiddenRow(
+                          state.hiddenSharedPlaceholderCount,
+                        ),
+                        onTap: () => unawaited(
+                          showSharedPhantomHiddenSheet(
+                            context,
+                            cubit: cubit,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ],
@@ -624,15 +647,20 @@ class _ActivityRecencyFilters extends StatelessWidget {
               selected: activityRecency is ActivityRecencyFilterAny,
               onSelected: (selected) {
                 if (selected) {
-                  cubit.setFilterActivityRecency(const ActivityRecencyFilterAny());
+                  cubit.setFilterActivityRecency(
+                    const ActivityRecencyFilterAny(),
+                  );
                 }
               },
             ),
             for (final days in [7, 30, 90])
               FilterChip(
                 key: Key('constellation.filter.activity.within_$days'),
-                label: Text(l10n.constellationFilterActivityRecencyWithinDays(days)),
-                selected: activityRecency is ActivityRecencyFilterWithinDays &&
+                label: Text(
+                  l10n.constellationFilterActivityRecencyWithinDays(days),
+                ),
+                selected:
+                    activityRecency is ActivityRecencyFilterWithinDays &&
                     activityRecency.days == days,
                 onSelected: (selected) {
                   if (selected) {

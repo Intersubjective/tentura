@@ -67,6 +67,9 @@ import '../../domain/constellation_forward_tree_overlay.dart';
 import '../../domain/constellation_field_patches.dart';
 import '../../domain/constellation_field_unread_glow.dart';
 import '../../domain/use_case/constellation_visibility_case.dart';
+import 'package:tentura/app/di/phantom_actions.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+
 import '../../../graph/domain/entity/edge_details.dart';
 import '../../../graph/domain/entity/node_details.dart';
 import '../../../graph/ui/util/graph_scene_ids.dart';
@@ -1448,6 +1451,47 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     emit(state.copyWith(hiddenByYouCount: count));
   }
 
+  void noteHiddenSharedPhantomCountDelta(int delta) {
+    if (isClosed || delta == 0) {
+      return;
+    }
+    final next = state.hiddenSharedPlaceholderCount + delta;
+    if (next < 0) {
+      return;
+    }
+    emit(state.copyWith(hiddenSharedPlaceholderCount: next));
+  }
+
+  Future<void> refreshHiddenSharedPlaceholderCount() async {
+    if (isClosed || !GetIt.I.isRegistered<PhantomRepositoryPort>()) {
+      return;
+    }
+    try {
+      final items = await GetIt.I<PhantomRepositoryPort>()
+          .fetchHiddenSharedEntries();
+      if (isClosed) {
+        return;
+      }
+      emit(state.copyWith(hiddenSharedPlaceholderCount: items.length));
+    } on Object {
+      // Optional count for the filter sheet.
+    }
+  }
+
+  Future<bool> unhideSharedPlaceholder(String phantomId) async {
+    if (isClosed) {
+      return false;
+    }
+    try {
+      await PhantomActions().unhideSharedEntry(phantomId);
+      noteHiddenSharedPhantomCountDelta(-1);
+      await refreshAfterPhantomWrite();
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> refreshHiddenByYouCount() async {
     final hideCase = _fieldHideCase;
     if (hideCase == null || isClosed) {
@@ -1716,7 +1760,14 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       }
     }
     unawaited(_loadTagMagnets());
-    await refreshHiddenByYouCount();
+    final fieldAfterLoad = state.field;
+    final needsSharedHiddenCount =
+        state.hiddenSharedPlaceholderCount > 0 ||
+        (fieldAfterLoad?.foreignPhantoms.isNotEmpty ?? false);
+    await Future.wait([
+      refreshHiddenByYouCount(),
+      if (needsSharedHiddenCount) refreshHiddenSharedPlaceholderCount(),
+    ]);
   }
 
   void _armExpiry(ConstellationField field) {

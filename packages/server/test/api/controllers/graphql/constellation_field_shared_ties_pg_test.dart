@@ -229,6 +229,21 @@ Future<void> main() async {
           expect(owners['ties'], [tie]);
         },
       );
+
+      test('unhiding a shared entry brings it back to my Field', () async {
+        final entry = await fixture.addEntry(_author);
+        await fixture.hideSharedEntry(entry);
+        final hidden = await fixture.field([_author]);
+        expect(hidden['foreignPhantoms'], isNot(_hasId(entry)));
+
+        expect(await fixture.unhideSharedEntry(entry), {
+          'data': {'phantomUnhide': true},
+        });
+        expect(await fixture.viewerHides(), isEmpty);
+
+        final restored = await fixture.field([_author]);
+        expect(restored['foreignPhantoms'], _hasId(entry));
+      });
     });
 
     test('returns a visible author’s tie between people on my Field', () async {
@@ -653,6 +668,12 @@ mutation Report($id: String!, $type: String!, $email: String!, $details: String!
   Future<Map<String, Object?>> hideSharedEntry(String id) => _payload(
     _viewer,
     r'mutation Hide($id: String!) { phantomHide(id: $id) }',
+    {'id': id},
+  );
+
+  Future<Map<String, Object?>> unhideSharedEntry(String id) => _payload(
+    _viewer,
+    r'mutation Unhide($id: String!) { phantomUnhide(id: $id) }',
     {'id': id},
   );
 
