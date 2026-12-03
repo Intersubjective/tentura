@@ -2029,6 +2029,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   /// Lazy-load forwards subsection (People tab). Cached for cubit lifetime.
   Future<void> loadForwards() => _loadForwards(silent: false);
 
+  /// Load the count on entry to People for an admitted Request member.
+  Future<void> prefetchPeopleForwards() async {
+    if (isClosed || !state.canPrefetchPeopleForwards) return;
+    await _loadForwards(silent: true);
+  }
+
   /// [silent] background loads report no error to the user.
   Future<void> _loadForwards({required bool silent}) async {
     final isMember = state.beacon.accessLevel?.isMember ?? true;

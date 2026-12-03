@@ -1,3 +1,4 @@
+import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart' show kPhantomsEnabled;
@@ -433,6 +434,16 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
               isBeaconMine &&
               beacon.isRequest &&
               beacon.status.allowsForward);
+
+  /// Admitted members can have placeholder sends without a help-offer cue.
+  bool get canPrefetchPeopleForwards =>
+      kPhantomsEnabled &&
+      beaconContextLoaded &&
+      beacon.isRequest &&
+      beacon.accessLevel == BeaconAccessLevel.member &&
+      BeaconAccessReason.decode(
+        beacon.accessReasons,
+      ).contains(BeaconAccessReason.admitted);
 
   /// This viewer's forward trail ([viewerForwardTrail] of
   /// [viewerForwardEdges]), derived once per state and reused by every helper
