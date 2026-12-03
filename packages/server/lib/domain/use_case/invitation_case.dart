@@ -229,13 +229,6 @@ final class InvitationCase extends UseCaseBase {
           requestId: requestId,
         );
       }
-      if (requestId != null) {
-        await _lapseBlockedInviteForwards(
-          invitation,
-          callerUserId,
-          requestId: requestId,
-        );
-      }
       return invalid;
     }
 
@@ -582,9 +575,8 @@ final class InvitationCase extends UseCaseBase {
 
   Future<void> _lapseBlockedInviteForwards(
     InvitationEntity invitation,
-    String userId, {
-    String? requestId,
-  }) async {
+    String userId,
+  ) async {
     final forwards = _pendingForwards;
     final phantomId = invitation.phantomId;
     if (!invitation.isAccepted &&
@@ -602,7 +594,6 @@ final class InvitationCase extends UseCaseBase {
           senderId: ownerId,
           phantomId: phantomId,
           unclaimedInviteId: invitation.id,
-          beaconId: requestId,
         );
       });
     }

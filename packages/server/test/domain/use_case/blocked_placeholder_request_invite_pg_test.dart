@@ -81,6 +81,101 @@ Future<void> main() async {
       request: await fixture.request(title: title, description: excerpt),
     );
 
+    for (final (direction, visitorBlocksOwner) in [
+      ('the visitor blocks the owner', true),
+      ('the owner blocks the visitor', false),
+    ]) {
+      test(
+        'a third-party invite preview preserves delivery when $direction',
+        () async {
+          final first = await shareRequest();
+          final second = await fixture.pending(person: first.person);
+          final visitor = await fixture.addUser();
+          await getIt<UserBlockCase>().block(
+            blockerId: visitorBlocksOwner ? visitor : _owner,
+            blockedId: visitorBlocksOwner ? _owner : visitor,
+            cascadeMode: 0,
+          );
+          final beforePreview = {
+            for (final share in [first, second])
+              share.request: await fixture.forwardRow(share),
+          };
+          for (final row in beforePreview.values) {
+            expect(
+              row,
+              _hasFields({
+                'state': 'pending',
+                'lapse_reason': null,
+                'resolved_at': null,
+                'recipient_id': null,
+                'forward_edge_id': null,
+              }),
+            );
+          }
+
+          final unknownPreview = await _inviteRequest(
+            api,
+            'GET',
+            _previewPath(generateId('I'), first.request),
+            visitor,
+          );
+          final blockedPreview = await _inviteRequest(
+            api,
+            'GET',
+            _previewPath(first.invite, first.request),
+            visitor,
+          );
+          expect(blockedPreview, containsPair('codeStatus', 'invalid'));
+          expect(blockedPreview, isNot(contains('beacon')));
+          expect(blockedPreview, unknownPreview);
+          final afterPreview = {
+            for (final share in [first, second])
+              share.request: await fixture.forwardRow(share),
+          };
+
+          expect(
+            await _inviteRequest(
+              api,
+              'POST',
+              _acceptPath(first.invite),
+              _joiner,
+            ),
+            containsPair('ok', true),
+          );
+          await fixture.runMergeWorker();
+          expect(await fixture.mergeJob(first), containsPair('state', 'done'));
+
+          final delivered = await fixture.forwardRow(first);
+          expect(
+            {
+              'forwards after preview': afterPreview,
+              'forward after claim': delivered,
+              'recipient edges': await fixture.edgesToRecipient(
+                first.request,
+                _joiner,
+              ),
+              'recipient can read': await fixture.canRead(
+                first.request,
+                _joiner,
+              ),
+            },
+            {
+              'forwards after preview': beforePreview,
+              'forward after claim': _hasFields({
+                'state': 'delivered',
+                'recipient_id': _joiner,
+                'forward_edge_id': isA<String>(),
+              }),
+              'recipient edges': [
+                {'id': delivered['forward_edge_id'], 'cancelled_at': null},
+              ],
+              'recipient can read': true,
+            },
+          );
+        },
+      );
+    }
+
     for (final (direction, blocker, blocked) in [
       ('the owner blocks the invitee', _owner, _joiner),
       ('the invitee blocks the owner', _joiner, _owner),

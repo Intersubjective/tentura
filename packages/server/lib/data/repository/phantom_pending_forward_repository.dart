@@ -153,25 +153,22 @@ SELECT EXISTS (
     required String phantomId,
     required String senderId,
     String? unclaimedInviteId,
-    String? beaconId,
   }) async {
     requireOwnerGraphScope(_database, scope, senderId);
     await _database.customUpdate(
       r'''
 UPDATE public.phantom_pending_forward
-SET state = 'lapsed', lapse_reason = $5, resolved_at = now()
+SET state = 'lapsed', lapse_reason = $4, resolved_at = now()
 WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
-  AND ($3::text IS NULL OR beacon_id = $3)
-  AND ($4::text IS NULL OR EXISTS (
+  AND ($3::text IS NULL OR EXISTS (
     SELECT 1 FROM public.invitation
-    WHERE id = $4 AND phantom_id = $1 AND user_id = $2 AND invited_id IS NULL
+    WHERE id = $3 AND phantom_id = $1 AND user_id = $2 AND invited_id IS NULL
     FOR UPDATE
   ))
 ''',
       variables: [
         Variable.withString(phantomId),
         Variable.withString(senderId),
-        Variable<String>(beaconId),
         Variable<String>(unclaimedInviteId),
         Variable.withString(PhantomForwardLapsed.forwardNoLongerAllowed.reason),
       ],

@@ -64,7 +64,6 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String phantomId,
     required String senderId,
     String? unclaimedInviteId,
-    String? beaconId,
   });
 
   /// Returns only invite claims for automatic delivery. Manual offers record
