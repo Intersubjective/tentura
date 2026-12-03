@@ -6,8 +6,10 @@ query ForwardReasonsFetch($beaconId: String!, $includePlaceholders: Boolean!) {
     slugs
   }
   beaconPendingForwards(beaconId: $beaconId) @include(if: $includePlaceholders) {
+    id
     senderId
     displayName
     state
+    mergeId
   }
 }

@@ -26,6 +26,7 @@ abstract interface class PhantomPendingForwardRepositoryPort {
         String phantomId,
         String displayName,
         PhantomPendingForwardState state,
+        String? mergeId,
       })
     >
   >
@@ -69,6 +70,14 @@ abstract interface class PhantomPendingForwardRepositoryPort {
   });
 
   Future<List<PhantomForwardClaim>> findClaims();
+
+  Future<void> hideOfferPrompt(
+    OwnerGraphScope scope, {
+    required String senderId,
+    required String beaconId,
+    required String id,
+    required String mergeId,
+  });
 
   /// Locks the recipient FK parent before delivery locks rows erasure can change.
   Future<void> lockDeliveryRecipient(

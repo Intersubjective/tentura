@@ -533,6 +533,7 @@ final class PhantomCase {
         String beaconId,
         String displayName,
         PhantomPendingForwardState state,
+        String? mergeId,
       })
     >
   >
@@ -559,9 +560,12 @@ final class PhantomCase {
           senderId: senderId,
           beaconId: beaconId,
           displayName: row.displayName,
-          state: stillForwardable
-              ? row.state
-              : PhantomPendingForwardState.lapsed,
+          state:
+              !stillForwardable &&
+                  row.state == PhantomPendingForwardState.pending
+              ? PhantomPendingForwardState.lapsed
+              : row.state,
+          mergeId: row.mergeId,
         ),
     ];
   }

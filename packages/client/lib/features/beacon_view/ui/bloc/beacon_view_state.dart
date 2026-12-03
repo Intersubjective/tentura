@@ -475,7 +475,7 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
       forwardsLoaded &&
       myForwards.isEmpty &&
       !pendingPlaceholderForwards.any(
-        (row) => row.status == PlaceholderForwardStatus.pending,
+        (row) => row is! LapsedPlaceholderForward,
       );
 
   /// The viewer is "inside" the Request: its author or a member let in

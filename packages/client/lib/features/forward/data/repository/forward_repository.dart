@@ -448,17 +448,25 @@ class ForwardRepository {
       },
       placeholders: [
         for (final row in [...?data.beaconPendingForwards])
-          if (switch (row.state) {
-                'pending' => PlaceholderForwardStatus.pending,
-                'lapsed' => PlaceholderForwardStatus.lapsed,
-                _ => null,
-              }
-              case final status?)
-            (
+          ?switch ((row.state, row.mergeId)) {
+            ('pending', _) => PlaceholderForward.pending(
               senderId: row.senderId,
               displayName: row.displayName,
-              status: status,
             ),
+            ('lapsed', _) => PlaceholderForward.lapsed(
+              senderId: row.senderId,
+              displayName: row.displayName,
+            ),
+            ('offered', final String mergeId)
+                when mergeId.isNotEmpty && row.id.isNotEmpty =>
+              PlaceholderForward.offered(
+                senderId: row.senderId,
+                displayName: row.displayName,
+                id: row.id,
+                mergeId: mergeId,
+              ),
+            _ => null,
+          },
       ],
     );
   }

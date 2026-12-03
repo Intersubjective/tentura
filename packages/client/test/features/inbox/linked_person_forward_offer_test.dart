@@ -73,29 +73,6 @@ void main() {
     final cancel = find.descendant(of: card, matching: find.byType(TextButton));
     final yes = find.descendant(of: card, matching: find.byType(FilledButton));
 
-    testWidgets('Cancel resolves the offer without sending a forward', (
-      tester,
-    ) async {
-      await usePhoneSurface(tester);
-      await _withActivity(tester, locale, (wire) async {
-        expect(
-          find.textContaining(_ruQuestion, findRichText: true),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(of: cancel, matching: find.text(l10n.buttonCancel)),
-          findsOneWidget,
-        );
-        await tester.tap(cancel.hitTestable());
-        await _frames(tester);
-
-        expect(tester.takeException(), isNull);
-        expect(wire.forwardWrites, isEmpty);
-        expect(wire.cancelWrites, [(id: _offerId, mergeId: _mergeId)]);
-        await _expectOfferRemoved(tester, card);
-      }, wire: _OfferWire(markSeenHidesOffer: false));
-    });
-
     testWidgets(
       'A failed Cancel shows an error and leaves Yes and Cancel available',
       (tester) async {
@@ -145,6 +122,62 @@ void main() {
     );
   });
 
+  testWidgets(
+    'Not now declines once and refreshes Activity without sending a forward',
+    (tester) async {
+      final labels = <String?>[];
+      for (final locale in const [Locale('en'), Locale('ru')]) {
+        final russian = locale.languageCode == 'ru';
+        if (russian) await usePhoneSurface(tester);
+        final l10n = lookupL10n(locale);
+        final card = find.byType(LinkedPersonForwardCard);
+        final decline = find.descendant(
+          of: card,
+          matching: find.byType(TextButton),
+        );
+        final confirm = find.descendant(
+          of: card,
+          matching: find.byType(FilledButton),
+        );
+        await _withActivity(tester, locale, (wire) async {
+          expect(
+            russian
+                ? find.textContaining(_ruQuestion, findRichText: true)
+                : find.text(_enQuestion),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: confirm, matching: find.text(l10n.buttonYes)),
+            findsOneWidget,
+          );
+          labels.add(
+            tester
+                .widget<Text>(
+                  find.descendant(of: decline, matching: find.byType(Text)),
+                )
+                .data,
+          );
+          final beforeAnswer = wire.sent.length;
+
+          await tester.tap(decline.hitTestable());
+          await _frames(tester);
+          await _expectOfferRemoved(tester, card);
+
+          expect(tester.takeException(), isNull);
+          expect(find.byType(SnackBar), findsNothing);
+          expect(wire.forwardWrites, isEmpty);
+          expect(wire.cancelWrites, [(id: _offerId, mergeId: _mergeId)]);
+          expect(
+            wire.sent.skip(beforeAnswer).map((call) => call.operationName),
+            contains('AttentionFeed'),
+            reason: 'Answering refreshes the Activity feed',
+          );
+        }, wire: _OfferWire(markSeenHidesOffer: false));
+      }
+      expect(labels, ['Not now', isIn(_notNowLabels(const Locale('ru')))]);
+    },
+  );
+
   for (final (locale, confirm) in const [
     (Locale('en'), true),
     (Locale('en'), false),
@@ -184,22 +217,9 @@ void main() {
 
           final action = confirm
               ? confirmAction
-              : _label(
-                  language == 'ru'
-                      ? {
-                          l10n.buttonCancel,
-                          l10n.buttonClose,
-                          'Нет',
-                          'Не сейчас',
-                        }
-                      : {
-                          l10n.buttonCancel,
-                          l10n.buttonClose,
-                          'No',
-                          'Not now',
-                          'Decline',
-                          'Dismiss',
-                        },
+              : find.descendant(
+                  of: find.byType(LinkedPersonForwardCard),
+                  matching: _label(_notNowLabels(locale)),
                 );
           expect(action, findsOneWidget);
           await tester.tap(action);
@@ -214,6 +234,7 @@ void main() {
           } else {
             await _expectOfferRemoved(tester, question);
             expect(wire.forwardWrites, isEmpty);
+            expect(wire.cancelWrites, [(id: _offerId, mergeId: _mergeId)]);
           }
         });
       },
@@ -228,12 +249,27 @@ Finder _label(Set<String> labels) {
       .hitTestable();
 }
 
+Map<String, Object?> _catalog(String language) =>
+    jsonDecode(File('l10n/app_$language.arb').readAsStringSync())
+        as Map<String, Object?>;
+
+Set<String> _notNowLabels(Locale locale) {
+  if (locale.languageCode == 'en') return {'Not now'};
+  final en = _catalog('en');
+  final ru = _catalog('ru');
+  final russian = RegExp('[А-Яа-яЁё]');
+  return {
+    for (final key in en.keys.where((key) => en[key] == 'Not now'))
+      if (ru[key] case final String label
+          when russian.hasMatch(label) &&
+              label != lookupL10n(locale).buttonCancel)
+        label,
+  };
+}
+
 void _expectLocalizedQuestion() {
-  Map<String, Object?> catalog(String language) =>
-      (jsonDecode(File('l10n/app_$language.arb').readAsStringSync()) as Map)
-          .cast<String, Object?>();
-  final en = catalog('en');
-  final ru = catalog('ru');
+  final en = _catalog('en');
+  final ru = _catalog('ru');
   final forbidden = RegExp('phantom|фантом|beacon|маяк', caseSensitive: false);
   final placeholder = RegExp(r'\{\w+\}');
 

@@ -6,6 +6,7 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/coordination/viewer_offer_accepted.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -27,6 +28,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overf
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
 import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
+import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
@@ -613,7 +615,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
     final forwardCount =
         forwardEdges.length +
         placeholderForwards
-            .where((row) => row.status == PlaceholderForwardStatus.pending)
+            .where((row) => row is! LapsedPlaceholderForward)
             .length;
     final forwardsTitle = state.forwardsLoaded
         ? '${l10n.labelForwards} ($forwardCount)'
@@ -644,18 +646,38 @@ class BeaconPeopleTabBody extends StatelessWidget {
         final feedRows = <Widget>[
           for (final row in placeholderForwards)
             Column(
+              key: row is OfferedPlaceholderForward
+                  ? ValueKey((row.id, row.mergeId))
+                  : null,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(l10n.placeholderForwardName(row.displayName)),
+                Text(
+                  row is OfferedPlaceholderForward
+                      ? row.displayName
+                      : l10n.placeholderForwardName(row.displayName),
+                ),
                 TenturaStatusText(
-                  switch (row.status) {
-                    PlaceholderForwardStatus.pending =>
+                  switch (row) {
+                    PendingPlaceholderForward() =>
                       l10n.placeholderForwardPending,
-                    PlaceholderForwardStatus.lapsed =>
-                      l10n.placeholderForwardLapsed,
+                    LapsedPlaceholderForward() => l10n.placeholderForwardLapsed,
+                    OfferedPlaceholderForward() =>
+                      l10n.placeholderForwardOffered,
                   },
                   maxLines: null,
                 ),
+                if (row is OfferedPlaceholderForward)
+                  _ForwardNowAction(
+                    offer: (
+                      offerId: row.id,
+                      mergeId: row.mergeId,
+                      requestId: beacon.id,
+                      requestTitle: beacon.title,
+                      name: row.displayName,
+                      recipientId: null,
+                    ),
+                    l10n: l10n,
+                  ),
               ],
             ),
           for (final e in edges)
@@ -953,6 +975,48 @@ class BeaconPeopleTabBody extends StatelessWidget {
       ],
     );
   }
+}
+
+class _ForwardNowAction extends StatefulWidget {
+  const _ForwardNowAction({required this.offer, required this.l10n});
+
+  final LinkedPersonForwardOffer offer;
+  final L10n l10n;
+
+  @override
+  State<_ForwardNowAction> createState() => _ForwardNowActionState();
+}
+
+class _ForwardNowActionState extends State<_ForwardNowAction> {
+  bool _sending = false;
+
+  Future<void> _forward() async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      await GetIt.I<ForwardCase>().forwardOfferedRequest(widget.offer);
+    } on Exception catch (error, stackTrace) {
+      if (mounted) {
+        showSnackBar(
+          context,
+          text: widget.l10n.errorGenericAction,
+          isError: true,
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TenturaTextAction(
+    label: widget.l10n.linkedPersonForwardNow,
+    flushStart: true,
+    minInteractive: true,
+    onPressed: _sending ? null : _forward,
+  );
 }
 
 HelpOfferEndKind _offerEndKind(TimelineHelpOffer offer) => helpOfferEndKind(

@@ -28,6 +28,7 @@ final class PhantomPendingForwardRepository
         String phantomId,
         String displayName,
         PhantomPendingForwardState state,
+        String? mergeId,
       })
     >
   >
@@ -38,11 +39,12 @@ final class PhantomPendingForwardRepository
     final rows = await _database
         .customSelect(
           r'''
-SELECT f.id, f.phantom_id, p.display_name, f.state
+SELECT f.id, f.phantom_id, p.display_name, f.state,
+       CASE WHEN f.state = 'offered' THEN f.merge_id END AS offer_merge_id
 FROM public.phantom_pending_forward f
 JOIN public.phantom p ON p.id = f.phantom_id AND p.owner_id = f.sender_id
 WHERE f.sender_id = $1 AND f.beacon_id = $2
-  AND f.state IN ('pending', 'lapsed')
+  AND f.state IN ('pending', 'offered', 'lapsed')
 ORDER BY f.created_at DESC, f.id DESC
 ''',
           variables: [
@@ -60,8 +62,26 @@ ORDER BY f.created_at DESC, f.id DESC
           state: PhantomPendingForwardState.values.byName(
             row.read<String>('state'),
           ),
+          mergeId: row.readNullable<String>('offer_merge_id'),
         ),
     ];
+  }
+
+  @override
+  Future<void> hideOfferPrompt(
+    OwnerGraphScope scope, {
+    required String senderId,
+    required String beaconId,
+    required String id,
+    required String mergeId,
+  }) {
+    requireOwnerGraphScope(_database, scope, senderId);
+    return _attention.hideRequestForwardOffer(
+      ownerId: senderId,
+      beaconId: beaconId,
+      pendingForwardId: id,
+      mergeId: mergeId,
+    );
   }
 
   @override

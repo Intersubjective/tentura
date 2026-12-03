@@ -162,6 +162,32 @@ class AttentionDispatchRepository implements AttentionDispatchPort {
     },
   );
 
+  Future<void> hideRequestForwardOffer({
+    required String ownerId,
+    required String beaconId,
+    required String pendingForwardId,
+    required String mergeId,
+  }) async {
+    // Retain the receipt while removing this merge's prompt from Activity.
+    await _database.customUpdate(
+      r'''
+UPDATE public.notification_outbox
+SET placement = 'timeline_only'
+WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
+  AND presentation_key = $4 AND presentation_payload->>'mergeId' = $5
+  AND placement = 'primary'
+''',
+      variables: [
+        Variable.withString(ownerId),
+        Variable.withString(beaconId),
+        Variable.withString(pendingForwardId),
+        const Variable<String>(kRequestForwardOfferedPresentationKey),
+        Variable.withString(mergeId),
+      ],
+      updateKind: UpdateKind.update,
+    );
+  }
+
   Future<void> _recordPersonalNotice({
     required String actorUserId,
     required String recipientId,
