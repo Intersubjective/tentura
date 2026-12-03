@@ -178,8 +178,8 @@ ConstellationBounds constellationPlacedNodeBounds({
   return constellationRenderedBounds(centre: centre, size: size);
 }
 
-/// Keeps the preferred point when clear, otherwise looks in nearby rings for
-/// room for the marker and its label before the position becomes a hard pin.
+/// Starts at the closest point in the placement envelope and looks in nearby
+/// rings if the marker or its label needs more room.
 ConstellationPoint constellationFindFreePin({
   required ConstellationPoint preferred,
   required ConstellationSize bodySize,
@@ -200,15 +200,25 @@ ConstellationPoint constellationFindFreePin({
         !occupied.any((other) => _intersectionArea(a: bounds, b: other) > 0);
   }
 
-  if (isClear(preferred)) return preferred;
-  final bounds = boundsAt(preferred);
+  const min =
+      kConstellationCanvasCentre +
+      kConstellationCoordinateMinUnits * kConstellationRingUnitPixels;
+  const max =
+      kConstellationCanvasCentre +
+      kConstellationCoordinateMaxUnits * kConstellationRingUnitPixels;
+  final start = (
+    x: preferred.x.clamp(min, max),
+    y: preferred.y.clamp(min, max),
+  );
+  if (isClear(start)) return start;
+  final bounds = boundsAt(start);
   final step = math.max(bounds.right - bounds.left, bounds.bottom - bounds.top);
-  for (final ring in _candidateRings(preferred, step)) {
+  for (final ring in _candidateRings(start, step)) {
     for (final point in ring) {
       if (isClear(point)) return point;
     }
   }
-  return preferred;
+  return start;
 }
 
 Iterable<Iterable<ConstellationPoint>> _candidateRings(

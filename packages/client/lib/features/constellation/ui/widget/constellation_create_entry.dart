@@ -89,8 +89,9 @@ Future<void> showConstellationAddPerson(
   Offset? scenePosition,
 }) async {
   final point = scenePosition ?? _viewportCentre(cubit);
-  if (point == null) return;
-  final preferred = (x: point.dx, y: point.dy);
+  final preferred = point == null
+      ? constellationCanvasCentrePoint()
+      : (x: point.dx, y: point.dy);
   final position = constellationPointToV1Anchor(
     scenePosition == null ? cubit.newPersonPositionNear(preferred) : preferred,
   );

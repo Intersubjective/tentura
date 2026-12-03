@@ -18,6 +18,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/constellation_drag_cluster.dart';
 import 'package:tentura/features/constellation/domain/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -28,6 +29,7 @@ import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.d
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_create_entry.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
@@ -35,7 +37,9 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.da
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_field_wire_fixture.dart';
@@ -289,6 +293,187 @@ void main() {
         contacts: contacts,
       );
     });
+  });
+
+  group('Adding people when the Field camera cannot supply a pin', () {
+    testWidgets(
+      'the Map menu keeps a free centre and falls back to the nearest edge',
+      (
+        tester,
+      ) async {
+        await _withField(tester, (field) async {
+          const name = 'Анна';
+          field.cubit.graphController.zoomOut(0.001);
+          // First verify that a free in-bounds viewport centre is still used.
+          await _setCameraCentre(tester, field, const Offset(5, 5));
+          final centrePin = await _openPlacementSheet(tester, field);
+          expect(centrePin.dx, closeTo(5, 0.01));
+          expect(centrePin.dy, closeTo(5, 0.01));
+          expect(
+            await _saveAndExpectInBoundsPin(tester, field, name),
+            centrePin,
+          );
+
+          await _setCameraCentre(tester, field, const Offset(60, 10));
+          final edgePin = await _openPlacementSheet(tester, field);
+          const nearestEdge = Offset(40, 10);
+          final personBodyInUnits =
+              kConstellationDragPersonBodySize.width /
+              kConstellationRingUnitPixels;
+          expect(
+            (edgePin - nearestEdge).distance,
+            lessThanOrEqualTo(personBodyInUnits),
+          );
+          expect(
+            await _saveAndExpectInBoundsPin(tester, field, 'Иван'),
+            edgePin,
+          );
+        }, locale: const Locale('ru'));
+      },
+    );
+
+    testWidgets(
+      'at minimum zoom the Map saves an in-bounds person visible on Map and List',
+      (
+        tester,
+      ) async {
+        await _withField(
+          tester,
+          (field) async {
+            final graph = field.cubit.graphController;
+            final scaleBeforeZoom = graph.cameraScale;
+            graph.zoomOut(0.001);
+            final minimumScale = graph.cameraScale;
+            expect(minimumScale, lessThan(scaleBeforeZoom));
+            graph.zoomOut(0.5);
+            expect(graph.cameraScale, closeTo(minimumScale, 1e-9));
+
+            await _setCameraCentre(tester, field, const Offset(70, -70));
+            expect(graph.cameraScale, closeTo(minimumScale, 1e-9));
+            final initialPin = await _openPlacementSheet(tester, field);
+            final units = await _saveAndExpectInBoundsPin(
+              tester,
+              field,
+              'Anna',
+            );
+            expect(units, initialPin);
+
+            // Deliver the normal invalidation against the wire snapshot updated
+            // by the create mutation, then check both user-facing surfaces.
+            await field.deliverPersonChange(tester);
+            field.expectPersonOnMap(_scenePoint(units));
+            await _tap(tester, find.byIcon(Icons.view_list_outlined));
+            final row = find.byKey(
+              const ValueKey('constellation.text.phantom.$_newPerson'),
+            );
+            expect(
+              find
+                  .descendant(of: row, matching: find.text('Anna'))
+                  .hitTestable(),
+              findsOneWidget,
+            );
+          },
+          contacts: const {'Umarina000001': 'Marina'},
+          desktopSize: const Size(1280, 800),
+        );
+      },
+    );
+
+    testWidgets(
+      'the Map menu saves a distinct in-bounds pin when the edge pin is occupied',
+      (
+        tester,
+      ) async {
+        await _withField(tester, (field) async {
+          await _saveAtCanvasPoint(tester, field, name: 'Анна', xUnits: 40);
+          final occupied = _savedPin(field, 'Анна');
+          expect(occupied.xUnits, 40);
+          final occupiedPin = Offset(occupied.xUnits, occupied.yUnits);
+
+          await _setCameraCentre(tester, field, Offset(60, occupiedPin.dy));
+          final initialPin = await _openPlacementSheet(tester, field);
+          expect((initialPin - occupiedPin).distance, greaterThan(0.01));
+          expect(
+            await _saveAndExpectInBoundsPin(tester, field, 'Иван'),
+            initialPin,
+          );
+        }, locale: const Locale('ru'));
+      },
+    );
+
+    testWidgets(
+      'the List menu opens and saves before any Map viewport exists',
+      (
+        tester,
+      ) async {
+        await _withField(
+          tester,
+          (field) async {
+            expect(find.text('Marina'), findsOneWidget);
+            expect(field.cubit.graphController.viewportSize, isNull);
+            final pin = await _openPlacementSheet(tester, field);
+            expect(
+              pin,
+              Offset.zero,
+              reason: 'The Field centre has no occupied pin',
+            );
+            expect(await _saveAndExpectInBoundsPin(tester, field, 'Anna'), pin);
+          },
+          listWithoutMap: true,
+          contacts: const {'Umarina000001': 'Marina'},
+        );
+      },
+    );
+
+    testWidgets('the List menu still works after leaving the Map off-centre', (
+      tester,
+    ) async {
+      await _withField(tester, (field) async {
+        await _setCameraCentre(tester, field, const Offset(60, 0));
+        await _tap(tester, find.byIcon(Icons.view_list_outlined));
+        expect(find.byType(ConstellationTextView), findsOneWidget);
+        expect(_canvas, findsNothing);
+        await _openPlacementSheet(tester, field);
+        await _saveAndExpectInBoundsPin(tester, field, 'Anna');
+      }, contacts: const {'Umarina000001': 'Marina'});
+    });
+
+    testWidgets(
+      'a freshly opened Map can add a person with an off-centre starting camera',
+      (
+        tester,
+      ) async {
+        await _withField(
+          tester,
+          (field) async {
+            await _openPlacementSheet(tester, field);
+            await _saveAndExpectInBoundsPin(tester, field, 'Anna');
+          },
+          initialCameraCentre: const Offset(70, 0),
+          contacts: const {'Umarina000001': 'Marina'},
+        );
+      },
+    );
+
+    testWidgets(
+      'the empty Map banner opens the person sheet with the camera off-centre',
+      (
+        tester,
+      ) async {
+        await _withField(tester, (field) async {
+          expect(
+            _inBanner(
+              find.text(lookupL10n(field.locale).constellationNoContactsTitle),
+            ),
+            findsOneWidget,
+          );
+          expect(field.cubit.state.field!.phantoms, isEmpty);
+          await _setCameraCentre(tester, field, const Offset(60, 0));
+          await _openPlacementSheet(tester, field, fromBanner: true);
+          await _saveAndExpectInBoundsPin(tester, field, 'Анна');
+        }, locale: const Locale('ru'));
+      },
+    );
   });
 
   group('Adding people in the default Field', () {
@@ -846,6 +1031,136 @@ void main() {
   });
 }
 
+Offset _scenePoint(Offset units) {
+  final point = constellationV1AnchorToPoint(
+    ConstellationAnchorPosition(
+      xUnits: units.dx,
+      yUnits: units.dy,
+      coordinateSpaceVersion: 1,
+    ),
+  );
+  return Offset(point.x, point.y);
+}
+
+Future<void> _setCameraCentre(
+  WidgetTester tester,
+  _FieldHarness field,
+  Offset units,
+) async {
+  final centre = _scenePoint(units);
+  field.cubit.graphController.jumpToPosition(centre);
+  await tester.pump();
+  expect((_cameraCentre(field)! - centre).distance, lessThan(0.01));
+}
+
+Offset? _cameraCentre(_FieldHarness field) {
+  final graph = field.cubit.graphController;
+  return graph.viewportSize == null
+      ? null
+      : graph.viewportLocalToScene(graph.viewportSize!.center(Offset.zero));
+}
+
+Future<Offset> _openPlacementSheet(
+  WidgetTester tester,
+  _FieldHarness field, {
+  bool fromBanner = false,
+}) async {
+  final l10n = lookupL10n(field.locale);
+  if (fromBanner) {
+    await _choosePerson(
+      tester,
+      _inBanner(find.text(l10n.personCreateAction)).hitTestable(),
+    );
+  } else {
+    final centre = _cameraCentre(field);
+    // Open the zero-animation menu without advancing the map's settle-back
+    // timer. The tap should use the camera position the user is looking at.
+    await tester.tap(find.byKey(_appBarAdd).hitTestable());
+    await tester.pump();
+    await tester.pump();
+    expect(_cameraCentre(field), centre);
+    await _choosePerson(
+      tester,
+      _personInMenu(l10n.personCreateAction).hitTestable(),
+    );
+  }
+  expect(
+    [
+      find.text(l10n.personCreateSave).evaluate().length,
+      find
+          .text(l10n.personCreateOutsideField, findRichText: true)
+          .evaluate()
+          .length,
+    ],
+    [1, 0],
+    reason:
+        'Adding a person should open the create sheet without a placement snack.',
+  );
+  final input = _editableNamed(l10n.personCreateName);
+  expect(input, findsOneWidget);
+  expect(tester.takeException(), isNull);
+
+  // The adaptive sheet's position is private to the widget tree and has no
+  // visible control. Read it before saving, when it still holds the opening pin.
+  final sheet = find.ancestor(
+    of: input,
+    matching: find.byWidgetPredicate(
+      (widget) => widget.runtimeType.toString() == '_PhantomCreateSheet',
+    ),
+  );
+  expect(sheet, findsOneWidget);
+  final dynamic createSheet = tester.widget(sheet);
+  // The concrete widget type is library-private.
+  // ignore: avoid_dynamic_calls
+  final position = createSheet.position as ConstellationAnchorPosition;
+  expect(position.coordinateSpaceVersion, 1);
+  expect(
+    position.xUnits,
+    inInclusiveRange(-40, 40),
+    reason: 'The sheet must open with an in-bounds horizontal position',
+  );
+  expect(
+    position.yUnits,
+    inInclusiveRange(-40, 40),
+    reason: 'The sheet must open with an in-bounds vertical position',
+  );
+  return Offset(position.xUnits, position.yUnits);
+}
+
+Future<Offset> _saveAndExpectInBoundsPin(
+  WidgetTester tester,
+  _FieldHarness field,
+  String name,
+) async {
+  final l10n = lookupL10n(field.locale);
+  final input = _editableNamed(l10n.personCreateName);
+  final createCount = field.creates.length;
+  await tester.enterText(input, name);
+  await tester.pump();
+  await _tap(tester, find.text(l10n.personCreateSave));
+  expect(input, findsNothing);
+  expect(field.creates, hasLength(createCount + 1));
+  final variables = field.creates.last.variables;
+  expect(variables['name'], name);
+  final position = variables['position']! as Map<String, Object?>;
+  expect(position['coordinateSpaceVersion'], 1);
+  expect(
+    position['xUnits'],
+    inInclusiveRange(-40, 40),
+    reason: 'The saved pin must stay within the horizontal Field bounds',
+  );
+  expect(
+    position['yUnits'],
+    inInclusiveRange(-40, 40),
+    reason: 'The saved pin must stay within the vertical Field bounds',
+  );
+  expect(tester.takeException(), isNull);
+  return Offset(
+    (position['xUnits']! as num).toDouble(),
+    (position['yUnits']! as num).toDouble(),
+  );
+}
+
 Future<void> _centerMap(WidgetTester tester) =>
     _tap(tester, find.byTooltip('Центрировать'));
 
@@ -917,16 +1232,19 @@ void _expectSavedPin(
   String name, {
   required double xUnits,
 }) {
-  final target = ConstellationAnchorPhantomTarget(_savedPeople(field)[name]!);
-  final anchor = field.cubit.state.confirmedProjection!.anchors.singleWhere(
-    (anchor) => anchor.target == target,
-  );
-  final point = anchor.position;
+  final point = _savedPin(field, name);
   expect(
     (point.xUnits, point.yUnits, point.coordinateSpaceVersion),
     (xUnits, 1.25, 1),
     reason: '$name should keep the selected canvas point',
   );
+}
+
+ConstellationAnchorPosition _savedPin(_FieldHarness field, String name) {
+  final target = ConstellationAnchorPhantomTarget(_savedPeople(field)[name]!);
+  return field.cubit.state.confirmedProjection!.anchors
+      .singleWhere((anchor) => anchor.target == target)
+      .position;
 }
 
 Map<String, String> _savedPeople(_FieldHarness field) {
@@ -1132,6 +1450,9 @@ Future<void> _withField(
   bool? enabled = true,
   Locale locale = const Locale('en'),
   Map<String, String> contacts = const {},
+  bool listWithoutMap = false,
+  Offset? initialCameraCentre,
+  Size desktopSize = const Size(1200, 900),
 }) async {
   final sent = <WireSent>[];
   final server = _FieldServer(contacts);
@@ -1168,7 +1489,16 @@ Future<void> _withField(
         locale,
         ConstellationRepository(remote),
       );
-      await field.mount(tester, enabled: enabled);
+      await field.mount(
+        tester,
+        enabled: enabled,
+        listWithoutMap: listWithoutMap,
+        desktopSize: desktopSize,
+      );
+      if (initialCameraCentre != null) {
+        // Seed the camera on a fresh mount before the first user action.
+        await _setCameraCentre(tester, field, initialCameraCentre);
+      }
       await body(field);
     },
     responseFor: server.respond,
@@ -1193,7 +1523,12 @@ class _FieldHarness {
   List<WireSent> get invites => _calls('PhantomInviteEnsure');
   List<WireSent> get tagWrites => _calls('PersonTagMembersApply');
 
-  Future<void> mount(WidgetTester tester, {required bool? enabled}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    required bool? enabled,
+    bool listWithoutMap = false,
+    Size desktopSize = const Size(1200, 900),
+  }) async {
     final sync = buildTestRealtimeSync();
     _clock = FakeClockPort(_now);
     _wakeUp = FakeWakeUpPort();
@@ -1240,13 +1575,16 @@ class _FieldHarness {
       reason: 'the Field loaded its wire snapshot',
     );
 
+    if (listWithoutMap) {
+      cubit.setViewMode(ConstellationViewMode.text);
+    }
     final phone = locale.languageCode == 'ru';
     if (phone) await usePhoneSurface(tester);
     final composer = buildComposerHarnessComposer(eligible: const {});
     await pumpConstellationBody(
       tester,
       cubit,
-      size: phone ? kPhoneSurface : const Size(1200, 900),
+      size: phone ? kPhoneSurface : desktopSize,
       locale: locale,
       presentationFrameHolder: presentation,
       wrapBody: (body) => BlocProvider<ConstellationComposerCubit>.value(
@@ -1258,7 +1596,11 @@ class _FieldHarness {
                 legendExpanded: false,
                 onToggleLegend: () {},
               ),
-              Expanded(child: body),
+              Expanded(
+                // The normal body keeps its Map laid out behind the List.
+                // Mount the production List alone to exercise an absent viewport.
+                child: listWithoutMap ? const ConstellationTextView() : body,
+              ),
             ],
           ),
         ),
@@ -1266,7 +1608,7 @@ class _FieldHarness {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(_canvas, findsOneWidget);
+    expect(_canvas, listWithoutMap ? findsNothing : findsOneWidget);
   }
 
   Offset sceneAt(WidgetTester tester, Offset global) => cubit.graphController
