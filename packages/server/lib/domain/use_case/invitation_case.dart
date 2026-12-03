@@ -199,26 +199,45 @@ final class InvitationCase extends UseCaseBase {
     String? callerUserId,
     String? requestId,
   }) async {
+    const invalid = InvitePreviewResult(
+      codeStatus: InviteCodeStatus.invalid,
+      callerStatus: InviteCallerStatus.anonymous,
+    );
     final invitation = await _invitationRepository.getById(invitationId: code);
-    if (invitation == null ||
-        (callerUserId != null &&
-            await _hideBlockedInvite(
-              invitation,
-              callerUserId,
-              lapseForwards: requestId != null,
-              requestId: requestId,
-            ))) {
-      return const InvitePreviewResult(
-        codeStatus: InviteCodeStatus.invalid,
-        callerStatus: InviteCallerStatus.anonymous,
-      );
-    }
+    if (invitation == null) return invalid;
 
     final codeStatus = invitation.isAccepted
         ? InviteCodeStatus.consumed
         : invitation.isExpiredWithTtl(env.invitationTTL)
         ? InviteCodeStatus.expired
         : InviteCodeStatus.available;
+
+    if (callerUserId != null &&
+        await _isBlockedInvite(invitation, callerUserId)) {
+      final phantomId = invitation.phantomId;
+      final pendingForwards = _pendingForwards;
+      if (codeStatus == InviteCodeStatus.available &&
+          phantomId != null &&
+          pendingForwards != null &&
+          await pendingForwards.hasPendingRequestAlreadyForwardedTo(
+            phantomId: phantomId,
+            senderId: invitation.issuer.id,
+            recipientId: callerUserId,
+            beaconId: requestId,
+          )) {
+        return InvitePreviewResult.previouslySharedRequest(
+          requestId: requestId,
+        );
+      }
+      if (requestId != null) {
+        await _lapseBlockedInviteForwards(
+          invitation,
+          callerUserId,
+          requestId: requestId,
+        );
+      }
+      return invalid;
+    }
 
     final beacon = await _previewBeaconForInvite(
       invitation,
@@ -433,10 +452,11 @@ final class InvitationCase extends UseCaseBase {
         reportExpiry: reportExpiry,
       );
     } on IdNotFoundException {
-      if (invitation.phantomId != null) {
+      if (invitation.phantomId != null &&
+          await _isBlockedInvite(invitation, userId)) {
         // The locked acceptance check can also lose a race to a new block.
         // Settle the forward after the failed acceptance transaction unwinds.
-        await _hideBlockedInvite(invitation, userId);
+        await _lapseBlockedInviteForwards(invitation, userId);
       }
       rethrow;
     }
@@ -560,17 +580,14 @@ final class InvitationCase extends UseCaseBase {
   Future<bool> _isBlockedInvite(InvitationEntity invitation, String userId) =>
       _userBlockRepository.isBlockedPair(a: userId, b: invitation.issuer.id);
 
-  Future<bool> _hideBlockedInvite(
+  Future<void> _lapseBlockedInviteForwards(
     InvitationEntity invitation,
     String userId, {
-    bool lapseForwards = true,
     String? requestId,
   }) async {
-    if (!await _isBlockedInvite(invitation, userId)) return false;
     final forwards = _pendingForwards;
     final phantomId = invitation.phantomId;
-    if (lapseForwards &&
-        !invitation.isAccepted &&
+    if (!invitation.isAccepted &&
         _ownerGraph != null &&
         forwards != null &&
         phantomId != null) {
@@ -589,7 +606,6 @@ final class InvitationCase extends UseCaseBase {
         );
       });
     }
-    return true;
   }
 
   Future<InviteAcceptance> _acceptAndRecord({

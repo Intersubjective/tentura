@@ -41,6 +41,15 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String beaconId,
   });
 
+  /// Whether this placeholder has a pending Request that the sender already
+  /// forwarded directly to this recipient. With [beaconId], match that Request.
+  Future<bool> hasPendingRequestAlreadyForwardedTo({
+    required String phantomId,
+    required String senderId,
+    required String recipientId,
+    required String? beaconId,
+  });
+
   Future<bool> hasDelivered({
     required String phantomId,
     required String senderId,

@@ -1209,7 +1209,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed) return;
     _scene.rearrangePreviewScheduler?.cancel();
     _cancelForwardTreeReplay(bumpPulseTicker: false);
-    _cancelPersonFocus();
+    cancelPersonFocusTimeout();
     _expiry?.dispose();
     _storeLease.dispose();
     // Not awaited: the store's broadcast stream has no cancel cleanup, so the
@@ -2009,7 +2009,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed) {
       return;
     }
-    _cancelPersonFocus();
+    cancelPersonFocusTimeout();
     _tagMagnets.clear();
     _magnetBasePositions = const {};
     _magnetTagsOf = _noTagViewOwnTags;
@@ -2264,7 +2264,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed || state.field == null) {
       return;
     }
-    _cancelPersonFocus();
+    cancelPersonFocusTimeout();
     _composingCandidateIds = candidateIds;
     _composingSelectedIds = selectedIds;
     _composingDraftCentre = draftCentre;
@@ -3332,7 +3332,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (requestId == null || requestId != _searchPickBeaconId) {
       _clearSearchPickSession();
     }
-    _cancelPersonFocus();
+    cancelPersonFocusTimeout();
     final previousId = state.selectedRequestId;
     final previousMemberId = _selectedRequestMemberId;
     if (requestId != null) {
@@ -5524,7 +5524,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         (fieldPersonById(personId)?.isNew ?? false)) {
       unawaited(_newPeopleCase?.acknowledgeOpened([personId]));
     }
-    _cancelPersonFocus();
+    cancelPersonFocusTimeout();
     final previousRequestId = state.selectedRequestId;
     final previousMemberId = _selectedRequestMemberId;
     // Keep a selected member after clearing the Request that brought them in.
@@ -5797,7 +5797,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   Timer? _personFocusTimer;
 
-  void _cancelPersonFocus() {
+  /// Keeps an actively used person panel open after a search selection.
+  void cancelPersonFocusTimeout() {
     _personFocusTimer?.cancel();
     _personFocusTimer = null;
   }

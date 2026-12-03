@@ -6,7 +6,9 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
 import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/person_notes_block.dart';
 import 'package:tentura/main.dart' as app;
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import 'support/e2e_test_helpers.dart';
@@ -37,7 +39,8 @@ void main() {
       final notes = GetIt.I<PersonNoteRepositoryPort>();
       final userId = fixture.carolUserId;
       final phantomId = await phantoms.create(name: 'Neighbour from Kyiv');
-      await notes.save(PhantomNoteSubject(phantomId), 'plumber from Kyiv');
+      const savedNote = 'plumber from Kyiv';
+      await notes.save(PhantomNoteSubject(phantomId), savedNote);
       await phantoms.link(phantomId: phantomId, userId: userId);
 
       await openConstellation(tester);
@@ -71,13 +74,42 @@ void main() {
       // Person search deliberately clears its focus after two seconds.
       await tester.tap(accountRow.hitTestable());
       await tester.pump();
-      await pumpUntilVisible(
-        tester,
-        find.byKey(TestIds.key(TestIds.graphPersonContextPanel)),
-        label: 'the linked account opens in the person panel',
-      );
+      final panel = find.byKey(TestIds.key(TestIds.graphPersonContextPanel));
+      await pumpUntilVisible(tester, panel, label: 'the linked account panel');
       expect(cubit.state.selectedPersonId, userId);
       expect(cubit.state.selectedPhantomId, isNull);
+
+      final notesBlock = find.descendant(
+        of: panel,
+        matching: find.byType(PersonNotesBlock),
+      );
+      Finder inNotes(Finder matching) =>
+          find.descendant(of: notesBlock, matching: matching);
+      final carriedNote = inNotes(find.text(savedNote));
+      final editors = inNotes(find.byType(EditableText));
+      final focusedDraft = inNotes(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is EditableText &&
+              widget.controller.text.isEmpty &&
+              widget.focusNode.hasPrimaryFocus,
+        ),
+      );
+      await pumpUntilVisible(tester, carriedNote, label: 'the carried note');
+      expect(editors, findsOneWidget);
+
+      final l10n = L10n.of(tester.element(panel))!;
+      final addNote = inNotes(find.text(l10n.personNoteAddHint));
+      await tapConstellationControl(tester, addNote);
+      await pumpUntilVisible(
+        tester,
+        focusedDraft,
+        label: 'the empty account note editor is focused',
+      );
+      await tester.pump(const Duration(seconds: 2));
+      expect(focusedDraft, findsOneWidget);
+      expect(editors, findsNWidgets(2));
+      expect(carriedNote, findsOneWidget);
     },
   );
 }

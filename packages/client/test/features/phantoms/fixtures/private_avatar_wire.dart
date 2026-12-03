@@ -46,6 +46,7 @@ typedef AvatarWireCall = ({
 class PrivateAvatarWire {
   PrivateAvatarWire({
     Iterable<String> savedAvatars = const [],
+    this.replayedAvatar,
     this.emoji = accountlessEmoji,
     this.accountlessDisplayName = accountlessName,
     this.contacts = const {
@@ -60,6 +61,8 @@ class PrivateAvatarWire {
   }) : _seedPhotos = {
          for (final (index, id) in savedAvatars.indexed)
            id: _photoJpeg(20 + index * 30),
+         if (replayedAvatar case (:final id, :final bytes, objectKey: _))
+           id: bytes,
        },
        _picker = _GalleryPicker(
          pickedImage?.bytes ?? _photoJpeg(170),
@@ -75,6 +78,7 @@ class PrivateAvatarWire {
   final String? emoji;
   final String accountlessDisplayName;
   final Map<String, String> contacts;
+  final ({String id, String objectKey, List<int> bytes})? replayedAvatar;
 
   /// Overrides the payload for calls the scenario handles. Null uses the
   /// ordinary Field or avatar fixture response.
@@ -148,8 +152,11 @@ class PrivateAvatarWire {
     }
   }
 
-  String objectKeyFor(String id) =>
-      'private/${avatarViewer.id}/$_fixture-$id.jpg';
+  String objectKeyFor(String id) {
+    final replay = replayedAvatar;
+    if (replay != null && id == replay.id) return replay.objectKey;
+    return 'private/${avatarViewer.id}/$_fixture-$id.jpg';
+  }
 
   bool isPrivateUrl(Uri uri, String id) =>
       uri.path == _downloadPath &&

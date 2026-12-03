@@ -1433,7 +1433,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
       onCompactDetentExpandedChanged: useDetents
           ? _onCompactSheetDetentExpanded
           : null,
-      child: child,
+      child: Listener(
+        onPointerDown: (_) => cubit.cancelPersonFocusTimeout(),
+        child: child,
+      ),
     );
   }
 

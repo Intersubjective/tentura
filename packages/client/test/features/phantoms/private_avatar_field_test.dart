@@ -31,6 +31,7 @@ import 'package:tentura/features/phantoms/data/repository/person_note_repository
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/person_notes_block.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -200,6 +201,69 @@ void main() {
       }
     }
   });
+
+  // The PostgreSQL signup scenario exports the account panel responses.
+  final signupWirePath =
+      Platform.environment['TENTURA_SIGNUP_PRIVATE_DETAILS_WIRE'] ??
+      'test/features/phantoms/fixtures/invited_account_private_details.json';
+  testWidgets(
+    'a newly joined account shows the private photo and only the saved note',
+    (tester) async {
+      final replay =
+          jsonDecode(File(signupWirePath).readAsStringSync())
+              as Map<String, Object?>;
+      final peer = replay['peer']! as Map<String, Object?>;
+      final account = peer['id']! as String;
+      final name = peer['displayName']! as String;
+      final key = peer['privateAvatarObjectKey']! as String;
+      final noteReply = replay['note']! as Map<String, Object?>;
+      final noteData = noteReply['data']! as Map<String, Object?>;
+      final wire = PrivateAvatarWire(
+        contacts: {account: name},
+        replayedAvatar: (
+          id: account,
+          objectKey: key,
+          bytes: base64Decode(replay['photo']! as String),
+        ),
+        responseFor: (call) {
+          if (call.field != 'personNote') return null;
+          expect(call.path, '/api/v2/graphql');
+          expect(call.variables['subjectUserId'], account);
+          expect(call.variables['subjectPhantomId'], isNull);
+          return noteData['personNote'];
+        },
+      );
+      await _withField(tester, wire, _ru, (_) async {
+        await _tap(tester, _node(account));
+        final panel = find.byType(GraphPersonContextPanel);
+        expect(_in(panel, find.text(name)), findsOneWidget);
+        expect(
+          _in(
+            panel,
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is PrivatePersonAvatar && widget.objectKey == key,
+            ),
+          ),
+          findsOneWidget,
+        );
+        _expectPrivatePhoto(panel, wire, account);
+        expect(
+          wire.downloads.map((url) => url.queryParameters['objectKey']),
+          contains(key),
+        );
+        final notes = _in(panel, find.byType(PersonNotesBlock));
+        expect(_in(notes, find.text('kiwi1354merge note')), findsOneWidget);
+        expect(_in(notes, find.text('18/4000')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(
+          _in(notes, find.text('0/4000')),
+          findsNothing,
+          reason: 'The saved note should be the only note field shown.',
+        );
+      });
+    },
+  );
 
   group('Private avatar display and caching', () {
     testWidgets('the Field and the person panel share one photo download', (
@@ -1210,7 +1274,7 @@ Future<void> _withField(
   );
   try {
     await _settle(tester);
-    expect(_node(accountHolderId), findsOneWidget);
+    expect(_node(wire.replayedAvatar?.id ?? accountHolderId), findsOneWidget);
     expect(_node(accountlessId), findsOneWidget);
     await scenario((
       cubit: cubit,

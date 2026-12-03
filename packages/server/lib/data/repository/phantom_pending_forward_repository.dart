@@ -100,6 +100,37 @@ ORDER BY f.created_at DESC, f.id DESC
       .exists();
 
   @override
+  Future<bool> hasPendingRequestAlreadyForwardedTo({
+    required String phantomId,
+    required String senderId,
+    required String recipientId,
+    required String? beaconId,
+  }) => _database
+      .customSelect(
+        r'''
+SELECT EXISTS (
+  SELECT 1
+  FROM public.phantom_pending_forward AS pending
+  JOIN public.beacon_forward_edge AS delivered
+    ON delivered.beacon_id = pending.beacon_id
+    AND delivered.sender_id = pending.sender_id
+  WHERE pending.phantom_id = $1 AND pending.sender_id = $2
+    AND pending.state = 'pending'
+    AND delivered.recipient_id = $3 AND delivered.cancelled_at IS NULL
+    AND ($4::text IS NULL OR pending.beacon_id = $4)
+) AS already_forwarded
+''',
+        variables: [
+          Variable.withString(phantomId),
+          Variable.withString(senderId),
+          Variable.withString(recipientId),
+          Variable<String>(beaconId),
+        ],
+      )
+      .map((row) => row.read<bool>('already_forwarded'))
+      .getSingle();
+
+  @override
   Future<bool> hasDelivered({
     required String phantomId,
     required String senderId,
