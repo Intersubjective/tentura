@@ -202,7 +202,7 @@ final class PhantomRepository implements PhantomRepositoryPort {
         .firstLinkResponse(label: label);
     final rows = response.dataOrThrow(label: label).phantomHiddenEntries;
     return [
-      for (final row in rows?.toList() ?? const [])
+      for (final row in rows.toList())
         (
           id: row.id,
           displayName: row.displayName,

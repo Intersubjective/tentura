@@ -40,7 +40,6 @@ const _asker = Profile(id: 'Uviewer000001', displayName: 'Ivan');
 const _personId = 'PH000000000012';
 const _hideField = 'phantomHide';
 const _unhideField = 'phantomUnhide';
-const _newId = 'PH000000000013';
 const _name = 'Anna K.';
 const _borisId = 'PH000000000014';
 const _dariaId = 'PH000000000015';
