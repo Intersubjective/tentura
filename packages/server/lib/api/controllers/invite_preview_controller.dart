@@ -58,6 +58,7 @@ final class InvitePreviewController extends BaseController {
   Map<String, Object> _previewHeaders(Request request) {
     final headers = <String, Object>{
       kHeaderContentType: kContentApplicationJson,
+      kHeaderCacheControl: kCacheControlNoStore,
     };
     final origin = request.headers['origin'];
     if (origin != null &&

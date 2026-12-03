@@ -80,6 +80,23 @@ ORDER BY f.created_at DESC, f.id DESC
       .exists();
 
   @override
+  Future<bool> hasDelivered({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+    required String recipientId,
+  }) => _database.managers.phantomPendingForwards
+      .filter(
+        (row) =>
+            row.phantomId.id(phantomId) &
+            row.senderId.id(senderId) &
+            row.beaconId.id(beaconId) &
+            row.recipientId.id(recipientId) &
+            row.state.equals(PhantomPendingForwardState.delivered),
+      )
+      .exists();
+
+  @override
   Future<bool> record(
     OwnerGraphScope scope, {
     required String id,

@@ -40,6 +40,13 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String beaconId,
   });
 
+  Future<bool> hasDelivered({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+    required String recipientId,
+  });
+
   /// Returns only invite claims for automatic delivery. Manual offers record
   /// owner attention in the same transaction and return an empty list.
   Future<List<PhantomForwardClaim>> assignForMerge(

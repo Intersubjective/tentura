@@ -214,6 +214,7 @@ final class InvitationCase extends UseCaseBase {
       invitation,
       codeStatus,
       requestId,
+      callerUserId,
     );
 
     final phantomInvite = invitation.phantomId != null;
@@ -257,21 +258,40 @@ final class InvitationCase extends UseCaseBase {
     InvitationEntity invitation,
     InviteCodeStatus codeStatus,
     String? requestId,
+    String? callerUserId,
   ) async {
     final phantomId = invitation.phantomId;
     final beaconId = phantomId == null ? invitation.beaconId : requestId;
     if (beaconId == null) return null;
 
+    String? deliveredTo;
     if (phantomId != null) {
       final pendingForwards = _pendingForwards;
-      if (codeStatus != InviteCodeStatus.available ||
-          pendingForwards == null ||
-          !await pendingForwards.hasPending(
+      if (pendingForwards == null) return null;
+      switch (codeStatus) {
+        case InviteCodeStatus.available:
+          if (!await pendingForwards.hasPending(
             phantomId: phantomId,
             senderId: invitation.issuer.id,
             beaconId: beaconId,
           )) {
-        return null;
+            return null;
+          }
+        case InviteCodeStatus.consumed:
+          if (callerUserId == null ||
+              callerUserId != invitation.invited?.id ||
+              !await pendingForwards.hasDelivered(
+                phantomId: phantomId,
+                senderId: invitation.issuer.id,
+                beaconId: beaconId,
+                recipientId: callerUserId,
+              )) {
+            return null;
+          }
+          deliveredTo = callerUserId;
+        case InviteCodeStatus.invalid:
+        case InviteCodeStatus.expired:
+          return null;
       }
     }
 
@@ -297,31 +317,40 @@ final class InvitationCase extends UseCaseBase {
     );
 
     if (beacon.kind == BeaconKind.request) {
-      if (codeStatus != InviteCodeStatus.available) return null;
-      final canForward = await BeaconForwardPolicy.canForwardRequestInvite(
-        beacon: beacon,
-        issuerId: issuerId,
-        issuerCanReadContent: issuerCanReadContent,
-      );
-      if (!canForward ||
-          !await hasLiveForwardParentChain(
-            invitation.parentForwardEdgeId,
-            readEdge: (edgeId) async {
-              final edge = await _forwardEdgeRepository.fetchById(edgeId);
-              return edge == null
-                  ? null
-                  : (
-                      parentEdgeId: edge.parentEdgeId,
-                      active: edge.cancelledAt == null,
-                    );
-            },
-          )) {
-        return phantomId == null
-            ? InvitePreviewBeacon.lapsedRequest(
-                id: beacon.id,
-                title: beacon.title,
-              )
-            : null;
+      if (deliveredTo != null) {
+        if (!await _guard.canReadContent(
+          beaconId: beaconId,
+          viewerId: deliveredTo,
+        )) {
+          return null;
+        }
+      } else {
+        if (codeStatus != InviteCodeStatus.available) return null;
+        final canForward = await BeaconForwardPolicy.canForwardRequestInvite(
+          beacon: beacon,
+          issuerId: issuerId,
+          issuerCanReadContent: issuerCanReadContent,
+        );
+        if (!canForward ||
+            !await hasLiveForwardParentChain(
+              invitation.parentForwardEdgeId,
+              readEdge: (edgeId) async {
+                final edge = await _forwardEdgeRepository.fetchById(edgeId);
+                return edge == null
+                    ? null
+                    : (
+                        parentEdgeId: edge.parentEdgeId,
+                        active: edge.cancelledAt == null,
+                      );
+              },
+            )) {
+          return phantomId == null
+              ? InvitePreviewBeacon.lapsedRequest(
+                  id: beacon.id,
+                  title: beacon.title,
+                )
+              : null;
+        }
       }
       return InvitePreviewBeacon.visible(
         id: beacon.id,
