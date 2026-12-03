@@ -154,10 +154,17 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
 
   TenturaTokens get _tt => context.tt;
 
-  double get _peekCap => widget.mapStackHeight * _tt.fieldSheetPeekFraction;
+  bool get _keyboardOpen => MediaQuery.viewInsetsOf(context).bottom > 0;
 
-  double get _expandedCap =>
-      math.max(0, widget.mapStackHeight - _tt.fieldSheetMinMapHeight);
+  // Give editing the available space above the keyboard. The selected
+  // detent still determines the sheet height when the keyboard closes.
+  double get _peekCap => _keyboardOpen
+      ? widget.mapStackHeight
+      : widget.mapStackHeight * _tt.fieldSheetPeekFraction;
+
+  double get _expandedCap => _keyboardOpen
+      ? widget.mapStackHeight
+      : math.max(0, widget.mapStackHeight - _tt.fieldSheetMinMapHeight);
 
   double _capFor(_SheetDetent detent) =>
       detent == _SheetDetent.peek ? _peekCap : _expandedCap;
@@ -265,7 +272,7 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet>
         theme.bottomSheetTheme.backgroundColor ?? theme.colorScheme.surface;
 
     return AnimatedContainer(
-      duration: _dragOffset != 0 || _reduceMotion
+      duration: _dragOffset != 0 || _reduceMotion || _keyboardOpen
           ? Duration.zero
           : _snapDuration,
       curve: Curves.easeOutCubic,

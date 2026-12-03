@@ -85,9 +85,32 @@ class _NoteEditor extends StatefulWidget {
 
 class _NoteEditorState extends State<_NoteEditor> {
   late final _controller = TextEditingController(text: widget.section.body);
+  late final _focus = FocusNode()..addListener(_revealWithKeyboard);
+  double _keyboardInset = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    if (inset == _keyboardInset) return;
+    _keyboardInset = inset;
+    _revealWithKeyboard();
+  }
+
+  void _revealWithKeyboard() {
+    if (_keyboardInset == 0 || !_focus.hasFocus) return;
+    // TextField reveals its caret. Reveal the entire editor and Save together
+    // once the keyboard has changed the sheet's available height.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _keyboardInset > 0 && _focus.hasFocus) {
+        Scrollable.ensureVisible(context);
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _focus.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -109,6 +132,7 @@ class _NoteEditorState extends State<_NoteEditor> {
         ],
         TextField(
           controller: _controller,
+          focusNode: _focus,
           readOnly: widget.busy,
           minLines: 2,
           maxLines: 4,

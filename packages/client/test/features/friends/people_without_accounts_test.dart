@@ -32,8 +32,11 @@ import 'package:tentura/features/people_tags/domain/port/people_tags_repository_
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/screen/people_tag_screen.dart';
 import 'package:tentura/features/people_tags/ui/screen/people_tags_screen.dart';
+import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
@@ -47,6 +50,7 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/mock_stack_router_scope.dart';
+import '../../support/person_sheet_test_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -61,6 +65,7 @@ const _rotatedAnnaInvite = 'Irotated00001';
 const _borisInvite = 'Iboris0000001';
 const _ordinaryInvite = 'Iclara0000001';
 const _viewer = 'Uviewer000001';
+const _placeholderNote = 'Встретились в парке';
 const _fieldQuery = 'ConstellationFieldFetch';
 const _invitationsQuery = 'InvitationsFetchByUserId';
 const _heading = 'Not on Tentura yet';
@@ -85,6 +90,78 @@ final _notInvited = RegExp(
 );
 
 void main() {
+  group('Editing a placeholder note on a compact People screen', () {
+    for (final (source, fromInvitations) in [
+      ('People list', false),
+      ('pending invitation', true),
+    ]) {
+      testWidgets(
+        'the $source placeholder note stays above navigation and the phone keyboard',
+        (tester) async {
+          await _withPeopleScreen(tester, (screen) async {
+            screen
+              ..includeInvites = fromInvitations
+              ..people = [
+                _anna(screen.now, inviteDaysAgo: fromInvitations ? 8 : null),
+              ];
+            await screen.refreshField();
+            await screen.pump(
+              locale: personSheetLocale,
+              child: personSheetHomeBranch(
+                HomeTab.network,
+                fromInvitations
+                    ? const FriendsScreen(initialTab: kHomeTabInvitations)
+                    : const FriendsScreen(),
+              ),
+            );
+
+            final row = find.text('Anna K.');
+            await _pumpUntil(tester, () => row.evaluate().isNotEmpty);
+            expect(row.hitTestable(), findsOneWidget);
+            await tester.tap(row);
+            await settlePersonSheet(tester);
+            expect(
+              find.byType(PhantomContextPanel),
+              findsOneWidget,
+              reason: 'Tapping the placeholder row opens its note sheet',
+            );
+            expect(
+              tester.widget<TextField>(personNoteField).controller!.text,
+              _placeholderNote,
+            );
+            expect(personSheetNav, findsOneWidget);
+            await scrollPersonSheetTo(tester, personNoteSave);
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteSave,
+              label: 'People Save',
+            );
+            await scrollPersonSheetTo(tester, personNoteField);
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteField,
+              label: 'People note editor',
+            );
+
+            await focusPersonNoteWithKeyboard(tester);
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteField,
+              label: 'Focused People note editor',
+              keyboardOpen: true,
+            );
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteSave,
+              label: 'People Save',
+              keyboardOpen: true,
+            );
+          }, withPersonNotes: true);
+        },
+      );
+    }
+  });
+
   group('People who are not on Tentura yet', () {
     testWidgets('lists both active people with their own tags and invite status '
         'and hides the section when the Field has none', (tester) async {
@@ -781,8 +858,9 @@ Future<void> _withInvites(
 
 Future<void> _withPeopleScreen(
   WidgetTester tester,
-  Future<void> Function(_PeopleScreen) exercise,
-) async {
+  Future<void> Function(_PeopleScreen) exercise, {
+  bool withPersonNotes = false,
+}) async {
   await usePhoneSurface(tester);
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = kPhoneSurface;
@@ -852,6 +930,11 @@ Future<void> _withPeopleScreen(
           ..registerSingleton<ProfileRepositoryPort>(_Profiles())
           ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
           ..registerSingleton<UiEffectPort>(effects);
+        if (withPersonNotes) {
+          GetIt.I.registerSingleton<PersonNoteRepositoryPort>(
+            PersonNoteRepository(remote),
+          );
+        }
         try {
           await screen.refreshField();
           await exercise(screen);
@@ -937,6 +1020,19 @@ class _PeopleWire {
 
   Future<Map<String, dynamic>> respond(WireSent call) async {
     switch (call.operationName) {
+      case 'PersonNote':
+        expect(call.variables['subjectPhantomId'], _annaId);
+        return {
+          '__typename': 'query_root',
+          'personNote': [
+            {
+              '__typename': 'PersonNoteSection',
+              'body': _placeholderNote,
+              'subjectPhantomId': null,
+              'phantomName': null,
+            },
+          ],
+        };
       case _fieldQuery:
         return constellationFieldWire(
           now: now,

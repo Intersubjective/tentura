@@ -284,6 +284,9 @@ class _FriendsScreenState extends State<FriendsScreen>
                           : PeopleWithoutAccounts(
                               people: people,
                               onInviteChanged: _refreshPeopleWithoutAccounts,
+                              onOpenPerson: (person) => unawaited(
+                                _showPersonWithoutAccount(context, person),
+                              ),
                             ),
                     ),
                     _InvitesTabBody(
@@ -411,44 +414,49 @@ Future<void> _showPersonWithoutAccount(
   final tags = GetIt.I<PeopleTagsCase>();
   return showTenturaAdaptiveSheet<void>(
     context: context,
-    builder: (sheetContext) => StreamBuilder<void>(
-      stream: fieldStore.changes,
-      builder: (context, _) {
-        final field = fieldStore.field;
-        final current = field?.phantoms.firstWhereOrNull(
-          (p) => p.id == person.id,
-        );
-        if (current == null) return const SizedBox.shrink();
-        return StreamBuilder<void>(
-          stream: tags.changes,
-          builder: (context, _) => PhantomContextPanel(
-            person: current,
-            tags: [
-              for (final tag in tags.tags)
-                if (current.ownTagIds.contains(tag.id)) tag,
-            ],
-            nowUtc: fieldStore.nowUtc(),
-            linkCandidates: () => [
-              for (final peer
-                  in fieldStore.field?.peers ?? const <ConstellationPerson>[])
-                if (peer.pinState != 'tombstone')
-                  if (peer.displayName case final name? when name.isNotEmpty)
-                    (id: peer.id, name: name),
-            ],
-            onChanged: () async {
-              await _refreshPeopleWithoutAccounts();
-              if (sheetContext.mounted &&
-                  fieldStore.field?.phantoms.any(
-                        (p) => p.id == person.id,
-                      ) ==
-                      false) {
-                Navigator.of(sheetContext).pop();
-              }
-            },
-            onClose: () => Navigator.of(sheetContext).pop(),
-          ),
-        );
-      },
+    builder: (sheetContext) => Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+      ),
+      child: StreamBuilder<void>(
+        stream: fieldStore.changes,
+        builder: (context, _) {
+          final field = fieldStore.field;
+          final current = field?.phantoms.firstWhereOrNull(
+            (p) => p.id == person.id,
+          );
+          if (current == null) return const SizedBox.shrink();
+          return StreamBuilder<void>(
+            stream: tags.changes,
+            builder: (context, _) => PhantomContextPanel(
+              person: current,
+              tags: [
+                for (final tag in tags.tags)
+                  if (current.ownTagIds.contains(tag.id)) tag,
+              ],
+              nowUtc: fieldStore.nowUtc(),
+              linkCandidates: () => [
+                for (final peer
+                    in fieldStore.field?.peers ?? const <ConstellationPerson>[])
+                  if (peer.pinState != 'tombstone')
+                    if (peer.displayName case final name? when name.isNotEmpty)
+                      (id: peer.id, name: name),
+              ],
+              onChanged: () async {
+                await _refreshPeopleWithoutAccounts();
+                if (sheetContext.mounted &&
+                    fieldStore.field?.phantoms.any(
+                          (p) => p.id == person.id,
+                        ) ==
+                        false) {
+                  Navigator.of(sheetContext).pop();
+                }
+              },
+              onClose: () => Navigator.of(sheetContext).pop(),
+            ),
+          );
+        },
+      ),
     ),
   );
 }
