@@ -1,6 +1,7 @@
 /// Result of accepting an invitation with an existing account.
 enum InviteAcceptance {
   accepted,
+  connectionDeferred,
   requestLapsed,
   notClaimed;
 

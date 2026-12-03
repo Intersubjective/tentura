@@ -26,6 +26,7 @@ typedef PhantomMergeJobLease = ({
   String id,
   PhantomMergeTarget target,
   PhantomMergeOrigin origin,
+  String? deferredConnectionInviteId,
   String leaseOwner,
   int attempts,
   bool exhausted,
@@ -115,6 +116,12 @@ abstract interface class PhantomMergeRepositoryPort {
   });
 
   Future<bool> lockClaim(OwnerGraphScope scope, PhantomMergeJobLease job);
+
+  Future<void> completeDeferredConnection(
+    OwnerGraphScope scope,
+    PhantomMergeTarget target, {
+    required String invitationId,
+  });
 
   /// A null reason completes the merge. A guard reason skips the job.
   Future<bool> finishJob(

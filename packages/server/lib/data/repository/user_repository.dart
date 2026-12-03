@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
+import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/invite/invite_origin.dart';
@@ -19,6 +20,7 @@ import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
 import 'package:tentura_server/domain/port/invite_seed_prompt_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/env.dart';
@@ -30,7 +32,9 @@ import 'beacon_access_repository.dart';
 import 'beacon_hierarchy_repository.dart';
 import 'closure_repository.dart';
 import 'forward_parent_chain_lock.dart';
+import 'owner_graph_unit_of_work.dart';
 import 'post_lock_repository.dart';
+import 'vote_user_friendship_lookup.dart';
 
 export 'package:tentura_server/domain/entity/user_entity.dart';
 
@@ -44,7 +48,7 @@ enum _InviteAcceptanceMode { friendship, forwardOnly, requestAdmission }
   ],
   order: 1,
 )
-class UserRepository implements UserRepositoryPort {
+class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
   UserRepository(
     this._env,
     this._database,
@@ -97,8 +101,9 @@ class UserRepository implements UserRepositoryPort {
   Future<void> _recordInviteContactOrMerge(
     Invitation invitation,
     String userId,
-    InviteOrigin origin,
-  ) async {
+    InviteOrigin origin, {
+    bool connectAfterMerge = false,
+  }) async {
     final ownerId = invitation.userId;
     if (invitation.phantomId case final phantomId?) {
       final mergeOrigin = switch (origin) {
@@ -107,8 +112,8 @@ class UserRepository implements UserRepositoryPort {
       };
       await _database.customStatement(
         'INSERT INTO public.phantom_merge_job '
-        '(id, phantom_id, owner_id, user_id, invitation_id, origin) '
-        r'VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING',
+        '(id, phantom_id, owner_id, user_id, invitation_id, origin, connect_after_merge) '
+        r'VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING',
         [
           generateId('PM'),
           phantomId,
@@ -116,6 +121,7 @@ class UserRepository implements UserRepositoryPort {
           userId,
           invitation.id,
           mergeOrigin.code,
+          connectAfterMerge,
         ],
       );
       return;
@@ -1000,6 +1006,16 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     return result.isConsumed;
   }
 
+  @override
+  Future<InviteAcceptance> claimPlaceholderInvite({
+    required String invitationId,
+    required String userId,
+  }) => _acceptInvite(
+    invitationId: invitationId,
+    userId: userId,
+    mode: _InviteAcceptanceMode.friendship,
+  );
+
   Future<InviteAcceptance> _acceptInvite({
     required String invitationId,
     required String userId,
@@ -1065,10 +1081,25 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     await _lockStepHook?.pause(LockStepHook.acceptAfterClaim);
     if (requestLapsed) return InviteAcceptance.requestLapsed;
 
+    final createConnection = mode == _InviteAcceptanceMode.friendship;
+    final phantomId = invitation.phantomId;
+    // The claimed invitation row serializes this check with Request forwarding.
+    final connectAfterMerge =
+        createConnection &&
+        phantomId != null &&
+        await _database.managers.phantomPendingForwards
+            .filter(
+              (row) =>
+                  row.phantomId.id(phantomId) &
+                  row.senderId.id(invitation.userId) &
+                  row.state.equals(PhantomPendingForwardState.pending),
+            )
+            .exists();
     await _recordInviteContactOrMerge(
       invitation,
       userId,
       InviteOrigin.existingAccount,
+      connectAfterMerge: connectAfterMerge,
     );
 
     final forwardCreated =
@@ -1080,7 +1111,7 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
           parentForwardEdgeId: parentEdgeId,
         );
 
-    if (mode == _InviteAcceptanceMode.friendship) {
+    if (createConnection && !connectAfterMerge) {
       await _applyReciprocalTrustEdges(
         invitation.userId,
         userId,
@@ -1089,8 +1120,34 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     }
     if (forwardCreated) await onForwardCreated?.call();
 
-    return InviteAcceptance.accepted;
+    return connectAfterMerge
+        ? InviteAcceptance.connectionDeferred
+        : InviteAcceptance.accepted;
   });
+
+  @override
+  Future<bool> completePlaceholderConnection(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String userId,
+  }) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final friendships = VoteUserFriendshipLookup(_database);
+    final alreadyFriends = await friendships.isReciprocalSubscribe(
+      viewerId: ownerId,
+      peerId: userId,
+    );
+    await _applyReciprocalTrustEdges(
+      ownerId,
+      userId,
+      InviteOrigin.existingAccount,
+    );
+    return !alreadyFriends &&
+        await friendships.isReciprocalSubscribe(
+          viewerId: ownerId,
+          peerId: userId,
+        );
+  }
 
   Future<void> _applyReciprocalTrustEdges(
     String userA,

@@ -47,6 +47,16 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String recipientId,
   });
 
+  /// Lapses pending shares after a block. When supplied, [unclaimedInviteId]
+  /// must still belong to this placeholder and be available to claim.
+  Future<void> lapseBlocked(
+    OwnerGraphScope scope, {
+    required String phantomId,
+    required String senderId,
+    String? unclaimedInviteId,
+    String? beaconId,
+  });
+
   /// Returns only invite claims for automatic delivery. Manual offers record
   /// owner attention in the same transaction and return an empty list.
   Future<List<PhantomForwardClaim>> assignForMerge(

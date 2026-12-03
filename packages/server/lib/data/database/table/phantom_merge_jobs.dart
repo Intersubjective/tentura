@@ -25,6 +25,7 @@ class PhantomMergeJobs extends Table {
 
   late final origin = integer()();
   late final invitationId = text().unique()();
+  late final connectAfterMerge = boolean().withDefault(const Constant(false))();
   late final state = text().withDefault(const Constant('queued'))();
   late final reason = text().nullable()();
   late final attempts = integer().withDefault(const Constant(0))();

@@ -29,9 +29,9 @@ import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
 
-const _owner = 'Uforwardown01';
-const _joiner = 'Uforwardusr01';
-const _author = 'Uforwardaut01';
+const _owner = 'U0f04d0000002';
+const _joiner = 'U0f04d0000003';
+const _author = 'U0f04d0000001';
 const _note = 'Could you bring a spare shovel?';
 
 typedef _Row = Map<String, Object?>;
@@ -286,6 +286,8 @@ Future<void> main() async {
           _owner,
         );
         await fixture.accept(share);
+        // The merge establishes mutual visibility for the ordinary forward.
+        final merge = await fixture.runMerge(share);
         final ordinary = await fixture.forward(
           comparison,
           parent: comparisonParent,
@@ -296,8 +298,6 @@ Future<void> main() async {
           ordinaryBatch,
         )).single;
         expect(ordinaryAttribution['parent_forward_edge_id'], comparisonParent);
-
-        final merge = await fixture.runMerge(share);
 
         final edge = await fixture.expectDelivered(share, merge);
         expect(edge['parent_edge_id'], parent);

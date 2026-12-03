@@ -7,6 +7,7 @@ import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
@@ -44,6 +45,7 @@ final class InvitationCase extends UseCaseBase {
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
     this._pendingForwards,
+    this._ownerGraph,
     this._phantomMergeWake = const PhantomMergeWakePort.disabled(),
     required super.env,
     required super.logger,
@@ -77,6 +79,7 @@ final class InvitationCase extends UseCaseBase {
   final TransactionalAttentionCase? _attention;
   final PhantomMergeWakePort _phantomMergeWake;
   final PhantomPendingForwardRepositoryPort? _pendingForwards;
+  final OwnerGraphTransactionPort? _ownerGraph;
 
   Future<InvitationEntity> create({
     required String userId,
@@ -188,7 +191,7 @@ final class InvitationCase extends UseCaseBase {
     return invitation;
   }
 
-  /// Read-only preview of what [code] means for [callerUserId] (null =
+  /// Preview of what [code] means for [callerUserId] (null =
   /// anonymous). Unlike [fetchById] this never throws on a consumed/expired
   /// code — it reports the state so the landing can render before any UI.
   Future<InvitePreviewResult> preview({
@@ -197,7 +200,14 @@ final class InvitationCase extends UseCaseBase {
     String? requestId,
   }) async {
     final invitation = await _invitationRepository.getById(invitationId: code);
-    if (invitation == null) {
+    if (invitation == null ||
+        (callerUserId != null &&
+            await _hideBlockedInvite(
+              invitation,
+              callerUserId,
+              lapseForwards: requestId != null,
+              requestId: requestId,
+            ))) {
       return const InvitePreviewResult(
         codeStatus: InviteCodeStatus.invalid,
         callerStatus: InviteCallerStatus.anonymous,
@@ -415,6 +425,30 @@ final class InvitationCase extends UseCaseBase {
     if (invitation == null) {
       throw IdNotFoundException(id: invitationId);
     }
+    try {
+      return await _acceptInvitation(
+        invitation,
+        userId,
+        byCode: byCode,
+        reportExpiry: reportExpiry,
+      );
+    } on IdNotFoundException {
+      if (invitation.phantomId != null) {
+        // The locked acceptance check can also lose a race to a new block.
+        // Settle the forward after the failed acceptance transaction unwinds.
+        await _hideBlockedInvite(invitation, userId);
+      }
+      rethrow;
+    }
+  }
+
+  Future<InviteAcceptance> _acceptInvitation(
+    InvitationEntity invitation,
+    String userId, {
+    required bool byCode,
+    required bool reportExpiry,
+  }) async {
+    final invitationId = invitation.id;
     await _requireUnblockedInvite(invitation, userId);
     if (invitation.issuer.id == userId) {
       throw const InvitationWrongException(
@@ -468,6 +502,13 @@ final class InvitationCase extends UseCaseBase {
       emitInviteAccepted: !alreadyFriends,
       mutation: (_) async {
         await _lockSenderAndCheckInvite(invitation, userId);
+        if (_userRepository case final PlaceholderInviteClaimPort claims
+            when invitation.phantomId != null) {
+          return claims.claimPlaceholderInvite(
+            invitationId: invitationId,
+            userId: userId,
+          );
+        }
         final claimed = await _userRepository.bindMutual(
           invitationId: invitationId,
           userId: userId,
@@ -511,12 +552,44 @@ final class InvitationCase extends UseCaseBase {
     InvitationEntity invitation,
     String userId,
   ) async {
-    if (await _userBlockRepository.isBlockedPair(
-      a: userId,
-      b: invitation.issuer.id,
-    )) {
+    if (await _isBlockedInvite(invitation, userId)) {
       throw IdNotFoundException(id: invitation.id);
     }
+  }
+
+  Future<bool> _isBlockedInvite(InvitationEntity invitation, String userId) =>
+      _userBlockRepository.isBlockedPair(a: userId, b: invitation.issuer.id);
+
+  Future<bool> _hideBlockedInvite(
+    InvitationEntity invitation,
+    String userId, {
+    bool lapseForwards = true,
+    String? requestId,
+  }) async {
+    if (!await _isBlockedInvite(invitation, userId)) return false;
+    final forwards = _pendingForwards;
+    final phantomId = invitation.phantomId;
+    if (lapseForwards &&
+        !invitation.isAccepted &&
+        _ownerGraph != null &&
+        forwards != null &&
+        phantomId != null) {
+      final ownerId = invitation.issuer.id;
+      await _ownerGraph.run({ownerId}, userId, (scope) async {
+        if (_userBlockRepository case final UserBlockWriteLocks locks) {
+          await locks.lockInviteSender(ownerId);
+        }
+        if (!await _isBlockedInvite(invitation, userId)) return;
+        await forwards.lapseBlocked(
+          scope,
+          senderId: ownerId,
+          phantomId: phantomId,
+          unclaimedInviteId: invitation.id,
+          beaconId: requestId,
+        );
+      });
+    }
+    return true;
   }
 
   Future<InviteAcceptance> _acceptAndRecord({
@@ -532,7 +605,8 @@ final class InvitationCase extends UseCaseBase {
       actorUserId: userId,
       action: (transaction) async {
         final accepted = await mutation(transaction);
-        if (accepted == InviteAcceptance.accepted) {
+        if (accepted == InviteAcceptance.accepted ||
+            accepted == InviteAcceptance.connectionDeferred) {
           if (emitInviteAccepted) {
             final accepter = await _userRepository.getById(userId);
             await transaction.record(
@@ -549,7 +623,7 @@ final class InvitationCase extends UseCaseBase {
               ),
             );
           }
-          if (emitMutualConnection) {
+          if (emitMutualConnection && accepted == InviteAcceptance.accepted) {
             await transaction.record(
               await _attentionIntents!.mutualConnectionFormed(
                 actorUserId: invitation.issuer.id,
@@ -559,7 +633,9 @@ final class InvitationCase extends UseCaseBase {
             );
           }
         }
-        return accepted;
+        return accepted == InviteAcceptance.connectionDeferred
+            ? InviteAcceptance.accepted
+            : accepted;
       },
     );
     final result = await attention.retryOnConflict(acceptInvite);
