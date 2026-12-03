@@ -5,15 +5,21 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../entity/person_subject.dart';
 import '../exception.dart';
+import '../port/lock_step_hook.dart';
 import '../port/owner_graph_transaction_port.dart';
 import '../port/phantom_tie_repository_port.dart';
 
 @lazySingleton
 final class PhantomTieCase {
-  const PhantomTieCase(this._ownerGraph, this._repository);
+  const PhantomTieCase(
+    this._ownerGraph,
+    this._repository, {
+    this._lockStepHook,
+  });
 
   final OwnerGraphTransactionPort _ownerGraph;
   final PhantomTieRepositoryPort _repository;
+  final LockStepHook? _lockStepHook;
 
   Future<String> create({
     required String author,
@@ -31,6 +37,7 @@ final class PhantomTieCase {
     final owners = {author, ...await _repository.phantomOwners(from, to)};
     final id = generateId('PTI');
     return _ownerGraph.run(owners, author, (scope) async {
+      await _lockStepHook?.pause(LockStepHook.tieAfterScope);
       return await _repository.create(
             scope,
             id: id,

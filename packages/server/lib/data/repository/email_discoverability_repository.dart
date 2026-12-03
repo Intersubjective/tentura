@@ -73,8 +73,22 @@ RETURNING count
     );
     if (usage.isEmpty) return null;
 
-    final hashes = _keys
-        .candidateHashesForNormalizedEmail(normalizedEmail, _keys.versions)
+    return (
+      alreadyOnTentura: await hasVisibleEmailMatch(callerId, [normalizedEmail]),
+      reachedDailyLimit: usage.single.read<int>('count') == _dailyLimit,
+    );
+  });
+
+  @override
+  Future<bool> hasVisibleEmailMatch(
+    String callerId,
+    List<String> normalizedEmails,
+  ) async {
+    final versions = _keys.versions;
+    final hashes = normalizedEmails
+        .expand(
+          (email) => _keys.candidateHashesForNormalizedEmail(email, versions),
+        )
         .toList();
     final matches = await _database
         .customSelect(
@@ -83,17 +97,18 @@ SELECT EXISTS (
   SELECT 1
   $verifiedEmailMatchRowsSql
   WHERE ${_enabledFor('contact.account_id')}
+'''
+          r'''
+    AND NOT public.block_hides($3, contact.account_id)
 ) AS matched
 ''',
           variables: [
             for (final parameter in emailMatchParameters(hashes))
               Variable(parameter),
+            Variable.withString(callerId),
           ],
         )
         .getSingle();
-    return (
-      alreadyOnTentura: matches.read<bool>('matched'),
-      reachedDailyLimit: usage.single.read<int>('count') == _dailyLimit,
-    );
-  });
+    return matches.read<bool>('matched');
+  }
 }

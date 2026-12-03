@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/port/forward_attribution_repository_port.d
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
@@ -412,6 +413,7 @@ final class ForwardCase extends UseCaseBase {
     required PhantomForwardClaim claim,
     required PhantomForwardDelivery delivery,
     required PhantomForwardDeliverySource source,
+    LockStepHook? lockStepHook,
   }) async {
     final _CheckedForward checked;
     try {
@@ -435,6 +437,7 @@ final class ForwardCase extends UseCaseBase {
       delivery.note.runes.take(kForwardNoteMaxLength),
     );
     final batchId = generateId('X');
+    await lockStepHook?.pause(LockStepHook.deliveryBeforeForwardInsert);
     final batch = await _writeForward(
       transaction,
       checked,

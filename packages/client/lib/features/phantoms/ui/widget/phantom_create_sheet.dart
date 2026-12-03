@@ -18,8 +18,9 @@ import '../../domain/use_case/phantom_creation_case.dart';
 Future<void> showPhantomCreateSheet(
   BuildContext context, {
   required ConstellationAnchorPosition position,
-  required Future<void> Function() onPhotoSaved,
   required Future<void> Function(BuildContext) onImportContacts,
+  Future<void> Function()? onSaved,
+  Future<void> Function()? onPhotoSaved,
 }) {
   final create = newPhantomCreation();
   return showTenturaAdaptiveSheet<void>(
@@ -28,6 +29,7 @@ Future<void> showPhantomCreateSheet(
     builder: (_) => _PhantomCreateSheet(
       create: create,
       position: position,
+      onSaved: onSaved,
       onPhotoSaved: onPhotoSaved,
       onImportContacts: onImportContacts,
     ),
@@ -40,13 +42,15 @@ class _PhantomCreateSheet extends StatefulWidget {
   const _PhantomCreateSheet({
     required this.create,
     required this.position,
-    required this.onPhotoSaved,
     required this.onImportContacts,
+    this.onSaved,
+    this.onPhotoSaved,
   });
 
   final PhantomCreationCase create;
   final ConstellationAnchorPosition position;
-  final Future<void> Function() onPhotoSaved;
+  final Future<void> Function()? onSaved;
+  final Future<void> Function()? onPhotoSaved;
   final Future<void> Function(BuildContext) onImportContacts;
 
   @override
@@ -134,6 +138,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     });
     try {
       final create = widget.create;
+      final onSaved = widget.onSaved;
       final onPhotoSaved = widget.onPhotoSaved;
       final hadPhoto = create.hasUploadedPhoto;
       final id = await create.save(
@@ -144,7 +149,8 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         emoji: _emoji,
         photo: _photo,
       );
-      if (!hadPhoto && create.hasUploadedPhoto) await onPhotoSaved();
+      await onSaved?.call();
+      if (!hadPhoto && create.hasUploadedPhoto) await onPhotoSaved?.call();
       if (!actionContext.mounted) return;
       if (action == _CreateAction.save) {
         Navigator.of(actionContext).pop();

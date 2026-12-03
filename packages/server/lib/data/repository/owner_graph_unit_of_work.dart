@@ -72,14 +72,15 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
     String actorUserId,
     Future<T> Function(OwnerGraphScope scope) body, {
     int maxAttempts = 3,
+    Future<void> Function()? beforeScopeAttempt,
+    Future<void> Function()? afterScopeWait,
   }) => _database.withMutatingRepeatableRead(
     actorUserId,
     () => _runWithScope(Set.unmodifiable({ownerId}), body),
     maxAttempts: maxAttempts,
-    acquireLocks: () => lockAdvisoryScopeForSnapshot(
-      _database,
-      _ownerKey(ownerId),
-    ),
+    advisoryScope: _ownerKey(ownerId),
+    beforeScopeAttempt: beforeScopeAttempt,
+    afterScopeWait: afterScopeWait,
   );
 
   Future<T> _runWithScope<T>(

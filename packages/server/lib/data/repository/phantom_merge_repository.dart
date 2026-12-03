@@ -7,6 +7,7 @@ import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
@@ -33,12 +34,20 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
     this._anchors,
     this._contacts,
     this._attention,
+    this._lockStepHook,
   );
 
   final TenturaDb _database;
   final ScopedConstellationAnchorRepositoryPort _anchors;
   final UserContactRepositoryPort _contacts;
   final AttentionDispatchRepository _attention;
+  final LockStepHook _lockStepHook;
+
+  @override
+  Future<bool> lockOwnerParent(OwnerGraphScope scope, String ownerId) {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    return _lockAccountParent(ownerId);
+  }
 
   @override
   Future<({String displayName, bool active})?> lockEntry(
@@ -198,13 +207,7 @@ WHERE '''
     final variables = _claimVariables(scope, job);
     // Erasure locks the account before cascading to the job. Match that order
     // so a worker waiting on the account never holds the job row.
-    final account = await _database
-        .customSelect(
-          r'SELECT id FROM public."user" WHERE id = $1 FOR KEY SHARE',
-          variables: [Variable.withString(job.target.userId)],
-        )
-        .getSingleOrNull();
-    if (account == null) return false;
+    if (!await _lockAccountParent(job.target.userId)) return false;
     final row = await _database
         .customSelect(
           'SELECT 1 FROM public.phantom_merge_job WHERE $_claimedJob FOR UPDATE',
@@ -212,6 +215,16 @@ WHERE '''
         )
         .getSingleOrNull();
     return row != null;
+  }
+
+  Future<bool> _lockAccountParent(String userId) async {
+    final account = await _database
+        .customSelect(
+          r'SELECT id FROM public."user" WHERE id = $1 FOR KEY SHARE',
+          variables: [Variable.withString(userId)],
+        )
+        .getSingleOrNull();
+    return account != null;
   }
 
   @override
@@ -630,6 +643,7 @@ WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)
         r'DELETE FROM public.vote_user WHERE subject = $1 AND object = $2',
         pair,
       );
+      await _lockStepHook.pause(LockStepHook.unmergeAfterVoteDelete);
       await _database.customStatement(
         r'SELECT public.trust_project_pair($1, $2)',
         pair,

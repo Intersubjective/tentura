@@ -5,7 +5,11 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
 
-typedef PhantomImportedContact = ({String id, bool? alreadyOnTentura});
+typedef PhantomImportedContact = ({
+  String id,
+  bool? alreadyOnTentura,
+  int? checkedEmailCount,
+});
 typedef PhantomImportKey = ({String id, String digest});
 typedef PhantomImportProgress = ({
   DateTime startedAt,

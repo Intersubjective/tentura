@@ -9,7 +9,7 @@ import 'package:test/test.dart';
 import 'coordinated_client_release_test.dart'
     show expectClientReleaseTerminology;
 
-const _minimumClientVersion = '7.82.0';
+const _releaseVersion = '7.83.0';
 
 void main() {
   test('the coordinated client ships one unsuffixed release version', () async {
@@ -22,20 +22,14 @@ void main() {
     final versions = File('../client/pubspec.yaml').readAsLinesSync().where(
       (line) => line.startsWith('version:'),
     );
-    expect(versions, hasLength(1));
-    // Unsuffixed (no `+build`/`-pre`) and at or above the coordinated floor:
-    // a compatible patch bump must not need this test edited.
-    expect(
-      versions.single,
-      matches(RegExp(r'^version: 7\.82\.\d+$')),
-    );
+    expect(versions, ['version: $_releaseVersion']);
   });
 
   test('the server defaults to the coordinated client floor', () {
     expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
     expect(
       (compiled: kDefaultMinClientVersion, resolved: Env().minClientVersion),
-      (compiled: _minimumClientVersion, resolved: _minimumClientVersion),
+      (compiled: _releaseVersion, resolved: _releaseVersion),
     );
   });
 
@@ -51,8 +45,8 @@ void main() {
         ),
       },
       {
-        'comments': [contains('$comment$_minimumClientVersion)')],
-        'overrides': ['$override$_minimumClientVersion'],
+        'comments': [contains('$comment$_releaseVersion)')],
+        'overrides': ['$override$_releaseVersion'],
       },
     );
   });

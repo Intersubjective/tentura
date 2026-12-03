@@ -7,6 +7,7 @@ import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart'
@@ -84,12 +85,17 @@ class PeopleTagsRepository implements ScopedPeopleTagsRepositoryPort {
     : this.withOwnerGraph(database, OwnerGraphUnitOfWork(database));
 
   @FactoryMethod()
-  PeopleTagsRepository.withOwnerGraph(this._database, this._ownerGraph);
+  PeopleTagsRepository.withOwnerGraph(
+    this._database,
+    this._ownerGraph, {
+    this._lockStepHook,
+  });
 
   /// The most people one tag can hold.
 
   final TenturaDb _database;
   final OwnerGraphTransactionPort _ownerGraph;
+  final LockStepHook? _lockStepHook;
 
   @override
   Future<List<PersonTag>> list(String ownerId) =>
@@ -289,6 +295,11 @@ ORDER BY is_phantom, id
           ord: tags.length + 1,
         ),
       );
+      if (snapshot.members.any(
+        (m) => m.kind == PersonTagSnapshotMemberKind.person,
+      )) {
+        await _lockStepHook?.pause(LockStepHook.tagRestoreBeforeMemberFk);
+      }
       for (final member in snapshot.members) {
         await _database.customStatement(
           switch (member.kind) {
@@ -299,6 +310,8 @@ INSERT INTO public.person_tag_member
 SELECT $1, $2, u.id, $4, $5::text::uuid
   FROM public."user" u
  WHERE u.id = $3 AND u.id <> $2
+   -- Recheck the parent after a concurrent delete before inserting the FK.
+   FOR KEY SHARE OF u
 ON CONFLICT DO NOTHING
 ''',
             PersonTagSnapshotMemberKind.phantom =>
@@ -777,6 +790,7 @@ VALUES ($1) ON CONFLICT (owner_id) DO NOTHING
     required Future<T> Function(OwnerGraphScope scope) run,
     required Map<String, dynamic> Function(T) encode,
   }) => _ownerGraph.run({ownerId}, ownerId, (scope) async {
+    await _lockStepHook?.pause(LockStepHook.tagAfterScope);
     final logged = await _database
         .customSelect(
           'SELECT fingerprint, result::text AS result '

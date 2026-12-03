@@ -13,4 +13,10 @@ abstract interface class EmailDiscoverabilityPort {
     String callerId,
     String normalizedEmail,
   );
+
+  /// Revalidates a saved import match without charging another check.
+  Future<bool> hasVisibleEmailMatch(
+    String callerId,
+    List<String> normalizedEmails,
+  );
 }

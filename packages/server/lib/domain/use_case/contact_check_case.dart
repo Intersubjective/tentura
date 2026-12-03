@@ -27,6 +27,11 @@ final class ContactCheckCase {
     String email,
   ) => _checks.checkEmail(callerId, email);
 
+  Future<bool> hasVisibleEmailMatch(
+    String callerId,
+    List<String> normalizedEmails,
+  ) => _checks.hasVisibleEmailMatch(callerId, normalizedEmails);
+
   /// Called after the transaction that used the last check commits.
   void logDailyLimit(String callerId) =>
       _logger.warning('contact_check_daily_limit_reached user_id=$callerId');

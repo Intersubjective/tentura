@@ -408,6 +408,28 @@ WHERE table_schema = 'public' AND table_name = 'person_visible_set_cache'
     });
 
     test(
+      'an unpublished trust projection leaves the stored set valid',
+      () async {
+        final expected = await primeCache(viewer);
+        await writer.execute(
+          Sql.named('SELECT public.trust_project_pair(@subject, @object)'),
+          parameters: {'subject': viewer, 'object': peer},
+        );
+        final projected = await writer.execute(
+          Sql.named('''
+SELECT target_w, prev_sent_weight FROM public.user_trust_edge
+WHERE subject = @subject AND object = @object
+'''),
+          parameters: {'subject': viewer, 'object': peer},
+        );
+        expect(projected.single[0], greaterThan(0));
+        expect(projected.single[1], 0);
+        expect(await uncachedSet(viewer), expected);
+        expectHit(await read(viewer), expected);
+      },
+    );
+
+    test(
       'a committed trust change between two other people is a miss',
       () async {
         await primeCache(viewer);

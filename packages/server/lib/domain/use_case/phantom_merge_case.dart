@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import '../entity/leased_job_retry.dart';
 import '../entity/phantom_pending_forward.dart';
 import '../exception.dart';
+import '../port/lock_step_hook.dart';
 import '../port/owner_graph_transaction_port.dart';
 import '../port/phantom_merge_repository_port.dart';
 import '../port/phantom_pending_forward_repository_port.dart';
@@ -38,8 +39,9 @@ final class PhantomMergeCase {
     this._blocks,
     this._pendingForwards,
     this._forwardDelivery,
-    this._logger,
-  );
+    this._logger, {
+    this._lockStepHook,
+  });
 
   final OwnerGraphTransactionPort _ownerGraph;
   final PhantomRepositoryPort _phantoms;
@@ -48,6 +50,7 @@ final class PhantomMergeCase {
   final PhantomPendingForwardRepositoryPort _pendingForwards;
   final PhantomForwardDeliveryCase _forwardDelivery;
   final Logger _logger;
+  final LockStepHook? _lockStepHook;
 
   Future<bool> link({
     required String ownerId,
@@ -122,6 +125,7 @@ final class PhantomMergeCase {
         (mergeId != null && mergeId != currentMergeId)) {
       throw IdNotFoundException(id: phantomId);
     }
+    await _lockStepHook?.pause(LockStepHook.unmergeAfterCurrentMerge);
     await _phantoms.requireActiveCapacity(scope, ownerId);
     await _merges.unmerge(scope, ownerId: ownerId, mergeId: currentMergeId);
     return true;
@@ -157,12 +161,17 @@ final class PhantomMergeCase {
     final (:ownerId, :phantomId, :userId) = target;
     final origin = authorizedOrigin ?? PhantomMergeOrigin.manualLink;
     if (origin == PhantomMergeOrigin.manualLink) {
+      // Erasure locks the owner before cascading to their invitations.
+      if (!await _merges.lockOwnerParent(scope, ownerId)) {
+        return PhantomMergeGuardFailure.deleted;
+      }
       final joiningName = await _phantoms.lockInvitesAndFindJoiningName(
         scope,
         ownerId: ownerId,
         id: phantomId,
       );
       if (joiningName != null) throw PhantomJoiningException(joiningName);
+      await _lockStepHook?.pause(LockStepHook.manualLinkAfterInvites);
     }
 
     final entry = await _merges.lockEntry(scope, target);
@@ -240,6 +249,7 @@ final class PhantomMergeCase {
 
   Future<({PhantomMergeResult? value})?> _runJob(PhantomMergeJobLease job) =>
       _merges.tryInOwnerScope(job, (scope) async {
+        await _lockStepHook?.pause(LockStepHook.mergeAfterScope);
         if (!await _merges.lockClaim(scope, job)) return null;
         final result = await _mergeInScope(scope, job.target, job.origin);
         final finished = await _merges.finishJob(

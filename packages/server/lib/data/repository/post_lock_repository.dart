@@ -28,7 +28,7 @@ class PostLockRepository implements PostLockPort {
     required String senderId,
   }) async {
     await lockSenderBlockBarrier(senderId);
-    await _lockPost(beaconId);
+    await _lockPost(beaconId, forDelivery: true);
   }
 
   Future<void> lockSenderBlockBarrier(String senderId) =>
@@ -37,13 +37,16 @@ class PostLockRepository implements PostLockPort {
         ['tentura.user_block.v1:$senderId'],
       );
 
-  Future<void> _lockPost(String beaconId) async {
+  Future<void> _lockPost(String beaconId, {bool forDelivery = false}) async {
     await _database.customStatement(
       r'SELECT pg_advisory_xact_lock(hashtextextended($1, 4242))',
       [beaconId],
     );
+    // Delivery still excludes beacon writers. Allow the FK key-share checks
+    // from erasure cascades while a delivery waits on the recipient account.
     await _database.customStatement(
-      r'SELECT 1 FROM public.beacon WHERE id = $1 FOR UPDATE',
+      r'SELECT 1 FROM public.beacon WHERE id = $1 '
+      'FOR ${forDelivery ? 'NO KEY UPDATE' : 'UPDATE'}',
       [beaconId],
     );
   }

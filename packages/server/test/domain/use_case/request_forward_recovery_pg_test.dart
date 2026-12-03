@@ -1766,5 +1766,7 @@ final class _InterruptedDeliveryTransaction
     String actorUserId,
     Future<T> Function(OwnerGraphScope scope) body, {
     int maxAttempts = 3,
+    Future<void> Function()? beforeScopeAttempt,
+    Future<void> Function()? afterScopeWait,
   }) => throw UnsupportedError('The delivery does not use read-only scopes');
 }

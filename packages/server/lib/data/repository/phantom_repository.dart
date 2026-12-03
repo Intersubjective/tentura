@@ -287,6 +287,7 @@ WHERE created_at <= now() - make_interval(secs => $1)
         .customSelect(
           r'''
 SELECT first.created_at, chunk.created_ids, chunk.match_results,
+  chunk.checked_email_counts,
   first.payload_digest IS NOT DISTINCT FROM $4 AS same_payload,
   NOT EXISTS (
     SELECT 1
@@ -319,12 +320,22 @@ FOR KEY SHARE OF first
     final chunk = switch ((
       row.data['created_ids'],
       row.data['match_results'],
+      row.data['checked_email_counts'],
     )) {
-      (null, null) => null,
-      (final List<String> ids, final List<bool?>? matches) => [
-        for (final (index, id) in ids.indexed)
-          (id: id, alreadyOnTentura: matches?[index]),
-      ],
+      (null, null, null) => null,
+      (
+        final List<String> ids,
+        final List<bool?>? matches,
+        final List<int>? checkedEmailCounts,
+      ) =>
+        [
+          for (final (index, id) in ids.indexed)
+            (
+              id: id,
+              alreadyOnTentura: matches?[index],
+              checkedEmailCount: checkedEmailCounts?[index],
+            ),
+        ],
       _ => throw StateError('Invalid saved contact import result'),
     };
     return (
@@ -349,8 +360,8 @@ FOR KEY SHARE OF first
       r'''
 INSERT INTO public.phantom_import_chunk
   (owner_id, client_op_id, chunk_index, created_ids, match_results,
-   payload_digest, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+   checked_email_counts, payload_digest, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ''',
       [
         ownerId,
@@ -361,6 +372,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
           Type.booleanArray,
           [for (final row in created) row.alreadyOnTentura],
         ),
+        TypedValue(Type.integerArray, [
+          for (final row in created) row.checkedEmailCount,
+        ]),
         key.digest,
         TypedValue(Type.timestampTz, startedAt),
       ],

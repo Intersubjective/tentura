@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' show max;
 
 import 'package:drift/drift.dart';
-import 'package:postgres/postgres.dart' show ServerException;
+import 'package:postgres/postgres.dart'
+    show Connection, ServerException, Sql, Type;
 import 'package:injectable/injectable.dart';
 import 'package:drift_postgres/drift_postgres.dart';
 
@@ -29,6 +30,8 @@ import 'main_db_pool.dart';
 import 'request_db_scope.dart';
 import 'package:tentura_server/domain/request_context.dart';
 import 'main_db_scope_admission.dart';
+import 'postgres_advisory_lock.dart';
+import 'postgres_observation.dart';
 import 'postgres_serialization_retry.dart';
 import 'custom_types/mentions_text_array_type.dart';
 import 'table/account_credentials.dart';
@@ -315,12 +318,19 @@ class TenturaDb extends _$TenturaDb {
               : executor.interceptWith(requestScope);
           final scope = _ScopedDatabaseUser(
             this,
+            connection,
             _scopeInterceptor == null
                 ? scopedExecutor
                 : scopedExecutor.interceptWith(_scopeInterceptor()),
           );
           try {
             await trace?.acquired(connection: connection);
+            final observer = PostgresObservation.current;
+            if (observer != null) {
+              observer.acquiredBackend(
+                await DbTransactionTrace.backendPid(connection),
+              );
+            }
             return await runZoned(
               action,
               zoneValues: {_connectionScopeZoneKey: scope},
@@ -366,7 +376,29 @@ class TenturaDb extends _$TenturaDb {
     () {
       final owner = _connectionScope?.attachedDatabase ?? this;
       final trace = DbTransactionTrace.begin(owner, leasesConnection: false);
-      Future<T> run() => owner.transaction(action, requireNew: requireNew);
+      final observer = resolvedEngine.executor is TransactionExecutor
+          ? null
+          : PostgresObservation.current;
+      Future<T> run() async {
+        Object? failure;
+        try {
+          return await owner.transaction(
+            observer == null
+                ? action
+                : () async {
+                    await observer.transactionStarted();
+                    return action();
+                  },
+            requireNew: requireNew,
+          );
+        } on Object catch (error) {
+          failure = error;
+          rethrow;
+        } finally {
+          observer?.transactionEnded(PostgresObservation.retryGroup, failure);
+        }
+      }
+
       return trace == null ? run() : trace.run(run);
     },
     actorUserId: actorUserId,
@@ -471,8 +503,8 @@ class TenturaDb extends _$TenturaDb {
   /// retried as a whole on 40001/40P01 (at most [maxAttempts], jittered
   /// backoff slept after rollback with the connection released, bounded by
   /// [deadline]). Each attempt's statements are bounded by the request budget
-  /// through a transaction-local `statement_timeout`: [deadline] on the first
-  /// attempt, what is left of it on a retry.
+  /// through a transaction-local `statement_timeout`. With [advisoryScope],
+  /// the backend holds the owner lock before opening the snapshot transaction.
   /// Must start outside any transaction (whose isolation level is already
   /// fixed) and outside a leased connection scope, so that every retry
   /// releases its connection before sleeping. Both are refused before any SQL.
@@ -482,35 +514,102 @@ class TenturaDb extends _$TenturaDb {
     Duration deadline = const Duration(seconds: 5),
     int maxAttempts = 3,
     Future<void> Function(Duration)? sleep,
-    Future<void> Function()? acquireLocks,
+    String? advisoryScope,
+    Future<void> Function()? beforeScopeAttempt,
+    Future<void> Function()? afterScopeWait,
   }) {
     final error = _newTransactionError('repeatable read');
     if (error != null) return Future.error(error);
     final clock = Stopwatch()..start();
     var attempt = 0;
-    return withPostgresBoundedRetry(
-      () => withTransaction(() async {
-        final budget = attempt++ == 0 ? deadline : deadline - clock.elapsed;
-        final budgetMs = max(1, budget.inMilliseconds);
-        await customStatement(
-          'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ WRITE',
-        );
-        if (acquireLocks == null) {
-          return _runAsMutatingUser(
-            userId,
-            action,
-            statementTimeoutMs: budgetMs,
-          );
-        }
-        // SET LOCAL sets the wait budget without taking the MVCC snapshot.
+    int scopeBudgetMs() {
+      final remaining = deadline - clock.elapsed;
+      if (remaining <= Duration.zero) {
+        throw PostgresRetryDeadlineExceededException(deadline, null);
+      }
+      return max(1, remaining.inMilliseconds);
+    }
+
+    Future<T> mutate() => withTransaction(() async {
+      final budgetMs = advisoryScope != null
+          ? scopeBudgetMs()
+          : max(
+              1,
+              (attempt++ == 0 ? deadline : deadline - clock.elapsed)
+                  .inMilliseconds,
+            );
+      await customStatement(
+        'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ WRITE',
+      );
+      if (advisoryScope != null) {
+        // The session already holds this key. Take the transaction lock
+        // without waiting, before any reads of the graph.
         await customStatement('SET LOCAL statement_timeout = $budgetMs');
-        await acquireLocks();
-        return _runAsMutatingUser(userId, action);
-      }, actorUserId: userId),
+        await lockAdvisoryScope(this, advisoryScope);
+      }
+      return _runAsMutatingUser(
+        userId,
+        action,
+        statementTimeoutMs: advisoryScope == null ? budgetMs : null,
+      );
+    }, actorUserId: userId);
+
+    return withPostgresBoundedRetry(
+      advisoryScope == null
+          ? mutate
+          : () => withConnectionScope(
+              () async {
+                if (beforeScopeAttempt != null) await beforeScopeAttempt();
+                // Once the waiter is granted the lock, retain ownership
+                // across BEGIN. Waiting from inside REPEATABLE READ would
+                // leave a snapshot from before the holder committed.
+                try {
+                  if (!await tryLockAdvisorySessionScope(this, advisoryScope)) {
+                    // A separate READ COMMITTED transaction bounds the wait
+                    // with a local timeout. The session lock survives COMMIT.
+                    await PostgresObservation.retrying(
+                      () => withTransaction(() async {
+                        await customStatement(
+                          'SET LOCAL statement_timeout = ${scopeBudgetMs()}',
+                        );
+                        await customStatement(lockAdvisorySessionScopeSql, [
+                          advisoryScope,
+                        ]);
+                      }, actorUserId: userId),
+                    );
+                    if (afterScopeWait != null) await afterScopeWait();
+                  }
+                  return await mutate();
+                } finally {
+                  await _releaseSnapshotScope(advisoryScope);
+                }
+              },
+              actorUserId: userId,
+            ),
       deadline: deadline,
       maxAttempts: maxAttempts,
       sleep: sleep,
     );
+  }
+
+  Future<void> _releaseSnapshotScope(String name) async {
+    final connection = _connectionScope?.backendConnection;
+    if (connection == null) {
+      await customStatement(unlockAdvisorySessionScopeSql, [name]);
+    } else if (connection.isOpen) {
+      try {
+        // Cleanup must run after request cancellation as well. The lease
+        // still owns the backend and the cancelled statement has drained.
+        await connection.execute(
+          Sql(unlockAdvisorySessionScopeSql, types: [Type.text]),
+          parameters: [name],
+          timeout: const Duration(seconds: 2),
+        );
+      } on Object {
+        await connection.close(force: true);
+        rethrow;
+      }
+    }
   }
 
   StateError? _newTransactionError(String operation) {
@@ -617,8 +716,13 @@ final class _MutatingTransactionContext {
 }
 
 final class _ScopedDatabaseUser extends DatabaseConnectionUser {
-  _ScopedDatabaseUser(this.attachedDatabase, QueryExecutor executor)
-    : super.delegate(attachedDatabase, executor: executor);
+  _ScopedDatabaseUser(
+    this.attachedDatabase,
+    this.backendConnection,
+    QueryExecutor executor,
+  ) : super.delegate(attachedDatabase, executor: executor);
+
+  final Connection backendConnection;
 
   @override
   final TenturaDb attachedDatabase;

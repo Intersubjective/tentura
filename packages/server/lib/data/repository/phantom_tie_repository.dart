@@ -104,17 +104,18 @@ WHERE author_id = $2 AND kind = $7
       final row = await _db
           .customSelect(
             r'''
-SELECT $2 = ANY(public.person_visible_peer_ids_tx($1, $3))
-       AND NOT public.block_hides($1, $2) AS visible
-''',
+SELECT p.id FROM public.phantom p
+WHERE p.id = $2 AND
+'''
+            '${visibleSharedPhantomPredicateSql()}',
             variables: [
               Variable.withString(author),
-              Variable.withString(phantomOwner),
+              Variable.withString(to.id),
               Variable.withString(kConstellationContext),
             ],
           )
-          .getSingle();
-      return row.read<bool>('visible');
+          .getSingleOrNull();
+      return row != null;
     }
     if (to.id == author) return true;
     final row = await _db

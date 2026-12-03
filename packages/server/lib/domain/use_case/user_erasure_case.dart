@@ -8,6 +8,7 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/user_erasure_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_lifecycle_effects_case.dart';
@@ -35,6 +36,7 @@ final class UserErasureCase extends UseCaseBase implements AccountErasureCase {
     required super.env,
     required super.logger,
     this._closureRepository,
+    this._lockStepHook,
   });
 
   // The injected case always has the lock. Direct test fixtures may omit it.
@@ -48,6 +50,7 @@ final class UserErasureCase extends UseCaseBase implements AccountErasureCase {
     TransactionalAttentionCase attention,
     ImageObjectGcPort imageObjectGc, {
     required ClosureRepositoryPort closureRepository,
+    required LockStepHook lockStepHook,
     required Env env,
     required Logger logger,
   }) = UserErasureCase;
@@ -60,6 +63,7 @@ final class UserErasureCase extends UseCaseBase implements AccountErasureCase {
   final TransactionalAttentionCase _attention;
   final ImageObjectGcPort _imageObjectGc;
   final ClosureRepositoryPort? _closureRepository;
+  final LockStepHook? _lockStepHook;
 
   @override
   Future<bool> deleteById({required String id}) async {
@@ -170,6 +174,7 @@ final class UserErasureCase extends UseCaseBase implements AccountErasureCase {
       await step(
         () async {
           await _hierarchy.lockMutationScope();
+          await _lockStepHook?.pause(LockStepHook.erasureAfterHierarchy);
           final handledDrafts = draftIds.toSet();
           await enqueueGc(
             await _erasure.hardDeleteOwnedDraftBeacons(

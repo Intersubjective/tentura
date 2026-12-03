@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/invite/invite_origin.dart';
 import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
 import 'package:tentura_server/domain/port/invite_seed_prompt_port.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/env.dart';
@@ -48,14 +49,16 @@ class UserRepository implements UserRepositoryPort {
     this._env,
     this._database,
     this._inviteGenealogyRepository,
-    this._inviteSeedPrompt,
-  );
+    this._inviteSeedPrompt, {
+    this._lockStepHook,
+  });
 
   final Env _env;
 
   final TenturaDb _database;
   final InviteGenealogyRepositoryPort _inviteGenealogyRepository;
   final InviteSeedPromptPort _inviteSeedPrompt;
+  final LockStepHook? _lockStepHook;
 
   @override
   Future<UserEntity> create({
@@ -503,6 +506,7 @@ class UserRepository implements UserRepositoryPort {
           recipientId: user.id,
           parentForwardEdgeId: parentEdgeId,
         );
+    await _lockStepHook?.pause(LockStepHook.signupAfterForwardBeforeVotes);
     await _applyReciprocalTrustEdges(
       user.id,
       invitation.userId,
@@ -949,6 +953,8 @@ class UserRepository implements UserRepositoryPort {
         )
         .getSingleOrNull();
     if (account == null) return;
+    // Stop with the parent row locked before the DELETE runs FK cascades.
+    await _lockStepHook?.pause(LockStepHook.erasureAfterUserDeleteLock);
 
     // An unchanged pin created by a link belongs to that link. Remove it
     // before the account FK turns it into a retained map placement.
@@ -1056,6 +1062,7 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     )) {
       return InviteAcceptance.notClaimed;
     }
+    await _lockStepHook?.pause(LockStepHook.acceptAfterClaim);
     if (requestLapsed) return InviteAcceptance.requestLapsed;
 
     await _recordInviteContactOrMerge(
@@ -1103,6 +1110,9 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
       '$onConflict',
       [...subjects, existingInvite],
     );
+    if (existingInvite) {
+      await _lockStepHook?.pause(LockStepHook.acceptAfterReciprocalVotes);
+    }
     const projection = r'SELECT public.trust_project_pair($1, $2)';
     await _database.customStatement(projection, subjects);
     await _database.customStatement(projection, subjects.reversed.toList());

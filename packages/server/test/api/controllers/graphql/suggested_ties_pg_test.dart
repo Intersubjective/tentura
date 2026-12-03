@@ -370,6 +370,170 @@ Future<void> main() async {
       },
     );
 
+    group('Suggested ties to personally hidden destinations', () {
+      setUp(() => fixtures.cacheVisiblePeers(_outsider, [_author, _peer]));
+
+      Future<Matcher> blockedDestinationError(String source) async {
+        await fixtures.blockPeer();
+        final reply = await api.createResponse(
+          source,
+          _peerEntry,
+          kind: _knowEachOther,
+        );
+        _expectRefusal(reply, 'phantomTieCreate');
+        const description = 'Suggested tie endpoint is unavailable';
+        final errors = reply['errors']! as List<Object?>;
+        final error = errors.single! as Map<String, Object?>;
+        expect(error['message'], description);
+        final extensions = error['extensions']! as Map<String, Object?>;
+        return allOf(
+          containsPair('message', description),
+          containsPair('extensions', containsPair('code', extensions['code'])),
+        );
+      }
+
+      test(
+        'a stale Field cannot submit an account tie after the author hides its destination',
+        () async {
+          expect(await fixtures.visiblePeers(_author), contains(_peer));
+          expect(await fixtures.blockHides(_author, _peer), isFalse);
+          expect(await fixtures.authorHides(), isEmpty);
+
+          final visibleTie = await api.create(_author, _peerEntry);
+          expect(await fixtures.ties(), [
+            _storedTie(visibleTie, fromUser: _author, toEntry: _peerEntry),
+          ]);
+          expect(await api.list(), [
+            _listedTie(visibleTie, _author, _peerEntry),
+          ]);
+          expect(
+            _success(await api.delete(visibleTie), 'phantomTieDelete'),
+            isTrue,
+          );
+          expect(await fixtures.ties(), isEmpty);
+
+          final staleField = _snapshotData(await api.fieldSnapshot());
+          final destination = contains(containsPair('id', _peerEntry));
+          expect(staleField['foreignPhantoms'], destination);
+
+          await api.hideEntry(_peerEntry);
+          // Submit the destination from the open Field without refreshing it.
+          final reply = await api.createResponse(
+            _author,
+            _peerEntry,
+            kind: _knowEachOther,
+          );
+          expect(await fixtures.authorHides(), [
+            [_author, _peerEntry],
+          ]);
+          expect(
+            _snapshotData(await api.fieldSnapshot())['foreignPhantoms'],
+            allOf(isA<List<Object?>>(), isNot(destination)),
+          );
+
+          final ownerField = _snapshotData(
+            await api.fieldSnapshot(actor: _peer),
+          );
+          final otherField = _snapshotData(
+            await api.fieldSnapshot(actor: _outsider),
+          );
+          for (final field in [ownerField, otherField]) {
+            expect(field['peers'], contains(containsPair('id', _author)));
+          }
+          expect(ownerField['phantoms'], destination);
+          expect(otherField['foreignPhantoms'], destination);
+
+          final observed = {
+            'errors': reply['errors'],
+            'returned tie ID': _field(reply, 'phantomTieCreate'),
+            'stored ties': await fixtures.ties(),
+            'author’s list': await api.list(),
+            'owner’s list': await api.list(actor: _peer),
+            'other viewer’s list': await api.list(actor: _outsider),
+            'owner’s Field ties': ownerField['ties'],
+            'other viewer’s Field ties': otherField['ties'],
+          };
+          expect(observed, {
+            'errors': [await blockedDestinationError(_author)],
+            'returned tie ID': isNull,
+            'stored ties': isEmpty,
+            'author’s list': isEmpty,
+            'owner’s list': isEmpty,
+            'other viewer’s list': isEmpty,
+            'owner’s Field ties': isEmpty,
+            'other viewer’s Field ties': isEmpty,
+          });
+        },
+      );
+
+      test(
+        'a personal hide refuses a tie from the author’s map entry and preserves another author’s ties',
+        () async {
+          final beforeHide = await api.create(
+            _outsider,
+            _peerEntry,
+            actor: _outsider,
+          );
+          final existingTie = _listedTie(beforeHide, _outsider, _peerEntry);
+          final existingRow = _storedTie(
+            beforeHide,
+            author: _outsider,
+            fromUser: _outsider,
+            toEntry: _peerEntry,
+          );
+          expect(await api.list(actor: _outsider), [existingTie]);
+          expect(await fixtures.ties(), [existingRow]);
+
+          await api.hideEntry(_peerEntry);
+          final reply = await api.createResponse(
+            _ownEntry,
+            _peerEntry,
+            kind: _knowEachOther,
+          );
+          expect(await api.list(actor: _outsider), [existingTie]);
+
+          final afterHide = await api.create(
+            _outsider,
+            _peerEntry,
+            kind: _fromVouchesTo,
+            actor: _outsider,
+          );
+          expect(
+            await api.list(actor: _outsider),
+            unorderedEquals([
+              existingTie,
+              _listedTie(
+                afterHide,
+                _outsider,
+                _peerEntry,
+                kind: _fromVouchesTo,
+              ),
+            ]),
+          );
+
+          final observed = {
+            'errors': reply['errors'],
+            'returned tie ID': _field(reply, 'phantomTieCreate'),
+            'stored ties': await fixtures.ties(),
+          };
+          expect(observed, {
+            'errors': [await blockedDestinationError(_ownEntry)],
+            'returned tie ID': isNull,
+            'stored ties': unorderedEquals([
+              existingRow,
+              _storedTie(
+                afterHide,
+                author: _outsider,
+                fromUser: _outsider,
+                toEntry: _peerEntry,
+                kind: _fromVouchesTo,
+              ),
+            ]),
+          });
+        },
+      );
+    });
+
     test(
       'a map entry already linked to an account cannot be the source',
       () async {
@@ -846,6 +1010,7 @@ Future<void> main() async {
 
 Map<String, Object?> _storedTie(
   String id, {
+  String author = _author,
   String? fromUser,
   String? fromEntry,
   String? toUser,
@@ -853,7 +1018,7 @@ Map<String, Object?> _storedTie(
   String kind = _knowEachOther,
 }) => {
   'id': id,
-  'author_id': _author,
+  'author_id': author,
   'from_user_id': fromUser,
   'from_phantom_id': fromEntry,
   'to_user_id': toUser,
@@ -898,17 +1063,32 @@ final class _TieApi {
 
   final Handler _handler;
 
-  Future<Map<String, Object?>> fieldSnapshot({bool includeTies = true}) =>
-      _post('''
+  Future<Map<String, Object?>> fieldSnapshot({
+    bool includeTies = true,
+    String actor = _author,
+  }) => _post(
+    '''
 {
   constellationField(projection: FULL) {
     peers { id displayName }
     phantoms { id displayName }
+    foreignPhantoms { id }
     edges { src dst tier }
     ${includeTies ? 'ties { id fromId toId kind }' : ''}
   }
 }
-''', const {});
+''',
+    const {},
+    actor: actor,
+  );
+
+  Future<void> hideEntry(String id) async {
+    final reply = await _post(
+      r'mutation HideEntry($id: String!) { phantomHide(id: $id) }',
+      {'id': id},
+    );
+    expect(_success(reply, 'phantomHide'), isTrue);
+  }
 
   Future<Map<String, Object?>> createResponse(
     String from,
@@ -1176,6 +1356,11 @@ FROM public.phantom_tie
 '''))
       row.toColumnMap(),
   ];
+
+  Future<Result> authorHides() => _writer.executeWithOwnerScopes(
+    [_author],
+    'SELECT viewer_id, phantom_id FROM public.phantom_viewer_hide',
+  );
 
   Future<Map<String, Object?>?> tieRow(String id) async =>
       (await _writer.execute(

@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/user_trust_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/witness_window_port.dart';
@@ -20,9 +21,11 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     // Kept for DI signature stability; unused.
     // ignore: avoid_unused_constructor_parameters
     WitnessWindowPort? witnessWindow,
+    this._lockStepHook,
   });
 
   final TenturaDb _db;
+  final LockStepHook? _lockStepHook;
 
   @override
   Future<void> setVoteAmountAndApplyEvidence({
@@ -112,6 +115,8 @@ FOR UPDATE
           )
           .update((o) => o(amount: Value(newAmount)));
     }
+
+    await _lockStepHook?.pause(LockStepHook.votesAfterVoteWrite);
 
     // Reconcile stale projections even when the requested vote is unchanged.
     await _db.customStatement(

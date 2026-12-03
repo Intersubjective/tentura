@@ -135,10 +135,10 @@ class ForwardEdgeRepository implements ForwardEdgeRepositoryPort {
 
     final lockOrder = orderedUniqueRecipients.toList()..sort();
     if (lockOrder.isNotEmpty) {
-      // Take the edge's foreign-key lock before availability, in the same
-      // order as saved-forward delivery's exclusive beacon row lock.
+      // The insert updates beacon activity. Lock the beacon for that write
+      // before availability, in the same order as saved-forward delivery.
       await _database.customStatement(
-        r'SELECT 1 FROM public.beacon WHERE id = $1 FOR KEY SHARE',
+        r'SELECT 1 FROM public.beacon WHERE id = $1 FOR NO KEY UPDATE',
         [beaconId],
       );
     }

@@ -37,6 +37,10 @@ typedef PhantomJoinerReview = ({
 });
 
 abstract interface class PhantomMergeRepositoryPort {
+  /// Locks the owner FK parent before a manual merge locks invitations.
+  /// Returns false if the account has already been erased.
+  Future<bool> lockOwnerParent(OwnerGraphScope scope, String ownerId);
+
   /// Locks the owner's entry and distinguishes an inactive entry from one
   /// that no longer exists.
   Future<({String displayName, bool active})?> lockEntry(

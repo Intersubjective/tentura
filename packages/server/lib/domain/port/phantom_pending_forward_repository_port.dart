@@ -53,6 +53,12 @@ abstract interface class PhantomPendingForwardRepositoryPort {
 
   Future<List<PhantomForwardClaim>> findClaims();
 
+  /// Locks the recipient FK parent before delivery locks rows erasure can change.
+  Future<void> lockDeliveryRecipient(
+    OwnerGraphScope scope,
+    PhantomForwardClaim claim,
+  );
+
   Future<bool> lockParentChain(
     OwnerGraphScope scope,
     PhantomForwardClaim claim,
