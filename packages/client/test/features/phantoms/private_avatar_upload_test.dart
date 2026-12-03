@@ -12,6 +12,7 @@ import 'package:get_it/get_it.dart';
 import 'package:image/image.dart' as img;
 import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
@@ -28,6 +29,20 @@ const _maxAvatarPixels = 1048576;
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('uploads the original JPEG at the avatar pixel limit', (
+    tester,
+  ) async {
+    final bytes = img.encodeJpg(
+      img.Image(width: 1024, height: kMaxPrivateAvatarPixels ~/ 1024),
+    );
+    final wire = PrivateAvatarWire(
+      pickedImage: (bytes: bytes, name: 'portrait.jpg'),
+    );
+    await _pickAvatar(tester, wire, _en, () async {
+      expect(wire.uploads.single.file, bytes);
+    });
+  });
 
   testWidgets('uploads GIFs as JPEG within the avatar pixel limit', (
     tester,

@@ -11,6 +11,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/domain/exception/private_photo_pick_exception.dart';
 import 'package:tentura/domain/port/beacon_image_port.dart';
+import 'package:tentura_root/utils/jpeg_frame_size.dart';
 
 import 'avatar_crop_mask.dart';
 import 'read_blob_url_stub.dart'
@@ -194,6 +195,13 @@ Uint8List _preparePrivatePhoto(Uint8List bytes) {
       }
       decoded = decoder.decodeFrame(0);
     } else {
+      if (decoder is img.JpegDecoder) {
+        final size = readJpegFrameSize(bytes);
+        if (size == null) throw PrivatePhotoPickException.invalidFormat;
+        if (size.width > kMaxPrivateAvatarPixels ~/ size.height) {
+          throw PrivatePhotoPickException.tooLarge;
+        }
+      }
       decoded = decoder?.decode(bytes, frame: 0);
     }
   } catch (error) {

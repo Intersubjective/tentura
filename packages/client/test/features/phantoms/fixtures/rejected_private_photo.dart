@@ -8,20 +8,22 @@ import 'package:archive/archive.dart' show getCrc32;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:tentura/consts.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 enum RejectedPrivatePhoto {
   textWithJpegExtension('a text file named photo.jpg'),
   corruptJpeg('a JPEG with a truncated scan'),
   oversizedFile('a 14 MiB PNG'),
-  oversizedDimensions('a 12000×12000 PNG');
+  oversizedDimensions('a 12000×12000 PNG'),
+  oversizedJpeg('a JPEG with oversized dimensions and a truncated scan');
 
   const RejectedPrivatePhoto(this.description);
 
   final String description;
 
   bool get isSizeError => switch (this) {
-    oversizedFile || oversizedDimensions => true,
+    oversizedFile || oversizedDimensions || oversizedJpeg => true,
     _ => false,
   };
 
@@ -65,16 +67,30 @@ final _picks = <RejectedPrivatePhoto, ({Uint8List bytes, String name})>{
     bytes: _png(12000, 12000),
     name: 'large-dimensions.png',
   ),
+  RejectedPrivatePhoto.oversizedJpeg: (
+    bytes: _truncatedScan(oversized: true),
+    name: 'large-dimensions.jpg',
+  ),
 };
 
-Uint8List _truncatedScan() {
+Uint8List _truncatedScan({bool oversized = false}) {
   final jpeg = validPrivatePhoto.bytes;
   final scan = Iterable<int>.generate(jpeg.length - 1).firstWhere(
     (offset) => jpeg[offset] == 0xff && jpeg[offset + 1] == 0xda,
   );
   final scanHeaderLength = ByteData.sublistView(jpeg).getUint16(scan + 2);
   // Preserve the SOI, frame and scan headers, but none of the entropy data.
-  return Uint8List.sublistView(jpeg, 0, scan + 2 + scanHeaderLength);
+  final bytes = jpeg.sublist(0, scan + 2 + scanHeaderLength);
+  if (oversized) {
+    final frame = Iterable<int>.generate(scan - 1).firstWhere(
+      (offset) => bytes[offset] == 0xff && bytes[offset + 1] == 0xc0,
+    );
+    final header = ByteData.sublistView(bytes);
+    final width = header.getUint16(frame + 7);
+    // Keep allocations small if the regression returns and the scan is decoded.
+    header.setUint16(frame + 5, kMaxPrivateAvatarPixels ~/ width + 1);
+  }
+  return bytes;
 }
 
 Uint8List _png(int width, int height, {int descriptionPadding = 0}) {
