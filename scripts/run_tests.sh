@@ -138,6 +138,12 @@ server_header_has_tag() {
   awk -v tag="$1" '/^library/ {exit} /^@Tags/ {t=1} t && index($0, "\x27" tag "\x27") || t && index($0, "\"" tag "\"") {found=1; exit} END {exit !found}' "$ROOT/packages/server/$2"
 }
 
+# Match literal tags in annotations and group/test arguments, including multiline lists.
+server_declares_tag() {
+  grep -zEq "(@Tags\\(|\\btags[[:space:]]*:)[[:space:]]*(const[[:space:]]+)?(\\[[^]]*)?['\"]$1['\"]" \
+    "$ROOT/packages/server/$2"
+}
+
 server_test_files() {
   (cd "$ROOT/packages/server" && python3 "$SELECT" test "$@")
 }
@@ -226,14 +232,15 @@ server_files() {
   # rss-isolated files (RSS-growth bound) run one by one, after the shared run.
   # A wide affected selection can include both suites. Use each suite's
   # measured concurrency instead of sharing the lower targeted-file cap.
-  local -a mr=() rest=() isolated=() unit=()
+  local -a mr=() rest=() isolated=() unit=() multi_connection=()
   local rc=0
   for f in "${files[@]}"; do
     if grep -qE "['\"]mr['\"]" "$ROOT/packages/server/$f" 2>/dev/null; then mr+=("$f")
     elif server_header_has_tag rss-isolated "$f"; then isolated+=("$f")
-    elif [[ "$profile" == server-affected ]] &&
-      ! server_header_has_tag pg "$f" && ! server_header_has_tag toolchain "$f"; then
-      unit+=("$f")
+    elif [[ "$profile" == server-affected ]]; then
+      if server_declares_tag multi-connection "$f"; then multi_connection+=("$f")
+      elif server_declares_tag pg "$f" || server_header_has_tag toolchain "$f"; then rest+=("$f")
+      else unit+=("$f"); fi
     else rest+=("$f"); fi
   done
   if (( ${#unit[@]} > 0 )); then
@@ -243,6 +250,9 @@ server_files() {
     local budget=server-files
     if [[ "$profile" == server-affected ]]; then budget=server-pg; fi
     server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || rc=1
+  fi
+  if (( ${#multi_connection[@]} > 0 )); then
+    server_file_chunks 1 "${multi_connection[@]}" || rc=1
   fi
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && run 30m dart test -j 1 -x perf -x load "${mr[@]}") || rc=1

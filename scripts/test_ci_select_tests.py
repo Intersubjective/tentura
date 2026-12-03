@@ -11,7 +11,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ci_select_tests import DURATIONS, pack, select
+if __package__:
+    from .ci_select_tests import DURATIONS, pack, select
+else:
+    from ci_select_tests import DURATIONS, pack, select
 
 REPO = Path(__file__).resolve().parent.parent
 SELECT = REPO / "scripts" / "ci_select_tests.py"
