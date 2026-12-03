@@ -1,3 +1,5 @@
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
 import 'package:tentura_server/domain/attention/attention_policy.dart';
 
 /// U09a step 2 — the one definition of "rows that carry their own ×".
@@ -60,6 +62,10 @@ abstract final class AttentionDismissibleSql {
       '(${isPersonal(alias)} OR '
       "COALESCE(($alias.presentation_payload ->> 'eventType') = 'forwardHelped', false))";
 
+  /// SQL values of the statuses that [BeaconStatus.allowsForward] accepts.
+  static final forwardableStatusList =
+      (BeaconStatus.openFamilyValues.toList()..sort()).join(', ');
+
   /// Visibility, responsibility scope and surface — the one definition.
   ///
   /// U09a kept a deliberate copy of this in `AttentionRepository`, on the
@@ -74,34 +80,37 @@ abstract final class AttentionDismissibleSql {
   /// `authorized.tombstone_copy` is projected for the read path; the sweep
   /// never reads it. It is a column, not a row filter, so both consumers see
   /// the same membership.
-  static const visibleWithSurface = r'''
+  static final visibleWithSurface =
+      '''
 visible_raw AS (
   SELECT (authorized.receipt).*, authorized.tombstone_copy
-  FROM public.visible_attention_receipts($1) authorized
+  FROM public.visible_attention_receipts(\$1) authorized
   WHERE (authorized.receipt).presentation_key IS DISTINCT FROM 'request_forward_offered'
      OR (
        (authorized.receipt).placement = 'primary'
        AND EXISTS (
          SELECT 1
          FROM public.phantom_pending_forward f
+         JOIN public.beacon b ON b.id = f.beacon_id
          WHERE f.id = (authorized.receipt).target_entity_id
            AND f.sender_id = (authorized.receipt).account_id
            AND f.beacon_id = (authorized.receipt).beacon_id
            AND f.merge_id = (authorized.receipt).presentation_payload->>'mergeId'
            AND f.state = 'offered'
+           AND b.status IN ($forwardableStatusList)
        )
      )
 ),
 scope AS (
   SELECT base.beacon_id
-  FROM public.responsibility_scope_base_beacons($1) base
+  FROM public.responsibility_scope_base_beacons(\$1) base
   -- A pending author invite keeps the Request on the invite card in For You
   -- even when the viewer offered first; re-offering accepts it (Arch §5.4).
   WHERE NOT EXISTS (
     SELECT 1
     FROM public.beacon_author_invite bai
     WHERE bai.beacon_id = base.beacon_id
-      AND bai.invitee_id = $1
+      AND bai.invitee_id = \$1
       AND bai.status = 0
   )
   UNION
@@ -145,7 +154,7 @@ eligible_pinned AS (
 
   /// What the sweep needs before either dismissible set: visibility, scope,
   /// surface, and the pinned zone it must never sweep.
-  static const prelude = '$visibleWithSurface,\n$eligiblePinned';
+  static final prelude = '$visibleWithSurface,\n$eligiblePinned';
 
   /// U10b — the active-attention axis, as one function (D02, D09, §6 M1).
   ///

@@ -568,6 +568,51 @@ Future<void> main() async {
     );
 
     test(
+      'Closing a Request removes its saved forward actions',
+      () async {
+        final saved = await fixture.saveForward(entry);
+        final stillOpen = await fixture.saveForward(entry, title: _secondTitle);
+        final merge = await fixture.link(entry, _anna);
+
+        Future<Object?> readForwards() async {
+          final reply = await fixture._graphql(
+            r'query ForwardReads($id: String!) {'
+            r' beaconPendingForwards(beaconId: $id) { id state mergeId } }',
+            {'id': saved.request},
+          );
+          expect(reply['errors'], isNull, reason: jsonEncode(reply));
+          return (reply['data']! as _Row)['beaconPendingForwards'];
+        }
+
+        Future<Iterable<Object?>> activityOffers() async =>
+            (await fixture.offerReceipts()).map((row) => row['targetEntityId']);
+
+        expect(await readForwards(), [
+          {'id': saved.id, 'state': 'offered', 'mergeId': merge},
+        ]);
+        expect(
+          await activityOffers(),
+          unorderedEquals([saved.id, stillOpen.id]),
+        );
+
+        await fixture.close(saved.request);
+
+        expect(
+          {
+            'forwards': await readForwards(),
+            'activity offers': await activityOffers(),
+          },
+          {
+            'forwards': [
+              {'id': saved.id, 'state': 'lapsed', 'mergeId': null},
+            ],
+            'activity offers': [stillOpen.id],
+          },
+        );
+      },
+    );
+
+    test(
       'confirmation of a closed Request returns the ordinary forward error',
       () async {
         final saved = await fixture.saveForward(entry);

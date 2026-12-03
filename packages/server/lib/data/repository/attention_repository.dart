@@ -252,7 +252,7 @@ ORDER BY beacon_id, created_at DESC, id DESC
   /// moves this definition from `seen_at` to active attention, and a sweep
   /// that kept the old meaning because the projection was edited alone is
   /// exactly the drift the U09a note warned about. Change it there, once.
-  static const _visibleWithSurfaceCte =
+  static final _visibleWithSurfaceCte =
       AttentionDismissibleSql.visibleWithSurface;
 
   @override
@@ -1344,7 +1344,7 @@ SELECT
     AS beacon_end_at,
   (
     readable.can_read_content
-    AND readable.beacon_status IN ($_openFamilyStatusList)
+    AND readable.beacon_status IN (${AttentionDismissibleSql.forwardableStatusList})
   ) AS allows_forward
 FROM readable
 JOIN public.beacon b ON b.id = readable.beacon_id
@@ -1390,12 +1390,6 @@ JOIN public."user" author ON author.id = readable.author_id
           item,
     ];
   }
-
-  /// `BeaconStatus.allowsForward` as SQL — composed from the enum, so the
-  /// action row cannot drift from the gate `forward_case.dart` enforces.
-  // No `kind = 0`: this feeds the receipt feed, which also shows Posts.
-  static final String _openFamilyStatusList =
-      (BeaconStatus.openFamilyValues.toList()..sort()).join(', ');
 
   /// [cardPreview] — #189 rev 2, the For You card's zones. Instead of the
   /// newest [limitPerBeacon] events overall, a Request gets up to
