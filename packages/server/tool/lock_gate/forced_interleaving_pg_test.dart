@@ -1,4 +1,4 @@
-@Tags(['lock-gate', 'pg'])
+@Tags(['lock-gate', 'pg', 'multi-connection'])
 @Timeout(Duration(minutes: 10))
 library;
 
