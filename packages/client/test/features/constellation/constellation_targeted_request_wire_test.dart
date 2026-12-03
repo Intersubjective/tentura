@@ -51,7 +51,6 @@ Map<String, dynamic> _response({String? endAt, String? deadlineDate}) => {
       'coverSource': 0,
       'coverThumb': null,
       'parentBeaconId': null,
-      'has_unread': false,
     },
   ],
 };
