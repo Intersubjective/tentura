@@ -5,6 +5,7 @@ import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -80,11 +81,15 @@ final class PhantomActions {
     required String phantomId,
     required String beaconId,
     String? note,
-  }) => _people.forwardRequest(
-    phantomId: phantomId,
-    beaconId: beaconId,
-    note: note,
-  );
+  }) async {
+    final link = await _people.forwardRequest(
+      phantomId: phantomId,
+      beaconId: beaconId,
+      note: note,
+    );
+    GetIt.I.maybeGet<ForwardRepository>()?.notifyForwardChanged(beaconId);
+    return link;
+  }
 
   Future<void> delete({required String id}) => _people.delete(id: id);
 

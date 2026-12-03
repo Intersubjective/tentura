@@ -1,8 +1,13 @@
-# V2: capability tags assigned per forward edge on a beacon.
-query ForwardReasonsFetch($beaconId: String!) {
+# V2: forward trail details for a beacon.
+query ForwardReasonsFetch($beaconId: String!, $includePlaceholders: Boolean!) {
   forwardReasonsByBeacon(id: $beaconId) {
     senderId
     recipientId
     slugs
+  }
+  beaconPendingForwards(beaconId: $beaconId) @include(if: $includePlaceholders) {
+    senderId
+    displayName
+    state
   }
 }

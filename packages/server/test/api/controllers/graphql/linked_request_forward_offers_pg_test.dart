@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/notification_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
@@ -25,6 +26,7 @@ import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
@@ -88,6 +90,68 @@ Future<void> main() async {
       await fixture.reset();
       entry = await fixture.createEntry();
     });
+
+    test(
+      'The author reads one send before and after the invitee joins',
+      () async {
+        final saved = await fixture.saveForward(entry, discoverable: true);
+
+        Future<_Row> readSends() async {
+          final response = await fixture._graphql(
+            r'query ForwardReads($id: String!) {'
+            r' beaconPendingForwards(beaconId: $id) { '
+            '   id phantomId senderId beaconId displayName state '
+            ' } }',
+            {'id': saved.request},
+          );
+          expect(response['errors'], isNull, reason: jsonEncode(response));
+          return {
+            'placeholders':
+                (response['data']! as _Row)['beaconPendingForwards'],
+            'forward recipients': [
+              for (final edge in await fixture.forwardEdges(saved.request))
+                if (edge['sender_id'] == _owner) edge['recipient_id'],
+            ],
+          };
+        }
+
+        final before = await readSends();
+        final joiner = await getIt<CredentialAuthCase>().resolveOrCreate(
+          type: CredentialType.emailOtp,
+          identifier: 'request-invitee@example.test',
+          displayName: 'Neighbour',
+          inviteId: saved.invite,
+        );
+        expect(joiner.isNewAccount, isTrue);
+        await getIt<PhantomMergeCase>().runDue(
+          leaseOwner: 'request-forward-reads-test',
+          clock: DateTime.timestamp,
+        );
+
+        expect(
+          {'before joining': before, 'after joining': await readSends()},
+          {
+            'before joining': {
+              'placeholders': [
+                {
+                  'id': saved.id,
+                  'phantomId': entry,
+                  'senderId': _owner,
+                  'beaconId': saved.request,
+                  'displayName': 'Neighbour',
+                  'state': 'pending',
+                },
+              ],
+              'forward recipients': isEmpty,
+            },
+            'after joining': {
+              'placeholders': isEmpty,
+              'forward recipients': [joiner.accountId],
+            },
+          },
+        );
+      },
+    );
 
     group('Owner access to unresolved forward offers', () {
       for (final (action, mutation)
@@ -637,16 +701,17 @@ VALUES (@owner, @anna, 1), (@owner, @other, 1),
   Future<_SavedForward> saveForward(
     String entry, {
     String title = _title,
+    bool discoverable = false,
   }) async {
     final result = await _sql(
       '''
 INSERT INTO public.beacon (
   user_id, title, description, status, kind, is_discoverable, published_at
 )
-VALUES (@owner, @title, 'Saturday morning', 0, 0, false, now())
+VALUES (@owner, @title, 'Saturday morning', 0, 0, @discoverable, now())
 RETURNING id
 ''',
-      {'owner': _owner, 'title': title},
+      {'owner': _owner, 'title': title, 'discoverable': discoverable},
     );
     final request = result.single.single! as String;
     final invite = await getIt<PhantomCase>().forwardRequest(
