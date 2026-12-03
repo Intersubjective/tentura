@@ -161,6 +161,7 @@ class ConstellationSceneController {
 
   String layoutEgoId = '';
   Map<String, List<String>> layoutVisibleRequestsByAuthor = const {};
+  Map<String, String> layoutRequestAuthorById = const {};
   Set<String> layoutEgoOwnRequestIds = const {};
   Set<String> layoutPinnedPersonIds = const {};
   Set<String> layoutPinnedRequestIds = const {};
@@ -322,6 +323,7 @@ class ConstellationSceneController {
           maxHops: kConstellationLayoutMaxHops,
           visibleRequestsByAuthor: layoutVisibleRequestsByAuthor,
           egoOwnRequestIds: layoutEgoOwnRequestIds,
+          requestAuthorById: layoutRequestAuthorById,
           pinnedPersonIds: layoutPinnedPersonIds,
           pinnedRequestIds: layoutPinnedRequestIds,
           supportPersonIds: layoutSupportPersonIds,
@@ -836,7 +838,10 @@ class ConstellationSceneController {
       plan,
       hardPinnedRequestIds: layoutPinnedRequestIds,
     );
-    layoutVisibleRequestsByAuthor = drawnSatellites.byAuthor;
+    layoutVisibleRequestsByAuthor = _mergeSatellitesByAuthor(
+      drawnSatellites.byAuthor,
+      _satellitesByAuthorFromRequestAuthors(layoutRequestAuthorById),
+    );
     layoutEgoOwnRequestIds = drawnSatellites.egoOwn;
     displayedRequestIds = plan.drawnRequestIds;
     overflowHiddenCountByAuthor = plan.overflowHiddenCountByAuthor;
@@ -912,6 +917,25 @@ class ConstellationSceneController {
               pinned: phantom is Phantom && phantom.pinState != null,
             ),
     ];
+    final phantomSatellitesByAuthor = <String, List<String>>{};
+    final phantomSatelliteAuthors = <String, String>{};
+    for (final node in phantomNodes) {
+      final graphId = node.graphNodeId;
+      final layoutOwnerId = _visiblePhantomLayoutOwnerId(
+        node.phantom,
+        keptPeerIds: keptPeerIds,
+        hiddenPersonIds: hiddenPersonIds,
+        peersById: peersById,
+      );
+      if (layoutOwnerId == null) {
+        continue;
+      }
+      phantomSatelliteAuthors[graphId] = layoutOwnerId;
+      phantomSatellitesByAuthor
+          .putIfAbsent(layoutOwnerId, () => <String>[])
+          .add(graphId);
+    }
+    layoutRequestAuthorById = phantomSatelliteAuthors;
     final phantomGraphIds = {
       for (final node in phantomNodes) node.graphNodeId,
     };
@@ -948,7 +972,10 @@ class ConstellationSceneController {
       plan,
       hardPinnedRequestIds: layoutPinnedRequestIds,
     );
-    layoutVisibleRequestsByAuthor = drawnSatellites.byAuthor;
+    layoutVisibleRequestsByAuthor = _mergeSatellitesByAuthor(
+      drawnSatellites.byAuthor,
+      phantomSatellitesByAuthor,
+    );
     layoutEgoOwnRequestIds = drawnSatellites.egoOwn;
     displayedRequestIds = plan.drawnRequestIds;
     overflowHiddenCountByAuthor = plan.overflowHiddenCountByAuthor;
@@ -2080,4 +2107,56 @@ class ConstellationSceneController {
     }
     return ordered;
   }
+}
+
+String? _visiblePhantomLayoutOwnerId(
+  MapPlaceholder phantom, {
+  required Set<String> keptPeerIds,
+  required Set<String> hiddenPersonIds,
+  required Map<String, ConstellationPerson> peersById,
+}) {
+  final ownerId = switch (phantom) {
+    SharedPhantom(:final owner) => owner.id,
+    Phantom(:final ownerId) => ownerId,
+  };
+  if (ownerId == null || ownerId.isEmpty) {
+    return null;
+  }
+  if (hiddenPersonIds.contains(ownerId) || !keptPeerIds.contains(ownerId)) {
+    return null;
+  }
+  return peersById.containsKey(ownerId) ? ownerId : null;
+}
+
+Map<String, List<String>> _satellitesByAuthorFromRequestAuthors(
+  Map<String, String> requestAuthorById,
+) {
+  if (requestAuthorById.isEmpty) {
+    return const {};
+  }
+  final byAuthor = <String, List<String>>{};
+  for (final entry in requestAuthorById.entries) {
+    byAuthor.putIfAbsent(entry.value, () => <String>[]).add(entry.key);
+  }
+  for (final ids in byAuthor.values) {
+    ids.sort();
+  }
+  return byAuthor;
+}
+
+Map<String, List<String>> _mergeSatellitesByAuthor(
+  Map<String, List<String>> base,
+  Map<String, List<String>> extra,
+) {
+  if (extra.isEmpty) {
+    return base;
+  }
+  final merged = <String, List<String>>{
+    for (final entry in base.entries) entry.key: [...entry.value],
+  };
+  for (final entry in extra.entries) {
+    merged.putIfAbsent(entry.key, () => <String>[]).addAll(entry.value);
+    merged[entry.key]!.sort();
+  }
+  return merged;
 }
