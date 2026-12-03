@@ -1141,6 +1141,22 @@ mutation CheckSavedEmail($value: String!) {
         }
         expect(preview['beacon'], isNull);
         expect(requestPreview['beacon'], containsPair('id', _requestId));
+        if (blocked) {
+          // The fixture already forwarded this Request to the viewer. The
+          // block leaves only a redacted, lapsed preview of that Request.
+          for (final reply in [preview, requestPreview]) {
+            expect(reply['inviter'], isNull);
+            expect(reply['suggestedAction'], 'invalid');
+          }
+          expect(requestPreview['beacon'], {
+            'id': _requestId,
+            'kind': 'request',
+            'lapsed': true,
+            'title': '',
+            'snippet': '',
+            'description': '',
+          });
+        }
 
         final activity = await api.query(viewer, _activity);
         expect(
