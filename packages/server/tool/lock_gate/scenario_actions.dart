@@ -37,6 +37,7 @@ import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/domain/use_case/user_erasure_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../test/support/ledger_pair_checkpoint.dart';
 import 'path_table.dart';
@@ -46,7 +47,7 @@ typedef ScenarioAction = Future<void> Function();
 
 /// Resolves fixture keys once, before either caller starts. Setup commits on
 /// the disposable database, separately from the transactions under test.
-Future<(ScenarioAction, ScenarioAction)> prepareActions(
+Future<(ScenarioAction, ScenarioAction, String)> prepareActions(
   Connection db,
   Scenario scenario,
 ) async {
@@ -61,27 +62,69 @@ Future<(ScenarioAction, ScenarioAction)> prepareActions(
   final ownerName = paths.contains('merge job') ? 'Avery' : 'Blair';
   final owner = users[ownerName]!;
   final peer = users['Casey']!;
+  final workingMerge = paths.contains('merge job');
+  final delivery = paths.contains('delivery');
+  final unmerge = paths.contains('unmerge');
   // The fixture author already forwarded to Blair. Vote on that inbound
   // contact while Blair delivers to the linked recipient Casey.
-  final votePeer = isDeliveryEngagementVote(scenario) ? users['Avery']! : peer;
+  final needsNewVote =
+      scenario.first.checkpoint == votesAfterSubjectCounter &&
+      (delivery || unmerge);
+  final votePeer = isDeliveryEngagementVote(scenario) || needsNewVote
+      ? users['Avery']!
+      : peer;
   final batchPeers = isLedgerBatchVsSingle(scenario)
       ? [
           for (final MapEntry(key: name, value: id) in users.entries)
             if (name == 'Avery' || name == 'Casey') id,
         ]
       : null;
-  final phantom = await _id(
+  // These actions reject a contact with a queued join before opening their
+  // transaction. Keep them on the same owner scope as the worker's job.
+  final firstChecksJoining = switch (scenario.first.path) {
+    'Copy link' ||
+    'New link' ||
+    'phantom delete' ||
+    'pending-forward recording' ||
+    'manual link' => true,
+    _ => false,
+  };
+  Future<String> contact(int number) => _id(
     db,
     '''
 SELECT id FROM public.phantom
 WHERE owner_id = @owner AND display_name = @name
 ''',
-    {'owner': owner, 'name': '$ownerName contact 1'},
+    {'owner': owner, 'name': '$ownerName contact $number'},
   );
-  final request = await _id(
+  final phantom = await contact(workingMerge && firstChecksJoining ? 2 : 1);
+  var request = await _id(
     db,
     "SELECT id FROM public.beacon WHERE title = 'Shared Request'",
   );
+  if (workingMerge &&
+      scenario.first.checkpoint == deliveryEngagementAfterPair) {
+    // The usual Request is Avery's own. Give Avery an unresolved incoming
+    // edge so this delivery projects engagement while racing Avery's job.
+    final author = users['Blair']!;
+    request = (await getIt<BeaconCase>().create(
+      userId: author,
+      title: 'Request forwarded to the merge owner',
+      description: 'An incoming Request for the delivery collision.',
+    )).id;
+    await db.execute(
+      Sql.named('''
+INSERT INTO public.beacon_forward_edge (id, beacon_id, sender_id, recipient_id)
+VALUES (@edge, @request, @author, @recipient)
+'''),
+      parameters: {
+        'edge': generateId('F'),
+        'request': request,
+        'author': author,
+        'recipient': owner,
+      },
+    );
+  }
   final phantoms = getIt<PhantomCase>();
   final merges = getIt<PhantomMergeCase>();
   final subject = PersonSubject.phantom(phantom);
@@ -101,6 +144,16 @@ WHERE owner_id = @owner AND display_name = @name
       addresseeName: 'Fixture joiner',
       beaconId: request,
     )).id;
+  } else if ((delivery || unmerge) &&
+      (scenario.first.path == 'invite accept' ||
+          scenario.first.path == 'signup')) {
+    // Linking the other caller's contact can retire its invitation. Use an
+    // active invite on a different contact under the same owner.
+    invitation = await phantoms.saveInvite(
+      ownerId: owner,
+      id: await contact(3),
+      rotate: false,
+    );
   } else if (paths.contains('invite accept') || paths.contains('signup')) {
     final invites = await db.execute(
       Sql.named(
@@ -187,19 +240,13 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
   late final String offer;
   final recipientErasureDelivery = isRecipientErasureDelivery(scenario);
   late final PhantomForwardClaim deliveryClaim;
-  final delivery = paths.contains('delivery');
-  final workingMerge = paths.contains('merge job');
   final inviteUnmerge = [scenario.first, scenario.second].any(
     (side) => side.checkpoint == LockStepHook.unmergeAfterVoteDelete,
   );
   // The competing merge job and a manual delivery offer need separate
   // phantom lifecycles when unmerge starts from an invite.
-  final unmergeTarget = inviteUnmerge && (delivery || workingMerge)
-      ? await _id(
-          db,
-          'SELECT id FROM public.phantom WHERE owner_id = @owner AND display_name = @name',
-          {'owner': owner, 'name': '$ownerName contact 2'},
-        )
+  final unmergeTarget = unmerge && (workingMerge || (inviteUnmerge && delivery))
+      ? await contact(2)
       : phantom;
   if (isInviteUnmergeLedger(scenario)) {
     final code = await phantoms.saveInvite(
@@ -232,20 +279,14 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
       origin: PhantomMergeOrigin.inviteExisting.code,
     );
   }
-  if (delivery ||
-      (paths.contains('unmerge') && !workingMerge && !inviteUnmerge)) {
+  if (delivery || (unmerge && !inviteUnmerge)) {
     // The queued job and a previously linked forward have distinct phantom
     // lifecycles, but still act on the same owner and contact pair.
-    final linkTarget = workingMerge
-        ? await _id(
-            db,
-            '''
-SELECT id FROM public.phantom
-WHERE owner_id = @owner AND display_name = 'Avery contact 2'
-''',
-            {'owner': owner},
-          )
-        : phantom;
+    final linkTarget = workingMerge && delivery
+        ? await contact(2)
+        : delivery
+        ? phantom
+        : unmergeTarget;
     if (delivery && workingMerge) {
       await phantoms.forwardRequest(
         ownerId: owner,
@@ -625,7 +666,11 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
     ),
     _ => throw StateError('No action for ${side.path}'),
   };
-  return (bind(scenario.first, 'first'), bind(scenario.second, 'second'));
+  return (
+    bind(scenario.first, 'first'),
+    bind(scenario.second, 'second'),
+    owner,
+  );
 }
 
 String ledgerCheckpoint(ScenarioSide side) =>

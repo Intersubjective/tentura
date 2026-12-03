@@ -116,6 +116,38 @@ Future<void> _expectObservedPathPoints(
   }
 }
 
+void _expectFirstCheckpointVisit(Map<String, Object?> row) {
+  final first = side(row, 'first');
+  if (first.point == transactionStart) return;
+  expect(
+    row['first'],
+    containsPair('call', containsPair('points', contains(first.point))),
+    reason: '${row['name']}: first caller must visit ${first.point}',
+  );
+}
+
+void _expectFirstHeldAtSecondStart(Map<String, Object?> row) {
+  final first = side(row, 'first');
+  // The final call report also includes visits and completion after release.
+  // These fields describe the first caller at the instant the second starts.
+  expect(
+    row['first'],
+    containsPair(
+      'call',
+      allOf([
+        containsPair('heldAtSecondStart', first.point),
+        containsPair('pausedAtSecondStart', true),
+        containsPair('completedAtSecondStart', false),
+        if (first.point == transactionStart)
+          containsPair('transactionStartedAtSecondStart', true),
+      ]),
+    ),
+    reason:
+        '${row['name']}: first caller must still be held at '
+        '${first.point} when the second caller starts',
+  );
+}
+
 String _outcome(Map<String, Object?> side, String reason) {
   // Compare the label with evidence from the use-case boundary and its
   // PostgreSQL transaction attempts for this side.
@@ -183,6 +215,134 @@ Future<Connection> _connect(String database) => Connection.open(
     queryTimeout: Duration(seconds: 10),
   ),
 );
+
+Future<ToolResult> _runWithInterruptedFirstCaller(
+  String name,
+  Future<void> Function(Connection, Future<void> Function()) interrupt,
+) async {
+  final process = await startLockGate(
+    ['matrix', '--scenario=$name', '--pause-before=run'],
+    limit: '90s',
+  );
+  final lines = StreamIterator(
+    process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+  );
+  final err = utf8.decoder.bind(process.stderr).join();
+  try {
+    if (!await lines.moveNext()) {
+      fail(
+        'Expected a ready fixture for $name. '
+        'Exit ${await process.exitCode}: ${await err}',
+      );
+    }
+    final ready = jsonDecode(lines.current) as Map<String, Object?>;
+    final db = await _connect(ready['database']! as String);
+    try {
+      await interrupt(db, () async {
+        process.stdin.writeln('run');
+        await process.stdin.close();
+      });
+    } finally {
+      await db.close();
+    }
+    final out = <String>[];
+    while (await lines.moveNext()) {
+      out.add(lines.current);
+    }
+    return (code: await process.exitCode, out: out.join('\n'), err: await err);
+  } finally {
+    await process.stdin.close();
+    await lines.cancel();
+    await process.exitCode;
+  }
+}
+
+Future<void> _revokeInvitations(
+  Connection db,
+  Future<void> Function() start,
+) async {
+  // Action preparation has already resolved the invite ID. Revoke the
+  // invite before the caller starts so it exits before the claim hook.
+  final revoked = await db.execute('''
+DELETE FROM public.invitation
+WHERE user_id = (SELECT id FROM public."user" WHERE display_name = 'Blair')
+  AND invited_id IS NULL
+''');
+  expect(revoked.affectedRows, greaterThan(0));
+  await start();
+}
+
+Future<void> _interruptImport(
+  Connection db,
+  Future<void> Function() start,
+) async {
+  await db.execute('''
+SELECT pg_advisory_lock(hashtextextended('owner_graph:' || id, 4242))
+FROM public."user" WHERE display_name = 'Blair'
+''');
+  await _cancelBlockedCaller(db, start);
+}
+
+Future<void> _interruptCopyLink(
+  Connection db,
+  Future<void> Function() start,
+) => db.runTx((tx) async {
+  // Copy link reads the current invitation before it opens a transaction.
+  await tx.execute('LOCK TABLE public.invitation IN ACCESS EXCLUSIVE MODE');
+  await _cancelBlockedCaller(tx, start);
+});
+
+Future<void> _cancelBlockedCaller(
+  Session db,
+  Future<void> Function() start,
+) async {
+  await start();
+  final clock = Stopwatch()..start();
+  while (clock.elapsed < const Duration(seconds: 6)) {
+    await db.execute('SELECT pg_stat_clear_snapshot()');
+    final waiting = await db.execute('''
+SELECT pid FROM pg_stat_activity
+WHERE datname = current_database()
+  AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+''');
+    if (waiting.isNotEmpty) {
+      final pid = waiting.single.single;
+      final cancelled = await db.execute(
+        Sql.named('SELECT pg_cancel_backend(@pid::int)'),
+        parameters: {'pid': pid},
+      );
+      expect(cancelled.single.single, isTrue);
+      while (clock.elapsed < const Duration(seconds: 6)) {
+        final stillWaiting = await db.execute(
+          Sql.named(
+            'SELECT pg_backend_pid() = ANY(pg_blocking_pids(@pid::int))',
+          ),
+          parameters: {'pid': pid},
+        );
+        if (stillWaiting.single.single == false) return;
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+      }
+      fail('The blocked statement did not acknowledge cancellation');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 15));
+  }
+  fail('The first caller must wait on the fixture lock before cancellation');
+}
+
+void _expectRejectedScenario(ToolResult result, String name, String point) {
+  expect(
+    result,
+    isA<ToolResult>()
+        .having((result) => result.code, 'exit code', isNot(0))
+        .having(
+          (result) => result.err,
+          'stderr',
+          allOf(contains(name), contains(point)),
+        )
+        .having((result) => result.out, 'output after readiness', isEmpty),
+    reason: '$name must fail without a scenario report',
+  );
+}
 
 Future<void> _withFixture(
   List<String> command,
@@ -1367,7 +1527,88 @@ WHERE source_key IN ('lock-gate:invite-ledger-1', 'lock-gate:invite-ledger-2')
   }
 
   test(
-    'every reported outcome matches the call and transaction results and a named replay agrees',
+    'matrix reports the first caller held after its scope wait before starting the tag edit',
+    () async {
+      const name =
+          'anchor batch@anchor.afterScopeWait → tag ops@tag.afterScope';
+      final row = scenarios(
+        readReport(
+          await runLockGate(['matrix', '--scenario=$name'], limit: '90s'),
+          name,
+        ),
+      ).single;
+      expect(row['name'], name);
+      expect(
+        interleaving(row),
+        (
+          first: (
+            path: 'anchor batch',
+            point: LockStepHook.anchorAfterScopeWait,
+          ),
+          second: _tag,
+        ),
+      );
+      _expectFirstCheckpointVisit(row);
+      _expectFirstHeldAtSecondStart(row);
+    },
+  );
+
+  for (final (first, second) in [(_accept, _copy), (_reciprocal, _ledger)]) {
+    test(
+      'matrix rejects a revoked first invitation before reporting its race with ${second.path}',
+      () async {
+        final name = await _nameOf(first, second);
+        _expectRejectedScenario(
+          await _runWithInterruptedFirstCaller(name, _revokeInvitations),
+          name,
+          first.point,
+        );
+      },
+    );
+  }
+
+  test(
+    'matrix rejects an import cancelled before it acquires its owner scope',
+    () async {
+      final name = await _nameOf(_import, _anchor);
+      _expectRejectedScenario(
+        await _runWithInterruptedFirstCaller(name, _interruptImport),
+        name,
+        _import.point,
+      );
+    },
+  );
+
+  test(
+    'matrix rejects a Copy link lookup cancelled before starting a transaction',
+    () async {
+      final name = await _nameOf(_copy, _tag);
+      _expectRejectedScenario(
+        await _runWithInterruptedFirstCaller(name, _interruptCopyLink),
+        name,
+        _copy.point,
+      );
+    },
+  );
+
+  test(
+    'matrix reports a paused Copy link transaction when the tag edit starts',
+    () async {
+      final name = await _nameOf(_copy, _tag);
+      final row = scenarios(
+        readReport(
+          await runLockGate(['matrix', '--scenario=$name'], limit: '90s'),
+          name,
+        ),
+      ).single;
+      expect(row['name'], name);
+      expect(interleaving(row), (first: _copy, second: _tag));
+      _expectFirstHeldAtSecondStart(row);
+    },
+  );
+
+  test(
+    'matrix reports each first caller held before starting its competitor and a named replay agrees',
     () async {
       final full = scenarios(
         readReport(
@@ -1385,6 +1626,9 @@ WHERE source_key IN ('lock-gate:invite-ledger-1', 'lock-gate:invite-ledger-2')
       );
       full.forEach(_recordedOutcomes);
       await _expectObservedPathPoints(full);
+      full
+        ..forEach(_expectFirstCheckpointVisit)
+        ..forEach(_expectFirstHeldAtSecondStart);
       final original = full.singleWhere(
         (row) => interleaving(row) == (first: _tag, second: _tag),
       );

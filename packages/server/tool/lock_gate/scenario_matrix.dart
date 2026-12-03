@@ -19,6 +19,8 @@ import 'scenario_registry.dart';
 
 const _voteCounterSetting = 'tentura.lock_gate_vote_counter';
 const _erasureAnchorSetting = 'tentura.lock_gate_erasure_anchor';
+const _fixtureOwnerScopeKey =
+    "hashtextextended('owner_graph:' || @owner::text, 4242)";
 
 Future<void> _installVoteCounterCheckpoint(Connection db) async {
   const counterUpdate = 'RETURNING counter INTO NEW.ticker;';
@@ -98,7 +100,8 @@ Future<void> _runScenarioMatrix({
               run: (database) => _inFixture(
                 database,
                 scenario,
-                (db, first, second) => _interleave(db, scenario, first, second),
+                (db, first, second, owner) =>
+                    _interleave(db, scenario, first, second, owner),
               ),
             ),
           );
@@ -121,7 +124,7 @@ Future<void> _runSingle(String database, Scenario scenario, bool pause) async {
         )
       : null;
   try {
-    await _inFixture(database, scenario, (db, first, second) async {
+    await _inFixture(database, scenario, (db, first, second, owner) async {
       if (lines != null) {
         stdout.writeln(jsonEncode({'database': database}));
         await stdout.flush();
@@ -131,7 +134,7 @@ Future<void> _runSingle(String database, Scenario scenario, bool pause) async {
           );
         }
       }
-      _writeReport([await _interleave(db, scenario, first, second)]);
+      _writeReport([await _interleave(db, scenario, first, second, owner)]);
       await stdout.flush();
       if (lines != null) {
         while (await lines.moveNext()) {
@@ -147,7 +150,7 @@ Future<void> _runSingle(String database, Scenario scenario, bool pause) async {
 Future<T> _inFixture<T>(
   String database,
   Scenario scenario,
-  Future<T> Function(Connection, ScenarioAction, ScenarioAction) run,
+  Future<T> Function(Connection, ScenarioAction, ScenarioAction, String) run,
 ) async {
   final db = await CollisionFixtureStore.connect(database);
   final endpoint = CollisionFixtureStore.endpoint(database);
@@ -171,13 +174,14 @@ Future<T> _inFixture<T>(
   try {
     getIt.registerSingleton<LockStepHook>(const _ScenarioHook());
     await configureSessionDatabaseTestGraph(env);
-    final (first, second) = await prepareActions(db, scenario).onError<Object>(
-      (error, stack) => Error.throwWithStackTrace(
-        StateError('Preparing ${scenarioName(scenario)}: $error'),
-        stack,
-      ),
-    );
-    return await run(db, first, second);
+    final (first, second, owner) = await prepareActions(db, scenario)
+        .onError<Object>(
+          (error, stack) => Error.throwWithStackTrace(
+            StateError('Preparing ${scenarioName(scenario)}: $error'),
+            stack,
+          ),
+        );
+    return await run(db, first, second, owner);
   } on TimeoutException catch (error, stack) {
     Error.throwWithStackTrace(
       TimeoutException(
@@ -200,6 +204,7 @@ Future<Map<String, Object>> _interleave(
   Scenario scenario,
   ScenarioAction first,
   ScenarioAction second,
+  String owner,
 ) async {
   if (isImportAnchor(scenario)) {
     return _interleaveImportAnchor(db, scenario, first, second);
@@ -209,20 +214,18 @@ Future<Map<String, Object>> _interleave(
   }
 
   final recipientErasureDelivery = isRecipientErasureDelivery(scenario);
-  final a = _Caller(
-    scenario.first,
-    // Let erasure reach the user row before starting delivery in this order.
-    pausePoint:
-        recipientErasureDelivery && scenario.first.path == 'account erasure'
-        ? LockStepHook.erasureAfterUserDeleteLock
-        : null,
-  );
+  final recipientErasureFirst =
+      recipientErasureDelivery && scenario.first.path == 'account erasure';
+  final a = _Caller(scenario.first);
   // In these replays, let the second caller pass its checkpoint so the
   // first caller stays paused until the second hits its PostgreSQL lock wait.
   final b = _Caller(
     scenario.second,
+    pausePoint: recipientErasureFirst
+        ? LockStepHook.deliveryAfterPostLock
+        : null,
     pauseAtCheckpoint:
-        !recipientErasureDelivery &&
+        (!recipientErasureDelivery || recipientErasureFirst) &&
         !(isTagRestoreErasure(scenario) &&
             scenario.first.checkpoint ==
                 LockStepHook.erasureAfterUserDeleteLock) &&
@@ -255,18 +258,56 @@ Future<Map<String, Object>> _interleave(
       : sqlPoints.isNotEmpty
       ? await holdSqlCheckpoint(db)
       : null;
+  final ownerScope = {'owner': owner};
+  // The after-wait hook is conditional. Hold the real owner lock until
+  // PostgreSQL confirms the anchor is queued, then let it reach the hook.
+  final ownerScopeHolder =
+      a.side.checkpoint == LockStepHook.anchorAfterScopeWait
+      ? (await db.execute(
+          Sql.named(
+            'SELECT pg_backend_pid(), pg_advisory_lock($_fixtureOwnerScopeKey)',
+          ),
+          parameters: ownerScope,
+        )).single.first
+      : null;
   final firstResult = a.run(first);
   Future<Map<String, Object>>? secondResult;
   var secondBlocked = false;
   final budget = Stopwatch()..start();
   const limit = Duration(seconds: 9);
   try {
-    await (sqlCheckpoint(a.side) != null
-            ? _waitForStop(db, a, sqlGate: sqlGate)
-            : Future.any<void>([a.reached, firstResult]))
-        .timeout(limit);
-    final started = b.run(second);
+    if (ownerScopeHolder is int) {
+      try {
+        await _waitForStop(db, a, blockedBy: ownerScopeHolder).timeout(limit);
+      } finally {
+        await db.execute(
+          Sql.named('SELECT pg_advisory_unlock($_fixtureOwnerScopeKey)'),
+          parameters: ownerScope,
+        );
+      }
+    }
+    await _waitForFirstCheckpoint(
+      db,
+      a,
+      firstResult,
+      sqlGate: sqlGate,
+    ).timeout(limit - budget.elapsed);
+    final started = a.startSecond(scenario, () => b.run(second));
     secondResult = started;
+    if (recipientErasureFirst) {
+      // Start delivery with erasure held at the declared hierarchy step.
+      // Then let erasure take the recipient row before delivery requests it.
+      await Future.any<void>([
+        b.reached,
+        started,
+      ]).timeout(limit - budget.elapsed);
+      a.resumeAndRearm(nextPoint: LockStepHook.erasureAfterUserDeleteLock);
+      await Future.any<void>([
+        a.reached,
+        firstResult,
+      ]).timeout(limit - budget.elapsed);
+      b.release();
+    }
     await _waitForStop(
       db,
       b,
@@ -338,10 +379,7 @@ Future<Map<String, Object>> _interleaveInviteLedger(
 ) async {
   final acceptFirst = scenario.first.path == 'invite accept';
   final accept = _Caller(acceptFirst ? scenario.first : scenario.second);
-  final ledger = _Caller(
-    acceptFirst ? scenario.second : scenario.first,
-    pauseAtCheckpoint: false,
-  );
+  final ledger = _Caller(acceptFirst ? scenario.second : scenario.first);
   final allowSecondWrite = Completer<bool>();
   final firstWrite = Completer<void>();
   final watch = Stopwatch()..start();
@@ -358,6 +396,7 @@ Future<Map<String, Object>> _interleaveInviteLedger(
   var gate = await armLedgerPairCheckpoint(db);
   var gateHeld = true;
   Future<void> releaseGate() async {
+    ledger.clearSqlPause();
     await releaseSqlCheckpoint(db);
     gateHeld = false;
   }
@@ -367,13 +406,15 @@ Future<Map<String, Object>> _interleaveInviteLedger(
   try {
     if (acceptFirst) {
       acceptResult = accept.run(first);
-      await wait(Future.any<void>([accept.reached, acceptResult]));
-      ledgerResult = runLedger();
+      await wait(_waitForFirstCheckpoint(db, accept, acceptResult));
+      ledgerResult = accept.startSecond(scenario, runLedger);
       await wait(_waitForStop(db, ledger, sqlGate: gate));
     } else {
       ledgerResult = runLedger();
-      await wait(_waitForStop(db, ledger, sqlGate: gate));
-      acceptResult = accept.run(second);
+      await wait(
+        _waitForFirstCheckpoint(db, ledger, firstWrite.future, sqlGate: gate),
+      );
+      acceptResult = ledger.startSecond(scenario, () => accept.run(second));
       await wait(Future.any<void>([accept.reached, acceptResult]));
     }
 
@@ -435,8 +476,8 @@ Future<Map<String, Object>> _interleaveImportAnchor(
   final firstResult = a.run(first);
   Future<Map<String, Object>>? secondResult;
   try {
-    await wait(Future.any<void>([a.reached, firstResult]));
-    final started = b.run(second);
+    await wait(_waitForFirstCheckpoint(db, a, firstResult));
+    final started = a.startSecond(scenario, () => b.run(second));
     secondResult = started;
     final importResult = importFirst ? firstResult : started;
     final anchorResult = importFirst ? started : firstResult;
@@ -468,11 +509,25 @@ Future<Map<String, Object>> _interleaveImportAnchor(
   };
 }
 
+Future<void> _waitForFirstCheckpoint(
+  Connection db,
+  _Caller caller,
+  Future<void> finished, {
+  int? sqlGate,
+}) => Future.any([
+  finished,
+  if (sqlCheckpoint(caller.side) == null)
+    caller.reached
+  else
+    _waitForStop(db, caller, sqlGate: sqlGate),
+]);
+
 Future<void> _waitForStop(
   Connection db,
   _Caller caller, {
   _Caller? first,
   int? sqlGate,
+  int? blockedBy,
 }) async {
   while (!caller.stopped) {
     final otherPid = first?.backend;
@@ -490,9 +545,10 @@ WHERE datname = current_database() AND pid = @pid::int
       if (blockers is List<Object?>) {
         final point = sqlCheckpoint(caller.side);
         if (point != null && blockers.contains(sqlGate)) {
-          unawaited(caller.visit(point));
+          caller.observeSqlPause(point);
           return;
         }
+        if (blockers.contains(blockedBy)) return;
         if (blockers.contains(int.tryParse(otherPid ?? ''))) return;
       }
     }
@@ -528,42 +584,77 @@ enum _Outcome {
 }
 
 final class _Caller implements PostgresObservation {
-  _Caller(this.side, {this.pauseAtCheckpoint = true, String? pausePoint})
-    : _pausePoint = pausePoint ?? side.checkpoint {
+  _Caller(this.side, {bool pauseAtCheckpoint = true, String? pausePoint})
+    : _dartCheckpoint = pauseAtCheckpoint && sqlCheckpoint(side) == null
+          ? pausePoint ?? side.checkpoint
+          : null {
     if (_dartCheckpoint case final point?) {
       _barrier.arm(point);
     }
   }
 
   final ScenarioSide side;
-  final bool pauseAtCheckpoint;
-  final String? _pausePoint;
-  String? get _dartCheckpoint =>
-      pauseAtCheckpoint && sqlCheckpoint(side) == null ? _pausePoint : null;
+  String? _dartCheckpoint;
   final _barrier = BarrierLockStepHook();
   final _start = Completer<void>();
   final _continue = Completer<void>();
   final _points = <String>{};
   final _transactions = <Object, List<({bool committed, String? sqlstate})>>{};
   bool _completed = false;
-  bool _reached = false;
+  String? _pausedAt;
+  Map<String, Object>? _stateAtSecondStart;
   String? backend;
 
-  Future<void> get reached => switch (_pausePoint) {
+  Future<void> get reached => switch (_dartCheckpoint) {
     final point? => _barrier.waitUntilReached(point),
     null => _start.future,
   };
 
   bool get completed => _completed;
-  bool get stopped => completed || _reached;
+  bool get stopped => completed || _pausedAt != null;
+
+  Future<Map<String, Object>> startSecond(
+    Scenario scenario,
+    Future<Map<String, Object>> Function() start,
+  ) {
+    final checkpoint = pointName(side);
+    final pausedAt = _pausedAt;
+    final paused = pausedAt != null;
+    final completed = _completed;
+    final transactionStarted = _start.isCompleted;
+    if (pausedAt != checkpoint ||
+        completed ||
+        (side.checkpoint == null && !transactionStarted)) {
+      throw StateError(
+        '${scenarioName(scenario)}: first caller must be held at $checkpoint '
+        'before starting the second caller '
+        '(visited: ${_points.join(', ')}, paused: $pausedAt, completed: $completed)',
+      );
+    }
+    _stateAtSecondStart = {
+      'heldAtSecondStart': checkpoint,
+      'pausedAtSecondStart': paused,
+      'completedAtSecondStart': completed,
+      if (side.checkpoint == null)
+        'transactionStartedAtSecondStart': transactionStarted,
+    };
+    return start();
+  }
 
   Future<void> visit(String point) async {
     _points.add(point);
-    if (pauseAtCheckpoint && !_continue.isCompleted && point == _pausePoint) {
-      _reached = true;
+    if (!_continue.isCompleted && point == _dartCheckpoint) {
+      _pausedAt = point;
     }
     await _barrier.pause(point);
   }
+
+  void observeSqlPause(String point) {
+    _points.add(point);
+    _pausedAt = point;
+  }
+
+  void clearSqlPause() => _pausedAt = null;
 
   @override
   void acquiredBackend(String? pid) => backend = pid;
@@ -579,7 +670,7 @@ final class _Caller implements PostgresObservation {
       await getIt<TenturaDb>().customStatement("SET LOCAL $setting = 'on'");
     }
     if (side.checkpoint != null || _start.isCompleted) return;
-    _reached = true;
+    if (!_continue.isCompleted) _pausedAt = pointName(side);
     _start.complete();
     await _continue.future;
   }
@@ -595,18 +686,20 @@ final class _Caller implements PostgresObservation {
     ));
   }
 
-  void resumeAndRearm() {
-    final point = side.checkpoint;
+  void resumeAndRearm({String? nextPoint}) {
+    final point = _dartCheckpoint;
     if (point == null) throw StateError('A repeating checkpoint is required');
+    final next = nextPoint ?? point;
     _barrier
       ..release(point)
-      ..arm(point);
-    _reached = false;
+      ..arm(next);
+    _dartCheckpoint = next;
+    _pausedAt = null;
   }
 
   void release() {
     if (_continue.isCompleted) return;
-    _reached = false;
+    _pausedAt = null;
     if (_dartCheckpoint case final point?) {
       _barrier.release(point);
     }
@@ -644,6 +737,7 @@ final class _Caller implements PostgresObservation {
       ...describeSide(side),
       'outcome': outcome.label,
       'call': {
+        ...?_stateAtSecondStart,
         'completion': error == null ? 'returned' : 'threw',
         'sqlstate': sqlstate,
         'points': _points.toList(),
