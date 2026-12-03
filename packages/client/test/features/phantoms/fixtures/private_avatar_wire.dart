@@ -99,6 +99,12 @@ class PrivateAvatarWire {
   List<int> get pickedBytes => _picker.bytes;
   int get picks => _picker.picks;
 
+  void chooseNextPhoto(({Uint8List bytes, String name}) photo) {
+    _picker
+      ..bytes = photo.bytes
+      ..name = photo.name;
+  }
+
   List<int> expectedPhotoBytes(String id) => _seedPhotos[id] ?? pickedBytes;
 
   void releaseUploadResponse() => _uploadResponseGate?.complete();
@@ -458,8 +464,8 @@ http.StreamedResponse _json(Map<String, Object?> body) => http.StreamedResponse(
 class _GalleryPicker extends ImagePickerPlatform {
   _GalleryPicker(this.bytes, this.name);
 
-  final Uint8List bytes;
-  final String name;
+  Uint8List bytes;
+  String name;
   int picks = 0;
 
   @override
@@ -469,7 +475,13 @@ class _GalleryPicker extends ImagePickerPlatform {
   }) async {
     expect(source, ImageSource.gallery);
     picks++;
-    return XFile.fromData(bytes, name: name, mimeType: lookupMimeType(name));
+    return XFile.fromData(
+      bytes,
+      // XFile derives its name from the path on the VM.
+      path: name,
+      name: name,
+      mimeType: lookupMimeType(name),
+    );
   }
 }
 

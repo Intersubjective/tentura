@@ -230,7 +230,9 @@ img.Image _decodeAvatar(Uint8List bytes) {
   }
   try {
     return img.decodeJpg(bytes) ?? (throw invalidJpeg);
-  } on img.ImageException {
-    throw invalidJpeg;
+  } catch (error) {
+    // The decoder can read past the available bytes in a truncated JPEG scan.
+    if (error case img.ImageException() || RangeError()) throw invalidJpeg;
+    rethrow;
   }
 }

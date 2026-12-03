@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
+import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
@@ -44,6 +45,7 @@ import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import 'fixtures/private_avatar_wire.dart';
+import 'fixtures/rejected_private_photo.dart';
 
 const _en = Locale('en');
 const _ru = Locale('ru');
@@ -51,6 +53,153 @@ const _privateWord = 'phantom|фантом';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Rejecting a private photo pick', () {
+    final l10n = lookupL10n(_ru);
+    for (final rejected in RejectedPrivatePhoto.values) {
+      testWidgets(
+        'the person panel keeps the saved photo after picking ${rejected.description}',
+        (tester) async {
+          final wire = PrivateAvatarWire(
+            savedAvatars: [accountHolderId],
+            pickedImage: rejected.pick,
+            uploadError: wireRejectsInvalidJpeg(rejected),
+          );
+          await _withField(tester, wire, _ru, (_) async {
+            final panel = await _openPanel(tester, accountHolderId, 'Anna');
+            final avatar = _in(panel, find.byType(PrivatePersonAvatar));
+            final objectKey = wire.objectKeyFor(accountHolderId);
+            expect(
+              tester.widget<PrivatePersonAvatar>(avatar).objectKey,
+              objectKey,
+            );
+            _expectPrivatePhoto(panel, wire, accountHolderId);
+            await _press(
+              tester,
+              _expectPhotoControl(tester, panel, _ru, _PhotoAction.change),
+            );
+            await pumpPrivatePhotoFeedback(tester);
+
+            expect(wire.picks, 1);
+            expect(
+              tester.widget<PrivatePersonAvatar>(avatar).objectKey,
+              objectKey,
+            );
+            _expectPrivatePhoto(panel, wire, accountHolderId);
+            _expectPhotoControl(tester, panel, _ru, _PhotoAction.remove);
+            expect(tester.takeException(), isNull);
+            expect(
+              {
+                'snack messages': privatePhotoSnackMessages(tester, l10n),
+                'photo mutations': wire.calls
+                    .where(
+                      (call) =>
+                          call.isMutation &&
+                          call.field.startsWith('personPrivateAvatar'),
+                    )
+                    .map((call) => call.field)
+                    .toList(),
+              },
+              {
+                'snack messages': [
+                  localizedPrivatePhotoError(_ru, size: rejected.isSizeError),
+                ],
+                'photo mutations': isEmpty,
+              },
+            );
+          });
+        },
+        timeout: const Timeout(Duration(seconds: 45)),
+      );
+    }
+
+    for (final rejected in RejectedPrivatePhoto.values.where(
+      (pick) => pick != RejectedPrivatePhoto.corruptJpeg,
+    )) {
+      for (final hasDraftPhoto in [false, true]) {
+        testWidgets(
+          'the Add person form keeps ${hasDraftPhoto ? 'its original preview' : 'the preview empty'} after picking ${rejected.description}',
+          (tester) async {
+            final wire = PrivateAvatarWire(
+              pickedImage: hasDraftPhoto ? validPrivatePhoto : rejected.pick,
+              uploadErrorFor: (call) =>
+                  listEquals(call.file, rejected.pick.bytes)
+                  ? wireRejectsInvalidJpeg(rejected)
+                  : null,
+            );
+            await _withField(tester, wire, _ru, (_) async {
+              final controls = await _openAddPerson(tester, _ru, name: 'Sam');
+              final preview = _in(controls, find.byType(Image));
+              if (hasDraftPhoto) {
+                await _tapPhoto(tester, controls, _ru, _PhotoAction.add);
+                expect(preview, findsOneWidget);
+                wire.chooseNextPhoto(rejected.pick);
+              } else {
+                expect(preview, findsNothing);
+              }
+
+              final action = hasDraftPhoto
+                  ? _PhotoAction.change
+                  : _PhotoAction.add;
+              await _press(
+                tester,
+                _expectPhotoControl(tester, controls, _ru, action),
+              );
+              await pumpPrivatePhotoFeedback(tester);
+              final invalidPickSnack = privatePhotoSnackMessages(tester, l10n);
+              final previews = tester.widgetList<Image>(preview).map((widget) {
+                final provider = widget.image;
+                return provider is MemoryImage &&
+                    listEquals(provider.bytes, validPrivatePhoto.bytes);
+              }).toList();
+              final photoButton = find.widgetWithText(
+                OutlinedButton,
+                hasDraftPhoto ? l10n.personPhotoChange : l10n.personPhotoAdd,
+              );
+              final enabledPhotoButtons = tester
+                  .widgetList<OutlinedButton>(
+                    photoButton,
+                  )
+                  .where((button) => button.onPressed != null)
+                  .length;
+              final pickException = tester.takeException();
+              final prematureUploads = wire.uploads.length;
+
+              await _press(tester, find.text(l10n.personCreateSave));
+              await pumpPrivatePhotoFeedback(tester);
+              expect(wire.picks, hasDraftPhoto ? 2 : 1);
+              expect(wire.createdIds, hasLength(1));
+              expect(
+                {
+                  'snack messages': invalidPickSnack,
+                  'previews of the original photo': previews,
+                  'enabled photo buttons': enabledPhotoButtons,
+                  'uploads before Save': prematureUploads,
+                  'photo uploaded by Save': wire.uploads
+                      .map((call) => isValidPrivatePhotoUpload(call.file))
+                      .toList(),
+                  'exception while picking': pickException,
+                },
+                {
+                  'snack messages': [
+                    localizedPrivatePhotoError(_ru, size: rejected.isSizeError),
+                  ],
+                  'previews of the original photo': hasDraftPhoto
+                      ? [true]
+                      : <bool>[],
+                  'enabled photo buttons': 1,
+                  'uploads before Save': 0,
+                  'photo uploaded by Save': hasDraftPhoto ? [true] : <bool>[],
+                  'exception while picking': null,
+                },
+              );
+            });
+          },
+          timeout: const Timeout(Duration(seconds: 45)),
+        );
+      }
+    }
+  });
 
   group('Private avatar display and caching', () {
     testWidgets('the Field and the person panel share one photo download', (
@@ -1020,6 +1169,7 @@ Future<void> _withField(
         scope
           ..registerSingleton<RemoteApiService>(remote)
           ..registerSingleton<RemoteRequestClient>(remote)
+          ..registerSingleton<Logger>(Logger('private-avatar-field-test'))
           ..registerSingleton<ImageRepository>(images)
           ..registerSingleton<BeaconImagePort>(images)
           ..registerSingleton<ConstellationFieldStoreCase>(fixture.store)

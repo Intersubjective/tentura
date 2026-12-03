@@ -8,12 +8,14 @@ import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
 import 'package:tentura/ui/util/share_link.dart';
+import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../domain/entity/person_note.dart';
 import '../../domain/exception.dart';
 import '../../domain/use_case/phantom_creation_case.dart';
+import 'private_avatar_error.dart';
 
 Future<void> showPhantomCreateSheet(
   BuildContext context, {
@@ -117,7 +119,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
       if (mounted) {
         showSnackBar(
           context,
-          text: L10n.of(context)!.errorGenericAction,
+          text: privateAvatarErrorMessage(L10n.of(context)!, error),
           isError: true,
           error: error,
           stackTrace: trace,
@@ -371,11 +373,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                 ),
                 SizedBox(height: tt.rowGap),
               ],
-              FilledButton(
-                onPressed: canSubmit
-                    ? () => _submit(context, _CreateAction.save)
-                    : null,
-                child: Text(l10n.personCreateSave),
+              SnackBarClearance(
+                child: FilledButton(
+                  onPressed: canSubmit
+                      ? () => _submit(context, _CreateAction.save)
+                      : null,
+                  child: Text(l10n.personCreateSave),
+                ),
               ),
             ],
           ),

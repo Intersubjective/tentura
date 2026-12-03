@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -8,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura/domain/exception/private_photo_pick_exception.dart';
 import 'package:tentura/domain/port/beacon_image_port.dart';
 
 import 'avatar_crop_mask.dart';
@@ -24,12 +26,22 @@ const _kCroppedAvatarFileName = 'avatar_crop.jpg';
 class ImageRepository implements BeaconImagePort {
   final _imagePicker = ImagePicker();
 
+  /// Picks and prepares a private photo for preview and upload.
   Future<ImagePicked?> pickImage() async {
-    // The private avatar upload applies a pixel-area limit to the original.
-    final xFile = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
+    final xFile = await _imagePicker.pickImage(source: ImageSource.gallery);
+    if (xFile == null) return null;
+    if (await xFile.length() > kMaxImageUploadBytes) {
+      throw PrivatePhotoPickException.tooLarge;
+    }
+    final bytes = await xFile.readAsBytes();
+    if (bytes.length > kMaxImageUploadBytes) {
+      throw PrivatePhotoPickException.tooLarge;
+    }
+
+    return ImagePicked(
+      bytes: _preparePrivatePhoto(bytes),
+      fileName: xFile.name,
     );
-    return xFile == null ? null : await _xFileToPicked(xFile);
   }
 
   /// Gallery pick, then native/web crop UI (1:1).
@@ -164,4 +176,47 @@ class ImageRepository implements BeaconImagePort {
       fileName: fileName,
     );
   }
+}
+
+Uint8List _preparePrivatePhoto(Uint8List bytes) {
+  final img.Decoder? decoder;
+  final img.Image? decoded;
+  try {
+    decoder = img.findDecoderForData(bytes);
+    if (decoder is img.PngDecoder) {
+      // Read the PNG header before inflating its pixel data.
+      final info = decoder.startDecode(bytes);
+      if (info == null || info.width <= 0 || info.height <= 0) {
+        throw PrivatePhotoPickException.invalidFormat;
+      }
+      if (info.width > kMaxPrivateAvatarPixels ~/ info.height) {
+        throw PrivatePhotoPickException.tooLarge;
+      }
+      decoded = decoder.decodeFrame(0);
+    } else {
+      decoded = decoder?.decode(bytes, frame: 0);
+    }
+  } catch (error) {
+    // The decoder can report malformed bytes as a range error on a short scan.
+    if (error case img.ImageException() || FormatException() || RangeError()) {
+      throw PrivatePhotoPickException.invalidFormat;
+    }
+    rethrow;
+  }
+  if (decoded == null) throw PrivatePhotoPickException.invalidFormat;
+
+  final pixels = decoded.width * decoded.height;
+  if (pixels <= kMaxPrivateAvatarPixels) {
+    return decoder is img.JpegDecoder ? bytes : img.encodeJpg(decoded);
+  }
+
+  final scale = math.sqrt(kMaxPrivateAvatarPixels / pixels);
+  return img.encodeJpg(
+    img.copyResize(
+      decoded,
+      width: math.max(1, (decoded.width * scale).floor()),
+      height: math.max(1, (decoded.height * scale).floor()),
+      interpolation: img.Interpolation.average,
+    ),
+  );
 }

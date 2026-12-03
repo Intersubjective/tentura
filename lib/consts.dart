@@ -108,6 +108,9 @@ const String kUserAgent = kAppTitle;
 const kContentTypeHtml = 'text/html';
 const kContentTypeJpeg = 'image/jpeg';
 
+/// Maximum file size for an image upload, including a private photo pick.
+const kMaxImageUploadBytes = 10 * 1024 * 1024;
+
 /// Bound decoder and BlurHash work while allowing a 1024×1024 private avatar.
 const kMaxPrivateAvatarPixels = 1024 * 1024;
 
