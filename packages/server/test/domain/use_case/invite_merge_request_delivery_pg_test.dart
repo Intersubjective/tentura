@@ -111,7 +111,14 @@ Future<void> main() async {
                   );
               recipient = user.id;
             } else {
-              recipient = await fixture.addUser(5);
+              recipient = _joiner;
+              final preview = await _inviteRequest(
+                api,
+                'GET',
+                '/api/v2/invite/${share.invite}/preview?r=${share.request}',
+                recipient,
+              );
+              expect(preview, containsPair('callerStatus', 'existing-user'));
               final accepted = await _inviteRequest(
                 api,
                 'POST',
