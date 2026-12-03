@@ -36,6 +36,7 @@ import 'package:tentura_server/domain/use_case/transactional_attention_case.dart
 
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/owner_graph_contention.dart';
+import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -243,7 +244,41 @@ Future<void> main() async {
               );
             }
 
+            final listener = await Connection.open(
+              target.databaseEnv.pgEndpoint,
+              settings: target.databaseEnv.pgEndpointSettings,
+            );
+            addTearDown(listener.close);
+            await listener.execute('LISTEN entity_changes');
+            final recorder = PgNotificationRecorder(
+              listener.channels['entity_changes'],
+            );
+            addTearDown(recorder.cancel);
+
+            Future<void> barrier(String token) => fixture.writer.execute(
+              Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+              parameters: {
+                'payload': jsonEncode({'entity': 'barrier', 'id': token}),
+              },
+            );
+
+            Iterable<_Row> notificationUpdates() => recorder.messages.where(
+              (message) =>
+                  message['entity'] == 'notification' &&
+                  message['event'] == 'update',
+            );
+
             await fixture.decline(saved, merge);
+            await recorder.flush(sendBarrier: barrier);
+            expect(notificationUpdates(), [
+              {
+                'entity': 'notification',
+                'event': 'update',
+                'id': _owner,
+                'user_ids': [_owner],
+                'actor_user_id': _owner,
+              },
+            ], reason: 'Other Activity sessions for the owner need to refetch');
             expect(await fixture.forwardEdges(saved.request), isEmpty);
             final annaAfter = await fixture.recipientAttentionSnapshot(_anna);
             expect(
@@ -272,7 +307,10 @@ Future<void> main() async {
             expect(await fixture.offerReceipts(), remaining);
 
             final kept = await fixture.savedRow(saved);
+            recorder.messages.clear();
             await fixture.cancelOffer(saved, merge);
+            await recorder.flush(sendBarrier: barrier);
+            expect(notificationUpdates(), isEmpty);
             expect(await fixture.savedRow(saved), kept);
             expect(await fixture.forwardEdges(saved.request), isEmpty);
             await fixture.expectRecipientAttentionSnapshot(_anna, annaBefore);
