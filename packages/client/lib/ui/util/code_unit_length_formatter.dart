@@ -116,3 +116,68 @@ class CodeUnitLengthLimitingTextInputFormatter extends TextInputFormatter {
 
   static bool _isLowSurrogate(int unit) => unit >= 0xDC00 && unit <= 0xDFFF;
 }
+
+/// Caps a field at [maxLength] Unicode code points — the unit
+/// `ContactCase.normalizeName` and phantom display names use on the server.
+///
+/// `CodeUnitLengthLimitingTextInputFormatter` counts UTF-16 units, so two
+/// supplementary letters can pass the client cap but fail server validation.
+class CodePointLengthLimitingTextInputFormatter extends TextInputFormatter {
+  const CodePointLengthLimitingTextInputFormatter(
+    this.maxLength, {
+    this.onTruncated,
+  });
+
+  final int maxLength;
+
+  final VoidCallback? onTruncated;
+
+  static int codePointLength(String text) => text.runes.length;
+
+  /// Longest prefix of [text] with at most [maxLength] code points.
+  static String truncate(String text, int maxLength) {
+    if (text.runes.length <= maxLength) return text;
+    return String.fromCharCodes(text.runes.take(maxLength));
+  }
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (codePointLength(newValue.text) <= maxLength) return newValue;
+    if (newValue.composing.isValid && !newValue.composing.isCollapsed) {
+      return newValue;
+    }
+    if (codePointLength(oldValue.text) > maxLength &&
+        codePointLength(newValue.text) <= codePointLength(oldValue.text)) {
+      return newValue;
+    }
+    final old = oldValue.text;
+    final text = newValue.text;
+    final prefix = CodeUnitLengthLimitingTextInputFormatter._commonPrefix(
+      old,
+      text,
+    );
+    final suffix = CodeUnitLengthLimitingTextInputFormatter._commonSuffix(
+      old,
+      text,
+      prefix,
+    );
+    final inserted = text.substring(prefix, text.length - suffix);
+    final room =
+        maxLength - (codePointLength(text) - codePointLength(inserted));
+    final kept = room <= 0 ? '' : truncate(inserted, room);
+    if (kept.isEmpty) return oldValue;
+    var result =
+        text.substring(0, prefix) + kept + text.substring(text.length - suffix);
+    if (codePointLength(result) > maxLength) {
+      result = truncate(result, maxLength);
+    }
+    onTruncated?.call();
+    return TextEditingValue(
+      text: result,
+      selection: TextSelection.collapsed(offset: result.length),
+    );
+  }
+}
