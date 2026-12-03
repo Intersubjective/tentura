@@ -345,14 +345,20 @@ final class PhantomCase {
         if (progress?.chunk case final prior?) {
           // Revalidate positive matches against current visibility. A replay
           // must never turn a saved miss or an unchecked row into a match.
+          // Legacy chunks have no check counts and revalidate the whole row.
           final created = [
             for (final (index, row) in prior.indexed)
               (
                 id: row.id,
+                checkedEmailCount: row.checkedEmailCount,
                 alreadyOnTentura: row.alreadyOnTentura == true
                     ? await _contactChecks.hasVisibleEmailMatch(
                         ownerId,
-                        rows[index].emails,
+                        switch (row.checkedEmailCount) {
+                          final count? =>
+                            rows[index].emails.take(count).toList(),
+                          null => rows[index].emails,
+                        },
                       )
                     : row.alreadyOnTentura,
               ),
@@ -381,7 +387,9 @@ final class PhantomCase {
           name: row.name,
           emoji: null,
         );
-        var allEmailsChecked = row.emails.isNotEmpty;
+        // The daily quota uses the transaction's UTC date and only increases
+        // within this transaction, so successful checks form a prefix.
+        var checkedEmailCount = 0;
         var anyEmailMatched = false;
         for (var i = 0; i < row.emails.length || i < row.phones.length; i++) {
           final email = i < row.emails.length ? row.emails[i] : null;
@@ -399,15 +407,19 @@ final class PhantomCase {
             ownerId,
             email,
           );
-          allEmailsChecked &= check != null;
-          anyEmailMatched |= check?.alreadyOnTentura == true;
-          reachedDailyLimit |= check?.reachedDailyLimit == true;
+          if (check == null) continue;
+          checkedEmailCount++;
+          anyEmailMatched |= check.alreadyOnTentura;
+          reachedDailyLimit |= check.reachedDailyLimit;
         }
         created.add((
           id: id,
+          checkedEmailCount: checkedEmailCount,
           alreadyOnTentura: anyEmailMatched
               ? true
-              : (allEmailsChecked ? false : null),
+              : (checkedEmailCount > 0 && checkedEmailCount == row.emails.length
+                    ? false
+                    : null),
         ));
       }
       if (created.isNotEmpty) {
