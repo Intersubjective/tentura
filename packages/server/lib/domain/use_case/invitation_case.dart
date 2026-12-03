@@ -232,12 +232,21 @@ final class InvitationCase extends UseCaseBase {
       return invalid;
     }
 
-    final beacon = await _previewBeaconForInvite(
+    final excerpt = await _previewBeaconForInvite(
       invitation,
       codeStatus,
       requestId,
       callerUserId,
     );
+    final InvitePreviewBeacon? beacon;
+    switch (excerpt) {
+      case _BlockedRequestPreview():
+        return invalid;
+      case _RequestOrPostExcerpt(:final value):
+        beacon = value;
+      case null:
+        beacon = null;
+    }
 
     final phantomInvite = invitation.phantomId != null;
     final InviteCallerStatus callerStatus;
@@ -276,7 +285,7 @@ final class InvitationCase extends UseCaseBase {
     );
   }
 
-  Future<InvitePreviewBeacon?> _previewBeaconForInvite(
+  Future<_InviteExcerpt?> _previewBeaconForInvite(
     InvitationEntity invitation,
     InviteCodeStatus codeStatus,
     String? requestId,
@@ -322,9 +331,11 @@ final class InvitationCase extends UseCaseBase {
       beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
     } on OwnerlessRequest catch (request) {
       return phantomId == null && codeStatus == InviteCodeStatus.available
-          ? InvitePreviewBeacon.lapsedRequest(
-              id: beaconId,
-              title: request.title,
+          ? _RequestOrPostExcerpt(
+              InvitePreviewBeacon.lapsedRequest(
+                id: beaconId,
+                title: request.title,
+              ),
             )
           : null;
     } catch (_) {
@@ -339,6 +350,15 @@ final class InvitationCase extends UseCaseBase {
     );
 
     if (beacon.kind == BeaconKind.request) {
+      if (callerUserId != null &&
+          beacon.author.id != issuerId &&
+          await _userBlockRepository.isBlockedPair(
+            a: callerUserId,
+            b: beacon.author.id,
+          )) {
+        return const _BlockedRequestPreview();
+      }
+
       if (deliveredTo != null) {
         if (!await _guard.canReadContent(
           beaconId: beaconId,
@@ -367,18 +387,22 @@ final class InvitationCase extends UseCaseBase {
               },
             )) {
           return phantomId == null
-              ? InvitePreviewBeacon.lapsedRequest(
-                  id: beacon.id,
-                  title: beacon.title,
+              ? _RequestOrPostExcerpt(
+                  InvitePreviewBeacon.lapsedRequest(
+                    id: beacon.id,
+                    title: beacon.title,
+                  ),
                 )
               : null;
         }
       }
-      return InvitePreviewBeacon.visible(
-        id: beacon.id,
-        kind: beacon.kind,
-        title: beacon.title,
-        description: beacon.description,
+      return _RequestOrPostExcerpt(
+        InvitePreviewBeacon.visible(
+          id: beacon.id,
+          kind: beacon.kind,
+          title: beacon.title,
+          description: beacon.description,
+        ),
       );
     }
 
@@ -405,11 +429,13 @@ final class InvitationCase extends UseCaseBase {
         ? (await _room?.getRoomMessageById(rootId))?.body ?? ''
         : beacon.description;
 
-    return InvitePreviewBeacon.visible(
-      id: beacon.id,
-      title: beacon.title,
-      description: description,
-      kind: beacon.kind,
+    return _RequestOrPostExcerpt(
+      InvitePreviewBeacon.visible(
+        id: beacon.id,
+        title: beacon.title,
+        description: description,
+        kind: beacon.kind,
+      ),
     );
   }
 
@@ -697,4 +723,18 @@ final class InvitationCase extends UseCaseBase {
     invitationId: invitationId,
     userId: userId,
   );
+}
+
+sealed class _InviteExcerpt {
+  const _InviteExcerpt();
+}
+
+final class _BlockedRequestPreview extends _InviteExcerpt {
+  const _BlockedRequestPreview();
+}
+
+final class _RequestOrPostExcerpt extends _InviteExcerpt {
+  const _RequestOrPostExcerpt(this.value);
+
+  final InvitePreviewBeacon value;
 }

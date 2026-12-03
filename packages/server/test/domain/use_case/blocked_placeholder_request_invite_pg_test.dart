@@ -12,8 +12,10 @@ import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
@@ -80,6 +82,61 @@ Future<void> main() async {
     Future<_Pending> shareRequest() async => fixture.pending(
       request: await fixture.request(title: title, description: excerpt),
     );
+
+    for (final (direction, blocker, blocked) in [
+      ('the author blocks the caller', _owner, _joiner),
+      ('the caller blocks the author', _joiner, _owner),
+    ]) {
+      test(
+        'a forwarded Request invite preview matches an unknown code when $direction',
+        () async {
+          final bob = await fixture.addUser();
+          final request = await fixture.request(
+            title: title,
+            description: excerpt,
+          );
+          await fixture.addLiveForward(request, bob);
+          final invite = await getIt<InvitationCase>().create(
+            userId: bob,
+            addresseeName: 'Carol',
+            beaconId: request,
+          );
+
+          Future<_Row> preview(String code, String caller) => _inviteRequest(
+            api,
+            'GET',
+            '/api/v2/invite/$code/preview',
+            caller,
+          );
+
+          final availableExcerpt = _hasFields({
+            'codeStatus': 'available',
+            'beacon': _hasFields({
+              'id': request,
+              'title': title,
+              'description': excerpt,
+            }),
+          });
+          expect(await preview(invite.id, _joiner), availableExcerpt);
+
+          await getIt<UserBlockCase>().block(
+            blockerId: blocker,
+            blockedId: blocked,
+            cascadeMode: 0,
+          );
+
+          expect(await preview(invite.id, bob), availableExcerpt);
+          final unknownPreview = await preview(generateId('I'), _joiner);
+          expect(unknownPreview, {
+            'inviter': null,
+            'codeStatus': 'invalid',
+            'callerStatus': 'anonymous',
+            'suggestedAction': 'invalid',
+          });
+          expect(await preview(invite.id, _joiner), unknownPreview);
+        },
+      );
+    }
 
     for (final (direction, visitorBlocksOwner) in [
       ('the visitor blocks the owner', true),
@@ -423,8 +480,8 @@ VALUES (@user, @user, @key)
       (await sql(
             '''
 INSERT INTO public.beacon
-  (user_id, title, description, status, is_discoverable, published_at)
-VALUES (@author, @title, @description, @status, false, now())
+  (user_id, title, description, status, forward_policy, is_discoverable, published_at)
+VALUES (@author, @title, @description, @status, @policy, false, now())
 RETURNING id
 ''',
             {
@@ -432,9 +489,18 @@ RETURNING id
               'title': title,
               'description': description,
               'status': BeaconStatus.open.smallintValue,
+              'policy': BeaconForwardPolicyValue.open.value,
             },
           )).single.single!
           as String;
+
+  Future<void> addLiveForward(String request, String recipient) => sql(
+    '''
+INSERT INTO public.beacon_forward_edge (beacon_id, sender_id, recipient_id)
+VALUES (@request, @author, @recipient)
+''',
+    {'request': request, 'author': _owner, 'recipient': recipient},
+  );
 
   Future<_Pending> pending({String? person, String? request}) async {
     final phantoms = getIt<PhantomCase>();
