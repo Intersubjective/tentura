@@ -366,6 +366,46 @@ void main() {
     },
   );
 
+  group('the coordinated client version check', () {
+    final floor = Version.parse(kDefaultMinClientVersion);
+    final laterPatch = Version(floor.major, floor.minor, floor.patch + 1);
+
+    Future<void> expectConfiguration({required int exitCode}) {
+      const dependency = 'server/test/$_serverTest';
+      File.fromUri(sourcePackages.resolve(dependency)).copySync(
+        stagedFile('packages/$dependency').path,
+      );
+      return expectReleaseCheckExit(
+        'server',
+        'client_release_configuration_test.dart',
+        testName: 'the coordinated client ships one unsuffixed release version',
+        expectedExitCode: exitCode,
+      );
+    }
+
+    for (final (description, version, exitCode) in [
+      ('accepts the floor', floor, 0),
+      ('accepts a later patch', laterPatch, 0),
+      ('rejects a version below the floor', Version(0, 0, 0), 1),
+      ('rejects a prerelease suffix', Version.parse('$laterPatch-rc.1'), 1),
+      ('rejects a build suffix', Version.parse('$laterPatch+ci.1'), 1),
+    ]) {
+      test(description, () async {
+        setClientVersion(version);
+        await expectConfiguration(exitCode: exitCode);
+      });
+    }
+
+    test('rejects a duplicate version', () async {
+      setClientVersion(floor);
+      stagedFile(_clientPubspecPath).writeAsStringSync(
+        '\nversion: $floor\n',
+        mode: FileMode.append,
+      );
+      await expectConfiguration(exitCode: 1);
+    });
+  });
+
   test(
     'a compatible client patch passes when release inputs take longer to read',
     () async {

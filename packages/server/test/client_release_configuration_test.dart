@@ -8,8 +8,9 @@ import 'package:test/test.dart';
 
 import 'coordinated_client_release_test.dart'
     show expectClientReleaseTerminology;
+import 'support/shipped_client_version.dart';
 
-const _releaseVersion = '7.83.0';
+const _coordinatedFloor = '7.83.0';
 
 void main() {
   test('the coordinated client ships one unsuffixed release version', () async {
@@ -19,17 +20,19 @@ void main() {
       contains('flutter_bootstrap.js?v=0.0.0-dev'),
     );
 
-    final versions = File('../client/pubspec.yaml').readAsLinesSync().where(
+    final pubspec = File('../client/pubspec.yaml');
+    final versions = pubspec.readAsLinesSync().where(
       (line) => line.startsWith('version:'),
     );
-    expect(versions, ['version: $_releaseVersion']);
+    expect(versions, [matches(RegExp(r'^version: \d+\.\d+\.\d+$'))]);
+    expectShippedClientMeetsServerMinimum(pubspec: pubspec);
   });
 
   test('the server defaults to the coordinated client floor', () {
     expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
     expect(
       (compiled: kDefaultMinClientVersion, resolved: Env().minClientVersion),
-      (compiled: _releaseVersion, resolved: _releaseVersion),
+      (compiled: _coordinatedFloor, resolved: _coordinatedFloor),
     );
   });
 
@@ -45,8 +48,8 @@ void main() {
         ),
       },
       {
-        'comments': [contains('$comment$_releaseVersion)')],
-        'overrides': ['$override$_releaseVersion'],
+        'comments': [contains('$comment$_coordinatedFloor)')],
+        'overrides': ['$override$_coordinatedFloor'],
       },
     );
   });
