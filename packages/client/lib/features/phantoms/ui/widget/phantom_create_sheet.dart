@@ -69,7 +69,8 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   bool _busy = false;
   String? _saveError;
 
-  String? get _validName => _name.length >= kTitleMinLength ? _name : null;
+  String? get _validName =>
+      _name.runes.length >= kTitleMinLength ? _name : null;
   bool get _noteTooLong => _note.runes.length > kPersonNoteMaxLength;
 
   @override
@@ -242,7 +243,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                 enabled: canEditPerson,
                 textCapitalization: TextCapitalization.words,
                 inputFormatters: const [
-                  CodeUnitLengthLimitingTextInputFormatter(kTitleMaxLength),
+                  CodePointLengthLimitingTextInputFormatter(kTitleMaxLength),
                 ],
                 onChanged: (name) => _changeName(name, l10n),
               ),

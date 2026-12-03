@@ -52,6 +52,23 @@ void main() {
     );
   });
 
+  test('code-point formatter caps by runes, not UTF-16 units', () {
+    const cpFormatter = CodePointLengthLimitingTextInputFormatter(3);
+    // Mathematical bold A/B/C: three code points, six UTF-16 units.
+    const name = '\u{1D400}\u{1D401}\u{1D402}\u{1D403}';
+    expect(name.runes.length, 4);
+    expect(name.length, 8);
+    final value = cpFormatter.formatEditUpdate(
+      TextEditingValue.empty,
+      const TextEditingValue(
+        text: name,
+        selection: TextSelection.collapsed(offset: 8),
+      ),
+    );
+    expect(value.text.runes.length, 3);
+    expect(value.text.length, 6);
+  });
+
   test('leaves a composing (IME) value alone until it commits', () {
     // Three phonetic letters on top of 5 units: over the cap while composing.
     const composing = TextEditingValue(
