@@ -136,8 +136,16 @@ WITH revoked AS (
   WHERE forward.phantom_id = revoked.phantom_id
     AND forward.sender_id = revoked.user_id
     AND forward.state = 'pending'
+  RETURNING forward.beacon_id
 )
-SELECT id FROM revoked
+SELECT revoked.id,
+  CASE WHEN affected.beacon_id IS NOT NULL THEN
+    public.emit_realtime_entity_change(
+      'forward', affected.beacon_id, 'update', ARRAY[revoked.user_id]
+    )::text
+  END AS forward_invalidation
+FROM revoked
+LEFT JOIN (SELECT DISTINCT beacon_id FROM lapsed) AS affected ON TRUE
 ''',
         variables: [
           Variable.withString(invitationId),

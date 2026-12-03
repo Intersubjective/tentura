@@ -26,6 +26,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -220,6 +221,40 @@ Future<void> main() async {
             beaconId: firstRequest,
           );
           expect(await hasPending(), isTrue);
+          Future<Object?> listedForwards() async => _field(
+            await api.post(
+              r'query PendingForwards($id: String!) {'
+              r' beaconPendingForwards(beaconId: $id) { phantomId state } }',
+              variables: {'id': firstRequest},
+            ),
+            'beaconPendingForwards',
+          );
+          expect(
+            await listedForwards(),
+            unorderedEquals([
+              {'phantomId': person, 'state': 'pending'},
+              {'phantomId': other, 'state': 'pending'},
+            ]),
+          );
+
+          final listener = await Connection.open(
+            target.databaseEnv.pgEndpoint,
+            settings: target.databaseEnv.pgEndpointSettings,
+          );
+          addTearDown(listener.close);
+          await listener.execute('LISTEN entity_changes');
+          final recorder = PgNotificationRecorder(
+            listener.channels['entity_changes'],
+          );
+          addTearDown(recorder.cancel);
+          Future<void> barrier(String token) => fixtures.sql(
+            "SELECT pg_notify('entity_changes', @payload)",
+            {
+              'payload': jsonEncode({'entity': 'barrier', 'id': token}),
+            },
+          );
+          Iterable<Map<String, Object?>> forwardHints() => recorder.messages
+              .where((message) => message['entity'] == 'forward');
 
           expect(await api.deleteInvite(code, actor: _author), isFalse);
           expect(await fixtures.invitations(), invitationsBefore);
@@ -241,7 +276,25 @@ Future<void> main() async {
             firstRequest,
           );
 
+          await recorder.flush(sendBarrier: barrier);
+          expect(forwardHints(), isEmpty);
+
           expect(await api.deleteInvite(code), isTrue);
+          expect(await api.deleteInvite(code), isFalse);
+          await recorder.flush(sendBarrier: barrier);
+          expect(
+            forwardHints(),
+            unorderedEquals([
+              for (final id in [firstRequest, secondRequest])
+                {
+                  'entity': 'forward',
+                  'id': id,
+                  'event': 'update',
+                  'user_ids': [_owner],
+                  'actor_user_id': _owner,
+                },
+            ]),
+          );
           expect(
             await fixtures.invitations(),
             invitationsBefore.where((invite) => invite['id'] != code).toList(),
@@ -305,21 +358,18 @@ Future<void> main() async {
             ],
           );
 
-          final rows = await pending.listForRequest(
-            senderId: _owner,
-            beaconId: firstRequest,
-          );
           expect(
             {
               'has pending': await hasPending(),
-              'listed states': {
-                for (final row in rows) row.phantomId: row.state.name,
-              },
+              'listed forwards': await listedForwards(),
               'stored forwards': await fixtures.forwardStates(),
             },
             {
               'has pending': false,
-              'listed states': {person: 'lapsed', other: 'pending'},
+              'listed forwards': unorderedEquals([
+                {'phantomId': person, 'state': 'lapsed'},
+                {'phantomId': other, 'state': 'pending'},
+              ]),
               'stored forwards': unorderedEquals([
                 for (final row in before)
                   if (row['phantom_id'] == person && row['state'] == 'pending')
