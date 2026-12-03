@@ -609,9 +609,14 @@ class BeaconPeopleTabBody extends StatelessWidget {
         ? kMinInteractiveDimension
         : tt.buttonHeight;
 
-    final pending = state.pendingPlaceholderForwards;
+    final placeholderForwards = state.pendingPlaceholderForwards;
+    final forwardCount =
+        forwardEdges.length +
+        placeholderForwards
+            .where((row) => row.status == PlaceholderForwardStatus.pending)
+            .length;
     final forwardsTitle = state.forwardsLoaded
-        ? '${l10n.labelForwards} (${forwardEdges.length + pending.length})'
+        ? '${l10n.labelForwards} ($forwardCount)'
         : l10n.labelForwards;
 
     final List<Widget> forwardsChildren;
@@ -626,7 +631,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
       ];
     } else if (state.forwardsLoaded) {
       final edges = forwardEdges;
-      if (edges.isEmpty && pending.isEmpty) {
+      if (edges.isEmpty && placeholderForwards.isEmpty) {
         forwardsChildren = [
           Text(
             l10n.beaconForwardsEmpty,
@@ -637,7 +642,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
         ];
       } else {
         final feedRows = <Widget>[
-          for (final row in pending)
+          for (final row in placeholderForwards)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

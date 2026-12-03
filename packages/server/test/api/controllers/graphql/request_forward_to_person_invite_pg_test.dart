@@ -7,16 +7,21 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
-import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
+import 'package:shelf_plus/shelf_plus.dart' show Handler, Request, Response;
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
+import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/invitation_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -156,6 +161,241 @@ Future<void> main() async {
         );
       },
     );
+
+    group('Revoking an invite for a person without an account', () {
+      late String firstRequest;
+      late String secondRequest;
+      late String code;
+
+      setUp(() async {
+        firstRequest = await fixtures.request();
+        secondRequest = await fixtures.request();
+        for (final request in [firstRequest, secondRequest]) {
+          expect(
+            _field(await api.forward(request, person), _forwardField),
+            _link(await fixtures.onlyLiveInviteCode(person), request),
+          );
+        }
+        code = await fixtures.onlyLiveInviteCode(person);
+      });
+
+      test(
+        'only the issuer can revoke the link and only that person’s pending forwards lapse',
+        () async {
+          const note = 'Met at the garden';
+          expect(
+            _field(
+              await api.post(
+                r'mutation SaveNote($id: String!, $body: String!) {'
+                r' personNoteUpsert(subjectPhantomId: $id, body: $body) }',
+                variables: {'id': person, 'body': note},
+              ),
+              'personNoteUpsert',
+            ),
+            isTrue,
+          );
+          final other =
+              _field(
+                    await api.post('mutation { phantomCreate(name: "Blair") }'),
+                    'phantomCreate',
+                  )!
+                  as String;
+          expect(
+            _field(await api.forward(firstRequest, other), _forwardField),
+            _link(await fixtures.onlyLiveInviteCode(other), firstRequest),
+          );
+          for (final state in ['offered', 'delivered']) {
+            await fixtures.addForwardHistory(
+              person,
+              await fixtures.request(),
+              state,
+            );
+          }
+          final before = await fixtures.forwardStates();
+          final invitationsBefore = await fixtures.invitations();
+          final pending = getIt<PhantomPendingForwardRepositoryPort>();
+          Future<bool> hasPending() => pending.hasPending(
+            phantomId: person,
+            senderId: _owner,
+            beaconId: firstRequest,
+          );
+          expect(await hasPending(), isTrue);
+
+          expect(await api.deleteInvite(code, actor: _author), isFalse);
+          expect(await fixtures.invitations(), invitationsBefore);
+          expect(await fixtures.forwardStates(), before);
+
+          final invites = getIt<InvitationCase>();
+          final ordinary = (await invites.create(
+            userId: _owner,
+            addresseeName: 'Ordinary invite',
+          )).id;
+          expect(await api.deleteInvite(ordinary), isTrue);
+          expect(await fixtures.invitations(), invitationsBefore);
+          expect(await fixtures.forwardStates(), before);
+          expect(
+            (await invites.preview(
+              code: code,
+              requestId: firstRequest,
+            )).beacon?.id,
+            firstRequest,
+          );
+
+          expect(await api.deleteInvite(code), isTrue);
+          expect(
+            await fixtures.invitations(),
+            invitationsBefore.where((invite) => invite['id'] != code).toList(),
+          );
+          final preview = (await invites.preview(
+            code: code,
+            requestId: firstRequest,
+          )).toJson();
+          expect(preview['codeStatus'], 'invalid');
+          expect(preview['beacon'], isNull);
+          final accept = await api.post(
+            r'mutation Accept($id: String!) { invitationAccept(id: $id) }',
+            variables: {'id': code},
+            actor: _joiner,
+          );
+          expect(accept['errors'], [
+            containsPair('extensions', containsPair('code', '1002')),
+          ]);
+          expect(
+            (accept['data'] as Map<String, Object?>?)?['invitationAccept'],
+            isNull,
+          );
+          final existing = await api.acceptAsExisting(code, actor: _author);
+          final existingBody = await existing.readAsString();
+          expect(existing.statusCode, 404, reason: existingBody);
+          expect(
+            jsonDecode(existingBody),
+            containsPair('extensions', containsPair('code', '1002')),
+          );
+          for (final caller in [_joiner, _author]) {
+            expect(
+              await fixtures.forwardEdgesTo(caller, [
+                firstRequest,
+                secondRequest,
+              ]),
+              isEmpty,
+            );
+          }
+
+          expect(
+            await api.people(),
+            contains(
+              allOf(
+                containsPair('id', person),
+                containsPair('displayName', 'Avery'),
+                containsPair('inviteState', 'none'),
+              ),
+            ),
+          );
+          expect(
+            _field(
+              await api.post(
+                r'query ReadNote($id: String!) {'
+                r' personNote(subjectPhantomId: $id) { body } }',
+                variables: {'id': person},
+              ),
+              'personNote',
+            ),
+            [
+              {'body': note},
+            ],
+          );
+
+          final rows = await pending.listForRequest(
+            senderId: _owner,
+            beaconId: firstRequest,
+          );
+          expect(
+            {
+              'has pending': await hasPending(),
+              'listed states': {
+                for (final row in rows) row.phantomId: row.state.name,
+              },
+              'stored forwards': await fixtures.forwardStates(),
+            },
+            {
+              'has pending': false,
+              'listed states': {person: 'lapsed', other: 'pending'},
+              'stored forwards': unorderedEquals([
+                for (final row in before)
+                  if (row['phantom_id'] == person && row['state'] == 'pending')
+                    {
+                      ...row,
+                      'state': 'lapsed',
+                      'lapse_reason': isNotNull,
+                      'resolved_at': isNotNull,
+                    }
+                  else
+                    row,
+              ]),
+            },
+          );
+        },
+      );
+
+      test(
+        'a new account can use the replacement invite without receiving the revoked forwards',
+        () async {
+          final before = await fixtures.forwardStates();
+          expect(
+            {for (final row in before) row['beacon_id']: row['state']},
+            {firstRequest: 'pending', secondRequest: 'pending'},
+          );
+          expect(before, hasLength(2));
+          expect(await api.deleteInvite(code), isTrue);
+          final afterRevocation = await fixtures.forwardStates();
+          final replacement = await api.ensureInvite(person);
+          expect(replacement, allOf(isNotEmpty, isNot(code)));
+          final afterReplacement = await fixtures.forwardStates();
+          final signup = await getIt<CredentialAuthCase>().resolveOrCreate(
+            type: CredentialType.emailOtp,
+            identifier: 'replacement-$replacement@example.test',
+            displayName: 'Avery’s new account',
+            inviteId: replacement,
+          );
+          expect(signup.isNewAccount, isTrue);
+          await getIt<PhantomMergeCase>().runDue(
+            leaseOwner: 'invite-replacement-test',
+            clock: DateTime.timestamp,
+          );
+          final merged = await fixtures.sql(
+            'SELECT merged_user_id FROM public.phantom WHERE id = @id',
+            {'id': person},
+          );
+          expect(merged.single.single, signup.accountId);
+
+          expect(
+            {
+              'forwards after revocation': afterRevocation,
+              'forwards after minting the replacement': afterReplacement,
+              'forwards after signup and merge': await fixtures.forwardStates(),
+              'edges to the new account': await fixtures.forwardEdgesTo(
+                signup.accountId,
+                [firstRequest, secondRequest],
+              ),
+            },
+            {
+              'forwards after revocation': [
+                for (final row in before)
+                  {
+                    ...row,
+                    'state': 'lapsed',
+                    'lapse_reason': isNotNull,
+                    'resolved_at': isNotNull,
+                  },
+              ],
+              'forwards after minting the replacement': afterRevocation,
+              'forwards after signup and merge': afterRevocation,
+              'edges to the new account': isEmpty,
+            },
+          );
+        },
+      );
+    });
 
     test(
       'an existing live invite keeps its code and gains no duplicate',
@@ -386,6 +626,42 @@ final class _RequestApi {
           )!
           as String;
 
+  Future<Object?> deleteInvite(String code, {String actor = _owner}) async =>
+      _field(
+        await post(
+          r'mutation RevokeInvite($id: String!) { invitationDelete(id: $id) }',
+          variables: {'id': code},
+          actor: actor,
+        ),
+        'invitationDelete',
+      );
+
+  Future<Response> acceptAsExisting(
+    String code, {
+    required String actor,
+  }) async => _handler(
+    Request(
+      'POST',
+      Uri.parse('$_origin/api/v2/invite/$code/accept-as-existing'),
+      headers: {
+        'authorization':
+            'Bearer ${getIt<AuthCase>().issueAccessToken(actor).rawToken}',
+      },
+    ),
+  );
+
+  Future<Object?> people() async {
+    final reply = await post('''
+query PeopleOnMap {
+  constellationField(projection: FULL) {
+    phantoms { id displayName inviteState }
+  }
+}
+''');
+    final field = _field(reply, 'constellationField')! as Map<String, Object?>;
+    return field['phantoms'];
+  }
+
   Future<Map<String, Object?>> post(
     String query, {
     Map<String, Object?> variables = const {},
@@ -582,6 +858,40 @@ FROM public.phantom_pending_forward
 '''))
       row.toList(),
   ];
+
+  Future<List<Map<String, Object?>>> forwardStates() async => [
+    for (final row in await sql('''
+SELECT id, phantom_id, beacon_id, sender_id, state, lapse_reason, resolved_at
+FROM public.phantom_pending_forward ORDER BY id
+'''))
+      row.toColumnMap(),
+  ];
+
+  Future<void> addForwardHistory(String person, String request, String state) =>
+      _writer.executeWithOwnerScopes(
+        [_owner],
+        Sql.named('''
+INSERT INTO public.phantom_pending_forward
+  (id, phantom_id, sender_id, beacon_id, note, state, resolved_at)
+VALUES (@id, @person, @owner, @request, '', @state, now())
+'''),
+        parameters: {
+          'id': generateId('PF'),
+          'person': person,
+          'owner': _owner,
+          'request': request,
+          'state': state,
+        },
+      );
+
+  Future<Result> forwardEdgesTo(String recipient, List<String> requests) => sql(
+    '''
+SELECT id FROM public.beacon_forward_edge
+WHERE sender_id = @owner AND recipient_id = @recipient
+  AND beacon_id = ANY(@requests::text[])
+''',
+    {'owner': _owner, 'recipient': recipient, 'requests': requests},
+  );
 
   Future<List<Map<String, Object?>>> invitations() async => [
     for (final row in await sql('SELECT * FROM public.invitation ORDER BY id'))
