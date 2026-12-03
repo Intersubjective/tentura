@@ -211,8 +211,8 @@ void main() {
           holderIds: {egoId, 'peer-a'},
           edges: const [(src: egoId, dst: 'peer-a', tier: 1)],
         );
-        final requestNode = FieldBeaconNode(
-          request: const ConstellationRequest(
+        const requestNode = FieldBeaconNode(
+          request: ConstellationRequest(
             id: 'req-1',
             authorId: 'peer-a',
             title: 'Need tools',
@@ -282,15 +282,15 @@ void main() {
           holderIds: {egoId, 'peer-a'},
           edges: const [(src: egoId, dst: 'peer-a', tier: 1)],
         );
-        final requestNode = FieldBeaconNode(
-          request: const ConstellationRequest(
+        const requestNode = FieldBeaconNode(
+          request: ConstellationRequest(
             id: 'req-1',
             authorId: 'peer-a',
             title: 'Need tools',
             status: 0,
           ),
         );
-        final farAuthorAnchor = ConstellationAnchorPosition(
+        const farAuthorAnchor = ConstellationAnchorPosition(
           xUnits: 5,
           yUnits: 0,
           coordinateSpaceVersion: 1,
@@ -361,12 +361,12 @@ void main() {
       edges: const [(src: egoId, dst: 'peer-a', tier: 1)],
     );
 
-    final sharedPhantomNode = FieldPhantomNode(
+    const sharedPhantomNode = FieldPhantomNode(
       phantom: SharedPhantom(
         id: sharedPhantomId,
         displayName: 'Not on Tentura yet',
         owner: (id: 'peer-a', displayName: 'Peer'),
-        additionalVisibleOwners: const [],
+        additionalVisibleOwners: [],
         otherOwnerCount: 0,
       ),
     );
@@ -379,9 +379,9 @@ void main() {
           paths: sharedPaths,
           keptPeerIds: const {'peer-a'},
           maxHops: 3,
-        visibleRequestsByAuthor: {
-          'peer-a': [sharedGraphId],
-        },
+          visibleRequestsByAuthor: {
+            'peer-a': [sharedGraphId],
+          },
           egoOwnRequestIds: const {},
           requestAuthorById: {sharedGraphId: 'peer-a'},
         );
@@ -413,12 +413,12 @@ void main() {
       'shared placeholders without a visible owner keep residual-ring seating',
       () async {
         final orphanGraphId = FieldPhantomNode.graphIdFor('orphan-shared');
-        final orphanNode = FieldPhantomNode(
+        const orphanNode = FieldPhantomNode(
           phantom: SharedPhantom(
             id: 'orphan-shared',
             displayName: 'Distant entry',
             owner: (id: 'missing-owner', displayName: 'Gone'),
-            additionalVisibleOwners: const [],
+            additionalVisibleOwners: [],
             otherOwnerCount: 0,
           ),
         );
@@ -461,7 +461,7 @@ void main() {
       final edge = EdgeDetails(
         source: egoNode,
         destination: peerNode,
-        color: const Color(0),
+        color: const Color(0xFF000000),
         strokeWidth: 1,
       );
       controller.reconcileTopology(
@@ -472,7 +472,7 @@ void main() {
       );
       expect(controller.nodes.length, 2);
 
-      final refreshedPeer = FieldPersonNode(
+      const refreshedPeer = FieldPersonNode(
         person: Profile(id: 'peer-a', displayName: 'Renamed'),
         ring: 1,
         isKept: true,
