@@ -148,13 +148,12 @@ Future<void> _soak(String database, _Options options) async {
     clock.stop();
     await checkpoint(_Pause.checks, {'phase': 'checks'});
 
-    final invariants = await measurements.checkInvariants(
-      actions,
-      [
-        for (final result in results)
-          if (result.error == null) result.action,
-      ],
-    );
+    final successful = [
+      for (final result in results)
+        if (result.error == null) result.action,
+    ];
+    final failedActions = results.length - successful.length;
+    final invariants = await measurements.checkInvariants(actions, successful);
     final delta = await measurements.deadlockDelta(before);
     final deadlocks = delta == 0
         ? const <Map<String, Object>>[]
@@ -162,8 +161,13 @@ Future<void> _soak(String database, _Options options) async {
             since,
             {for (final result in results) ...result.backends},
           );
-    if (invariants.containsValue('fail') || deadlocks.length != delta) {
+    if (failedActions > 0 ||
+        invariants.containsValue('fail') ||
+        deadlocks.length != delta) {
       exitCode = 1;
+      if (failedActions > 0) {
+        stderr.writeln('Soak actions failed: $failedActions');
+      }
       for (final entry in invariants.entries) {
         if (entry.value == 'fail') {
           stderr.writeln('Invariant failed: ${entry.key}');

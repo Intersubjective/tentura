@@ -204,6 +204,44 @@ FOR EACH ROW EXECUTE FUNCTION public.soak_probe_tag()
 ''');
 }
 
+Future<void> _installTagFailure(Connection db, String fault) async {
+  await db.execute('''
+CREATE FUNCTION public.soak_fail_tag() RETURNS trigger LANGUAGE plpgsql AS \$\$
+BEGIN
+  $fault
+  RETURN NEW;
+END;
+\$\$
+''');
+  await db.execute('''
+CREATE TRIGGER soak_fail_tag
+BEFORE INSERT ON public.phantom_tag_member
+FOR EACH ROW EXECUTE FUNCTION public.soak_fail_tag()
+''');
+}
+
+void _expectFailedTagActions(
+  _Report report, {
+  required String sqlstate,
+  required int retries,
+}) {
+  final tags = _actions(
+    report,
+  ).where((action) => action['action'] == 'tag ops');
+  expect(tags, isNotEmpty);
+  for (final tag in tags) {
+    expect(tag['outcome'], 'error');
+    expect(tag['sqlstate'], sqlstate);
+    expect(tag['retries'], retries);
+  }
+  final invariants = _object(report['invariants']);
+  for (final check in _checks) {
+    expect(invariants[check], 'pass', reason: check);
+  }
+  expect(report['deadlockDelta'], 0);
+  expect(report['deadlocks'], isEmpty);
+}
+
 Future<void> _expectTagRetryCommitted(Connection db) async {
   // The sequence survives rollback. The witness and successful use-case
   // receipt must have committed in the same transaction for that target.
@@ -710,6 +748,49 @@ FROM public.soak_tag_settings
     },
     timeout: const Timeout(Duration(minutes: 6)),
   );
+
+  test(
+    'a soak with a failed action exits nonzero even when all invariants pass',
+    () async {
+      await _withSoak(['--duration=2s', '--seed=$_seed'], (db, resume) async {
+        await _installTagFailure(
+          db,
+          "RAISE EXCEPTION 'invalid membership' USING ERRCODE = '23514';",
+        );
+        _expectFailedTagActions(await resume(), sqlstate: '23514', retries: 0);
+      }, fails: true);
+    },
+  );
+
+  test('a soak with exhausted retries exits nonzero', () async {
+    await _withSoak(['--duration=2s', '--seed=$_seed'], (db, resume) async {
+      await _installTagFailure(
+        db,
+        "RAISE EXCEPTION 'persistent serialization conflict' USING ERRCODE = '40001';",
+      );
+      _expectFailedTagActions(await resume(), sqlstate: '40001', retries: 2);
+    }, fails: true);
+  });
+
+  test('a soak with a lock timeout exits nonzero', () async {
+    await _withSoak(['--duration=2s', '--seed=$_seed'], (db, resume) async {
+      await db.execute(
+        'CREATE TABLE public.soak_guard (id integer PRIMARY KEY)',
+      );
+      await db.execute('INSERT INTO public.soak_guard VALUES (1)');
+      await _installTagFailure(db, '''
+        PERFORM set_config('lock_timeout', '100ms', true);
+        PERFORM id FROM public.soak_guard WHERE id = 1 FOR UPDATE;
+      ''');
+      final report = await db.runTx((tx) async {
+        await tx.execute(
+          'SELECT id FROM public.soak_guard WHERE id = 1 FOR UPDATE',
+        );
+        return resume();
+      });
+      _expectFailedTagActions(report, sqlstate: '55P03', retries: 0);
+    }, fails: true);
+  });
 
   test(
     'duplicate active merges and expired unfinished jobs fail the soak',
