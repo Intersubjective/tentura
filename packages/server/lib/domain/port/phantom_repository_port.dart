@@ -36,6 +36,15 @@ abstract interface class PhantomRepositoryPort {
     String id,
   );
 
+  Future<void> unhideSharedEntry(
+    OwnerGraphScope scope,
+    String viewerId,
+    String id,
+  );
+
+  Future<List<({String id, String displayName, String ownerDisplayName})>>
+  hiddenSharedEntries(String viewerId);
+
   Future<String?> findActiveCopy(
     OwnerGraphScope scope,
     String viewerId,

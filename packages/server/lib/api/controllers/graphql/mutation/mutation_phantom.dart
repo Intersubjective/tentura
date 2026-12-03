@@ -189,6 +189,15 @@ final class MutationPhantom extends GqlNodeBase {
       ),
     ),
     GraphQLObjectField(
+      'phantomUnhide',
+      graphQLBoolean.nonNullable(),
+      arguments: [_id.field],
+      resolve: (_, args) => _case.unhideSharedEntry(
+        viewerId: getCredentials(args).sub,
+        id: _id.fromArgsNonNullable(args),
+      ),
+    ),
+    GraphQLObjectField(
       'phantomInviteEnsure',
       graphQLString.nonNullable(),
       arguments: [_id.field],

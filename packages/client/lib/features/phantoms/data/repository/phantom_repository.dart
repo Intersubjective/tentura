@@ -11,6 +11,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import '../../domain/entity/joiner_review.dart';
+import '../../domain/entity/phantom.dart';
 import '../../domain/entity/phantom_import.dart';
 import '../../domain/exception.dart';
 import '../../domain/port/phantom_repository_port.dart';
@@ -21,6 +22,8 @@ import '../gql/_g/phantom_create.req.gql.dart';
 import '../gql/_g/phantom_create_batch.req.gql.dart';
 import '../gql/_g/phantom_delete.req.gql.dart';
 import '../gql/_g/phantom_hide.req.gql.dart';
+import '../gql/_g/phantom_hidden_entries.req.gql.dart';
+import '../gql/_g/phantom_unhide.req.gql.dart';
 import '../gql/_g/phantom_hint_dismiss.req.gql.dart';
 import '../gql/_g/phantom_invite_ensure.req.gql.dart';
 import '../gql/_g/phantom_invite_from_shared.req.gql.dart';
@@ -184,6 +187,29 @@ final class PhantomRepository implements PhantomRepositoryPort {
     GPhantomHideReq((b) => b.vars.id = id),
     (data) => data.phantomHide,
   );
+
+  @override
+  Future<void> unhideSharedEntry({required String id}) => _write(
+    GPhantomUnhideReq((b) => b.vars.id = id),
+    (data) => data.phantomUnhide,
+  );
+
+  @override
+  Future<List<SharedPhantomHiddenEntry>> fetchHiddenSharedEntries() async {
+    const label = 'PhantomHiddenEntries';
+    final response = await _remote
+        .request(GPhantomHiddenEntriesReq())
+        .firstLinkResponse(label: label);
+    final rows = response.dataOrThrow(label: label).phantomHiddenEntries;
+    return [
+      for (final row in rows.toList())
+        (
+          id: row.id,
+          displayName: row.displayName,
+          ownerDisplayName: row.ownerDisplayName,
+        ),
+    ];
+  }
 
   @override
   Future<String> inviteEnsure({required String id}) => _mutate(

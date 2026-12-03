@@ -1,0 +1,7 @@
+query PhantomHiddenEntries {
+  phantomHiddenEntries {
+    id
+    displayName
+    ownerDisplayName
+  }
+}

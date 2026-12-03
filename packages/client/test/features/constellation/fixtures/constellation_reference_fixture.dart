@@ -16,6 +16,7 @@ import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../../../ui/effect/fake_ui_effect_port.dart';
 
@@ -254,15 +255,18 @@ Future<FakeUiEffectPort> pumpConstellationBody(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final fx = effects ?? FakeUiEffectPort();
   final fieldBody = Material(
-    child: ConstellationBody(
-      legendExpanded: false,
-      onToggleLegend: () {},
-      arrangeV2Enabled: arrangeV2Enabled,
-      presentationFrameHolder: presentationFrameHolder,
+    child: Scaffold(
+      body: ConstellationBody(
+        legendExpanded: false,
+        onToggleLegend: () {},
+        arrangeV2Enabled: arrangeV2Enabled,
+        presentationFrameHolder: presentationFrameHolder,
+      ),
     ),
   );
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
+      scaffoldMessengerKey: snackbarKey,
       locale: locale,
       theme: theme ?? TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,

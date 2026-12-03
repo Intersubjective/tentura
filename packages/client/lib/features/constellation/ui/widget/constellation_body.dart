@@ -1480,6 +1480,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         SharedPhantomContextPanel(
           key: ValueKey(placeholder.id),
           person: placeholder,
+          cubit: cubit,
           onChanged: cubit.refreshAfterPhantomWrite,
           onClose: () => cubit.selectPhantom(null),
         ),

@@ -411,6 +411,8 @@ class _V2RoutingLink extends Link {
     'PhantomInviteFromShared',
     'PhantomRequestRemoval',
     'PhantomHide',
+    'PhantomUnhide',
+    'PhantomHiddenEntries',
     'PhantomInviteEnsure',
     'PhantomInviteRotate',
     'PhantomLink',
