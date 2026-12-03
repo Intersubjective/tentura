@@ -17,6 +17,7 @@ import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
+import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
@@ -482,6 +483,57 @@ WHERE invitation.id = @invite AND beacon.id = @request
   });
 
   group('Invite preview before joining', () {
+    for (final (direction, blocker, blocked) in [
+      ('the issuer blocks the caller', _issuer, _acceptingAccount),
+      ('the caller blocks the issuer', _acceptingAccount, _issuer),
+    ]) {
+      test('hides an ordinary Request invite when $direction', () async {
+        await publishRequest(withParentChain: true);
+        final invite = await issueInvite('Existing member');
+        final api = (await getIt.getAsync<RootRouter>()).routeHandler();
+
+        Future<Object?> previewAs(String account) async {
+          final token = getIt<AuthCase>().issueAccessToken(account);
+          final response = await api(
+            Request(
+              'GET',
+              Uri.parse('$_origin/api/v2/invite/$invite/preview'),
+              headers: {'authorization': 'Bearer ${token.rawToken}'},
+            ),
+          );
+          final body = await response.readAsString();
+          expect(response.statusCode, 200, reason: body);
+          return jsonDecode(body);
+        }
+
+        final visible = await previewAs(_acceptingAccount);
+        expect(visible, containsPair('callerStatus', 'existing-user'));
+        expect(
+          visible,
+          containsPair(
+            'beacon',
+            allOf(
+              containsPair('title', 'Community garden'),
+              containsPair('description', 'Help planting seedlings'),
+            ),
+          ),
+        );
+
+        await getIt<UserBlockCase>().block(
+          blockerId: blocker,
+          blockedId: blocked,
+          cascadeMode: 0,
+        );
+        expect(await previewAs(_acceptingAccount), {
+          'inviter': null,
+          'codeStatus': 'invalid',
+          'callerStatus': 'anonymous',
+          'suggestedAction': 'invalid',
+        });
+        expect(await previewAs(_liveAccount), visible);
+      });
+    }
+
     for (final gate in _LapseGate.values) {
       test(
         'keeps the Request title and signup when ${gate.description}',
