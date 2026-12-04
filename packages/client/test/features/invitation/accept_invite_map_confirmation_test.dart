@@ -68,8 +68,8 @@ void main() {
         ),
         (
           _InviteServer(_previewJson(phantomInvite: true), acceptStatus: 404),
-          isA<InviteNoLongerValidMessage>(),
-          'This invite is no longer valid.',
+          isA<InviteNotFoundMessage>(),
+          "We couldn't find this invite.",
         ),
       ]) {
         final message = await _acceptThroughRepository(server);

@@ -23,7 +23,7 @@ test('invalid preview keeps BADCODE123 in the invite entry field (EN)', async ()
   );
   const input = card.querySelector('#invite-entry');
   assert.equal(input?.value, 'BADCODE123');
-  assert.match(card.textContent, /no longer valid/i);
+  assert.equal(card.querySelector('h1')?.textContent, "This invite can't be opened");
   assert.match(card.textContent, /find this invite/i);
 });
 
@@ -63,7 +63,7 @@ test('invalid preview shows Russian copy when ?lang=ru', async () => {
     '1124-invalid-ru',
   );
   assert.equal(card.querySelector('#invite-entry')?.value, 'BADCODE123');
-  assert.match(card.textContent, /больше не действует/);
+  assert.equal(card.querySelector('h1')?.textContent, 'Это приглашение не удалось открыть');
   assert.match(card.textContent, /не нашли это приглашение/i);
 });
 

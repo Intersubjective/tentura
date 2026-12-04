@@ -286,6 +286,66 @@ WHERE phantom_id = @person AND user_id = @user AND state = 'done'
     });
 
     for (final (direction, blocker, blocked) in [
+      ('the issuer blocks the caller', _owner, _joiner),
+      ('the caller blocks the issuer', _joiner, _owner),
+    ]) {
+      test(
+        'an unused invite preview matches an unknown code when $direction',
+        () async {
+          final otherCaller = await fixture.addUser();
+          final invite = await getIt<InvitationCase>().create(
+            userId: _owner,
+            addresseeName: 'Morgan',
+          );
+          Future<({int status, String body})> preview(
+            String code,
+            String actor,
+          ) => _inviteResponse(
+            api,
+            'GET',
+            '/api/v2/invite/$code/preview',
+            actor,
+          );
+
+          final available = await preview(invite.id, _joiner);
+          expect(available.status, 200);
+          expect(
+            jsonDecode(available.body),
+            _hasFields({
+              'codeStatus': 'available',
+              'inviter': containsPair('id', _owner),
+            }),
+          );
+
+          await getIt<UserBlockCase>().block(
+            blockerId: blocker,
+            blockedId: blocked,
+            cascadeMode: 0,
+          );
+
+          final unknown = await preview(generateId('I'), _joiner);
+          expect(unknown.status, 200);
+          expect(jsonDecode(unknown.body), {
+            'inviter': null,
+            'codeStatus': 'invalid',
+            'callerStatus': 'anonymous',
+            'suggestedAction': 'invalid',
+          });
+          expect(await preview(invite.id, _joiner), unknown);
+          final unblocked = await preview(invite.id, otherCaller);
+          expect(unblocked.status, 200);
+          expect(
+            jsonDecode(unblocked.body),
+            _hasFields({
+              'codeStatus': 'available',
+              'inviter': containsPair('id', _owner),
+            }),
+          );
+        },
+      );
+    }
+
+    for (final (direction, blocker, blocked) in [
       ('the author blocks the caller', _owner, _joiner),
       ('the caller blocks the author', _joiner, _owner),
     ]) {

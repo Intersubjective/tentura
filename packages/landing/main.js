@@ -629,13 +629,13 @@ function signedInFlash() {
 // --- State renderers -------------------------------------------------------
 function renderInvalid(p) {
   setState('invalid');
-  setPageTitle(t('Invite link invalid — Tentura'));
-  const msg =
+  const specificMessage =
     p.codeStatus === 'consumed'
       ? t('This invite has already been used.')
       : p.codeStatus === 'expired'
         ? t('This invite has expired.')
-        : t('We couldn’t find this invite.');
+        : null;
+  setPageTitle(t(specificMessage ? 'Invite link invalid — Tentura' : 'Invite unavailable — Tentura'));
   const rawCode = parseInviteCodeRaw();
   const showDashHint =
     inviteCodeHadTrailingDash(rawCode) ||
@@ -643,8 +643,8 @@ function renderInvalid(p) {
   return el(
     'div',
     { class: 'content' },
-    el('h1', {}, t('This invite link is no longer valid')),
-    el('p', {}, msg),
+    el('h1', {}, t(specificMessage ? 'This invite link is no longer valid' : "This invite can't be opened")),
+    el('p', {}, specificMessage ?? t('We couldn’t find this invite.')),
     showDashHint
       ? el(
           'p',

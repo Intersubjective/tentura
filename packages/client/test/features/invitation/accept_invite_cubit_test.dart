@@ -296,7 +296,7 @@ void main() {
       expect(cubit.state.status, isA<StateIsSuccess>());
       expect(
         effects.emitted.whereType<ShowMessage>().map((e) => e.message),
-        contains(isA<InviteNoLongerValidMessage>()),
+        contains(isA<InviteNotFoundMessage>()),
       );
     });
 
