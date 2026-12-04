@@ -128,6 +128,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
             previous.graphRevision != current.graphRevision ||
             previous.selectedRequestId != current.selectedRequestId ||
             previous.selectedPersonId != current.selectedPersonId ||
+            previous.selectedPhantomId != current.selectedPhantomId ||
             previous.filterCapabilitySlugs != current.filterCapabilitySlugs ||
             previous.filterLocation != current.filterLocation ||
             previous.filterTiming != current.filterTiming ||
@@ -285,34 +286,14 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
             for (final person in others) personGroup(person),
           ],
           for (final phantom in matchingPhantoms)
-            Padding(
-              key: Key('constellation.text.phantom.${phantom.id}'),
-              padding: EdgeInsets.only(bottom: tt.rowGap),
-              child: Row(
-                children: [
-                  PrivatePersonAvatar(
-                    objectKey: phantom.privateAvatarObjectKey,
-                    size: tt.avatarTinySize,
-                    fallback: const SizedBox.shrink(),
-                  ),
-                  if (phantom.privateAvatarObjectKey != null)
-                    SizedBox(width: tt.avatarTextGap),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          phantom.displayName,
-                          style: theme.textTheme.titleSmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        TenturaMetaText(l10n.constellationPhantomStatus),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            _PersonRow(
+              rowKey: Key('constellation.text.phantom.${phantom.id}'),
+              id: phantom.id,
+              name: phantom.displayName,
+              privateAvatarObjectKey: phantom.privateAvatarObjectKey,
+              status: l10n.constellationPhantomStatus,
+              selected: state.selectedPhantomId == phantom.id,
+              onTap: () => cubit.selectPhantom(phantom.id),
             ),
         ];
 
@@ -482,8 +463,11 @@ class _PersonRequestGroup extends StatelessWidget {
         key: Key('constellation.text.person.$authorId'),
         children: [
           _PersonRow(
-            person: person,
+            rowKey: Key('constellation.text.person_row.$authorId'),
+            id: authorId,
+            name: shownName,
             profile: profile,
+            isViewer: person.isViewer,
             privateAvatarObjectKey: cubit.privateAvatarObjectKeyForPerson(
               authorId,
             ),
@@ -560,19 +544,27 @@ class _PersonRequestGroup extends StatelessWidget {
 /// A person's own row: avatar and name; tapping opens their person panel.
 class _PersonRow extends StatelessWidget {
   const _PersonRow({
-    required this.person,
-    required this.profile,
+    required this.rowKey,
+    required this.id,
+    required this.name,
     required this.privateAvatarObjectKey,
     required this.selected,
-    required this.isNewOnField,
     required this.onTap,
+    this.profile,
+    this.isViewer = false,
+    this.isNewOnField = false,
+    this.status,
   });
 
-  final ConstellationFieldPerson person;
+  final Key rowKey;
+  final String id;
+  final String name;
   final Profile? profile;
+  final bool isViewer;
   final String? privateAvatarObjectKey;
   final bool selected;
   final bool isNewOnField;
+  final String? status;
   final VoidCallback? onTap;
 
   @override
@@ -581,56 +573,58 @@ class _PersonRow extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = L10n.of(context)!;
     final profile = this.profile;
+    final status = this.status;
+    final label = Text(
+      name,
+      style: theme.textTheme.titleSmall?.copyWith(
+        color: selected ? theme.colorScheme.primary : null,
+      ),
+      maxLines: status == null ? null : 1,
+      overflow: TextOverflow.ellipsis,
+    );
     return Semantics(
       button: onTap != null,
       selected: selected,
-      label: isNewOnField
-          ? l10n.constellationFieldNewSemantics(
-              constellationFieldPersonShownName(
-                person: person,
-                liveProfile: profile,
-              ),
-            )
-          : null,
+      label: isNewOnField ? l10n.constellationFieldNewSemantics(name) : null,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          key: Key('constellation.text.person_row.${person.id}'),
+          key: rowKey,
           onTap: onTap,
           borderRadius: BorderRadius.circular(tt.cardRadius),
           child: Padding(
-            padding: EdgeInsets.only(bottom: tt.tightGap),
+            padding: EdgeInsets.only(
+              bottom: status == null ? tt.tightGap : tt.rowGap,
+            ),
             child: Row(
               children: [
-                if (profile != null) ...[
+                if (profile != null || privateAvatarObjectKey != null) ...[
                   PrivatePersonAvatar(
                     objectKey: privateAvatarObjectKey,
                     size: tt.avatarTinySize,
-                    fallback: TenturaAvatar.tiny(
-                      profile: profile,
-                      isSelf: person.isViewer,
-                    ),
+                    fallback: profile == null
+                        ? const SizedBox.shrink()
+                        : TenturaAvatar.tiny(
+                            profile: profile,
+                            isSelf: isViewer,
+                          ),
                   ),
                   SizedBox(width: tt.avatarTextGap),
                 ],
                 Expanded(
-                  child: Text(
-                    constellationFieldPersonShownName(
-                      person: person,
-                      liveProfile: profile,
-                    ),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: selected ? theme.colorScheme.primary : null,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: status == null
+                      ? label
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [label, TenturaMetaText(status)],
+                        ),
                 ),
                 if (isNewOnField) ...[
                   SizedBox(width: tt.avatarTextGap),
                   TenturaStatusText(
                     l10n.constellationFieldNewChip,
                     tone: TenturaTone.info,
-                    key: Key('constellation.text.new_chip.${person.id}'),
+                    key: Key('constellation.text.new_chip.$id'),
                   ),
                 ],
               ],

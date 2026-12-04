@@ -35,6 +35,8 @@ import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_from_participants_button.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart';
 import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -645,40 +647,13 @@ class BeaconPeopleTabBody extends StatelessWidget {
       } else {
         final feedRows = <Widget>[
           for (final row in placeholderForwards)
-            Column(
+            _PlaceholderForwardRow(
+              row: row,
+              beaconId: beacon.id,
+              beaconTitle: beacon.title,
               key: row is OfferedPlaceholderForward
                   ? ValueKey((row.id, row.mergeId))
                   : null,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  row is OfferedPlaceholderForward
-                      ? row.displayName
-                      : l10n.placeholderForwardName(row.displayName),
-                ),
-                TenturaStatusText(
-                  switch (row) {
-                    PendingPlaceholderForward() =>
-                      l10n.placeholderForwardPending,
-                    LapsedPlaceholderForward() => l10n.placeholderForwardLapsed,
-                    OfferedPlaceholderForward() =>
-                      l10n.placeholderForwardOffered,
-                  },
-                  maxLines: null,
-                ),
-                if (row is OfferedPlaceholderForward)
-                  _ForwardNowAction(
-                    offer: (
-                      offerId: row.id,
-                      mergeId: row.mergeId,
-                      requestId: beacon.id,
-                      requestTitle: beacon.title,
-                      name: row.displayName,
-                      recipientId: null,
-                    ),
-                    l10n: l10n,
-                  ),
-              ],
             ),
           for (final e in edges)
             if (e.sender.id == viewerId)
@@ -793,7 +768,19 @@ class BeaconPeopleTabBody extends StatelessWidget {
                 unawaited(beaconViewCubit.loadForwards());
               }
             },
-            children: forwardsChildren,
+            children:
+                placeholderForwards.any(
+                  (row) => row is! OfferedPlaceholderForward,
+                )
+                ? [
+                    PhantomFieldBuilder(
+                      builder: (_, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: forwardsChildren,
+                      ),
+                    ),
+                  ]
+                : forwardsChildren,
           ),
         ),
         SizedBox(height: tt.rowGap),
@@ -972,6 +959,72 @@ class BeaconPeopleTabBody extends StatelessWidget {
             );
           },
         ),
+      ],
+    );
+  }
+}
+
+class _PlaceholderForwardRow extends StatelessWidget {
+  const _PlaceholderForwardRow({
+    required this.row,
+    required this.beaconId,
+    required this.beaconTitle,
+    super.key,
+  });
+
+  final PlaceholderForward row;
+  final String beaconId;
+  final String beaconTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = this.row;
+    final l10n = L10n.of(context)!;
+    final status = switch (row) {
+      PendingPlaceholderForward() => l10n.placeholderForwardPending,
+      LapsedPlaceholderForward() => l10n.placeholderForwardLapsed,
+      OfferedPlaceholderForward() => l10n.placeholderForwardOffered,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          child: InkWell(
+            onTap: () => unawaited(
+              showPhantomContextSheet(
+                context,
+                id: row.phantomId,
+                displayName: row.displayName,
+                status: status,
+                linked: row is OfferedPlaceholderForward,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  row is OfferedPlaceholderForward
+                      ? row.displayName
+                      : l10n.placeholderForwardName(row.displayName),
+                ),
+                TenturaStatusText(status, maxLines: null),
+              ],
+            ),
+          ),
+        ),
+        if (row is OfferedPlaceholderForward)
+          _ForwardNowAction(
+            offer: (
+              offerId: row.id,
+              mergeId: row.mergeId,
+              requestId: beaconId,
+              requestTitle: beaconTitle,
+              name: row.displayName,
+              recipientId: null,
+            ),
+            l10n: l10n,
+          ),
       ],
     );
   }

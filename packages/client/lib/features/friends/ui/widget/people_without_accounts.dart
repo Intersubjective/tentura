@@ -117,58 +117,61 @@ class _PersonRowState extends State<_PersonRow> {
       onPressed: _copying ? null : () => unawaited(_copy()),
       child: Text(l10n.personCopyLink),
     );
-    return InkWell(
-      onTap: widget.onTap,
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: tt.rowGap),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        person.displayName,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      RelativeTimestampTicker(
-                        builder: (_) => TenturaStatusText(
-                          phantomInviteAge(
-                                person,
-                                RelativeTimestampTicker.now(),
-                                l10n,
-                              ) ??
-                              l10n.personInviteNotSent,
-                          maxLines: null,
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: widget.onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          person.displayName,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                      ),
+                        RelativeTimestampTicker(
+                          builder: (_) => TenturaStatusText(
+                            phantomInviteAge(
+                                  person,
+                                  RelativeTimestampTicker.now(),
+                                  l10n,
+                                ) ??
+                                l10n.personInviteNotSent,
+                            maxLines: null,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!compact) copy,
+                ],
+              ),
+              if (widget.tags.isNotEmpty)
+                LayoutBuilder(
+                  builder: (context, constraints) => Wrap(
+                    spacing: tt.tightGap,
+                    runSpacing: tt.tightGap,
+                    children: [
+                      for (final tag in widget.tags)
+                        PersonTagChip(
+                          glyph: tag.glyph,
+                          name: tag.name,
+                          colorIndex: tag.color,
+                          maxWidth: constraints.maxWidth,
+                        ),
                     ],
                   ),
                 ),
-                if (!compact) copy,
-              ],
-            ),
-            if (widget.tags.isNotEmpty)
-              LayoutBuilder(
-                builder: (context, constraints) => Wrap(
-                  spacing: tt.tightGap,
-                  runSpacing: tt.tightGap,
-                  children: [
-                    for (final tag in widget.tags)
-                      PersonTagChip(
-                        glyph: tag.glyph,
-                        name: tag.name,
-                        colorIndex: tag.color,
-                        maxWidth: constraints.maxWidth,
-                      ),
-                  ],
-                ),
-              ),
-            if (compact) copy,
-          ],
+              if (compact) copy,
+            ],
+          ),
         ),
       ),
     );

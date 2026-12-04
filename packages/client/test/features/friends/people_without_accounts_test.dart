@@ -61,6 +61,7 @@ import '../../support/fake_people_tags_repository.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/mock_stack_router_scope.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/person_row_semantics.dart';
 import '../../support/person_sheet_test_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/production_receipt_transport.dart';
@@ -106,6 +107,82 @@ final _notInvited = RegExp(
 );
 
 void main() {
+  testWidgets(
+    'a person in People can be opened from a fresh session by tap and by Enter',
+    (
+      tester,
+    ) async {
+      final locale = const Locale('ru');
+      final clipboard = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            clipboard.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await _withPeopleScreen(
+        tester,
+        (screen) async {
+          expect(screen.calls(_fieldQuery), isEmpty);
+          screen.people = [_anna(screen.now)];
+          await screen.pump(locale: locale, settle: false);
+
+          final row = find.text('Anna K.');
+          await _pumpUntil(tester, () => row.evaluate().isNotEmpty);
+          expect(find.text(_ruHeading), findsOneWidget);
+          expect(row.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          final context = tester.element(row);
+          expect(MediaQuery.sizeOf(context), const Size(375, 667));
+          expect(Localizations.localeOf(context), locale);
+          final panel = find.byType(PhantomContextPanel);
+
+          void expectOpenPanel() {
+            expect(tester.takeException(), isNull);
+            expect(panel, findsOneWidget);
+            expect(find.descendant(of: panel, matching: row), findsWidgets);
+          }
+
+          tapPersonRowButton('Anna K.');
+          await settlePersonSheet(tester);
+          expectOpenPanel();
+          await tester.binding.handlePopRoute();
+          await settlePersonSheet(tester);
+          expect(panel, findsNothing);
+
+          expect(row.hitTestable(), findsOneWidget);
+          await tester.tap(row);
+          await settlePersonSheet(tester);
+          expectOpenPanel();
+          await tester.binding.handlePopRoute();
+          await settlePersonSheet(tester);
+          expect(panel, findsNothing);
+
+          final copy = find.text(lookupL10n(locale).personCopyLink);
+          expect(copy.hitTestable(), findsOneWidget);
+          await tester.tap(copy);
+          await _pumpUntil(tester, () => clipboard.isNotEmpty);
+          expect(clipboard, [inviteShareUri(_annaInvite).toString()]);
+          expect(panel, findsNothing);
+          expect(tester.takeException(), isNull);
+
+          personRowButton('Anna K.');
+          await tabToPersonRow(tester, 'Anna K.');
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await settlePersonSheet(tester);
+          expectOpenPanel();
+        },
+        withPersonNotes: true,
+        preloadField: false,
+      );
+    },
+  );
+
   group('Editing a placeholder note on a compact People screen', () {
     for (final (source, fromInvitations) in [
       ('People list', false),
@@ -1178,6 +1255,7 @@ Future<void> _withPeopleScreen(
   WidgetTester tester,
   Future<void> Function(_PeopleScreen) exercise, {
   bool withPersonNotes = false,
+  bool preloadField = true,
   http.Client Function()? liveTransport,
   String viewer = _viewer,
 }) async {
@@ -1257,7 +1335,9 @@ Future<void> _withPeopleScreen(
         );
       }
       try {
-        await screen.refreshField(verifyFixture: liveTransport == null);
+        if (preloadField) {
+          await screen.refreshField(verifyFixture: liveTransport == null);
+        }
         await exercise(screen);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
