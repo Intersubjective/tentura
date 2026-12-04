@@ -222,11 +222,21 @@ class InvitationRepository implements RequestInvitePreviewPort {
   Future<InvitePreview> fetchRequestInvitePreview(
     String code,
     String requestId,
-  ) => _fetchInvitePreview(
-    code,
-    _remoteApiService.getAuthenticatedJson,
-    requestId: requestId,
-  );
+  ) async {
+    final preview = await _fetchInvitePreview(
+      code,
+      _remoteApiService.getAuthenticatedJson,
+      requestId: requestId,
+    );
+    if (preview.codeStatus != InviteCodeStatus.invalid) return preview;
+
+    // Record the signed-in opening without attempting to claim the invite.
+    return _fetchInvitePreview(
+      code,
+      _remoteApiService.postAuthenticatedJson,
+      requestId: requestId,
+    );
+  }
 
   Future<InvitePreview> fetchSignupInvitePreview(String code) =>
       _fetchInvitePreview(code, _remoteApiService.getPublicJson);

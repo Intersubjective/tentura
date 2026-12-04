@@ -18,6 +18,16 @@ final class InviteNoLongerValidMessage extends LocalizableMessage {
   String get toRu => 'Это приглашение больше недействительно.';
 }
 
+final class InviteNotFoundMessage extends LocalizableMessage {
+  const InviteNotFoundMessage();
+
+  @override
+  String get toEn => "We couldn't find this invite.";
+
+  @override
+  String get toRu => 'Мы не нашли это приглашение.';
+}
+
 final class InviteOwnInviteMessage extends LocalizableMessage {
   const InviteOwnInviteMessage();
 

@@ -140,6 +140,11 @@ class RootRouter {
         use: _authMiddleware.extractJwtOrSessionClaims,
       )
       ..post(
+        '/api/v2/invite/<code>/preview',
+        _invitePreviewController.handler,
+        use: _authMiddleware.verifyBearerJwt,
+      )
+      ..post(
         '/api/v2/session/access-token',
         _sessionController.accessToken,
       )

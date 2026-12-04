@@ -830,9 +830,7 @@ final class _CapturedOutput implements Stdout {
 
   @override
   Future<void> addStream(Stream<List<int>> stream) async {
-    await for (final chunk in stream.transform(utf8.decoder)) {
-      text.write(chunk);
-    }
+    await stream.transform(utf8.decoder).forEach(text.write);
   }
 
   @override

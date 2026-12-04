@@ -84,6 +84,207 @@ Future<void> main() async {
       request: await fixture.request(title: title, description: excerpt),
     );
 
+    group('Placeholder forwards after a block', () {
+      test(
+        'a block withdraws a linked offer or refuses an invite claim without delivery',
+        () async {
+          final outcomes = <String, Object?>{};
+          final expected = <String, Object?>{};
+          for (final (direction, blocker, blocked) in [
+            ('recipient blocks author', _joiner, _owner),
+            ('author blocks recipient', _owner, _joiner),
+          ]) {
+            await fixture.reset();
+            await fixture.sql(
+              '''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES (@author, @recipient, 1), (@recipient, @author, 1)
+''',
+              {'author': _owner, 'recipient': _joiner},
+            );
+            final request = await fixture.request();
+            final linked = await fixture.pending(
+              request: request,
+              name: 'Priv',
+            );
+            final unrelated = await fixture.pending(
+              request: request,
+              name: 'Anya',
+            );
+
+            expect(
+              await _authorGraphql(
+                api,
+                r'''
+mutation Link($person: String!, $user: String!) {
+  phantomLink(phantomId: $person, userId: $user)
+}''',
+                {'person': linked.person, 'user': _joiner},
+              ),
+              {
+                'data': {'phantomLink': true},
+              },
+            );
+            final offered = await _authorForwardRows(api, request);
+            final merge = offered.singleWhere(
+              (row) => row['id'] == linked.id,
+            )['mergeId'];
+            expect(merge, isA<String>());
+            expect(
+              offered,
+              unorderedEquals([
+                {'id': linked.id, 'state': 'offered', 'mergeId': merge},
+                {'id': unrelated.id, 'state': 'pending', 'mergeId': null},
+              ]),
+            );
+
+            await getIt<UserBlockCase>().block(
+              blockerId: blocker,
+              blockedId: blocked,
+              cascadeMode: 0,
+            );
+            final afterBlock = await _authorForwardRows(api, request);
+            Future<_Row> confirm(String id) => _authorGraphql(
+              api,
+              r'''
+mutation Confirm($id: String!, $merge: String) {
+  phantomForwardConfirm(id: $id, mergeId: $merge)
+}''',
+              {'id': id, 'merge': merge},
+            );
+            final unknownId = generateId('PF');
+            final unknown = await confirm(unknownId);
+            expect(
+              unknown['errors'],
+              [containsPair('extensions', containsPair('code', '1002'))],
+            );
+            outcomes[direction] = {
+              'forwards': afterBlock,
+              'confirmation': jsonDecode(
+                jsonEncode(
+                  await confirm(linked.id),
+                ).replaceAll(linked.id, '<id>'),
+              ),
+              'recipient edges': await fixture.edgesToRecipient(
+                request,
+                _joiner,
+              ),
+              'recipient can read': await fixture.canRead(request, _joiner),
+            };
+            expected[direction] = {
+              'forwards': unorderedEquals([
+                {'id': linked.id, 'state': 'lapsed', 'mergeId': null},
+                {'id': unrelated.id, 'state': 'pending', 'mergeId': null},
+              ]),
+              'confirmation': jsonDecode(
+                jsonEncode(unknown).replaceAll(unknownId, '<id>'),
+              ),
+              'recipient edges': isEmpty,
+              'recipient can read': false,
+            };
+          }
+          await fixture.reset();
+          final request = await fixture.request(
+            title: title,
+            description: excerpt,
+          );
+          final phantoms = getIt<PhantomCase>();
+          final person = await phantoms.create(ownerId: _owner, name: 'Priv');
+          final code = await phantoms.saveInvite(
+            ownerId: _owner,
+            id: person,
+            rotate: false,
+          );
+          final share = await fixture.pending(person: person, request: request);
+          final unrelated = await fixture.pending(
+            request: request,
+            name: 'Anya',
+          );
+          expect(share.invite, code);
+          expect(unrelated.invite, isNot(code));
+
+          await getIt<UserBlockCase>().block(
+            blockerId: _owner,
+            blockedId: _joiner,
+            cascadeMode: 0,
+          );
+          await _expectForwardStates(api, request, {
+            share.id: 'pending',
+            unrelated.id: 'pending',
+          });
+          final unknown = generateId('I');
+          final unknownPreview = await _inviteResponse(
+            api,
+            'GET',
+            _previewPath(unknown, share.request),
+            _joiner,
+          );
+          final blockedPreview = await _inviteResponse(
+            api,
+            'GET',
+            _previewPath(code, share.request),
+            _joiner,
+          );
+          final previewBody = jsonDecode(blockedPreview.body) as _Row;
+          expect(blockedPreview.status, 200);
+          expect(unknownPreview.status, 200);
+          expect(previewBody, jsonDecode(unknownPreview.body));
+          expect(previewBody, containsPair('codeStatus', 'invalid'));
+          expect(previewBody, isNot(contains('beacon')));
+
+          final unknownClaim = await _inviteResponse(
+            api,
+            'POST',
+            _acceptPath(unknown),
+            _joiner,
+          );
+          final blockedClaim = await _inviteResponse(
+            api,
+            'POST',
+            _acceptPath(code),
+            _joiner,
+          );
+          expect(unknownClaim.status, 404);
+          expect(blockedClaim.status, 404);
+          expect(
+            jsonDecode(blockedClaim.body.replaceAll(code, '<code>')),
+            jsonDecode(unknownClaim.body.replaceAll(unknown, '<code>')),
+          );
+          for (final secret in [share.request, title, excerpt]) {
+            expect(blockedPreview.body, isNot(contains(secret)));
+            expect(blockedClaim.body, isNot(contains(secret)));
+          }
+          final afterClaim = await _authorForwardRows(api, share.request);
+          await fixture.runMergeWorker();
+          await fixture.expectUnmerged(share);
+          expect(
+            await fixture.rows(
+              '''
+SELECT id FROM public.phantom_merge_job
+WHERE phantom_id = @person AND user_id = @user AND state = 'done'
+''',
+              {'person': share.person, 'user': _joiner},
+            ),
+            isEmpty,
+          );
+          expect(
+            await fixture.edgesToRecipient(share.request, _joiner),
+            isEmpty,
+          );
+          expect(await fixture.canRead(share.request, _joiner), isFalse);
+          expect(
+            afterClaim,
+            unorderedEquals([
+              {'id': share.id, 'state': 'lapsed', 'mergeId': null},
+              {'id': unrelated.id, 'state': 'pending', 'mergeId': null},
+            ]),
+          );
+
+          expect(outcomes, expected);
+        },
+      );
+    });
+
     for (final (direction, blocker, blocked) in [
       ('the author blocks the caller', _owner, _joiner),
       ('the caller blocks the author', _joiner, _owner),
@@ -500,6 +701,36 @@ Future<({int status, String body})> _inviteResponse(
     ),
   );
   return (status: response.statusCode, body: await response.readAsString());
+}
+
+Future<_Row> _authorGraphql(
+  Handler api,
+  String query,
+  _Row variables,
+) async {
+  final response = await _inviteResponse(
+    api,
+    'POST',
+    '/api/v2/graphql',
+    _owner,
+    body: jsonEncode({'query': query, 'variables': variables}),
+  );
+  expect(response.status, 200, reason: response.body);
+  return jsonDecode(response.body) as _Row;
+}
+
+Future<List<_Row>> _authorForwardRows(Handler api, String request) async {
+  final reply = await _authorGraphql(
+    api,
+    r'''
+query AuthorForwardRows($request: String!) {
+  beaconPendingForwards(beaconId: $request) { id state mergeId }
+}''',
+    {'request': request},
+  );
+  expect(reply['errors'], isNull, reason: jsonEncode(reply));
+  return ((reply['data']! as _Row)['beaconPendingForwards']! as List)
+      .cast<_Row>();
 }
 
 Future<void> _expectForwardStates(

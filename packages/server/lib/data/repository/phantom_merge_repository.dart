@@ -22,6 +22,7 @@ import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
+import 'post_lock_repository.dart';
 
 typedef _PinUndo = ({
   ConstellationAnchorPosition phantomPosition,
@@ -343,6 +344,11 @@ VALUES ($1, $2, $3, $4, $5, '{}'::jsonb)
       [mergeId, phantomId, ownerId, userId, origin.code],
     );
 
+    if (origin == PhantomMergeOrigin.manualLink) {
+      // Let a direct block commit during audit admission, then serialize
+      // tag and forward changes with any later block.
+      await PostLockRepository(_database).lockSenderBlockBarrier(ownerId);
+    }
     final pinUndo = await _movePin(scope, target);
     await transferPhantomTags(
       _database,

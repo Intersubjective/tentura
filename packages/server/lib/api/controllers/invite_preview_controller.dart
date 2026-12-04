@@ -14,8 +14,9 @@ import '_base_controller.dart';
 final _log = Logger('InvitePreviewController');
 
 /// `GET /api/v2/invite/<code>/preview` — JSON preview of an invite for the
-/// caller, decided before any UI loads. Guarded by `extractJwtClaims`
-/// (non-failing) so anonymous vs existing-user is distinguishable.
+/// caller, allowing both anonymous and signed-in previews.
+/// An authenticated POST records an attempted opening of a blocked Request
+/// invite and returns the same privacy-preserving preview.
 @Injectable(order: 3)
 final class InvitePreviewController extends BaseController {
   const InvitePreviewController(
@@ -40,6 +41,7 @@ final class InvitePreviewController extends BaseController {
       final requestId = request.url.queryParameters['r'] ?? '';
       final result = await _invitationCase.preview(
         code: code,
+        opened: request.method == 'POST',
         callerUserId: callerUserId,
         requestId: requestId.isEmpty || requestId.contains('\u0000')
             ? null
