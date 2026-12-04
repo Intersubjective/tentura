@@ -15,7 +15,9 @@ import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
+import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
@@ -191,6 +193,55 @@ Future<void> main() async {
               allOf(
                 containsPair('id', requestId),
                 containsPair('lapsed', false),
+              ),
+            ),
+          );
+        },
+      );
+
+      test(
+        'the recipient sees a delivered Request as lapsed after closure',
+        () async {
+          await fixtures.forward(person, requestId);
+          final signup = await qaSignup('qa-closed-preview@example.test');
+          await getIt<PhantomMergeCase>().runDue(
+            leaseOwner: 'invite-preview-test',
+            clock: DateTime.timestamp,
+          );
+          expectInviteReturn(signup.redirect);
+          Future<Map<String, Object?>> previewAsRecipient() => preview(
+            requestContext: signup.redirect.queryParameters['r'],
+            cookie: signup.cookie,
+          );
+
+          final delivered = await previewAsRecipient();
+          expect(delivered, containsPair('codeStatus', 'consumed'));
+          expect(delivered, containsPair('callerStatus', 'existing-user'));
+          expect(delivered, _requestPreview(requestId));
+          expect(
+            delivered,
+            containsPair('beacon', containsPair('lapsed', false)),
+          );
+
+          await getIt<ClosureCase>().close(
+            authorId: _sender,
+            beaconId: requestId,
+          );
+          final request = await getIt<BeaconRepositoryPort>().getBeaconById(
+            beaconId: requestId,
+          );
+          expect(request.status, BeaconStatus.closed);
+
+          final closed = await previewAsRecipient();
+          expect(closed, containsPair('codeStatus', 'consumed'));
+          expect(closed, containsPair('callerStatus', 'existing-user'));
+          expect(
+            closed,
+            containsPair(
+              'beacon',
+              allOf(
+                containsPair('id', requestId),
+                containsPair('lapsed', true),
               ),
             ),
           );
