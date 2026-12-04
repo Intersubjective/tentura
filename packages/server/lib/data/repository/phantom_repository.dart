@@ -80,19 +80,20 @@ ON CONFLICT (viewer_id, phantom_id) DO NOTHING
   }
 
   @override
-  Future<void> unhideSharedEntry(
+  Future<bool> unhideSharedEntry(
     OwnerGraphScope scope,
     String viewerId,
     String id,
-  ) {
+  ) async {
     requireOwnerGraphScope(_database, scope, viewerId);
-    return _database.customStatement(
+    final count = await _database.customUpdate(
       r'''
 DELETE FROM public.phantom_viewer_hide
 WHERE viewer_id = $1 AND phantom_id = $2
 ''',
-      [viewerId, id],
+      variables: [Variable.withString(viewerId), Variable.withString(id)],
     );
+    return count != 0;
   }
 
   @override

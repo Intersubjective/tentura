@@ -36,7 +36,8 @@ abstract interface class PhantomRepositoryPort {
     String id,
   );
 
-  Future<void> unhideSharedEntry(
+  /// Returns whether the viewer's hide row was removed.
+  Future<bool> unhideSharedEntry(
     OwnerGraphScope scope,
     String viewerId,
     String id,

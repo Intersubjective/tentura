@@ -253,6 +253,94 @@ Future<void> main() async {
       });
     });
 
+    group('Unhiding shared Field entries', () {
+      test('clears my hide even after the author blocks me', () async {
+        final entry = await fixture.addEntry(_author);
+        final before = await fixture.field([_author]);
+        expect(before['foreignPhantoms'], _hasId(entry));
+        expect(await fixture.hideSharedEntry(entry), {
+          'data': {'phantomHide': true},
+        });
+        expect(await fixture.viewerHides(), [
+          [_viewer, entry],
+        ]);
+
+        await fixture.block(_author, _viewer);
+        final blocked = await fixture.field([_author]);
+        expect(blocked['peers'], isNot(_hasId(_author)));
+        expect(blocked['foreignPhantoms'], isNot(_hasId(entry)));
+
+        expect(await fixture.unhideSharedEntry(entry), {
+          'data': {'phantomUnhide': true},
+        });
+        expect(await fixture.viewerHides(), isEmpty);
+      });
+
+      test('requires a personal hide for the requested entry', () async {
+        final hidden = await fixture.addEntry(_author);
+        final visible = await fixture.addEntry(_author);
+        final own = await fixture.addEntry(_viewer);
+        final missing = generateId('PH');
+        final before = await fixture.field([_author]);
+        expect(before['foreignPhantoms'], _hasId(hidden));
+        expect(before['foreignPhantoms'], _hasId(visible));
+        expect(before['phantoms'], _hasId(own));
+        expect(await fixture.hideSharedEntry(hidden), {
+          'data': {'phantomHide': true},
+        });
+        final hideRows = [
+          [_viewer, hidden],
+        ];
+        expect(await fixture.viewerHides(), hideRows);
+        final otherField = await fixture.field([_author], viewer: _otherOwner);
+        expect(otherField['foreignPhantoms'], _hasId(hidden));
+
+        final responses = <String, Map<String, Object?>>{};
+        for (final (label, id, caller) in [
+          ('visible foreign entry', visible, _viewer),
+          ('unknown id', missing, _viewer),
+          ('own entry', own, _viewer),
+          ('entry hidden only by another viewer', hidden, _otherOwner),
+        ]) {
+          responses[label] = await fixture.unhideSharedEntry(
+            id,
+            viewer: caller,
+          );
+          expect(await fixture.viewerHides(), hideRows, reason: label);
+        }
+        final after = await fixture.field([_author]);
+        expect(after['foreignPhantoms'], isNot(_hasId(hidden)));
+        expect(after['foreignPhantoms'], _hasId(visible));
+        expect(responses, {
+          for (final label in responses.keys) label: _unhideNotFound,
+        });
+      });
+
+      test('restores a hidden entry to my Field only once', () async {
+        final entry = await fixture.addEntry(_author);
+        final before = await fixture.field([_author]);
+        expect(before['foreignPhantoms'], _hasId(entry));
+        expect(await fixture.hideSharedEntry(entry), {
+          'data': {'phantomHide': true},
+        });
+        expect(await fixture.viewerHides(), [
+          [_viewer, entry],
+        ]);
+        final hidden = await fixture.field([_author]);
+        expect(hidden['foreignPhantoms'], isNot(_hasId(entry)));
+
+        expect(await fixture.unhideSharedEntry(entry), {
+          'data': {'phantomUnhide': true},
+        });
+        expect(await fixture.viewerHides(), isEmpty);
+        final restored = await fixture.field([_author]);
+        expect(restored['foreignPhantoms'], _hasId(entry));
+
+        expect(await fixture.unhideSharedEntry(entry), _unhideNotFound);
+        expect(await fixture.viewerHides(), isEmpty);
+      });
+    });
+
     test('returns a visible author’s tie between people on my Field', () async {
       final entry = await fixture.addEntry(_author);
       final tie = await fixture.suggest(entry, _peer, kind: _vouches);
@@ -561,6 +649,17 @@ Matcher _hasId(String id) => contains(containsPair('id', id));
 Matcher _hasErrorCode(int code) =>
     containsPair('extensions', containsPair('code', '$code'));
 
+final _unhideNotFound = allOf(
+  isA<Map<String, Object?>>().having(
+    (payload) => (payload['data'] as Map?)?['phantomUnhide'],
+    'phantomUnhide data',
+    isNull,
+  ),
+  containsPair('errors', [
+    _hasErrorCode(const IdNotFoundException().code.codeNumber),
+  ]),
+);
+
 final _complaintDetails = 'x' * kComplaintDetailsMinLength;
 const _complaintEmail = 'reporter@example.com';
 
@@ -678,8 +777,11 @@ mutation Report($id: String!, $type: String!, $email: String!, $details: String!
     {'id': id},
   );
 
-  Future<Map<String, Object?>> unhideSharedEntry(String id) => _payload(
-    _viewer,
+  Future<Map<String, Object?>> unhideSharedEntry(
+    String id, {
+    String viewer = _viewer,
+  }) => _payload(
+    viewer,
     r'mutation Unhide($id: String!) { phantomUnhide(id: $id) }',
     {'id': id},
   );
