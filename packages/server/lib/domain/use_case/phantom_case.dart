@@ -157,14 +157,11 @@ final class PhantomCase {
   Future<bool> unhideSharedEntry({
     required String viewerId,
     required String id,
-  }) async {
-    final owner = await _repository.findForeignOwner(viewerId, id);
-    if (owner == null) throw const IdNotFoundException();
-    return _ownerGraph.run({viewerId, owner}, viewerId, (scope) async {
-      await _repository.unhideSharedEntry(scope, viewerId, id);
-      return true;
-    });
-  }
+  }) => _ownerGraph.run({viewerId}, viewerId, (scope) async {
+    final removed = await _repository.unhideSharedEntry(scope, viewerId, id);
+    if (!removed) throw const IdNotFoundException();
+    return true;
+  });
 
   Future<List<({String id, String displayName, String ownerDisplayName})>>
   hiddenSharedEntries({required String viewerId}) =>
