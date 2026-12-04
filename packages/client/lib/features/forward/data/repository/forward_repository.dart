@@ -451,16 +451,19 @@ class ForwardRepository {
           ?switch ((row.state, row.mergeId)) {
             ('pending', _) => PlaceholderForward.pending(
               senderId: row.senderId,
+              phantomId: row.phantomId,
               displayName: row.displayName,
             ),
             ('lapsed', _) => PlaceholderForward.lapsed(
               senderId: row.senderId,
+              phantomId: row.phantomId,
               displayName: row.displayName,
             ),
             ('offered', final String mergeId)
                 when mergeId.isNotEmpty && row.id.isNotEmpty =>
               PlaceholderForward.offered(
                 senderId: row.senderId,
+                phantomId: row.phantomId,
                 displayName: row.displayName,
                 id: row.id,
                 mergeId: mergeId,

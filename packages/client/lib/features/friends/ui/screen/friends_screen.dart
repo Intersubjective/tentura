@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
@@ -13,11 +12,10 @@ import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/connect/ui/widget/connect_bottom_sheet.dart';
-import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
-import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
@@ -405,61 +403,12 @@ class FriendsListBody extends StatelessWidget {
 Future<void> _refreshPeopleWithoutAccounts() async =>
     PhantomFieldAccess.enabled?.refresh();
 
-Future<void> _showPersonWithoutAccount(
-  BuildContext context,
-  Phantom person,
-) async {
-  final fieldStore = PhantomFieldAccess.enabled;
-  if (fieldStore == null) return;
-  final tags = GetIt.I<PeopleTagsCase>();
-  return showTenturaAdaptiveSheet<void>(
-    context: context,
-    builder: (sheetContext) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-      ),
-      child: StreamBuilder<void>(
-        stream: fieldStore.changes,
-        builder: (context, _) {
-          final field = fieldStore.field;
-          final current = field?.phantoms.firstWhereOrNull(
-            (p) => p.id == person.id,
-          );
-          if (current == null) return const SizedBox.shrink();
-          return StreamBuilder<void>(
-            stream: tags.changes,
-            builder: (context, _) => PhantomContextPanel(
-              person: current,
-              tags: [
-                for (final tag in tags.tags)
-                  if (current.ownTagIds.contains(tag.id)) tag,
-              ],
-              nowUtc: fieldStore.nowUtc(),
-              linkCandidates: () => [
-                for (final peer
-                    in fieldStore.field?.peers ?? const <ConstellationPerson>[])
-                  if (peer.pinState != 'tombstone')
-                    if (peer.displayName case final name? when name.isNotEmpty)
-                      (id: peer.id, name: name),
-              ],
-              onChanged: () async {
-                await _refreshPeopleWithoutAccounts();
-                if (sheetContext.mounted &&
-                    fieldStore.field?.phantoms.any(
-                          (p) => p.id == person.id,
-                        ) ==
-                        false) {
-                  Navigator.of(sheetContext).pop();
-                }
-              },
-              onClose: () => Navigator.of(sheetContext).pop(),
-            ),
-          );
-        },
-      ),
-    ),
-  );
-}
+Future<void> _showPersonWithoutAccount(BuildContext context, Phantom person) =>
+    showPhantomContextSheet(
+      context,
+      id: person.id,
+      displayName: person.displayName,
+    );
 
 class _InvitesTabBody extends StatelessWidget {
   const _InvitesTabBody({

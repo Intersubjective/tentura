@@ -14,25 +14,47 @@ import 'person_notes_block.dart';
 import 'private_avatar_actions.dart';
 import 'private_person_avatar.dart';
 
+typedef _EditablePhantom = ({
+  Phantom person,
+  List<PersonTag> tags,
+  DateTime nowUtc,
+  List<({String id, String name})> Function() linkCandidates,
+  Future<void> Function() onChanged,
+  VoidCallback? onSuggestTie,
+});
+
 class PhantomContextPanel extends StatefulWidget {
   const PhantomContextPanel({
-    required this.person,
-    required this.tags,
-    required this.nowUtc,
-    required this.linkCandidates,
-    required this.onChanged,
+    required Phantom person,
+    required List<PersonTag> tags,
+    required DateTime nowUtc,
+    required List<({String id, String name})> Function() linkCandidates,
+    required Future<void> Function() onChanged,
     required this.onClose,
-    this.onSuggestTie,
+    VoidCallback? onSuggestTie,
     super.key,
-  });
+  }) : _editable = (
+         person: person,
+         tags: tags,
+         nowUtc: nowUtc,
+         linkCandidates: linkCandidates,
+         onChanged: onChanged,
+         onSuggestTie: onSuggestTie,
+       ),
+       _summary = null;
 
-  final Phantom person;
-  final List<PersonTag> tags;
-  final DateTime nowUtc;
-  final List<({String id, String name})> Function() linkCandidates;
-  final Future<void> Function() onChanged;
+  /// A forward can still refer to a linked entry after it leaves the Field.
+  const PhantomContextPanel.summary({
+    required String displayName,
+    required String status,
+    required this.onClose,
+    super.key,
+  }) : _editable = null,
+       _summary = (displayName, status);
+
+  final _EditablePhantom? _editable;
+  final (String, String)? _summary;
   final VoidCallback onClose;
-  final VoidCallback? onSuggestTie;
 
   @override
   State<PhantomContextPanel> createState() => _PhantomContextPanelState();
@@ -41,12 +63,14 @@ class PhantomContextPanel extends StatefulWidget {
 class _PhantomContextPanelState extends State<PhantomContextPanel> {
   bool _busy = false;
 
-  Future<void> _run(Future<bool> Function() action) async {
+  Future<void> _run(
+    _EditablePhantom entry,
+    Future<bool> Function() action,
+  ) async {
     if (_busy) return;
-    final onChanged = widget.onChanged;
     setState(() => _busy = true);
     try {
-      if (await action()) await onChanged();
+      if (await action()) await entry.onChanged();
     } on Exception catch (error, trace) {
       if (mounted) {
         final l10n = L10n.of(context)!;
@@ -54,7 +78,7 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
         showSnackBar(
           context,
           text: joining
-              ? l10n.personPanelJoining(widget.person.displayName)
+              ? l10n.personPanelJoining(entry.person.displayName)
               : l10n.errorGenericAction,
           // The joining status includes a private name. Error bars log copy.
           isError: !joining,
@@ -68,27 +92,27 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
     }
   }
 
-  Future<bool> _copy({required bool rotate}) async {
-    await copyPhantomInviteLink(context, id: widget.person.id, rotate: rotate);
+  Future<bool> _copy(String id, {required bool rotate}) async {
+    await copyPhantomInviteLink(context, id: id, rotate: rotate);
     return true;
   }
 
-  Future<bool> _link() async {
-    final userId = await pickPersonToLink(context, widget.linkCandidates());
+  Future<bool> _link(_EditablePhantom entry) async {
+    final userId = await pickPersonToLink(context, entry.linkCandidates());
     if (!mounted || userId == null) return false;
-    await PhantomActions().link(phantomId: widget.person.id, userId: userId);
+    await PhantomActions().link(phantomId: entry.person.id, userId: userId);
     return true;
   }
 
-  Future<bool> _attachRequest() async {
+  Future<bool> _attachRequest(_EditablePhantom entry) async {
     final viewer = context.read<ProfileCubit>().state.profile;
     final candidates = await PhantomActions.forwardableRequests(
       viewer.id,
-      widget.nowUtc,
+      entry.nowUtc,
     );
     if (!mounted) return false;
     final l10n = L10n.of(context)!;
-    final personId = widget.person.id;
+    final personId = entry.person.id;
     final requestId = await pickPlaceholderForwardItem(
       context,
       title: l10n.personAttachRequest,
@@ -104,9 +128,8 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
     return true;
   }
 
-  Future<bool> _remove() async {
+  Future<bool> _remove(Phantom person) async {
     final l10n = L10n.of(context)!;
-    final person = widget.person;
     final confirmed = await TenturaConfirmDialog.show(
       context: context,
       title: l10n.personPanelRemoveTitle,
@@ -124,11 +147,19 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final tt = context.tt;
-    final person = widget.person;
-    final age = phantomInviteAge(person, widget.nowUtc, l10n);
-    final status = age == null
-        ? l10n.constellationPhantomStatus
-        : '${l10n.constellationPhantomStatus} · $age';
+    final editable = widget._editable;
+    final person = editable?.person;
+    final (displayName, status) = switch ((editable, widget._summary)) {
+      (final entry?, _) => (
+        entry.person.displayName,
+        [
+          l10n.constellationPhantomStatus,
+          ?phantomInviteAge(entry.person, entry.nowUtc, l10n),
+        ].join(' · '),
+      ),
+      (_, final summary?) => summary,
+      _ => throw StateError('A person panel needs an entry or a summary'),
+    };
 
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
@@ -142,12 +173,12 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
             Row(
               children: [
                 PrivatePersonAvatar(
-                  objectKey: person.privateAvatarObjectKey,
+                  objectKey: person?.privateAvatarObjectKey,
                   size: tt.avatarSize,
                   fallback: CircleAvatar(
                     radius: tt.avatarSize / 2,
                     backgroundColor: theme.colorScheme.surfaceContainer,
-                    child: switch (person.emoji) {
+                    child: switch (person?.emoji) {
                       final emoji? when emoji.isNotEmpty => Text(emoji),
                       _ => const Icon(Icons.person_outline),
                     },
@@ -156,15 +187,16 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
                 SizedBox(width: tt.avatarTextGap),
                 Expanded(
                   child: Text(
-                    person.displayName,
+                    displayName,
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
-                PrivateAvatarActions(
-                  subject: PhantomNoteSubject(person.id),
-                  hasPhoto: person.hasPrivateAvatar,
-                  onChanged: widget.onChanged,
-                ),
+                if (editable != null)
+                  PrivateAvatarActions(
+                    subject: PhantomNoteSubject(editable.person.id),
+                    hasPhoto: editable.person.hasPrivateAvatar,
+                    onChanged: editable.onChanged,
+                  ),
                 IconButton(
                   tooltip: l10n.buttonClose,
                   onPressed: widget.onClose,
@@ -173,71 +205,85 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
               ],
             ),
             TenturaStatusText(status, maxLines: null),
-            if (person.removalRequested)
-              TenturaStatusText(
-                l10n.personPanelRemovalRequested,
-                maxLines: null,
-              ),
-            for (final request in person.removalRequests)
-              TenturaStatusText(
-                l10n.personPanelNamedRemovalRequest(
-                  request.askerDisplayName,
-                  person.displayName,
-                ),
-                maxLines: null,
-              ),
-            if (widget.tags.isNotEmpty) ...[
-              SizedBox(height: tt.rowGap),
-              Wrap(
-                spacing: tt.tightGap,
-                runSpacing: tt.tightGap,
-                children: [
-                  for (final tag in widget.tags)
-                    PersonTagChip(
-                      glyph: tag.glyph,
-                      name: tag.name,
-                      colorIndex: tag.color,
-                    ),
-                ],
-              ),
-            ],
-            PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
-            SizedBox(height: tt.sectionGap),
-            if (widget.onSuggestTie != null)
-              OutlinedButton(
-                onPressed: _busy ? null : widget.onSuggestTie,
-                child: Text(l10n.suggestedTieAction),
-              ),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _run(() => _copy(rotate: false)),
-              child: Text(l10n.personCreateCopyInvite),
-            ),
-            OutlinedButton(
-              onPressed: _busy || person.inviteState != PhantomInviteState.live
-                  ? null
-                  : () => _run(() => _copy(rotate: true)),
-              child: Text(l10n.personPanelNewLink),
-            ),
-            if (PhantomActions.hasForwardableRequestSource)
-              OutlinedButton(
-                onPressed: _busy ? null : () => _run(_attachRequest),
-                child: Text(l10n.personAttachRequest),
-              ),
-            TextButton(
-              onPressed: _busy ? null : () => _run(_link),
-              child: Text(l10n.personPanelLinkExisting),
-            ),
-            TextButton(
-              onPressed: _busy ? null : () => _run(_remove),
-              style: TextButton.styleFrom(
-                foregroundColor: theme.colorScheme.error,
-              ),
-              child: Text(l10n.personPanelRemove),
-            ),
+            if (editable != null) ..._details(context, editable),
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> _details(BuildContext context, _EditablePhantom entry) {
+    final person = entry.person;
+    final l10n = L10n.of(context)!;
+    final theme = Theme.of(context);
+    final tt = context.tt;
+    return [
+      if (person.removalRequested)
+        TenturaStatusText(
+          l10n.personPanelRemovalRequested,
+          maxLines: null,
+        ),
+      for (final request in person.removalRequests)
+        TenturaStatusText(
+          l10n.personPanelNamedRemovalRequest(
+            request.askerDisplayName,
+            person.displayName,
+          ),
+          maxLines: null,
+        ),
+      if (entry.tags.isNotEmpty) ...[
+        SizedBox(height: tt.rowGap),
+        Wrap(
+          spacing: tt.tightGap,
+          runSpacing: tt.tightGap,
+          children: [
+            for (final tag in entry.tags)
+              PersonTagChip(
+                glyph: tag.glyph,
+                name: tag.name,
+                colorIndex: tag.color,
+              ),
+          ],
+        ),
+      ],
+      PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
+      SizedBox(height: tt.sectionGap),
+      if (entry.onSuggestTie != null)
+        OutlinedButton(
+          onPressed: _busy ? null : entry.onSuggestTie,
+          child: Text(l10n.suggestedTieAction),
+        ),
+      OutlinedButton(
+        onPressed: _busy
+            ? null
+            : () => _run(entry, () => _copy(person.id, rotate: false)),
+        child: Text(l10n.personCreateCopyInvite),
+      ),
+      OutlinedButton(
+        onPressed: _busy || person.inviteState != PhantomInviteState.live
+            ? null
+            : () => _run(entry, () => _copy(person.id, rotate: true)),
+        child: Text(l10n.personPanelNewLink),
+      ),
+      if (PhantomActions.hasForwardableRequestSource)
+        OutlinedButton(
+          onPressed: _busy
+              ? null
+              : () => _run(entry, () => _attachRequest(entry)),
+          child: Text(l10n.personAttachRequest),
+        ),
+      TextButton(
+        onPressed: _busy ? null : () => _run(entry, () => _link(entry)),
+        child: Text(l10n.personPanelLinkExisting),
+      ),
+      TextButton(
+        onPressed: _busy ? null : () => _run(entry, () => _remove(person)),
+        style: TextButton.styleFrom(
+          foregroundColor: theme.colorScheme.error,
+        ),
+        child: Text(l10n.personPanelRemove),
+      ),
+    ];
   }
 }
 

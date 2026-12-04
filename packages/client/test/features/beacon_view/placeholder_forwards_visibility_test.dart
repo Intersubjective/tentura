@@ -1,11 +1,14 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -15,13 +18,21 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/constellation_field_wire_fixture.dart';
+import '../../support/constellation_store_fixture.dart';
 import '../../support/graphql_round_trip_server.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/person_row_semantics.dart';
 import '../../support/phone_surface.dart';
+import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'request_open_round_trips_support.dart';
@@ -31,7 +42,109 @@ const _sender = Profile(id: 'U000000000001', displayName: 'Sender');
 const _author = Profile(id: 'U000000000002', displayName: 'Author');
 const _member = Profile(id: 'U000000000003', displayName: 'Member');
 
+const _offerId = 'PF000000000003';
+const _mergeId = 'PM000000000003';
+const _otherSenderForwards = [
+  ('PF000000000004', 'PH000000000004', 'Нина', 'pending'),
+  ('PF000000000005', 'PH000000000005', 'Вера', 'lapsed'),
+];
+
 void main() {
+  group('Forwards person panels', () {
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    for (final (name, status, offered) in [
+      ('Аня', l10n.placeholderForwardPending, false),
+      ('Вася', l10n.placeholderForwardLapsed, false),
+      ('Даша', l10n.placeholderForwardOffered, true),
+    ]) {
+      for (final keyboard in [false, true]) {
+        final method = keyboard ? 'Enter' : 'tap';
+        testWidgets('$status opens the sender’s person panel with $method', (
+          tester,
+        ) async {
+          await usePhoneSurface(tester);
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = kPhoneSurface;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          await tester.runAsync(() async {
+            if (offered) {
+              await _expectForwardNowIsIndependent(tester, locale);
+            }
+            await _openForwards(
+              tester,
+              locale,
+              _author,
+              () async {
+                final row = find.text(
+                  offered ? name : l10n.placeholderForwardName(name),
+                );
+                expect(find.text(status), findsOneWidget);
+                expect(row, findsOneWidget);
+                await tester.ensureVisible(row);
+                await tester.pumpAndSettle();
+                expect(row.hitTestable(), findsOneWidget);
+                final context = tester.element(row);
+                expect(MediaQuery.sizeOf(context), const Size(375, 667));
+                expect(Localizations.localeOf(context), locale);
+                expect(tester.takeException(), isNull);
+                for (final (_, _, otherName, _) in _otherSenderForwards) {
+                  expect(find.textContaining(otherName), findsNothing);
+                  expect(
+                    find.bySemanticsLabel(RegExp(otherName)),
+                    findsNothing,
+                  );
+                }
+
+                if (keyboard) await tabToPersonRow(tester, name);
+                personRowButton(name);
+                final panel = find.byType(PhantomContextPanel);
+                expect(panel, findsNothing);
+
+                void expectOpenPanel() {
+                  expect(tester.takeException(), isNull);
+                  expect(panel, findsOneWidget);
+                  expect(
+                    find.descendant(of: panel, matching: find.text(name)),
+                    findsWidgets,
+                  );
+                }
+
+                if (keyboard) {
+                  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+                } else {
+                  tapPersonRowButton(name);
+                }
+                await tester.pumpAndSettle();
+                expectOpenPanel();
+
+                if (!keyboard) {
+                  await tester.tap(
+                    find.descendant(
+                      of: panel,
+                      matching: find.byTooltip(l10n.buttonClose),
+                    ),
+                  );
+                  await tester.pumpAndSettle();
+                  expect(panel, findsNothing);
+                  await tester.ensureVisible(row);
+                  await tester.pumpAndSettle();
+                  expect(row.hitTestable(), findsOneWidget);
+                  await tester.tap(row);
+                  await tester.pumpAndSettle();
+                  expectOpenPanel();
+                }
+              },
+              withPersonPanels: true,
+            );
+          });
+        }, timeout: const Timeout(Duration(seconds: 30)));
+      }
+    }
+  });
+
   final wirePath = Platform.environment['TENTURA_BLOCKED_FORWARD_WIRE'];
   for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets(
@@ -129,6 +242,38 @@ void main() {
       timeout: const Timeout(Duration(seconds: 30)),
     );
   }
+}
+
+Future<void> _expectForwardNowIsIndependent(
+  WidgetTester tester,
+  Locale locale,
+) async {
+  final confirmations = <Object?>[];
+  await _openForwards(
+    tester,
+    locale,
+    _author,
+    () async {
+      final forwardNow = find.text(lookupL10n(locale).linkedPersonForwardNow);
+      await tester.ensureVisible(forwardNow);
+      await tester.pumpAndSettle();
+      expect(forwardNow.hitTestable(), findsOneWidget);
+      await tester.tap(forwardNow);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PhantomContextPanel), findsNothing);
+      expect(confirmations, [
+        {
+          'beaconId': _requestId,
+          'recipientIds': [],
+          'offerId': _offerId,
+          'mergeId': _mergeId,
+        },
+      ]);
+    },
+    withPersonPanels: true,
+    confirmations: confirmations,
+  );
 }
 
 void _expectPlaceholderStatuses(
@@ -246,25 +391,51 @@ Future<void> _openForwards(
   WidgetTester tester,
   Locale locale,
   Profile viewer,
-  void Function() check, {
+  FutureOr<void> Function() check, {
   bool authorOwnsForwards = false,
   String requestId = _requestId,
   String? forwardResponse,
+  bool withPersonPanels = false,
+  List<Object?>? confirmations,
 }) async {
   final server = _requestServer(
     viewer,
     authorOwnsForwards: authorOwnsForwards,
     requestId: requestId,
     isAuthor: viewer.id == _author.id || forwardResponse != null,
+    withPersonPanels: withPersonPanels,
   );
   final fixtureClient = server.client;
   var replays = 0;
-  final client = forwardResponse == null
+  final client = forwardResponse == null && confirmations == null
       ? fixtureClient
       : MockClient((request) async {
           if (request.url.path.endsWith('/graphql')) {
             final operation = jsonDecode(request.body);
-            if (operation is Map &&
+            if (confirmations != null &&
+                operation is Map &&
+                operation['operationName'] == 'ConfirmOfferedRequestForward') {
+              confirmations.add(operation['variables']);
+              return http.Response(
+                jsonEncode({
+                  'data': {
+                    '__typename': 'mutation_root',
+                    'beaconForward': {
+                      '__typename': 'v2_ForwardDeliveryResult',
+                      'batchId': 'FB000000000001',
+                      'deliveredRecipientIds': ['U000000000004'],
+                      'availabilitySkippedRecipientIds': <String>[],
+                      'alreadyForwardedRecipientIds': <String>[],
+                      'blockedSkippedRecipientIds': <String>[],
+                    },
+                  },
+                }),
+                200,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
+            if (forwardResponse != null &&
+                operation is Map &&
                 operation['operationName'] == 'ForwardReasonsFetch') {
               expect(request.url.path, '/api/v2/graphql');
               expect(operation['variables'], {
@@ -295,6 +466,22 @@ Future<void> _openForwards(
     await remote.setSessionAuth();
     final realtime = buildTestRealtimeSync();
     final wired = buildWiredBeaconViewCase(remote, realtime);
+    if (withPersonPanels) {
+      final field = ConstellationStoreFixture(
+        ConstellationRepository(remote),
+        accountId: viewer.id,
+        realtime: realtime.case_,
+      ).store;
+      GetIt.I.pushNewScope(
+        init: (scope) {
+          scope
+            ..registerSingleton<ConstellationFieldStoreCase>(field)
+            ..registerSingleton<ForwardCase>(
+              buildTestForwardCase(wired.forwards),
+            );
+        },
+      );
+    }
     final effects = FakeUiEffectPort();
     final screen = ScreenCubit(effects);
     final profile = _ProfileCubit(viewer);
@@ -373,13 +560,14 @@ Future<void> _openForwards(
         reason: server.describe(),
       );
       if (forwardResponse != null) expect(replays, 1);
-      check();
+      await check();
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       server.answerPending();
       await cubit.close();
       await screen.close();
       await profile.close();
+      if (withPersonPanels) await GetIt.I.popScope();
       await realtime.port.dispose();
       await remote.close();
     }
@@ -391,7 +579,14 @@ GraphqlRoundTripServer _requestServer(
   required bool authorOwnsForwards,
   required String requestId,
   required bool isAuthor,
+  required bool withPersonPanels,
 }) {
+  final now = DateTime.now().toUtc();
+  final people = [
+    ('PH000000000001', 'Аня', 'pending'),
+    ('PH000000000002', 'Вася', 'lapsed'),
+    ('PH000000000003', 'Даша', 'offered'),
+  ];
   return GraphqlRoundTripServer(
     viewerId: viewer.id,
     overrides: (type, field, _) => switch ((type, field)) {
@@ -413,6 +608,42 @@ GraphqlRoundTripServer _requestServer(
       // Proposed read seam for the pending-forward rows in plan §7. The
       // response deliberately keeps senderId on both rows across sessions
       // so a client that renders everything cannot pass the privacy check.
+      ('query_root', 'constellationField') when withPersonPanels =>
+        constellationFieldWire(
+          now: now,
+          viewerId: viewer.id,
+          phantoms: [
+            for (final (id, name, state) in people)
+              // The Field only returns active entries. An offered forward
+              // can still refer to the entry after it has been linked.
+              if (state != 'offered')
+                constellationPhantomWire(id, name, now: now),
+          ],
+        )['constellationField'],
+      ('query_root', 'beaconPendingForwards') when withPersonPanels => [
+        for (final (index, (id, name, state)) in people.indexed)
+          {
+            '__typename': 'v2_PendingForward',
+            'id': state == 'offered' ? _offerId : _pendingForwards[index]['id'],
+            'beaconId': requestId,
+            'senderId': viewer.id,
+            'phantomId': id,
+            'displayName': name,
+            'state': state,
+            'mergeId': state == 'offered' ? _mergeId : null,
+          },
+        for (final (id, phantomId, name, state) in _otherSenderForwards)
+          {
+            '__typename': 'v2_PendingForward',
+            'id': id,
+            'beaconId': requestId,
+            'senderId': _sender.id,
+            'phantomId': phantomId,
+            'displayName': name,
+            'state': state,
+            'mergeId': null,
+          },
+      ],
       ('query_root', 'beaconPendingForwards') when authorOwnsForwards => [
         for (final row in _pendingForwards)
           {

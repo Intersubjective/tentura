@@ -7,6 +7,7 @@ query ForwardReasonsFetch($beaconId: String!, $includePlaceholders: Boolean!) {
   }
   beaconPendingForwards(beaconId: $beaconId) @include(if: $includePlaceholders) {
     id
+    phantomId
     senderId
     displayName
     state
