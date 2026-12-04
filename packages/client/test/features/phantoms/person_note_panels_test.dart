@@ -36,6 +36,10 @@ const _person = Profile(id: 'Uanna00000001', displayName: _personName);
 const _accountlessId = 'PH0123456789ab';
 const _accountlessName = 'Kolya';
 const _mergedHeading = '— «Kolya»';
+const _mergedOnlyBody = 'kiwi1363 note';
+const _editedMergedBody = 'kiwi1363 edited';
+const _mergedOnlyName = 'Avery';
+const _mergedOnlyHeading = '— «Avery»';
 
 void main() {
   testWidgets('a person note loads from GraphQL and saves its edit', (
@@ -191,6 +195,126 @@ void main() {
     });
   });
 
+  group('an account with only a merged private note', () {
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      testWidgets(
+        'shows the existing note on a phone in ${locale.languageCode}',
+        (
+          tester,
+        ) async {
+          final wire = _mergedOnlyNote();
+          await _withPanel(
+            tester,
+            wire,
+            (panel) async {
+              wire.expectSingleAccountRead();
+              final arb = _readArb(locale.languageCode);
+              expect(
+                panel.showing(arb['errorGenericAction'] as String),
+                findsNothing,
+              );
+              expect(
+                panel.showing(arb['personNoteRetry'] as String),
+                findsNothing,
+              );
+              final field = panel.fieldWithBody(_mergedOnlyBody);
+              final heading = panel.showing(_mergedOnlyHeading);
+              expect(heading, findsOneWidget);
+              expect(field, findsOneWidget);
+              expect(
+                tester.getBottomLeft(heading).dy,
+                lessThanOrEqualTo(tester.getTopLeft(field).dy),
+              );
+              final decoration = tester.widget<TextField>(field).decoration!;
+              expect(decoration.labelText, arb['personNoteLabel']);
+              expect(decoration.hintText, arb['personNoteAddHint']);
+
+              final save = panel.saveButtonFor(tester, field);
+              expect(tester.widget<TextButton>(save).onPressed, isNull);
+              await panel.tap(tester, save);
+              expect(wire.writes, isEmpty);
+              expect(tester.takeException(), isNull);
+              expect(
+                panel.addNoteAction,
+                findsNothing,
+                reason: 'The existing private note is the account panel’s note',
+              );
+            },
+            locale: locale,
+            phone: true,
+          );
+        },
+      );
+    }
+
+    testWidgets('saves on the original person and reloads only visible notes', (
+      tester,
+    ) async {
+      final wire = _mergedOnlyNote();
+      await _withPanel(tester, wire, (panel) async {
+        final field = panel.fieldWithBody(_mergedOnlyBody);
+        expect(field, findsOneWidget);
+        final save = panel.saveButtonFor(tester, field);
+        await tester.ensureVisible(field);
+        await tester.enterText(field, _editedMergedBody);
+        await tester.pump();
+        expect(tester.widget<TextButton>(save).onPressed, isNotNull);
+        await panel.tap(tester, save);
+
+        final expectedWrite = _write(
+          'PersonNoteUpsert',
+          accountlessId: _accountlessId,
+          body: _editedMergedBody,
+        );
+        expect(wire.writes, [expectedWrite]);
+        final write = wire.sent.singleWhere(
+          (call) => call.operationName == 'PersonNoteUpsert',
+        );
+        expect(write.variables, isNot(contains('subjectUserId')));
+        expect(panel.fieldWithBody(_editedMergedBody), findsOneWidget);
+        expect(panel.showing(_mergedOnlyBody), findsNothing);
+
+        await panel.reopen(tester);
+        expect(
+          wire.sent.where((call) => call.operationName == 'PersonNote'),
+          hasLength(2),
+        );
+        expect(panel.fieldWithBody(_editedMergedBody), findsOneWidget);
+        final offersEmptyNoteAfterReload = panel.addNoteAction
+            .evaluate()
+            .isNotEmpty;
+
+        // The server exposes no note on the next visit.
+        wire.accountlessNote = null;
+        await panel.reopen(tester);
+        expect(
+          wire.sent.where((call) => call.operationName == 'PersonNote'),
+          hasLength(3),
+        );
+        expect(panel.showing(_mergedOnlyBody), findsNothing);
+        expect(panel.showing(_editedMergedBody), findsNothing);
+        expect(panel.showing(_mergedOnlyHeading), findsNothing);
+        expect(
+          wire.sent.where(
+            (call) =>
+                (call.operationName == 'PersonNoteUpsert' ||
+                    call.operationName == 'PersonNoteDelete') &&
+                call.variables['subjectUserId'] == _person.id,
+          ),
+          isEmpty,
+          reason: 'Opening, editing, and reopening never write an account note',
+        );
+        expect(wire.writes, [expectedWrite]);
+        expect(
+          offersEmptyNoteAfterReload,
+          isFalse,
+          reason:
+              'The saved private note remains the account panel’s note on reopening',
+        );
+      }, phone: true);
+    });
+  });
+
   for (final (locale, accountless) in const [
     (Locale('en'), false),
     (Locale('ru'), false),
@@ -281,6 +405,12 @@ _NoteWire _mergedNotes() => _NoteWire(
   merged: true,
 );
 
+_NoteWire _mergedOnlyNote() => _NoteWire(
+  accountlessNote: _mergedOnlyBody,
+  accountlessName: _mergedOnlyName,
+  merged: true,
+);
+
 Map<String, Object?> _write(
   String name, {
   String? userId,
@@ -298,13 +428,27 @@ Map<String, Object?> _write(
 /// Server responses and recorded HTTP calls. No note domain objects are passed
 /// into the panels or the cubit.
 final class _NoteWire {
-  _NoteWire({this.ownNote, this.accountlessNote, this.merged = false});
+  _NoteWire({
+    this.ownNote,
+    this.accountlessNote,
+    this.accountlessName = _accountlessName,
+    this.merged = false,
+  });
 
   final sent = <WireSent>[];
   final paths = <String>[];
   String? ownNote;
   String? accountlessNote;
+  final String accountlessName;
   final bool merged;
+
+  void expectSingleAccountRead() {
+    final reads = sent.where((call) => call.operationName == 'PersonNote');
+    expect(reads, hasLength(1));
+    expect(reads.single.variables['subjectUserId'], _person.id);
+    expect(reads.single.variables['subjectPhantomId'], isNull);
+    expect(paths[sent.indexOf(reads.single)], endsWith('/api/v2/graphql'));
+  }
 
   void expectReadFor(String subject, String id) {
     final index = sent.indexWhere(
@@ -334,7 +478,7 @@ final class _NoteWire {
     '__typename': 'PersonNoteSection',
     'body': body,
     'subjectPhantomId': named ? _accountlessId : null,
-    'phantomName': named ? _accountlessName : null,
+    'phantomName': named ? accountlessName : null,
   };
 
   Future<Map<String, dynamic>> respond(WireSent request) async {
@@ -385,6 +529,36 @@ final class _MountedPanel {
   Finder inside(Finder matching) =>
       find.descendant(of: panel, matching: matching);
   Finder showing(String text) => inside(find.text(text));
+
+  Finder fieldWithBody(String body) => inside(
+    find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.controller?.text == body,
+      description: 'private note field containing "$body"',
+    ),
+  );
+
+  Finder get addNoteAction => find.ancestor(
+    of: showing(lookupL10n(locale).personNoteAddHint),
+    matching: find.byType(TextButton),
+  );
+
+  Finder saveButtonFor(WidgetTester tester, Finder field) {
+    final label = saveControl(tester, field);
+    expect(label, isNotNull, reason: 'The note has a Save button');
+    final button = find.ancestor(of: label!, matching: find.byType(TextButton));
+    expect(button, findsOneWidget);
+    return button;
+  }
+
+  Future<void> reopen(WidgetTester tester) async {
+    await tap(
+      tester,
+      inside(find.byKey(TestIds.key(TestIds.graphPersonContextClose))),
+    );
+    expect(panel, findsNothing);
+    await tap(tester, find.widgetWithText(TextButton, _personName));
+    expect(panel, findsOneWidget);
+  }
 
   String? get noteLabel {
     final label = inside(
@@ -501,8 +675,9 @@ Future<void> _withPanel(
   Future<void> Function(_MountedPanel) scenario, {
   Locale locale = const Locale('en'),
   bool accountless = false,
+  bool phone = false,
 }) async {
-  if (locale.languageCode == 'ru') await usePhoneSurface(tester);
+  if (phone || locale.languageCode == 'ru') await usePhoneSurface(tester);
   await withRemoteWire(
     const {},
     wire.sent,
@@ -566,7 +741,25 @@ Future<void> _withPanel(
                 ),
                 BlocProvider(create: (_) => ScreenCubit(FakeUiEffectPort())),
               ],
-              child: Scaffold(body: panel),
+              child: Scaffold(
+                body: accountless
+                    ? panel
+                    : BlocBuilder<
+                        GraphPersonContextCubit,
+                        GraphPersonContextState
+                      >(
+                        builder: (context, state) =>
+                            state.dismissedFocusId == _person.id
+                            ? TextButton(
+                                onPressed: () => contextCubit.selectProfile(
+                                  _person,
+                                  intentional: true,
+                                ),
+                                child: const Text(_personName),
+                              )
+                            : panel,
+                      ),
+              ),
             ),
           ),
         ),
