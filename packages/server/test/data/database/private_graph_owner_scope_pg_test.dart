@@ -22,32 +22,36 @@ const _deletedOwner = 'Uscopeowner04';
 const _previousVersion = '0331';
 const _scopeMigrationVersion = '0332';
 
-const _privateGraphTables = {
-  'constellation_anchor',
-  'constellation_anchor_cursor',
-  'constellation_anchor_op_log',
-  'constellation_anchor_target_watermark',
-  'constellation_layout_snapshot',
-  'person_tag',
-  'person_tag_member',
-  'person_tag_op_log',
-  'person_tag_revision',
-  'person_tag_suggestion_state',
-  'person_auto_tag_pref',
-  'constellation_tag_magnet',
-  'person_field_first_seen',
-  'person_note',
-  'person_private_avatar',
-  'phantom',
-  'phantom_import_chunk',
-  'phantom_merge',
-  'phantom_pending_forward',
-  'phantom_tag_member',
-  'phantom_tie',
-  'phantom_viewer_hide',
-  'phantom_shared_copy',
-  'phantom_removal_request',
-  'phantom_removal_request_quota',
+// Update this inventory in the same migration change that adds or removes an
+// owner-scope trigger. The catalog query below audits the full registry head.
+const _privateGraphOwnerColumns = {
+  // 0332: initial private graph guards.
+  'constellation_anchor': 'viewer_id',
+  'constellation_anchor_cursor': 'viewer_id',
+  'constellation_anchor_op_log': 'viewer_id',
+  'constellation_anchor_target_watermark': 'viewer_id',
+  'constellation_layout_snapshot': 'viewer_id',
+  'constellation_tag_magnet': 'viewer_id',
+  'person_field_first_seen': 'viewer_id',
+  'person_tag': 'owner_id',
+  'person_tag_member': 'owner_id',
+  'person_tag_op_log': 'owner_id',
+  'person_tag_revision': 'owner_id',
+  'person_tag_suggestion_state': 'owner_id',
+  'person_auto_tag_pref': 'owner_id',
+  // Later migrations, in registry order.
+  'phantom': 'owner_id',
+  'phantom_merge': 'owner_id',
+  'phantom_tag_member': 'owner_id',
+  'person_note': 'owner_id',
+  'person_private_avatar': 'owner_id',
+  'phantom_pending_forward': 'sender_id',
+  'phantom_import_chunk': 'owner_id',
+  'phantom_tie': 'author_id',
+  'phantom_viewer_hide': 'viewer_id',
+  'phantom_shared_copy': 'viewer_id',
+  'phantom_removal_request': 'asker_id',
+  'phantom_removal_request_quota': 'asker_id',
 };
 
 const _enableEnforcement = "SET LOCAL tentura.owner_scope_enforce = 'on'";
@@ -369,7 +373,8 @@ WHERE id = 'anchor-to-tombstone'
       // pg_trigger.tgtype uses 1 for ROW, 2 for BEFORE, 4 for INSERT and
       // 16 for UPDATE. Accept either timing, with no other trigger events.
       final triggers = await writer.execute('''
-SELECT c.relname::text, t.tgtype::int, t.tgenabled IN ('O', 'A')
+SELECT c.relname::text, t.tgtype::int, t.tgenabled IN ('O', 'A'),
+       encode(t.tgargs, 'escape')
 FROM pg_trigger AS t
 JOIN pg_class AS c ON c.oid = t.tgrelid
 JOIN pg_namespace AS n ON n.oid = c.relnamespace
@@ -379,11 +384,15 @@ WHERE n.nspname = 'public' AND p.proname = 'assert_owner_scope'
 ''');
       expect(
         triggers.map((row) => row[0]),
-        unorderedEquals(_privateGraphTables),
+        unorderedEquals(_privateGraphOwnerColumns.keys),
       );
       for (final row in triggers) {
-        expect(row[1], isIn([21, 23]), reason: row[0]! as String);
-        expect(row[2], isTrue, reason: row[0]! as String);
+        final table = row[0];
+        final ownerColumn = _privateGraphOwnerColumns[table];
+        expect(row[1], isIn([21, 23]), reason: '$table');
+        expect(row[2], isTrue, reason: '$table');
+        // PostgreSQL stores each trigger argument with a NUL terminator.
+        expect(row[3], '$ownerColumn\\000', reason: '$table owner column');
       }
     });
 
