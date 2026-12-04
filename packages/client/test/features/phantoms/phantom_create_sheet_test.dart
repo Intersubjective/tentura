@@ -169,7 +169,6 @@ Future<void> _withOpenSheet(
                         yUnits: 1,
                         coordinateSpaceVersion: 1,
                       ),
-                      onPhotoSaved: () async {},
                       onImportContacts: (_) async {},
                     ),
                   ),

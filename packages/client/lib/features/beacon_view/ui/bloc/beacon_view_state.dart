@@ -1,5 +1,7 @@
+import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/consts.dart' show kPhantomsEnabled;
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_activity_event.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
@@ -426,7 +428,22 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
 
   /// The author's forward status is still unknown and worth reading.
   bool get needsAuthorForwardStatus =>
-      _isAuthorsLiveFieldRequest && forwardsLoad == ForwardsLoad.idle;
+      forwardsLoad == ForwardsLoad.idle &&
+      (_isAuthorsLiveFieldRequest ||
+          kPhantomsEnabled &&
+              isBeaconMine &&
+              beacon.isRequest &&
+              beacon.status.allowsForward);
+
+  /// Admitted members can have placeholder sends without a help-offer cue.
+  bool get canPrefetchPeopleForwards =>
+      kPhantomsEnabled &&
+      beaconContextLoaded &&
+      beacon.isRequest &&
+      beacon.accessLevel == BeaconAccessLevel.member &&
+      BeaconAccessReason.decode(
+        beacon.accessReasons,
+      ).contains(BeaconAccessReason.admitted);
 
   /// This viewer's forward trail ([viewerForwardTrail] of
   /// [viewerForwardEdges]), derived once per state and reused by every helper
@@ -465,7 +482,12 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   /// Live in the Field but the author has forwarded it to nobody.
   /// Unknown (forwards not loaded, e.g. the read failed) is not "nobody".
   bool get isLiveSentToNobody =>
-      _isAuthorsLiveFieldRequest && forwardsLoaded && myForwards.isEmpty;
+      _isAuthorsLiveFieldRequest &&
+      forwardsLoaded &&
+      myForwards.isEmpty &&
+      !pendingPlaceholderForwards.any(
+        (row) => row is! LapsedPlaceholderForward,
+      );
 
   /// The viewer is "inside" the Request: its author or a member let in
   /// (steward, admitted helper, admitted Post addressee). Inside viewers get

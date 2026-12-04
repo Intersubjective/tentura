@@ -50,16 +50,93 @@ const _requestId = 'B1';
 const _title = 'Fix the roof';
 const _inviter = 'Vadim';
 const _accountId = 'Uviewer000001';
+const _en = Locale('en');
 const _ru = Locale('ru');
 const _previewPath = '/api/v2/invite/$_code/preview';
 const _acceptPath = '/api/v2/invite/$_code/accept-as-existing';
-const _requestAccepted = BeaconInviteAcceptedMessage(
-  inviterName: _inviter,
-  beaconId: _requestId,
-  beaconTitle: _title,
-);
+const _acceptedInEnglish = 'Vadim shared Fix the roof with you.';
+const _acceptedInRussian = 'Vadim поделился(ась) «Fix the roof» с вами.';
 
 void main() {
+  test(
+    'Request acceptance snackbar outside the Request points to Activity',
+    () {
+      const request = BeaconInviteAcceptedMessage(
+        inviterName: _inviter,
+        beaconId: _requestId,
+        beaconTitle: _title,
+      );
+      const noInviter = BeaconInviteAcceptedMessage(
+        inviterName: '',
+        beaconId: _requestId,
+        beaconTitle: _title,
+      );
+      const noTitle = BeaconInviteAcceptedMessage(
+        inviterName: _inviter,
+        beaconId: _requestId,
+        beaconTitle: '',
+      );
+      const post = BeaconInviteAcceptedMessage(
+        inviterName: _inviter,
+        beaconId: 'P1',
+        beaconTitle: 'X',
+        isPost: true,
+      );
+
+      expect(post.toEn, 'Vadim shared the post «X» with you.');
+      expect(post.toRu, 'Vadim поделился(ась) с вами постом «X».');
+
+      final noInbox = isNot(
+        contains(RegExp('inbox|входящ', caseSensitive: false)),
+      );
+      expect(
+        [
+          request.toEn,
+          request.toRu,
+          noInviter.toEn,
+          noInviter.toRu,
+          noTitle.toEn,
+          noTitle.toRu,
+        ],
+        [
+          allOf(startsWith(_acceptedInEnglish), contains('Activity'), noInbox),
+          allOf(startsWith(_acceptedInRussian), contains('Активност'), noInbox),
+          allOf(startsWith('Someone shared Fix the roof with you.'), noInbox),
+          allOf(
+            startsWith('Кто-то поделился(ась) «Fix the roof» с вами.'),
+            noInbox,
+          ),
+          allOf(startsWith('Vadim shared a request with you.'), noInbox),
+          allOf(startsWith('Vadim поделился(ась) «запрос» с вами.'), noInbox),
+        ],
+      );
+    },
+  );
+
+  for (final (language, locale, sentence, legacyLabel) in [
+    ('English', _en, 'Someone shared a request with you.', 'inbox'),
+    ('Russian', _ru, 'Кто-то поделился(ась) «запрос» с вами.', 'входящ'),
+  ]) {
+    test(
+      'Request acceptance snackbar uses both $language fallbacks when the '
+      'inviter and Request title are empty',
+      () {
+        const message = BeaconInviteAcceptedMessage(
+          inviterName: '',
+          beaconId: _requestId,
+          beaconTitle: '',
+        );
+        expect(
+          message.toL10n(locale.languageCode),
+          allOf(
+            startsWith(sentence),
+            isNot(contains(RegExp(legacyLabel, caseSensitive: false))),
+          ),
+        );
+      },
+    );
+  }
+
   for (final lapsed in [true, false]) {
     final requestState = lapsed ? 'a closed Request' : 'an open Request';
     test(
@@ -174,9 +251,9 @@ void main() {
       testWidgets(
         requestLapsed
             ? 'registration leaves the closed Request and its snackbar behind'
-            : 'registration confirms the Request is open and shows its snackbar',
+            : 'Request acceptance snackbar confirms signup in Russian on a phone',
         (tester) async {
-          await usePhoneSurface(tester);
+          await _useAcceptancePhone(tester);
           addTearDown(_replaceUnrelatedPages());
           final wire = _InviteHttp(
             lapsed: false,
@@ -223,9 +300,9 @@ void main() {
             expect(auth.state.currentAccountId, _accountId);
             expect(find.byType(AuthRegisterScreen), findsNothing);
             expect(tester.takeException(), isNull);
-            _expectHomeOutcome(app, opensRequest: !requestLapsed);
             expect(app.postJoin.handoffs, requestLapsed ? 0 : 1);
             expect(wire.signupQueries.single, contains('requestLapsed'));
+            _expectHomeOutcome(tester, app, opensRequest: !requestLapsed);
           });
         },
         timeout: const Timeout(Duration(seconds: 15)),
@@ -238,17 +315,14 @@ void main() {
     setUp(() => restorePages = _replaceUnrelatedPages());
     tearDown(() => restorePages());
 
-    for (final lapsed in [true, false]) {
+    for (final (lapsed, locale) in [(true, _ru), (false, _ru), (false, _en)]) {
       testWidgets(
         lapsed
             ? 'accepting a closed Request in Russian on a phone stays on Home'
-            : 'accepting an open Request opens it and shows the accepted message',
+            : 'Request acceptance snackbar has one sentence and opens the same '
+                  'Request in ${locale == _ru ? 'Russian' : 'English'}',
         (tester) async {
-          await usePhoneSurface(tester);
-          tester.view
-            ..physicalSize = kPhoneSurface
-            ..devicePixelRatio = 1;
-          addTearDown(tester.view.reset);
+          await _useAcceptancePhone(tester);
           final wire = _InviteHttp(
             lapsed: lapsed,
             existingAccount: true,
@@ -259,8 +333,9 @@ void main() {
               tester,
               repository: repository,
               existingAccount: true,
+              locale: locale,
             );
-            final l10n = lookupL10n(_ru);
+            final l10n = lookupL10n(locale);
             final dialog = find.byType(InvitationAcceptDialog);
             expect(tester.takeException(), isNull);
             expect(find.byType(AcceptInviteScreen), findsOneWidget);
@@ -301,15 +376,35 @@ void main() {
             ]);
             expect(dialog, findsNothing);
             expect(tester.takeException(), isNull);
-            _expectHomeOutcome(app, opensRequest: !lapsed);
+            _expectHomeNavigation(app, opensRequest: !lapsed);
+            if (lapsed) {
+              expect(find.byType(SnackBar), findsNothing);
+            } else {
+              final text = _acceptanceSnackText(tester);
+              final action = find.widgetWithText(
+                SnackBarAction,
+                locale == _ru ? 'Открыть запрос' : 'Open request',
+              );
+              expect(action, findsOneWidget);
+              await tester.tap(action);
+              await _pumpPage(tester);
+              expect(app.requests, [_requestId, _requestId]);
+              expect(tester.takeException(), isNull);
+              expect(
+                text,
+                locale == _ru ? _acceptedInRussian : _acceptedInEnglish,
+              );
+            }
           });
         },
       );
+    }
 
+    for (final lapsed in [true, false]) {
       testWidgets(
         lapsed
             ? 'signup through a closed Request invite leaves no Request to open'
-            : 'signup through an open Request invite opens it with the accepted message',
+            : 'Request acceptance snackbar confirms the Request after signup handoff',
         (tester) async {
           final wire = _InviteHttp(lapsed: lapsed, existingAccount: false);
           await wire.run((repository) async {
@@ -331,12 +426,46 @@ void main() {
 
             expect(find.byType(AuthRegisterScreen), findsNothing);
             expect(tester.takeException(), isNull);
-            _expectHomeOutcome(app, opensRequest: !lapsed);
+            _expectHomeOutcome(tester, app, opensRequest: !lapsed);
           });
         },
       );
     }
   });
+
+  for (final (language, locale, expectedCopy) in [
+    ('English', _en, _acceptedInEnglish),
+    ('Russian', _ru, _acceptedInRussian),
+  ]) {
+    testWidgets(
+      'Request acceptance snackbar has one sentence in $language after '
+      'Home opens the Request from the invite landing handoff',
+      (tester) async {
+        await _useAcceptancePhone(tester);
+        addTearDown(_replaceUnrelatedPages());
+        final wire = _InviteHttp(lapsed: false, existingAccount: true);
+        await wire.run((repository) async {
+          final app = await _openInviteLink(
+            tester,
+            repository: repository,
+            existingAccount: true,
+            locale: locale,
+            landingHandoff: const PostJoinDestination(
+              beaconId: _requestId,
+              beaconTitle: _title,
+              inviterName: _inviter,
+            ),
+          );
+
+          expect(find.byType(InvitationAcceptDialog), findsNothing);
+          expect(wire.inviteRequests, isEmpty);
+          expect(tester.takeException(), isNull);
+          _expectHomeNavigation(app, opensRequest: true);
+          expect(_acceptanceSnackText(tester), expectedCopy);
+        });
+      },
+    );
+  }
 }
 
 Matcher get _openRequestDestination => isA<PostJoinDestination>()
@@ -535,9 +664,17 @@ class _Settings extends Fake implements SettingsCubit {
   Stream<SettingsState> get stream => const Stream.empty();
 }
 
-class _NativeHandoff implements PostJoinBeaconHandoffPort {
+class _LandingHandoff implements PostJoinBeaconHandoffPort {
+  _LandingHandoff(this._destination);
+
+  PostJoinDestination? _destination;
+
   @override
-  PostJoinDestination? readAndClear() => null;
+  PostJoinDestination? readAndClear() {
+    final destination = _destination;
+    _destination = null;
+    return destination;
+  }
 }
 
 class _ObservedPostJoin extends PostJoinNavigationCubit {
@@ -599,6 +736,8 @@ Future<_InviteApp> _openInviteLink(
   required InvitationRepository repository,
   required bool existingAccount,
   AuthCubit? signupAuth,
+  Locale locale = _ru,
+  PostJoinDestination? landingHandoff,
 }) async {
   final fakeAuth = _Auth(authenticated: existingAccount);
   final auth = signupAuth ?? fakeAuth;
@@ -622,12 +761,14 @@ Future<_InviteApp> _openInviteLink(
     ..registerSingleton<AcceptInviteCubit>(accept)
     ..registerSingleton<RegisterInviteCubit>(register)
     ..registerSingleton<PostJoinNavigationCubit>(postJoin)
-    ..registerSingleton<PostJoinBeaconHandoffPort>(_NativeHandoff())
+    ..registerSingleton<PostJoinBeaconHandoffPort>(
+      _LandingHandoff(landingHandoff),
+    )
     ..registerSingleton<ScreenCubit>(screen)
     ..registerSingleton<UiEffectPort>(effects);
 
   tester.binding.platformDispatcher.defaultRouteNameTestValue =
-      '/invite/$_code';
+      landingHandoff == null ? '/invite/$_code' : '/';
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
     tester.binding.platformDispatcher.clearDefaultRouteNameTestValue();
@@ -642,7 +783,7 @@ Future<_InviteApp> _openInviteLink(
 
   await tester.pumpWidget(
     MaterialApp.router(
-      locale: _ru,
+      locale: locale,
       theme: TenturaTheme.light(),
       scaffoldMessengerKey: snackbarKey,
       localizationsDelegates: L10n.localizationsDelegates,
@@ -681,23 +822,53 @@ Future<void> _pumpPage(WidgetTester tester) async {
   }
 }
 
-void _expectHomeOutcome(_InviteApp app, {required bool opensRequest}) {
-  final snack = find.descendant(
-    of: find.byType(SnackBar),
-    matching: find.text(_requestAccepted.toRu, findRichText: true),
+Future<void> _useAcceptancePhone(WidgetTester tester) async {
+  await usePhoneSurface(tester);
+  tester.view
+    ..physicalSize = kPhoneSurface
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+String _acceptanceSnackText(WidgetTester tester) {
+  final snack = find.byType(SnackBar);
+  expect(snack, findsOneWidget);
+  final content = tester.widget<SnackBar>(snack).content;
+  final text = find.descendant(
+    of: find.byWidget(content),
+    matching: find.byType(RichText),
+    matchRoot: true,
   );
+  expect(text, findsOneWidget);
+  final paragraph = tester.renderObject<RenderParagraph>(text);
+  expect(paragraph.didExceedMaxLines, isFalse);
+  return paragraph.text.toPlainText();
+}
+
+void _expectHomeOutcome(
+  WidgetTester tester,
+  _InviteApp app, {
+  required bool opensRequest,
+}) {
+  _expectHomeNavigation(app, opensRequest: opensRequest);
+  if (opensRequest) {
+    expect(_acceptanceSnackText(tester), _acceptedInRussian);
+  } else {
+    expect(find.byType(SnackBar), findsNothing);
+  }
+}
+
+void _expectHomeNavigation(_InviteApp app, {required bool opensRequest}) {
   expect(
     <String, Object>{
       'root routes': app.router.stackData.map((route) => route.name).toList(),
       'Request detail routes pushed': app.requests,
-      'Request acceptance snackbars': snack.evaluate().length,
       'consumed post-join destinations': app.postJoin.destinations,
       'pending post-join destination': app.postJoin.hasPending,
     },
     <String, Object>{
       'root routes': [HomeRoute.name, if (opensRequest) BeaconViewRoute.name],
       'Request detail routes pushed': opensRequest ? [_requestId] : [],
-      'Request acceptance snackbars': opensRequest ? 1 : 0,
       'consumed post-join destinations': opensRequest
           ? [_openRequestDestination]
           : [],

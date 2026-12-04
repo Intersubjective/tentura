@@ -71,11 +71,11 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
 
   // Mount equals visible: BeaconViewScreen._buildSelectedSurface mounts only
   // the active tab's surface, so initState runs when People becomes visible.
-  // The cubit itself gates on author/steward and unseen offers.
   @override
   void initState() {
     super.initState();
     _report();
+    _prefetchForwards();
   }
 
   @override
@@ -87,10 +87,21 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
         (!old.isAuthorOrSteward && state.isAuthorOrSteward)) {
       _report();
     }
+    if (!old.canPrefetchPeopleForwards ||
+        oldWidget.beaconViewCubit != widget.beaconViewCubit) {
+      _prefetchForwards();
+    }
   }
 
   void _report() =>
       unawaited(widget.beaconViewCubit.reportPeopleSurfaceViewed());
+
+  void _prefetchForwards() {
+    if (!widget.beaconState.canPrefetchPeopleForwards) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.beaconViewCubit.prefetchPeopleForwards());
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

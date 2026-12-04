@@ -251,7 +251,25 @@ final class PhantomMergeCase {
       _merges.tryInOwnerScope(job, (scope) async {
         await _lockStepHook?.pause(LockStepHook.mergeAfterScope);
         if (!await _merges.lockClaim(scope, job)) return null;
+        final connectionInviteId = job.deferredConnectionInviteId;
+        if (_blocks case final UserBlockWriteLocks locks
+            when connectionInviteId != null) {
+          await locks.lockInviteSender(job.target.ownerId);
+        }
         final result = await _mergeInScope(scope, job.target, job.origin);
+        if (result == PhantomMergeGuardFailure.blocked) {
+          await _pendingForwards.lapseBlocked(
+            scope,
+            phantomId: job.target.phantomId,
+            senderId: job.target.ownerId,
+          );
+        } else if (result is PhantomMerged && connectionInviteId != null) {
+          await _merges.completeDeferredConnection(
+            scope,
+            job.target,
+            invitationId: connectionInviteId,
+          );
+        }
         final finished = await _merges.finishJob(
           scope,
           job,

@@ -80,6 +80,7 @@ class _HomePostJoinListenerState extends State<HomePostJoinListener> {
           beaconId: dest.beaconId!,
           beaconTitle: dest.beaconTitle ?? '',
           isPost: dest.isPost,
+          requestAlreadyOpen: true,
         ),
       ),
     );

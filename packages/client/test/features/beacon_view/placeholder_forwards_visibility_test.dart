@@ -33,7 +33,7 @@ const _member = Profile(id: 'U000000000003', displayName: 'Member');
 void main() {
   for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets(
-      'only the sender sees pending and lapsed forwards to people without an account in ${locale.languageCode}',
+      'the admitted sender sees the collapsed count and private placeholder forwards in ${locale.languageCode}',
       (tester) async {
         if (locale.languageCode == 'ru') await usePhoneSurface(tester);
         await tester.runAsync(() async {
@@ -205,6 +205,9 @@ Future<void> _openForwards(
       expect(cubit.state.beacon.title, 'Fix the bike');
       expect(cubit.state.loadError, isNull, reason: server.describe());
       expect(cubit.state.firstLoadDone, isTrue, reason: server.describe());
+      if (viewer.id == _sender.id) {
+        expect(cubit.state.forwardsLoaded, isFalse);
+      }
       await tester.pumpPeopleTagsWidget(
         MaterialApp(
           theme: TenturaTheme.light(),
@@ -240,15 +243,22 @@ Future<void> _openForwards(
         RegExp('^${RegExp.escape(title)}(?: \\(\\d+\\))?\$'),
       );
       expect(fold, findsOneWidget);
+      if (viewer.id == _sender.id) {
+        expect(cubit.state.helpOffers, isEmpty);
+        expect(_rowName(locale), findsNothing);
+        expect(find.text('$title (1)'), findsOneWidget);
+      }
       await tester.ensureVisible(fold);
       await tester.tap(fold);
       await settle();
       expect(tester.takeException(), isNull);
       expect(cubit.state.forwardsLoaded, isTrue, reason: server.describe());
       expect(
-        server.calls.expand((call) => call.operationNames),
-        contains('ForwardEdgesFetch'),
-        reason: 'The opened fold loaded its forward data over GraphQL',
+        server.calls
+            .expand((call) => call.operationNames)
+            .where((operation) => operation == 'ForwardEdgesFetch'),
+        hasLength(1),
+        reason: server.describe(),
       );
       check();
     } finally {
@@ -282,6 +292,7 @@ GraphqlRoundTripServer _requestServer(Profile viewer) {
       ('user', 'id') => _author.id,
       ('user', 'display_name') => _author.displayName,
       ('user', 'image') => null,
+      ('query_root', 'helpOffersWithCoordination') => [],
       // Proposed read seam for the pending-forward rows in plan §7. The
       // response deliberately keeps senderId on both rows across sessions
       // so a client that renders everything cannot pass the privacy check.

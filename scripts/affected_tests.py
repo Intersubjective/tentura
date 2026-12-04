@@ -103,6 +103,7 @@ import argparse
 import collections
 import difflib
 import functools
+import hashlib
 import json
 import os
 import re
@@ -999,17 +1000,21 @@ def select(
     return sel
 
 
-def _git(*args: str, cwd: Path, check: bool = True) -> str:
+def _git(
+    *args: str, cwd: Path, check: bool = True, env: dict[str, str] | None = None
+) -> str:
     result = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, check=check
+        ["git", *args], cwd=cwd, capture_output=True, text=True, check=check, env=env
     )
     return result.stdout if result.returncode == 0 else ""
 
 
-def _show(root: Path, rev: str, path: str) -> str | None:
+def _show(
+    root: Path, rev: str, path: str, env: dict[str, str] | None = None
+) -> str | None:
     """[path] at [rev], or None when it does not exist there."""
     result = subprocess.run(
-        ["git", "show", f"{rev}:{path}"], cwd=root, capture_output=True, text=True
+        ["git", "show", f"{rev}:{path}"], cwd=root, capture_output=True, text=True, env=env
     )
     return result.stdout if result.returncode == 0 else None
 
@@ -1020,7 +1025,39 @@ def _working_tree_changes(root: Path, base: str) -> list[str]:
     return sorted({p for p in tracked + untracked if p})
 
 
-def _snapshot_tree(root: Path) -> str:
+def _snapshot_env(root: Path) -> dict[str, str] | None:
+    object_path = _git(
+        "rev-parse", "--path-format=absolute", "--git-path", "objects", cwd=root, check=False
+    ).rstrip("\n")
+    if not object_path:
+        return None
+
+    objects = Path(object_path)
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache").resolve()
+    key = hashlib.sha256(os.fsencode(objects)).hexdigest()
+    cached_objects = cache_home / "tentura" / "affected-objects" / key
+    env = os.environ.copy()
+    if os.access(objects, os.W_OK):
+        # A previous invocation may have made its snapshot under a read-only mount.
+        if not cached_objects.is_dir():
+            return None
+        alternate = cached_objects
+    else:
+        # Keep Git's immutable objects available to later --since invocations.
+        cached_objects.mkdir(mode=0o700, parents=True, exist_ok=True)
+        env["GIT_OBJECT_DIRECTORY"] = str(cached_objects)
+        alternate = objects
+
+    # Git accepts C-style quoting for alternate paths containing a path separator.
+    quoted = str(alternate).replace("\\", "\\\\").replace('"', '\\"')
+    alternates = [f'"{quoted}"']
+    if inherited := env.get("GIT_ALTERNATE_OBJECT_DIRECTORIES"):
+        alternates.append(inherited)
+    env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = os.pathsep.join(alternates)
+    return env
+
+
+def _snapshot_tree(root: Path, env: dict[str, str] | None) -> str:
     """A git tree of the working tree as it is, untracked files included
     (ignored ones not), written through a copy of the index so the real
     index and the stash stay untouched. '' when git cannot make one."""
@@ -1032,21 +1069,20 @@ def _snapshot_tree(root: Path) -> str:
     # Keep index writes outside Git metadata, which may be mounted read-only.
     with tempfile.TemporaryDirectory(prefix="affected-snapshot-") as directory:
         tmp = Path(directory) / "index"
-        env = {**os.environ, "GIT_INDEX_FILE": str(tmp)}
+        index_env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(tmp)}
         tmp.write_bytes(index.read_bytes())
-        added = subprocess.run(["git", "add", "-A"], cwd=root, env=env, capture_output=True)
+        added = subprocess.run(["git", "add", "-A"], cwd=root, env=index_env, capture_output=True)
         if added.returncode:
             return ""
-        out = subprocess.run(
-            ["git", "write-tree"], cwd=root, env=env, capture_output=True, text=True
-        )
-        return out.stdout.strip() if out.returncode == 0 else ""
+        return _git("write-tree", cwd=root, check=False, env=index_env).strip()
 
 
-def _tree_changes(root: Path, since: str, now: str) -> list[str]:
-    return sorted(
-        p for p in _git("diff", "--name-only", "--no-renames", since, now, cwd=root).splitlines() if p
-    )
+def _tree_changes(
+    root: Path, since: str, now: str, env: dict[str, str] | None
+) -> list[str]:
+    return sorted(_git(
+        "diff", "--name-only", "--no-renames", since, now, cwd=root, env=env
+    ).splitlines())
 
 
 def _read(root: Path, path: str) -> str | None:
@@ -1139,7 +1175,7 @@ def main() -> int:
     args = ap.parse_args()
     root = Path(args.repo).resolve()
     if args.snapshot:
-        print(_snapshot_tree(root))
+        print(_snapshot_tree(root, _snapshot_env(root)))
         return 0
     if args.replay is not None:
         _replay(root, args.replay)
@@ -1148,15 +1184,16 @@ def main() -> int:
     if pkg not in SELECTABLE:
         ap.error(f"package must be one of {', '.join(SELECTABLE)}")
     base = args.since or args.base
+    snapshot_env = _snapshot_env(root) if args.since else None
     changed = (
-        _tree_changes(root, args.since, _snapshot_tree(root))
+        _tree_changes(root, args.since, _snapshot_tree(root, snapshot_env), snapshot_env)
         if args.since
         else _working_tree_changes(root, args.base)
     )
     graph = Graph(root)
     sel = select(
         graph, pkg, changed,
-        lambda path: _show(root, base, path),
+        lambda path: _show(root, base, path, snapshot_env),
         lambda path: _read(root, path),
     )
     for reason in sel.fallbacks:

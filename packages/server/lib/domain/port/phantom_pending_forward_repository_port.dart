@@ -26,6 +26,7 @@ abstract interface class PhantomPendingForwardRepositoryPort {
         String phantomId,
         String displayName,
         PhantomPendingForwardState state,
+        String? mergeId,
       })
     >
   >
@@ -40,6 +41,31 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String beaconId,
   });
 
+  /// Whether this placeholder has a pending Request that the sender already
+  /// forwarded directly to this recipient. With [beaconId], match that Request.
+  Future<bool> hasPendingRequestAlreadyForwardedTo({
+    required String phantomId,
+    required String senderId,
+    required String recipientId,
+    required String? beaconId,
+  });
+
+  Future<bool> hasDelivered({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+    required String recipientId,
+  });
+
+  /// Lapses pending shares after a block. When supplied, [unclaimedInviteId]
+  /// must still belong to this placeholder and be available to claim.
+  Future<void> lapseBlocked(
+    OwnerGraphScope scope, {
+    required String phantomId,
+    required String senderId,
+    String? unclaimedInviteId,
+  });
+
   /// Returns only invite claims for automatic delivery. Manual offers record
   /// owner attention in the same transaction and return an empty list.
   Future<List<PhantomForwardClaim>> assignForMerge(
@@ -52,6 +78,14 @@ abstract interface class PhantomPendingForwardRepositoryPort {
   });
 
   Future<List<PhantomForwardClaim>> findClaims();
+
+  Future<void> hideOfferPrompt(
+    OwnerGraphScope scope, {
+    required String senderId,
+    required String beaconId,
+    required String id,
+    required String mergeId,
+  });
 
   /// Locks the recipient FK parent before delivery locks rows erasure can change.
   Future<void> lockDeliveryRecipient(

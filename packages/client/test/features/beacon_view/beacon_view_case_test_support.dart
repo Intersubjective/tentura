@@ -114,9 +114,17 @@ class FakeBeaconViewForwardRepository implements ForwardRepository {
   }
 
   @override
-  Future<List<PlaceholderForward>> fetchPendingForwards(
-    String beaconId,
-  ) async => const [];
+  Future<ForwardTrailDetails> fetchTrailDetails({
+    required String beaconId,
+    required bool includePlaceholders,
+  }) async => (
+    reasonsByEdge: await fetchReasonsByBeacon(beaconId: beaconId),
+    placeholders: const <PlaceholderForward>[],
+  );
+
+  Future<Map<String, List<String>>> fetchReasonsByBeacon({
+    required String beaconId,
+  }) => throw UnimplementedError('fetchReasonsByBeacon');
 
   /// The view load asks for involvement on a beacon it already has. Stubs
   /// still override [fetchBeaconInvolvement].

@@ -23,11 +23,22 @@ class InvitePreviewResult {
     this.phantomInvite = false,
   });
 
+  /// The recipient already received this Request separately from the invite.
+  /// A block still hides the issuer and the Request content and forbids joining.
+  InvitePreviewResult.previouslySharedRequest({String? requestId})
+    : codeStatus = InviteCodeStatus.available,
+      callerStatus = InviteCallerStatus.existingUser,
+      inviter = null,
+      phantomInvite = false,
+      beacon = requestId == null
+          ? null
+          : InvitePreviewBeacon.lapsedRequest(id: requestId, title: '');
+
   final InviteCodeStatus codeStatus;
   final InviteCallerStatus callerStatus;
   final bool phantomInvite;
 
-  /// The invite issuer; null only when the code is invalid.
+  /// The invite issuer when the caller can see them.
   final UserEntity? inviter;
 
   /// Present when the invite can show beacon details or a lapsed Request title.
@@ -35,7 +46,9 @@ class InvitePreviewResult {
 
   /// Hint the landing uses to pick the primary CTA. Derived, not stored.
   String get suggestedAction {
-    if (codeStatus == InviteCodeStatus.invalid) return 'invalid';
+    if (codeStatus == InviteCodeStatus.invalid || inviter == null) {
+      return 'invalid';
+    }
     switch (callerStatus) {
       case InviteCallerStatus.isInviter:
         return 'self'; // self-invite blocked

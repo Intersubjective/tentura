@@ -76,7 +76,7 @@ class _LinkedPersonForwardCardState extends State<LinkedPersonForwardCard> {
               children: [
                 TextButton(
                   onPressed: _answering ? null : () => _answer(confirm: false),
-                  child: Text(l10n.buttonCancel),
+                  child: Text(l10n.linkedPersonForwardNotNow),
                 ),
                 FilledButton(
                   onPressed: _answering ? null : () => _answer(confirm: true),

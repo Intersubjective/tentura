@@ -29,6 +29,7 @@ import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
+import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
 import 'package:tentura/features/forward/domain/forward_trail.dart';
 import 'package:tentura/ui/bloc/reload_when_online.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
@@ -67,6 +68,7 @@ typedef _Slice<T> = ({T? value, bool kept});
 typedef _ForwardsRead = ({
   List<ForwardEdge> myForwards,
   List<ForwardEdge> viewerForwardEdges,
+  List<PlaceholderForward> pendingPlaceholderForwards,
   Map<String, List<String>> forwardReasonSlugs,
   Set<String> involvementHelpOfferedIds,
   Set<String> involvementWatchingIds,
@@ -230,7 +232,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   bool _peopleSeenInFlight = false;
 
   bool _fetchInProgress = false;
-  bool _pendingPlaceholderForwardsLoading = false;
   bool _fetchPending = false;
 
   /// Refreshes asked for by one hint burst: room kinds name the slices they
@@ -1911,6 +1912,9 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
           viewerForwardEdges:
               forwards?.viewerForwardEdges ??
               (clearForwards ? const [] : state.viewerForwardEdges),
+          pendingPlaceholderForwards:
+              forwards?.pendingPlaceholderForwards ??
+              (clearForwards ? const [] : state.pendingPlaceholderForwards),
           forwardReasonSlugs:
               forwards?.forwardReasonSlugs ??
               (clearForwards ? const {} : state.forwardReasonSlugs),
@@ -2023,34 +2027,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   }
 
   /// Lazy-load forwards subsection (People tab). Cached for cubit lifetime.
-  Future<void> loadForwards() async {
-    if (!(state.beacon.accessLevel?.isMember ?? true)) return;
-    await Future.wait([
-      _loadForwards(silent: false),
-      if (kPhantomsEnabled && state.beacon.isRequest)
-        _loadPendingPlaceholderForwards(),
-    ]);
-  }
+  Future<void> loadForwards() => _loadForwards(silent: false);
 
-  Future<void> _loadPendingPlaceholderForwards() async {
-    if (_pendingPlaceholderForwardsLoading) return;
-    _pendingPlaceholderForwardsLoading = true;
-    final beaconId = state.beacon.id;
-    try {
-      final rows = await _case.fetchPendingForwards(beaconId);
-      if (isClosed || state.beacon.id != beaconId) return;
-      emit(
-        state.copyWith(
-          pendingPlaceholderForwards: rows
-              .where((row) => row.senderId == state.myProfile.id)
-              .toList(growable: false),
-        ),
-      );
-    } on Exception catch (error) {
-      if (!isClosed) _showSnackError(error);
-    } finally {
-      _pendingPlaceholderForwardsLoading = false;
-    }
+  /// Load the count on entry to People for an admitted Request member.
+  Future<void> prefetchPeopleForwards() async {
+    if (isClosed || !state.canPrefetchPeopleForwards) return;
+    await _loadForwards(silent: true);
   }
 
   /// [silent] background loads report no error to the user.
@@ -2059,11 +2041,26 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     if (!isMember || state.forwardsLoad != ForwardsLoad.idle) return;
     emit(state.copyWith(forwardsLoad: ForwardsLoad.loading));
     try {
-      final beaconId = state.beacon.id;
-      final myUserId = state.myProfile.id;
-      await _applyForwardsFromRemote(beaconId, myUserId);
+      final read = await _readForwards(
+        beaconId: state.beacon.id,
+        myUserId: state.myProfile.id,
+        beacon: state.beacon,
+      );
       if (!isClosed) {
-        emit(state.copyWith(forwardsLoad: ForwardsLoad.loaded));
+        emit(
+          state.copyWith(
+            forwardsLoad: ForwardsLoad.loaded,
+            myForwards: read.myForwards,
+            viewerForwardEdges: read.viewerForwardEdges,
+            pendingPlaceholderForwards: read.pendingPlaceholderForwards,
+            forwardReasonSlugs: read.forwardReasonSlugs,
+            involvementHelpOfferedIds: read.involvementHelpOfferedIds,
+            involvementWatchingIds: read.involvementWatchingIds,
+            involvementOnwardForwarderIds: read.involvementOnwardForwarderIds,
+            involvementRejectedIds: read.involvementRejectedIds,
+            hasForwardedThisBeaconOnce: read.hasForwardedThisBeaconOnce,
+          ),
+        );
       }
     } catch (e) {
       if (!isClosed) {
@@ -2080,32 +2077,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     }
   }
 
-  Future<void> _applyForwardsFromRemote(
-    String beaconId,
-    String myUserId,
-  ) async {
-    final read = await _readForwards(
-      beaconId: beaconId,
-      myUserId: myUserId,
-      beacon: state.beacon,
-    );
-    if (!isClosed) {
-      emit(
-        state.copyWith(
-          myForwards: read.myForwards,
-          viewerForwardEdges: read.viewerForwardEdges,
-          forwardReasonSlugs: read.forwardReasonSlugs,
-          involvementHelpOfferedIds: read.involvementHelpOfferedIds,
-          involvementWatchingIds: read.involvementWatchingIds,
-          involvementOnwardForwarderIds: read.involvementOnwardForwarderIds,
-          involvementRejectedIds: read.involvementRejectedIds,
-          hasForwardedThisBeaconOnce: read.hasForwardedThisBeaconOnce,
-        ),
-      );
-    }
-  }
-
-  /// Edges, involvement and reasons for a Request already in hand.
+  /// Edges, placeholder sends, involvement and reasons for a loaded beacon.
   /// Involvement uses [beacon] so the read does not fetch the Request again.
   Future<_ForwardsRead> _readForwards({
     required String beaconId,
@@ -2114,14 +2086,17 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   }) async {
     final edgesRead = _case.fetchForwardEdgesForBeacon(beaconId);
     final involvementRead = _case.fetchInvolvementForBeacon(beacon);
-    final reasonsRead = _case.fetchForwardReasonsByBeacon(beaconId);
+    final detailsRead = _case.fetchForwardTrailDetails(
+      beaconId: beaconId,
+      includePlaceholders: kPhantomsEnabled && beacon.isRequest,
+    );
     // Future.wait fails with the first error to arrive, as that error; the
-    // typed read below runs only once all three succeeded.
-    await Future.wait<Object?>([edgesRead, involvementRead, reasonsRead]);
-    final (allEdges, involvement, reasons) = await (
+    // typed read below runs only once every read succeeded.
+    await Future.wait<Object?>([edgesRead, involvementRead, detailsRead]);
+    final (allEdges, involvement, details) = await (
       edgesRead,
       involvementRead,
-      reasonsRead,
+      detailsRead,
     ).wait;
     // Live forwards only: a cancelled forward never reached anyone.
     return (
@@ -2132,7 +2107,10 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         allEdges,
         viewerUserId: myUserId,
       ),
-      forwardReasonSlugs: reasons,
+      pendingPlaceholderForwards: details.placeholders
+          .where((row) => row.senderId == myUserId)
+          .toList(growable: false),
+      forwardReasonSlugs: details.reasonsByEdge,
       involvementHelpOfferedIds: involvement.helpOfferedIds,
       involvementWatchingIds: involvement.watchingIds,
       involvementOnwardForwarderIds: involvement.onwardForwarderIds,

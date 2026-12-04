@@ -1,7 +1,23 @@
-enum PlaceholderForwardStatus { pending, lapsed }
+import 'package:freezed_annotation/freezed_annotation.dart';
 
-typedef PlaceholderForward = ({
-  String senderId,
-  String displayName,
-  PlaceholderForwardStatus status,
-});
+part 'placeholder_forward.freezed.dart';
+
+@freezed
+sealed class PlaceholderForward with _$PlaceholderForward {
+  const factory PlaceholderForward.pending({
+    required String senderId,
+    required String displayName,
+  }) = PendingPlaceholderForward;
+
+  const factory PlaceholderForward.lapsed({
+    required String senderId,
+    required String displayName,
+  }) = LapsedPlaceholderForward;
+
+  const factory PlaceholderForward.offered({
+    required String senderId,
+    required String displayName,
+    required String id,
+    required String mergeId,
+  }) = OfferedPlaceholderForward;
+}

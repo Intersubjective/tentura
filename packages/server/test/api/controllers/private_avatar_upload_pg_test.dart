@@ -250,6 +250,33 @@ Future<void> main() async {
             bytes: Stream.value(bytes),
           );
 
+      test(
+        'rejects a JPEG truncated immediately after its scan header',
+        () async {
+          final jpeg = _flatJpeg(0xc0, width: 64, height: 64);
+          // This fixture has 64 blocks of two bits each, then a two-byte EOI.
+          final truncated = Uint8List.sublistView(
+            jpeg,
+            0,
+            jpeg.length - 16 - 2,
+          );
+
+          await expectLater(
+            put(truncated),
+            throwsA(
+              isA<IdWrongException>().having(
+                (error) => error.description,
+                'description',
+                'Invalid JPEG image',
+              ),
+            ),
+          );
+          expect(await fixture.avatarRows(owner), isEmpty);
+          expect(await fixture.usedBytes(owner), 0);
+          expect(storage.puts, isEmpty);
+        },
+      );
+
       for (final (label, marker) in [
         ('baseline', 0xc0),
         ('progressive', 0xc2),

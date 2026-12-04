@@ -7746,6 +7746,7 @@ type v2_PendingForward {
   beaconId: String!
   displayName: String!
   state: String!
+  mergeId: String
 }
 
 type v2_AttentionFeed {
@@ -8452,8 +8453,6 @@ type v2_PersonNoteSubject {
 
 input v2_PhantomImportContactInput {
   name: String!
-  email: String
-  phone: String
   emails: [String!]
   phones: [String!]
 }

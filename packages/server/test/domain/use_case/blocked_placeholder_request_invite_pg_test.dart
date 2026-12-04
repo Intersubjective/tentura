@@ -1,0 +1,682 @@
+@Tags(['pg', 'multi-connection'])
+@Timeout(Duration(minutes: 2))
+library;
+
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:postgres/postgres.dart';
+import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
+import 'package:test/test.dart';
+
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/api/root_router.dart';
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/domain/use_case/invitation_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/user_block_case.dart';
+import 'package:tentura_server/utils/id.dart';
+
+import '../../support/disposable_pg_target.dart';
+import '../../support/owner_graph_contention.dart';
+import '../../support/pg_test_public_keys.dart';
+import '../../support/session_database_di_harness.dart';
+
+const _owner = 'U0a1100000001';
+const _joiner = 'U0a1100000002';
+const _note = 'Could you bring a spare shovel?';
+
+typedef _Row = Map<String, Object?>;
+
+Matcher _hasFields(_Row expected) => allOf([
+  for (final field in expected.entries) containsPair(field.key, field.value),
+]);
+typedef _Pending = ({String id, String request, String person, String invite});
+
+Future<void> main() async {
+  final target = DisposablePgTarget.fromNamedEnvironment(
+    envVarName: 'TENTURA_BLOCKED_PLACEHOLDER_INVITE_TEST_DB',
+    defaultNamePrefix: 'tentura_test_blocked_placeholder_invite',
+    useDevBindings: true,
+  );
+  final skip = await pgSkipReason(target);
+
+  group('Blocked placeholder Request invites', () {
+    late _Fixture fixture;
+    late Handler api;
+
+    setUpAll(() async {
+      final previousWarning =
+          driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      addTearDown(() {
+        driftRuntimeOptions.dontWarnAboutMultipleDatabases = previousWarning;
+      });
+      final session = await setUpDisposablePgWriter(target: target);
+      addTearDown(() => tearDownDisposablePgWriter(session: session));
+      await enforceOwnerScope(session);
+      addTearDown(() async {
+        getIt.skipDoubleRegistration = false;
+        await getIt.reset();
+      });
+      getIt.registerSingleton<PhantomMergeWakePort>(
+        const PhantomMergeWakePort.disabled(),
+      );
+      await configureSessionDatabaseTestGraph(target.databaseEnv);
+      fixture = _Fixture(session.writer);
+    });
+
+    const title = 'Plant the community garden';
+    const excerpt = 'Bring a spare shovel.';
+
+    setUp(() async {
+      await fixture.reset();
+      api = (await getIt.getAsync<RootRouter>()).routeHandler();
+    });
+
+    Future<_Pending> shareRequest() async => fixture.pending(
+      request: await fixture.request(title: title, description: excerpt),
+    );
+
+    for (final (direction, blocker, blocked) in [
+      ('the author blocks the caller', _owner, _joiner),
+      ('the caller blocks the author', _joiner, _owner),
+    ]) {
+      test(
+        'a forwarded Request invite preview matches an unknown code when $direction',
+        () async {
+          final bob = await fixture.addUser();
+          final request = await fixture.request(
+            title: title,
+            description: excerpt,
+          );
+          await fixture.addLiveForward(request, bob);
+          final invite = await getIt<InvitationCase>().create(
+            userId: bob,
+            addresseeName: 'Carol',
+            beaconId: request,
+          );
+
+          Future<_Row> preview(String code, String caller) => _inviteRequest(
+            api,
+            'GET',
+            '/api/v2/invite/$code/preview',
+            caller,
+          );
+
+          final availableExcerpt = _hasFields({
+            'codeStatus': 'available',
+            'beacon': _hasFields({
+              'id': request,
+              'title': title,
+              'description': excerpt,
+            }),
+          });
+          expect(await preview(invite.id, _joiner), availableExcerpt);
+
+          await getIt<UserBlockCase>().block(
+            blockerId: blocker,
+            blockedId: blocked,
+            cascadeMode: 0,
+          );
+
+          expect(await preview(invite.id, bob), availableExcerpt);
+          final unknownPreview = await preview(generateId('I'), _joiner);
+          expect(unknownPreview, {
+            'inviter': null,
+            'codeStatus': 'invalid',
+            'callerStatus': 'anonymous',
+            'suggestedAction': 'invalid',
+          });
+          expect(await preview(invite.id, _joiner), unknownPreview);
+        },
+      );
+    }
+
+    for (final (direction, visitorBlocksOwner) in [
+      ('the visitor blocks the owner', true),
+      ('the owner blocks the visitor', false),
+    ]) {
+      test(
+        'a third-party invite preview preserves delivery when $direction',
+        () async {
+          final first = await shareRequest();
+          final second = await fixture.pending(person: first.person);
+          final visitor = await fixture.addUser();
+          await getIt<UserBlockCase>().block(
+            blockerId: visitorBlocksOwner ? visitor : _owner,
+            blockedId: visitorBlocksOwner ? _owner : visitor,
+            cascadeMode: 0,
+          );
+          final beforePreview = {
+            for (final share in [first, second])
+              share.request: await fixture.forwardRow(share),
+          };
+          for (final row in beforePreview.values) {
+            expect(
+              row,
+              _hasFields({
+                'state': 'pending',
+                'lapse_reason': null,
+                'resolved_at': null,
+                'recipient_id': null,
+                'forward_edge_id': null,
+              }),
+            );
+          }
+
+          final unknownPreview = await _inviteRequest(
+            api,
+            'GET',
+            _previewPath(generateId('I'), first.request),
+            visitor,
+          );
+          final blockedPreview = await _inviteRequest(
+            api,
+            'GET',
+            _previewPath(first.invite, first.request),
+            visitor,
+          );
+          expect(blockedPreview, containsPair('codeStatus', 'invalid'));
+          expect(blockedPreview, isNot(contains('beacon')));
+          expect(blockedPreview, unknownPreview);
+          final afterPreview = {
+            for (final share in [first, second])
+              share.request: await fixture.forwardRow(share),
+          };
+
+          expect(
+            await _inviteRequest(
+              api,
+              'POST',
+              _acceptPath(first.invite),
+              _joiner,
+            ),
+            containsPair('ok', true),
+          );
+          await fixture.runMergeWorker();
+          expect(await fixture.mergeJob(first), containsPair('state', 'done'));
+
+          final delivered = await fixture.forwardRow(first);
+          expect(
+            {
+              'forwards after preview': afterPreview,
+              'forward after claim': delivered,
+              'recipient edges': await fixture.edgesToRecipient(
+                first.request,
+                _joiner,
+              ),
+              'recipient can read': await fixture.canRead(
+                first.request,
+                _joiner,
+              ),
+            },
+            {
+              'forwards after preview': beforePreview,
+              'forward after claim': _hasFields({
+                'state': 'delivered',
+                'recipient_id': _joiner,
+                'forward_edge_id': isA<String>(),
+              }),
+              'recipient edges': [
+                {'id': delivered['forward_edge_id'], 'cancelled_at': null},
+              ],
+              'recipient can read': true,
+            },
+          );
+        },
+      );
+    }
+
+    for (final (direction, blocker, blocked) in [
+      ('the owner blocks the invitee', _owner, _joiner),
+      ('the invitee blocks the owner', _joiner, _owner),
+    ]) {
+      Future<void> blockPair() => getIt<UserBlockCase>().block(
+        blockerId: blocker,
+        blockedId: blocked,
+        cascadeMode: 0,
+      );
+
+      test('the preview matches an unknown code when $direction', () async {
+        final share = await shareRequest();
+        final other = await fixture.addUser();
+        final control = await fixture.pending(request: share.request);
+        final visible = await _inviteRequest(
+          api,
+          'GET',
+          _previewPath(share.invite, share.request),
+          _joiner,
+        );
+        expect(visible, containsPair('codeStatus', 'available'));
+        expect(visible, containsPair('callerStatus', 'existing-user'));
+        expect(
+          visible,
+          containsPair(
+            'beacon',
+            _hasFields({
+              'id': share.request,
+              'title': title,
+              'description': excerpt,
+            }),
+          ),
+        );
+        expect(
+          await _inviteRequest(
+            api,
+            'POST',
+            _acceptPath(control.invite),
+            other,
+          ),
+          containsPair('ok', true),
+        );
+        await fixture.runMergeWorker();
+        expect(await fixture.mergeJob(control), containsPair('state', 'done'));
+        final delivered = await fixture.forwardRow(control);
+        expect(
+          delivered,
+          _hasFields({
+            'state': 'delivered',
+            'recipient_id': other,
+            'forward_edge_id': isA<String>(),
+          }),
+        );
+        expect(await fixture.edgesToRecipient(share.request, other), [
+          _hasFields({
+            'id': delivered['forward_edge_id'],
+            'cancelled_at': null,
+          }),
+        ]);
+        expect(await fixture.canRead(share.request, other), isTrue);
+
+        await blockPair();
+        final unknownPreview = await _inviteRequest(
+          api,
+          'GET',
+          _previewPath(generateId('I'), share.request),
+          _joiner,
+        );
+        expect(unknownPreview, containsPair('codeStatus', 'invalid'));
+        expect(unknownPreview, isNot(contains('beacon')));
+        expect(
+          await _inviteRequest(
+            api,
+            'GET',
+            _previewPath(share.invite, share.request),
+            _joiner,
+          ),
+          unknownPreview,
+          reason: 'A blocked caller should see the ordinary invalid invite.',
+        );
+      });
+
+      for (final blockBeforeSharing in [true, false]) {
+        final timing = blockBeforeSharing
+            ? 'before the Request is shared'
+            : 'after the Request is shared';
+        test(
+          'a refused claim lapses delivery when $direction $timing',
+          () async {
+            if (blockBeforeSharing) await blockPair();
+            final share = await shareRequest();
+            if (!blockBeforeSharing) await blockPair();
+
+            final relationship = await fixture.joinerRelationship();
+            final unknownCode = generateId('I');
+            final unknownClaim = await _inviteResponse(
+              api,
+              'POST',
+              _acceptPath(unknownCode),
+              _joiner,
+            );
+            final blockedClaim = await _inviteResponse(
+              api,
+              'POST',
+              _acceptPath(share.invite),
+              _joiner,
+            );
+            expect(unknownClaim.status, 404, reason: unknownClaim.body);
+            expect(blockedClaim.status, 404, reason: blockedClaim.body);
+            expect(
+              jsonDecode(
+                blockedClaim.body.replaceAll(share.invite, '<code>'),
+              ),
+              jsonDecode(unknownClaim.body.replaceAll(unknownCode, '<code>')),
+            );
+            for (final secret in [share.request, title, excerpt]) {
+              expect(blockedClaim.body, isNot(contains(secret)));
+            }
+            await fixture.expectUnmerged(share);
+            await fixture.expectBlockedForwardsLapsed([share], relationship);
+          },
+        );
+      }
+
+      test(
+        'all shares lapse when $direction between claim and merge',
+        () async {
+          final first = await shareRequest();
+          final second = await fixture.pending(person: first.person);
+          final unrelated = await fixture.pending();
+          final relationship = await fixture.joinerRelationship();
+
+          expect(
+            await _inviteRequest(
+              api,
+              'POST',
+              _acceptPath(first.invite),
+              _joiner,
+            ),
+            containsPair('ok', true),
+          );
+          expect(await fixture.mergeJob(first), {
+            'state': 'queued',
+            'reason': null,
+            'user_id': _joiner,
+          });
+          // Insert the block at the worker boundary to exercise its guard.
+          await fixture.insertBlock(blocker, blocked);
+          await fixture.runMergeWorker();
+
+          expect(await fixture.mergeJob(first), {
+            'state': 'skipped',
+            'reason': PhantomMergeGuardFailure.blocked.reason,
+            'user_id': _joiner,
+          });
+          await fixture.expectUnmerged(first);
+          expect(
+            await fixture.forwardRow(unrelated),
+            containsPair('state', 'pending'),
+          );
+          await fixture.expectBlockedForwardsLapsed([
+            first,
+            second,
+          ], relationship);
+        },
+      );
+    }
+  }, skip: skip);
+}
+
+String _previewPath(String code, String request) => Uri(
+  path: '/api/v2/invite/$code/preview',
+  queryParameters: {'r': request},
+).toString();
+
+String _acceptPath(String code) => '/api/v2/invite/$code/accept-as-existing';
+
+Future<_Row> _inviteRequest(
+  Handler api,
+  String method,
+  String path,
+  String caller,
+) async {
+  final response = await _inviteResponse(api, method, path, caller);
+  expect(response.status, 200, reason: response.body);
+  return jsonDecode(response.body) as _Row;
+}
+
+Future<({int status, String body})> _inviteResponse(
+  Handler api,
+  String method,
+  String path,
+  String caller,
+) async {
+  final jwt = getIt<AuthCase>().issueAccessToken(caller);
+  final response = await api(
+    Request(
+      method,
+      Uri.parse('http://127.0.0.1:2080$path'),
+      headers: {'authorization': 'Bearer ${jwt.rawToken}'},
+    ),
+  );
+  return (status: response.statusCode, body: await response.readAsString());
+}
+
+final class _Fixture {
+  const _Fixture(this._writer);
+
+  final Connection _writer;
+
+  Future<Result> sql(String query, [Map<String, Object?> args = const {}]) =>
+      _writer.execute(Sql.named(query), parameters: args);
+
+  Future<List<_Row>> rows(
+    String query, [
+    Map<String, Object?> args = const {},
+  ]) async => (await sql(query, args)).map((row) => row.toColumnMap()).toList();
+
+  Future<void> reset() async {
+    await sql('TRUNCATE public."user", public.attention_occurrence CASCADE');
+    for (final (index, user) in [_owner, _joiner].indexed) {
+      await sql(
+        '''
+INSERT INTO public."user" (id, display_name, public_key)
+VALUES (@user, @user, @key)
+''',
+        {'user': user, 'key': pgTestPublicKey('blockedPlaceholder', index + 1)},
+      );
+    }
+  }
+
+  Future<String> addUser() async {
+    final id = generateId('U');
+    await sql(
+      'INSERT INTO public."user" (id, display_name, public_key) VALUES (@id, @id, @key)',
+      {'id': id, 'key': pgTestPublicKey('blockedPlaceholder', 3)},
+    );
+    return id;
+  }
+
+  Future<String> request({
+    String title = 'Help with the garden',
+    String description = '',
+  }) async =>
+      (await sql(
+            '''
+INSERT INTO public.beacon
+  (user_id, title, description, status, forward_policy, is_discoverable, published_at)
+VALUES (@author, @title, @description, @status, @policy, false, now())
+RETURNING id
+''',
+            {
+              'author': _owner,
+              'title': title,
+              'description': description,
+              'status': BeaconStatus.open.smallintValue,
+              'policy': BeaconForwardPolicyValue.open.value,
+            },
+          )).single.single!
+          as String;
+
+  Future<void> addLiveForward(String request, String recipient) => sql(
+    '''
+INSERT INTO public.beacon_forward_edge (beacon_id, sender_id, recipient_id)
+VALUES (@request, @author, @recipient)
+''',
+    {'request': request, 'author': _owner, 'recipient': recipient},
+  );
+
+  Future<_Pending> pending({String? person, String? request}) async {
+    final phantoms = getIt<PhantomCase>();
+    final target =
+        person ?? await phantoms.create(ownerId: _owner, name: 'Avery');
+    final beacon = request ?? await this.request();
+    final invite = await phantoms.forwardRequest(
+      ownerId: _owner,
+      phantomId: target,
+      beaconId: beacon,
+      note: _note,
+    );
+    final row = (await rows(
+      '''
+SELECT * FROM public.phantom_pending_forward
+WHERE phantom_id = @person AND beacon_id = @beacon
+''',
+      {'person': target, 'beacon': beacon},
+    )).single;
+    expect(
+      row,
+      _hasFields({
+        'state': 'pending',
+        'note': _note,
+        'sender_id': _owner,
+        'merge_id': null,
+        'recipient_id': null,
+      }),
+    );
+    return (
+      id: row['id']! as String,
+      request: beacon,
+      person: target,
+      invite: invite,
+    );
+  }
+
+  Future<void> runMergeWorker() => getIt<PhantomMergeCase>().runDue(
+    leaseOwner: 'blocked-placeholder-invite-test-worker',
+    clock: DateTime.timestamp,
+  );
+
+  Future<void> insertBlock(String blocker, String blocked) => sql(
+    '''
+INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
+VALUES (@blocker, @blocked, @blocked)
+''',
+    {'blocker': blocker, 'blocked': blocked},
+  );
+
+  Future<_Row> forwardRow(_Pending share) async => (await rows(
+    'SELECT * FROM public.phantom_pending_forward WHERE id = @id',
+    {'id': share.id},
+  )).single;
+
+  Future<_Row> mergeJob(_Pending share) async => (await rows(
+    '''
+SELECT state, reason, user_id FROM public.phantom_merge_job
+WHERE invitation_id = @invite
+''',
+    {'invite': share.invite},
+  )).single;
+
+  Future<void> expectUnmerged(_Pending share) async {
+    expect(
+      await rows(
+        '''
+SELECT current_merge_id, merged_user_id FROM public.phantom WHERE id = @person
+''',
+        {'person': share.person},
+      ),
+      [
+        {'current_merge_id': null, 'merged_user_id': null},
+      ],
+    );
+    expect(
+      await rows(
+        '''
+SELECT id FROM public.phantom_merge WHERE phantom_id = @person AND user_id = @user
+''',
+        {'person': share.person, 'user': _joiner},
+      ),
+      isEmpty,
+    );
+  }
+
+  Future<List<_Row>> joinerRelationship() => rows(
+    '''
+WITH pair(source, target) AS (
+  VALUES (@owner::text, @joiner::text), (@joiner::text, @owner::text)
+)
+SELECT 'contact' AS kind, source, target, to_jsonb(c) AS entry
+FROM public.user_contact c JOIN pair ON (c.viewer_id, c.subject_id) = (source, target)
+UNION ALL
+SELECT 'vote', source, target, to_jsonb(v)
+FROM public.vote_user v JOIN pair ON (v.subject, v.object) = (source, target)
+UNION ALL
+SELECT 'trust', source, target, to_jsonb(t)
+FROM public.user_trust_edge t JOIN pair ON (t.subject, t.object) = (source, target)
+ORDER BY 1, 2, 3, 4
+''',
+    {'owner': _owner, 'joiner': _joiner},
+  );
+
+  Future<void> expectBlockedForwardsLapsed(
+    List<_Pending> shares,
+    List<_Row> relationshipBeforeClaim,
+  ) async {
+    final beforeSweep = [for (final share in shares) await forwardRow(share)];
+    for (final share in shares) {
+      await _expectNoDelivery(share);
+    }
+    await getIt<PhantomForwardDeliveryCase>().sweep();
+    final afterSweep = [for (final share in shares) await forwardRow(share)];
+    for (final share in shares) {
+      await _expectNoDelivery(share);
+    }
+    expect(afterSweep, beforeSweep, reason: 'A sweep cannot reopen delivery.');
+    expect(
+      {
+        'forwards': [
+          for (final row in afterSweep)
+            (
+              state: row['state'],
+              reasonRecorded:
+                  (row['lapse_reason'] as String?)?.isNotEmpty ?? false,
+              edge: row['forward_edge_id'],
+            ),
+        ],
+        'relationship': await joinerRelationship(),
+      },
+      {
+        'forwards': [
+          for (final _ in shares)
+            (state: 'lapsed', reasonRecorded: true, edge: null),
+        ],
+        'relationship': relationshipBeforeClaim,
+      },
+    );
+  }
+
+  Future<void> _expectNoDelivery(_Pending share) async {
+    expect(await canRead(share.request, _joiner), isFalse);
+    expect(await edgesToRecipient(share.request, _joiner), isEmpty);
+    final params = {'request': share.request, 'user': _joiner};
+    expect(
+      await rows('''
+SELECT beacon_id FROM public.inbox_item WHERE beacon_id = @request AND user_id = @user
+''', params),
+      isEmpty,
+    );
+    expect(
+      await rows('''
+SELECT o.id, o.event_type
+FROM public.attention_occurrence o
+JOIN public.attention_occurrence_recipient r ON r.occurrence_id = o.id
+WHERE o.immutable_payload ->> 'beaconId' = @request AND r.account_id = @user
+''', params),
+      isEmpty,
+    );
+  }
+
+  Future<List<_Row>> edgesToRecipient(String request, String recipient) => rows(
+    '''
+SELECT id, cancelled_at
+FROM public.beacon_forward_edge
+WHERE beacon_id = @request AND recipient_id = @user
+ORDER BY id
+''',
+    {'request': request, 'user': recipient},
+  );
+
+  Future<bool> canRead(String request, String viewer) async =>
+      (await sql(
+            'SELECT public.beacon_can_read_content(@request, @viewer)',
+            {'request': request, 'viewer': viewer},
+          )).single.single!
+          as bool;
+}

@@ -54,6 +54,8 @@ class _NoteSections extends StatelessWidget {
                 key: ValueKey(section.mergedFrom?.subject.id),
                 section: section,
                 busy: state.busy,
+                deferEmptyDraft:
+                    sections.length > 1 && section.mergedFrom == null,
               ),
           if (state.failed) ...[
             TenturaStatusText(l10n.errorGenericAction),
@@ -73,11 +75,13 @@ class _NoteEditor extends StatefulWidget {
   const _NoteEditor({
     required this.section,
     required this.busy,
+    required this.deferEmptyDraft,
     super.key,
   });
 
   final PersonNoteSection section;
   final bool busy;
+  final bool deferEmptyDraft;
 
   @override
   State<_NoteEditor> createState() => _NoteEditorState();
@@ -85,9 +89,33 @@ class _NoteEditor extends StatefulWidget {
 
 class _NoteEditorState extends State<_NoteEditor> {
   late final _controller = TextEditingController(text: widget.section.body);
+  late final _focus = FocusNode()..addListener(_revealWithKeyboard);
+  double _keyboardInset = 0;
+  bool _draftOpened = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    if (inset == _keyboardInset) return;
+    _keyboardInset = inset;
+    _revealWithKeyboard();
+  }
+
+  void _revealWithKeyboard() {
+    if (_keyboardInset == 0 || !_focus.hasFocus) return;
+    // TextField reveals its caret. Reveal the entire editor and Save together
+    // once the keyboard has changed the sheet's available height.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _keyboardInset > 0 && _focus.hasFocus) {
+        Scrollable.ensureVisible(context);
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _focus.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -95,6 +123,22 @@ class _NoteEditorState extends State<_NoteEditor> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    if (widget.deferEmptyDraft &&
+        widget.section.body.isEmpty &&
+        !_draftOpened) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TenturaTextAction(
+          label: l10n.personNoteAddHint,
+          onPressed: widget.busy
+              ? null
+              : () {
+                  setState(() => _draftOpened = true);
+                  _focus.requestFocus();
+                },
+        ),
+      );
+    }
     final tt = context.tt;
     final draft = _controller.text;
     // TextField counts graphemes. The server's limit counts code points.
@@ -109,6 +153,7 @@ class _NoteEditorState extends State<_NoteEditor> {
         ],
         TextField(
           controller: _controller,
+          focusNode: _focus,
           readOnly: widget.busy,
           minLines: 2,
           maxLines: 4,

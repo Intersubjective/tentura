@@ -837,6 +837,18 @@ function persistPostJoinBeacon(p) {
 }
 
 function render(p) {
+  if (
+    requestId &&
+    p.codeStatus === 'consumed' &&
+    p.callerStatus === 'existing-user' &&
+    p.phantomInvite === true &&
+    p.beacon?.id === requestId &&
+    p.beacon.kind === 'request' &&
+    p.beacon.lapsed === false
+  ) {
+    location.replace(appHashUrl(`/beacon/view/${encodeURIComponent(requestId)}`));
+    return;
+  }
   persistPostJoinBeacon(p);
   card.replaceChildren();
   card.append(header(p));

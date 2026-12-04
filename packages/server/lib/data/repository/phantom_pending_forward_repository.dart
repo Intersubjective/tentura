@@ -28,6 +28,7 @@ final class PhantomPendingForwardRepository
         String phantomId,
         String displayName,
         PhantomPendingForwardState state,
+        String? mergeId,
       })
     >
   >
@@ -38,11 +39,12 @@ final class PhantomPendingForwardRepository
     final rows = await _database
         .customSelect(
           r'''
-SELECT f.id, f.phantom_id, p.display_name, f.state
+SELECT f.id, f.phantom_id, p.display_name, f.state,
+       CASE WHEN f.state = 'offered' THEN f.merge_id END AS offer_merge_id
 FROM public.phantom_pending_forward f
 JOIN public.phantom p ON p.id = f.phantom_id AND p.owner_id = f.sender_id
 WHERE f.sender_id = $1 AND f.beacon_id = $2
-  AND f.state IN ('pending', 'lapsed')
+  AND f.state IN ('pending', 'offered', 'lapsed')
 ORDER BY f.created_at DESC, f.id DESC
 ''',
           variables: [
@@ -60,8 +62,26 @@ ORDER BY f.created_at DESC, f.id DESC
           state: PhantomPendingForwardState.values.byName(
             row.read<String>('state'),
           ),
+          mergeId: row.readNullable<String>('offer_merge_id'),
         ),
     ];
+  }
+
+  @override
+  Future<void> hideOfferPrompt(
+    OwnerGraphScope scope, {
+    required String senderId,
+    required String beaconId,
+    required String id,
+    required String mergeId,
+  }) {
+    requireOwnerGraphScope(_database, scope, senderId);
+    return _attention.hideRequestForwardOffer(
+      ownerId: senderId,
+      beaconId: beaconId,
+      pendingForwardId: id,
+      mergeId: mergeId,
+    );
   }
 
   @override
@@ -78,6 +98,84 @@ ORDER BY f.created_at DESC, f.id DESC
             row.state.equals(PhantomPendingForwardState.pending),
       )
       .exists();
+
+  @override
+  Future<bool> hasPendingRequestAlreadyForwardedTo({
+    required String phantomId,
+    required String senderId,
+    required String recipientId,
+    required String? beaconId,
+  }) => _database
+      .customSelect(
+        r'''
+SELECT EXISTS (
+  SELECT 1
+  FROM public.phantom_pending_forward AS pending
+  JOIN public.beacon_forward_edge AS delivered
+    ON delivered.beacon_id = pending.beacon_id
+    AND delivered.sender_id = pending.sender_id
+  WHERE pending.phantom_id = $1 AND pending.sender_id = $2
+    AND pending.state = 'pending'
+    AND delivered.recipient_id = $3 AND delivered.cancelled_at IS NULL
+    AND ($4::text IS NULL OR pending.beacon_id = $4)
+) AS already_forwarded
+''',
+        variables: [
+          Variable.withString(phantomId),
+          Variable.withString(senderId),
+          Variable.withString(recipientId),
+          Variable<String>(beaconId),
+        ],
+      )
+      .map((row) => row.read<bool>('already_forwarded'))
+      .getSingle();
+
+  @override
+  Future<bool> hasDelivered({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+    required String recipientId,
+  }) => _database.managers.phantomPendingForwards
+      .filter(
+        (row) =>
+            row.phantomId.id(phantomId) &
+            row.senderId.id(senderId) &
+            row.beaconId.id(beaconId) &
+            row.recipientId.id(recipientId) &
+            row.state.equals(PhantomPendingForwardState.delivered),
+      )
+      .exists();
+
+  @override
+  Future<void> lapseBlocked(
+    OwnerGraphScope scope, {
+    required String phantomId,
+    required String senderId,
+    String? unclaimedInviteId,
+  }) async {
+    requireOwnerGraphScope(_database, scope, senderId);
+    await _database.customUpdate(
+      r'''
+UPDATE public.phantom_pending_forward
+SET state = 'lapsed', lapse_reason = $4, resolved_at = now()
+WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
+  AND ($3::text IS NULL OR EXISTS (
+    SELECT 1 FROM public.invitation
+    WHERE id = $3 AND phantom_id = $1 AND user_id = $2 AND invited_id IS NULL
+    FOR UPDATE
+  ))
+''',
+      variables: [
+        Variable.withString(phantomId),
+        Variable.withString(senderId),
+        Variable<String>(unclaimedInviteId),
+        Variable.withString(PhantomForwardLapsed.forwardNoLongerAllowed.reason),
+      ],
+      updates: {_database.phantomPendingForwards},
+      updateKind: UpdateKind.update,
+    );
+  }
 
   @override
   Future<bool> record(

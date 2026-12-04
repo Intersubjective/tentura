@@ -546,7 +546,7 @@ mutation HideSavedContact($id: String!) {
     final result = await _post(
       r'''
 mutation ImportContact($email: String!) {
-  phantomCreateBatch(rows: [{name: "Anna", email: $email}], keepContacts: false) {
+  phantomCreateBatch(rows: [{name: "Anna", emails: [$email]}], keepContacts: false) {
     __typename
     created { __typename rowIndex id alreadyOnTentura }
     refused { __typename rowIndex message }

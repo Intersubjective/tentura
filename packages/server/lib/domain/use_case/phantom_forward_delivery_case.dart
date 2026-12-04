@@ -87,11 +87,12 @@ final class PhantomForwardDeliveryCase {
     required String mergeId,
   }) => _ownerGraph.run({senderId}, senderId, (scope) async {
     final claim = await _readOfferClaim(senderId, id, mergeId);
-    await _pendingForwards.resolve(
+    await _pendingForwards.hideOfferPrompt(
       scope,
-      claim,
-      PhantomForwardLapsed.cancelledByOwner,
-      source: PhantomForwardDeliverySource.manualOffer,
+      senderId: senderId,
+      beaconId: claim.beaconId,
+      id: id,
+      mergeId: mergeId,
     );
     return true;
   });

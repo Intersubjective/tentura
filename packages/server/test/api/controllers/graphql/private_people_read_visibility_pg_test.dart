@@ -3,7 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show File, HttpServer, HttpStatus, InternetAddress;
+import 'dart:io' show File, HttpServer, HttpStatus, InternetAddress, Platform;
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -21,9 +21,12 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
@@ -80,6 +83,169 @@ Future<void> main() async {
     storage.objects.clear();
     return fixture;
   }
+
+  test(
+    'private notes and photos follow an invite signup and return on unlink',
+    () async {
+      final (api, writer) = await prepareFixture();
+      await _seedSharedRequest(writer);
+      const body = 'kiwi1354merge note';
+      final person = await api.createPerson('Avery');
+      final placeholder = {'phantomId': person};
+      final jpeg = image.encodeJpg(image.Image(width: 8, height: 8));
+      await api.saveNote(placeholder, body);
+      await api.uploadAvatar(placeholder, jpeg);
+      final key = storage.objects.keys.single;
+
+      Future<Object?> note(String viewer, Map<String, Object?> subject) async =>
+          (await api.query(viewer, _readNote, subject))['personNote'];
+
+      Future<List<String>> avatarKeys(String subjectColumn, String id) async =>
+          [
+            for (final row in await writer.execute(
+              Sql.named(
+                'SELECT object_key FROM public.person_private_avatar '
+                'WHERE owner_id = @owner AND $subjectColumn = @id',
+              ),
+              parameters: {'owner': _owner, 'id': id},
+            ))
+              row.single! as String,
+          ];
+
+      Future<String> signUp(String placeholderId) async {
+        final invite = await api.ensureInvite(placeholderId);
+        final signup = await getIt<CredentialAuthCase>().resolveOrCreate(
+          type: CredentialType.emailOtp,
+          identifier: 'join-$invite@example.test',
+          displayName: 'New account',
+          inviteId: invite,
+        );
+        expect(signup.isNewAccount, isTrue);
+        return signup.accountId;
+      }
+
+      Future<void> runMerge(String placeholderId, String accountId) async {
+        await getIt<PhantomMergeCase>().runDue(
+          leaseOwner: 'signup-private-details-test',
+          clock: DateTime.timestamp,
+        );
+        final merged = await writer.execute(
+          Sql.named('SELECT merged_user_id FROM public.phantom WHERE id = @id'),
+          parameters: {'id': placeholderId},
+        );
+        expect(merged.single.single, accountId);
+      }
+
+      Future<void> unlink(String placeholderId) async {
+        final reply = await api.query(
+          _owner,
+          r'mutation Unlink($id: String!) { phantomUnmerge(phantomId: $id) }',
+          {'id': placeholderId},
+        );
+        expect(reply['phantomUnmerge'], isTrue);
+      }
+
+      final savedBody = contains(containsPair('body', body));
+      expect(await note(_owner, placeholder), savedBody);
+      expect(await avatarKeys('subject_phantom_id', person), [key]);
+
+      final accountId = await signUp(person);
+      final account = {'userId': accountId};
+      expect(await avatarKeys('subject_user_id', accountId), isEmpty);
+      await runMerge(person, accountId);
+
+      final initialNote = await api.query(_owner, r'''
+query PersonNote($userId: String!) {
+  personNote(subjectUserId: $userId) {
+    __typename body subjectPhantomId phantomName
+  }
+}
+''', account);
+      final refreshedNote = await note(_owner, account);
+      final mergedAvatar = await avatarKeys('subject_user_id', accountId);
+      final ownerField = await api.query(_owner, _fullField);
+      final ownerPeers = (ownerField['constellationField']! as Map)['peers'];
+      final ownerDownload = await api.downloadAvatar(_owner, key);
+      expect(ownerDownload.statusCode, HttpStatus.ok);
+      final downloadedPhoto = await ownerDownload
+          .read()
+          .expand((chunk) => chunk)
+          .toList();
+      expect(downloadedPhoto, jpeg);
+      for (final viewer in [accountId, _viewer]) {
+        expect(await note(viewer, account), isNot(savedBody));
+        final search = await api.query(viewer, _searchNotes, {'q': 'kiwi1354'});
+        expect(search['personNoteSearch'], isEmpty);
+        expect(
+          (await api.query(viewer, _fullField)).wire,
+          isNot(contains(key)),
+        );
+        final download = await api.downloadAvatar(viewer, key);
+        expect(download.statusCode, HttpStatus.forbidden);
+      }
+
+      await unlink(person);
+      expect(await note(_owner, placeholder), savedBody);
+      expect(await note(_owner, account), isNot(savedBody));
+      expect(await avatarKeys('subject_phantom_id', person), [key]);
+      expect(await avatarKeys('subject_user_id', accountId), isEmpty);
+      expect(
+        {
+          'account note after signup': initialNote['personNote'],
+          'account note after refresh': refreshedNote,
+          'account photo after signup': mergedAvatar,
+          'account panel peers': ownerPeers,
+        },
+        {
+          'account note after signup': savedBody,
+          'account note after refresh': savedBody,
+          'account photo after signup': [key],
+          'account panel peers': contains(
+            allOf(
+              containsPair('id', accountId),
+              containsPair('privateAvatarObjectKey', key),
+            ),
+          ),
+        },
+      );
+
+      // The signup has committed before the merge job runs, so the owner can
+      // save a different photo on the account while the job is queued.
+      final otherPerson = await api.createPerson('Morgan');
+      await api.uploadAvatar({'phantomId': otherPerson}, jpeg);
+      final otherKey = (await avatarKeys(
+        'subject_phantom_id',
+        otherPerson,
+      )).single;
+      final otherAccount = await signUp(otherPerson);
+      await api.uploadAvatar({'userId': otherAccount}, jpeg);
+      final existingKey = (await avatarKeys(
+        'subject_user_id',
+        otherAccount,
+      )).single;
+      expect(existingKey, isNot(otherKey));
+      await runMerge(otherPerson, otherAccount);
+      expect(await avatarKeys('subject_user_id', otherAccount), [existingKey]);
+      await unlink(otherPerson);
+      expect(await avatarKeys('subject_user_id', otherAccount), [existingKey]);
+      expect(await avatarKeys('subject_phantom_id', otherPerson), [otherKey]);
+
+      if (Platform.environment['TENTURA_SIGNUP_PRIVATE_DETAILS_WIRE']
+          case final path?) {
+        final accountPeer = (ownerPeers! as List<Object?>)
+            .cast<Map<String, Object?>>()
+            .singleWhere((peer) => peer['id'] == accountId);
+        await File(path).writeAsString(
+          jsonEncode({
+            'peer': accountPeer,
+            'note': jsonDecode(initialNote.wire),
+            'photo': base64Encode(downloadedPhoto),
+          }),
+        );
+      }
+    },
+    skip: skip ?? false,
+  );
 
   group('Private Field entries on a shared Request', () {
     late _Api api;
@@ -974,8 +1140,22 @@ mutation CheckSavedEmail($value: String!) {
           expect(reply['callerStatus'], 'existing-user');
         }
         expect(preview['beacon'], isNull);
-        if (!blocked) {
-          expect(requestPreview['beacon'], containsPair('id', _requestId));
+        expect(requestPreview['beacon'], containsPair('id', _requestId));
+        if (blocked) {
+          // The fixture already forwarded this Request to the viewer. The
+          // block leaves only a redacted, lapsed preview of that Request.
+          for (final reply in [preview, requestPreview]) {
+            expect(reply['inviter'], isNull);
+            expect(reply['suggestedAction'], 'invalid');
+          }
+          expect(requestPreview['beacon'], {
+            'id': _requestId,
+            'kind': 'request',
+            'lapsed': true,
+            'title': '',
+            'snippet': '',
+            'description': '',
+          });
         }
 
         final activity = await api.query(viewer, _activity);
@@ -1053,7 +1233,7 @@ ON CONFLICT (subject, object) DO NOTHING
           r'''
 mutation SaveFieldContact($name: String!, $email: String!, $phone: String!) {
   phantomCreateBatch(
-    rows: [{name: $name, email: $email, phone: $phone}]
+    rows: [{name: $name, emails: [$email], phones: [$phone]}]
     keepContacts: true
   ) {
     created { id }

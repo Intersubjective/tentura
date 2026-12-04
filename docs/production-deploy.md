@@ -332,13 +332,14 @@ The Tentura server applies pending SQL migrations on startup. The history was sq
 
 Follow the same order for a manual deploy as `deploy.sh` uses in CI.
 
-1. Start the new Tentura server. It applies pending migrations on startup before
+1. Stop the old stack and publish the staged web archive into the bind-mounted
+   web directory. The new entry points will be live when the proxy starts and
+   clients can receive the API's new client version announcement.
+2. Start the new Tentura server. It applies pending migrations on startup before
    reporting healthy. `docker compose up -d --wait` waits for Tentura and Hasura
    to become healthy.
-2. Apply `hasura/metadata.json` using `scripts/hasura_apply_metadata.sh` over the
+3. Apply `hasura/metadata.json` using `scripts/hasura_apply_metadata.sh` over the
    internal Docker network.
-3. The stack is ready to serve traffic on the new version once the metadata
-   apply succeeds.
 
 Run one Tentura server instance per host. Never run rolling or side-by-side
 deploys of two server versions against the same database. `deploy.sh` stops the

@@ -7,6 +7,7 @@ import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
@@ -44,6 +45,7 @@ final class InvitationCase extends UseCaseBase {
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
     this._pendingForwards,
+    this._ownerGraph,
     this._phantomMergeWake = const PhantomMergeWakePort.disabled(),
     required super.env,
     required super.logger,
@@ -77,6 +79,7 @@ final class InvitationCase extends UseCaseBase {
   final TransactionalAttentionCase? _attention;
   final PhantomMergeWakePort _phantomMergeWake;
   final PhantomPendingForwardRepositoryPort? _pendingForwards;
+  final OwnerGraphTransactionPort? _ownerGraph;
 
   Future<InvitationEntity> create({
     required String userId,
@@ -188,7 +191,7 @@ final class InvitationCase extends UseCaseBase {
     return invitation;
   }
 
-  /// Read-only preview of what [code] means for [callerUserId] (null =
+  /// Preview of what [code] means for [callerUserId] (null =
   /// anonymous). Unlike [fetchById] this never throws on a consumed/expired
   /// code — it reports the state so the landing can render before any UI.
   Future<InvitePreviewResult> preview({
@@ -196,13 +199,12 @@ final class InvitationCase extends UseCaseBase {
     String? callerUserId,
     String? requestId,
   }) async {
+    const invalid = InvitePreviewResult(
+      codeStatus: InviteCodeStatus.invalid,
+      callerStatus: InviteCallerStatus.anonymous,
+    );
     final invitation = await _invitationRepository.getById(invitationId: code);
-    if (invitation == null) {
-      return const InvitePreviewResult(
-        codeStatus: InviteCodeStatus.invalid,
-        callerStatus: InviteCallerStatus.anonymous,
-      );
-    }
+    if (invitation == null) return invalid;
 
     final codeStatus = invitation.isAccepted
         ? InviteCodeStatus.consumed
@@ -210,11 +212,41 @@ final class InvitationCase extends UseCaseBase {
         ? InviteCodeStatus.expired
         : InviteCodeStatus.available;
 
-    final beacon = await _previewBeaconForInvite(
+    if (callerUserId != null &&
+        await _isBlockedInvite(invitation, callerUserId)) {
+      final phantomId = invitation.phantomId;
+      final pendingForwards = _pendingForwards;
+      if (codeStatus == InviteCodeStatus.available &&
+          phantomId != null &&
+          pendingForwards != null &&
+          await pendingForwards.hasPendingRequestAlreadyForwardedTo(
+            phantomId: phantomId,
+            senderId: invitation.issuer.id,
+            recipientId: callerUserId,
+            beaconId: requestId,
+          )) {
+        return InvitePreviewResult.previouslySharedRequest(
+          requestId: requestId,
+        );
+      }
+      return invalid;
+    }
+
+    final excerpt = await _previewBeaconForInvite(
       invitation,
       codeStatus,
       requestId,
+      callerUserId,
     );
+    final InvitePreviewBeacon? beacon;
+    switch (excerpt) {
+      case _BlockedRequestPreview():
+        return invalid;
+      case _RequestOrPostExcerpt(:final value):
+        beacon = value;
+      case null:
+        beacon = null;
+    }
 
     final phantomInvite = invitation.phantomId != null;
     final InviteCallerStatus callerStatus;
@@ -253,25 +285,44 @@ final class InvitationCase extends UseCaseBase {
     );
   }
 
-  Future<InvitePreviewBeacon?> _previewBeaconForInvite(
+  Future<_InviteExcerpt?> _previewBeaconForInvite(
     InvitationEntity invitation,
     InviteCodeStatus codeStatus,
     String? requestId,
+    String? callerUserId,
   ) async {
     final phantomId = invitation.phantomId;
     final beaconId = phantomId == null ? invitation.beaconId : requestId;
     if (beaconId == null) return null;
 
+    String? deliveredTo;
     if (phantomId != null) {
       final pendingForwards = _pendingForwards;
-      if (codeStatus != InviteCodeStatus.available ||
-          pendingForwards == null ||
-          !await pendingForwards.hasPending(
+      if (pendingForwards == null) return null;
+      switch (codeStatus) {
+        case InviteCodeStatus.available:
+          if (!await pendingForwards.hasPending(
             phantomId: phantomId,
             senderId: invitation.issuer.id,
             beaconId: beaconId,
           )) {
-        return null;
+            return null;
+          }
+        case InviteCodeStatus.consumed:
+          if (callerUserId == null ||
+              callerUserId != invitation.invited?.id ||
+              !await pendingForwards.hasDelivered(
+                phantomId: phantomId,
+                senderId: invitation.issuer.id,
+                beaconId: beaconId,
+                recipientId: callerUserId,
+              )) {
+            return null;
+          }
+          deliveredTo = callerUserId;
+        case InviteCodeStatus.invalid:
+        case InviteCodeStatus.expired:
+          return null;
       }
     }
 
@@ -280,9 +331,11 @@ final class InvitationCase extends UseCaseBase {
       beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
     } on OwnerlessRequest catch (request) {
       return phantomId == null && codeStatus == InviteCodeStatus.available
-          ? InvitePreviewBeacon.lapsedRequest(
-              id: beaconId,
-              title: request.title,
+          ? _RequestOrPostExcerpt(
+              InvitePreviewBeacon.lapsedRequest(
+                id: beaconId,
+                title: request.title,
+              ),
             )
           : null;
     } catch (_) {
@@ -297,37 +350,59 @@ final class InvitationCase extends UseCaseBase {
     );
 
     if (beacon.kind == BeaconKind.request) {
-      if (codeStatus != InviteCodeStatus.available) return null;
-      final canForward = await BeaconForwardPolicy.canForwardRequestInvite(
-        beacon: beacon,
-        issuerId: issuerId,
-        issuerCanReadContent: issuerCanReadContent,
-      );
-      if (!canForward ||
-          !await hasLiveForwardParentChain(
-            invitation.parentForwardEdgeId,
-            readEdge: (edgeId) async {
-              final edge = await _forwardEdgeRepository.fetchById(edgeId);
-              return edge == null
-                  ? null
-                  : (
-                      parentEdgeId: edge.parentEdgeId,
-                      active: edge.cancelledAt == null,
-                    );
-            },
+      if (callerUserId != null &&
+          beacon.author.id != issuerId &&
+          await _userBlockRepository.isBlockedPair(
+            a: callerUserId,
+            b: beacon.author.id,
           )) {
-        return phantomId == null
-            ? InvitePreviewBeacon.lapsedRequest(
-                id: beacon.id,
-                title: beacon.title,
-              )
-            : null;
+        return const _BlockedRequestPreview();
       }
-      return InvitePreviewBeacon.visible(
-        id: beacon.id,
-        kind: beacon.kind,
-        title: beacon.title,
-        description: beacon.description,
+
+      if (deliveredTo != null) {
+        if (!await _guard.canReadContent(
+          beaconId: beaconId,
+          viewerId: deliveredTo,
+        )) {
+          return null;
+        }
+      } else {
+        if (codeStatus != InviteCodeStatus.available) return null;
+        final canForward = await BeaconForwardPolicy.canForwardRequestInvite(
+          beacon: beacon,
+          issuerId: issuerId,
+          issuerCanReadContent: issuerCanReadContent,
+        );
+        if (!canForward ||
+            !await hasLiveForwardParentChain(
+              invitation.parentForwardEdgeId,
+              readEdge: (edgeId) async {
+                final edge = await _forwardEdgeRepository.fetchById(edgeId);
+                return edge == null
+                    ? null
+                    : (
+                        parentEdgeId: edge.parentEdgeId,
+                        active: edge.cancelledAt == null,
+                      );
+              },
+            )) {
+          return phantomId == null
+              ? _RequestOrPostExcerpt(
+                  InvitePreviewBeacon.lapsedRequest(
+                    id: beacon.id,
+                    title: beacon.title,
+                  ),
+                )
+              : null;
+        }
+      }
+      return _RequestOrPostExcerpt(
+        InvitePreviewBeacon.visible(
+          id: beacon.id,
+          kind: beacon.kind,
+          title: beacon.title,
+          description: beacon.description,
+        ),
       );
     }
 
@@ -354,11 +429,13 @@ final class InvitationCase extends UseCaseBase {
         ? (await _room?.getRoomMessageById(rootId))?.body ?? ''
         : beacon.description;
 
-    return InvitePreviewBeacon.visible(
-      id: beacon.id,
-      title: beacon.title,
-      description: description,
-      kind: beacon.kind,
+    return _RequestOrPostExcerpt(
+      InvitePreviewBeacon.visible(
+        id: beacon.id,
+        title: beacon.title,
+        description: description,
+        kind: beacon.kind,
+      ),
     );
   }
 
@@ -386,6 +463,31 @@ final class InvitationCase extends UseCaseBase {
     if (invitation == null) {
       throw IdNotFoundException(id: invitationId);
     }
+    try {
+      return await _acceptInvitation(
+        invitation,
+        userId,
+        byCode: byCode,
+        reportExpiry: reportExpiry,
+      );
+    } on IdNotFoundException {
+      if (invitation.phantomId != null &&
+          await _isBlockedInvite(invitation, userId)) {
+        // The locked acceptance check can also lose a race to a new block.
+        // Settle the forward after the failed acceptance transaction unwinds.
+        await _lapseBlockedInviteForwards(invitation, userId);
+      }
+      rethrow;
+    }
+  }
+
+  Future<InviteAcceptance> _acceptInvitation(
+    InvitationEntity invitation,
+    String userId, {
+    required bool byCode,
+    required bool reportExpiry,
+  }) async {
+    final invitationId = invitation.id;
     await _requireUnblockedInvite(invitation, userId);
     if (invitation.issuer.id == userId) {
       throw const InvitationWrongException(
@@ -439,6 +541,13 @@ final class InvitationCase extends UseCaseBase {
       emitInviteAccepted: !alreadyFriends,
       mutation: (_) async {
         await _lockSenderAndCheckInvite(invitation, userId);
+        if (_userRepository case final PlaceholderInviteClaimPort claims
+            when invitation.phantomId != null) {
+          return claims.claimPlaceholderInvite(
+            invitationId: invitationId,
+            userId: userId,
+          );
+        }
         final claimed = await _userRepository.bindMutual(
           invitationId: invitationId,
           userId: userId,
@@ -482,11 +591,37 @@ final class InvitationCase extends UseCaseBase {
     InvitationEntity invitation,
     String userId,
   ) async {
-    if (await _userBlockRepository.isBlockedPair(
-      a: userId,
-      b: invitation.issuer.id,
-    )) {
+    if (await _isBlockedInvite(invitation, userId)) {
       throw IdNotFoundException(id: invitation.id);
+    }
+  }
+
+  Future<bool> _isBlockedInvite(InvitationEntity invitation, String userId) =>
+      _userBlockRepository.isBlockedPair(a: userId, b: invitation.issuer.id);
+
+  Future<void> _lapseBlockedInviteForwards(
+    InvitationEntity invitation,
+    String userId,
+  ) async {
+    final forwards = _pendingForwards;
+    final phantomId = invitation.phantomId;
+    if (!invitation.isAccepted &&
+        _ownerGraph != null &&
+        forwards != null &&
+        phantomId != null) {
+      final ownerId = invitation.issuer.id;
+      await _ownerGraph.run({ownerId}, userId, (scope) async {
+        if (_userBlockRepository case final UserBlockWriteLocks locks) {
+          await locks.lockInviteSender(ownerId);
+        }
+        if (!await _isBlockedInvite(invitation, userId)) return;
+        await forwards.lapseBlocked(
+          scope,
+          senderId: ownerId,
+          phantomId: phantomId,
+          unclaimedInviteId: invitation.id,
+        );
+      });
     }
   }
 
@@ -503,7 +638,8 @@ final class InvitationCase extends UseCaseBase {
       actorUserId: userId,
       action: (transaction) async {
         final accepted = await mutation(transaction);
-        if (accepted == InviteAcceptance.accepted) {
+        if (accepted == InviteAcceptance.accepted ||
+            accepted == InviteAcceptance.connectionDeferred) {
           if (emitInviteAccepted) {
             final accepter = await _userRepository.getById(userId);
             await transaction.record(
@@ -520,7 +656,7 @@ final class InvitationCase extends UseCaseBase {
               ),
             );
           }
-          if (emitMutualConnection) {
+          if (emitMutualConnection && accepted == InviteAcceptance.accepted) {
             await transaction.record(
               await _attentionIntents!.mutualConnectionFormed(
                 actorUserId: invitation.issuer.id,
@@ -530,7 +666,9 @@ final class InvitationCase extends UseCaseBase {
             );
           }
         }
-        return accepted;
+        return accepted == InviteAcceptance.connectionDeferred
+            ? InviteAcceptance.accepted
+            : accepted;
       },
     );
     final result = await attention.retryOnConflict(acceptInvite);
@@ -585,4 +723,18 @@ final class InvitationCase extends UseCaseBase {
     invitationId: invitationId,
     userId: userId,
   );
+}
+
+sealed class _InviteExcerpt {
+  const _InviteExcerpt();
+}
+
+final class _BlockedRequestPreview extends _InviteExcerpt {
+  const _BlockedRequestPreview();
+}
+
+final class _RequestOrPostExcerpt extends _InviteExcerpt {
+  const _RequestOrPostExcerpt(this.value);
+
+  final InvitePreviewBeacon value;
 }

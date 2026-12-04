@@ -232,7 +232,15 @@ Future<void> main() async {
 
       test('unhiding a shared entry brings it back to my Field', () async {
         final entry = await fixture.addEntry(_author);
-        await fixture.hideSharedEntry(entry);
+        final before = await fixture.field([_author]);
+        expect(before['foreignPhantoms'], _hasId(entry));
+
+        expect(await fixture.hideSharedEntry(entry), {
+          'data': {'phantomHide': true},
+        });
+        expect(await fixture.viewerHides(), [
+          [_viewer, entry],
+        ]);
         final hidden = await fixture.field([_author]);
         expect(hidden['foreignPhantoms'], isNot(_hasId(entry)));
 
@@ -240,7 +248,6 @@ Future<void> main() async {
           'data': {'phantomUnhide': true},
         });
         expect(await fixture.viewerHides(), isEmpty);
-
         final restored = await fixture.field([_author]);
         expect(restored['foreignPhantoms'], _hasId(entry));
       });

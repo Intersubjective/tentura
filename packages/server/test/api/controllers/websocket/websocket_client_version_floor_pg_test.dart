@@ -32,6 +32,9 @@ const _previousReleases = [
 ];
 const _currentRelease = '7.83.0';
 const _frameTimeout = Duration(seconds: 5);
+
+enum _WireRegression { missingAnnouncement, missingClose, wrongCloseCode }
+
 final _signInSuccess = allOf(
   containsPair('type', 'auth'),
   containsPair('intent', AuthRequestIntent.cnameSignIn),
@@ -89,39 +92,42 @@ Future<void> main() async {
     skip: skip,
   );
 
-  test(
-    'websocket sign-in refuses clients below the default floor and admits '
-    'the supported release',
-    () async {
-      expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
-      final endpoint = await _serveVersionEndpoint(target.databaseEnv);
-      final responses = <String, Object?>{};
-      for (final version in [_currentRelease, ..._previousReleases]) {
-        final (socket, frames) = await _signIn(endpoint, version);
-        responses[version] = await frames.moveNext().timeout(_frameTimeout)
-            ? frames.current
-            : socket.closeCode;
-      }
+  const floorTestName =
+      'WebSocket sign-in admits the supported release and announces the floor '
+      'before closing older clients';
+  test(floorTestName, () async {
+    expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
+    await _expectFloorSignIn(await _serveVersionEndpoint(target.databaseEnv));
+  }, skip: skip);
 
-      final refused = allOf(
-        isNot(_signInSuccess),
-        anyOf(
-          WebSocketStatus.policyViolation,
-          allOf(
-            containsPair('type', 'auth'),
-            containsPair('intent', AuthRequestIntent.cnameSignIn),
-            containsPair('result', isNot(equals('success'))),
+  // The opt-in probes verify that the same assertions detect wire regressions.
+  if (Platform.environment['TEST_WS_FLOOR_WIRE_REGRESSIONS'] == '1') {
+    for (final regression in _WireRegression.values) {
+      test('$floorTestName (${regression.name})', () async {
+        expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
+        final server = await _serveVersionEndpoint(target.databaseEnv);
+        final endpoint = await _withWireRegression(server, regression);
+        final firstRelease = _previousReleases.first;
+        final failure = switch (regression) {
+          _WireRegression.missingAnnouncement =>
+            'Client $firstRelease should receive the floor before closing.',
+          _WireRegression.missingClose =>
+            'Client $firstRelease remained connected.',
+          _WireRegression.wrongCloseCode => 'Client $firstRelease close code.',
+        };
+        await expectLater(
+          _expectFloorSignIn(endpoint),
+          throwsA(
+            isA<TestFailure>().having(
+              (error) => error.message,
+              'message',
+              contains(failure),
+            ),
           ),
-          containsPair('error', isNotNull),
-        ),
-      );
-      expect(responses, {
-        _currentRelease: _signInSuccess,
-        for (final version in _previousReleases) version: refused,
-      });
-    },
-    skip: skip,
-  );
+        );
+      }, skip: skip);
+    }
+  }
 
   test(
     'legacy reconnect without a version receives the floor before closing',
@@ -208,6 +214,53 @@ Future<void> main() async {
   );
 }
 
+Future<void> _expectFloorSignIn(
+  ({String url, String token}) endpoint,
+) async {
+  final (_, supportedFrames) = await _signIn(endpoint, _currentRelease);
+  expect(await supportedFrames.moveNext().timeout(_frameTimeout), isTrue);
+  expect(supportedFrames.current, _signInSuccess);
+
+  for (final version in _previousReleases) {
+    final (socket, frames) = await _signIn(endpoint, version);
+    expect(await frames.moveNext().timeout(_frameTimeout), isTrue);
+    expect(
+      frames.current,
+      allOf(
+        containsPair('type', 'auth'),
+        containsPair('intent', AuthRequestIntent.cnameSignIn),
+        containsPair('result', 'upgrade_required'),
+      ),
+      reason: 'Client $version should receive an upgrade response.',
+    );
+    expect(
+      await frames.moveNext().timeout(
+        _frameTimeout,
+        onTimeout: () => fail('Client $version did not receive the floor.'),
+      ),
+      isTrue,
+      reason: 'Client $version should receive the floor before closing.',
+    );
+    expect(
+      frames.current,
+      {
+        'type': 'pong',
+        'min_client_version': _currentRelease,
+      },
+      reason: 'Client $version should receive the floor without a ping.',
+    );
+    expect(
+      await frames.moveNext().timeout(
+        _frameTimeout,
+        onTimeout: () => fail('Client $version remained connected.'),
+      ),
+      isFalse,
+      reason: 'Client $version should close after the floor announcement.',
+    );
+    expect(socket.closeCode, 4406, reason: 'Client $version close code.');
+  }
+}
+
 Future<Map<String, dynamic>> _receiveVersionPong(Env env) async {
   final endpoint = await _serveVersionEndpoint(env);
   final (socket, frames) = await _signIn(endpoint, _currentRelease);
@@ -262,6 +315,44 @@ Future<({String url, String token})> _serveVersionEndpoint(
   return (
     url: 'ws://127.0.0.1:${server.port}$kPathWebSocketEndpoint',
     token: auth.issueAccessToken('Uaaaaaaaaaaaa').rawToken,
+  );
+}
+
+Future<({String url, String token})> _withWireRegression(
+  ({String url, String token}) endpoint,
+  _WireRegression regression,
+) async {
+  final proxy = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => proxy.close(force: true));
+  proxy.listen((request) async {
+    final upstream = await WebSocket.connect(
+      endpoint.url,
+    ).timeout(_frameTimeout);
+    final client = await WebSocketTransformer.upgrade(request);
+    client.listen(upstream.add, onDone: () => unawaited(upstream.close()));
+    upstream.listen(
+      (frame) {
+        if (regression == _WireRegression.missingAnnouncement &&
+            (jsonDecode(frame as String) as Map<String, dynamic>)['type'] ==
+                'pong') {
+          return;
+        }
+        client.add(frame);
+      },
+      onDone: () {
+        if (regression == _WireRegression.missingClose) return;
+        final code = switch (upstream.closeCode) {
+          null || 1005 || 1006 || 1015 => null,
+          _ when regression == _WireRegression.wrongCloseCode => 1000,
+          final code => code,
+        };
+        unawaited(client.close(code));
+      },
+    );
+  });
+  return (
+    url: 'ws://127.0.0.1:${proxy.port}$kPathWebSocketEndpoint',
+    token: endpoint.token,
   );
 }
 

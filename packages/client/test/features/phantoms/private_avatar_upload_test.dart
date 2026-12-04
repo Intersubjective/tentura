@@ -5,12 +5,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:image/image.dart' as img;
 import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
@@ -19,6 +21,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
 import 'fixtures/private_avatar_wire.dart';
+import 'fixtures/rejected_private_photo.dart';
 
 const _en = Locale('en');
 const _ru = Locale('ru');
@@ -26,6 +29,20 @@ const _maxAvatarPixels = 1048576;
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('uploads the original JPEG at the avatar pixel limit', (
+    tester,
+  ) async {
+    final bytes = img.encodeJpg(
+      img.Image(width: 1024, height: kMaxPrivateAvatarPixels ~/ 1024),
+    );
+    final wire = PrivateAvatarWire(
+      pickedImage: (bytes: bytes, name: 'portrait.jpg'),
+    );
+    await _pickAvatar(tester, wire, _en, () async {
+      expect(wire.uploads.single.file, bytes);
+    });
+  });
 
   testWidgets('uploads GIFs as JPEG within the avatar pixel limit', (
     tester,
@@ -62,6 +79,170 @@ void main() {
     );
   });
 
+  testWidgets(
+    'explains a private photo format rejection consistently in Russian and English',
+    (tester) async {
+      await usePhoneSurface(tester);
+      final translations = <String, String>{};
+      final selectedFiles = <String, List<List<String>>>{};
+      for (final locale in [_ru, _en]) {
+        final l10n = lookupL10n(locale);
+        final wire = _rejectedUpload('Invalid JPEG image');
+        await _pickAvatar(tester, wire, locale, () async {
+          expect(tester.takeException(), isNull);
+          final messages = privatePhotoSnackMessages(tester, l10n);
+          expect(messages, hasLength(1));
+          translations[locale.languageCode] = messages.single;
+        }, hasPhoto: true);
+        selectedFiles[locale.languageCode] = [];
+        for (final rejected in [
+          RejectedPrivatePhoto.textWithJpegExtension,
+          RejectedPrivatePhoto.corruptJpeg,
+        ]) {
+          await _withPhotoActions(
+            tester,
+            PrivateAvatarWire(
+              pickedImage: rejected.pick,
+              uploadError: wireRejectsInvalidJpeg(rejected),
+            ),
+            locale,
+            true,
+            (_) async {
+              await tester.tap(find.byTooltip(l10n.personPhotoChange));
+              await pumpPrivatePhotoFeedback(tester);
+              selectedFiles[locale.languageCode]!.add(
+                privatePhotoSnackMessages(tester, l10n),
+              );
+            },
+          );
+        }
+      }
+      expect(translations, translatedPrivatePhotoError(size: false));
+      for (final language in translations.keys) {
+        expect(
+          selectedFiles[language],
+          [
+            [translations[language]],
+            [translations[language]],
+          ],
+        );
+      }
+    },
+  );
+
+  group('Rejecting a private photo pick', () {
+    for (final rejected in RejectedPrivatePhoto.values) {
+      testWidgets(
+        '${rejected.description} shows a translated error and allows a new photo',
+        (tester) async {
+          await usePhoneSurface(tester);
+          final outcomes = <String, Object>{};
+          final translations = <String, String>{};
+          for (final locale in [_ru, _en]) {
+            final wire = PrivateAvatarWire(
+              savedAvatars: [accountHolderId],
+              pickedImage: rejected.pick,
+              uploadErrorFor: (call) =>
+                  listEquals(call.file, rejected.pick.bytes)
+                  ? wireRejectsInvalidJpeg(rejected)
+                  : null,
+            );
+            final l10n = lookupL10n(locale);
+            await _withPhotoActions(tester, wire, locale, true, (
+              changes,
+            ) async {
+              final change = find.byTooltip(l10n.personPhotoChange);
+              IconButton buttonFor(String tooltip) => tester.widget<IconButton>(
+                find.byWidgetPredicate(
+                  (widget) => widget is IconButton && widget.tooltip == tooltip,
+                ),
+              );
+              await tester.tap(change);
+              await pumpPrivatePhotoFeedback(tester);
+
+              final messages = privatePhotoSnackMessages(tester, l10n);
+              if (messages.length == 1) {
+                translations[locale.languageCode] = messages.single;
+              }
+              final rejectedUploads = wire.uploads.length;
+              final rejectedChanges = changes();
+              expect(tester.takeException(), isNull);
+              expect(wire.picks, 1);
+              expect(buttonFor(l10n.personPhotoChange).onPressed, isNotNull);
+              expect(buttonFor(l10n.personPhotoRemove).onPressed, isNotNull);
+
+              wire.chooseNextPhoto(validPrivatePhoto);
+              await tester.tap(change);
+              await pumpPrivatePhotoFeedback(tester);
+              expect(wire.picks, 2);
+              final retry = wire.uploads.skip(rejectedUploads).single;
+              expect(retry.variables['subjectUserId'], accountHolderId);
+              expect(isValidPrivatePhotoUpload(retry.file), isTrue);
+              expect(changes() - rejectedChanges, 1);
+              outcomes[locale.languageCode] = {
+                'snack messages': messages,
+                'uploads for the rejected file': rejectedUploads,
+                'callbacks for the rejected file': rejectedChanges,
+              };
+            });
+          }
+          expect(
+            outcomes,
+            {
+              for (final locale in [_ru, _en])
+                locale.languageCode: {
+                  'snack messages': [
+                    localizedPrivatePhotoError(
+                      locale,
+                      size: rejected.isSizeError,
+                    ),
+                  ],
+                  'uploads for the rejected file': 0,
+                  'callbacks for the rejected file': 0,
+                },
+            },
+          );
+          expect(
+            translations,
+            translatedPrivatePhotoError(size: rejected.isSizeError),
+          );
+        },
+        timeout: const Timeout(Duration(seconds: 90)),
+      );
+    }
+
+    testWidgets(
+      'Remove still deletes a saved private photo after a format error',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        const rejected = RejectedPrivatePhoto.textWithJpegExtension;
+        final wire = PrivateAvatarWire(
+          savedAvatars: [accountHolderId],
+          pickedImage: rejected.pick,
+          uploadError: wireRejectsInvalidJpeg(rejected),
+        );
+        final l10n = lookupL10n(_ru);
+        await _withPhotoActions(tester, wire, _ru, true, (changes) async {
+          await tester.tap(find.byTooltip(l10n.personPhotoChange));
+          await pumpPrivatePhotoFeedback(tester);
+          final messages = privatePhotoSnackMessages(tester, l10n);
+          expect(changes(), 0);
+          await tester.tap(find.byTooltip(l10n.personPhotoRemove));
+          await pumpPrivatePhotoFeedback(tester);
+          final deletes = wire.calls.where(
+            (call) => call.field == 'personPrivateAvatarDelete',
+          );
+          expect(deletes.single.variables['subjectUserId'], accountHolderId);
+          expect(changes(), 1);
+          expect(tester.takeException(), isNull);
+          expect(messages, [localizedPrivatePhotoError(_ru, size: false)]);
+        });
+      },
+    );
+  });
+
   testWidgets('explains an avatar dimension rejection in English and Russian', (
     tester,
   ) async {
@@ -69,20 +250,6 @@ void main() {
     final messages = <Locale, String>{};
     for (final locale in [_en, _ru]) {
       final l10n = lookupL10n(locale);
-      await _pickAvatar(
-        tester,
-        _rejectedUpload('Invalid JPEG image'),
-        locale,
-        () async {
-          expect(
-            find.descendant(
-              of: find.byType(SnackBar),
-              matching: find.text(l10n.errorGenericAction, findRichText: true),
-            ),
-            findsOneWidget,
-          );
-        },
-      );
       await _pickAvatar(
         tester,
         _rejectedUpload('JPEG dimensions are too large'),
@@ -155,7 +322,28 @@ Future<void> _pickAvatar(
   WidgetTester tester,
   PrivateAvatarWire wire,
   Locale locale,
-  Future<void> Function() verify,
+  Future<void> Function() verify, {
+  bool hasPhoto = false,
+}) => _withPhotoActions(tester, wire, locale, hasPhoto, (changes) async {
+  final l10n = lookupL10n(locale);
+  await tester.tap(
+    find.byTooltip(hasPhoto ? l10n.personPhotoChange : l10n.personPhotoAdd),
+  );
+  await tester.pumpAndSettle();
+
+  expect(wire.picks, 1);
+  expect(wire.uploads, hasLength(1));
+  expect(wire.uploads.single.variables['subjectUserId'], accountHolderId);
+  expect(changes(), wire.uploadError == null ? 1 : 0);
+  await verify();
+});
+
+Future<void> _withPhotoActions(
+  WidgetTester tester,
+  PrivateAvatarWire wire,
+  Locale locale,
+  bool hasPhoto,
+  Future<void> Function(int Function()) scenario,
 ) => wire.run((remote) async {
   final getIt = GetIt.I
     ..pushNewScope(
@@ -174,20 +362,13 @@ Future<void> _pickAvatar(
         home: Scaffold(
           body: PrivateAvatarActions(
             subject: const UserNoteSubject(accountHolderId),
-            hasPhoto: false,
+            hasPhoto: hasPhoto,
             onChanged: () async => changes++,
           ),
         ),
       ),
     );
-    await tester.tap(find.byTooltip(lookupL10n(locale).personPhotoAdd));
-    await tester.pumpAndSettle();
-
-    expect(wire.picks, 1);
-    expect(wire.uploads, hasLength(1));
-    expect(wire.uploads.single.variables['subjectUserId'], accountHolderId);
-    expect(changes, wire.uploadError == null ? 1 : 0);
-    await verify();
+    await scenario(() => changes);
   } finally {
     await tester.pumpWidget(const SizedBox.shrink());
     await getIt.popScope();

@@ -2,11 +2,14 @@ import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
+import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 
 import '../database/tentura_db.dart';
 import '../mapper/invitation_mapper.dart';
+import 'owner_graph_unit_of_work.dart';
 
 @Injectable(
   as: InvitationRepositoryPort,
@@ -115,13 +118,43 @@ class InvitationRepository implements InvitationRepositoryPort {
   Future<bool> deleteById({
     required String invitationId,
     required String userId,
-  }) async =>
-      await (_database.delete(_database.invitations)..where(
-            (t) =>
-                t.id.equals(invitationId) &
-                t.userId.equals(userId) &
-                t.invitedId.isNull(),
-          ))
-          .go() ==
-      1;
+  }) {
+    final OwnerGraphTransactionPort ownerGraph = OwnerGraphUnitOfWork(
+      _database,
+    );
+    return ownerGraph.run({userId}, userId, (_) async {
+      final deleted = await _database.customWriteReturning(
+        r'''
+WITH revoked AS (
+  DELETE FROM public.invitation
+  WHERE id = $1 AND user_id = $2 AND invited_id IS NULL
+  RETURNING id, user_id, phantom_id
+), lapsed AS (
+  UPDATE public.phantom_pending_forward AS forward
+  SET state = 'lapsed', lapse_reason = $3, resolved_at = now()
+  FROM revoked
+  WHERE forward.phantom_id = revoked.phantom_id
+    AND forward.sender_id = revoked.user_id
+    AND forward.state = 'pending'
+  RETURNING forward.beacon_id
+)
+SELECT revoked.id,
+  CASE WHEN affected.beacon_id IS NOT NULL THEN
+    public.emit_realtime_entity_change(
+      'forward', affected.beacon_id, 'update', ARRAY[revoked.user_id]
+    )::text
+  END AS forward_invalidation
+FROM revoked
+LEFT JOIN (SELECT DISTINCT beacon_id FROM lapsed) AS affected ON TRUE
+''',
+        variables: [
+          Variable.withString(invitationId),
+          Variable.withString(userId),
+          Variable.withString(PhantomForwardLapsed.cancelledByOwner.reason),
+        ],
+        updates: {_database.invitations, _database.phantomPendingForwards},
+      );
+      return deleted.isNotEmpty;
+    });
+  }
 }

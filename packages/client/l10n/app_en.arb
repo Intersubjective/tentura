@@ -10882,6 +10882,7 @@
   "personPhotoChange": "Change photo",
   "personPhotoRemove": "Remove photo",
   "personPhotoDimensionsTooLarge": "This photo is too large. Choose a smaller one.",
+  "personPhotoInvalidFormat": "This photo has an invalid or unsupported format. Choose another photo.",
   "personCreateAction": "+ Person",
   "@personCreateAction": {
     "description": "Short add-person action in the Field app bar and empty banner."
@@ -10994,6 +10995,9 @@
   "@placeholderForwardName": {"placeholders": {"name": {"type": "String"}}},
   "placeholderForwardPending": "Pending",
   "placeholderForwardLapsed": "Lapsed",
+  "placeholderForwardOffered": "Ready to forward",
+  "linkedPersonForwardNotNow": "Not now",
+  "linkedPersonForwardNow": "Forward now",
   "linkedPersonForwardQuestion": "Forward «{title}» to {name} now?",
   "@linkedPersonForwardQuestion": {"placeholders": {"title": {"type": "String"}, "name": {"type": "String"}}},
   "personPanelNewLink": "New link",

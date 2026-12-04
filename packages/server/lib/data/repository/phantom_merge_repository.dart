@@ -11,6 +11,8 @@ import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
+import 'package:tentura_server/domain/port/user_repository_port.dart';
+import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart' hide ConstellationAnchor;
@@ -35,6 +37,8 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
     this._contacts,
     this._attention,
     this._lockStepHook,
+    this._users,
+    this._attentionIntents,
   );
 
   final TenturaDb _database;
@@ -42,6 +46,8 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
   final UserContactRepositoryPort _contacts;
   final AttentionDispatchRepository _attention;
   final LockStepHook _lockStepHook;
+  final UserRepositoryPort _users;
+  final AttentionIntentCase _attentionIntents;
 
   @override
   Future<bool> lockOwnerParent(OwnerGraphScope scope, String ownerId) {
@@ -144,6 +150,9 @@ RETURNING job.*, due.attempts >= $3 AS exhausted
             userId: row.read<String>('user_id'),
           ),
           origin: PhantomMergeOrigin.fromCode(row.read<int>('origin')),
+          deferredConnectionInviteId: row.read<bool>('connect_after_merge')
+              ? row.read<String>('invitation_id')
+              : null,
           leaseOwner: leaseOwner,
           attempts: row.read<int>('attempts'),
           exhausted: row.read<bool>('exhausted'),
@@ -225,6 +234,35 @@ WHERE '''
         )
         .getSingleOrNull();
     return account != null;
+  }
+
+  @override
+  Future<void> completeDeferredConnection(
+    OwnerGraphScope scope,
+    PhantomMergeTarget target, {
+    required String invitationId,
+  }) async {
+    final (:ownerId, :userId, phantomId: _) = target;
+    requireOwnerGraphScope(_database, scope, ownerId);
+    if (_users case final PlaceholderInviteClaimPort claims) {
+      if (await claims.completePlaceholderConnection(
+        scope,
+        ownerId: ownerId,
+        userId: userId,
+      )) {
+        await _attention.record(
+          await _attentionIntents.mutualConnectionFormed(
+            actorUserId: ownerId,
+            counterpartUserId: userId,
+            sourceEventKey: 'invitation:$invitationId:mutual',
+          ),
+        );
+      }
+    } else {
+      throw StateError(
+        'The user repository cannot complete a placeholder connection',
+      );
+    }
   }
 
   @override

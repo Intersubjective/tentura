@@ -127,6 +127,7 @@ GraphqlRoundTripServer openRoundsServer({
   BeaconViewCase viewCase,
   BeaconThreadsCase threadsCase,
   BeaconRepository beacons,
+  ForwardRepository forwards,
 })
 buildWiredBeaconViewCase(
   RemoteApiService remote,
@@ -142,9 +143,10 @@ buildWiredBeaconViewCase(
     RoomReadWatermarkStore.testing(),
     realtime.case_,
   );
+  final forwards = ForwardRepository(remote, beacons, realtime.port);
   final viewCase = BeaconViewCase(
     beacons,
-    ForwardRepository(remote, beacons, realtime.port),
+    forwards,
     ClosureRepository(remote),
     ArchiveRepository(remote),
     CoordinationRepository(remote),
@@ -158,5 +160,10 @@ buildWiredBeaconViewCase(
     logger: Logger('request-open-rounds'),
     presenceRepository: quietTestPresenceRepository(),
   );
-  return (viewCase: viewCase, threadsCase: threads, beacons: beacons);
+  return (
+    viewCase: viewCase,
+    threadsCase: threads,
+    beacons: beacons,
+    forwards: forwards,
+  );
 }

@@ -10,7 +10,10 @@ MODE="${2:-all}"
 ARTIFACT_DIR="${3:-}"
 [[ -z "$ARTIFACT_DIR" || -n "${4:-}" ]] || { echo 'Artifact input needs its expected version' >&2; exit 2; }
 [[ "$CASE" == dev || "$CASE" == prod ]] || { echo 'Expected dev or prod' >&2; exit 2; }
-[[ "$MODE" == all || "$MODE" == order-only ]] || { echo 'Expected all or order-only' >&2; exit 2; }
+[[ "$MODE" == all || "$MODE" == order-only || "$MODE" == metadata-failure ]] || {
+  echo 'Expected all, order-only, or metadata-failure' >&2
+  exit 2
+}
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/tentura-web-publication.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 DEPLOY="$WORK/$CASE deployment"
@@ -23,12 +26,14 @@ cat > "$WORK/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 set -euo pipefail
 
-expect_live_entries_unchanged() {
-  if ! cmp -s web/index.html "$LIVE_ENTRIES_BEFORE/index.html" ||
-     ! cmp -s web/flutter_bootstrap.js "$LIVE_ENTRIES_BEFORE/flutter_bootstrap.js"; then
-    echo "web entries changed before $1 finished" >&2
-    return 1
-  fi
+expect_new_web_entries() {
+  local entry
+  for entry in index.html flutter_bootstrap.js tentura-app-cache-sw.js version.json manifest.json; do
+    if ! cmp -s "web/$entry" "$EXPECTED_WEB/$entry"; then
+      echo "FAIL: new $entry was unavailable at $1" >&2
+      return 1
+    fi
+  done
 }
 
 case "$1" in
@@ -38,16 +43,20 @@ case "$1" in
       *' ps -q hasura '*) echo 'fixture-hasura' ;;
       *' up '*)
         [[ " $* " == *' --wait '* ]]
-        expect_live_entries_unchanged 'Compose health wait'
-        touch "$LIVE_ENTRIES_BEFORE/compose-ready" ;;
+        expect_new_web_entries 'Compose startup'
+        touch "$DEPLOY_EVENTS/compose-ready" ;;
     esac ;;
   run)
-    if [[ ! -f "$LIVE_ENTRIES_BEFORE/compose-ready" ]] ||
-       ! expect_live_entries_unchanged 'Hasura metadata apply'; then
+    if [[ ! -f "$DEPLOY_EVENTS/compose-ready" ]] ||
+       ! expect_new_web_entries 'Hasura metadata apply'; then
       echo 'metadata API reported failure: deployment readiness order' >&2
       exit 1
     fi
-    touch "$LIVE_ENTRIES_BEFORE/metadata-applied" ;;
+    if [[ "$TEST_MODE" == metadata-failure ]]; then
+      echo 'metadata API reported failure: fixture rejection' >&2
+      exit 1
+    fi
+    touch "$DEPLOY_EVENTS/metadata-applied" ;;
 esac
 DOCKER
 # Deploy hosts do not provide rsync. Fail even on a developer machine where
@@ -117,36 +126,49 @@ check() {
   fi
 }
 
-for attempt in 1 2; do
+attempts=(1 2)
+if [[ "$MODE" == metadata-failure ]]; then
+  attempts=(1)
+fi
+for attempt in "${attempts[@]}"; do
   ARCHIVE="$WORK/web-$CASE-$attempt.tar.gz"
-  LIVE_ENTRIES_BEFORE="$WORK/live-$attempt"
-  mkdir "$LIVE_ENTRIES_BEFORE"
-  cp "$WEB/index.html" "$WEB/flutter_bootstrap.js" "$LIVE_ENTRIES_BEFORE/"
+  DEPLOY_EVENTS="$WORK/events-$attempt"
+  mkdir "$DEPLOY_EVENTS"
   # Archive enumeration must not decide which build an open tab can load.
   # Put entry files first to expose an unsafe direct extraction into live web.
   tar -czf "$ARCHIVE" -C "$PAYLOAD" index.html flutter_bootstrap.js \
     tentura-app-cache-sw.js version.json manifest.json tentura-icon-192.png app-assets
+  observe=()
   if [[ "$attempt" -eq 1 ]]; then
     check "$CASE new version starts absent" test ! -e "$WEB/app-assets/$VERSION"
-    observe=(python3 "$ROOT/scripts/test_support/observe_web_publication.py"
-      "$WEB" "$PAYLOAD" "$WORK/deploy.log" --)
-  else
-    # Reapply the same archive to check idempotence. Publication ordering was
-    # checked above with an absent version, never with pre-existing assets.
-    observe=()
+    if [[ "$MODE" != metadata-failure ]]; then
+      observe=(python3 "$ROOT/scripts/test_support/observe_web_publication.py"
+        "$WEB" "$PAYLOAD" "$WORK/deploy.log" --)
+    fi
   fi
   # Explicitly set every deployment path: never touch the live web or Docker.
+  status=0
   if "${observe[@]}" \
     env PATH="$WORK/bin:$PATH" DEPLOY_DIR="$DEPLOY" WEB_DIR='./web' \
     LANDING_DIR='./landing' LANDING_ARCHIVE="$WORK/no-landing.tar.gz" \
     COMPOSE_FILE='compose.prod.yaml' OVERRIDE_FILE='compose.override.yaml' \
-    APP_ASSETS_KEEP=20 LIVE_ENTRIES_BEFORE="$LIVE_ENTRIES_BEFORE" \
+    APP_ASSETS_KEEP=20 DEPLOY_EVENTS="$DEPLOY_EVENTS" EXPECTED_WEB="$PAYLOAD" TEST_MODE="$MODE" \
     bash "$ROOT/deploy.sh" "$ARCHIVE" > "$WORK/observation.log" 2>&1; then
     cat "$WORK/observation.log"
-    :
   else
     status=$?
     cat "$WORK/observation.log" >&2
+  fi
+  if [[ "$MODE" == metadata-failure ]]; then
+    check "$CASE metadata rejection fails deployment" test "$status" -eq 1
+    check "$CASE reaches the simulated Hasura rejection after Compose startup" \
+      grep -Fq 'metadata API reported failure: fixture rejection' "$WORK/observation.log"
+    check "$CASE failed metadata apply leaves the expected index live" cmp -s "$PAYLOAD/index.html" "$WEB/index.html"
+    check "$CASE failed metadata apply leaves the expected bootstrap live" \
+      cmp -s "$PAYLOAD/flutter_bootstrap.js" "$WEB/flutter_bootstrap.js"
+    continue
+  fi
+  if [[ "$status" -ne 0 ]]; then
     if [[ "$status" -eq 86 ]]; then
       failures=$((failures + 1))
     else
@@ -155,7 +177,7 @@ for attempt in 1 2; do
     fi
   fi
   check "$CASE deployment $attempt applies Hasura metadata" \
-    test -f "$LIVE_ENTRIES_BEFORE/metadata-applied"
+    test -f "$DEPLOY_EVENTS/metadata-applied"
   [[ "$MODE" == all ]] || continue
   check "$CASE deployment $attempt serves the expected bootstrap version" \
     grep -Fq "flutter_bootstrap.js?v=$VERSION\"" "$WEB/index.html"

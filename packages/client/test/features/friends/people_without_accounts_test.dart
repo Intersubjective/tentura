@@ -1,3 +1,6 @@
+@Tags(['repo-files'])
+library;
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,16 +10,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -32,9 +40,14 @@ import 'package:tentura/features/people_tags/domain/port/people_tags_repository_
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/screen/people_tag_screen.dart';
 import 'package:tentura/features/people_tags/ui/screen/people_tags_screen.dart';
+import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
+    show ProfileCubit, ProfileState;
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -47,11 +60,16 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/mock_stack_router_scope.dart';
+import '../../support/people_tags_widget_harness.dart';
+import '../../support/person_sheet_test_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/production_receipt_transport.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
+import '../beacon_view/request_open_round_trips_support.dart'
+    show buildWiredBeaconViewCase;
 import '../contacts/contacts_case_test.dart' show FakeContactsRepository;
 
 const _annaId = 'PHanna0000001';
@@ -61,6 +79,9 @@ const _rotatedAnnaInvite = 'Irotated00001';
 const _borisInvite = 'Iboris0000001';
 const _ordinaryInvite = 'Iclara0000001';
 const _viewer = 'Uviewer000001';
+const _liveViewer = 'U000000000042';
+const _requestId = 'B000000000042';
+const _placeholderNote = 'Встретились в парке';
 const _fieldQuery = 'ConstellationFieldFetch';
 const _invitationsQuery = 'InvitationsFetchByUserId';
 const _heading = 'Not on Tentura yet';
@@ -85,6 +106,78 @@ final _notInvited = RegExp(
 );
 
 void main() {
+  group('Editing a placeholder note on a compact People screen', () {
+    for (final (source, fromInvitations) in [
+      ('People list', false),
+      ('pending invitation', true),
+    ]) {
+      testWidgets(
+        'the $source placeholder note stays above navigation and the phone keyboard',
+        (tester) async {
+          await _withPeopleScreen(tester, (screen) async {
+            screen
+              ..includeInvites = fromInvitations
+              ..people = [
+                _anna(screen.now, inviteDaysAgo: fromInvitations ? 8 : null),
+              ];
+            await screen.refreshField();
+            await screen.pump(
+              locale: personSheetLocale,
+              child: personSheetHomeBranch(
+                HomeTab.network,
+                fromInvitations
+                    ? const FriendsScreen(initialTab: kHomeTabInvitations)
+                    : const FriendsScreen(),
+              ),
+            );
+
+            final row = find.text('Anna K.');
+            await _pumpUntil(tester, () => row.evaluate().isNotEmpty);
+            expect(row.hitTestable(), findsOneWidget);
+            await tester.tap(row);
+            await settlePersonSheet(tester);
+            expect(
+              find.byType(PhantomContextPanel),
+              findsOneWidget,
+              reason: 'Tapping the placeholder row opens its note sheet',
+            );
+            expect(
+              tester.widget<TextField>(personNoteField).controller!.text,
+              _placeholderNote,
+            );
+            expect(personSheetNav, findsOneWidget);
+            await scrollPersonSheetTo(tester, personNoteSave);
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteSave,
+              label: 'People Save',
+            );
+            await scrollPersonSheetTo(tester, personNoteField);
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteField,
+              label: 'People note editor',
+            );
+
+            await focusPersonNoteWithKeyboard(tester);
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteField,
+              label: 'Focused People note editor',
+              keyboardOpen: true,
+            );
+            expectPersonControlAboveChrome(
+              tester,
+              personNoteSave,
+              label: 'People Save',
+              keyboardOpen: true,
+            );
+          }, withPersonNotes: true);
+        },
+      );
+    }
+  });
+
   group('People who are not on Tentura yet', () {
     testWidgets('lists both active people with their own tags and invite status '
         'and hides the section when the Field has none', (tester) async {
@@ -659,6 +752,231 @@ void main() {
         expect(find.textContaining('invite sent'), findsNothing);
       });
     });
+
+    testWidgets(
+      'revoking a forwarded invite leaves the person linkable and removes the lapsed forward from the pending count',
+      (tester) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        Future<void> finishAnimation() async {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+
+        final server = await tester.runAsync(
+          () => ProductionReceiptTransport.start(
+            serverFixture: 'test/support/placeholder_invite_transport.dart',
+          ),
+        );
+        if (server == null) return; // runAsync reports startup errors.
+        addTearDown(server.close);
+        final deletions = <({Object? id, Object? result})>[];
+        final operations = <String>[];
+        http.Client transport() => MockClient((request) async {
+          if (request.url.path.endsWith('/session/access-token')) {
+            return http.Response(
+              jsonEncode({
+                'subject': _liveViewer,
+                'access_token': 'test-token',
+                'expires_in': 3600,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final operation = body['operationName'] as String;
+          final response = await server.graphql(
+            _liveViewer,
+            body,
+            path: request.url.path,
+          );
+          expect(
+            response.statusCode,
+            200,
+            reason: '$operation ${request.url.path}: ${response.body}',
+          );
+          operations.add(operation);
+          final payload = jsonDecode(response.body) as Map<String, dynamic>;
+          expect(payload['errors'], isNull, reason: '$operation failed');
+          if (operation == 'InvitationDeleteById') {
+            deletions.add((
+              id: (body['variables'] as Map)['id'],
+              result: (payload['data'] as Map?)?['invitationDelete'],
+            ));
+          }
+          return response;
+        });
+        await _withPeopleScreen(
+          tester,
+          (screen) async {
+            final people = PhantomRepository(screen.remote);
+            final annaId = await people.create(name: 'Anna K.');
+            final borisId = await people.create(name: 'Boris');
+            final oldLink = await people.forwardRequest(
+              phantomId: annaId,
+              beaconId: _requestId,
+            );
+            await people.forwardRequest(
+              phantomId: borisId,
+              beaconId: _requestId,
+            );
+            await screen.refreshField(verifyFixture: false);
+
+            await _showRequestForwards(tester, locale, screen, (heading) {
+              expect(
+                find.text(l10n.placeholderForwardPending),
+                findsNWidgets(2),
+              );
+              expect(heading, '${l10n.labelForwards} (2)');
+            });
+            await screen.pump(
+              locale: locale,
+              child: const FriendsScreen(initialTab: kHomeTabInvitations),
+              settle: false,
+            );
+            final inviteName = find.text('Anna K.');
+            await _pumpUntil(
+              tester,
+              () => inviteName.evaluate().isNotEmpty,
+              attempts: 200,
+            );
+            expect(inviteName, findsOneWidget);
+            expect(_invitesTab(l10n, 2), findsOneWidget);
+            await tester.tap(inviteName);
+            await finishAnimation();
+            final panel = find.byType(PhantomContextPanel);
+            Finder inPanel(String text) =>
+                find.descendant(of: panel, matching: find.text(text));
+            final liveStatus =
+                '${l10n.constellationPhantomStatus} · ${l10n.personPanelInviteAge(0)}';
+            expect(inPanel(liveStatus), findsOneWidget);
+            await tester.tap(
+              find.descendant(
+                of: panel,
+                matching: find.byTooltip(l10n.buttonClose),
+              ),
+            );
+            await finishAnimation();
+
+            final delete = find.descendant(
+              of: _personRow(tester, inviteName, otherName: 'Boris'),
+              matching: find.byTooltip(l10n.buttonDelete),
+            );
+            await tester.ensureVisible(delete);
+            await _pumpUntil(
+              tester,
+              () => delete.hitTestable().evaluate().isNotEmpty,
+              attempts: 200,
+            );
+            expect(delete.hitTestable(), findsOneWidget);
+            await tester.tap(delete.hitTestable());
+            await finishAnimation();
+            await tester.tap(find.text(l10n.buttonRemoveInvite));
+            await _pumpUntil(
+              tester,
+              () => _invitesTab(l10n, 1).evaluate().isNotEmpty,
+              attempts: 200,
+            );
+            expect(_invitesTab(l10n, 1), findsOneWidget);
+            expect(inviteName, findsNothing);
+            expect(deletions, [(id: oldLink.pathSegments.last, result: true)]);
+            final deleteIndex = operations.lastIndexOf('InvitationDeleteById');
+
+            await tester.tap(find.widgetWithText(Tab, l10n.friendsTitle));
+            await finishAnimation();
+            await _pumpUntil(
+              tester,
+              () => inviteName.evaluate().isNotEmpty,
+              attempts: 200,
+            );
+            expect(inviteName, findsOneWidget);
+            await tester.tap(inviteName);
+            await _pumpUntil(
+              tester,
+              () => inPanel(
+                l10n.constellationPhantomStatus,
+              ).evaluate().isNotEmpty,
+              attempts: 200,
+            );
+            await finishAnimation();
+            expect(inPanel('Anna K.'), findsOneWidget);
+            expect(inPanel(l10n.constellationPhantomStatus), findsOneWidget);
+            expect(inPanel(liveStatus), findsNothing);
+            expect(inPanel(oldLink.toString()), findsNothing);
+            final createLink = find.descendant(
+              of: panel,
+              matching: find.widgetWithText(
+                OutlinedButton,
+                l10n.personCreateCopyInvite,
+              ),
+            );
+            await tester.ensureVisible(createLink);
+            expect(
+              tester.widget<OutlinedButton>(createLink).onPressed,
+              isNotNull,
+            );
+            expect(tester.takeException(), isNull);
+            final close = find.descendant(
+              of: panel,
+              matching: find.byTooltip(l10n.buttonClose),
+            );
+            await tester.ensureVisible(close);
+            await tester.tap(close);
+            await _pumpUntil(
+              tester,
+              () => panel.evaluate().isEmpty,
+              attempts: 200,
+            );
+            expect(panel, findsNothing);
+
+            await _showRequestForwards(tester, locale, screen, (heading) {
+              expect(
+                operations.skip(deleteIndex + 1),
+                containsAll(['ConstellationFieldFetch', 'ForwardReasonsFetch']),
+                reason:
+                    'Both views re-read the server after the deletion response.',
+              );
+              Finder statusFor(String name, String status, String otherName) =>
+                  find.descendant(
+                    of: _personRow(
+                      tester,
+                      find.text(l10n.placeholderForwardName(name)),
+                      otherName: l10n.placeholderForwardName(otherName),
+                    ),
+                    matching: find.text(status),
+                  );
+              expect(
+                statusFor('Boris', l10n.placeholderForwardPending, 'Anna K.'),
+                findsOneWidget,
+              );
+              expect(
+                {
+                  'lapsed status on Anna’s forward': statusFor(
+                    'Anna K.',
+                    l10n.placeholderForwardLapsed,
+                    'Boris',
+                  ).evaluate().length,
+                  'pending rows': find
+                      .text(l10n.placeholderForwardPending)
+                      .evaluate()
+                      .length,
+                  'Forwards heading': heading,
+                },
+                {
+                  'lapsed status on Anna’s forward': 1,
+                  'pending rows': 1,
+                  'Forwards heading': '${l10n.labelForwards} (1)',
+                },
+              );
+            });
+          },
+          liveTransport: transport,
+          viewer: _liveViewer,
+        );
+      },
+      tags: ['pg'],
+    );
   });
 
   testWidgets('opening a tag in the manager lists its members with and '
@@ -756,6 +1074,83 @@ Finder _linkedInviteTitle() {
 Finder _linkedInviteRow(WidgetTester tester) =>
     _personRow(tester, _linkedInviteTitle(), otherName: 'Clara');
 
+Future<void> _showRequestForwards(
+  WidgetTester tester,
+  Locale locale,
+  _PeopleScreen people,
+  void Function(String heading) check,
+) async {
+  final viewer = Profile(id: people.viewer, displayName: 'Owner');
+  final realtime = buildTestRealtimeSync();
+  final wired = buildWiredBeaconViewCase(people.remote, realtime);
+  final profile = _RequestProfileCubit(viewer);
+  final cubit = BeaconViewCubit(
+    id: _requestId,
+    myProfile: viewer,
+    beaconViewCase: wired.viewCase,
+    effects: FakeUiEffectPort(),
+  );
+  try {
+    await _pumpUntil(tester, () => cubit.state.firstLoadDone, attempts: 200);
+    expect(cubit.state.loadError, isNull);
+    expect(cubit.state.beacon.title, 'Fix the bike');
+    await tester.pumpPeopleTagsWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        locale: locale,
+        home: TenturaResponsiveScope(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<ScreenCubit>.value(value: people.screenCubit),
+              BlocProvider<ProfileCubit>.value(value: profile),
+              BlocProvider<BeaconViewCubit>.value(value: cubit),
+            ],
+            child: Scaffold(
+              body: BlocBuilder<BeaconViewCubit, BeaconViewState>(
+                builder: (_, state) => BeaconPeopleSurface(
+                  beaconViewCubit: cubit,
+                  beaconState: state,
+                  focusUserId: null,
+                  peopleTabAttentionActive: false,
+                  postBuddingEnabled: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final label = lookupL10n(locale).labelForwards;
+    final fold = find.textContaining(
+      RegExp('^${RegExp.escape(label)}(?: \\(\\d+\\))?\$'),
+    );
+    expect(fold, findsOneWidget);
+    await tester.ensureVisible(fold);
+    expect(fold.hitTestable(), findsOneWidget);
+    await tester.tap(fold.hitTestable());
+    await _pumpUntil(tester, () => cubit.state.forwardsLoaded, attempts: 200);
+    await tester.pumpAndSettle();
+    expect(cubit.state.forwardsLoaded, isTrue);
+    expect(tester.takeException(), isNull);
+    check(tester.widget<Text>(fold).data!);
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await cubit.close();
+    await profile.close();
+    await realtime.port.dispose();
+  }
+}
+
+class _RequestProfileCubit extends Cubit<ProfileState> implements ProfileCubit {
+  _RequestProfileCubit(Profile profile) : super(ProfileState(profile: profile));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 Future<void> _withInvites(
   WidgetTester tester,
   Future<void> Function(_PeopleScreen) exercise,
@@ -781,126 +1176,164 @@ Future<void> _withInvites(
 
 Future<void> _withPeopleScreen(
   WidgetTester tester,
-  Future<void> Function(_PeopleScreen) exercise,
-) async {
+  Future<void> Function(_PeopleScreen) exercise, {
+  bool withPersonNotes = false,
+  http.Client Function()? liveTransport,
+  String viewer = _viewer,
+}) async {
   await usePhoneSurface(tester);
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = kPhoneSurface;
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   await tester.runAsync(() async {
-    final screen = _PeopleScreen(tester);
-    await withRemoteWire(
-      const {},
-      screen.sent,
-      (remote) async {
-        final realtime = buildTestRealtimeSync();
-        final invitations = InvitationRepository(remote);
-        final tagsRepository = FakePeopleTagsRepository(
-          tagList: [_neighbours],
-          memberList: [
-            const PersonTagMembers(
-              tagId: 'Tneighbours',
-              personIds: ['Uleo000000001'],
-            ),
-          ],
+    final screen = _PeopleScreen(tester, viewer);
+    Future<void> run(RemoteApiService remote) async {
+      screen.remote = remote;
+      final realtime = buildTestRealtimeSync();
+      final invitations = InvitationRepository(remote);
+      final tagsRepository = FakePeopleTagsRepository(
+        tagList: [_neighbours],
+        memberList: [
+          const PersonTagMembers(
+            tagId: 'Tneighbours',
+            personIds: ['Uleo000000001'],
+          ),
+        ],
+      );
+      final tags = await PeopleTagsTestRig.create(tagsRepository);
+      final auth = buildTestAuthCase(
+        _SignedInAuthLocal(viewer),
+        EmptyAuthRemote(),
+      );
+      final contacts = ContactsCase(
+        FakeContactsRepository(),
+        auth,
+        ContactNameStore(),
+        realtime.case_,
+        env: const Env(),
+        logger: Logger('PeopleContactsTest'),
+      );
+      final effects = FakeUiEffectPort();
+      screen.screenCubit = ScreenCubit.local(effects);
+      screen.field = ConstellationFieldStoreCase(
+        ConstellationRepository(remote),
+        _FieldAccount(viewer),
+        FakeClockPort(screen.now),
+        FakeWakeUpPort(),
+        realtime.case_,
+        env: const Env(),
+        logger: Logger('PeopleFieldTest'),
+        phantomsEnabled: true,
+      );
+      final lease = screen.field.lease();
+      registerFakeAppNavigator();
+      GetIt.I
+        ..registerSingleton<AuthCase>(auth)
+        ..registerSingleton<FriendsCubit>(_ReadyFriends())
+        ..registerSingleton<FriendsCase>(
+          FriendsCase(
+            _UnusedCapabilities(),
+            invitations,
+            _UnusedLikes(),
+            _UnusedFriendsRemote(),
+            _UnusedPresence(),
+            contacts,
+            auth,
+            realtime.case_,
+            FakeBlockCase(),
+          ),
+        )
+        ..registerSingleton<InvitationRepository>(invitations)
+        ..registerSingleton<ConstellationFieldStoreCase>(screen.field)
+        ..registerSingleton<PeopleTagsCase>(tags.peopleTags)
+        ..registerSingleton<PeopleTagsRepositoryPort>(tagsRepository)
+        ..registerSingleton<ProfileRepositoryPort>(_Profiles())
+        ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
+        ..registerSingleton<UiEffectPort>(effects);
+      if (withPersonNotes) {
+        GetIt.I.registerSingleton<PersonNoteRepositoryPort>(
+          PersonNoteRepository(remote),
         );
-        final tags = await PeopleTagsTestRig.create(tagsRepository);
-        final auth = buildTestAuthCase(_SignedInAuthLocal(), EmptyAuthRemote());
-        final contacts = ContactsCase(
-          FakeContactsRepository(),
-          auth,
-          ContactNameStore(),
-          realtime.case_,
-          env: const Env(),
-          logger: Logger('PeopleContactsTest'),
+      }
+      try {
+        await screen.refreshField(verifyFixture: liveTransport == null);
+        await exercise(screen);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await screen.screenCubit.close();
+        await GetIt.I.reset();
+        lease.dispose();
+        await screen.field.dispose();
+        await invitations.dispose();
+        await tags.dispose();
+        await realtime.port.dispose();
+      }
+    }
+
+    if (liveTransport == null) {
+      await withRemoteWire(
+        const {},
+        screen.sent,
+        run,
+        responseFor: screen.respond,
+      );
+    } else {
+      await http.runWithClient(() async {
+        final remote = RemoteApiService(
+          const Env(),
+          const WebSocketClientRealtimeSocketFactory(),
         );
-        final effects = FakeUiEffectPort();
-        screen.screenCubit = ScreenCubit.local(effects);
-        screen.field = ConstellationFieldStoreCase(
-          ConstellationRepository(remote),
-          const _FieldAccount(),
-          FakeClockPort(screen.now),
-          FakeWakeUpPort(),
-          realtime.case_,
-          env: const Env(),
-          logger: Logger('PeopleFieldTest'),
-          phantomsEnabled: true,
-        );
-        final lease = screen.field.lease();
-        registerFakeAppNavigator();
-        GetIt.I
-          ..registerSingleton<AuthCase>(auth)
-          ..registerSingleton<FriendsCubit>(_ReadyFriends())
-          ..registerSingleton<FriendsCase>(
-            FriendsCase(
-              _UnusedCapabilities(),
-              invitations,
-              _UnusedLikes(),
-              _UnusedFriendsRemote(),
-              _UnusedPresence(),
-              contacts,
-              auth,
-              realtime.case_,
-              FakeBlockCase(),
-            ),
-          )
-          ..registerSingleton<InvitationRepository>(invitations)
-          ..registerSingleton<ConstellationFieldStoreCase>(screen.field)
-          ..registerSingleton<PeopleTagsCase>(tags.peopleTags)
-          ..registerSingleton<PeopleTagsRepositoryPort>(tagsRepository)
-          ..registerSingleton<ProfileRepositoryPort>(_Profiles())
-          ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
-          ..registerSingleton<UiEffectPort>(effects);
         try {
-          await screen.refreshField();
-          await exercise(screen);
+          await remote.setSessionAuth();
+          await run(remote);
         } finally {
-          await tester.pumpWidget(const SizedBox.shrink());
-          await screen.screenCubit.close();
-          await GetIt.I.reset();
-          lease.dispose();
-          await screen.field.dispose();
-          await invitations.dispose();
-          await tags.dispose();
-          await realtime.port.dispose();
+          await remote.close();
         }
-      },
-      responseFor: screen.respond,
-    );
+      }, liveTransport);
+    }
   });
 }
 
-Future<void> _pumpUntil(WidgetTester tester, bool Function() ready) async {
-  for (var attempt = 0; attempt < 25 && !ready(); attempt++) {
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() ready, {
+  int attempts = 25,
+}) async {
+  for (var attempt = 0; attempt < attempts && !ready(); attempt++) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
     await tester.pump(const Duration(milliseconds: 40));
   }
 }
 
 class _PeopleScreen extends _PeopleWire {
-  _PeopleScreen(this.tester);
+  _PeopleScreen(this.tester, this.viewer);
 
   final WidgetTester tester;
+  final String viewer;
+  late final RemoteApiService remote;
   late final ConstellationFieldStoreCase field;
   late final ScreenCubit screenCubit;
   L10n get l10n => lookupL10n(const Locale('en'));
 
-  Future<void> refreshField() async {
+  Future<void> refreshField({bool verifyFixture = true}) async {
     await field
         .requestRefresh(ConstellationRefreshReason.load)
         .timeout(const Duration(seconds: 3));
-    expect(
-      field.current.field?.phantoms.map((person) => person.id),
-      people.map((person) => person['id']),
-      reason: 'The Field fixture must reach the actual snapshot store.',
-    );
+    if (verifyFixture) {
+      expect(
+        field.current.field?.phantoms.map((person) => person.id),
+        people.map((person) => person['id']),
+        reason: 'The Field fixture must reach the actual snapshot store.',
+      );
+    }
     await tester.pump();
   }
 
   Future<void> pump({
     Locale locale = const Locale('en'),
     Widget child = const FriendsScreen(),
+    bool settle = true,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -918,7 +1351,7 @@ class _PeopleScreen extends _PeopleWire {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 }
 
@@ -937,6 +1370,19 @@ class _PeopleWire {
 
   Future<Map<String, dynamic>> respond(WireSent call) async {
     switch (call.operationName) {
+      case 'PersonNote':
+        expect(call.variables['subjectPhantomId'], _annaId);
+        return {
+          '__typename': 'query_root',
+          'personNote': [
+            {
+              '__typename': 'PersonNoteSection',
+              'body': _placeholderNote,
+              'subjectPhantomId': null,
+              'phantomName': null,
+            },
+          ],
+        };
       case _fieldQuery:
         return constellationFieldWire(
           now: now,
@@ -1113,15 +1559,21 @@ class _ReadyFriends extends Mock implements FriendsCubit {
 }
 
 class _SignedInAuthLocal extends EmptyAuthLocal {
+  _SignedInAuthLocal(this.viewer);
+
+  final String viewer;
+
   @override
-  Stream<String> currentAccountChanges() => Stream.value(_viewer);
+  Stream<String> currentAccountChanges() => Stream.value(viewer);
 }
 
 class _FieldAccount implements ConstellationAccountPort {
-  const _FieldAccount();
+  const _FieldAccount(this.viewer);
+
+  final String viewer;
 
   @override
-  Stream<String> get currentAccountChanges => Stream.value(_viewer);
+  Stream<String> get currentAccountChanges => Stream.value(viewer);
 }
 
 class _Profiles extends Fake implements ProfileRepositoryPort {

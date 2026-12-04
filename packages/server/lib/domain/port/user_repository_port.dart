@@ -4,6 +4,22 @@ import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 
+import 'owner_graph_transaction_port.dart';
+
+abstract interface class PlaceholderInviteClaimPort {
+  Future<InviteAcceptance> claimPlaceholderInvite({
+    required String invitationId,
+    required String userId,
+  });
+
+  /// Applies the deferred votes and reports whether reciprocal trust was formed.
+  Future<bool> completePlaceholderConnection(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String userId,
+  });
+}
+
 /// Called inside the signup transaction after inserting a new invite forward,
 /// for either a Request or a Post. Existing edges do not trigger a receipt.
 typedef InvitedPostForwardCreated =

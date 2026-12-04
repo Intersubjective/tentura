@@ -204,6 +204,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           p.viewerForwardEdges != c.viewerForwardEdges ||
           p.forwardsLoad != c.forwardsLoad ||
           p.myForwards != c.myForwards ||
+          p.isLiveSentToNobody != c.isLiveSentToNobody ||
           p.factCards != c.factCards ||
           p.pinnedFactsSeenAt != c.pinnedFactsSeenAt ||
           p.roomParticipants.length != c.roomParticipants.length ||

@@ -4,6 +4,7 @@ import 'package:injectable/injectable.dart';
 import '../../data/repository/invitation_repository.dart';
 
 import 'package:tentura/app/platform/landing_redirect.dart';
+import 'package:tentura/beacon_detail_path.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
@@ -156,6 +157,16 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
   void cancelAccept() => _goHome();
 
   Future<void> _handlePreview(String code, InvitePreview preview) async {
+    if (preview case InvitePreview(
+      codeStatus: InviteCodeStatus.consumed,
+      callerStatus: InviteCallerStatus.existingUser,
+      phantomInvite: true,
+      beacon: InvitePreviewBeacon(:final id, isPost: false, lapsed: false),
+    ) when id.isNotEmpty && id == _requestId) {
+      emit(state.copyWith(status: StateStatus.isSuccess));
+      _effects.emit(NavigatePush(beaconDetailPathFor(id, isPost: false)));
+      return;
+    }
     if (preview.codeStatus != InviteCodeStatus.available) {
       _finishWithMessage(const InviteNoLongerValidMessage());
       return;

@@ -86,17 +86,10 @@ final class PhantomRepository implements PhantomRepositoryPort {
         ..rows.replace([
           for (final row in rows)
             Gv2_PhantomImportContactInput((input) {
-              input.name = row.name;
-              if (row.emails.length > 1) {
-                input.emails.replace(row.emails);
-              } else {
-                input.email = row.emails.firstOrNull;
-              }
-              if (row.phones.length > 1) {
-                input.phones.replace(row.phones);
-              } else {
-                input.phone = row.phones.firstOrNull;
-              }
+              input
+                ..name = row.name
+                ..emails.replace(row.emails)
+                ..phones.replace(row.phones);
             }),
         ]);
     }),

@@ -48,7 +48,6 @@ import '../gql/_g/forward_mark_read.req.gql.dart';
 import '../gql/_g/forward_update.req.gql.dart';
 import '../gql/_g/forward_candidates_fetch.req.gql.dart';
 import '../gql/_g/forward_edges_fetch.req.gql.dart';
-import '../gql/_g/beacon_pending_forwards.req.gql.dart';
 import '../../domain/entity/placeholder_forward.dart';
 import '../gql/_g/forward_reasons_fetch.req.gql.dart';
 import '../gql/_g/beacon_offer_help.req.gql.dart';
@@ -74,6 +73,11 @@ typedef BeaconInvolvementData = ({
   Map<String, bool> myForwardedRecipientRejected,
 });
 
+typedef ForwardTrailDetails = ({
+  Map<String, List<String>> reasonsByEdge,
+  List<PlaceholderForward> placeholders,
+});
+
 @Singleton(env: [Environment.dev, Environment.prod])
 class ForwardRepository {
   ForwardRepository(
@@ -90,11 +94,7 @@ class ForwardRepository {
         );
     _forwardInvalidationSub = realtimeSync.entityChanges
         .where((change) => change.kind == RealtimeEntityKind.forward)
-        .listen((change) {
-          if (!_forwardChangesController.isClosed) {
-            _forwardChangesController.add(change.aggregateId);
-          }
-        });
+        .listen((change) => notifyForwardChanged(change.aggregateId));
   }
 
   final RemoteRequestClient _remoteApiService;
@@ -118,6 +118,11 @@ class ForwardRepository {
 
   /// Local command success and remote/echoed changes for silent convergence.
   Stream<String> get forwardChanges => _forwardChangesController.stream;
+
+  void notifyForwardChanged(String beaconId) {
+    if (_forwardChangesController.isClosed) return;
+    _forwardChangesController.add(beaconId);
+  }
 
   /// Only this process's successful [forwardBeacon] commands.
   Stream<String> get forwardCommandCompleted =>
@@ -240,9 +245,7 @@ class ForwardRepository {
           .toList(),
       blockedSkippedRecipientIds: payload.blockedSkippedRecipientIds.toList(),
     );
-    if (!_forwardChangesController.isClosed) {
-      _forwardChangesController.add(beaconId);
-    }
+    notifyForwardChanged(beaconId);
     if (!_forwardCommandCompletedController.isClosed) {
       _forwardCommandCompletedController.add(beaconId);
     }
@@ -422,24 +425,51 @@ class ForwardRepository {
     beaconId: beaconId,
   ).then((edges) => edges.where((e) => e.sender.id == myUserId).toList());
 
-  /// Returns capability tags keyed by `'${senderId}__${recipientId}'` for all
-  /// forward-reason events on [beaconId] involving the current viewer.
-  Future<Map<String, List<String>>> fetchReasonsByBeacon({
+  /// Reads edge reason tags and, for Requests, the viewer's placeholder rows.
+  Future<ForwardTrailDetails> fetchTrailDetails({
     required String beaconId,
-  }) => _remoteApiService
-      .request(
-        GForwardReasonsFetchReq((r) => r..vars.beaconId = beaconId),
-      )
-      .firstLinkResponse(label: _label)
-      .then(
-        (r) => {
-          for (final row in [
-            ...?r.dataOrThrow(label: _label).forwardReasonsByBeacon,
-          ])
-            '${row.senderId}__${row.recipientId}':
-                row.slugs?.toList() ?? const [],
-        },
-      );
+    required bool includePlaceholders,
+  }) async {
+    final response = await _remoteApiService
+        .request(
+          GForwardReasonsFetchReq((r) {
+            r.vars
+              ..beaconId = beaconId
+              ..includePlaceholders = includePlaceholders;
+          }),
+        )
+        .firstLinkResponse(label: _label);
+    final data = response.dataOrThrow(label: _label);
+    return (
+      reasonsByEdge: {
+        for (final row in [...?data.forwardReasonsByBeacon])
+          '${row.senderId}__${row.recipientId}':
+              row.slugs?.toList() ?? const [],
+      },
+      placeholders: [
+        for (final row in [...?data.beaconPendingForwards])
+          ?switch ((row.state, row.mergeId)) {
+            ('pending', _) => PlaceholderForward.pending(
+              senderId: row.senderId,
+              displayName: row.displayName,
+            ),
+            ('lapsed', _) => PlaceholderForward.lapsed(
+              senderId: row.senderId,
+              displayName: row.displayName,
+            ),
+            ('offered', final String mergeId)
+                when mergeId.isNotEmpty && row.id.isNotEmpty =>
+              PlaceholderForward.offered(
+                senderId: row.senderId,
+                displayName: row.displayName,
+                id: row.id,
+                mergeId: mergeId,
+              ),
+            _ => null,
+          },
+      ],
+    );
+  }
 
   /// Fetches the forwards-graph payload for a beacon (V2 `beaconForwardGraph`).
   ///
@@ -500,27 +530,6 @@ class ForwardRepository {
           );
         },
       );
-
-  Future<List<PlaceholderForward>> fetchPendingForwards(String beaconId) async {
-    final response = await _remoteApiService
-        .request(GBeaconPendingForwardsReq((r) => r.vars.beaconId = beaconId))
-        .firstLinkResponse(label: _label);
-    final rows = response.dataOrThrow(label: _label).beaconPendingForwards;
-    return [
-      for (final row in [...?rows])
-        if (switch (row.state) {
-              'pending' => PlaceholderForwardStatus.pending,
-              'lapsed' => PlaceholderForwardStatus.lapsed,
-              _ => null,
-            }
-            case final status?)
-          (
-            senderId: row.senderId,
-            displayName: row.displayName,
-            status: status,
-          ),
-    ];
-  }
 
   Future<List<ForwardEdge>> fetchEdges({required String beaconId}) =>
       _remoteApiService

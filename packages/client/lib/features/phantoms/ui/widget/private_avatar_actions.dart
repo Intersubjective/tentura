@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
-import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
-import 'package:tentura_root/consts.dart';
 
 import '../../domain/entity/person_note.dart';
+import 'private_avatar_error.dart';
 
 class PrivateAvatarActions extends StatefulWidget {
   const PrivateAvatarActions({
@@ -45,11 +44,7 @@ class _PrivateAvatarActionsState extends State<PrivateAvatarActions> {
         final l10n = L10n.of(context)!;
         showSnackBar(
           context,
-          text: switch (error) {
-            RemoteApiException(message: kPrivateAvatarDimensionsError) =>
-              l10n.personPhotoDimensionsTooLarge,
-            _ => l10n.errorGenericAction,
-          },
+          text: privateAvatarErrorMessage(l10n, error),
           isError: true,
           error: error,
           stackTrace: trace,

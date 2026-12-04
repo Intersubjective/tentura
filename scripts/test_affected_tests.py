@@ -6,6 +6,7 @@ Alloy affected-test wrapper. Runs in the lints shard."""
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -818,6 +819,69 @@ class SinceSnapshotTest(unittest.TestCase):
         source.write_text("library; // after snapshot\n")
         self.assertEqual(self.cli(CLIENT, "--since", snapshot), ["test/a_test.dart"])
         self.assertEqual(index.read_bytes(), original_index)
+
+    def test_snapshot_reuses_the_working_tree_when_git_metadata_is_read_only(self):
+        git_dir = self.repo / ".git"
+        index = git_dir / "index"
+        original_index = index.read_bytes()
+        source = self.repo / CLIENT / "lib/a.dart"
+        source.write_text("library; // before snapshot\n")
+
+        # Build the expected tree in a separate object database using Git.
+        with tempfile.TemporaryDirectory(prefix="affected-expected-tree-") as directory:
+            shutil.copytree(self.repo, directory, dirs_exist_ok=True)
+            self.git("-C", directory, "add", "-A")
+            expected_tree = self.git("-C", directory, "write-tree")
+        blob = self.git("hash-object", str(source))
+        lookup = subprocess.run(
+            ["git", "cat-file", "--batch-check"],
+            cwd=self.repo, input=f"{blob}\n", capture_output=True, text=True,
+            check=True, timeout=10,
+        )
+        self.assertEqual(lookup.stdout, f"{blob} missing\n")
+
+        mount = self.read_only_git_command(git_dir)
+
+        def cli_stdout(*args):
+            result = subprocess.run(
+                [*mount, sys.executable, str(SCRIPT), *args, "--repo", str(self.repo)],
+                cwd=self.repo, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return result.stdout
+
+        snapshot = cli_stdout("--snapshot")
+        self.assertEqual(snapshot, f"{expected_tree}\n")
+        self.assertEqual(index.read_bytes(), original_index)
+        since = (CLIENT, "--since", snapshot.rstrip("\n"))
+        self.assertEqual(cli_stdout(*since), "")
+        source.write_text("library; // after snapshot\n")
+        self.assertEqual(cli_stdout(*since), "test/a_test.dart\n")
+        self.assertEqual(index.read_bytes(), original_index)
+
+    def read_only_git_command(self, git_dir):
+        bwrap = shutil.which("bwrap")
+        if bwrap:
+            mount = [bwrap, "--die-with-parent", "--bind", "/", "/",
+                     "--ro-bind", str(git_dir), str(git_dir), "--"]
+            probe = subprocess.run(
+                [*mount, sys.executable, "-c",
+                 "import os, sys; sys.exit(not (os.statvfs(sys.argv[1]).f_flag & os.ST_RDONLY))",
+                 str(git_dir / "objects")],
+                capture_output=True, text=True, timeout=10,
+            )
+            if probe.returncode == 0:
+                return mount
+
+        # Containers can prohibit nested mount namespaces. On those runners,
+        # enforce the same write restriction recursively for the unprivileged CLI.
+        for path in [git_dir, *git_dir.rglob("*")]:
+            mode = stat.S_IMODE(path.stat().st_mode)
+            self.addCleanup(path.chmod, mode)
+            path.chmod(mode & ~0o222)
+        if os.access(git_dir / "objects", os.W_OK):
+            self.skipTest("Read-only fixture requires bwrap or an unprivileged user")
+        return []
 
 
 class RealTreeTest(unittest.TestCase):

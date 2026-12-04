@@ -2,14 +2,21 @@
 @Timeout(Duration(minutes: 2))
 library;
 
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:postgres/postgres.dart';
+import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/port/phantom_merge_wake_port.dart';
+import 'package:tentura_server/domain/port/user_repository_port.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
@@ -22,9 +29,9 @@ import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
 
-const _owner = 'Uforwardown01';
-const _joiner = 'Uforwardusr01';
-const _author = 'Uforwardaut01';
+const _owner = 'U0f04d0000002';
+const _joiner = 'U0f04d0000003';
+const _author = 'U0f04d0000001';
 const _note = 'Could you bring a spare shovel?';
 
 typedef _Row = Map<String, Object?>;
@@ -67,6 +74,115 @@ Future<void> main() async {
     });
 
     setUp(() => fixture.reset());
+
+    group('Reopening a used Request invite', () {
+      for (final (label, newAccount) in [
+        ('after signup', true),
+        ('after accepting as an existing user', false),
+      ]) {
+        test(
+          '$label grants a read-only destination to the recipient',
+          () async {
+            const title = 'Plant the community garden';
+            const description = 'Bring a spare shovel.';
+            const unrelatedTitle = 'Paint the fence';
+            const unrelatedDescription = 'Bring a wide brush.';
+            final share = await fixture.pending(
+              request: await fixture.request(
+                title: title,
+                description: description,
+              ),
+            );
+            final unrelated = await fixture.request(
+              title: unrelatedTitle,
+              description: unrelatedDescription,
+            );
+            final bystander = await fixture.addUser(4);
+            final api = (await getIt.getAsync<RootRouter>()).routeHandler();
+
+            final String recipient;
+            if (newAccount) {
+              final user = await getIt<UserRepositoryPort>()
+                  .createInvitedWithCredential(
+                    invitationId: share.invite,
+                    type: CredentialType.emailOtp,
+                    identifier: 'request-recipient@example.test',
+                    displayName: 'Avery',
+                  );
+              recipient = user.id;
+            } else {
+              recipient = _joiner;
+              final preview = await _inviteRequest(
+                api,
+                'GET',
+                '/api/v2/invite/${share.invite}/preview?r=${share.request}',
+                recipient,
+              );
+              expect(preview, containsPair('callerStatus', 'existing-user'));
+              final accepted = await _inviteRequest(
+                api,
+                'POST',
+                '/api/v2/invite/${share.invite}/accept-as-existing',
+                recipient,
+              );
+              expect(accepted, containsPair('ok', true));
+            }
+            await fixture.runMerge(share, recipient: recipient);
+            final before = await fixture.recipientDelivery(recipient, share);
+            expect(before['pending forward'], [
+              _hasFields({'state': 'delivered', 'recipient_id': recipient}),
+            ]);
+            expect(before['forward edges'], [
+              _hasFields({'beacon_id': share.request, 'cancelled_at': null}),
+            ]);
+            expect(before['Activity receipts'], [
+              _hasFields({'beacon_id': share.request}),
+            ]);
+            expect(await fixture.canRead(share.request, recipient), isTrue);
+            expect(await fixture.canRead(share.request, bystander), isFalse);
+            expect(await fixture.canRead(unrelated, recipient), isFalse);
+
+            Future<_Row> preview(String caller, String request) =>
+                _inviteRequest(
+                  api,
+                  'GET',
+                  '/api/v2/invite/${share.invite}/preview?r=$request',
+                  caller,
+                );
+
+            final denied = await preview(bystander, share.request);
+            expect(denied, containsPair('codeStatus', 'consumed'));
+            expect(denied, containsPair('callerStatus', 'existing-user'));
+            expect(denied, isNot(contains('beacon')));
+            for (final secret in [share.request, title, description]) {
+              expect(jsonEncode(denied), isNot(contains(secret)));
+            }
+            final wrongRequest = await preview(recipient, unrelated);
+            expect(wrongRequest, containsPair('codeStatus', 'consumed'));
+            expect(wrongRequest, containsPair('callerStatus', 'existing-user'));
+            expect(wrongRequest, isNot(contains('beacon')));
+            for (final secret in [
+              unrelated,
+              unrelatedTitle,
+              unrelatedDescription,
+            ]) {
+              expect(jsonEncode(wrongRequest), isNot(contains(secret)));
+            }
+
+            final first = await preview(recipient, share.request);
+            expect(await fixture.recipientDelivery(recipient, share), before);
+            final second = await preview(recipient, share.request);
+            expect(await fixture.recipientDelivery(recipient, share), before);
+            expect(first, containsPair('codeStatus', 'consumed'));
+            expect(second, first);
+            expect(
+              first,
+              containsPair('beacon', containsPair('id', share.request)),
+            );
+          },
+        );
+      }
+    });
 
     test(
       'the invite merge claims only pending shares for its own person',
@@ -177,6 +293,8 @@ Future<void> main() async {
           _owner,
         );
         await fixture.accept(share);
+        // The merge establishes mutual visibility for the ordinary forward.
+        final merge = await fixture.runMerge(share);
         final ordinary = await fixture.forward(
           comparison,
           parent: comparisonParent,
@@ -187,8 +305,6 @@ Future<void> main() async {
           ordinaryBatch,
         )).single;
         expect(ordinaryAttribution['parent_forward_edge_id'], comparisonParent);
-
-        final merge = await fixture.runMerge(share);
 
         final edge = await fixture.expectDelivered(share, merge);
         expect(edge['parent_edge_id'], parent);
@@ -451,6 +567,25 @@ WHERE id = '${lapsed.id}' AND state = 'claimed';
   }, skip: skip);
 }
 
+Future<_Row> _inviteRequest(
+  Handler api,
+  String method,
+  String path,
+  String caller,
+) async {
+  final jwt = getIt<AuthCase>().issueAccessToken(caller);
+  final response = await api(
+    Request(
+      method,
+      Uri.parse('http://127.0.0.1:2080$path'),
+      headers: {'authorization': 'Bearer ${jwt.rawToken}'},
+    ),
+  );
+  final body = await response.readAsString();
+  expect(response.statusCode, 200, reason: body);
+  return jsonDecode(body) as _Row;
+}
+
 final class _Fixture {
   const _Fixture(this._writer);
 
@@ -477,15 +612,33 @@ VALUES (@user, @user, @key)
     }
   }
 
-  Future<String> request({String author = _owner}) async =>
+  Future<String> addUser(int keyIndex) async {
+    final id = generateId('U');
+    await sql(
+      'INSERT INTO public."user" (id, display_name, public_key) VALUES (@id, @id, @key)',
+      {'id': id, 'key': pgTestPublicKey('inviteDelivery', keyIndex)},
+    );
+    return id;
+  }
+
+  Future<String> request({
+    String author = _owner,
+    String title = 'Help with the garden',
+    String description = '',
+  }) async =>
       (await sql(
             '''
 INSERT INTO public.beacon
   (user_id, title, description, status, is_discoverable, published_at)
-VALUES (@author, 'Help with the garden', '', @status, false, now())
+VALUES (@author, @title, @description, @status, false, now())
 RETURNING id
 ''',
-            {'author': author, 'status': BeaconStatus.open.smallintValue},
+            {
+              'author': author,
+              'title': title,
+              'description': description,
+              'status': BeaconStatus.open.smallintValue,
+            },
           )).single.single!
           as String;
 
@@ -546,7 +699,7 @@ SELECT state, user_id FROM public.phantom_merge_job WHERE invitation_id = @invit
     );
   }
 
-  Future<String> runMerge(_Pending share) async {
+  Future<String> runMerge(_Pending share, {String recipient = _joiner}) async {
     // The same entry point is awaited by the production worker.
     await getIt<PhantomMergeCase>().runDue(
       leaseOwner: 'invite-delivery-test-worker',
@@ -568,7 +721,7 @@ WHERE p.id = @person AND j.invitation_id = @invite
       _hasFields({
         'state': 'done',
         'last_error': null,
-        'merged_user_id': _joiner,
+        'merged_user_id': recipient,
         'current_merge_id': isA<String>(),
         'id': merged['current_merge_id'],
         'undone_at': null,
@@ -654,6 +807,32 @@ ORDER BY o.id
 ''',
     {'request': request, 'user': _joiner},
   );
+
+  Future<Map<String, List<_Row>>> recipientDelivery(
+    String recipient,
+    _Pending share,
+  ) async {
+    final params = {'user': recipient};
+    return {
+      'pending forward': [await forwardRow(share)],
+      'forward edges': await rows('''
+SELECT * FROM public.beacon_forward_edge WHERE recipient_id = @user ORDER BY id
+''', params),
+      'admissions': await rows('''
+SELECT * FROM public.beacon_participant WHERE user_id = @user ORDER BY id
+''', params),
+      'Inbox entries': await rows('''
+SELECT * FROM public.inbox_item WHERE user_id = @user ORDER BY beacon_id
+''', params),
+      'Activity receipts': await rows('''
+SELECT o.id, o.immutable_payload ->> 'beaconId' AS beacon_id, r.role_facts
+FROM public.attention_occurrence o
+JOIN public.attention_occurrence_recipient r ON r.occurrence_id = o.id
+WHERE o.event_type = 'relayReceived' AND r.account_id = @user
+ORDER BY o.id
+''', params),
+    };
+  }
 
   Future<List<_Row>> watching(String request) => rows(
     '''

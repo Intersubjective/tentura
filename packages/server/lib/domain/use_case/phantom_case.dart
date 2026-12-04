@@ -533,6 +533,7 @@ final class PhantomCase {
         String beaconId,
         String displayName,
         PhantomPendingForwardState state,
+        String? mergeId,
       })
     >
   >
@@ -544,9 +545,12 @@ final class PhantomCase {
       senderId: senderId,
       beaconId: beaconId,
     );
-    if (rows.isEmpty) return const [];
+    bool needsForwardableRequest(PhantomPendingForwardState state) =>
+        state == PhantomPendingForwardState.pending ||
+        state == PhantomPendingForwardState.offered;
+
     final stillForwardable =
-        rows.any((row) => row.state == PhantomPendingForwardState.pending) &&
+        rows.any((row) => needsForwardableRequest(row.state)) &&
         await _forwardCase.canForwardRequestNow(
           beaconId: beaconId,
           senderId: senderId,
@@ -559,9 +563,10 @@ final class PhantomCase {
           senderId: senderId,
           beaconId: beaconId,
           displayName: row.displayName,
-          state: stillForwardable
-              ? row.state
-              : PhantomPendingForwardState.lapsed,
+          state: !stillForwardable && needsForwardableRequest(row.state)
+              ? PhantomPendingForwardState.lapsed
+              : row.state,
+          mergeId: stillForwardable ? row.mergeId : null,
         ),
     ];
   }

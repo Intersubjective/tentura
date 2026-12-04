@@ -497,6 +497,9 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       account: homeTopBarAccount(context),
     );
     final scaffold = Scaffold(
+      // Keep the keyboard inset visible to the compact sheet while sizing the
+      // map body above it.
+      resizeToAvoidBottomInset: !compact,
       appBar: FieldCollapsingAppBar(
         key: const Key('field.context_sheet.app_bar'),
         collapsed: compact && _fieldContextSheetExpanded,
@@ -508,12 +511,17 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
           child: RepositoryProvider<ConstellationZoomLevelController>.value(
             value: _zoomLevel,
             child: TenturaFullBleed(
-              child: ConstellationBody(
-                legendExpanded: _legendExpanded,
-                onToggleLegend: _toggleLegend,
-                onFieldContextSheetExpandedChanged: compact
-                    ? _onFieldContextSheetExpanded
-                    : null,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: compact ? MediaQuery.viewInsetsOf(context).bottom : 0,
+                ),
+                child: ConstellationBody(
+                  legendExpanded: _legendExpanded,
+                  onToggleLegend: _toggleLegend,
+                  onFieldContextSheetExpandedChanged: compact
+                      ? _onFieldContextSheetExpanded
+                      : null,
+                ),
               ),
             ),
           ),

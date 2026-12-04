@@ -16,7 +16,7 @@
 #                        (default: badouralix/curl-jq:ubuntu)
 #
 # Stage the web archive and prepare the landing root before restarting the stack.
-# Publish the web archive after Compose health checks and Hasura metadata apply.
+# Publish the staged web archive while the stack is stopped.
 
 set -euo pipefail
 
@@ -248,12 +248,6 @@ docker compose "${COMPOSE_ARGS[@]}" pull
 echo "Stopping existing containers..."
 docker compose "${COMPOSE_ARGS[@]}" down
 
-# Start containers and wait for healthchecks
-echo "Starting containers (waiting for healthchecks)..."
-docker compose "${COMPOSE_ARGS[@]}" up -d --wait --wait-timeout 300
-
-apply_hasura_metadata
-
 # Keep the bind-mounted web directory in place. Root synchronization must
 # not remove app-assets; retention runs separately after entry publication.
 # Landing fonts are installed before stale root assets disappear. Entry
@@ -298,6 +292,13 @@ for entry in "${WEB_ENTRY_FILES[@]}"; do
   fi
 done
 echo 'Web archive published successfully'
+
+# The API can announce the new client version as soon as the proxy starts.
+echo "Starting containers (waiting for healthchecks)..."
+docker compose "${COMPOSE_ARGS[@]}" up -d --wait --wait-timeout 300
+
+apply_hasura_metadata
+
 prune_app_assets
 cleanup_tmp_archive "$ARCHIVE_PATH"
 

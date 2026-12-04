@@ -748,7 +748,7 @@ WHERE id = 'Ne07a'
       await _optional(writer, id: 'Naxis12b', beaconId: _ownedBeaconId);
       await _clearReceipt(writer, 'Naxis12b');
 
-      const strict = AttentionDismissibleSql.visibleWithSurface;
+      final strict = AttentionDismissibleSql.visibleWithSurface;
       final tightCount = await _countWith(
         writer,
         strict,

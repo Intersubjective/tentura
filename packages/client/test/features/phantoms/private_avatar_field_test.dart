@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
+import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
@@ -30,6 +31,7 @@ import 'package:tentura/features/phantoms/data/repository/person_note_repository
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/person_notes_block.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -44,6 +46,7 @@ import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import 'fixtures/private_avatar_wire.dart';
+import 'fixtures/rejected_private_photo.dart';
 
 const _en = Locale('en');
 const _ru = Locale('ru');
@@ -51,6 +54,216 @@ const _privateWord = 'phantom|фантом';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Rejecting a private photo pick', () {
+    final l10n = lookupL10n(_ru);
+    for (final rejected in RejectedPrivatePhoto.values) {
+      testWidgets(
+        'the person panel keeps the saved photo after picking ${rejected.description}',
+        (tester) async {
+          final wire = PrivateAvatarWire(
+            savedAvatars: [accountHolderId],
+            pickedImage: rejected.pick,
+            uploadError: wireRejectsInvalidJpeg(rejected),
+          );
+          await _withField(tester, wire, _ru, (_) async {
+            final panel = await _openPanel(tester, accountHolderId, 'Anna');
+            final avatar = _in(panel, find.byType(PrivatePersonAvatar));
+            final objectKey = wire.objectKeyFor(accountHolderId);
+            expect(
+              tester.widget<PrivatePersonAvatar>(avatar).objectKey,
+              objectKey,
+            );
+            _expectPrivatePhoto(panel, wire, accountHolderId);
+            await _press(
+              tester,
+              _expectPhotoControl(tester, panel, _ru, _PhotoAction.change),
+            );
+            await pumpPrivatePhotoFeedback(tester);
+
+            expect(wire.picks, 1);
+            expect(
+              tester.widget<PrivatePersonAvatar>(avatar).objectKey,
+              objectKey,
+            );
+            _expectPrivatePhoto(panel, wire, accountHolderId);
+            _expectPhotoControl(tester, panel, _ru, _PhotoAction.remove);
+            expect(tester.takeException(), isNull);
+            expect(
+              {
+                'snack messages': privatePhotoSnackMessages(tester, l10n),
+                'photo mutations': wire.calls
+                    .where(
+                      (call) =>
+                          call.isMutation &&
+                          call.field.startsWith('personPrivateAvatar'),
+                    )
+                    .map((call) => call.field)
+                    .toList(),
+              },
+              {
+                'snack messages': [
+                  localizedPrivatePhotoError(_ru, size: rejected.isSizeError),
+                ],
+                'photo mutations': isEmpty,
+              },
+            );
+          });
+        },
+        timeout: const Timeout(Duration(seconds: 45)),
+      );
+    }
+
+    for (final rejected in RejectedPrivatePhoto.values.where(
+      (pick) => pick != RejectedPrivatePhoto.corruptJpeg,
+    )) {
+      for (final hasDraftPhoto in [false, true]) {
+        testWidgets(
+          'the Add person form keeps ${hasDraftPhoto ? 'its original preview' : 'the preview empty'} after picking ${rejected.description}',
+          (tester) async {
+            final wire = PrivateAvatarWire(
+              pickedImage: hasDraftPhoto ? validPrivatePhoto : rejected.pick,
+              uploadErrorFor: (call) =>
+                  listEquals(call.file, rejected.pick.bytes)
+                  ? wireRejectsInvalidJpeg(rejected)
+                  : null,
+            );
+            await _withField(tester, wire, _ru, (_) async {
+              final controls = await _openAddPerson(tester, _ru, name: 'Sam');
+              final preview = _in(controls, find.byType(Image));
+              if (hasDraftPhoto) {
+                await _tapPhoto(tester, controls, _ru, _PhotoAction.add);
+                expect(preview, findsOneWidget);
+                wire.chooseNextPhoto(rejected.pick);
+              } else {
+                expect(preview, findsNothing);
+              }
+
+              final action = hasDraftPhoto
+                  ? _PhotoAction.change
+                  : _PhotoAction.add;
+              await _press(
+                tester,
+                _expectPhotoControl(tester, controls, _ru, action),
+              );
+              await pumpPrivatePhotoFeedback(tester);
+              final invalidPickSnack = privatePhotoSnackMessages(tester, l10n);
+              final previews = tester.widgetList<Image>(preview).map((widget) {
+                final provider = widget.image;
+                return provider is MemoryImage &&
+                    listEquals(provider.bytes, validPrivatePhoto.bytes);
+              }).toList();
+              final photoButton = find.widgetWithText(
+                OutlinedButton,
+                hasDraftPhoto ? l10n.personPhotoChange : l10n.personPhotoAdd,
+              );
+              final enabledPhotoButtons = tester
+                  .widgetList<OutlinedButton>(
+                    photoButton,
+                  )
+                  .where((button) => button.onPressed != null)
+                  .length;
+              final pickException = tester.takeException();
+              final prematureUploads = wire.uploads.length;
+
+              await _press(tester, find.text(l10n.personCreateSave));
+              await pumpPrivatePhotoFeedback(tester);
+              expect(wire.picks, hasDraftPhoto ? 2 : 1);
+              expect(wire.createdIds, hasLength(1));
+              expect(
+                {
+                  'snack messages': invalidPickSnack,
+                  'previews of the original photo': previews,
+                  'enabled photo buttons': enabledPhotoButtons,
+                  'uploads before Save': prematureUploads,
+                  'photo uploaded by Save': wire.uploads
+                      .map((call) => isValidPrivatePhotoUpload(call.file))
+                      .toList(),
+                  'exception while picking': pickException,
+                },
+                {
+                  'snack messages': [
+                    localizedPrivatePhotoError(_ru, size: rejected.isSizeError),
+                  ],
+                  'previews of the original photo': hasDraftPhoto
+                      ? [true]
+                      : <bool>[],
+                  'enabled photo buttons': 1,
+                  'uploads before Save': 0,
+                  'photo uploaded by Save': hasDraftPhoto ? [true] : <bool>[],
+                  'exception while picking': null,
+                },
+              );
+            });
+          },
+          timeout: const Timeout(Duration(seconds: 45)),
+        );
+      }
+    }
+  });
+
+  // The PostgreSQL signup scenario exports the account panel responses.
+  final signupWirePath =
+      Platform.environment['TENTURA_SIGNUP_PRIVATE_DETAILS_WIRE'] ??
+      'test/features/phantoms/fixtures/invited_account_private_details.json';
+  testWidgets(
+    'a newly joined account shows the private photo and only the saved note',
+    (tester) async {
+      final replay =
+          jsonDecode(File(signupWirePath).readAsStringSync())
+              as Map<String, Object?>;
+      final peer = replay['peer']! as Map<String, Object?>;
+      final account = peer['id']! as String;
+      final name = peer['displayName']! as String;
+      final key = peer['privateAvatarObjectKey']! as String;
+      final noteReply = replay['note']! as Map<String, Object?>;
+      final noteData = noteReply['data']! as Map<String, Object?>;
+      final wire = PrivateAvatarWire(
+        contacts: {account: name},
+        replayedAvatar: (
+          id: account,
+          objectKey: key,
+          bytes: base64Decode(replay['photo']! as String),
+        ),
+        responseFor: (call) {
+          if (call.field != 'personNote') return null;
+          expect(call.path, '/api/v2/graphql');
+          expect(call.variables['subjectUserId'], account);
+          expect(call.variables['subjectPhantomId'], isNull);
+          return noteData['personNote'];
+        },
+      );
+      await _withField(tester, wire, _ru, (_) async {
+        await _tap(tester, _node(account));
+        final panel = find.byType(GraphPersonContextPanel);
+        expect(_in(panel, find.text(name)), findsOneWidget);
+        expect(
+          _in(
+            panel,
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is PrivatePersonAvatar && widget.objectKey == key,
+            ),
+          ),
+          findsOneWidget,
+        );
+        _expectPrivatePhoto(panel, wire, account);
+        expect(
+          wire.downloads.map((url) => url.queryParameters['objectKey']),
+          contains(key),
+        );
+        final notes = _in(panel, find.byType(PersonNotesBlock));
+        expect(_in(notes, find.text('kiwi1354merge note')), findsOneWidget);
+        expect(_in(notes, find.text('18/4000')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(
+          _in(notes, find.text('0/4000')),
+          findsNothing,
+          reason: 'The saved note should be the only note field shown.',
+        );
+      });
+    },
+  );
 
   group('Private avatar display and caching', () {
     testWidgets('the Field and the person panel share one photo download', (
@@ -1020,6 +1233,7 @@ Future<void> _withField(
         scope
           ..registerSingleton<RemoteApiService>(remote)
           ..registerSingleton<RemoteRequestClient>(remote)
+          ..registerSingleton<Logger>(Logger('private-avatar-field-test'))
           ..registerSingleton<ImageRepository>(images)
           ..registerSingleton<BeaconImagePort>(images)
           ..registerSingleton<ConstellationFieldStoreCase>(fixture.store)
@@ -1060,7 +1274,7 @@ Future<void> _withField(
   );
   try {
     await _settle(tester);
-    expect(_node(accountHolderId), findsOneWidget);
+    expect(_node(wire.replayedAvatar?.id ?? accountHolderId), findsOneWidget);
     expect(_node(accountlessId), findsOneWidget);
     await scenario((
       cubit: cubit,

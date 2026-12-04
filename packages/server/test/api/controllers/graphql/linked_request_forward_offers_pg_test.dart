@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/notification_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
@@ -25,6 +26,7 @@ import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
@@ -34,6 +36,7 @@ import 'package:tentura_server/domain/use_case/transactional_attention_case.dart
 
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/owner_graph_contention.dart';
+import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -89,6 +92,68 @@ Future<void> main() async {
       entry = await fixture.createEntry();
     });
 
+    test(
+      'The author reads one send before and after the invitee joins',
+      () async {
+        final saved = await fixture.saveForward(entry, discoverable: true);
+
+        Future<_Row> readSends() async {
+          final response = await fixture._graphql(
+            r'query ForwardReads($id: String!) {'
+            r' beaconPendingForwards(beaconId: $id) { '
+            '   id phantomId senderId beaconId displayName state '
+            ' } }',
+            {'id': saved.request},
+          );
+          expect(response['errors'], isNull, reason: jsonEncode(response));
+          return {
+            'placeholders':
+                (response['data']! as _Row)['beaconPendingForwards'],
+            'forward recipients': [
+              for (final edge in await fixture.forwardEdges(saved.request))
+                if (edge['sender_id'] == _owner) edge['recipient_id'],
+            ],
+          };
+        }
+
+        final before = await readSends();
+        final joiner = await getIt<CredentialAuthCase>().resolveOrCreate(
+          type: CredentialType.emailOtp,
+          identifier: 'request-invitee@example.test',
+          displayName: 'Neighbour',
+          inviteId: saved.invite,
+        );
+        expect(joiner.isNewAccount, isTrue);
+        await getIt<PhantomMergeCase>().runDue(
+          leaseOwner: 'request-forward-reads-test',
+          clock: DateTime.timestamp,
+        );
+
+        expect(
+          {'before joining': before, 'after joining': await readSends()},
+          {
+            'before joining': {
+              'placeholders': [
+                {
+                  'id': saved.id,
+                  'phantomId': entry,
+                  'senderId': _owner,
+                  'beaconId': saved.request,
+                  'displayName': 'Neighbour',
+                  'state': 'pending',
+                },
+              ],
+              'forward recipients': isEmpty,
+            },
+            'after joining': {
+              'placeholders': isEmpty,
+              'forward recipients': [joiner.accountId],
+            },
+          },
+        );
+      },
+    );
+
     group('Owner access to unresolved forward offers', () {
       for (final (action, mutation)
           in <(String, String Function(String request, String receipt))>[
@@ -139,47 +204,201 @@ Future<void> main() async {
         });
       }
 
-      test(
-        'Cancel resolves only the selected offer without notifying Anna',
-        () async {
-          final saved = await fixture.saveForward(entry);
-          final other = await fixture.saveForward(entry, title: _secondTitle);
-          final merge = await fixture.link(entry, _anna);
-          expect(
-            (await fixture.offerReceipts()).map((row) => row['targetEntityId']),
-            unorderedEquals([saved.id, other.id]),
-          );
-          final annaBefore = await fixture.recipientAttentionSnapshot(_anna);
-          final otherBefore = await fixture.savedRow(other);
-          expect(otherBefore, _offeredFor(merge, _anna));
+      group('Declining a saved forward', () {
+        late String annaEntry;
+        setUp(() async => annaEntry = await fixture.createEntry(name: 'Anna'));
 
-          final cancelled = await fixture.cancelOffer(saved, merge);
-          expect(cancelled['errors'], isNull, reason: jsonEncode(cancelled));
-          expect(cancelled['data'], {'phantomForwardCancel': true});
+        test(
+          'hides only that Activity card and keeps the offer without notifying the recipient',
+          () async {
+            final saved = await fixture.saveForward(annaEntry);
+            final other = await fixture.saveForward(
+              annaEntry,
+              title: _secondTitle,
+            );
+            final merge = await fixture.link(annaEntry, _anna);
+            final otherMerge = await fixture.link(entry, _other);
+            expect(
+              (await fixture.offerReceipts()).map(
+                (row) => row['targetEntityId'],
+              ),
+              unorderedEquals([saved.id, other.id]),
+            );
+            final annaBefore = await fixture.recipientAttentionSnapshot(_anna);
+            final otherBefore = await fixture.savedRow(other);
+            expect(otherBefore, _offeredFor(merge, _anna));
 
-          final resolved = await fixture.savedRow(saved);
-          expect(
-            resolved,
-            allOf(
-              isNot(containsPair('state', 'offered')),
-              containsPair('forward_edge_id', null),
-              containsPair('resolved_at', isNotNull),
-            ),
-          );
-          expect(await fixture.forwardEdges(saved.request), isEmpty);
-          await fixture.expectRecipientAttentionSnapshot(_anna, annaBefore);
-          expect(await fixture.savedRow(other), otherBefore);
-          expect(await fixture.offerReceipts(), [
-            containsPair('targetEntityId', other.id),
-          ]);
+            for (final (actor, mergeId) in [
+              (_other, merge),
+              (_owner, otherMerge),
+            ]) {
+              _expectNotFound(
+                await fixture.cancelOffer(saved, mergeId, actor: actor),
+              );
+              expect(await fixture.savedRow(saved), _offeredFor(merge, _anna));
+              expect(
+                (await fixture.offerReceipts()).map(
+                  (row) => row['targetEntityId'],
+                ),
+                unorderedEquals([saved.id, other.id]),
+              );
+            }
 
-          _expectNotFound(await fixture.confirm(saved));
-          await fixture.cancelOffer(saved, merge);
-          expect(await fixture.savedRow(saved), resolved);
-          expect(await fixture.forwardEdges(saved.request), isEmpty);
-          await fixture.expectRecipientAttentionSnapshot(_anna, annaBefore);
-        },
-      );
+            final listener = await Connection.open(
+              target.databaseEnv.pgEndpoint,
+              settings: target.databaseEnv.pgEndpointSettings,
+            );
+            addTearDown(listener.close);
+            await listener.execute('LISTEN entity_changes');
+            final recorder = PgNotificationRecorder(
+              listener.channels['entity_changes'],
+            );
+            addTearDown(recorder.cancel);
+
+            Future<void> barrier(String token) => fixture.writer.execute(
+              Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+              parameters: {
+                'payload': jsonEncode({'entity': 'barrier', 'id': token}),
+              },
+            );
+
+            Iterable<_Row> notificationUpdates() => recorder.messages.where(
+              (message) =>
+                  message['entity'] == 'notification' &&
+                  message['event'] == 'update',
+            );
+
+            await fixture.decline(saved, merge);
+            await recorder.flush(sendBarrier: barrier);
+            expect(notificationUpdates(), [
+              {
+                'entity': 'notification',
+                'event': 'update',
+                'id': _owner,
+                'user_ids': [_owner],
+                'actor_user_id': _owner,
+              },
+            ], reason: 'Other Activity sessions for the owner need to refetch');
+            expect(await fixture.forwardEdges(saved.request), isEmpty);
+            final annaAfter = await fixture.recipientAttentionSnapshot(_anna);
+            expect(
+              annaAfter.events.where(
+                (event) => event['event_type'] == 'relayReceived',
+              ),
+              isEmpty,
+              reason: 'Declining sends Anna no relay attention',
+            );
+            expect(
+              (await fixture.activityReceipts(actor: _anna)).where(
+                (row) => const {
+                  'request_forward_lapsed',
+                  'relay_received',
+                }.contains(row['presentationKey']),
+              ),
+              isEmpty,
+              reason:
+                  'Anna sees neither a joiner card nor a forward in Activity',
+            );
+            expect(annaAfter.events, annaBefore.events);
+            expect(annaAfter.outbox, annaBefore.outbox);
+            expect(await fixture.savedRow(other), otherBefore);
+            final remaining = await fixture.offerReceipts();
+            expect(remaining, [containsPair('targetEntityId', other.id)]);
+            expect(await fixture.offerReceipts(), remaining);
+
+            final kept = await fixture.savedRow(saved);
+            recorder.messages.clear();
+            await fixture.cancelOffer(saved, merge);
+            await recorder.flush(sendBarrier: barrier);
+            expect(notificationUpdates(), isEmpty);
+            expect(await fixture.savedRow(saved), kept);
+            expect(await fixture.forwardEdges(saved.request), isEmpty);
+            await fixture.expectRecipientAttentionSnapshot(_anna, annaBefore);
+            expect(
+              kept,
+              allOf(
+                _offeredFor(merge, _anna),
+                containsPair('lapse_reason', null),
+              ),
+            );
+          },
+        );
+
+        test(
+          'allows the sender to confirm later with the original offer and link',
+          () async {
+            final (saved, merge) = await fixture.offerToAnna(annaEntry);
+            await fixture.decline(saved, merge);
+
+            final reply = await fixture.confirm(saved, merge: merge);
+
+            expect(reply['errors'], isNull, reason: jsonEncode(reply));
+            expect(reply['data'], {'phantomForwardConfirm': true});
+            final edges = await fixture.forwardEdges(saved.request);
+            expect(edges, [
+              allOf(
+                containsPair('sender_id', _owner),
+                containsPair('recipient_id', _anna),
+                containsPair('cancelled_at', null),
+                containsPair('note', _note),
+              ),
+            ]);
+            expect(
+              await fixture.savedRow(saved),
+              allOf(
+                containsPair('state', 'delivered'),
+                containsPair('forward_edge_id', edges.single['id']),
+              ),
+            );
+            _expectNotFound(await fixture.confirm(saved, merge: merge));
+            expect(await fixture.forwardEdges(saved.request), edges);
+          },
+        );
+
+        test(
+          'keeps Anna available in the sender’s Request Forwards list',
+          () async {
+            final (saved, merge) = await fixture.offerToAnna(annaEntry);
+            await fixture.decline(saved, merge);
+
+            final reply = await fixture._graphql(
+              r'query ForwardReads($id: String!) {'
+              r' beaconPendingForwards(beaconId: $id) { '
+              '   id phantomId senderId beaconId displayName state mergeId '
+              ' } }',
+              {'id': saved.request},
+            );
+
+            expect(reply['errors'], isNull, reason: jsonEncode(reply));
+            expect(reply['data'], {
+              'beaconPendingForwards': [
+                {
+                  'id': saved.id,
+                  'phantomId': annaEntry,
+                  'senderId': _owner,
+                  'beaconId': saved.request,
+                  'displayName': 'Anna',
+                  'state': 'offered',
+                  'mergeId': merge,
+                },
+              ],
+            });
+          },
+        );
+
+        test(
+          'allows unlinking to restore a pending forward for the placeholder',
+          () async {
+            final (saved, merge) = await fixture.offerToAnna(annaEntry);
+            await fixture.decline(saved, merge);
+
+            await fixture.unmerge(annaEntry, merge);
+
+            expect(await fixture.savedRow(saved), _pending);
+            expect(await fixture.forwardEdges(saved.request), isEmpty);
+          },
+        );
+      });
 
       test('The linked recipient cannot cancel the owner’s offer', () async {
         final saved = await fixture.saveForward(entry);
@@ -383,6 +602,51 @@ Future<void> main() async {
         expect(await fixture.savedRow(saved), delivered);
         await fixture.expectAttention(_anna, after);
         _expectNotFound(repeated);
+      },
+    );
+
+    test(
+      'Closing a Request removes its saved forward actions',
+      () async {
+        final saved = await fixture.saveForward(entry);
+        final stillOpen = await fixture.saveForward(entry, title: _secondTitle);
+        final merge = await fixture.link(entry, _anna);
+
+        Future<Object?> readForwards() async {
+          final reply = await fixture._graphql(
+            r'query ForwardReads($id: String!) {'
+            r' beaconPendingForwards(beaconId: $id) { id state mergeId } }',
+            {'id': saved.request},
+          );
+          expect(reply['errors'], isNull, reason: jsonEncode(reply));
+          return (reply['data']! as _Row)['beaconPendingForwards'];
+        }
+
+        Future<Iterable<Object?>> activityOffers() async =>
+            (await fixture.offerReceipts()).map((row) => row['targetEntityId']);
+
+        expect(await readForwards(), [
+          {'id': saved.id, 'state': 'offered', 'mergeId': merge},
+        ]);
+        expect(
+          await activityOffers(),
+          unorderedEquals([saved.id, stillOpen.id]),
+        );
+
+        await fixture.close(saved.request);
+
+        expect(
+          {
+            'forwards': await readForwards(),
+            'activity offers': await activityOffers(),
+          },
+          {
+            'forwards': [
+              {'id': saved.id, 'state': 'lapsed', 'mergeId': null},
+            ],
+            'activity offers': [stillOpen.id],
+          },
+        );
       },
     );
 
@@ -631,22 +895,23 @@ VALUES (@owner, @anna, 1), (@owner, @other, 1),
     );
   }
 
-  Future<String> createEntry() =>
-      getIt<PhantomCase>().create(ownerId: _owner, name: 'Neighbour');
+  Future<String> createEntry({String name = 'Neighbour'}) =>
+      getIt<PhantomCase>().create(ownerId: _owner, name: name);
 
   Future<_SavedForward> saveForward(
     String entry, {
     String title = _title,
+    bool discoverable = false,
   }) async {
     final result = await _sql(
       '''
 INSERT INTO public.beacon (
   user_id, title, description, status, kind, is_discoverable, published_at
 )
-VALUES (@owner, @title, 'Saturday morning', 0, 0, false, now())
+VALUES (@owner, @title, 'Saturday morning', 0, 0, @discoverable, now())
 RETURNING id
 ''',
-      {'owner': _owner, 'title': title},
+      {'owner': _owner, 'title': title, 'discoverable': discoverable},
     );
     final request = result.single.single! as String;
     final invite = await getIt<PhantomCase>().forwardRequest(
@@ -825,14 +1090,29 @@ WHERE o.account_id = @owner AND e.event_type <> 'phantomMerged'
     expect(reply['data'], {'phantomUnmerge': true});
   }
 
-  // Planned wire operation. Invoking it over GraphQL allows the test to
-  // compile before the operation exists and requires a real domain response.
-  Future<_Row> confirm(_SavedForward saved, {String actor = _owner}) =>
-      _graphql(
-        r'mutation Confirm($id: String!) { phantomForwardConfirm(id: $id) }',
-        {'id': saved.id},
-        actor: actor,
-      );
+  Future<_Row> confirm(
+    _SavedForward saved, {
+    String actor = _owner,
+    String? merge,
+  }) => _graphql(
+    r'mutation Confirm($id: String!, $mergeId: String) {'
+    r' phantomForwardConfirm(id: $id, mergeId: $mergeId) }',
+    {'id': saved.id, 'mergeId': merge},
+    actor: actor,
+  );
+
+  Future<(_SavedForward, String)> offerToAnna(String entry) async {
+    final saved = await saveForward(entry);
+    final merge = await link(entry, _anna);
+    expect(await savedRow(saved), _offeredFor(merge, _anna));
+    return (saved, merge);
+  }
+
+  Future<void> decline(_SavedForward saved, String merge) async {
+    final reply = await cancelOffer(saved, merge);
+    expect(reply['errors'], isNull, reason: jsonEncode(reply));
+    expect(reply['data'], {'phantomForwardCancel': true});
+  }
 
   Future<_Row> cancelOffer(
     _SavedForward saved,
@@ -845,22 +1125,28 @@ WHERE o.account_id = @owner AND e.event_type <> 'phantomMerged'
     actor: actor,
   );
 
-  Future<List<_Row>> offerReceipts() async {
-    final reply = await _graphql('''
+  Future<List<_Row>> offerReceipts() async =>
+      (await activityReceipts(actor: _owner))
+          .where((row) => row['presentationKey'] == 'request_forward_offered')
+          .toList();
+
+  Future<List<_Row>> activityReceipts({required String actor}) async {
+    final reply = await _graphql(
+      '''
 {
   attentionFeed(view: "all", surface: "activity") {
     page { items { id presentationKey targetEntityId } }
   }
 }
-''', {});
+''',
+      {},
+      actor: actor,
+    );
     expect(reply['errors'], isNull, reason: jsonEncode(reply));
     final data = reply['data']! as _Row;
     final feed = data['attentionFeed']! as _Row;
     final page = feed['page']! as _Row;
-    return (page['items']! as List)
-        .cast<_Row>()
-        .where((row) => row['presentationKey'] == 'request_forward_offered')
-        .toList();
+    return (page['items']! as List<Object?>).cast<_Row>();
   }
 
   Future<void> expectRecipientAttentionSnapshot(

@@ -29,7 +29,6 @@ import 'package:tentura/features/my_work/data/repository/archive_repository.dart
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
-import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
@@ -731,9 +730,6 @@ final class BeaconViewCase extends UseCaseBase {
   );
 
   /// All forward edges on the beacon, newest first (`ForwardEdgesFetch`: `order_by: created_at desc`).
-  Future<List<PlaceholderForward>> fetchPendingForwards(String beaconId) =>
-      _forwardRepository.fetchPendingForwards(beaconId);
-
   Future<List<ForwardEdge>> fetchForwardEdgesForBeacon(String beaconId) =>
       _forwardRepository.fetchEdges(beaconId: beaconId);
 
@@ -746,9 +742,13 @@ final class BeaconViewCase extends UseCaseBase {
   Future<BeaconInvolvementData> fetchInvolvementForBeacon(Beacon beacon) =>
       _forwardRepository.fetchInvolvementForBeacon(beacon);
 
-  Future<Map<String, List<String>>> fetchForwardReasonsByBeacon(
-    String beaconId,
-  ) => _forwardRepository.fetchReasonsByBeacon(beaconId: beaconId);
+  Future<ForwardTrailDetails> fetchForwardTrailDetails({
+    required String beaconId,
+    required bool includePlaceholders,
+  }) => _forwardRepository.fetchTrailDetails(
+    beaconId: beaconId,
+    includePlaceholders: includePlaceholders,
+  );
 
   Future<bool> currentUserHasForwardedBeacon(String beaconId) =>
       _forwardRepository.currentUserHasForwardedBeacon(beaconId);
