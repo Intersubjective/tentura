@@ -11,7 +11,6 @@ import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/auth_request_intent.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
-import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
@@ -129,7 +128,6 @@ VALUES (@id, @name, @key)
         authorId: _issuer,
         title: 'Help with the community garden',
         description: 'Looking for help planting seedlings',
-        kind: BeaconKind.request,
       )).id;
 
   Future<Result> requestForwards(String beaconId) => query(

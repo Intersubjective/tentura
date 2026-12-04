@@ -198,6 +198,7 @@ final class InvitationCase extends UseCaseBase {
     required String code,
     String? callerUserId,
     String? requestId,
+    bool opened = false,
   }) async {
     const invalid = InvitePreviewResult(
       codeStatus: InviteCodeStatus.invalid,
@@ -226,6 +227,15 @@ final class InvitationCase extends UseCaseBase {
             beaconId: requestId,
           )) {
         return InvitePreviewResult.previouslySharedRequest(
+          requestId: requestId,
+        );
+      }
+      if (opened &&
+          codeStatus == InviteCodeStatus.available &&
+          requestId != null) {
+        await _lapseBlockedInviteForwards(
+          invitation,
+          callerUserId,
           requestId: requestId,
         );
       }
@@ -601,8 +611,9 @@ final class InvitationCase extends UseCaseBase {
 
   Future<void> _lapseBlockedInviteForwards(
     InvitationEntity invitation,
-    String userId,
-  ) async {
+    String userId, {
+    String? requestId,
+  }) async {
     final forwards = _pendingForwards;
     final phantomId = invitation.phantomId;
     if (!invitation.isAccepted &&
@@ -615,6 +626,14 @@ final class InvitationCase extends UseCaseBase {
           await locks.lockInviteSender(ownerId);
         }
         if (!await _isBlockedInvite(invitation, userId)) return;
+        if (requestId != null &&
+            !await forwards.hasPending(
+              phantomId: phantomId,
+              senderId: ownerId,
+              beaconId: requestId,
+            )) {
+          return;
+        }
         await forwards.lapseBlocked(
           scope,
           senderId: ownerId,

@@ -336,7 +336,7 @@ FROM public.person_private_avatar WHERE owner_id = @owner
       );
       final field = await api.query(_owner, _fullField);
       final peers =
-          (field['constellationField'] as Map<String, Object?>)['peers']
+          (field['constellationField']! as Map<String, Object?>)['peers']!
               as List<Object?>;
       final accountPeer = peers.cast<Map<String, Object?>>().singleWhere(
         (peer) => peer['id'] == accountId,
@@ -2158,7 +2158,7 @@ final class _Api {
               ).readAsString(),
             )
             as Map<String, Object?>;
-    final verifyUrl = Uri.parse(delivery['verifyUrl'] as String);
+    final verifyUrl = Uri.parse(delivery['verifyUrl']! as String);
     final token = verifyUrl.queryParameters['t'];
     if (token == null) {
       fail('The invite email did not contain a verification token.');
@@ -2191,8 +2191,8 @@ final class _Api {
     final sessionBody = await session.readAsString();
     expect(session.statusCode, HttpStatus.ok, reason: sessionBody);
     final account = jsonDecode(sessionBody) as Map<String, Object?>;
-    final id = account['subject'] as String;
-    _signupTokens[id] = account['access_token'] as String;
+    final id = account['subject']! as String;
+    _signupTokens[id] = account['access_token']! as String;
     return id;
   }
 

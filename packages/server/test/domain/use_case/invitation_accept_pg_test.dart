@@ -6,7 +6,6 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
-import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
@@ -97,7 +96,6 @@ VALUES (@id, @name, @key)
         authorId: _issuer,
         title: 'Help with the community garden',
         description: 'Looking for help planting seedlings',
-        kind: BeaconKind.request,
       )).id;
 
   Future<String> createInvite({String? beaconId}) async =>

@@ -192,6 +192,15 @@ final class PhantomMergeCase {
       origin: origin,
       displayName: entry.displayName,
     );
+    if (origin == PhantomMergeOrigin.manualLink &&
+        await _blocks.isBlockedPair(a: ownerId, b: userId)) {
+      await _pendingForwards.lapseBlocked(
+        scope,
+        phantomId: phantomId,
+        senderId: ownerId,
+      );
+      return PhantomMerged(mergeId);
+    }
     final claimedForwards = await _pendingForwards.assignForMerge(
       scope,
       phantomId: phantomId,

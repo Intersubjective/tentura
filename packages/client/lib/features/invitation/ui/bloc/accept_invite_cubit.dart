@@ -168,7 +168,11 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
       return;
     }
     if (preview.codeStatus != InviteCodeStatus.available) {
-      _finishWithMessage(const InviteNoLongerValidMessage());
+      _finishWithMessage(
+        preview.codeStatus == InviteCodeStatus.invalid
+            ? const InviteNotFoundMessage()
+            : const InviteNoLongerValidMessage(),
+      );
       return;
     }
     switch (preview.callerStatus) {

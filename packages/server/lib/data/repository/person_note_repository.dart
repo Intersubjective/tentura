@@ -28,7 +28,7 @@ LEFT JOIN public.phantom_merge m ON m.id = p.current_merge_id
   ) async {
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 SELECT n.body, p.id AS phantom_id, p.display_name AS phantom_name
 FROM public.person_note n
 LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
