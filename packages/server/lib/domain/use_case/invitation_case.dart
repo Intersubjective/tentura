@@ -1,4 +1,5 @@
 import 'package:injectable/injectable.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/beacon_visibility.dart';
 import 'package:tentura_server/domain/coordination/resolve_forward_parent_edge.dart';
 import 'package:tentura_server/domain/policy/beacon_forward_policy.dart';
@@ -375,6 +376,14 @@ final class InvitationCase extends UseCaseBase {
           viewerId: deliveredTo,
         )) {
           return null;
+        }
+        if (beacon.status == BeaconStatus.closed) {
+          return _RequestOrPostExcerpt(
+            InvitePreviewBeacon.lapsedRequest(
+              id: beacon.id,
+              title: beacon.title,
+            ),
+          );
         }
       } else {
         if (codeStatus != InviteCodeStatus.available) return null;
