@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
@@ -13,6 +14,9 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/entity/oidc_identity.dart';
+import 'package:tentura_server/domain/port/oidc_provider_port.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -27,6 +31,7 @@ const _inviterName = 'Morgan';
 const _title = 'Help with the garden';
 const _description = 'We need an extra pair of hands on Saturday.';
 const _postBody = 'The garden is open on Sunday.';
+const _qaToken = 'forwarded-invite-mail-test';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -56,7 +61,10 @@ Future<void> main() async {
         await getIt.reset();
       });
       fixtures = _Fixtures(session.writer);
+      final mail = await Directory.systemTemp.createTemp('invite-return-mail-');
+      addTearDown(() => mail.delete(recursive: true));
       final db = target.databaseEnv;
+      getIt.registerSingleton<OidcProviderPort>(const _FakeGoogleProvider());
       await configureSessionDatabaseTestGraph(
         Env(
           environment: Environment.dev,
@@ -73,6 +81,13 @@ Future<void> main() async {
           workersCount: 1,
           printEnv: false,
           isDebugModeOn: false,
+          isNeedInvite: true,
+          qaSimpleLoginMode: true,
+          qaAuthEnabled: true,
+          qaAuthToken: _qaToken,
+          qaEmailDomains: const ['example.test'],
+          emailDebugSinkDir: mail.path,
+          oauthPreloadEnabled: false,
         ),
       );
       handler = (await getIt.getAsync<RootRouter>()).routeHandler();
@@ -88,6 +103,7 @@ Future<void> main() async {
     Future<Map<String, Object?>> preview({
       String? inviteCode,
       String? requestContext,
+      String? cookie,
     }) async {
       final url = Uri.parse(
         '$_origin/api/v2/invite/${inviteCode ?? code}/preview',
@@ -98,12 +114,174 @@ Future<void> main() async {
           requestContext == null
               ? url
               : url.replace(queryParameters: {'r': requestContext}),
+          headers: {if (cookie != null) 'cookie': cookie},
         ),
       );
       final body = await response.readAsString();
       expect(response.statusCode, 200, reason: body);
       return jsonDecode(body) as Map<String, Object?>;
     }
+
+    group('post-signup invite navigation', () {
+      Request signupRequest(String endpoint, String email) => Request(
+        'POST',
+        Uri.parse('$_origin/api/v2/auth/email/$endpoint'),
+        headers: {
+          'content-type': 'application/json',
+          'referer': '$_origin/invite/$code?r=$requestId',
+        },
+        body: jsonEncode({'email': email, 'inviteCode': code}),
+      );
+
+      Future<({Uri redirect, String cookie})> qaSignup(String email) async {
+        final response = await handler(signupRequest('test-login', email));
+        final body = await response.readAsString();
+        expect(response.statusCode, 200, reason: body);
+        final data = jsonDecode(body) as Map<String, Object?>;
+        expect(data, containsPair('isNewAccount', true));
+        final cookie = response.headers['set-cookie'];
+        expect(cookie, isNotNull, reason: 'signup should set a session cookie');
+        return (
+          redirect: Uri.parse(_origin).resolve(data['redirectUrl']! as String),
+          cookie: cookie!.split(';').first,
+        );
+      }
+
+      void expectInviteReturn(Uri redirect) {
+        expect(redirect.origin, _origin);
+        expect(redirect.path, '/invite/$code');
+        expect(redirect.queryParameters, containsPair('signed_in', '1'));
+        expect(redirect.queryParameters, containsPair('new', '1'));
+        expect(
+          redirect.queryParameters,
+          containsPair('r', requestId),
+          reason:
+              'the return URL should retain the Request from the invite page',
+        );
+      }
+
+      test('QA signup retains the Request in the invite return URL', () async {
+        await fixtures.forward(person, requestId);
+        final signup = await qaSignup('qa-redirect@example.test');
+        expectInviteReturn(signup.redirect);
+      });
+
+      test(
+        'the invite return previews the delivered Request for its recipient',
+        () async {
+          await fixtures.forward(person, requestId);
+          final signup = await qaSignup('qa-preview@example.test');
+          // The test graph disables the background worker. Process the
+          // queued merge so the preview actually follows delivery.
+          await getIt<PhantomMergeCase>().runDue(
+            leaseOwner: 'invite-preview-test',
+            clock: DateTime.timestamp,
+          );
+          final result = await preview(
+            requestContext: signup.redirect.queryParameters['r'],
+            cookie: signup.cookie,
+          );
+          expect(result, containsPair('codeStatus', 'consumed'));
+          expect(result, containsPair('callerStatus', 'existing-user'));
+          expect(result, containsPair('phantomInvite', true));
+          expect(
+            result,
+            containsPair(
+              'beacon',
+              allOf(
+                containsPair('id', requestId),
+                containsPair('lapsed', false),
+              ),
+            ),
+          );
+        },
+      );
+
+      test(
+        'email verification retains the Request in the invite return URL',
+        () async {
+          const email = 'email-redirect@example.test';
+          await fixtures.forward(person, requestId);
+          final start = await handler(signupRequest('start', email));
+          expect(start.statusCode, 200, reason: await start.readAsString());
+          final mail = await handler(
+            Request(
+              'GET',
+              Uri.parse('$_origin/_qa/latest-email').replace(
+                queryParameters: {'email': email},
+              ),
+              headers: {'authorization': 'Bearer $_qaToken'},
+            ),
+          );
+          final body = await mail.readAsString();
+          expect(mail.statusCode, 200, reason: body);
+          final message = jsonDecode(body) as Map<String, Object?>;
+          expect(message, containsPair('found', true));
+          final verifyUrl = Uri.parse(message['verifyUrl']! as String);
+          final token = verifyUrl.queryParameters['t'];
+          expect(token, allOf(isNotNull, isNotEmpty));
+
+          final verification = await handler(
+            Request(
+              'POST',
+              verifyUrl.replace(query: ''),
+              headers: {'content-type': 'application/x-www-form-urlencoded'},
+              body: 't=${Uri.encodeQueryComponent(token!)}',
+            ),
+          );
+          expect(
+            verification.statusCode,
+            302,
+            reason: await verification.readAsString(),
+          );
+          expect(verification.headers['set-cookie'], isNotNull);
+          expectInviteReturn(
+            verifyUrl.resolve(verification.headers['location']!),
+          );
+        },
+      );
+
+      test(
+        'Google signup retains the Request in the invite return URL',
+        () async {
+          await fixtures.forward(person, requestId);
+          final start = await handler(
+            Request(
+              'GET',
+              Uri.parse('$_origin/api/auth/google/start').replace(
+                queryParameters: {
+                  'invite': code,
+                  'returnTo': '/invite/$code?r=$requestId',
+                },
+              ),
+            ),
+          );
+          expect(start.statusCode, 302, reason: await start.readAsString());
+          final authorizationUrl = Uri.parse(start.headers['location']!);
+          final state = authorizationUrl.queryParameters['state'];
+          expect(state, allOf(isNotNull, isNotEmpty));
+          final stateCookie = start.headers['set-cookie'];
+          expect(stateCookie, isNotNull);
+
+          final callback = await handler(
+            Request(
+              'GET',
+              Uri.parse('$_origin/api/auth/google/callback').replace(
+                queryParameters: {'state': state!, 'code': 'provider-code'},
+              ),
+              headers: {'cookie': stateCookie!.split(';').first},
+            ),
+          );
+          expect(
+            callback.statusCode,
+            302,
+            reason: await callback.readAsString(),
+          );
+          expect(callback.headers['set-cookie'], contains(kCookieSessionName));
+          expectInviteReturn(Uri.parse(callback.headers['location']!));
+        },
+      );
+    });
 
     test(
       'only the link with Request context includes the pending excerpt',
@@ -280,6 +458,35 @@ Matcher _requestPreview(String id) => containsPair(
     containsPair('description', _description),
   ),
 );
+
+final class _FakeGoogleProvider implements OidcProviderPort {
+  const _FakeGoogleProvider();
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Uri buildGoogleAuthorizeUri({
+    required String redirectUri,
+    required String state,
+    required String codeChallenge,
+    required String nonce,
+  }) => Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {'state': state});
+
+  @override
+  Future<OidcIdentity> exchangeGoogleCode({
+    required String code,
+    required String redirectUri,
+    required String codeVerifier,
+    required String expectedNonce,
+  }) async => const OidcIdentity(sub: 'invite-recipient', name: 'Avery');
+
+  @override
+  Future<OidcIdentity> verifyGoogleIdToken(
+    String idToken, {
+    String? expectedNonce,
+  }) => throw UnimplementedError();
+}
 
 final class _Fixtures {
   const _Fixtures(this.writer);

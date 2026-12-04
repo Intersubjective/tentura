@@ -33,6 +33,8 @@ final class AuthEmailController extends BaseController {
   final EmailAuthCase _emailAuthCase;
   final SessionCase _sessionCase;
 
+  static final _requestIdPattern = RegExp(r'^B[0-9a-f]{12}$');
+
   /// `POST /api/v2/auth/email/start`
   Future<Response> start(Request request) async {
     final body = await readJsonObject(request);
@@ -92,6 +94,7 @@ final class AuthEmailController extends BaseController {
       final redirectUrl = _redirectAfterVerify(
         inviteCode,
         requestLapsed: result.requestLapsed,
+        requestId: _inviteRequestId(request, inviteCode),
       );
       return Response.ok(
         jsonEncode({
@@ -179,7 +182,9 @@ final class AuthEmailController extends BaseController {
         renderEmailAuthMissingPage(landingUrl: _landingUrl),
       );
     }
-    final peek = await _emailAuthCase.peek(token);
+    final peek = await _emailAuthCase.peek(
+      _parseEmailAuthLinkToken(token).token,
+    );
     return switch (peek.status) {
       EmailAuthTokenStatus.valid => _html(
         200,
@@ -209,7 +214,8 @@ final class AuthEmailController extends BaseController {
 
   /// `POST /auth/email/verify` — user-confirmed sign-in (consumes token last).
   Future<Response> verifyPost(Request request) async {
-    final token = await _readFormToken(request);
+    final linkToken = await _readFormToken(request);
+    final (:token, :requestId) = _parseEmailAuthLinkToken(linkToken);
     if (token.isEmpty) {
       return _html(
         400,
@@ -231,6 +237,7 @@ final class AuthEmailController extends BaseController {
             _redirectAfterVerify(
               inviteCode,
               requestLapsed: requestLapsed,
+              requestId: requestId,
             ),
             headers: withSetCookie(
               {kHeaderCacheControl: kCacheControlNoStore},
@@ -280,14 +287,14 @@ final class AuthEmailController extends BaseController {
       if (_looksLikeInviteFailure(e)) {
         return _inviteFailurePage(e, inviteCodeForRecovery);
       }
-      return _internalPage(e, null, token);
+      return _internalPage(e, null, linkToken);
     } on AmbiguousIdentityException {
       return _html(
         409,
         renderEmailAuthAmbiguousIdentityPage(landingUrl: _landingUrl),
       );
     } catch (e, st) {
-      return _internalPage(e, st, token);
+      return _internalPage(e, st, linkToken);
     }
   }
 
@@ -402,12 +409,16 @@ final class AuthEmailController extends BaseController {
   String _redirectAfterVerify(
     String? inviteCode, {
     required bool? requestLapsed,
+    String? requestId,
   }) => destinationAfterOAuthCallback(
     returnTo: inviteCode == null || inviteCode.isEmpty
         ? ''
-        : Uri.parse(
-            env.publicOrigin,
-          ).replace(path: '/invite/$inviteCode').toString(),
+        : Uri.parse(env.publicOrigin)
+              .replace(
+                path: '/invite/$inviteCode',
+                queryParameters: {'r': ?requestId},
+              )
+              .toString(),
     publicOrigin: env.publicOrigin,
     isNewAccount: requestLapsed != null,
     requestLapsed: requestLapsed,
@@ -423,6 +434,7 @@ final class AuthEmailController extends BaseController {
     final result = await _emailAuthCase.start(
       email: email,
       inviteCode: inviteCode,
+      requestId: _inviteRequestId(request, inviteCode),
       linkAccountId: linkAccountId,
       ipFingerprint: _clientIp(request),
       userAgentFingerprint: request.headers['user-agent'] ?? '',
@@ -434,6 +446,39 @@ final class AuthEmailController extends BaseController {
       correlationId: result.correlationId,
     );
     return result;
+  }
+
+  String? _inviteRequestId(Request request, String? inviteCode) {
+    final raw = request.headers['referer'];
+    if (inviteCode == null || inviteCode.isEmpty || raw == null) return null;
+    final referer = Uri.tryParse(raw);
+    final origin = Uri.parse(env.publicOrigin);
+    if (referer == null ||
+        referer.scheme != origin.scheme ||
+        referer.authority != origin.authority ||
+        referer.path != '/invite/$inviteCode') {
+      return null;
+    }
+    try {
+      return _parseRequestId(referer.queryParameters['r']);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static String? _parseRequestId(String? value) =>
+      value != null && _requestIdPattern.hasMatch(value) ? value : null;
+
+  /// The suffix is a navigation hint. The opaque credential is verified by
+  /// email auth, and invite preview authorizes the Request independently.
+  static ({String token, String? requestId}) _parseEmailAuthLinkToken(
+    String value,
+  ) {
+    final separator = value.indexOf('.');
+    if (separator <= 0) return (token: value, requestId: null);
+    final requestId = _parseRequestId(value.substring(separator + 1));
+    if (requestId == null) return (token: value, requestId: null);
+    return (token: value.substring(0, separator), requestId: requestId);
   }
 
   // Used only as a rate-limit fingerprint for email-OTP start.
