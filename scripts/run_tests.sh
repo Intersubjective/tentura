@@ -216,15 +216,15 @@ server_manual_suite() {
 server_file_chunks() {
   local j="$1"; shift
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 30m dart test -j "$j" -x perf -x load -- "$@")
+    run_chunked 30m dart test -j "$j" -x perf -x load "${test_options[@]}" -- "$@")
 }
 
 server_files() {
-  local -a requested=("$@") files=()
+  local -a files=()
   local f
   # perf and load suites are manual measurements on an idle machine (see the
   # header): an affected-tests selection must not pull them into a gate.
-  for f in "${requested[@]}"; do
+  for f in "$@"; do
     server_manual_suite "$f" || files+=("$f")
   done
   (( ${#files[@]} > 0 )) || { log "no server test files"; return 0; }
@@ -255,10 +255,12 @@ server_files() {
     server_file_chunks 1 "${multi_connection[@]}" || rc=1
   fi
   if (( ${#mr[@]} > 0 )); then
-    (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && run 30m dart test -j 1 -x perf -x load "${mr[@]}") || rc=1
+    (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
+      run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${mr[@]}") || rc=1
   fi
   for f in "${isolated[@]}"; do
-    (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && run 10m dart test -j 1 -x perf -x load "$f") || rc=1
+    (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
+      run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "$f") || rc=1
   done
   return "$rc"
 }
@@ -352,29 +354,37 @@ client_run() {
   return "$rc"
 }
 
+test_paths=() test_options=()
+parse_file_args() {
+  local package_dir="$ROOT/packages/${profile%-files}" path resolved
+  while (( $# )); do
+    path="$1"; shift
+    case "$path" in
+      --plain-name|--name|--tags|-t|--exclude-tags|-x|--platform|-p|\
+      --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
+      --test-randomize-ordering-seed|--total-shards|--shard-index|-n)
+        test_options+=("$path")
+        if (( $# )); then test_options+=("$1"); shift; fi
+        continue ;;
+      --) continue ;;
+      -*) test_options+=("$path"); continue ;;
+    esac
+    resolved="$path"
+    [[ "$path" == /* ]] || resolved="$package_dir/$path"
+    if [[ ! -e "$resolved" ]]; then
+      printf 'malformed command: test path not found: %s\n' "$path" >&2
+      exit 2
+    fi
+    test_paths+=("$path")
+  done
+}
+
 if [[ "$profile" == client-files || "$profile" == server-files ]]; then
-  (
-    cd "$ROOT/packages/${profile%-files}"
-    while (( $# )); do
-      path="$1"; shift
-      case "$path" in
-        --plain-name|--name|--tags|-t|--exclude-tags|-x|--platform|-p|\
-        --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
-        --test-randomize-ordering-seed|--total-shards|--shard-index|-n)
-          if (( $# )); then shift; fi
-          continue ;;
-        -*) continue ;;
-      esac
-      if [[ ! -e "$path" ]]; then
-        printf 'malformed command: test path not found: %s\n' "$path" >&2
-        exit 2
-      fi
-    done
-  )
+  parse_file_args "$@"
 fi
 
 case "$profile" in
-  server-files) server_files "$@" ;;
+  server-files) server_files "${test_paths[@]}" ;;
   server-affected) affected_tests t packages/server; server_files "${t[@]}"; affected_green ;;
   server-unit) server_unit ;;
   server-pg) server_pg ;;
