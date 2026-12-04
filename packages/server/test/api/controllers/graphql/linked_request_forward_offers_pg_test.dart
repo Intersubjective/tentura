@@ -154,6 +154,103 @@ Future<void> main() async {
       },
     );
 
+    test(
+      'Saving an Activity forward offer identifies the linked recipient in People',
+      () async {
+        await fixture._sql(
+          'UPDATE public."user" SET display_name = @name WHERE id = @id',
+          {'name': 'Viewer2', 'id': _anna},
+        );
+        final saved = await fixture.saveForward(entry, title: 'R');
+
+        await fixture.link(await fixture.createEntry(), _other);
+        expect(
+          await fixture.offerReceipts(),
+          isEmpty,
+          reason: 'Linking without a pending forward creates no prompt',
+        );
+
+        final mergeId = await fixture.link(entry, _anna);
+        final response = await fixture._graphql(
+          '''
+{
+  attentionFeed(view: "all", surface: "activity") {
+    page {
+      items {
+        id presentationKey beaconId beaconTitle targetEntityId
+        presentationPayloadJson
+      }
+    }
+  }
+}
+''',
+          {},
+        );
+        expect(response['errors'], isNull, reason: jsonEncode(response));
+        final feed = (response['data']! as _Row)['attentionFeed']! as _Row;
+        final page = feed['page']! as _Row;
+        final offers = (page['items']! as List<Object?>).cast<_Row>().where(
+          (row) => row['presentationKey'] == 'request_forward_offered',
+        );
+        expect(offers, hasLength(1));
+        final receipt = offers.single;
+        expect(receipt['beaconId'], saved.request);
+        expect(receipt['beaconTitle'], 'R');
+        expect(receipt['targetEntityId'], saved.id);
+        expect(jsonDecode(receipt['presentationPayloadJson']! as String), {
+          'displayName': 'Viewer2',
+          'mergeId': mergeId,
+          'recipientId': _anna,
+        });
+        // The API exposes placement through Activity membership. Verify the
+        // persisted placement on the matching public receipt ID as well.
+        final placements = await fixture._sql(
+          'SELECT placement FROM public.notification_outbox WHERE id = @id',
+          {'id': receipt['id']},
+        );
+        expect(placements.map((row) => row.single), ['primary']);
+
+        await fixture.decline(saved, mergeId);
+        expect(await fixture.offerReceipts(), isEmpty);
+        expect(await fixture.forwardEdges(saved.request), isEmpty);
+        Future<Object?> readPeople() async {
+          final people = await fixture._graphql(
+            r'query PendingForwards($id: String!) {'
+            r' beaconPendingForwards(beaconId: $id) {'
+            '   id displayName state mergeId'
+            ' } }',
+            {'id': saved.request},
+          );
+          expect(people['errors'], isNull, reason: jsonEncode(people));
+          return (people['data']! as _Row)['beaconPendingForwards'];
+        }
+
+        expect(await readPeople(), [
+          {
+            'id': saved.id,
+            'displayName': 'Viewer2',
+            'state': 'offered',
+            'mergeId': mergeId,
+          },
+        ], reason: 'People still offers the same Request after Not now');
+
+        final sent = await fixture.confirm(saved, merge: mergeId);
+        expect(sent['errors'], isNull, reason: jsonEncode(sent));
+        expect(sent['data'], {'phantomForwardConfirm': true});
+        expect(await fixture.forwardEdges(saved.request), [
+          allOf(
+            containsPair('sender_id', _owner),
+            containsPair('recipient_id', _anna),
+          ),
+        ]);
+        expect(
+          await readPeople(),
+          isEmpty,
+          reason: 'A new People query after confirmation has no saved offer',
+        );
+      },
+    );
+
     group('Owner access to unresolved forward offers', () {
       for (final (action, mutation)
           in <(String, String Function(String request, String receipt))>[

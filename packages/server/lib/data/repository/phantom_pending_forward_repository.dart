@@ -40,11 +40,14 @@ final class PhantomPendingForwardRepository
     final rows = await _database
         .customSelect(
           r'''
-SELECT f.id, f.phantom_id, f.sender_id, p.display_name, f.state,
+SELECT f.id, f.phantom_id, f.sender_id,
+       COALESCE(recipient.display_name, p.display_name) AS display_name, f.state,
        CASE WHEN f.sender_id = $1 AND f.state = 'offered' THEN f.merge_id END AS offer_merge_id
 FROM public.phantom_pending_forward f
 JOIN public.beacon b ON b.id = f.beacon_id
 JOIN public.phantom p ON p.id = f.phantom_id AND p.owner_id = f.sender_id
+LEFT JOIN public."user" recipient
+  ON recipient.id = f.recipient_id AND f.sender_id = $1 AND f.state = 'offered'
 WHERE f.beacon_id = $2 AND (f.sender_id = $1 OR b.user_id = $1)
   AND f.state IN ('pending', 'offered', 'lapsed')
 ORDER BY f.created_at DESC, f.id DESC
