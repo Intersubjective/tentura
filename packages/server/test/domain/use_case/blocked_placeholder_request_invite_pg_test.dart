@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:postgres/postgres.dart';
@@ -326,6 +327,9 @@ Future<void> main() async {
             final share = await shareRequest();
             if (!blockBeforeSharing) await blockPair();
 
+            await _expectForwardStates(api, share.request, {
+              share.id: 'pending',
+            });
             final relationship = await fixture.joinerRelationship();
             final unknownCode = generateId('I');
             final unknownClaim = await _inviteResponse(
@@ -351,6 +355,9 @@ Future<void> main() async {
             for (final secret in [share.request, title, excerpt]) {
               expect(blockedClaim.body, isNot(contains(secret)));
             }
+            await _expectForwardStates(api, share.request, {
+              share.id: 'lapsed',
+            });
             await fixture.expectUnmerged(share);
             await fixture.expectBlockedForwardsLapsed([share], relationship);
           },
@@ -358,11 +365,56 @@ Future<void> main() async {
       }
 
       test(
+        'retrying a lapsed invite returns the ordinary unknown-code error when $direction',
+        () async {
+          final share = await shareRequest();
+          final wirePath = blocker == _owner
+              ? Platform.environment['TENTURA_BLOCKED_FORWARD_WIRE']
+              : null;
+          final other = wirePath == null
+              ? null
+              : await fixture.pending(request: share.request, name: 'Anya');
+          await blockPair();
+
+          Future<({int status, String body})> claim(String code) =>
+              _inviteResponse(api, 'POST', _acceptPath(code), _joiner);
+
+          final refusedClaim = await claim(share.invite);
+          expect(refusedClaim.status, 404, reason: refusedClaim.body);
+          await _expectForwardStates(api, share.request, {
+            share.id: 'lapsed',
+            if (other != null) other.id: 'pending',
+          });
+          if (wirePath != null) {
+            await _captureForwardResponse(api, share.request, wirePath);
+          }
+
+          final lapsedClaim = await claim(share.invite);
+          final unknownCode = generateId('I');
+          final unknownClaim = await claim(unknownCode);
+          expect(lapsedClaim.status, 404, reason: lapsedClaim.body);
+          expect(unknownClaim.status, 404, reason: unknownClaim.body);
+          for (final secret in [share.request, title, excerpt]) {
+            expect(lapsedClaim.body, isNot(contains(secret)));
+          }
+          expect(
+            await fixture.edgesToRecipient(share.request, _joiner),
+            isEmpty,
+          );
+          expect(await fixture.canRead(share.request, _joiner), isFalse);
+          expect(
+            jsonDecode(lapsedClaim.body.replaceAll(share.invite, '<code>')),
+            jsonDecode(unknownClaim.body.replaceAll(unknownCode, '<code>')),
+          );
+        },
+      );
+
+      test(
         'all shares lapse when $direction between claim and merge',
         () async {
           final first = await shareRequest();
           final second = await fixture.pending(person: first.person);
-          final unrelated = await fixture.pending();
+          final unrelated = await fixture.pending(request: first.request);
           final relationship = await fixture.joinerRelationship();
 
           expect(
@@ -387,6 +439,13 @@ Future<void> main() async {
             'state': 'skipped',
             'reason': PhantomMergeGuardFailure.blocked.reason,
             'user_id': _joiner,
+          });
+          await _expectForwardStates(api, first.request, {
+            first.id: 'lapsed',
+            unrelated.id: 'pending',
+          });
+          await _expectForwardStates(api, second.request, {
+            second.id: 'lapsed',
           });
           await fixture.expectUnmerged(first);
           expect(
@@ -425,17 +484,105 @@ Future<({int status, String body})> _inviteResponse(
   Handler api,
   String method,
   String path,
-  String caller,
-) async {
+  String caller, {
+  String? body,
+}) async {
   final jwt = getIt<AuthCase>().issueAccessToken(caller);
   final response = await api(
     Request(
       method,
       Uri.parse('http://127.0.0.1:2080$path'),
-      headers: {'authorization': 'Bearer ${jwt.rawToken}'},
+      headers: {
+        'authorization': 'Bearer ${jwt.rawToken}',
+        if (body != null) 'content-type': 'application/json',
+      },
+      body: body,
     ),
   );
   return (status: response.statusCode, body: await response.readAsString());
+}
+
+Future<void> _expectForwardStates(
+  Handler api,
+  String request,
+  Map<String, String> states,
+) async {
+  final response = await _inviteResponse(
+    api,
+    'POST',
+    '/api/v2/graphql',
+    _owner,
+    body: jsonEncode({
+      'query': r'''
+query AuthorForwards($beaconId: String!) {
+  beaconPendingForwards(beaconId: $beaconId) {
+    id
+    state
+  }
+}
+''',
+      'variables': {'beaconId': request},
+    }),
+  );
+  expect(response.status, 200, reason: response.body);
+  expect(
+    jsonDecode(response.body),
+    {
+      'data': {
+        'beaconPendingForwards': unorderedEquals([
+          for (final MapEntry(key: id, value: state) in states.entries)
+            {'id': id, 'state': state},
+        ]),
+      },
+    },
+    reason: response.body,
+  );
+}
+
+// Capture the operation the Flutter client sends, with the original response
+// body intact so the widget test can replay it through Ferry.
+Future<void> _captureForwardResponse(
+  Handler api,
+  String request,
+  String path,
+) async {
+  final response = await _inviteResponse(
+    api,
+    'POST',
+    '/api/v2/graphql',
+    _owner,
+    body: jsonEncode({
+      'query': r'''
+query ForwardReasonsFetch($beaconId: String!, $includePlaceholders: Boolean!) {
+  __typename
+  forwardReasonsByBeacon(id: $beaconId) {
+    __typename
+    senderId
+    recipientId
+    slugs
+  }
+  beaconPendingForwards(beaconId: $beaconId) @include(if: $includePlaceholders) {
+    __typename
+    id
+    senderId
+    displayName
+    state
+    mergeId
+  }
+}
+''',
+      'variables': {'beaconId': request, 'includePlaceholders': true},
+    }),
+  );
+  expect(response.status, 200, reason: response.body);
+  expect(jsonDecode(response.body), isNot(contains('errors')));
+  await File(path).writeAsString(
+    jsonEncode({
+      'authorId': _owner,
+      'requestId': request,
+      'body': response.body,
+    }),
+  );
 }
 
 final class _Fixture {
@@ -502,10 +649,13 @@ VALUES (@request, @author, @recipient)
     {'request': request, 'author': _owner, 'recipient': recipient},
   );
 
-  Future<_Pending> pending({String? person, String? request}) async {
+  Future<_Pending> pending({
+    String? person,
+    String? request,
+    String name = 'Avery',
+  }) async {
     final phantoms = getIt<PhantomCase>();
-    final target =
-        person ?? await phantoms.create(ownerId: _owner, name: 'Avery');
+    final target = person ?? await phantoms.create(ownerId: _owner, name: name);
     final beacon = request ?? await this.request();
     final invite = await phantoms.forwardRequest(
       ownerId: _owner,
