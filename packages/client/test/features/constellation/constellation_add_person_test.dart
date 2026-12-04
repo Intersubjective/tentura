@@ -100,6 +100,71 @@ void main() {
 
   group('Separate places for new people on the Field Map', () {
     testWidgets(
+      'saving another person on a crowded Field keeps their pin and marker separate',
+      (tester) async {
+        await _withField(
+          tester,
+          (field) async {
+            final before = _savedPeople(field);
+            expect(before, hasLength(70));
+            final anchors =
+                field.cubit.state.field!.resolvedAnchorProjection.anchors;
+            expect(
+              anchors.map((anchor) => anchor.target.id),
+              unorderedEquals(before.values),
+            );
+            final existingPins = {
+              for (final anchor in anchors)
+                Offset(anchor.position.xUnits, anchor.position.yUnits),
+            };
+
+            final viewportCentre = _cameraCentre(field);
+            expect(viewportCentre, isNotNull);
+            await _openAppBarMenu(tester);
+            expect(_cameraCentre(field), viewportCentre);
+            await _choosePerson(tester, _personInMenu(_ruPersonAction));
+            const name = 'Анна';
+            final savedPin = await _saveAndExpectInBoundsPin(
+              tester,
+              field,
+              name,
+            );
+            await field.deliverPersonChange(tester, id: _createdPersonId(70));
+            final after = _savedPeople(field);
+            expect(after, hasLength(71));
+            expect(after, containsPair(name, _createdPersonId(70)));
+
+            await frameConstellationFieldAtCloseDetailForTests(
+              tester,
+              field.cubit,
+            );
+            final markers = field.presentation.frame!.bodies;
+            final newId = 'fh:${after[name]}';
+            expect(
+              markers.keys,
+              containsAll([newId, ...before.values.map((id) => 'fh:$id')]),
+            );
+            final marker = markers[newId]!;
+            expect(
+              {
+                'reusesPin': existingPins.contains(savedPin),
+                'overlappingPeople': [
+                  for (final id in before.values)
+                    if (marker.overlaps(markers['fh:$id']!)) id,
+                ],
+              },
+              {'reusesPin': false, 'overlappingPeople': <String>[]},
+              reason: 'The new person saved at $savedPin needs their own place',
+            );
+          },
+          locale: const Locale('ru'),
+          initialCameraCentre: const Offset(1, 0),
+          peopleAtViewportCentre: 70,
+        );
+      },
+    );
+
+    testWidgets(
       'default saves separate named markers while canvas saves keep exact pins',
       (tester) async {
         await _withField(tester, (field) async {
@@ -1045,10 +1110,11 @@ Offset _scenePoint(Offset units) {
 Future<void> _setCameraCentre(
   WidgetTester tester,
   _FieldHarness field,
-  Offset units,
-) async {
+  Offset units, {
+  bool resetScale = false,
+}) async {
   final centre = _scenePoint(units);
-  field.cubit.graphController.jumpToPosition(centre);
+  field.cubit.graphController.jumpToPosition(centre, resetScale: resetScale);
   await tester.pump();
   expect((_cameraCentre(field)! - centre).distance, lessThan(0.01));
 }
@@ -1452,6 +1518,7 @@ Future<void> _withField(
   Map<String, String> contacts = const {},
   bool listWithoutMap = false,
   Offset? initialCameraCentre,
+  int peopleAtViewportCentre = 0,
   Size desktopSize = const Size(1200, 900),
 }) async {
   final sent = <WireSent>[];
@@ -1496,8 +1563,27 @@ Future<void> _withField(
         desktopSize: desktopSize,
       );
       if (initialCameraCentre != null) {
-        // Seed the camera on a fresh mount before the first user action.
-        await _setCameraCentre(tester, field, initialCameraCentre);
+        await _setCameraCentre(
+          tester,
+          field,
+          initialCameraCentre,
+          resetScale: peopleAtViewportCentre > 0,
+        );
+      }
+      if (peopleAtViewportCentre > 0) {
+        final centre = _cameraCentre(field)!;
+        server.seedDefaultPins(
+          count: peopleAtViewportCentre,
+          preferred: (x: centre.dx, y: centre.dy),
+          metrics: field.cubit.footprintMetricsForTest!,
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await field.mount(tester, enabled: enabled, desktopSize: desktopSize);
+        // The populated map fits to a different scale on mount. Match the
+        // seed camera so the viewport centre uses the same scene transform.
+        field.cubit.graphController.jumpToPosition(centre, resetScale: true);
+        await tester.pump();
+        expect(_cameraCentre(field), centre);
       }
       await body(field);
     },
@@ -1688,6 +1774,39 @@ class _FieldServer {
   final _linked = <String, String>{};
   final _invited = <String>{};
   final _memberTags = <String, Set<String>>{};
+
+  void seedDefaultPins({
+    required int count,
+    required ConstellationPoint preferred,
+    required ConstellationFootprintMetrics metrics,
+  }) {
+    const body = kConstellationDragPersonBodySize;
+    final footprint = constellationNodeFootprint(
+      kind: ConstellationFootprintKind.person,
+      bodySize: body.width,
+      hasAuthorChip: false,
+      metrics: metrics,
+    );
+    final pins = <ConstellationPoint>[];
+    for (var index = 0; index < count; index++) {
+      final pin = constellationFindFreePin(
+        preferred: preferred,
+        bodySize: body,
+        footprint: footprint,
+        occupiedPositions: pins,
+      );
+      pins.add(pin);
+      final anchor = constellationPointToV1Anchor(pin);
+      _people[_createdPersonId(index)] = {
+        'name': 'Человек ${index + 1}',
+        'position': {
+          'xUnits': anchor.xUnits,
+          'yUnits': anchor.yUnits,
+          'coordinateSpaceVersion': anchor.coordinateSpaceVersion,
+        },
+      };
+    }
+  }
 
   Future<Map<String, dynamic>> respond(WireSent call) async {
     switch (call.operationName) {
