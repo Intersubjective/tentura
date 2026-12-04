@@ -1874,6 +1874,7 @@ class _FieldServer {
           if (!_linked.containsKey(person.key))
             {
               '__typename': 'v2_ConstellationPhantom',
+              'removalRequested': false,
               'id': person.key,
               'displayName': person.value['name'],
               'emoji': person.value['emoji'],

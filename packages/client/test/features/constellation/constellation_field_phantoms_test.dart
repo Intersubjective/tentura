@@ -512,6 +512,7 @@ Map<String, dynamic> _phantomJson({
   String? pinState,
 }) => {
   '__typename': 'v2_ConstellationPhantom',
+  'removalRequested': false,
   'id': id,
   'displayName': name,
   'emoji': emoji,

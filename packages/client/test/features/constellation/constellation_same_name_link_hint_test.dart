@@ -480,6 +480,7 @@ class _FieldWire {
         ])
           {
             '__typename': 'v2_ConstellationPhantom',
+            'removalRequested': false,
             'id': id,
             'displayName': name,
             'hasPrivateAvatar': false,

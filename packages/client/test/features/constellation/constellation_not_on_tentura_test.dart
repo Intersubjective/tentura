@@ -176,6 +176,7 @@ Map<String, dynamic> _fieldResponse(
       for (final (id, name) in people)
         {
           '__typename': 'v2_ConstellationPhantom',
+          'removalRequested': false,
           'id': id,
           'displayName': name,
           'emoji': '🌿',

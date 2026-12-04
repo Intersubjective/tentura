@@ -766,6 +766,7 @@ class _PanelWire {
         if (!removed)
           {
             '__typename': 'v2_ConstellationPhantom',
+            'removalRequested': false,
             'id': _anna,
             'displayName': name,
             'hasPrivateAvatar': false,
@@ -778,6 +779,7 @@ class _PanelWire {
           },
         {
           '__typename': 'v2_ConstellationPhantom',
+          'removalRequested': false,
           'id': 'PH1234567890ab',
           'displayName': _otherEntryName,
           'hasPrivateAvatar': false,

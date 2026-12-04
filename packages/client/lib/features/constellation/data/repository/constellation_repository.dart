@@ -52,7 +52,11 @@ final class ConstellationRepository implements ConstellationRepositoryPort {
               ..projection = projectionToWire(projection);
           }),
         )
-        .firstWhere((response) => response.dataSource == DataSource.Link)
+        // Ferry reports decoding failures without a link data source.
+        .firstWhere(
+          (response) =>
+              response.dataSource == DataSource.Link || response.hasErrors,
+        )
         .then(
           (response) => mapConstellationFieldFromFieldFetch(
             response

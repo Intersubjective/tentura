@@ -952,6 +952,7 @@ class _OwnerWire {
 
   Map<String, dynamic> _privatePerson(String id, String name) => {
     '__typename': 'v2_ConstellationPhantom',
+    'removalRequested': false,
     'id': id,
     'displayName': name,
     'hasPrivateAvatar': false,

@@ -8497,7 +8497,7 @@ type v2_ConstellationPhantomVisibleOwner {
 type v2_ConstellationPhantom {
   id: String!
   ownerId: String
-  removalRequested: Boolean
+  removalRequested: Boolean!
   removalRequests: [v2_PhantomRemovalRequest!]
   displayName: String!
   emoji: String

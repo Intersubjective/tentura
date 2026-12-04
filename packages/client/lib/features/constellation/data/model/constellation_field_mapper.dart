@@ -125,7 +125,7 @@ Phantom _mapPhantom(
   return Phantom(
     id: row.id,
     ownerId: row.ownerId,
-    removalRequested: row.removalRequested ?? false,
+    removalRequested: row.removalRequested,
     removalRequests: [
       if (row.removalRequests case final requests?)
         for (final request in requests)
