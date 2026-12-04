@@ -50,10 +50,13 @@ List<String> findStaleGqlCodegen({
     final tokens = _AstTokens();
     final fields = <String>{};
     final variables = <String>{};
+    final fragments = _readFragments(source, document, problems);
     for (final op in operations) {
       tokens.visitOperation(op);
-      _collectFields(op.selectionSet, fields);
-      variables.addAll(op.variableDefinitions.map((v) => v.variable.name.value));
+      _collectFields(op.selectionSet, fields, fragments, {}, problems);
+      variables.addAll(
+        op.variableDefinitions.map((v) => v.variable.name.value),
+      );
     }
 
     void stale(String suffix, String what) =>
@@ -87,7 +90,9 @@ List<String> findStaleGqlCodegen({
 const _suffixes = ['ast', 'data', 'req', 'var'];
 
 /// A name in the generated AST, or the `isNonNull` flag of a type.
-final _tokenRe = RegExp(r"NameNode\(value: '([^']*)'\)|isNonNull: (true|false)");
+final _tokenRe = RegExp(
+  r"NameNode\(value: '([^']*)'\)|isNonNull: (true|false)",
+);
 
 final _getterRe = RegExp(r'\bget (\w+);');
 
@@ -110,15 +115,70 @@ Set<String> _getters(String source) =>
 bool _sameSet(Set<String> a, Set<String> b) =>
     a.length == b.length && a.containsAll(b);
 
-/// Response keys (alias, else name) of every selected field, at any depth.
-void _collectFields(SelectionSetNode? set, Set<String> into) {
-  for (final selection in set?.selections ?? const <SelectionNode>[]) {
-    if (selection is FieldNode) {
-      into.add((selection.alias ?? selection.name).value);
-      _collectFields(selection.selectionSet, into);
-    } else if (selection is InlineFragmentNode) {
-      _collectFields(selection.selectionSet, into);
+final _graphqlImport = RegExp(
+  r'''^#\s*import\s+["']([^"']+)["']''',
+  multiLine: true,
+);
+
+Map<String, FragmentDefinitionNode> _readFragments(
+  File source,
+  DocumentNode document,
+  List<String> problems,
+) {
+  final fragments = <String, FragmentDefinitionNode>{};
+  final seen = <Uri>{};
+  final lib = Directory('lib').absolute.uri;
+
+  void visit(File file, DocumentNode doc) {
+    if (!seen.add(file.absolute.uri)) return;
+    for (final fragment
+        in doc.definitions.whereType<FragmentDefinitionNode>()) {
+      fragments[fragment.name.value] = fragment;
     }
+    for (final import in _graphqlImport.allMatches(file.readAsStringSync())) {
+      final path = import.group(1)!;
+      final uri = path.startsWith('/')
+          ? lib.resolve(path.substring(1))
+          : file.absolute.uri.resolve(path);
+      if (seen.contains(uri)) continue;
+      final imported = File.fromUri(uri);
+      final importedDoc = _parse(imported, problems);
+      if (importedDoc != null) visit(imported, importedDoc);
+    }
+  }
+
+  visit(source, document);
+  return fragments;
+}
+
+/// Response keys (alias, else name) of every selected field, at any depth.
+void _collectFields(
+  SelectionSetNode? set,
+  Set<String> into,
+  Map<String, FragmentDefinitionNode> fragments,
+  Set<String> visitedFragments,
+  List<String> problems,
+) {
+  for (final selection in set?.selections ?? const <SelectionNode>[]) {
+    final SelectionSetNode? nested;
+    switch (selection) {
+      case FieldNode():
+        into.add((selection.alias ?? selection.name).value);
+        nested = selection.selectionSet;
+      case InlineFragmentNode():
+        nested = selection.selectionSet;
+      case FragmentSpreadNode():
+        final name = selection.name.value;
+        if (!visitedFragments.add(name)) continue;
+        final fragment = fragments[name];
+        if (fragment == null) {
+          problems.add('No definition found for GraphQL fragment $name');
+        }
+        nested = fragment?.selectionSet;
+      default:
+        continue;
+    }
+    _collectFields(nested, into, fragments, visitedFragments, problems);
   }
   into.remove('__typename');
 }
@@ -133,6 +193,8 @@ class _AstTokens {
     for (final v in op.variableDefinitions) {
       _name(v.variable.name);
       _type(v.type);
+      final defaultValue = v.defaultValue?.value;
+      if (defaultValue is EnumValueNode) _name(defaultValue.name);
     }
     _selections(op.selectionSet);
   }
@@ -154,6 +216,9 @@ class _AstTokens {
 
   void _selections(SelectionSetNode? set) {
     for (final selection in set?.selections ?? const <SelectionNode>[]) {
+      if (selection is FragmentSpreadNode) {
+        _name(selection.name);
+      }
       if (selection is! FieldNode) {
         continue;
       }

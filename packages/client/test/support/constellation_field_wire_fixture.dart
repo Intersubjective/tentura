@@ -67,6 +67,7 @@ Map<String, dynamic> constellationPhantomWire(
 }) => {
   '__typename': 'v2_ConstellationPhantom',
   'id': id,
+  'removalRequested': false,
   'displayName': name,
   'emoji': null,
   'hasPrivateAvatar': false,

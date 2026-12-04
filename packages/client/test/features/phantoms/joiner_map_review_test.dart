@@ -5,12 +5,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
-import 'package:ferry/ferry.dart' show JsonOperationRequest;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
-import 'package:gql_exec/gql_exec.dart' show Operation;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
@@ -480,37 +478,20 @@ void main() {
     final server = _ReviewServer(
       proposals: {_firstProposal: 'Vadim', _secondProposal: 'Ivan'},
     );
-    await _signUp(tester, server, (remote) async {
+    await _signUp(tester, server, (_) async {
       _expectProposals(['Vadim', 'Ivan']);
       await _tap(tester, find.text(_continue));
       expect(find.text(_proposal, findRichText: true), findsNothing);
       expect(find.text(_profile).hitTestable(), findsOneWidget);
       expect(server.mutations, isEmpty);
 
-      final response = await remote
-          .request(
-            JsonOperationRequest(
-              operation: Operation(
-                document: parseString(
-                  'query FollowUp { joinerReview { pendingProposals { id } } }',
-                ),
-                operationName: 'FollowUp',
-              ),
-              vars: const {},
-              fetchPolicy: FetchPolicy.NoCache,
-            ),
-          )
-          .firstWhere((result) => result.dataSource == DataSource.Link)
+      final review = await GetIt.I<PhantomRepositoryPort>()
+          .fetchJoinerReview()
           .timeout(const Duration(seconds: 5));
-      // The test's direct Ferry read schedules a zero-duration cleanup timer.
+      // The follow-up read schedules a zero-duration Ferry cleanup timer.
       await tester.pump(Duration.zero);
-      final review =
-          response.dataOrThrow(label: 'FollowUp')['joinerReview']
-              as Map<String, dynamic>;
-      final proposals = (review['pendingProposals'] as List)
-          .cast<Map<String, dynamic>>();
       expect(
-        proposals.map((row) => row['id']),
+        review.pendingProposals.map((proposal) => proposal.id),
         unorderedEquals([_firstProposal, _secondProposal]),
       );
     });
@@ -999,6 +980,15 @@ final class _ReviewServer {
         .whereType<FieldNode>()
         .singleWhere((field) => field.name.value != '__typename');
     final name = root.name.value;
+    if (name == 'joinerReview' ||
+        name == _answerField ||
+        name == _removeField) {
+      expect(
+        request.url.path,
+        '/api/v2/graphql',
+        reason: '${operation.name?.value} must use Tentura V2 GraphQL',
+      );
+    }
     final isMutation = operation.type == OperationType.mutation;
     if (isMutation) {
       mutations.add((

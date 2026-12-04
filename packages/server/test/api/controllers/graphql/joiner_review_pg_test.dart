@@ -377,7 +377,10 @@ Future<void> main() async {
               viewer: await api.fieldWithLinkedRemovalMarks(viewer),
           };
 
-          final beforeField = _expectLinkedRemovalField(before, viewer: _alice);
+          final beforeField = _expectFieldWithBooleanRemovalFlags(
+            before,
+            viewer: _alice,
+          );
           expect(
             beforeField['peers'],
             contains(
@@ -386,7 +389,7 @@ Future<void> main() async {
             reason: 'Alice’s Field before the removal request',
           );
 
-          final aliceField = _expectLinkedRemovalField(
+          final aliceField = _expectFieldWithBooleanRemovalFlags(
             after[_alice]!,
             viewer: _alice,
           );
@@ -406,7 +409,7 @@ Future<void> main() async {
             ),
           );
 
-          final borisField = _expectLinkedRemovalField(
+          final borisField = _expectFieldWithBooleanRemovalFlags(
             after[_boris]!,
             viewer: _boris,
           );
@@ -422,7 +425,10 @@ Future<void> main() async {
             (_joiner, joinerOther.entry),
           ]) {
             final reply = after[viewer]!;
-            final field = _expectLinkedRemovalField(reply, viewer: viewer);
+            final field = _expectFieldWithBooleanRemovalFlags(
+              reply,
+              viewer: viewer,
+            );
             expect(
               field['peers'],
               contains(
@@ -467,7 +473,7 @@ Future<void> main() async {
           final unmarked = isA<Map<String, Object?>>().having(
             (entry) => entry['removalRequested'],
             'removalRequested',
-            anyOf(false, isNull),
+            isFalse,
           );
           final aliceField = await api.fieldWithRemovalMarks(_alice);
           expect(
@@ -845,7 +851,7 @@ String _namedType(Map<String, Object?> type) =>
     type['name'] as String? ??
     _namedType(type['ofType']! as Map<String, Object?>);
 
-Map<String, Object?> _expectLinkedRemovalField(
+Map<String, Object?> _expectFieldWithBooleanRemovalFlags(
   Map<String, Object?> reply, {
   required String viewer,
 }) {
@@ -855,7 +861,17 @@ Map<String, Object?> _expectLinkedRemovalField(
     reason: 'Field for $viewer: ${jsonEncode(reply)}',
   );
   final data = reply['data']! as Map<String, Object?>;
-  return data['constellationField']! as Map<String, Object?>;
+  final field = data['constellationField']! as Map<String, Object?>;
+  expect(
+    field['phantoms'],
+    isA<List<Object?>>().having(
+      (rows) => rows,
+      'phantom rows',
+      everyElement(containsPair('removalRequested', isA<bool>())),
+    ),
+    reason: 'Every phantom in $viewer’s Field must have a JSON Boolean flag',
+  );
+  return field;
 }
 
 Matcher _linkedPeer(
@@ -921,9 +937,7 @@ query PrivateMapEntries {
       const {},
       actor: actor,
     );
-    expect(reply['errors'], isNull, reason: jsonEncode(reply));
-    final data = reply['data']! as Map<String, Object?>;
-    return data['constellationField']! as Map<String, Object?>;
+    return _expectFieldWithBooleanRemovalFlags(reply, viewer: actor);
   }
 
   Future<Map<String, Object?>> fieldWithLinkedRemovalMarks(String actor) =>
