@@ -81,8 +81,14 @@ void main() {
                 final row = find.text(
                   offered ? name : l10n.placeholderForwardName(name),
                 );
-                expect(find.text(status), findsOneWidget);
                 expect(row, findsOneWidget);
+                final rowContent = find
+                    .ancestor(of: row, matching: find.byType(Column))
+                    .first;
+                expect(
+                  find.descendant(of: rowContent, matching: find.text(status)),
+                  findsOneWidget,
+                );
                 await tester.ensureVisible(row);
                 await tester.pumpAndSettle();
                 expect(row.hitTestable(), findsOneWidget);
@@ -91,9 +97,15 @@ void main() {
                 expect(Localizations.localeOf(context), locale);
                 expect(tester.takeException(), isNull);
                 for (final (_, _, otherName, _) in _otherSenderForwards) {
-                  expect(find.textContaining(otherName), findsNothing);
+                  final otherLabel = find.text(
+                    l10n.placeholderForwardName(otherName),
+                  );
+                  expect(otherLabel, findsOneWidget);
                   expect(
-                    find.bySemanticsLabel(RegExp(otherName)),
+                    find.ancestor(
+                      of: otherLabel,
+                      matching: find.byType(InkWell),
+                    ),
                     findsNothing,
                   );
                 }
@@ -195,16 +207,12 @@ void main() {
         if (locale.languageCode == 'ru') await usePhoneSurface(tester);
         await tester.runAsync(() async {
           final row = _rowName(locale);
-          // The same stale/mixed response is available in all three sessions.
-          // Check both the author and an unrelated member before the positive
-          // control proves that the fixture can populate the sender's fold.
-          for (final viewer in [_author, _member]) {
-            await _openForwards(tester, locale, viewer, () {
-              expect(row, findsNothing);
-              expect(_status(locale, lapsed: false), findsNothing);
-              expect(_status(locale, lapsed: true), findsNothing);
-            });
-          }
+          // A mixed response still hides these rows from an unrelated member.
+          await _openForwards(tester, locale, _member, () {
+            expect(row, findsNothing);
+            expect(_status(locale, lapsed: false), findsNothing);
+            expect(_status(locale, lapsed: true), findsNothing);
+          });
           await _openForwards(tester, locale, _sender, () {
             expect(row, findsNWidgets(2));
             final pending = _status(locale, lapsed: false);
@@ -545,7 +553,7 @@ Future<void> _openForwards(
       if (viewer.id == _sender.id) {
         expect(cubit.state.helpOffers, isEmpty);
         expect(_rowName(locale), findsNothing);
-        expect(find.text('$title (1)'), findsOneWidget);
+        expect(find.text('$title (2)'), findsOneWidget);
       }
       await tester.ensureVisible(fold);
       await tester.tap(fold);

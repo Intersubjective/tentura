@@ -150,6 +150,11 @@ class FakeBeaconDisplayRepository implements BeaconDisplayRepository {
   ];
 
   @override
+  Future<BeaconDisplayStatusDto?> fetchDisplayStatusWithPendingForwards(
+    String beaconId,
+  ) async => (await fetchDisplayStatuses([beaconId])).firstOrNull;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

@@ -425,7 +425,7 @@ class ForwardRepository {
     beaconId: beaconId,
   ).then((edges) => edges.where((e) => e.sender.id == myUserId).toList());
 
-  /// Reads edge reason tags and, for Requests, the viewer's placeholder rows.
+  /// Reads edge reason tags and the placeholder rows visible on the Request.
   Future<ForwardTrailDetails> fetchTrailDetails({
     required String beaconId,
     required bool includePlaceholders,
@@ -459,15 +459,15 @@ class ForwardRepository {
               phantomId: row.phantomId,
               displayName: row.displayName,
             ),
-            ('offered', final String mergeId)
-                when mergeId.isNotEmpty && row.id.isNotEmpty =>
-              PlaceholderForward.offered(
-                senderId: row.senderId,
-                phantomId: row.phantomId,
-                displayName: row.displayName,
-                id: row.id,
-                mergeId: mergeId,
-              ),
+            ('offered', final mergeId) => PlaceholderForward.offered(
+              senderId: row.senderId,
+              phantomId: row.phantomId,
+              displayName: row.displayName,
+              confirmation:
+                  mergeId != null && mergeId.isNotEmpty && row.id.isNotEmpty
+                  ? (id: row.id, mergeId: mergeId)
+                  : null,
+            ),
             _ => null,
           },
       ],

@@ -77,6 +77,28 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
       widget.onFocusCoordinationItem;
   VoidCallback get onOpenGeneralThread => widget.onOpenGeneralThread;
 
+  @override
+  void initState() {
+    super.initState();
+    _prefetchForwards();
+  }
+
+  @override
+  void didUpdateWidget(BeaconNowSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.beaconState.canPrefetchOverviewForwards ||
+        oldWidget.beaconViewCubit != beaconViewCubit) {
+      _prefetchForwards();
+    }
+  }
+
+  void _prefetchForwards() {
+    if (!widget.beaconState.canPrefetchOverviewForwards) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(beaconViewCubit.prefetchForwards());
+    });
+  }
+
   void _scrollTo(GlobalKey key) {
     final ctx = key.currentContext;
     if (ctx == null) return;
@@ -204,6 +226,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           p.viewerForwardEdges != c.viewerForwardEdges ||
           p.forwardsLoad != c.forwardsLoad ||
           p.myForwards != c.myForwards ||
+          p.overviewForwardCount != c.overviewForwardCount ||
           p.isLiveSentToNobody != c.isLiveSentToNobody ||
           p.factCards != c.factCards ||
           p.pinnedFactsSeenAt != c.pinnedFactsSeenAt ||
@@ -429,8 +452,19 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                         ),
                       ),
                     ),
+                  if (state.overviewForwardCount case final count?)
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: tt.screenHPadding,
+                      ).copyWith(top: tt.cardGap),
+                      sliver: SliverToBoxAdapter(
+                        child: TenturaMetaText(
+                          '${l10n.labelForwards} ($count)',
+                        ),
+                      ),
+                    )
                   // Made live without sending — say it reached nobody.
-                  if (state.isLiveSentToNobody)
+                  else if (state.isLiveSentToNobody)
                     SliverPadding(
                       padding: EdgeInsets.symmetric(
                         horizontal: tt.screenHPadding,

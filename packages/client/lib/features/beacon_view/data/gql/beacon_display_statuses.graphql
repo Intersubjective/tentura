@@ -1,4 +1,4 @@
-query BeaconDisplayStatuses($beaconIds: [String!]!) {
+query BeaconDisplayStatuses($beaconIds: [String!]!, $beaconId: String!, $checkPendingForwards: Boolean!) {
   beaconDisplayStatuses(beaconIds: $beaconIds) {
     beaconId
     status
@@ -12,5 +12,8 @@ query BeaconDisplayStatuses($beaconIds: [String!]!) {
     canCancel
     canDelete
     everAcknowledgedCommitterCount
+  }
+  beaconPendingForwards(beaconId: $beaconId) @include(if: $checkPendingForwards) {
+    state
   }
 }

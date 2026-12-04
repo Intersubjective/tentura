@@ -17,6 +17,7 @@ class BeaconDisplayStatusDto {
     this.canCancel = false,
     this.canDelete = false,
     this.everAcknowledgedCommitterCount = 0,
+    this.hasPendingPlaceholderForwards = false,
   });
 
   final String beaconId;
@@ -31,6 +32,7 @@ class BeaconDisplayStatusDto {
   final bool canCancel;
   final bool canDelete;
   final int everAcknowledgedCommitterCount;
+  final bool hasPendingPlaceholderForwards;
 
   BeaconCoordinationPhaseResult toPhaseResult() =>
       BeaconCoordinationPhaseResult(
@@ -92,7 +94,10 @@ BeaconDisplayTier _tierFromName(String name) => _enumFromName(
   'tier',
 );
 
-BeaconDisplayStatusDto beaconDisplayStatusFromGql(Map<String, dynamic> json) {
+BeaconDisplayStatusDto beaconDisplayStatusFromGql(
+  Map<String, dynamic> json, {
+  bool hasPendingPlaceholderForwards = false,
+}) {
   return BeaconDisplayStatusDto(
     beaconId: json['beaconId'] as String,
     status: BeaconStatus.fromSmallint(json['status'] as int),
@@ -107,6 +112,7 @@ BeaconDisplayStatusDto beaconDisplayStatusFromGql(Map<String, dynamic> json) {
     canDelete: json['canDelete'] as bool? ?? false,
     everAcknowledgedCommitterCount:
         json['everAcknowledgedCommitterCount'] as int? ?? 0,
+    hasPendingPlaceholderForwards: hasPendingPlaceholderForwards,
   );
 }
 

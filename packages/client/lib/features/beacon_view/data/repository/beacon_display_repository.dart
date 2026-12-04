@@ -15,25 +15,42 @@ class BeaconDisplayRepository {
 
   Future<List<BeaconDisplayStatusDto>> fetchDisplayStatuses(
     List<String> beaconIds,
+  ) => _fetchDisplayStatuses(beaconIds, checkPendingForwards: false);
+
+  /// Carry the presence of a pending send with the Request's display status.
+  Future<BeaconDisplayStatusDto?> fetchDisplayStatusWithPendingForwards(
+    String beaconId,
   ) async {
+    final rows = await _fetchDisplayStatuses([
+      beaconId,
+    ], checkPendingForwards: true);
+    return rows.firstOrNull;
+  }
+
+  Future<List<BeaconDisplayStatusDto>> _fetchDisplayStatuses(
+    List<String> beaconIds, {
+    required bool checkPendingForwards,
+  }) async {
     if (beaconIds.isEmpty) return const [];
-    final rows = await _remoteApiService
+    final data = await _remoteApiService
         .request(
           GBeaconDisplayStatusesReq(
-            (b) => b.vars.beaconIds.replace(beaconIds),
+            (b) => b.vars
+              ..beaconIds.replace(beaconIds)
+              ..beaconId = beaconIds.first
+              ..checkPendingForwards = checkPendingForwards,
           ),
         )
         .firstLinkResponse(label: 'BeaconDisplayStatuses')
-        .then(
-          (r) =>
-              r
-                  .dataOrThrow(label: 'BeaconDisplayStatuses')
-                  .beaconDisplayStatuses
-                  ?.toList() ??
-              const <GBeaconDisplayStatusesData_beaconDisplayStatuses>[],
-        );
+        .then((r) => r.dataOrThrow(label: 'BeaconDisplayStatuses'));
+    final hasPendingPlaceholderForwards =
+        checkPendingForwards &&
+        (data.beaconPendingForwards?.any((row) => row.state == 'pending') ??
+            false);
     return [
-      for (final row in rows)
+      for (final row
+          in data.beaconDisplayStatuses ??
+              const <GBeaconDisplayStatusesData_beaconDisplayStatuses>[])
         beaconDisplayStatusFromGql({
           'beaconId': row.beaconId,
           'status': row.status,
@@ -47,7 +64,7 @@ class BeaconDisplayRepository {
           'canCancel': row.canCancel,
           'canDelete': row.canDelete,
           'everAcknowledgedCommitterCount': row.everAcknowledgedCommitterCount,
-        }),
+        }, hasPendingPlaceholderForwards: hasPendingPlaceholderForwards),
     ];
   }
 }

@@ -831,7 +831,7 @@ void main() {
     });
 
     testWidgets(
-      'revoking a forwarded invite leaves the person linkable and removes the lapsed forward from the pending count',
+      'revoking a forwarded invite leaves the person linkable and keeps the lapsed row in the Forwards count',
       (tester) async {
         const locale = Locale('ru');
         final l10n = lookupL10n(locale);
@@ -1043,7 +1043,7 @@ void main() {
                 {
                   'lapsed status on Anna’s forward': 1,
                   'pending rows': 1,
-                  'Forwards heading': '${l10n.labelForwards} (1)',
+                  'Forwards heading': '${l10n.labelForwards} (2)',
                 },
               );
             });

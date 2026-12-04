@@ -614,13 +614,8 @@ class BeaconPeopleTabBody extends StatelessWidget {
         : tt.buttonHeight;
 
     final placeholderForwards = state.pendingPlaceholderForwards;
-    final forwardCount =
-        forwardEdges.length +
-        placeholderForwards
-            .where((row) => row is! LapsedPlaceholderForward)
-            .length;
     final forwardsTitle = state.forwardsLoaded
-        ? '${l10n.labelForwards} ($forwardCount)'
+        ? '${l10n.labelForwards} (${state.forwardRowCount})'
         : l10n.labelForwards;
 
     final List<Widget> forwardsChildren;
@@ -651,9 +646,13 @@ class BeaconPeopleTabBody extends StatelessWidget {
               row: row,
               beaconId: beacon.id,
               beaconTitle: beacon.title,
-              key: row is OfferedPlaceholderForward
-                  ? ValueKey((row.id, row.mergeId))
-                  : null,
+              canManage: row.senderId == viewerId,
+              key: switch (row) {
+                OfferedPlaceholderForward(:final confirmation?) => ValueKey(
+                  confirmation,
+                ),
+                _ => null,
+              },
             ),
           for (final e in edges)
             if (e.sender.id == viewerId)
@@ -770,7 +769,9 @@ class BeaconPeopleTabBody extends StatelessWidget {
             },
             children:
                 placeholderForwards.any(
-                  (row) => row is! OfferedPlaceholderForward,
+                  (row) =>
+                      row.senderId == viewerId &&
+                      row is! OfferedPlaceholderForward,
                 )
                 ? [
                     PhantomFieldBuilder(
@@ -969,12 +970,14 @@ class _PlaceholderForwardRow extends StatelessWidget {
     required this.row,
     required this.beaconId,
     required this.beaconTitle,
+    required this.canManage,
     super.key,
   });
 
   final PlaceholderForward row;
   final String beaconId;
   final String beaconTitle;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) {
@@ -985,6 +988,19 @@ class _PlaceholderForwardRow extends StatelessWidget {
       LapsedPlaceholderForward() => l10n.placeholderForwardLapsed,
       OfferedPlaceholderForward() => l10n.placeholderForwardOffered,
     };
+    final label = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          row is OfferedPlaceholderForward
+              ? row.displayName
+              : l10n.placeholderForwardName(row.displayName),
+        ),
+        TenturaStatusText(status, maxLines: null),
+      ],
+    );
+    if (!canManage) return label;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1000,24 +1016,14 @@ class _PlaceholderForwardRow extends StatelessWidget {
                 linked: row is OfferedPlaceholderForward,
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  row is OfferedPlaceholderForward
-                      ? row.displayName
-                      : l10n.placeholderForwardName(row.displayName),
-                ),
-                TenturaStatusText(status, maxLines: null),
-              ],
-            ),
+            child: label,
           ),
         ),
-        if (row is OfferedPlaceholderForward)
+        if (row case OfferedPlaceholderForward(:final confirmation?))
           _ForwardNowAction(
             offer: (
-              offerId: row.id,
-              mergeId: row.mergeId,
+              offerId: confirmation.id,
+              mergeId: confirmation.mergeId,
               requestId: beaconId,
               requestTitle: beaconTitle,
               name: row.displayName,

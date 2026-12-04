@@ -705,7 +705,13 @@ final class BeaconViewCase extends UseCaseBase {
   Future<DateTime> markPeopleSeen(String beaconId) =>
       _coordinationRepository.markBeaconPeopleSeen(beaconId);
 
-  Future<BeaconDisplayStatusDto?> fetchDisplayStatus(String beaconId) async {
+  Future<BeaconDisplayStatusDto?> fetchDisplayStatus(
+    String beaconId, {
+    required bool checkPendingForwards,
+  }) async {
+    if (checkPendingForwards) {
+      return _displayRepository.fetchDisplayStatusWithPendingForwards(beaconId);
+    }
     final rows = await _displayRepository.fetchDisplayStatuses([beaconId]);
     if (rows.isEmpty) return null;
     return rows.first;
