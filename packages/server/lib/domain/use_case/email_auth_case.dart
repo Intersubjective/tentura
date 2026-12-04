@@ -44,6 +44,7 @@ final class EmailAuthCase extends UseCaseBase {
     required String ipFingerprint,
     required String userAgentFingerprint,
     String? inviteCode,
+    String? requestId,
     String? linkAccountId,
     String? attemptId,
   }) async {
@@ -104,7 +105,7 @@ final class EmailAuthCase extends UseCaseBase {
       );
       final verifyUrl = Uri.parse(env.publicOrigin).replace(
         path: '/auth/email/verify',
-        queryParameters: {'t': token},
+        queryParameters: {'t': requestId == null ? token : '$token.$requestId'},
       );
       await _emailSender.sendMagicLink(
         to: normalized,

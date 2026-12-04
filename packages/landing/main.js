@@ -812,11 +812,12 @@ function renderAnonymous(p) {
 
 const POST_JOIN_BEACON_KEY = 'tentura_post_join_beacon';
 
-function persistPostJoinBeacon(p) {
+function persistPostJoinBeacon(p, { clear = false } = {}) {
   try {
     if (
-      isNewSignupReturn(location.search) &&
-      new URLSearchParams(location.search).get('requestLapsed') === 'true'
+      clear ||
+      (isNewSignupReturn(location.search) &&
+        new URLSearchParams(location.search).get('requestLapsed') === 'true')
     ) {
       sessionStorage.removeItem(POST_JOIN_BEACON_KEY);
       return;
@@ -837,17 +838,22 @@ function persistPostJoinBeacon(p) {
 }
 
 function render(p) {
-  if (
-    requestId &&
-    p.codeStatus === 'consumed' &&
-    p.callerStatus === 'existing-user' &&
-    p.phantomInvite === true &&
-    p.beacon?.id === requestId &&
-    p.beacon.kind === 'request' &&
-    p.beacon.lapsed === false
-  ) {
-    location.replace(appHashUrl(`/beacon/view/${encodeURIComponent(requestId)}`));
-    return;
+  if (p.codeStatus === 'consumed' && p.callerStatus === 'existing-user') {
+    if (
+      requestId &&
+      p.phantomInvite === true &&
+      p.beacon?.id === requestId &&
+      p.beacon.kind === 'request' &&
+      p.beacon.lapsed === false
+    ) {
+      location.replace(appHashUrl(`/beacon/view/${encodeURIComponent(requestId)}`));
+      return;
+    }
+    if (isSignedInReturn()) {
+      persistPostJoinBeacon(null, { clear: true });
+      location.replace(openProductUrl());
+      return;
+    }
   }
   persistPostJoinBeacon(p);
   card.replaceChildren();
