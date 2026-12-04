@@ -16,6 +16,11 @@ final class PersonNotesCubit extends Cubit<PersonNotesState> {
   final PersonNoteRepositoryPort _repository;
   final PersonNoteSubject _subject;
 
+  List<PersonNoteSection> _withEmptyDraft(List<PersonNoteSection> sections) =>
+      sections.isEmpty
+      ? const [(body: '', mergedFrom: null)]
+      : List.unmodifiable(sections);
+
   Future<void> load() async {
     if (state.busy) return;
     emit((sections: null, busy: true, failed: false));
@@ -23,11 +28,7 @@ final class PersonNotesCubit extends Cubit<PersonNotesState> {
       final sections = await _repository.read(_subject);
       if (isClosed) return;
       emit((
-        sections: List.unmodifiable([
-          if (!sections.any((section) => section.mergedFrom == null))
-            (body: '', mergedFrom: null),
-          ...sections,
-        ]),
+        sections: _withEmptyDraft(sections),
         busy: false,
         failed: false,
       ));
@@ -44,11 +45,11 @@ final class PersonNotesCubit extends Cubit<PersonNotesState> {
       await _repository.save(section.mergedFrom?.subject ?? _subject, body);
       if (isClosed) return;
       emit((
-        sections: List.unmodifiable([
+        sections: _withEmptyDraft([
           for (final current in sections)
             if (current != section)
               current
-            else if (current.mergedFrom == null || body.isNotEmpty)
+            else if (body.isNotEmpty)
               (body: body, mergedFrom: current.mergedFrom),
         ]),
         busy: false,
