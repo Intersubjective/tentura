@@ -63,6 +63,8 @@ const RU = {
   'Continue with invite': 'Продолжить по приглашению',
   'You are signed in. Open Tentura below to continue.':
     'Вы вошли. Чтобы продолжить, откройте Tentura ниже.',
+  'Invite unavailable — Tentura': 'Приглашение недоступно — Tentura',
+  "This invite can't be opened": 'Это приглашение не удалось открыть',
   'Invite link invalid — Tentura': 'Ссылка-приглашение недействительна — Tentura',
   'This invite has already been used.': 'Это приглашение уже использовано.',
   'This invite has expired.': 'Срок действия этого приглашения истёк.',

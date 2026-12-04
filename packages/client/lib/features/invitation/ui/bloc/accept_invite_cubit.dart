@@ -144,7 +144,7 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
         _finishWithMessage(const InviteAcceptedMessage());
       }
     } on InvitationNoLongerValid {
-      _finishWithMessage(const InviteNoLongerValidMessage());
+      _finishWithMessage(const InviteNotFoundMessage());
     } on InvitationSelfOrInvalid {
       _finishWithMessage(const InviteOwnInviteMessage());
     } on InvitationAuthLost {

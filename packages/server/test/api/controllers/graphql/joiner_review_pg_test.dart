@@ -679,6 +679,80 @@ Future<void> main() async {
     });
 
     test(
+      'joiner review requires a current link or proposal despite matching names',
+      () async {
+        await fixture._createEntry(_alice, displayName: 'QA-FX Map');
+        await fixture._createEntry(_alice, displayName: 'QA-FX Boris');
+        await fixture._createEntry(_chloe, displayName: 'QA-FX Anna');
+        final joiner = await fixture.signUpWithInviteFrom(
+          _alice,
+          entryName: 'QA-FX Anna',
+          displayName: 'QA-FX Anna Smith',
+        );
+        // A visible account matching the name of a private entry has never
+        // been linked or proposed by Chloe. Her proposal targets someone else.
+        await fixture.allowLink(_chloe, joiner);
+        await fixture.allowLink(joiner, _chloe);
+        await fixture.proposeLink(_chloe, recipient: _other);
+        final pending = await fixture.proposeLink(_boris, recipient: joiner);
+        await fixture.acceptInviteFrom(_diana, recipient: joiner);
+        final undone = await fixture.acceptInviteFrom(
+          _other,
+          recipient: joiner,
+        );
+        await fixture.undo(owner: _other, entry: undone);
+
+        final merges = getIt<PhantomMergeCase>();
+        final beforeBlock = await merges.joinerReview(joiner);
+        expect(beforeBlock.owners.map((owner) => owner.id), [_alice, _diana]);
+        expect(beforeBlock.pendingProposals, [
+          (id: pending.id, ownerTitle: _accountNames[_boris]!),
+        ]);
+
+        await fixture.block(blocker: _diana, blocked: joiner);
+        final afterBlock = await merges.joinerReview(joiner);
+        expect(afterBlock.owners, [(id: _alice, title: _aliceName)]);
+        expect(afterBlock.pendingProposals, beforeBlock.pendingProposals);
+      },
+    );
+
+    test(
+      'a successful link is immediately visible in the owner Field feed',
+      () async {
+        const name = 'Morgan';
+        final entry = await fixture._createEntry(_alice, displayName: name);
+        await fixture.allowLink(_alice, _joiner);
+        expect(await api.fieldLinkNotices(_alice), isEmpty);
+
+        await api.link(entry, owner: _alice, recipient: _joiner);
+        final receipts = await api.fieldLinkNotices(_alice);
+
+        expect(receipts, [
+          allOf(
+            containsPair('targetEntityId', entry),
+            containsPair('presentationKey', 'person_link_merged'),
+            containsPair('sourceEventKey', startsWith('phantomMerged:')),
+            containsPair('seenAt', isNull),
+          ),
+        ]);
+        final receipt = receipts.single! as Map<String, Object?>;
+        final payload =
+            jsonDecode(receipt['presentationPayloadJson']! as String)
+                as Map<String, Object?>;
+        expect(payload, {
+          'targetEntityId': entry,
+          'displayName': name,
+          'mergeId': isNotEmpty,
+        });
+        expect(
+          receipt['sourceEventKey'],
+          'phantomMerged:${payload['mergeId']}',
+        );
+        expect(await api.fieldLinkNotices(_joiner), isEmpty);
+      },
+    );
+
+    test(
       'shows account names for both signup and later invitation merges',
       () async {
         final recipient = await fixture.signUpWithInviteFrom(_alice);
@@ -984,6 +1058,27 @@ final class _Api {
   Future<Map<String, Object?>> review({String? actor = _joiner}) =>
       _graphql(_reviewQuery, const {}, actor: actor);
 
+  Future<List<Object?>> fieldLinkNotices(String actor) async {
+    final reply = await _graphql(
+      '''
+query FieldLinkNotices {
+  attentionFeed(view: "all", surface: "fieldPersonLinks") {
+    page {
+      items { targetEntityId presentationKey sourceEventKey seenAt presentationPayloadJson }
+    }
+  }
+}
+''',
+      const {},
+      actor: actor,
+    );
+    expect(reply['errors'], isNull, reason: jsonEncode(reply));
+    final data = reply['data']! as Map<String, Object?>;
+    final feed = data['attentionFeed']! as Map<String, Object?>;
+    final page = feed['page']! as Map<String, Object?>;
+    return page['items']! as List<Object?>;
+  }
+
   Future<Map<String, Object?>> withdrawFromMaps() => _graphql(
     'mutation WithdrawFromMaps { phantomLinkProposalRemoveMe }',
     const {},
@@ -1219,12 +1314,16 @@ VALUES (@id, @name, @key)
     return invite.entry;
   }
 
-  Future<String> signUpWithInviteFrom(String owner) async {
-    final invite = await _createInvite(owner);
+  Future<String> signUpWithInviteFrom(
+    String owner, {
+    String? entryName,
+    String displayName = 'New account',
+  }) async {
+    final invite = await _createInvite(owner, entryName: entryName);
     final signup = await getIt<CredentialAuthCase>().resolveOrCreate(
       type: CredentialType.emailOtp,
       identifier: 'joiner-review@example.test',
-      displayName: 'New account',
+      displayName: displayName,
       inviteId: invite.code,
     );
     expect(signup.isNewAccount, isTrue);
@@ -1237,8 +1336,11 @@ VALUES (@id, @name, @key)
     return signup.accountId;
   }
 
-  Future<({String code, String entry})> _createInvite(String owner) async {
-    final entry = await _createEntry(owner);
+  Future<({String code, String entry})> _createInvite(
+    String owner, {
+    String? entryName,
+  }) async {
+    final entry = await _createEntry(owner, displayName: entryName);
     final invite = await _ownerSql(
       owner,
       '''

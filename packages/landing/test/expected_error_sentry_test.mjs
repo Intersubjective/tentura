@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { installBrowserFake } from './landing_browser_fake.mjs';
+
 globalThis.window = globalThis;
 globalThis.TENTURA = {
   sentryDsn: 'https://example.com/1',
@@ -142,9 +144,10 @@ test('a 400 from QA test login shows the message without a Sentry issue', async 
 for (const [error, message] of [
   ['invite_used', 'This invite has already been used.'],
   ['invite_expired', 'This invite has expired.'],
-  ['invite_invalid', 'This invite link is no longer valid'],
+  ['invite_invalid', "This invite can't be opened"],
+  [undefined, "This invite can't be opened"],
 ]) {
-  test(`a 409 ${error} from QA test login shows the invite message without a Sentry issue`, async () => {
+  test(`a 409 ${error ?? 'without a reason'} from QA test login shows the invite message without a Sentry issue`, async () => {
     reset();
     respond(409, { error });
     const err = await rejection(
@@ -178,3 +181,69 @@ test('a network failure on QA test login is still a Sentry issue', async () => {
   trackError('qa_test_login_error', err);
   assert.equal(exceptions.length, 1);
 });
+
+for (const [label, formSelector, endpoint] of [
+  ['email sign-in', '.email-auth', '/api/v2/auth/email/start'],
+  ['QA test login', '.qa-test-login', '/api/v2/auth/email/test-login'],
+]) {
+  test(`invite conflicts appear inline without Sentry during ${label}`, async () => {
+    const code = 'I806d29daebbe';
+    let error;
+    const posted = [];
+    const card = installBrowserFake({
+      pathname: `/invite/${code}`,
+      fetchResponse: async (url, options) => {
+        if (url === '/wasm-preload-manifest.json') return { ok: false, status: 404 };
+        if (url === `/api/v2/invite/${code}/preview`) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              codeStatus: 'available',
+              callerStatus: 'anonymous',
+              suggestedAction: 'accept-as-new',
+              inviter: { displayName: 'Morgan' },
+            }),
+          };
+        }
+        posted.push([url, options.method, JSON.parse(options.body)]);
+        return { ok: false, status: 409, json: async () => ({ error }) };
+      },
+    });
+    Object.assign(TENTURA, {
+      qaTestLogin: true,
+      sentryDsn: 'https://example.com/1',
+      sentryEnvironment: 'dev',
+      sentryRelease: 'landing@1.0.0',
+    });
+    reset();
+    await import(`../main.js?invite-conflict-${formSelector.slice(1)}`);
+    for (let frame = 0; frame < 50 && !card.querySelector(formSelector); frame += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    const form = card.querySelector(formSelector);
+    assert.ok(form, 'the invite page offers the sign-in form');
+    const email = 'reader@test.tentura.local';
+    form.querySelector('input').value = email;
+    const results = [];
+    const messages = [
+      ['invite_used', 'This invite has already been used.'],
+      ['invite_expired', 'This invite has expired.'],
+      ['invite_invalid', "This invite can't be opened"],
+      ['unknown_reason', "This invite can't be opened"],
+    ];
+    for (const [reason] of messages) {
+      error = reason;
+      await form.listeners.submit[0]({ preventDefault() {} });
+      results.push(form.querySelector('.error').textContent);
+    }
+
+    assert.deepEqual(posted, messages.map(() => [
+      endpoint, 'POST', { email, inviteCode: code },
+    ]));
+    assert.deepEqual(
+      { messages: results, sentryEvents: exceptions.length },
+      { messages: messages.map(([, message]) => message), sentryEvents: 0 },
+    );
+  });
+}

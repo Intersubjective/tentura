@@ -474,6 +474,27 @@ VALUES (@owner, @peer, statement_timestamp())
       expectHints(snapshot, {mira: _mira});
     });
 
+    test(
+      'a newly seen linked account does not suggest other entries',
+      () async {
+        final linked = await createAfterInitialization('QA-FX Anna');
+        await create('QA-FX Map');
+        await create('QA-FX Boris');
+        await addPeer(_anna, 'Anna Smith');
+        final response = await post(
+          r'mutation($id: String!, $user: String!) { '
+          r'phantomLink(phantomId: $id, userId: $user) }',
+          variables: {'id': linked, 'user': _anna},
+        );
+        expect(response['errors'], isNull, reason: jsonEncode(response));
+        final mira = await addHintControl();
+
+        final snapshot = await field();
+        expect(peerIn(snapshot, _anna).mergedPhantom?.id, linked);
+        expectHints(snapshot, {mira: _mira});
+      },
+    );
+
     test('a merged entry is never suggested for a matching newcomer', () async {
       final anna = await createAfterInitialization('Anna K.');
       await writer.executeWithOwnerScopes(

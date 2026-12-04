@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { renderLanding } from './landing_browser_fake.mjs';
+
 import {
   ONBOARDING_PAGES,
   isNewSignupReturn,
@@ -121,11 +123,25 @@ test('pager marks done before opening the product', () => {
   assert.match(onboardingJs, /onboarding_skipped/);
 });
 
-test('main.js persists post-join beacon on preview render', () => {
-  assert.match(mainJs, /function persistPostJoinBeacon\(p\)/);
-  assert.match(mainJs, /POST_JOIN_BEACON_KEY/);
-  assert.match(mainJs, /persistPostJoinBeacon\(p\)/);
-  assert.match(mainJs, /inviterName: p\.inviter\?\.displayName/);
+test('an invite preview saves the Post and inviter for the app', async () => {
+  const post = { id: 'B000000000001', title: 'Garden update', kind: 'post' };
+  const inviterName = 'Ada Lovelace';
+
+  await renderLanding({
+    pathname: '/invite/I806d29daebbe',
+    preview: {
+      codeStatus: 'available',
+      callerStatus: 'anonymous',
+      suggestedAction: 'accept-as-new',
+      inviter: { displayName: inviterName },
+      beacon: post,
+    },
+  }, 'onboarding-post-invite-handoff');
+
+  assert.deepEqual(JSON.parse(sessionStorage.getItem('tentura_post_join_beacon')), {
+    ...post,
+    inviterName,
+  });
 });
 
 test('pager exposes explicit textual progress', () => {

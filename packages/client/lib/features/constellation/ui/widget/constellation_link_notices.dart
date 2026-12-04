@@ -41,7 +41,6 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
   List<AttentionReceipt> _receipts = const [];
   final _shownMerges = <String>{};
   final _dismissedHints = <ConstellationLinkHint>{};
-  bool _mergeScheduled = false;
   bool _showingMerge = false;
   bool _busy = false;
 
@@ -60,7 +59,9 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
             if (receipt.personLinkNotice != null) receipt,
         ];
       });
-      _scheduleMerge();
+      // Feed delivery is asynchronous. Queue the snackbar before the next
+      // frame so it can be built in that frame.
+      _showMerge();
     });
     unawaited(attention.refresh(destinationId: _destination));
   }
@@ -71,7 +72,10 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
     _dismissedHints.removeWhere(
       (hint) => !widget.field.linkHints.contains(hint),
     );
-    _scheduleMerge();
+    // Updated Field names may resolve a pending receipt during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showMerge();
+    });
   }
 
   @override
@@ -81,17 +85,8 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
     super.dispose();
   }
 
-  void _scheduleMerge() {
-    if (_mergeScheduled || _showingMerge) return;
-    _mergeScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _mergeScheduled = false;
-      if (mounted) _showMerge();
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }
-
   void _showMerge() {
+    if (_showingMerge) return;
     final l10n = L10n.of(context);
     if (l10n == null) return;
     final names = {
@@ -131,8 +126,7 @@ class _ConstellationLinkNoticesState extends State<ConstellationLinkNotices> {
       unawaited(
         bar.closed.then((_) {
           _showingMerge = false;
-          if (!mounted) return;
-          _scheduleMerge();
+          if (mounted) _showMerge();
         }),
       );
       return;

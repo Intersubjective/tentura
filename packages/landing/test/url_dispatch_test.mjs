@@ -94,7 +94,7 @@ test('renderInvalid keeps the invite code in the recovery entry field', async ()
     'url-dispatch-invalid-prefill',
   );
   assert.equal(card.querySelector('#invite-entry')?.value, 'BADCODE123');
-  assert.match(card.textContent, /no longer valid/i);
+  assert.equal(card.querySelector('h1')?.textContent, "This invite can't be opened");
   assert.match(card.textContent, /Try another invite/i);
 });
 

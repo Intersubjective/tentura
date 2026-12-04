@@ -1019,6 +1019,15 @@ WITH initialization AS (
     AND COALESCE(s.first_seen_at, CASE WHEN i.pending
       THEN '-infinity'::timestamptz ELSE $4::timestamptz END) > h.created_at
     AND NOT EXISTS (
+      SELECT 1
+      FROM public.phantom linked
+      JOIN public.phantom_merge m ON m.id = linked.current_merge_id
+        AND m.phantom_id = linked.id AND m.owner_id = linked.owner_id
+        AND m.user_id = linked.merged_user_id AND m.origin = linked.merge_origin
+      WHERE linked.owner_id = $1 AND linked.merged_user_id = p.id
+        AND linked.merged_at IS NOT NULL AND m.undone_at IS NULL
+    )
+    AND NOT EXISTS (
       SELECT 1 FROM public.phantom_link_hint_dismissal d
       WHERE d.phantom_id = h.id AND d.user_id = p.id
     )

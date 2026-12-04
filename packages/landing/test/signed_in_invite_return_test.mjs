@@ -14,10 +14,13 @@ const usedInvite = {
   phantomInvite: true,
 };
 
-async function openInvite(tag, { beacon, signedInReturn = true } = {}) {
+async function openInvite(tag, {
+  beacon, preview = usedInvite, signedInReturn = true, lang,
+} = {}) {
   const query = new URLSearchParams();
   if (signedInReturn) query.set('signed_in', '1');
   if (beacon) query.set('r', beacon.id);
+  if (lang) query.set('lang', lang);
   const search = query.size ? `?${query}` : '';
   const requests = [];
   const card = installBrowserFake({
@@ -26,8 +29,11 @@ async function openInvite(tag, { beacon, signedInReturn = true } = {}) {
     fetchResponse: async (url) => {
       if (url === '/wasm-preload-manifest.json') return { ok: false, status: 404 };
       requests.push(url);
-      const preview = beacon ? { ...usedInvite, beacon } : usedInvite;
-      return { ok: true, status: 200, json: async () => preview };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => beacon ? { ...preview, beacon } : preview,
+      };
     },
   });
   const originalUrl = location.href;
@@ -101,3 +107,27 @@ test('opening a bare used invite link shows the used-invite message and stays on
   assert.match(card.textContent, /This invite has already been used\./);
   assert.equal(destination(), null);
 });
+
+// The API deliberately gives a blocked caller the same preview as an unknown
+// code, without the inviter or Request. Keep their messages identical too.
+for (const [lang, heading, body, title] of [
+  ['en', "This invite can't be opened", /^We couldn['’]t find this invite\.$/, 'Invite unavailable — Tentura'],
+  ['ru', 'Это приглашение не удалось открыть', /^Мы не нашли это приглашение\.$/, 'Приглашение недоступно — Tentura'],
+]) {
+  test(`an unavailable invite shows neutral copy in ${lang}`, async () => {
+    const { card, destination } = await openInvite(`unavailable-${lang}`, {
+      lang,
+      signedInReturn: false,
+      preview: {
+        inviter: null,
+        codeStatus: 'invalid',
+        callerStatus: 'anonymous',
+        suggestedAction: 'invalid',
+      },
+    });
+    assert.equal(card.querySelector('h1').textContent, heading);
+    assert.equal(document.title, title);
+    assert.match(card.querySelector('p').textContent, body);
+    assert.equal(destination(), null);
+  });
+}
