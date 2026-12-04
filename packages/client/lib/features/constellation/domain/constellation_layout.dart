@@ -106,7 +106,9 @@ typedef ConstellationPlacedLayoutInput = ({
   Map<String, ConstellationPoint> rearrangeTagMagnetsByTagId,
 });
 
-const _kCandidateRadiiMultipliers = [1, 2, 3, 4];
+const _kLayoutCandidateRingCount = 4;
+// Default pins must find room for up to 200 active private people.
+const _kFreePinCandidateRingCount = 64;
 const _kCandidateAngleCount = 16;
 
 ConstellationPoint constellationCanvasCentrePoint() => (
@@ -213,7 +215,11 @@ ConstellationPoint constellationFindFreePin({
   if (isClear(start)) return start;
   final bounds = boundsAt(start);
   final step = math.max(bounds.right - bounds.left, bounds.bottom - bounds.top);
-  for (final ring in _candidateRings(start, step)) {
+  for (final ring in _candidateRings(
+    start,
+    step,
+    ringCount: _kFreePinCandidateRingCount,
+  )) {
     for (final point in ring) {
       if (isClear(point)) return point;
     }
@@ -223,11 +229,12 @@ ConstellationPoint constellationFindFreePin({
 
 Iterable<Iterable<ConstellationPoint>> _candidateRings(
   ConstellationPoint ideal,
-  double step,
-) sync* {
+  double step, {
+  required int ringCount,
+}) sync* {
   final centre = constellationCanvasCentrePoint();
   final radial = math.atan2(ideal.y - centre.y, ideal.x - centre.x);
-  for (final multiplier in _kCandidateRadiiMultipliers) {
+  for (var multiplier = 1; multiplier <= ringCount; multiplier++) {
     final radius = step * multiplier;
     yield Iterable.generate(_kCandidateAngleCount, (i) {
       final angle = radial + (2 * math.pi / _kCandidateAngleCount) * i;
@@ -775,7 +782,11 @@ Iterable<void> _chooseAutomaticPosition({
   }
 
   final step = math.max(effectiveSize.width, effectiveSize.height) + spacing;
-  for (final ring in _candidateRings(ideal, step)) {
+  for (final ring in _candidateRings(
+    ideal,
+    step,
+    ringCount: _kLayoutCandidateRingCount,
+  )) {
     yield null;
     for (final candidate in ring) {
       yield null;
