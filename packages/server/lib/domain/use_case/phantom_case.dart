@@ -535,35 +535,45 @@ final class PhantomCase {
     >
   >
   pendingForRequest({
-    required String senderId,
+    required String viewerId,
     required String beaconId,
   }) async {
     final rows = await _pendingForwards.listForRequest(
-      senderId: senderId,
+      viewerId: viewerId,
       beaconId: beaconId,
     );
     bool needsForwardableRequest(PhantomPendingForwardState state) =>
         state == PhantomPendingForwardState.pending ||
         state == PhantomPendingForwardState.offered;
 
-    final stillForwardable =
-        rows.any((row) => needsForwardableRequest(row.state)) &&
-        await _forwardCase.canForwardRequestNow(
-          beaconId: beaconId,
-          senderId: senderId,
-        );
+    final forwardableSenders = <String>{};
+    for (final senderId in {
+      for (final row in rows)
+        if (needsForwardableRequest(row.state)) row.senderId,
+    }) {
+      if (await _forwardCase.canForwardRequestNow(
+        beaconId: beaconId,
+        senderId: senderId,
+      )) {
+        forwardableSenders.add(senderId);
+      }
+    }
     return [
       for (final row in rows)
         (
           id: row.id,
           phantomId: row.phantomId,
-          senderId: senderId,
+          senderId: row.senderId,
           beaconId: beaconId,
           displayName: row.displayName,
-          state: !stillForwardable && needsForwardableRequest(row.state)
+          state:
+              !forwardableSenders.contains(row.senderId) &&
+                  needsForwardableRequest(row.state)
               ? PhantomPendingForwardState.lapsed
               : row.state,
-          mergeId: stillForwardable ? row.mergeId : null,
+          mergeId: forwardableSenders.contains(row.senderId)
+              ? row.mergeId
+              : null,
         ),
     ];
   }

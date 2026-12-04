@@ -506,6 +506,74 @@ Future<void> main() async {
     );
 
     test(
+      'the author reads an admitted member’s placeholder forward before and after closing',
+      () async {
+        final request = await fixtures.request(author: _author);
+        await fixtures.edge(request, _author, _owner);
+        await fixtures.sql(
+          '''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
+VALUES (@request, @sender, 2, 0, 3)
+''',
+          {'request': request, 'sender': _owner},
+        );
+        final access = await fixtures.sql(
+          'SELECT public.beacon_access_level(@request, @sender)',
+          {'request': request, 'sender': _owner},
+        );
+        expect(access.single.single, 1, reason: 'The sender is a member');
+        expect(
+          _field(await api.forward(request, person), _forwardField),
+          _link(await fixtures.onlyLiveInviteCode(person), request),
+        );
+
+        Future<Object?> readForwards(String viewer) async => _field(
+          await api.post(
+            r'query PendingForwards($id: String!) {'
+            r' beaconPendingForwards(beaconId: $id) {'
+            ' phantomId senderId displayName state } }',
+            variables: {'id': request},
+            actor: viewer,
+          ),
+          'beaconPendingForwards',
+        );
+
+        final pending = {
+          'phantomId': person,
+          'senderId': _owner,
+          'displayName': 'Avery',
+          'state': 'pending',
+        };
+        expect(await readForwards(_owner), [pending]);
+        final authorReadBeforeClose = await readForwards(_author);
+
+        expect(
+          _field(
+            await api.post(
+              r'mutation CloseRequest($id: String!) { beaconClose(beaconId: $id) }',
+              variables: {'id': request},
+              actor: _author,
+            ),
+            'beaconClose',
+          ),
+          isTrue,
+        );
+        final lapsed = {...pending, 'state': 'lapsed'};
+        expect(await readForwards(_owner), [lapsed]);
+        expect(
+          {
+            'before closing': authorReadBeforeClose,
+            'after closing': await readForwards(_author),
+          },
+          {
+            'before closing': [pending],
+            'after closing': [lapsed],
+          },
+        );
+      },
+    );
+
+    test(
       'an author can forward their Request after an inbound forward and records no parent',
       () async {
         final request = await fixtures.request();

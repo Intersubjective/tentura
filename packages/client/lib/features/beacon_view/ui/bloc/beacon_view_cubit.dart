@@ -1758,7 +1758,13 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       }
 
       Future<BeaconDisplayStatusDto?> loadDisplayStatus() async {
-        final displayStatus = await _case.fetchDisplayStatus(beaconId);
+        final displayStatus = await _case.fetchDisplayStatus(
+          beaconId,
+          checkPendingForwards:
+              !wasForwardsLoaded &&
+              beacon.status.allowsForward &&
+              BeaconViewState.canReadMemberForwards(beacon),
+        );
         displayStatusLoaded = true;
         loadedDisplayStatus = displayStatus;
         emitPrimary(state.copyWith(displayStatus: displayStatus));
@@ -2029,9 +2035,9 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   /// Lazy-load forwards subsection (People tab). Cached for cubit lifetime.
   Future<void> loadForwards() => _loadForwards(silent: false);
 
-  /// Load the count on entry to People for an admitted Request member.
-  Future<void> prefetchPeopleForwards() async {
-    if (isClosed || !state.canPrefetchPeopleForwards) return;
+  /// Load the count on entry to Overview or People for an admitted member.
+  Future<void> prefetchForwards() async {
+    if (isClosed || !state.canPrefetchForwards) return;
     await _loadForwards(silent: true);
   }
 
@@ -2108,7 +2114,9 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         viewerUserId: myUserId,
       ),
       pendingPlaceholderForwards: details.placeholders
-          .where((row) => row.senderId == myUserId)
+          .where(
+            (row) => beacon.author.id == myUserId || row.senderId == myUserId,
+          )
           .toList(growable: false),
       forwardReasonSlugs: details.reasonsByEdge,
       involvementHelpOfferedIds: involvement.helpOfferedIds,

@@ -19,11 +19,13 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String id,
   });
 
+  /// The viewer's sends, or all sends when the viewer authored the Request.
   Future<
     List<
       ({
         String id,
         String phantomId,
+        String senderId,
         String displayName,
         PhantomPendingForwardState state,
         String? mergeId,
@@ -31,7 +33,7 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     >
   >
   listForRequest({
-    required String senderId,
+    required String viewerId,
     required String beaconId,
   });
 

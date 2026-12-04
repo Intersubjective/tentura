@@ -26,6 +26,7 @@ final class PhantomPendingForwardRepository
       ({
         String id,
         String phantomId,
+        String senderId,
         String displayName,
         PhantomPendingForwardState state,
         String? mergeId,
@@ -33,22 +34,23 @@ final class PhantomPendingForwardRepository
     >
   >
   listForRequest({
-    required String senderId,
+    required String viewerId,
     required String beaconId,
   }) async {
     final rows = await _database
         .customSelect(
           r'''
-SELECT f.id, f.phantom_id, p.display_name, f.state,
-       CASE WHEN f.state = 'offered' THEN f.merge_id END AS offer_merge_id
+SELECT f.id, f.phantom_id, f.sender_id, p.display_name, f.state,
+       CASE WHEN f.sender_id = $1 AND f.state = 'offered' THEN f.merge_id END AS offer_merge_id
 FROM public.phantom_pending_forward f
+JOIN public.beacon b ON b.id = f.beacon_id
 JOIN public.phantom p ON p.id = f.phantom_id AND p.owner_id = f.sender_id
-WHERE f.sender_id = $1 AND f.beacon_id = $2
+WHERE f.beacon_id = $2 AND (f.sender_id = $1 OR b.user_id = $1)
   AND f.state IN ('pending', 'offered', 'lapsed')
 ORDER BY f.created_at DESC, f.id DESC
 ''',
           variables: [
-            Variable.withString(senderId),
+            Variable.withString(viewerId),
             Variable.withString(beaconId),
           ],
         )
@@ -58,6 +60,7 @@ ORDER BY f.created_at DESC, f.id DESC
         (
           id: row.read<String>('id'),
           phantomId: row.read<String>('phantom_id'),
+          senderId: row.read<String>('sender_id'),
           displayName: row.read<String>('display_name'),
           state: PhantomPendingForwardState.values.byName(
             row.read<String>('state'),

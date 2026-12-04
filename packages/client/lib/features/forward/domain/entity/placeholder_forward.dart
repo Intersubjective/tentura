@@ -20,7 +20,6 @@ sealed class PlaceholderForward with _$PlaceholderForward {
     required String senderId,
     required String phantomId,
     required String displayName,
-    required String id,
-    required String mergeId,
+    ({String id, String mergeId})? confirmation,
   }) = OfferedPlaceholderForward;
 }

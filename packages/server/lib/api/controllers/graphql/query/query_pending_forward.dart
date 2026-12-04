@@ -28,7 +28,7 @@ final class QueryPendingForward extends GqlNodeBase {
         arguments: [_beaconId.field],
         resolve: (_, args) async {
           final rows = await GetIt.I<PhantomCase>().pendingForRequest(
-            senderId: getCredentials(args).sub,
+            viewerId: getCredentials(args).sub,
             beaconId: _beaconId.fromArgsNonNullable(args),
           );
           return [

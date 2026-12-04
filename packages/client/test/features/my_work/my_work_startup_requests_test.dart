@@ -430,7 +430,32 @@ List<FieldNode> _rootFields(Map<String, dynamic> operation) {
       else if (node is FragmentSpreadNode)
         ...expand(fragments[node.name.value]!.selectionSet),
   ];
-  return expand(definition.selectionSet);
+  final Object? variables = operation['variables'];
+  return [
+    for (final field in expand(definition.selectionSet))
+      if (_isSelected(field, variables)) field,
+  ];
+}
+
+bool _isSelected(FieldNode field, Object? variables) {
+  for (final directive in field.directives) {
+    final name = directive.name.value;
+    if (name != 'include' && name != 'skip') continue;
+    final condition = directive.arguments
+        .singleWhere(
+          (argument) => argument.name.value == 'if',
+        )
+        .value;
+    final value = switch ((condition, variables)) {
+      (BooleanValueNode(:final value), _) => value,
+      (VariableNode(:final name), final Map<String, Object?> inputs) =>
+        inputs[name.value],
+      _ => null,
+    };
+    if (value is! bool) throw StateError('Expected a Boolean for @$name');
+    if (name == 'include' ? !value : value) return false;
+  }
+  return true;
 }
 
 Object? _fieldData(FieldNode field) => switch (field.name.value) {

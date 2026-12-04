@@ -1,0 +1,510 @@
+@TestOn('vm')
+library;
+
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:tentura_root/domain/entity/beacon_access.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/env.dart';
+import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/accordion_expansion.dart';
+
+import '../../support/graphql_round_trip_server.dart';
+import '../../support/people_tags_widget_harness.dart';
+import '../../support/phone_surface.dart';
+import '../../support/test_realtime_sync.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import 'beacon_view_screen_harness.dart';
+import 'request_open_round_trips_support.dart';
+
+const _requestId = 'B000000000042';
+const _author = Profile(id: 'U000000000001', displayName: 'Alex');
+const _sender = Profile(id: 'U000000000002', displayName: 'Robin');
+const _recipients = [
+  _sender,
+  Profile(id: 'U000000000003', displayName: 'Sam'),
+  Profile(id: 'U000000000004', displayName: 'Kim'),
+  Profile(id: 'U000000000005', displayName: 'Jo'),
+  Profile(id: 'U000000000006', displayName: 'Lee'),
+];
+const _pendingName = 'Avery';
+const _lapsedName = 'Blair';
+const _english = Locale('en');
+const _timeout = Timeout(Duration(seconds: 45));
+const _title = 'Fix the bike';
+
+void main() {
+  for (final (status, description) in [
+    (BeaconStatus.open, 'with pending and lapsed sends'),
+    (BeaconStatus.closed, 'after the Request is closed'),
+  ]) {
+    testWidgets('Forwards counts all seven rows $description', (tester) async {
+      await usePhoneSurface(tester);
+      await tester.runAsync(() async {
+        await _openRequest(
+          tester,
+          locale: _english,
+          viewer: _author,
+          status: status,
+          recipients: _recipients,
+          placeholderSender: _author,
+          includeLapsed: true,
+          check: (page) async {
+            final snapshot = await page.readForwards();
+            expect(snapshot.liveRows, 5);
+            expect(
+              snapshot.placeholderRows,
+              unorderedEquals([
+                (
+                  'Avery (not on Tentura yet)',
+                  status == BeaconStatus.closed ? 'Lapsed' : 'Pending',
+                ),
+                ('Blair (not on Tentura yet)', 'Lapsed'),
+              ]),
+            );
+            expect(snapshot.headerCount, snapshot.rowCount);
+            expect(snapshot.collapsedHeading, 'Forwards (7)');
+          },
+        );
+      });
+    }, timeout: _timeout);
+  }
+
+  testWidgets(
+    'the author sees the admitted sender’s named placeholder as a pending forward',
+    (tester) async {
+      await usePhoneSurface(tester);
+      await tester.runAsync(() async {
+        await _openRequest(
+          tester,
+          locale: _english,
+          viewer: _author,
+          placeholderSender: _sender,
+          check: (page) async {
+            final read = await page.readForwards();
+            expect(read.placeholderRows, [
+              ('Avery (not on Tentura yet)', 'Pending'),
+            ]);
+            expect(read.liveRows, 1);
+            expect(read.headerCount, read.rowCount);
+            expect(read.collapsedHeading, 'Forwards (2)');
+          },
+        );
+      });
+    },
+    timeout: _timeout,
+  );
+
+  testWidgets(
+    'each viewer’s Forwards header counts the rows in their own list',
+    (tester) async {
+      await usePhoneSurface(tester);
+      await tester.runAsync(() async {
+        final reads = <String, _VisibleForwards>{};
+        for (final (role, viewer) in [
+          ('author', _author),
+          ('sender', _sender),
+        ]) {
+          await _openRequest(
+            tester,
+            locale: _english,
+            viewer: viewer,
+            recipients: _recipients.take(3).toList(),
+            placeholderSender: _sender,
+            includeLapsed: true,
+            includeAuthorLapsed: true,
+            check: (page) async => reads[role] = await page.readForwards(),
+          );
+        }
+        // The same reply can yield different lists. Only the author sees the
+        // edges to Sam and Kim and the placeholder forward the author sent.
+        expect(reads['author']!.liveRows, 3);
+        expect(reads['sender']!.liveRows, 1);
+        expect(
+          reads.map((role, read) => MapEntry(role, read.headerCount)),
+          reads.map((role, read) => MapEntry(role, read.rowCount)),
+          reason: 'Each number counts that viewer’s rendered rows',
+        );
+        expect(
+          reads['author']!.placeholderRows,
+          unorderedEquals([
+            ('Avery (not on Tentura yet)', 'Pending'),
+            ('Blair (not on Tentura yet)', 'Lapsed'),
+            ('Casey (not on Tentura yet)', 'Lapsed'),
+          ]),
+        );
+        expect(
+          reads['sender']!.placeholderRows,
+          unorderedEquals([
+            ('Avery (not on Tentura yet)', 'Pending'),
+            ('Blair (not on Tentura yet)', 'Lapsed'),
+          ]),
+        );
+      });
+    },
+    timeout: _timeout,
+  );
+
+  for (final (locale, header) in [
+    (_english, 'Forwards (2)'),
+    (const Locale('ru'), 'Пересылки (2)'),
+  ]) {
+    for (final (role, viewer) in [
+      ('author', _author),
+      ('admitted sender', _sender),
+    ]) {
+      testWidgets(
+        'the $role sees the same forward count in Overview and People in ${locale.languageCode}',
+        (tester) async {
+          await usePhoneSurface(tester);
+          final l10n = lookupL10n(locale);
+          await tester.runAsync(() async {
+            await _openRequest(
+              tester,
+              locale: locale,
+              viewer: viewer,
+              placeholderSender: viewer,
+              check: (page) async {
+                page.expectOverviewAndPeopleTabs();
+                final overviewCounts = page.overviewForwardCounts();
+                final snapshot = await page.readForwards();
+                expect(snapshot.collapsedHeading, header);
+                expect(snapshot.liveRows, 1);
+                expect(snapshot.placeholderRows, [
+                  (
+                    l10n.placeholderForwardName(_pendingName),
+                    l10n.placeholderForwardPending,
+                  ),
+                ]);
+                expect(snapshot.headerCount, snapshot.rowCount);
+                expect(
+                  overviewCounts,
+                  [snapshot.headerCount],
+                  reason:
+                      'Opening Overview shows the same localized count as $header',
+                );
+              },
+            );
+          });
+        },
+        timeout: _timeout,
+      );
+    }
+  }
+}
+
+typedef _VisibleForwards = ({
+  String collapsedHeading,
+  int liveRows,
+  List<(String, String)> placeholderRows,
+});
+
+extension on _VisibleForwards {
+  int? get headerCount {
+    final match = RegExp(r'\((\d+)\)$').firstMatch(collapsedHeading);
+    return match == null ? null : int.parse(match.group(1)!);
+  }
+
+  int get rowCount => liveRows + placeholderRows.length;
+}
+
+class _RequestPage {
+  _RequestPage(this.tester, this.locale, this.server, this.cubit);
+
+  final WidgetTester tester;
+  final Locale locale;
+  final GraphqlRoundTripServer server;
+  final BeaconViewCubit cubit;
+
+  Finder get _overviewTab => find.byKey(TestIds.key(TestIds.beaconTabNow));
+  Finder get _peopleTab => find.byKey(TestIds.key(TestIds.beaconTabPeople));
+
+  void expectOverviewAndPeopleTabs() {
+    // At this width the tab row can show the icons alone.
+    expect(_overviewTab.hitTestable(), findsOneWidget);
+    expect(_peopleTab.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }
+
+  List<int> overviewForwardCounts() {
+    final overview = find.byType(BeaconNowSurface);
+    expect(overview, findsOneWidget);
+    final russian = locale.languageCode == 'ru';
+    final englishForward = RegExp(
+      r'\bforward(?:s|ed|ing)?\b',
+      caseSensitive: false,
+    );
+    final russianForward = RegExp(
+      'пересыл|пересла|перенаправ',
+      caseSensitive: false,
+    );
+    final number = RegExp(r'\b\d+\b');
+    Finder inOverview(RegExp pattern) => find.descendant(
+      of: overview,
+      matching: find.textContaining(pattern, findRichText: true),
+    );
+    if (russian) {
+      expect(
+        inOverview(englishForward),
+        findsNothing,
+        reason: 'Russian Overview has no English forward label',
+      );
+    }
+    final labels = inOverview(russian ? russianForward : englishForward);
+    return [
+      for (final element in labels.evaluate())
+        for (final match in number.allMatches(_label(element.widget)))
+          int.parse(match.group(0)!),
+    ];
+  }
+
+  Future<_VisibleForwards> readForwards() async {
+    expect(_peopleTab, findsOneWidget);
+    await tester.tap(_peopleTab);
+    await settle();
+    final surface = find.byType(BeaconPeopleSurface);
+    expect(surface, findsOneWidget);
+
+    final l10n = lookupL10n(locale);
+    final heading = find.descendant(
+      of: surface,
+      matching: find.textContaining(
+        RegExp('^${RegExp.escape(l10n.labelForwards)}(?: \\(\\d+\\))?\$'),
+      ),
+    );
+    expect(heading, findsOneWidget);
+    await tester.ensureVisible(heading);
+    await tester.tap(heading);
+    await settle();
+    expect(cubit.state.forwardsLoaded, isTrue, reason: server.describe());
+    final fold = find.ancestor(
+      of: heading,
+      matching: find.byType(AccordionExpansionTile),
+    );
+    expect(fold, findsOneWidget);
+    final liveRows = find
+        .descendant(
+          of: fold,
+          matching: find.byType(UnifiedForwardRow),
+        )
+        .evaluate()
+        .length;
+    final placeholderLabels = find.descendant(
+      of: fold,
+      matching: find.textContaining(
+        RegExp('${RegExp.escape(l10n.placeholderForwardName(''))}\$'),
+      ),
+    );
+    final placeholderRows = <(String, String)>[];
+    for (final element in placeholderLabels.evaluate()) {
+      final label = find.byElementPredicate(
+        (candidate) => candidate == element,
+      );
+      final visibleLabel = _label(element.widget);
+      final row = find.ancestor(of: label, matching: find.byType(Column)).first;
+      final status = find.descendant(
+        of: row,
+        matching: find.textContaining(
+          RegExp(
+            '^(?:${RegExp.escape(l10n.placeholderForwardPending)}|'
+            '${RegExp.escape(l10n.placeholderForwardLapsed)})\$',
+          ),
+        ),
+      );
+      expect(
+        status,
+        findsOneWidget,
+        reason: 'Status displayed for $visibleLabel',
+      );
+      placeholderRows.add((visibleLabel, _label(tester.widget(status))));
+    }
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(heading);
+    await tester.tap(heading);
+    await settle();
+    expect(tester.takeException(), isNull);
+    return (
+      collapsedHeading: _label(tester.widget(heading)),
+      liveRows: liveRows,
+      placeholderRows: placeholderRows,
+    );
+  }
+
+  Future<void> settle() => server.drain(
+    wait: () async {
+      const tick = Duration(milliseconds: 10);
+      await Future<void>.delayed(tick);
+      await tester.pump(tick);
+    },
+  );
+}
+
+String _label(Widget widget) => switch (widget) {
+  Text(:final data, :final textSpan) => data ?? textSpan!.toPlainText(),
+  RichText(:final text) => text.toPlainText(),
+  _ => throw StateError('Expected visible text, got ${widget.runtimeType}'),
+};
+
+Future<void> _openRequest(
+  WidgetTester tester, {
+  required Locale locale,
+  required Profile viewer,
+  required Profile placeholderSender,
+  required Future<void> Function(_RequestPage) check,
+  BeaconStatus status = BeaconStatus.open,
+  List<Profile> recipients = const [_sender],
+  bool includeLapsed = false,
+  bool includeAuthorLapsed = false,
+}) async {
+  final isAuthor = viewer == _author;
+  final server = GraphqlRoundTripServer(
+    viewerId: viewer.id,
+    overrides: (type, field, _) => switch ((type, field)) {
+      ('beacon', 'id') || ('v2_BeaconDisplayStatus', 'beaconId') => _requestId,
+      ('beacon', 'title') => _title,
+      ('query_root', 'beaconDisplayStatuses') => GraphqlRoundTripServer.oneRow,
+      ('beacon', 'kind') || ('beacon', 'forward_policy') => 0,
+      ('beacon', 'status') ||
+      ('v2_BeaconDisplayStatus', 'status') => status.smallintValue,
+      ('beacon', 'access_level') =>
+        (isAuthor ? BeaconAccessLevel.author : BeaconAccessLevel.member).value,
+      ('beacon', 'access_reasons') =>
+        (isAuthor ? BeaconAccessReason.author : BeaconAccessReason.admitted)
+            .bit,
+      ('beacon', 'can_read_content') ||
+      ('beacon', 'can_read_involvement') ||
+      ('beacon', 'can_read_admitted_helpers') ||
+      ('beacon', 'is_discoverable') => true,
+      ('user', 'id') => _author.id,
+      ('user', 'display_name') => _author.displayName,
+      ('user', 'image') => null,
+      ('query_root', 'beacon_forward_edge') => [
+        for (final (index, recipient) in recipients.indexed)
+          {
+            '__typename': 'beacon_forward_edge',
+            'id': 'F00000000000$index',
+            'beacon_id': _requestId,
+            'created_at': '2026-10-20T12:00:00Z',
+            'note': '',
+            'recipient_rejected': false,
+            'recipient_rejection_message': '',
+            'sender': _user(_author),
+            'recipient': _user(recipient),
+          },
+      ],
+      ('query_root', 'beaconPendingForwards') => [
+        _placeholder(
+          1,
+          placeholderSender,
+          _pendingName,
+          status == BeaconStatus.closed ? 'lapsed' : 'pending',
+        ),
+        if (includeLapsed)
+          _placeholder(2, placeholderSender, _lapsedName, 'lapsed'),
+        if (includeAuthorLapsed) _placeholder(3, _author, 'Casey', 'lapsed'),
+      ],
+      _ => GraphqlRoundTripServer.auto,
+    },
+  );
+
+  final client = server.client;
+  await http.runWithClient(() async {
+    final remote = RemoteApiService(
+      const Env(),
+      const WebSocketClientRealtimeSocketFactory(),
+    );
+    await remote.setSessionAuth();
+    final realtime = buildTestRealtimeSync();
+    final wired = buildWiredBeaconViewCase(remote, realtime);
+    final cubit = BeaconViewCubit(
+      id: _requestId,
+      myProfile: viewer,
+      beaconViewCase: wired.viewCase,
+      effects: FakeUiEffectPort(),
+    );
+    final host = beaconViewHarnessHost(beaconId: _requestId);
+    final page = _RequestPage(tester, locale, server, cubit);
+    try {
+      await page.settle();
+      expect(cubit.state.firstLoadDone, isTrue, reason: server.describe());
+      expect(cubit.state.loadError, isNull, reason: server.describe());
+      expect(cubit.state.beacon.title, _title);
+      expect(cubit.state.beacon.status, status);
+      expect(
+        cubit.state.beacon.accessLevel,
+        isAuthor ? BeaconAccessLevel.author : BeaconAccessLevel.member,
+      );
+      await registerBeaconViewHarnessGetIt(profile: viewer);
+      await tester.pumpPeopleTagsWidget(
+        StackRouterScope(
+          controller: BeaconViewHarnessRouter(),
+          stateHash: 0,
+          child: MaterialApp(
+            theme: TenturaTheme.light(),
+            locale: locale,
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: BeaconViewResizableMediaQuery(
+              size: kPhoneSurface,
+              child: buildBeaconViewHarnessWidget(
+                beaconState: cubit.state,
+                beaconViewCubit: cubit,
+                threadsState: beaconViewHarnessThreadsState(
+                  authorId: _author.id,
+                ),
+                host: host,
+              ),
+            ),
+          ),
+        ),
+      );
+      await page.settle();
+      await check(page);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await unregisterBeaconViewHarnessGetIt();
+      server.answerPending();
+      await host.close();
+      await cubit.close();
+      await wired.forwards.dispose();
+      await wired.beacons.dispose();
+      await realtime.port.dispose();
+      await remote.close();
+      client.close();
+    }
+  }, () => client);
+}
+
+Map<String, Object?> _user(Profile profile) => {
+  '__typename': 'user',
+  'id': profile.id,
+  'display_name': profile.displayName,
+  'description': '',
+};
+
+Map<String, Object?> _placeholder(
+  int index,
+  Profile sender,
+  String name,
+  String state,
+) => {
+  '__typename': 'v2_PendingForward',
+  'id': 'PF00000000000$index',
+  'beaconId': _requestId,
+  'phantomId': 'PH00000000000$index',
+  'senderId': sender.id,
+  'displayName': name,
+  'state': state,
+  'mergeId': null,
+};

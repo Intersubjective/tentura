@@ -87,7 +87,7 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
         (!old.isAuthorOrSteward && state.isAuthorOrSteward)) {
       _report();
     }
-    if (!old.canPrefetchPeopleForwards ||
+    if (!old.canPrefetchForwards ||
         oldWidget.beaconViewCubit != widget.beaconViewCubit) {
       _prefetchForwards();
     }
@@ -97,9 +97,9 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
       unawaited(widget.beaconViewCubit.reportPeopleSurfaceViewed());
 
   void _prefetchForwards() {
-    if (!widget.beaconState.canPrefetchPeopleForwards) return;
+    if (!widget.beaconState.canPrefetchForwards) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(widget.beaconViewCubit.prefetchPeopleForwards());
+      if (mounted) unawaited(widget.beaconViewCubit.prefetchForwards());
     });
   }
 

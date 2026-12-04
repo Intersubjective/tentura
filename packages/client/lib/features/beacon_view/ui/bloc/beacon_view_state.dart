@@ -436,14 +436,20 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
               beacon.status.allowsForward);
 
   /// Admitted members can have placeholder sends without a help-offer cue.
-  bool get canPrefetchPeopleForwards =>
+  bool get canPrefetchForwards =>
+      beaconContextLoaded && canReadMemberForwards(beacon);
+
+  static bool canReadMemberForwards(Beacon beacon) =>
       kPhantomsEnabled &&
-      beaconContextLoaded &&
       beacon.isRequest &&
       beacon.accessLevel == BeaconAccessLevel.member &&
       BeaconAccessReason.decode(
         beacon.accessReasons,
       ).contains(BeaconAccessReason.admitted);
+
+  bool get canPrefetchOverviewForwards =>
+      canPrefetchForwards &&
+      (displayStatus?.hasPendingPlaceholderForwards ?? false);
 
   /// This viewer's forward trail ([viewerForwardTrail] of
   /// [viewerForwardEdges]), derived once per state and reused by every helper
@@ -452,6 +458,17 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
       _viewerTrailMemo[this] ??= List.unmodifiable(
         viewerForwardTrail(viewerForwardEdges, viewerUserId: myProfile.id),
       );
+
+  int get forwardRowCount =>
+      viewerTrail.length + pendingPlaceholderForwards.length;
+
+  int? get overviewForwardCount =>
+      forwardsLoaded &&
+          pendingPlaceholderForwards.any(
+            (row) => row is PendingPlaceholderForward,
+          )
+      ? forwardRowCount
+      : null;
 
   /// [offer] as its helper card tells it: the "forwarded directly" claim
   /// follows this viewer's forward trail, the same data People › Forwards
