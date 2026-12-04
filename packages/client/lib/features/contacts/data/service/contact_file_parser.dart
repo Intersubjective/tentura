@@ -44,7 +44,7 @@ ImportedContact? _parseCard(List<String> lines) {
   var version = '';
   var name = '';
   var structuredName = '';
-  final emails = <String>[];
+  final emails = <String, String>{};
   final phones = <String>[];
   Uint8List? photo;
 
@@ -67,7 +67,11 @@ ImportedContact? _parseCard(List<String> lines) {
           _vCardText(parts?[1] ?? ''),
         );
       case 'EMAIL':
-        _addDetail(emails, _vCardText(value), kContactImportMaxEmailLength);
+        if (emails.length == kContactImportMaxDetailsPerKind) continue;
+        final email = _vCardText(value);
+        if (_isValidDetail(email, kContactImportMaxEmailLength)) {
+          emails.putIfAbsent(email.toLowerCase(), () => email);
+        }
       case 'TEL':
         final phone = _vCardText(value.replaceFirst(_telephoneScheme, ''));
         _addDetail(phones, phone, kContactImportMaxPhoneLength);
@@ -79,7 +83,7 @@ ImportedContact? _parseCard(List<String> lines) {
   if (version != '3.0' && version != '4.0') return null;
   return ImportedContact.fromFields(
     name.isEmpty ? structuredName : name,
-    emails,
+    emails.values.toList(),
     phones,
     photoBytes: photo,
   );
@@ -231,11 +235,13 @@ List<String> _csvValues(List<String> cells, List<int> columns, int maxLength) {
 
 void _addDetail(List<String> values, String value, int maxLength) {
   if (values.length < kContactImportMaxDetailsPerKind &&
-      value.isNotEmpty &&
-      value.runes.length <= maxLength) {
+      _isValidDetail(value, maxLength)) {
     values.add(value);
   }
 }
+
+bool _isValidDetail(String value, int maxLength) =>
+    value.isNotEmpty && value.runes.length <= maxLength;
 
 String _joinName(String first, String last) =>
     [first, last].where((part) => part.isNotEmpty).join(' ');

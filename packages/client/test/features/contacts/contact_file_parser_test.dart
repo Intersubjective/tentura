@@ -34,6 +34,30 @@ void _expectContact(
 
 void main() {
   group('vCard contact parsing', () {
+    test('caps emails after deduplicating case-insensitively', () {
+      final otherEmails = [
+        'personal@example.test',
+        for (var index = 1; index <= 8; index++) 'other$index@example.test',
+      ];
+      final card = [
+        'BEGIN:VCARD',
+        'VERSION:4.0',
+        'FN:Anna Petrova',
+        ...List.filled(10, 'EMAIL;TYPE=work:Work@example.test'),
+        'EMAIL;TYPE=work:work@example.test',
+        for (final email in otherEmails) 'EMAIL:$email',
+        'EMAIL:over-cap@example.test',
+        'END:VCARD',
+      ].join('\n');
+
+      final contacts = parseVCard(utf8.encode(card));
+
+      expect(
+        contacts.single.emails,
+        orderedEquals(['Work@example.test', ...otherEmails]),
+      );
+    });
+
     test(
       'vCard 3 unfolds CRLF space continuations in names and photos',
       () {
