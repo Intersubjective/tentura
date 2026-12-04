@@ -3,7 +3,9 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show File, HttpServer, HttpStatus, InternetAddress, Platform;
+import 'dart:io'
+    show Directory, File, HttpServer, HttpStatus, InternetAddress, Platform;
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -21,6 +23,8 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/app/workers/task_worker.dart';
+import 'package:tentura_server/data/service/email/file_sink_email_sender.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
@@ -243,6 +247,162 @@ query PersonNote($userId: String!) {
           }),
         );
       }
+    },
+    skip: skip ?? false,
+  );
+
+  test(
+    'email invite signup preserves the owner’s private note and photo',
+    () async {
+      final (api, writer) = await prepareFixture();
+      await _seedSharedRequest(writer);
+      await writer.execute('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
+VALUES ('$_requestId', '$_viewer', 1, 0, 3)
+''');
+      const body = 'kiwi1363 note';
+      final person = await api.createPerson('Avery');
+      final placeholder = {'phantomId': person};
+      final jpeg = image.encodeJpg(image.Image(width: 8, height: 8));
+      await api.saveNote(placeholder, body);
+      await api.uploadAvatar(placeholder, jpeg);
+      final key = storage.objects.keys.single;
+      final invite = await api.ensureInvite(person);
+
+      Future<Object?> note(String viewer, Map<String, Object?> subject) async =>
+          (await api.query(viewer, _readAttributedNote, subject))['personNote'];
+
+      Future<Result> avatarBindings() => writer.execute(
+        Sql.named('''
+SELECT subject_phantom_id, subject_user_id, object_key
+FROM public.person_private_avatar WHERE owner_id = @owner
+'''),
+        parameters: {'owner': _owner},
+      );
+
+      final savedNote = contains(
+        allOf(
+          containsPair('body', body),
+          containsPair('subjectPhantomId', person),
+        ),
+      );
+      expect(await note(_owner, placeholder), savedNote);
+      expect(await avatarBindings(), [
+        [person, null, key],
+      ]);
+
+      await _startInviteMergeWorker(api.env);
+      final listener = await Connection.open(
+        api.env.pgEndpoint,
+        settings: api.env.pgEndpointSettings,
+      );
+      addTearDown(listener.close);
+      await listener.execute('LISTEN entity_changes');
+      final merged = StreamIterator(
+        listener.channels['entity_changes']
+            .map((payload) => jsonDecode(payload) as Map<String, Object?>)
+            .where(
+              (event) => event['entity'] == 'phantom' && event['id'] == _owner,
+            ),
+      );
+      addTearDown(merged.cancel);
+
+      final accountId = await api.signUpByEmail(invite);
+      final account = {'userId': accountId};
+      expect(
+        await merged.moveNext().timeout(const Duration(seconds: 15)),
+        isTrue,
+      );
+      expect(
+        await writer.execute(
+          Sql.named('SELECT merged_user_id FROM public.phantom WHERE id = @id'),
+          parameters: {'id': person},
+        ),
+        [
+          [accountId],
+        ],
+      );
+
+      final initialNote = await api.query(_owner, _readAttributedNote, account);
+      expect(
+        initialNote['personNote'],
+        savedNote,
+        reason: 'First merged note read',
+      );
+      expect(
+        await note(_owner, account),
+        initialNote['personNote'],
+        reason: 'Fresh merged note read',
+      );
+      final field = await api.query(_owner, _fullField);
+      final peers =
+          (field['constellationField'] as Map<String, Object?>)['peers']
+              as List<Object?>;
+      final accountPeer = peers.cast<Map<String, Object?>>().singleWhere(
+        (peer) => peer['id'] == accountId,
+      );
+      expect(accountPeer, containsPair('hasPrivateAvatar', true));
+      expect(accountPeer, containsPair('privateAvatarObjectKey', key));
+      final ownerPhoto = await api.downloadAvatar(_owner, key);
+      expect(ownerPhoto.statusCode, HttpStatus.ok);
+      expect(await ownerPhoto.read().expand((chunk) => chunk).toList(), jpeg);
+      for (final viewer in [accountId, _viewer]) {
+        expect(
+          (await api.query(viewer, _readAttributedNote, account)).wire,
+          isNot(contains(body)),
+        );
+        final search = await api.query(viewer, _searchNotes, {'q': 'kiwi1363'});
+        expect(search['personNoteSearch'], isEmpty);
+        expect(
+          (await api.query(viewer, _fullField)).wire,
+          isNot(contains(key)),
+        );
+        expect(
+          (await api.downloadAvatar(viewer, key)).statusCode,
+          HttpStatus.forbidden,
+        );
+      }
+
+      // Request membership keeps the account in the Field after unlink
+      // removes the invite-created connection.
+      await writer.execute(
+        Sql.named('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, status, room_access)
+VALUES (@request, @account, 1, 0, 3)
+'''),
+        parameters: {'request': _requestId, 'account': accountId},
+      );
+
+      final unlink = await api.query(
+        _owner,
+        r'mutation Unlink($id: String!) { phantomUnmerge(phantomId: $id) }',
+        {'id': person},
+      );
+      expect(unlink['phantomUnmerge'], isTrue);
+      expect(await note(_owner, placeholder), savedNote);
+      expect(
+        (await api.query(_owner, _readAttributedNote, account)).wire,
+        isNot(contains(body)),
+      );
+      expect(await avatarBindings(), [
+        [person, null, key],
+      ]);
+      final unlinkedField = (await api.query(
+        _owner,
+        _fullField,
+      ))['constellationField'];
+      expect(
+        unlinkedField,
+        containsPair(
+          'peers',
+          contains(
+            allOf(
+              containsPair('id', accountId),
+              containsPair('privateAvatarObjectKey', null),
+            ),
+          ),
+        ),
+      );
     },
     skip: skip ?? false,
   );
@@ -1685,32 +1845,85 @@ Future<(_Api, Connection)> _startPrivacyApi(
   final jwt = loadJwtKeysForHasuraPgTests();
   final db = target.databaseEnv;
   getIt.registerSingleton<RemoteStoragePort>(storage);
-  await configureSessionDatabaseTestGraph(
-    Env(
-      environment: Environment.dev,
-      serverUri: Uri.parse(_origin),
-      publicOrigin: _origin,
-      publicKey: jwt.publicKey,
-      privateKey: jwt.privateKey,
-      pgHost: db.pgHost,
-      pgPort: db.pgPort,
-      pgDatabase: db.pgDatabase,
-      pgUsername: db.pgUsername,
-      pgPassword: db.pgPassword,
-      maxConnectionCount: 1,
-      workersCount: 1,
-      printEnv: false,
-      isDebugModeOn: false,
-      sentryDsn: '',
-      contactMatchHmacKeys: '1:shared-field-privacy-test-key',
-    ),
+  final emailSink = await Directory.systemTemp.createTemp('invite-email-');
+  addTearDown(() => emailSink.delete(recursive: true));
+  final env = Env(
+    environment: Environment.dev,
+    serverUri: Uri.parse(_origin),
+    publicOrigin: _origin,
+    publicKey: jwt.publicKey,
+    privateKey: jwt.privateKey,
+    pgHost: db.pgHost,
+    pgPort: db.pgPort,
+    pgDatabase: db.pgDatabase,
+    pgUsername: db.pgUsername,
+    pgPassword: db.pgPassword,
+    maxConnectionCount: 1,
+    workersCount: 1,
+    printEnv: false,
+    isDebugModeOn: false,
+    sentryDsn: '',
+    contactMatchHmacKeys: '1:shared-field-privacy-test-key',
+    emailDebugSinkDir: emailSink.path,
+    taskOnEmptyDelay: const Duration(hours: 1),
   );
+  await configureSessionDatabaseTestGraph(env);
   final handler = (await getIt.getAsync<RootRouter>()).routeHandler();
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => server.close(force: true));
   shelf_io.serveRequests(server, handler);
-  return (_Api(handler, Uri.parse('http://127.0.0.1:${server.port}')), writer);
+  return (
+    _Api(handler, Uri.parse('http://127.0.0.1:${server.port}'), env),
+    writer,
+  );
 }
+
+// Wait for the worker's LISTEN setup and disable periodic sweeps in this
+// fixture, so the committed signup wake is what makes the worker run.
+Future<void> _startInviteMergeWorker(Env env) async {
+  final events = ReceivePort();
+  final messages = StreamIterator<Object?>(events);
+  final isolate = await Isolate.spawn(
+    _serveInviteMergeWorker,
+    (sendPort: events.sendPort, env: env),
+    onError: events.sendPort,
+    onExit: events.sendPort,
+  );
+  SendPort? stop;
+  addTearDown(() async {
+    try {
+      if (stop case final port?) {
+        port.send(null);
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 15)),
+          isTrue,
+        );
+        expect(messages.current, isNull);
+      }
+    } finally {
+      isolate.kill();
+      await messages.cancel();
+      events.close();
+    }
+  });
+  const limit = Duration(seconds: 15);
+  expect(await messages.moveNext().timeout(limit), isTrue);
+  final port = messages.current;
+  if (port is! SendPort) fail('Merge worker failed to start: $port');
+  expect(await messages.moveNext().timeout(limit), isTrue);
+  expect(messages.current, 'worker-ready');
+  stop = port;
+}
+
+Future<void> _serveInviteMergeWorker(({SendPort sendPort, Env env}) args) =>
+    runZoned(
+      () => serveTask(args),
+      zoneSpecification: ZoneSpecification(
+        print: (_, _, _, line) {
+          if (line.contains(' started at ')) args.sendPort.send('worker-ready');
+        },
+      ),
+    );
 
 Future<void> _startPrivacyGraph(
   _Api api,
@@ -1822,6 +2035,14 @@ query personNote($userId: String, $phantomId: String) {
 }
 ''';
 
+const _readAttributedNote = r'''
+query PrivateNoteWithAttribution($userId: String, $phantomId: String) {
+  personNote(subjectUserId: $userId, subjectPhantomId: $phantomId) {
+    body subjectPhantomId
+  }
+}
+''';
+
 const _searchNotes = r'''
 query personNoteSearch($q: String!) {
   personNoteSearch(q: $q) { subjectUserId subjectPhantomId }
@@ -1901,14 +2122,79 @@ $snapshot$
 ''');
 
 final class _Api {
-  _Api(this._handler, this._uploadOrigin);
+  _Api(this._handler, this._uploadOrigin, this.env);
 
   final Handler _handler;
   final Uri _uploadOrigin;
+  final Env env;
   late IsolatedHasuraSession hasura;
+  final _signupTokens = <String, String>{};
 
   String _authorization(String person) =>
-      'Bearer ${getIt<AuthCase>().issueAccessToken(person).rawToken}';
+      'Bearer ${_signupTokens[person] ?? getIt<AuthCase>().issueAccessToken(person).rawToken}';
+
+  Future<String> signUpByEmail(String invite) async {
+    final email = 'join-$invite@example.test';
+    final started = await _handler(
+      Request(
+        'POST',
+        Uri.parse('$_origin/api/v2/auth/email/start'),
+        headers: {'content-type': 'application/json'},
+        body: jsonEncode({'email': email, 'inviteCode': invite}),
+      ),
+    );
+    expect(
+      started.statusCode,
+      HttpStatus.ok,
+      reason: await started.readAsString(),
+    );
+    final fileName = FileSinkEmailSender.sanitizeEmailForFileName(
+      email.toLowerCase(),
+    );
+    final delivery =
+        jsonDecode(
+              await File(
+                '${env.emailDebugSinkDir}/$fileName.json',
+              ).readAsString(),
+            )
+            as Map<String, Object?>;
+    final verifyUrl = Uri.parse(delivery['verifyUrl'] as String);
+    final token = verifyUrl.queryParameters['t'];
+    if (token == null) {
+      fail('The invite email did not contain a verification token.');
+    }
+    final verified = await _handler(
+      Request(
+        'POST',
+        verifyUrl.replace(query: ''),
+        headers: {'content-type': 'application/x-www-form-urlencoded'},
+        body: 't=${Uri.encodeQueryComponent(token)}',
+      ),
+    );
+    expect(
+      verified.statusCode,
+      HttpStatus.found,
+      reason: await verified.readAsString(),
+    );
+    final landing = Uri.parse(verified.headers['location'] ?? '');
+    expect(landing.path, '/invite/$invite');
+    expect(landing.queryParameters, containsPair('new', '1'));
+    final cookie = verified.headers['set-cookie']?.split(';').first;
+    if (cookie == null) fail('Email verification did not establish a session.');
+    final session = await _handler(
+      Request(
+        'POST',
+        Uri.parse('$_origin/api/v2/session/access-token'),
+        headers: {'cookie': cookie},
+      ),
+    );
+    final sessionBody = await session.readAsString();
+    expect(session.statusCode, HttpStatus.ok, reason: sessionBody);
+    final account = jsonDecode(sessionBody) as Map<String, Object?>;
+    final id = account['subject'] as String;
+    _signupTokens[id] = account['access_token'] as String;
+    return id;
+  }
 
   Future<String> createPerson(String name, {String owner = _owner}) async {
     final data = await query(
