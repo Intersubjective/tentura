@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -31,7 +32,50 @@ const _author = Profile(id: 'U000000000002', displayName: 'Author');
 const _member = Profile(id: 'U000000000003', displayName: 'Member');
 
 void main() {
+  final wirePath = Platform.environment['TENTURA_BLOCKED_FORWARD_WIRE'];
   for (final locale in const [Locale('en'), Locale('ru')]) {
+    testWidgets(
+      'the author sees distinct placeholder statuses from the server in ${locale.languageCode}',
+      (tester) async {
+        if (locale.languageCode == 'ru') await usePhoneSurface(tester);
+        await tester.runAsync(() async {
+          final capture =
+              jsonDecode(await File(wirePath!).readAsString())
+                  as Map<String, Object?>;
+          final author = Profile(
+            id: capture['authorId']! as String,
+            displayName: _author.displayName,
+          );
+          await _openForwards(
+            tester,
+            locale,
+            author,
+            () {
+              _expectPlaceholderStatuses(tester, locale, lapsedName: 'Avery');
+            },
+            requestId: capture['requestId']! as String,
+            forwardResponse: capture['body']! as String,
+          );
+        });
+      },
+      skip: wirePath == null,
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+
+    testWidgets(
+      'the author sees the lapsed and pending placeholder rows in ${locale.languageCode}',
+      (tester) async {
+        final russian = locale.languageCode == 'ru';
+        if (russian) await usePhoneSurface(tester);
+        await tester.runAsync(() async {
+          await _openForwards(tester, locale, _author, () {
+            _expectPlaceholderStatuses(tester, locale, lapsedName: 'Vasya');
+          }, authorOwnsForwards: true);
+        });
+      },
+      timeout: const Timeout(Duration(seconds: 30)),
+    );
+
     testWidgets(
       'the admitted sender sees the collapsed count and private placeholder forwards in ${locale.languageCode}',
       (tester) async {
@@ -85,6 +129,36 @@ void main() {
       timeout: const Timeout(Duration(seconds: 30)),
     );
   }
+}
+
+void _expectPlaceholderStatuses(
+  WidgetTester tester,
+  Locale locale, {
+  required String lapsedName,
+}) {
+  final russian = locale.languageCode == 'ru';
+  final suffix = russian ? 'ещё не в Тентуре' : 'not on Tentura yet';
+  final pending = russian ? 'В ожидании' : 'Pending';
+  final lapsed = russian ? 'Устарела' : 'Lapsed';
+  for (final (name, status, otherStatus) in [
+    (lapsedName, lapsed, pending),
+    ('Anya', pending, lapsed),
+  ]) {
+    final label = find.text('$name ($suffix)');
+    expect(label, findsOneWidget);
+    final row = tester.element(label).findAncestorWidgetOfExactType<Column>();
+    expect(row, isNotNull);
+    final contents = find.byWidgetPredicate((widget) => identical(widget, row));
+    expect(
+      find.descendant(of: contents, matching: find.text(status)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: contents, matching: find.text(otherStatus)),
+      findsNothing,
+    );
+  }
+  expect(tester.takeException(), isNull);
 }
 
 RegExp _suffixPattern(String language) => RegExp(
@@ -172,9 +246,47 @@ Future<void> _openForwards(
   WidgetTester tester,
   Locale locale,
   Profile viewer,
-  void Function() check,
-) async {
-  final server = _requestServer(viewer);
+  void Function() check, {
+  bool authorOwnsForwards = false,
+  String requestId = _requestId,
+  String? forwardResponse,
+}) async {
+  final server = _requestServer(
+    viewer,
+    authorOwnsForwards: authorOwnsForwards,
+    requestId: requestId,
+    isAuthor: viewer.id == _author.id || forwardResponse != null,
+  );
+  final fixtureClient = server.client;
+  var replays = 0;
+  final client = forwardResponse == null
+      ? fixtureClient
+      : MockClient((request) async {
+          if (request.url.path.endsWith('/graphql')) {
+            final operation = jsonDecode(request.body);
+            if (operation is Map &&
+                operation['operationName'] == 'ForwardReasonsFetch') {
+              expect(request.url.path, '/api/v2/graphql');
+              expect(operation['variables'], {
+                'beaconId': requestId,
+                'includePlaceholders': true,
+              });
+              replays++;
+              return http.Response(
+                forwardResponse,
+                200,
+                headers: {
+                  'content-type': 'application/json; charset=utf-8',
+                },
+              );
+            }
+          }
+          return fixtureClient.post(
+            request.url,
+            headers: request.headers,
+            body: request.bodyBytes,
+          );
+        });
   await http.runWithClient(() async {
     final remote = RemoteApiService(
       const Env(),
@@ -187,7 +299,7 @@ Future<void> _openForwards(
     final screen = ScreenCubit(effects);
     final profile = _ProfileCubit(viewer);
     final cubit = BeaconViewCubit(
-      id: _requestId,
+      id: requestId,
       myProfile: viewer,
       beaconViewCase: wired.viewCase,
       effects: effects,
@@ -201,9 +313,9 @@ Future<void> _openForwards(
     );
     try {
       await settle();
-      expect(cubit.state.beacon.id, _requestId);
-      expect(cubit.state.beacon.title, 'Fix the bike');
       expect(cubit.state.loadError, isNull, reason: server.describe());
+      expect(cubit.state.beacon.id, requestId);
+      expect(cubit.state.beacon.title, 'Fix the bike');
       expect(cubit.state.firstLoadDone, isTrue, reason: server.describe());
       if (viewer.id == _sender.id) {
         expect(cubit.state.forwardsLoaded, isFalse);
@@ -260,6 +372,7 @@ Future<void> _openForwards(
         hasLength(1),
         reason: server.describe(),
       );
+      if (forwardResponse != null) expect(replays, 1);
       check();
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -270,15 +383,19 @@ Future<void> _openForwards(
       await realtime.port.dispose();
       await remote.close();
     }
-  }, () => server.client);
+  }, () => client);
 }
 
-GraphqlRoundTripServer _requestServer(Profile viewer) {
-  final isAuthor = viewer.id == _author.id;
+GraphqlRoundTripServer _requestServer(
+  Profile viewer, {
+  required bool authorOwnsForwards,
+  required String requestId,
+  required bool isAuthor,
+}) {
   return GraphqlRoundTripServer(
     viewerId: viewer.id,
     overrides: (type, field, _) => switch ((type, field)) {
-      ('beacon', 'id') || ('v2_BeaconDisplayStatus', 'beaconId') => _requestId,
+      ('beacon', 'id') || ('v2_BeaconDisplayStatus', 'beaconId') => requestId,
       ('beacon', 'title') => 'Fix the bike',
       ('beacon', 'kind') ||
       ('beacon', 'status') ||
@@ -289,13 +406,22 @@ GraphqlRoundTripServer _requestServer(Profile viewer) {
       ('beacon', 'can_read_involvement') ||
       ('beacon', 'can_read_admitted_helpers') ||
       ('beacon', 'is_discoverable') => true,
-      ('user', 'id') => _author.id,
+      ('user', 'id') => isAuthor ? viewer.id : _author.id,
       ('user', 'display_name') => _author.displayName,
       ('user', 'image') => null,
       ('query_root', 'helpOffersWithCoordination') => [],
       // Proposed read seam for the pending-forward rows in plan §7. The
       // response deliberately keeps senderId on both rows across sessions
       // so a client that renders everything cannot pass the privacy check.
+      ('query_root', 'beaconPendingForwards') when authorOwnsForwards => [
+        for (final row in _pendingForwards)
+          {
+            ...row,
+            'senderId': _author.id,
+            'displayName': row['state'] == 'lapsed' ? 'Vasya' : 'Anya',
+            'mergeId': null,
+          },
+      ],
       ('query_root', 'beaconPendingForwards') ||
       ('v2_ConstellationField', 'pendingForwards') => _pendingForwards,
       _ => GraphqlRoundTripServer.auto,
