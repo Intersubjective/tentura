@@ -207,7 +207,9 @@ void main() {
           for (final contact in contacts)
             allOf(
               containsPair('name', contact.name),
-              containsPair('email', contact.email),
+              containsPair('emails', [contact.email!]),
+              isNot(contains('email')),
+              isNot(contains('phone')),
             ),
         ];
         var submissions = 0;
@@ -422,6 +424,67 @@ void main() {
     });
   });
 
+  test(
+    'sends only plural contact details for single-value and empty rows',
+    () async {
+      const email = 'a@example.test';
+      const phone = '+15555550101';
+      const rows = <PhantomImportContact>[
+        (name: 'Anna Email', emails: [email], phones: []),
+        (name: 'Boris Phone', emails: [], phones: [phone]),
+        (name: 'Nora Name', emails: [], phones: []),
+      ];
+      final sent = <WireSent>[];
+      await withRemoteWire(
+        {
+          'PhantomCreateBatch': {
+            '__typename': 'mutation_root',
+            _batch: {
+              '__typename': 'PhantomImportResult',
+              'created': [
+                for (final (index, _) in rows.indexed)
+                  {
+                    '__typename': 'PhantomImportCreated',
+                    'rowIndex': index,
+                    'id': 'PH${index + 1}',
+                  },
+              ],
+              'refused': <Object?>[],
+            },
+          },
+        },
+        sent,
+        (remote) async {
+          final outcomes = await PhantomRepository(remote).createBatch(
+            rows: rows,
+            keepContacts: true,
+            clientOpId: 'contact-details-import',
+          );
+          expect(outcomes.whereType<PhantomImportCreated>(), hasLength(3));
+          final call = sent.single;
+          expect(call.operationName, 'PhantomCreateBatch');
+          final submitted = (call.variables['rows']! as List<Object?>)
+              .cast<Map<String, Object?>>();
+          expect(submitted, hasLength(rows.length));
+          expect(
+            [
+              for (final row in submitted)
+                {
+                  ...row,
+                  'emails': row['emails'] ?? const <String>[],
+                  'phones': row['phones'] ?? const <String>[],
+                },
+            ],
+            [
+              for (final row in rows)
+                {'name': row.name, 'emails': row.emails, 'phones': row.phones},
+            ],
+          );
+        },
+      );
+    },
+  );
+
   group('Contact match notices after import', () {
     test(
       'a batch requests and preserves each saved contact match answer',
@@ -561,10 +624,10 @@ void main() {
             }
             final before = _displayedCopy();
             await flow.submit();
-            expect(flow.rows.map((row) => row['email']), [
-              'anna@example.test',
-              'boris@example.test',
-              'nora@example.test',
+            expect(flow.rows.map((row) => row['emails']), [
+              ['anna@example.test'],
+              ['boris@example.test'],
+              ['nora@example.test'],
             ]);
             final l10n = lookupL10n(flow.locale);
             for (final name in [matched, limited, unmatched]) {
@@ -649,7 +712,8 @@ void main() {
             }
             await flow.submit();
             final l10n = lookupL10n(flow.locale);
-            expect(flow.rows.first['email'], isNull);
+            expect(flow.rows.first, isNot(contains('email')));
+            expect(flow.rows.first['emails'], anyOf(isNull, isEmpty));
             _expectSavedRow(
               tester,
               noEmail,
@@ -718,7 +782,7 @@ void main() {
               final checkbox = _contactCheck(placeholder, options: options);
               await _tap(tester, checkbox);
               await flow.submit(label: l10n.contactImportAction);
-              expect(flow.rows.single['email'], placeholderEmail);
+              expect(flow.rows.single['emails'], [placeholderEmail]);
               expect(find.text(placeholder), findsOneWidget);
               expect(checkbox, findsOneWidget);
               expect(tester.widget<Checkbox>(checkbox).onChanged, isNull);
@@ -730,8 +794,8 @@ void main() {
               await _tap(tester, find.text(l10n.contactImportAction));
               expect(flow.batches, hasLength(2));
               expect(
-                _submittedRows(flow.batches.last).single['email'],
-                registeredEmail,
+                _submittedRows(flow.batches.last).single['emails'],
+                [registeredEmail],
               );
               _expectSavedRow(tester, registered, l10n, others: [placeholder]);
               expect(
@@ -744,9 +808,10 @@ void main() {
             },
             respond: (call) {
               if (call.field != _batch) return null;
-              final email = _submittedRows(call).single['email'];
-              expect(email, anyOf(placeholderEmail, registeredEmail));
-              final matched = email == registeredEmail;
+              final row = _submittedRows(call).single;
+              final name = row['name']! as String;
+              expect(name, anyOf(placeholder, registered));
+              final matched = name == registered;
               if (responseDirectory != null) {
                 final file = matched ? 'registered.json' : 'placeholder.json';
                 return jsonDecode(
@@ -754,7 +819,6 @@ void main() {
                     )
                     as Map<String, Object?>;
               }
-              final name = matched ? registered : placeholder;
               return _batchResult(
                 call,
                 created: {name: matched ? _secondId : _createdId},
@@ -1010,7 +1074,7 @@ Boris Lane,boris@example.test
 
     for (final keep in [false, true]) {
       testWidgets(
-        'contact details are sent for selected rows with private keeping ${keep ? 'on' : 'off'}',
+        'plural contact details are sent for selected rows with private keeping ${keep ? 'on' : 'off'}',
         (
           tester,
         ) async {
@@ -1048,13 +1112,13 @@ Boris Lane,boris@example.test
               unorderedEquals([
                 {
                   'name': 'Anna Home',
-                  'email': 'anna@example.test',
-                  'phone': '+15551111111',
+                  'emails': ['anna@example.test'],
+                  'phones': ['+15551111111'],
                 },
                 {
                   'name': 'Nora Home',
-                  'email': 'nora@example.test',
-                  'phone': '+15553333333',
+                  'emails': ['nora@example.test'],
+                  'phones': ['+15553333333'],
                 },
               ]),
             );

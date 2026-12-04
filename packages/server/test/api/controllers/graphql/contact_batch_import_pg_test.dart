@@ -3,6 +3,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -14,6 +15,7 @@ import 'package:shelf_plus/shelf_plus.dart' show Request;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/controllers/graphql/mutation/mutation_phantom.dart';
 import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/api/controllers/graphql/unmapped_graphql_error.dart';
 import 'package:tentura_server/app/di.dart';
@@ -92,6 +94,157 @@ Future<void> main() async {
 
     setUp(() => db.reset());
 
+    group('Contact import GraphQL input', () {
+      test(
+        'advertises the same plural fields on the server and client',
+        () async {
+          final response = await api._post('''
+query ContactImportInput {
+  __type(name: "PhantomImportContactInput") {
+    inputFields { name }
+  }
+}
+''');
+          expect(response['errors'], isNull, reason: jsonEncode(response));
+          final data = response['data']! as Map<String, Object?>;
+          final type = data['__type']! as Map<String, Object?>;
+          final serverFields = (type['inputFields']! as List<Object?>)
+              .cast<Map<String, Object?>>()
+              .map((field) => field['name']);
+
+          final serverLib = await Isolate.resolvePackageUri(
+            Uri.parse('package:tentura_server/'),
+          );
+          final schema = await File.fromUri(
+            serverLib!.resolve('../../client/lib/data/gql/schema.graphql'),
+          ).readAsString();
+          final clientType = RegExp(
+            r'\binput\s+v2_PhantomImportContactInput\s*\{([^}]*)\}',
+          ).firstMatch(schema);
+          expect(clientType, isNotNull);
+          final clientFields = RegExp(
+            r'^\s*(\w+)\s*:',
+            multiLine: true,
+          ).allMatches(clientType![1]!).map((field) => field[1]);
+
+          expect(
+            {'server': serverFields, 'client': clientFields},
+            {
+              'server': unorderedEquals(['name', 'emails', 'phones']),
+              'client': unorderedEquals(['name', 'emails', 'phones']),
+            },
+          );
+        },
+      );
+
+      test('keeps one email and one phone supplied as lists', () async {
+        final result = _expectImported(
+          await api.importRows(
+            [
+              {
+                'name': 'Anna',
+                'emails': [_normalizedEmail],
+                'phones': [_phone],
+              },
+            ],
+            keepContacts: true,
+          ),
+        );
+
+        final person = (await db.people()).single;
+        final id = person['id']! as String;
+        expect(person['display_name'], 'Anna');
+        expect(result['created'], [
+          allOf(containsPair('rowIndex', 0), containsPair('id', id)),
+        ]);
+        expect(result['refused'], isEmpty);
+        expect(
+          await db.contactPoints(id),
+          unorderedEquals([
+            _expectedEmailPoint(_normalizedEmail, keep: true),
+            _expectedPhonePoint(_phone),
+          ]),
+        );
+      });
+
+      for (final (field, detail) in [
+        ('email', _normalizedEmail),
+        ('phone', _phone),
+      ]) {
+        test(
+          'rejects the singular $field field without saving a person',
+          () async {
+            final response = await api.importRows(
+              [
+                {'name': 'Anna', field: detail},
+              ],
+              keepContacts: true,
+            );
+            expect(
+              {
+                'errors': response['errors'] ?? const <Object?>[],
+                'people': await db.people(),
+              },
+              {'errors': isNotEmpty, 'people': isEmpty},
+            );
+          },
+        );
+      }
+
+      for (final field in ['emails', 'phones']) {
+        for (final (form, detail) in [
+          ('a scalar', 'not a list'),
+          ('a list with a non-string value', [42]),
+        ]) {
+          test(
+            'the resolver rejects $field supplied as $form without saving a person',
+            () async {
+              final rows = [
+                <String, Object?>{'name': 'Anna', field: detail},
+              ];
+              if (detail is List<int>) {
+                final response = await api.importRows(rows, keepContacts: true);
+                expect(
+                  response['errors'],
+                  isNotEmpty,
+                  reason: jsonEncode(response),
+                );
+              }
+
+              // GraphQL may coerce a scalar to a list. Pass the original
+              // input to the resolver to exercise its validation.
+              final mutation = const MutationPhantom().all.singleWhere(
+                (mutation) => mutation.name == _batch,
+              );
+              await expectLater(
+                () => mutation.resolve!(null, {
+                  kContextJwtKey: const JwtEntity(sub: _owner),
+                  'rows': rows,
+                  'keepContacts': true,
+                }),
+                throwsA(
+                  isA<IdWrongException>()
+                      .having(
+                        (error) => error.code.codeNumber,
+                        'error code',
+                        const GeneralExceptionCodes(
+                          GeneralExceptionCode.idWrongException,
+                        ).codeNumber,
+                      )
+                      .having(
+                        (error) => error.description,
+                        'description',
+                        'Invalid contact detail',
+                      ),
+                ),
+              );
+              expect(await db.people(), isEmpty);
+            },
+          );
+        }
+      }
+    });
+
     group('Contact import error privacy', () {
       const dsn = 'https://public@example.invalid/1';
       const name = 'Alice Example';
@@ -145,8 +298,8 @@ mutation PhantomCreateBatch($rows: [v2_PhantomImportContactInput!]!) {
                 'rows': [
                   {
                     'name': displayName,
-                    'email': ?email,
-                    'phone': ?phone,
+                    if (email != null) 'emails': [email],
+                    if (phone != null) 'phones': [phone],
                   },
                 ],
               },
@@ -825,7 +978,10 @@ UNIQUE (kind, value)
             final names = contacts.map((row) => row.name).toList();
             final input = [
               for (final row in contacts)
-                _contact(row.name, email: '  ${row.email!.toUpperCase()} '),
+                _contact(
+                  row.name,
+                  email: '  ${row.emails.single.toUpperCase()} ',
+                ),
             ];
 
             _expectImported(
@@ -844,7 +1000,10 @@ UNIQUE (kind, value)
             for (final (index, person) in people.indexed) {
               final id = person['id']! as String;
               expect(await db.contactPoints(id), [
-                _expectedEmailPoint(contacts[index].email!, keep: keepContacts),
+                _expectedEmailPoint(
+                  contacts[index].emails.single,
+                  keep: keepContacts,
+                ),
               ], reason: 'Saved email for ${names[index]}');
             }
           },
@@ -1357,7 +1516,7 @@ WHERE idx.indrelid = to_regclass('public.phantom_contact_point')
         for (final (index, person) in people.indexed) {
           final id = person['id']! as String;
           expect(await db.contactPoints(id), [
-            _expectedEmailPoint(contacts[index].email!),
+            _expectedEmailPoint(contacts[index].emails.single),
           ], reason: 'Saved contact details for ${savedNames[index]}');
         }
       },
@@ -1367,9 +1526,8 @@ WHERE idx.indrelid = to_regclass('public.phantom_contact_point')
 
 typedef _Contact = ({
   String name,
-  String? email,
-  List<String>? emails,
-  String? phone,
+  List<String> emails,
+  List<String> phones,
 });
 
 _Contact _contact(
@@ -1377,7 +1535,11 @@ _Contact _contact(
   String? email,
   List<String>? emails,
   String? phone,
-}) => (name: name, email: email, emails: emails, phone: phone);
+}) => (
+  name: name,
+  emails: emails ?? [?email],
+  phones: [?phone],
+);
 
 Map<String, Object?> _expectedEmailPoint(String email, {bool keep = false}) => {
   'kind': 'email',
@@ -1441,10 +1603,10 @@ final class _ImportApi {
       for (final contact in contacts)
         [
           'name: ${jsonEncode(contact.name)}',
-          if (contact.email case final email?) 'email: ${jsonEncode(email)}',
-          if (contact.emails case final emails?)
-            'emails: ${jsonEncode(emails)}',
-          if (contact.phone case final phone?) 'phone: ${jsonEncode(phone)}',
+          if (contact.emails.isNotEmpty)
+            'emails: ${jsonEncode(contact.emails)}',
+          if (contact.phones.isNotEmpty)
+            'phones: ${jsonEncode(contact.phones)}',
         ].join(', '),
     ].map((row) => '{$row}').join(', ');
     final operation = clientOpId == null
@@ -1461,6 +1623,16 @@ mutation ImportContacts {
     List<String> emails,
     List<String> phones, {
     required bool keepContacts,
+  }) => importRows(
+    [
+      {'name': 'Imported Person', 'emails': emails, 'phones': phones},
+    ],
+    keepContacts: keepContacts,
+  );
+
+  Future<Map<String, Object?>> importRows(
+    List<Map<String, Object?>> rows, {
+    required bool keepContacts,
   }) => _post(
     r'''
 mutation ImportContacts($rows: [v2_PhantomImportContactInput!]!, $keep: Boolean!) {
@@ -1471,9 +1643,7 @@ mutation ImportContacts($rows: [v2_PhantomImportContactInput!]!, $keep: Boolean!
 }
 ''',
     variables: {
-      'rows': [
-        {'name': 'Imported Person', 'emails': emails, 'phones': phones},
-      ],
+      'rows': rows,
       'keep': keepContacts,
     },
   );

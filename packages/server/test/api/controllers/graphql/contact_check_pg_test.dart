@@ -312,10 +312,10 @@ WHERE user_id = '$_caller' AND day = $_today
           final before = await _attentionFor(writer, _alice);
 
           final body = await api.importContacts('''
-  {name: "Alice", email: "$_aliceEmail"},
-  {name: "Bob", email: "$_bobEmail"},
-  {name: "Carol", email: "$_carolEmail"},
-  {name: "Unknown account", email: "$_unknownEmail"},
+  {name: "Alice", emails: ["$_aliceEmail"]},
+  {name: "Bob", emails: ["$_bobEmail"]},
+  {name: "Carol", emails: ["$_carolEmail"]},
+  {name: "Unknown account", emails: ["$_unknownEmail"]},
   {name: "No email"}
 ''');
           _expectCreated(body, await _savedContacts(writer), {
@@ -336,9 +336,9 @@ WHERE user_id = '$_caller' AND day = $_today
           expect(await usage(), isEmpty);
 
           final body = await api.importContacts('''
-  {name: "Alice", email: "$_aliceEmail"},
-  {name: "Bob", email: "$_bobEmail"},
-  {name: "Unknown account", email: "$_unknownEmail"},
+  {name: "Alice", emails: ["$_aliceEmail"]},
+  {name: "Bob", emails: ["$_bobEmail"]},
+  {name: "Unknown account", emails: ["$_unknownEmail"]},
   {name: "No email"}
 ''', includeMatch: false);
           expect(
@@ -360,9 +360,9 @@ WHERE user_id = '$_caller' AND day = $_today
           expect(await usage(), [199]);
 
           final body = await api.importContacts('''
-  {name: "Alice", email: "$_aliceEmail"},
-  {name: "Carol", email: "$_carolEmail"},
-  {name: "Unknown account", email: "$_unknownEmail"}
+  {name: "Alice", emails: ["$_aliceEmail"]},
+  {name: "Carol", emails: ["$_carolEmail"]},
+  {name: "Unknown account", emails: ["$_unknownEmail"]}
 ''');
           final saved = await _savedContacts(writer);
           _expectCreated(body, saved, {
@@ -374,7 +374,7 @@ WHERE user_id = '$_caller' AND day = $_today
           _expectRateLimited(await api.check(_aliceEmail));
 
           final laterImport = await api.importContacts('''
-  {name: "Diane", email: "$_dianeEmail"}
+  {name: "Diane", emails: ["$_dianeEmail"]}
 ''');
           _expectCreated(
             laterImport,

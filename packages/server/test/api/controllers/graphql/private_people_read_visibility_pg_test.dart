@@ -1233,7 +1233,7 @@ ON CONFLICT (subject, object) DO NOTHING
           r'''
 mutation SaveFieldContact($name: String!, $email: String!, $phone: String!) {
   phantomCreateBatch(
-    rows: [{name: $name, email: $email, phone: $phone}]
+    rows: [{name: $name, emails: [$email], phones: [$phone]}]
     keepContacts: true
   ) {
     created { id }

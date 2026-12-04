@@ -8453,8 +8453,6 @@ type v2_PersonNoteSubject {
 
 input v2_PhantomImportContactInput {
   name: String!
-  email: String
-  phone: String
   emails: [String!]
   phones: [String!]
 }

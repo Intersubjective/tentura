@@ -324,22 +324,15 @@ final class MutationPhantom extends GqlNodeBase {
         case final Map<String, Object?> fields && {'name': final String name}) {
       return (
         name: name,
-        emails: _contactValues(fields['emails'], fields['email']),
-        phones: _contactValues(fields['phones'], fields['phone']),
+        emails: _contactValues(fields['emails']),
+        phones: _contactValues(fields['phones']),
       );
     }
     throw const IdWrongException(description: 'Invalid contact row');
   }
 
-  static List<String> _contactValues(
-    Object? values,
-    Object? legacyValue,
-  ) => switch (values) {
-    null => switch (legacyValue) {
-      final String value => [value],
-      null => const [],
-      _ => throw const IdWrongException(description: 'Invalid contact detail'),
-    },
+  static List<String> _contactValues(Object? values) => switch (values) {
+    null => const [],
     final List<Object?> items => [
       for (final item in items)
         if (item is String)
