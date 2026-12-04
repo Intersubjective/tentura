@@ -11,11 +11,15 @@ import 'package:test/test.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
+import 'package:tentura_server/domain/port/lock_step_hook.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/mocks/barrier_lock_step_hook.dart';
+import '../../../support/owner_graph_contention.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -63,6 +67,7 @@ Future<void> main() async {
   group('Joiner review over V2 GraphQL', () {
     late _Fixture fixture;
     late _Api api;
+    final linkBarrier = BarrierLockStepHook();
 
     setUpAll(() async {
       final previousWarning =
@@ -80,6 +85,7 @@ Future<void> main() async {
         getIt.skipDoubleRegistration = false;
         await getIt.reset();
       });
+      getIt.registerSingleton<LockStepHook>(linkBarrier);
       await configureSessionDatabaseTestGraph(target.databaseEnv);
       api = _Api((await getIt.getAsync<RootRouter>()).routeHandler());
       fixture = _Fixture(session.writer, api);
@@ -234,6 +240,92 @@ Future<void> main() async {
     });
 
     group('Withdrawing from other people’s maps', () {
+      for (final (lateOwner, ownerDescription) in [
+        (_alice, 'the original owner'),
+        (_boris, 'a new owner'),
+      ]) {
+        test(
+          'rejects a proposal from $ownerDescription committed while withdrawal waits',
+          () async {
+            final first = await fixture.proposeLink(_alice);
+            final lateEntry = await fixture._createEntry(lateOwner);
+            await fixture.allowLink(lateOwner, _joiner);
+            await _expectPending(api, _joiner, [first.id]);
+            expect(await fixture.removalMarks(), {
+              first.entry: null,
+              lateEntry: null,
+            });
+
+            Future<void> propose() =>
+                api.link(lateEntry, owner: lateOwner, recipient: _joiner);
+            late Future<Map<String, Object?>> withdrawal;
+            Future<void> startWithdrawal() async {
+              withdrawal = api.withdrawFromMaps()..ignore();
+              expect(await fixture.waitForWithdrawal(withdrawal), isTrue);
+            }
+
+            if (lateOwner == _alice) {
+              // The actual link request holds the transaction-scoped lock.
+              // Its commit makes the new proposal visible and releases the
+              // lock that withdrawal is waiting to acquire.
+              const checkpoint = LockStepHook.manualLinkAfterInvites;
+              linkBarrier.arm(checkpoint);
+              final linking = propose()..ignore();
+              try {
+                await Future.any([
+                  linkBarrier.waitUntilReached(checkpoint),
+                  linking.then((_) => fail('Link finished before pausing')),
+                ]).timeout(ownerGraphWriteLimit);
+                await startWithdrawal();
+              } finally {
+                linkBarrier.release(checkpoint);
+                await linking.timeout(ownerGraphWriteLimit);
+              }
+            } else {
+              await whileOwnerGraphScopeHeld(
+                getIt<OwnerGraphTransactionPort>(),
+                _alice,
+                () async {
+                  await startWithdrawal();
+                  await propose();
+                  expect(await fixture.proposalStatesByEntry(), {
+                    first.entry: 'pending',
+                    lateEntry: 'pending',
+                  });
+                },
+              );
+            }
+            expect(
+              await withdrawal.timeout(ownerGraphWriteLimit),
+              _withdrawalSuccess,
+            );
+
+            expect(
+              {
+                'proposal states': await fixture.proposalStatesByEntry(),
+                'removal marks': await fixture.removalMarks(),
+                'pending queries': await api.pendingProposals(_joiner),
+              },
+              {
+                'proposal states': {
+                  first.entry: 'rejected',
+                  lateEntry: 'rejected',
+                },
+                'removal marks': {
+                  first.entry: isNotNull,
+                  lateEntry: isNotNull,
+                },
+                'pending queries': {
+                  'phantomLinkProposals': isEmpty,
+                  'joinerReview': {'pendingProposals': isEmpty},
+                },
+              },
+            );
+          },
+          tags: ['multi-connection'],
+        );
+      }
+
       test(
         'rejects only the caller’s pending proposals and preserves private map data',
         () async {
@@ -898,6 +990,18 @@ final class _Api {
     actor: _joiner,
   );
 
+  Future<void> link(
+    String entry, {
+    required String owner,
+    required String recipient,
+  }) => mutate(
+    'phantomLink',
+    r'mutation Link($phantomId: String!, $userId: String!) {'
+        r' phantomLink(phantomId: $phantomId, userId: $userId) }',
+    {'phantomId': entry, 'userId': recipient},
+    actor: owner,
+  );
+
   Future<Map<String, Object?>> pendingProposals(String actor) async {
     final reply = await _graphql(
       '''
@@ -1181,20 +1285,8 @@ WHERE id = @entry AND owner_id = @owner
     if (withPrivateData) {
       await _seedPrivateMapData(owner, entry, recipient);
     }
-    await _writer.execute(
-      Sql.named('''
-INSERT INTO public.vote_user (subject, object, amount) VALUES (@owner, @user, 1)
-ON CONFLICT DO NOTHING
-'''),
-      parameters: {'owner': owner, 'user': recipient},
-    );
-    await _api.mutate(
-      'phantomLink',
-      r'mutation Link($phantomId: String!, $userId: String!) {'
-          r' phantomLink(phantomId: $phantomId, userId: $userId) }',
-      {'phantomId': entry, 'userId': recipient},
-      actor: owner,
-    );
+    await allowLink(owner, recipient);
+    await _api.link(entry, owner: owner, recipient: recipient);
     final proposals = await _ownerSql(
       owner,
       '''
@@ -1213,6 +1305,28 @@ WHERE m.phantom_id = @entry AND p.owner_id = @owner AND p.user_id = @user
       entry: entry,
       mergeId: proposal[2]! as String,
     );
+  }
+
+  Future<void> allowLink(String owner, String recipient) async {
+    await _writer.execute(
+      Sql.named('''
+INSERT INTO public.vote_user (subject, object, amount) VALUES (@owner, @user, 1)
+ON CONFLICT DO NOTHING
+'''),
+      parameters: {'owner': owner, 'user': recipient},
+    );
+  }
+
+  Future<bool> waitForWithdrawal(Future<Map<String, Object?>> withdrawal) =>
+      waitsForOwnerGraphScope(_writer, _alice, withdrawal);
+
+  Future<Map<String, String>> proposalStatesByEntry() async {
+    final result = await _writer.execute('''
+SELECT m.phantom_id, p.state
+FROM public.phantom_link_proposal p
+JOIN public.phantom_merge m ON m.id = p.merge_id
+''');
+    return {for (final row in result) row[0]! as String: row[1]! as String};
   }
 
   Future<void> undo({required String owner, required String entry}) async {

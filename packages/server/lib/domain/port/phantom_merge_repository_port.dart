@@ -75,11 +75,12 @@ abstract interface class PhantomMergeRepositoryPort {
     required bool confirm,
   });
 
-  /// Rejects the caller's still-pending proposals and marks the affected entries.
-  Future<void> rejectLinkProposalsForRemoval(
+  /// Rejects all pending proposals for [userId] and marks the affected entries.
+  /// If any pending proposal is outside [scope], returns those owners without
+  /// writing so the caller can acquire the full scope and try again.
+  Future<Set<String>> rejectLinkProposalsForRemoval(
     OwnerGraphScope scope, {
     required String userId,
-    required List<String> proposalIds,
   });
 
   /// Locks an owned, current merge and returns its ID. Active and orphaned

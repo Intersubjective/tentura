@@ -96,18 +96,18 @@ final class PhantomMergeCase {
 
   Future<bool> removeFromMaps(String userId) async {
     final pending = await _merges.pendingLinkProposals(userId);
-    if (pending.isEmpty) return true;
-
     final owners = {for (final proposal in pending) proposal.ownerId};
-    final proposalIds = [for (final proposal in pending) proposal.id];
-    // Owner invalidations must omit the requesting account's identity.
-    await _ownerGraph.run(owners, '', (scope) {
-      return _merges.rejectLinkProposalsForRemoval(
-        scope,
-        userId: userId,
-        proposalIds: proposalIds,
+    while (owners.isNotEmpty) {
+      // Owner invalidations must omit the requesting account's identity.
+      final unlockedOwners = await _ownerGraph.run(
+        owners,
+        '',
+        (scope) => _merges.rejectLinkProposalsForRemoval(scope, userId: userId),
       );
-    });
+      if (unlockedOwners.isEmpty) break;
+      // Acquire the expanded set in order in a fresh transaction.
+      owners.addAll(unlockedOwners);
+    }
     return true;
   }
 

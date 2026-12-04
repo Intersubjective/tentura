@@ -525,36 +525,44 @@ WHERE id = $1 AND user_id = $2 AND state = 'pending'
   }
 
   @override
-  Future<void> rejectLinkProposalsForRemoval(
+  Future<Set<String>> rejectLinkProposalsForRemoval(
     OwnerGraphScope scope, {
     required String userId,
-    required List<String> proposalIds,
-  }) {
+  }) async {
     for (final ownerId in scope.ownerIds) {
       requireOwnerGraphScope(_database, scope, ownerId);
     }
-    return _database.customStatement(
-      r'''
-WITH rejected AS (
+    // Check the owner coverage in the same snapshot as the rejecting write.
+    final rows = await _database
+        .customSelect(
+          r'''
+WITH unlocked_owners AS (
+  SELECT DISTINCT owner_id FROM public.phantom_link_proposal
+  WHERE user_id = $1 AND state = 'pending'
+    AND NOT (owner_id = ANY($2::text[]))
+), rejected AS (
   UPDATE public.phantom_link_proposal
   SET state = 'rejected'
   WHERE user_id = $1 AND state = 'pending'
-    AND id = ANY($2::text[]) AND owner_id = ANY($3::text[])
+    AND NOT EXISTS (SELECT 1 FROM unlocked_owners)
   RETURNING merge_id, owner_id
+), marked AS (
+  UPDATE public.phantom AS p
+  SET removal_requested_at = now()
+  FROM rejected AS r
+  JOIN public.phantom_merge AS m ON m.id = r.merge_id AND m.owner_id = r.owner_id
+  WHERE p.id = m.phantom_id AND p.owner_id = m.owner_id
+    AND p.removal_requested_at IS NULL
 )
-UPDATE public.phantom AS p
-SET removal_requested_at = now()
-FROM rejected AS r
-JOIN public.phantom_merge AS m ON m.id = r.merge_id AND m.owner_id = r.owner_id
-WHERE p.id = m.phantom_id AND p.owner_id = m.owner_id
-  AND p.removal_requested_at IS NULL
+SELECT owner_id FROM unlocked_owners
 ''',
-      [
-        userId,
-        TypedValue(Type.textArray, proposalIds),
-        TypedValue(Type.textArray, scope.ownerIds.toList()),
-      ],
-    );
+          variables: [
+            Variable.withString(userId),
+            Variable(TypedValue(Type.textArray, scope.ownerIds.toList())),
+          ],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('owner_id')};
   }
 
   @override
