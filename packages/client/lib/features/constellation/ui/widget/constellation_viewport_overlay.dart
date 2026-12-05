@@ -1039,6 +1039,8 @@ class _ConstellationViewportOverlayState
                                     const <ConstellationPerson>[])
                               if (peer.isNew) peer.id,
                           },
+                          newPhantomIds:
+                              widget.cubit.state.sessionNewOnFieldIds,
                           viewerId: widget.cubit.viewerId,
                           isOnMap: nodeByGraphId.containsKey,
                         ),

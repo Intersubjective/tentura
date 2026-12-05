@@ -6,6 +6,8 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
+import 'package:tentura/features/graph/domain/entity/node_details.dart';
+
 import '../../domain/constellation_trust_chain.dart';
 import '../util/constellation_presentation_frame.dart';
 import 'constellation_node_ring_layer.dart';
@@ -16,12 +18,17 @@ const kConstellationFieldNewPulseDuration = Duration(milliseconds: 450);
 /// Graph ids of people in [newPersonIds] who are on the map (`fp:<id>`).
 Set<GraphNodeId> constellationNewOnFieldGraphIds({
   required Set<String> newPersonIds,
+  Set<String> newPhantomIds = const {},
   required String viewerId,
   required bool Function(GraphNodeId id) isOnMap,
 }) => {
   for (final personId in newPersonIds)
     if (personId != viewerId)
       if ('fp:$personId' case final graphId when isOnMap(graphId)) graphId,
+  for (final phantomId in newPhantomIds)
+    if (FieldPhantomNode.graphIdFor(phantomId) case final graphId
+        when isOnMap(graphId))
+      graphId,
 };
 
 /// Viewport-space accent rings for people new on the viewer's Field (#898).

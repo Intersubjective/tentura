@@ -103,6 +103,7 @@ Future<void> showConstellationAddPerson(
   await showPhantomCreateSheet(
     context,
     position: position,
+    onPersonCreated: cubit.markSessionNewOnField,
     onSaved: cubit.refreshAfterPhantomWrite,
     onImportContacts: (context) => showContactImportSheet(
       context,

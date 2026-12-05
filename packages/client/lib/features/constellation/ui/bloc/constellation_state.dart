@@ -99,6 +99,10 @@ abstract class ConstellationState extends StateBase with _$ConstellationState {
 
     /// Stored show/hide chips have been read for this session (#1047).
     @Default(false) bool visibilityRestored,
+
+    /// «Not on Tentura yet» people created this session until the viewer opens
+    /// them (#1369); survives field reloads, cleared on select.
+    @Default(<String>{}) Set<String> sessionNewOnFieldIds,
   }) = _ConstellationState;
 
   const ConstellationState._();
