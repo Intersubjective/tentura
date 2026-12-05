@@ -1459,14 +1459,22 @@ class _ConstellationBodyState extends State<ConstellationBody>
             (id: person.id, name: person.shownName, hasAccount: true),
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final repository = PhantomActions();
-    final saved = await showSuggestedTieSheet(
+    final l10n = L10n.of(context);
+    final target = await showSuggestedTieSheet(
       context,
       fromName: fromName,
       targets: targets,
       create: (toId, kind) =>
           repository.createTie(fromId: fromId, toId: toId, kind: kind),
     );
-    if (saved == true) await cubit.refreshAfterPhantomWrite();
+    if (target == null) return;
+    if (context.mounted && l10n != null) {
+      showSnackBarOn(
+        ScaffoldMessenger.maybeOf(context),
+        text: l10n.suggestedTieSaved(target.name),
+      );
+    }
+    await cubit.refreshAfterPhantomWrite();
   }
 
   Widget _buildContextOverlay(

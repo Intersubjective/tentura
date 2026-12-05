@@ -107,6 +107,8 @@ Future<void> showConstellationAddPerson(
     onImportContacts: (context) => showContactImportSheet(
       context,
       accountId: cubit.viewerId,
+      activePersonIds: () =>
+          cubit.state.field?.phantoms.map((person) => person.id),
       namesOnMap: () => [
         for (final person in cubit.fieldPeople)
           if (!person.isViewer)

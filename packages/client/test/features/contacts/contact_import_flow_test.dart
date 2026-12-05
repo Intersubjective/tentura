@@ -37,6 +37,7 @@ import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.da
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_composer_screen_harness.dart';
+import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
@@ -81,6 +82,202 @@ final _internalContactTerms = RegExp(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Contact preview totals and capacity', () {
+    const names = ['Anna Home', 'Boris Lane', 'Nora James'];
+    final total = RegExp(r'\b3\s+contacts?\b', caseSensitive: false);
+    for (final (format, file) in [
+      ('vCard', _names(names)),
+      (
+        'CSV',
+        _ContactFile(
+          'contacts.csv',
+          utf8.encode('Name\n${names.join('\n')}\n'),
+        ),
+      ),
+    ]) {
+      testWidgets(
+        '$format shows the total before updating the selected count',
+        (
+          tester,
+        ) async {
+          await _withField(tester, _ContactPicker(file), (flow) async {
+            await flow.openChecklist();
+            final countLine = find.textContaining(total).hitTestable();
+            int lines() => countLine.evaluate().length;
+            final initialCount = lines();
+            final aboveRows =
+                initialCount == 1 &&
+                tester.getBottomLeft(countLine).dy <
+                    tester.getTopLeft(_contactLabel(names.first)).dy;
+            expect(_rowChecks(), findsNWidgets(3));
+            for (final name in names) {
+              expect(_selected(tester, name), isFalse);
+            }
+
+            await flow.tick(names[0]);
+            await flow.tick(names[1]);
+            final selectingTwo = find
+                .textContaining(
+                  RegExp(
+                    r'\b3\s+contacts?\b.*\b2\s+selected\b',
+                    caseSensitive: false,
+                  ),
+                )
+                .hitTestable()
+                .evaluate()
+                .length;
+            await flow.tick(names[0]);
+            final selectingOne = find
+                .textContaining(
+                  RegExp(
+                    r'\b3\s+contacts?\b.*\b1\s+selected\b',
+                    caseSensitive: false,
+                  ),
+                )
+                .hitTestable()
+                .evaluate()
+                .length;
+
+            expect(flow.batches, isEmpty);
+            expect(
+              (initialCount, aboveRows, selectingTwo, selectingOne),
+              (1, true, 1, 1),
+              reason:
+                  'One visible line above the rows reports the total and '
+                  'tracks both checking and unchecking',
+            );
+          });
+        },
+      );
+    }
+
+    testWidgets(
+      'folded file duplicates count once and have their own row label',
+      (
+        tester,
+      ) async {
+        final file = _names(['Anna Home', ' anna home', 'Boris Lane']);
+        await _withField(
+          tester,
+          _ContactPicker(file),
+          (flow) async {
+            await flow.openChecklist();
+            expect(_rowChecks(), findsNWidgets(3));
+            expect(
+              _rowFor(
+                'Boris Lane',
+                _mark(_onMap),
+                others: const ['Anna Home', 'anna home'],
+              ),
+              findsOneWidget,
+            );
+            final totalAndDuplicates = find
+                .textContaining(
+                  RegExp(
+                    r'\b2\s+contacts?\b.*\b1\s+duplicat',
+                    caseSensitive: false,
+                  ),
+                )
+                .hitTestable();
+            final duplicate = find
+                .textContaining(
+                  RegExp(
+                    r'\bduplicat(?:e|ed)\b(?!s)|\brepeated\b',
+                    caseSensitive: false,
+                  ),
+                )
+                .hitTestable();
+            expect(
+              (
+                totalAndDuplicates.evaluate().length,
+                _rowFor(
+                  'anna home',
+                  duplicate,
+                  others: const ['Boris Lane', 'Anna Home'],
+                ).evaluate().length,
+              ),
+              (1, 1),
+              reason:
+                  'The repeated spelling is marked and the total counts Anna once',
+            );
+          },
+          existingName: 'Boris Lane',
+        );
+      },
+    );
+
+    testWidgets('an empty Field shows room for 200 contacts on a Russian phone', (
+      tester,
+    ) async {
+      const locale = Locale('ru');
+      await _withField(
+        tester,
+        _ContactPicker(_names(names)),
+        (flow) async {
+          await flow.openPicker(label: lookupL10n(locale).contactImportEntry);
+          expect(_searchField(russian: true), findsOneWidget);
+          expect(
+            find
+                .textContaining(
+                  RegExp(
+                    r'(?:добав|ещ[её]|остал|доступ|мест|свобод).*\b200\b|\b200\b.*(?:добав|ещ[её]|остал|доступ|мест|свобод)',
+                    caseSensitive: false,
+                  ),
+                )
+                .hitTestable(),
+            findsOneWidget,
+          );
+        },
+        existingActiveCount: 0,
+        locale: locale,
+      );
+    });
+    testWidgets('checking beyond capacity warns before any import is sent', (
+      tester,
+    ) async {
+      const names = ['Anna Home', 'Boris Lane', 'Nora James'];
+      await _withField(
+        tester,
+        _ContactPicker(_names(names)),
+        (flow) async {
+          await flow.openChecklist();
+          final capacity = find
+              .textContaining(
+                RegExp(
+                  r'(?=.*\b2\b)(?=.*\b(?:add|more|remain|available|left|capacity|places?|slots?))',
+                  caseSensitive: false,
+                ),
+              )
+              .hitTestable();
+          final warning = find
+              .textContaining(
+                RegExp(
+                  r'\b1\b.*(?:not be added|won.t be added|cannot be added|can.t be added|skipped)',
+                  caseSensitive: false,
+                ),
+              )
+              .hitTestable();
+          final availableBeforeSelection = capacity.evaluate().length;
+          for (final name in names.take(2)) {
+            await flow.tick(name);
+          }
+          expect(warning, findsNothing);
+          await flow.tick(names.last);
+          final warningAfterThird = warning.evaluate().length;
+          await flow.tick(names.last);
+          expect(warning, findsNothing);
+          expect(flow.batches, isEmpty);
+          expect(
+            (availableBeforeSelection, warningAfterThird),
+            (1, 1),
+            reason: 'Two places remain and checking a third shows the warning',
+          );
+        },
+        existingActiveCount: 198,
+      );
+    });
+  });
 
   group('Recovering from contact import failures', () {
     const names = ['Anna Kim', 'Boris Lane', 'Nora James'];
@@ -1569,18 +1766,37 @@ Future<void> _withField(
   FutureOr<Object?> Function(AvatarWireCall)? respond,
   Map<String, Object?>? Function(AvatarWireCall)? uploadErrorFor,
   Locale locale = const Locale('en'),
+  String existingName = '  Mira Lane  ',
+  int? existingActiveCount,
 }) async {
   final previousPicker = FilePickerPlatform.instance;
   FilePickerPlatform.instance = picker;
   addTearDown(() => FilePickerPlatform.instance = previousPicker);
   final wire = PrivateAvatarWire(
-    accountlessDisplayName: '  Mira Lane  ',
+    accountlessDisplayName: existingName,
     contacts: const {accountHolderId: '  Sam Reed  '},
     uploadErrorFor: uploadErrorFor,
     responseFor: (call) async {
       final custom = await respond?.call(call);
       if (custom != null) return custom;
       switch (call.field) {
+        case 'constellationField' when existingActiveCount != null:
+          return constellationFieldWire(
+            now: avatarFixtureTime,
+            viewerId: avatarViewer.id,
+            contacts: const {accountHolderId: '  Sam Reed  '},
+            phantoms: [
+              for (var index = 0; index < existingActiveCount; index++)
+                {
+                  ...constellationPhantomWire(
+                    'PH${index.toString().padLeft(12, '0')}',
+                    'Existing Person $index',
+                    now: avatarFixtureTime,
+                  ),
+                  'ownerId': avatarViewer.id,
+                },
+            ],
+          )['constellationField'];
         case 'personTags':
         case 'personAutoTags':
         case 'personTagMemberships':
@@ -1635,7 +1851,9 @@ Future<void> _withField(
     expect(cubit.state.loadError, isNull);
     expect(
       cubit.state.field?.phantoms.map((person) => person.id),
-      contains(accountlessId),
+      existingActiveCount == null
+          ? contains(accountlessId)
+          : hasLength(existingActiveCount),
     );
     expect(cubit.state.field?.directContactIds, contains(accountHolderId));
     final phone = locale.languageCode == 'ru';

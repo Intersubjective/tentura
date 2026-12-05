@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
@@ -19,6 +21,7 @@ import '../bloc/contact_import_cubit.dart';
 Future<void> showContactImportSheet(
   BuildContext context, {
   required String accountId,
+  required Iterable<String>? Function() activePersonIds,
   required Iterable<String> Function() namesOnMap,
   required Future<void> Function() onImported,
 }) async {
@@ -56,15 +59,24 @@ Future<void> showContactImportSheet(
     limitCompactHeight: true,
     builder: (_) => BlocProvider(
       create: (_) => ContactImportCubit(import, contacts),
-      child: _ContactImportSheet(onMap: onMap, onImported: onImported),
+      child: _ContactImportSheet(
+        onMap: onMap,
+        activePersonIds: activePersonIds,
+        onImported: onImported,
+      ),
     ),
   );
 }
 
 class _ContactImportSheet extends StatelessWidget {
-  const _ContactImportSheet({required this.onMap, required this.onImported});
+  const _ContactImportSheet({
+    required this.onMap,
+    required this.activePersonIds,
+    required this.onImported,
+  });
 
   final Set<String> onMap;
+  final Iterable<String>? Function() activePersonIds;
   final Future<void> Function() onImported;
 
   @override
@@ -73,10 +85,30 @@ class _ContactImportSheet extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final cubit = context.read<ContactImportCubit>();
     final state = context.watch<ContactImportCubit>().state;
-    final visible = [
-      for (final (index, row) in state.rows.indexed)
-        if (ContactImportRow.foldName(row.name).contains(state.query)) index,
-    ];
+    final activeIds = activePersonIds()?.toSet();
+    final namesInFile = <String>{};
+    final duplicates = <int>{};
+    final visible = <int>[];
+    var selectedCount = 0;
+    for (final (index, row) in state.rows.indexed) {
+      final name = ContactImportRow.foldName(row.name);
+      if (name.isNotEmpty && !namesInFile.add(name)) duplicates.add(index);
+      if (name.contains(state.query)) visible.add(index);
+      if (row.selected) selectedCount++;
+      if (row.outcome case PhantomImportCreated(:final id)) {
+        // The Field may already include a replayed or recently saved row.
+        activeIds?.add(id);
+      }
+    }
+    final remaining = activeIds == null
+        ? null
+        : max(0, kMaxActivePhantomsPerOwner - activeIds.length);
+    final overCapacity = remaining == null ? 0 : selectedCount - remaining;
+    final countLine = l10n.contactImportPreview(
+      state.rows.length - duplicates.length,
+      duplicates.length,
+      selectedCount,
+    );
     return PopScope(
       canPop: !state.busy,
       child: Padding(
@@ -86,9 +118,27 @@ class _ContactImportSheet extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    l10n.contactImportEntry,
-                    style: Theme.of(context).textTheme.titleLarge,
+                  child: Semantics(
+                    header: true,
+                    label: l10n.contactImportEntry,
+                    explicitChildNodes: true,
+                    child: Wrap(
+                      spacing: tt.rowGap,
+                      children: [
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            countLine,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        if (remaining != null)
+                          TenturaStatusText(
+                            l10n.contactImportCapacity(remaining),
+                            maxLines: null,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 IconButton(
@@ -144,6 +194,7 @@ class _ContactImportSheet extends StatelessWidget {
                       return _ContactRow(
                         key: ValueKey(index),
                         row: row,
+                        duplicate: duplicates.contains(index),
                         onMap:
                             row.created ||
                             onMap.contains(ContactImportRow.foldName(row.name)),
@@ -160,6 +211,15 @@ class _ContactImportSheet extends StatelessWidget {
                 ],
               ),
             ),
+            if (overCapacity > 0)
+              Semantics(
+                liveRegion: true,
+                child: TenturaStatusText(
+                  l10n.contactImportOverCapacity(overCapacity),
+                  tone: TenturaTone.warn,
+                  maxLines: null,
+                ),
+              ),
             if (state.showFailure) Text(l10n.contactImportFailed),
             if (state.busy) const LinearProgressIndicator(),
             FilledButton(
@@ -180,6 +240,7 @@ class _ContactImportSheet extends StatelessWidget {
 class _ContactRow extends StatelessWidget {
   const _ContactRow({
     required this.row,
+    required this.duplicate,
     required this.onMap,
     required this.onSelected,
     required this.onEdited,
@@ -187,6 +248,7 @@ class _ContactRow extends StatelessWidget {
   });
 
   final ContactImportRow row;
+  final bool duplicate;
   final bool onMap;
   final ValueChanged<bool?>? onSelected;
   final ValueChanged<String>? onEdited;
@@ -213,7 +275,11 @@ class _ContactRow extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: tt.tightGap),
       child: Row(
         children: [
-          Checkbox(value: row.selected, onChanged: onSelected),
+          Checkbox(
+            value: row.selected,
+            onChanged: onSelected,
+            semanticLabel: row.name,
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,6 +300,8 @@ class _ContactRow extends StatelessWidget {
                     l10n.contactImportShortName(kTitleMinLength),
                     style: statusStyle,
                   ),
+                if (duplicate)
+                  Text(l10n.contactImportDuplicate, style: statusStyle),
                 if (onMap) Text(l10n.contactImportOnMap, style: statusStyle),
                 if (outcomeMessage != null)
                   Text(outcomeMessage, style: statusStyle),

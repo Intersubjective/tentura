@@ -1,3 +1,4 @@
+const kMaxActivePhantomsPerOwner = 200;
 const kContactImportMaxRows = 1000;
 const kContactImportMaxEmailLength = 254;
 const kContactImportMaxPhoneLength = 64;
