@@ -3,12 +3,13 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
-    show RenderAnimatedOpacity, RenderOpacity;
+    show MatrixUtils, RenderAnimatedOpacity, RenderOpacity;
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -26,10 +27,13 @@ import 'package:tentura/features/constellation/domain/port/constellation_field_s
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_search_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_temporary_outline.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/fake_clock_port.dart';
@@ -218,6 +222,7 @@ Future<ConstellationCubit> _mount(
   Locale locale = const Locale('en'),
   ThemeData? theme,
   bool includeOtherItems = true,
+  ConstellationPresentationFrameHolder? presentationFrameHolder,
 }) async {
   const operation = 'ConstellationFieldFetch';
   final sent = <WireSent>[];
@@ -247,6 +252,7 @@ Future<ConstellationCubit> _mount(
     locale: locale,
     theme: theme,
     disableAnimations: true,
+    presentationFrameHolder: presentationFrameHolder,
     wrapBody: (body) => Column(
       children: [
         ConstellationAppBarRow(legendExpanded: false, onToggleLegend: () {}),
@@ -384,6 +390,70 @@ bool _hasSelection(Finder node) => _inside(
   ),
 ).evaluate().isNotEmpty;
 
+final _mapCanvas = find.byKey(const ValueKey('constellation.nodeRings'));
+final _personPanel = find.byType(PhantomContextPanel);
+
+Offset? _reachableMapPoint(
+  ConstellationPresentationFrame frame,
+  String id,
+  Rect visibleMap,
+) {
+  for (final rect in [
+    frame.bodies[id],
+    frame.labels[id],
+    frame.tapTargets[id],
+  ]) {
+    if (rect == null || !rect.overlaps(visibleMap)) continue;
+    final visible = rect.intersect(visibleMap);
+    if (resolveConstellationTap(frame, visible.center) == id) {
+      return visible.center;
+    }
+    // A neighbouring node can cover the centre while leaving an edge usable.
+    for (var y = visible.top + 0.5; y < visible.bottom; y++) {
+      for (var x = visible.left + 0.5; x < visible.right; x++) {
+        final point = Offset(x, y);
+        if (resolveConstellationTap(frame, point) == id) return point;
+      }
+    }
+  }
+  return null;
+}
+
+Map<String, List<(SemanticsNode, Rect)>> _mapSemantics(WidgetTester tester) {
+  const prefix = 'constellation.mapNode:';
+  final matches = <String, List<(SemanticsNode, Rect)>>{};
+  void visit(SemanticsNode node, Matrix4 parentToScreen) {
+    final transform = node.transform;
+    final toScreen = transform == null
+        ? parentToScreen
+        : parentToScreen.multiplied(transform);
+    final identifier = node.getSemanticsData().identifier;
+    if (identifier.startsWith(prefix)) {
+      (matches[identifier.substring(prefix.length)] ??= []).add(
+        (node, MatrixUtils.transformRect(toScreen, node.rect)),
+      );
+    }
+    node.visitChildren((child) {
+      visit(child, toScreen);
+      return true;
+    });
+  }
+
+  final owner = tester.binding.renderViews.single.owner!.semanticsOwner!;
+  final logicalScale = 1 / tester.view.devicePixelRatio;
+  visit(
+    owner.rootSemanticsNode!,
+    Matrix4.diagonal3Values(logicalScale, logicalScale, 1),
+  );
+  return matches;
+}
+
+void _expectPersonPanel(ConstellationCubit cubit, String id, String name) {
+  expect(cubit.state.selectedPhantomId, id);
+  expect(_personPanel, findsOneWidget);
+  expect(_inside(_personPanel, find.text(name)), findsOneWidget);
+}
+
 void main() {
   final phantoms = _peopleNotOnTentura
       .map((person) => 'fh:${person.$1}')
@@ -402,6 +472,104 @@ void main() {
       ['Пока не здесь', 'Ещё не здесь', 'Еще не здесь'],
     ),
   ];
+
+  testWidgets(
+    'the default phone map exposes reachable touch and accessibility targets',
+    (tester) async {
+      final holder = ConstellationPresentationFrameHolder();
+      final cubit = await _mount(
+        tester,
+        locale: const Locale('ru'),
+        presentationFrameHolder: holder,
+      );
+      expect(find.byType(ConstellationTextView), findsNothing);
+      expect(_mapCanvas, findsOneWidget);
+      final scale = cubit.graphController.cameraScale;
+      final expectedIds = {..._otherGraphIds, ...phantoms};
+      final frame = holder.frame!;
+      expect(frame.bodies.keys, unorderedEquals(expectedIds));
+      final viewport = Offset.zero & kPhoneSurface;
+      final canvas = tester.getRect(_mapCanvas);
+      final mapBounds = canvas.intersect(viewport).shift(-canvas.topLeft);
+      final semantics = _mapSemantics(tester);
+      final failures = <String>[];
+      for (final id in expectedIds) {
+        final target = frame.tapTargets[id];
+        if (target == null || target.shortestSide < kMinInteractiveDimension) {
+          failures.add('$id needs a 48×48 target, got $target');
+        }
+        if (_reachableMapPoint(frame, id, mapBounds) == null) {
+          failures.add('$id has no reachable point in the visible map');
+        }
+
+        final matches = semantics[id] ?? [];
+        if (matches.length != 1) {
+          failures.add('$id needs one semantics node, got ${matches.length}');
+          continue;
+        }
+        final (node, rect) = matches.single;
+        if (!node.getSemanticsData().hasAction(SemanticsAction.tap)) {
+          failures.add('$id is missing the accessible tap action');
+        }
+        if (rect.shortestSide < kMinInteractiveDimension - 0.001 ||
+            rect.intersect(viewport) != rect) {
+          failures.add('$id needs a 48×48 on-screen semantics rect, got $rect');
+        }
+        final resolved = resolveConstellationTap(
+          frame,
+          rect.center - canvas.topLeft,
+        );
+        if (resolved != id) {
+          failures.add('$id semantics centre hits $resolved');
+        }
+      }
+
+      for (final (id, name) in _peopleNotOnTentura) {
+        final currentCanvas = tester.getRect(_mapCanvas);
+        final point = _reachableMapPoint(
+          holder.frame!,
+          'fh:$id',
+          currentCanvas.intersect(viewport).shift(-currentCanvas.topLeft),
+        );
+        if (point == null) {
+          failures.add('$name cannot be tapped at default zoom');
+          continue;
+        }
+        expect(cubit.graphController.cameraScale, scale);
+        await tester.tapAt(currentCanvas.topLeft + point);
+        await tester.pumpAndSettle();
+        _expectPersonPanel(cubit, id, name);
+        await tester.tap(_inside(_personPanel, find.byIcon(Icons.close)));
+        await tester.pumpAndSettle();
+        expect(cubit.state.selectedPhantomId, isNull);
+      }
+
+      for (final (id, name) in _peopleNotOnTentura) {
+        final matches = _mapSemantics(tester)['fh:$id'] ?? [];
+        if (matches.length != 1) {
+          failures.add('$name cannot be selected by its semantics identifier');
+          continue;
+        }
+        final (node, _) = matches.single;
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+        await tester.pumpAndSettle();
+        _expectPersonPanel(cubit, id, name);
+      }
+
+      final closePanel = _inside(_personPanel, find.byIcon(Icons.close));
+      if (closePanel.evaluate().isNotEmpty) {
+        await tester.tap(closePanel);
+        await tester.pumpAndSettle();
+      }
+      await _switchView(tester, listMode);
+      expect(find.byType(ConstellationTextView), findsOneWidget);
+      await _switchView(tester, mapMode);
+      expect(find.byType(ConstellationTextView), findsNothing);
+      expect(_mapCanvas, findsOneWidget);
+      expect(cubit.graphController.cameraScale, scale);
+      expect(failures, isEmpty);
+    },
+  );
 
   test(
     'English and Russian catalogs provide Field copy without internal terms',

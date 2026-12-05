@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
+import 'package:tentura/design_system/tentura_window_class.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
@@ -1443,11 +1444,99 @@ class ConstellationSceneController {
   void fitWholeField(
     EdgeInsets insets, {
     List<({Offset centre, Size size})> fixedControls = const [],
-  }) => fitNodes(
-    insets,
-    reserveNodeRadius: true,
-    fixedControls: fixedControls,
-  );
+  }) {
+    fitNodes(
+      insets,
+      reserveNodeRadius: true,
+      fixedControls: fixedControls,
+    );
+    _separateCompactFieldTargets(insets, fixedControls);
+  }
+
+  /// Makes room for full-size targets in a compact Field with placeholders.
+  /// Positions are applied to the scene only, so saved anchors still describe
+  /// the user's arrangement. Keep the fitted camera and the nodes that
+  /// already have room. If the rest cannot fit, keep the original layout.
+  void _separateCompactFieldTargets(
+    EdgeInsets insets,
+    List<({Offset centre, Size size})> fixedControls,
+  ) {
+    final viewport = graphController.viewportSize;
+    if (viewport == null ||
+        windowClassForWidth(viewport.width) != WindowClass.compact) {
+      return;
+    }
+    final snapshot = graphController.renderSnapshot;
+    final nodes = snapshot.topology.nodesById;
+    if (!nodes.values.any((node) => node.payload is FieldPhantomNode)) {
+      return;
+    }
+    final scale = graphController.cameraScale;
+    final diameter = nodes.values.fold(
+      kMinInteractiveDimension,
+      (extent, node) => math.max(extent, node.size.longestSide * scale),
+    );
+    // Leave a pixel between boxes so Chrome's rounding cannot join them.
+    final step = diameter.ceilToDouble() + 1;
+    final usable = insets.deflateRect(Offset.zero & viewport);
+    final centres = usable.deflate(step / 2);
+    if (centres.isEmpty) return;
+    final columns = (centres.width / step).floor() + 1;
+    final rows = (centres.height / step).floor() + 1;
+    if (nodes.length > columns * rows) return;
+
+    final occupied = [
+      for (final control in fixedControls)
+        Rect.fromCenter(
+          center: graphController.sceneToViewportLocal(control.centre),
+          width: control.size.width,
+          height: control.size.height,
+        ),
+    ];
+    final displaced = <GraphNodeId, Offset>{};
+    final targets = <GraphNodeId, ScenePoint>{};
+    Rect targetAt(Offset point) =>
+        Rect.fromCenter(center: point, width: step, height: step);
+    bool hasRoom(Offset point) =>
+        point.dx >= centres.left &&
+        point.dx <= centres.right &&
+        point.dy >= centres.top &&
+        point.dy <= centres.bottom &&
+        !occupied.any(targetAt(point).overlaps);
+    for (final id in nodes.keys) {
+      final position = snapshot.resolveTargetPosition(id);
+      if (position == null) return;
+      final centre = graphController.sceneToViewportLocal(
+        Offset(position.x, position.y),
+      );
+      if (hasRoom(centre)) {
+        occupied.add(targetAt(centre));
+        targets[id] = position;
+      } else {
+        displaced[id] = centre;
+      }
+    }
+    if (displaced.isEmpty) return;
+    for (final MapEntry(key: id, value: origin) in displaced.entries) {
+      Offset? nearest;
+      var distance = double.infinity;
+      for (var row = 0; row < rows; row++) {
+        for (var column = 0; column < columns; column++) {
+          final candidate = centres.topLeft + Offset(column * step, row * step);
+          final squaredDistance = (candidate - origin).distanceSquared;
+          if (squaredDistance < distance && hasRoom(candidate)) {
+            distance = squaredDistance;
+            nearest = candidate;
+          }
+        }
+      }
+      if (nearest == null) return;
+      occupied.add(targetAt(nearest));
+      final position = graphController.viewportLocalToScene(nearest);
+      targets[id] = ScenePoint(x: position.dx, y: position.dy);
+    }
+    graphController.animateTo(targets, animate: false);
+  }
 
   /// Scene pixels [GraphController.fitToRect] reserves around a fitted rect
   /// by default.
