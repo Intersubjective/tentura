@@ -529,9 +529,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     }
     _magnetTagsSubscription = _peopleTags?.changes.listen((_) {
       if (!mounted || !_peopleTags.hasLoaded) return;
-      context.read<ConstellationCubit>().refreshTagMagnets({
-        for (final tag in _peopleTags.tags) tag.id,
-      });
+      final cubit = context.read<ConstellationCubit>()
+        ..refreshTagMagnets({for (final tag in _peopleTags.tags) tag.id});
+      _retainUsedOwnTags(cubit.state.field);
     });
   }
 
@@ -1812,6 +1812,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 previous.visibility != current.visibility ||
                 previous.field != current.field,
             listener: (context, state) {
+              _retainUsedOwnTags(state.field);
               final selection = maybeConstellationSelection(context);
               if (selection == null || !selection.state.arranging) {
                 return;
@@ -2212,66 +2213,91 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
   }
 
-  Widget _buildTagRow(BuildContext context) {
-    final cubit = context.read<ConstellationCubit>();
-    final field = cubit.state.field;
+  List<PersonTag> _usedOwnTags(ConstellationField field, PeopleTagsCase store) {
+    final accountIds = {for (final person in field.peers) person.id};
+    final placeholderTagIds = {
+      for (final person in field.phantoms) ...person.ownTagIds,
+    };
+    return [
+      for (final tag in store.tags)
+        if (placeholderTagIds.contains(tag.id) ||
+            store.peopleInTag(tag.id).any(accountIds.contains))
+          tag,
+    ];
+  }
+
+  void _retainUsedOwnTags(ConstellationField? field) {
+    final store = _peopleTags;
+    final lens = maybeConstellationTagLens(context);
     if (field == null ||
-        constellationFieldHasNoContacts(field, cubit.viewerId)) {
-      return const SizedBox.shrink();
+        store == null ||
+        !store.hasLoaded ||
+        lens == null ||
+        lens.state.selectedOwn.isEmpty) {
+      return;
     }
+    lens.retainOwnTags({for (final tag in _usedOwnTags(field, store)) tag.id});
+  }
+
+  Widget _buildTagRow(BuildContext context) {
     final store = _peopleTags;
     final lensCubit = maybeConstellationTagLens(context);
     if (store == null || lensCubit == null) return const SizedBox.shrink();
+    final viewerId = context.read<ConstellationCubit>().viewerId;
     final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: tt.tightGap),
-      child: StreamBuilder<void>(
-        stream: store.changes,
-        builder: (context, _) =>
-            BlocBuilder<ConstellationTagLensCubit, ConstellationTagFilter>(
-              bloc: lensCubit,
-              builder: (context, filter) => ConstellationTagRow(
-                ownTags: store.tags,
-                onPlaceMagnet:
-                    context.read<ConstellationCubit>().state.tagView == null &&
-                        widget.peopleTagsEnabled
-                    ? _placeTagMagnet
-                    : null,
-                onMagnetDrop: _placeTagMagnet,
-                autoTags: ConstellationAutoTagKind.values,
-                filter: filter,
-                onToggleOwn: lensCubit.toggleOwn,
-                onToggleAuto: lensCubit.toggleAuto,
-                onModeChanged: lensCubit.setMode,
-                onAddTag: () => unawaited(
-                  showTagEditorDialog(
-                    context,
-                    onSave: (name, glyph, color) => store.createTag(
-                      name: name,
-                      glyph: glyph,
-                      color: color,
-                    ),
-                  ),
-                ),
-                onShowAll: () => showConstellationAllTagsSheet(
-                  context: context,
-                  lensCubit: lensCubit,
-                  ownTags: store.tags,
+    return BlocBuilder<ConstellationCubit, ConstellationState>(
+      buildWhen: (previous, current) =>
+          previous.field != current.field ||
+          previous.tagView != current.tagView,
+      builder: (context, state) {
+        final field = state.field;
+        if (field == null || constellationFieldHasNoContacts(field, viewerId)) {
+          return const SizedBox.shrink();
+        }
+        void addTag() => unawaited(
+          showTagEditorDialog(
+            context,
+            onSave: (name, glyph, color) =>
+                store.createTag(name: name, glyph: glyph, color: color),
+          ),
+        );
+        return Padding(
+          padding: EdgeInsets.symmetric(vertical: tt.tightGap),
+          child: StreamBuilder<void>(
+            stream: store.changes,
+            builder: (context, _) {
+              final ownTags = _usedOwnTags(field, store);
+              return BlocBuilder<
+                ConstellationTagLensCubit,
+                ConstellationTagFilter
+              >(
+                bloc: lensCubit,
+                builder: (context, filter) => ConstellationTagRow(
+                  ownTags: ownTags,
+                  onPlaceMagnet:
+                      state.tagView == null && widget.peopleTagsEnabled
+                      ? _placeTagMagnet
+                      : null,
+                  onMagnetDrop: _placeTagMagnet,
                   autoTags: ConstellationAutoTagKind.values,
-                  onAddTag: () => unawaited(
-                    showTagEditorDialog(
-                      context,
-                      onSave: (name, glyph, color) => store.createTag(
-                        name: name,
-                        glyph: glyph,
-                        color: color,
-                      ),
-                    ),
+                  filter: filter,
+                  onToggleOwn: lensCubit.toggleOwn,
+                  onToggleAuto: lensCubit.toggleAuto,
+                  onModeChanged: lensCubit.setMode,
+                  onAddTag: addTag,
+                  onShowAll: () => showConstellationAllTagsSheet(
+                    context: context,
+                    lensCubit: lensCubit,
+                    ownTags: ownTags,
+                    autoTags: ConstellationAutoTagKind.values,
+                    onAddTag: addTag,
                   ),
                 ),
-              ),
-            ),
-      ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 

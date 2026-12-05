@@ -69,7 +69,8 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
     Widget list(ConstellationTagFilter filter) => _buildList(
       context,
       filter: filter,
-      ownTagIdsOf: lensCubit?.ownTagIdsOf ?? store?.tagsOfPerson,
+      ownTagIdsOf:
+          lensCubit?.ownTagIdsOf ?? store?.tagsOfPerson ?? (_) => const {},
     );
     Widget filtered() => lensCubit == null
         ? list(const ConstellationTagFilter())
@@ -88,7 +89,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
   Widget _buildList(
     BuildContext context, {
     required ConstellationTagFilter filter,
-    required Set<String> Function(String personId)? ownTagIdsOf,
+    required Set<String> Function(String personId) ownTagIdsOf,
   }) {
     return BlocConsumer<ConstellationCubit, ConstellationState>(
       listenWhen: (previous, current) =>
@@ -198,7 +199,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
         final lens = ConstellationTagLens(
           filter: filter,
           people: field.peers,
-          ownTagIdsOf: ownTagIdsOf ?? (_) => const {},
+          ownTagIdsOf: ownTagIdsOf,
           viewerId: cubit.viewerId,
         );
         final matching = [
@@ -209,9 +210,20 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
         ];
         final matchingPhantoms = [
           for (final phantom in phantoms)
-            if (constellationNameMatches(phantom.displayName, _query)) phantom,
+            if (constellationNameMatches(phantom.displayName, _query) &&
+                filter.matchesPhantom(phantom))
+              phantom,
         ];
         final store = _peopleTags;
+        final ownTags = {
+          for (final tag in store?.tags ?? const <PersonTag>[]) tag.id: tag,
+        };
+        final placeholderTags = {
+          for (final phantom in matchingPhantoms.whereType<Phantom>())
+            phantom.id: [
+              for (final id in phantom.ownTagIds) ?ownTags[id],
+            ],
+        };
         final direct = [
           for (final person in matching)
             if (!person.isViewer && person.isDirectContact) person,
@@ -231,6 +243,22 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
             selectedPersonId: state.selectedPersonId,
             onSelectRequest: cubit.selectRequest,
           ),
+        );
+
+        Widget placeholderRow(MapPlaceholder phantom) => _PersonRow(
+          rowKey: Key('constellation.text.phantom.${phantom.id}'),
+          id: phantom.id,
+          name: phantom.displayName,
+          privateAvatarObjectKey: phantom.privateAvatarObjectKey,
+          status: l10n.constellationPhantomStatus,
+          tagNames: [
+            for (final tag
+                in placeholderTags[phantom.id] ?? const <PersonTag>[])
+              tag.name,
+          ],
+          selected: state.selectedPhantomId == phantom.id,
+          isNewOnField: cubit.isNewOnField(phantom.id),
+          onTap: () => cubit.selectPhantom(phantom.id),
         );
 
         final items = <Widget>[
@@ -259,15 +287,20 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           for (final person in matching)
             if (person.isViewer) personGroup(person),
           if (_groupByTags && store != null)
-            ..._tagSections(
-              l10n,
-              store,
-              [
-                for (final person in matching)
-                  if (!person.isViewer) person,
-              ],
-              personGroup,
-            )
+            ..._tagSections(l10n, ownTags, [
+              for (final person in matching)
+                if (!person.isViewer)
+                  (
+                    tagIds: ownTagIdsOf(person.id),
+                    row: () => personGroup(person),
+                  ),
+              for (final phantom in matchingPhantoms)
+                (
+                  tagIds: (placeholderTags[phantom.id] ?? const <PersonTag>[])
+                      .map((tag) => tag.id),
+                  row: () => placeholderRow(phantom),
+                ),
+            ])
           else ...[
             // Sections only when the field has both kinds of people.
             if (direct.isNotEmpty && others.isNotEmpty)
@@ -284,18 +317,8 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                 count: others.length,
               ),
             for (final person in others) personGroup(person),
+            for (final phantom in matchingPhantoms) placeholderRow(phantom),
           ],
-          for (final phantom in matchingPhantoms)
-            _PersonRow(
-              rowKey: Key('constellation.text.phantom.${phantom.id}'),
-              id: phantom.id,
-              name: phantom.displayName,
-              privateAvatarObjectKey: phantom.privateAvatarObjectKey,
-              status: l10n.constellationPhantomStatus,
-              selected: state.selectedPhantomId == phantom.id,
-              isNewOnField: cubit.isNewOnField(phantom.id),
-              onTap: () => cubit.selectPhantom(phantom.id),
-            ),
         ];
 
         return Column(
@@ -367,46 +390,37 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
   /// carry), then everyone without an own tag.
   List<Widget> _tagSections(
     L10n l10n,
-    PeopleTagsCase store,
-    List<ConstellationFieldPerson> people,
-    Widget Function(ConstellationFieldPerson person) personGroup,
+    Map<String, PersonTag> ownTags,
+    List<({Iterable<String> tagIds, Widget Function() row})> people,
   ) {
-    final tagged = store.taggedIds;
-    final without = [
-      for (final person in people)
-        if (!tagged.contains(person.id)) person,
-    ];
+    final byTag = <String, List<Widget Function()>>{};
+    final without = <Widget Function()>[];
+    for (final person in people) {
+      final tagIds = person.tagIds.where(ownTags.containsKey).toSet();
+      if (tagIds.isEmpty) without.add(person.row);
+      for (final id in tagIds) {
+        (byTag[id] ??= []).add(person.row);
+      }
+    }
+
     return [
-      for (final tag in store.tags)
-        ..._tagSection(tag, store.peopleInTag(tag.id), people, personGroup),
+      for (final tag in ownTags.values)
+        if (byTag[tag.id] case final rows?) ...[
+          TenturaSectionHeader(
+            key: Key('constellation.text.tag_section.${tag.id}'),
+            label: tag.name,
+            count: rows.length,
+          ),
+          for (final row in rows) row(),
+        ],
       if (without.isNotEmpty) ...[
         TenturaSectionHeader(
           key: const Key('constellation.text.tag_section.none'),
           label: l10n.constellationListWithoutOwnTags,
           count: without.length,
         ),
-        for (final person in without) personGroup(person),
+        for (final row in without) row(),
       ],
-    ];
-  }
-
-  List<Widget> _tagSection(
-    PersonTag tag,
-    Set<String> memberIds,
-    List<ConstellationFieldPerson> people,
-    Widget Function(ConstellationFieldPerson person) personGroup,
-  ) {
-    final members = [
-      for (final person in people)
-        if (memberIds.contains(person.id)) person,
-    ];
-    return [
-      TenturaSectionHeader(
-        key: Key('constellation.text.tag_section.${tag.id}'),
-        label: tag.name,
-        count: members.length,
-      ),
-      for (final person in members) personGroup(person),
     ];
   }
 
@@ -555,6 +569,7 @@ class _PersonRow extends StatelessWidget {
     this.isViewer = false,
     this.isNewOnField = false,
     this.status,
+    this.tagNames = const [],
   });
 
   final Key rowKey;
@@ -566,6 +581,7 @@ class _PersonRow extends StatelessWidget {
   final bool selected;
   final bool isNewOnField;
   final String? status;
+  final List<String> tagNames;
   final VoidCallback? onTap;
 
   @override
@@ -617,7 +633,12 @@ class _PersonRow extends StatelessWidget {
                       ? label
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [label, TenturaMetaText(status)],
+                          children: [
+                            label,
+                            TenturaMetaText(status),
+                            for (final tagName in tagNames)
+                              TenturaMetaText(tagName),
+                          ],
                         ),
                 ),
                 if (isNewOnField) ...[
