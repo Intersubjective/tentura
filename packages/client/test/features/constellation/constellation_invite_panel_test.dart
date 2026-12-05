@@ -665,6 +665,9 @@ class _PanelWire {
   final sent = <WireSent>[];
   final clipboard = <String>[];
 
+  List<String> get _annaTagIds =>
+      tagged && !removed ? _tags.keys.take(2).toList() : const [];
+
   List<Map<String, dynamic>> variablesFor(String operation) => [
     for (final call in sent)
       if (call.operationName == operation) call.variables,
@@ -686,13 +689,23 @@ class _PanelWire {
                 'glyph': tag.value[0],
                 'color': 2,
                 'ord': index,
-                'count': 0,
+                'count': _annaTagIds.contains(tag.key) ? 1 : 0,
                 'countOffField': 0,
               },
           ],
         };
       case 'PersonTagMemberships':
-        return {'personTagMemberships': <Object?>[]};
+        return {
+          'personTagMemberships': [
+            for (final tagId in _tags.keys)
+              {
+                '__typename': 'v2_PersonTagMembers',
+                'tagId': tagId,
+                'personIds': [if (_annaTagIds.contains(tagId)) _anna],
+                'inherited': <Object?>[],
+              },
+          ],
+        };
       case 'PersonAutoTags':
         return {'personAutoTags': <Object?>[]};
       case 'FieldSearch':
@@ -770,7 +783,7 @@ class _PanelWire {
             'id': _anna,
             'displayName': name,
             'hasPrivateAvatar': false,
-            'ownTagIds': tagged ? _tags.keys.take(2).toList() : <String>[],
+            'ownTagIds': _annaTagIds,
             'inviteState': inviteCreatedAt == null ? 'none' : 'live',
             'inviteCreatedAt': inviteCreatedAt?.toIso8601String(),
             'createdAt': _now
