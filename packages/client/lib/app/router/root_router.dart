@@ -655,6 +655,10 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     if (invitePath.path != uri.path) {
       return invitePath;
     }
+    final legacyGraph = transformLegacyTrustGraphDeepLink(uri);
+    if (legacyGraph.path != uri.path) {
+      return legacyGraph;
+    }
     if (_shouldScheduleUnknownHashRouteNotice(uri.path)) {
       UnknownHashRouteNotice.instance.schedule();
     }

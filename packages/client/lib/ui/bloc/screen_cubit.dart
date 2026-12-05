@@ -33,7 +33,9 @@ class ScreenCubit extends Cubit<ScreenState> {
 
   void back() => _effects.emit(const NavigateBack());
 
-  void showGraphFor(String id) => _navigateTo('$kPathGraph/$id');
+  // People graph button only (#1368 removes the caller). Opens the Field, not
+  // the retired trust-graph screen.
+  void showGraphFor(String _) => showConstellation();
 
   /// [kind] lets the forwards graph name a Post as a post before the beacon
   /// itself has loaded (#501); omitted, the screen waits for the beacon.

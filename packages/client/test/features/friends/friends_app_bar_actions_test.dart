@@ -397,7 +397,7 @@ void main() {
 
       expect(
         effects.emitted.whereType<NavigatePush>().map((e) => e.path).toList(),
-        ['$kPathGraph/$accountId'],
+        [kPathConstellation],
       );
     });
 
