@@ -38,22 +38,35 @@ void main() {
       test(
         'routes according to the admission response after confirmation',
         () async {
-          for (final previewLapsed in [true, false]) {
-            await _expectRequestAdmission(
-              previewLapsed: previewLapsed,
-              result: ExistingInviteAcceptance.requestLapsed,
-              destinations: [],
-              route: NavigateReplaceTarget.home,
-            );
-          }
           await _expectRequestAdmission(
-            previewLapsed: true,
+            result: ExistingInviteAcceptance.requestLapsed,
+            destinations: [],
+            route: NavigateReplaceTarget.home,
+          );
+          await _expectRequestAdmission(
             result: ExistingInviteAcceptance.accepted,
             destinations: ['B1'],
             route: NavigateReplaceTarget.homeInboxTab,
           );
         },
       );
+
+      test('a closed preview cannot be accepted', () async {
+        repo.previewResult = _requestPreview(lapsed: true);
+
+        await cubit.start('I806d29daebbe');
+        expect(cubit.state.needsConfirmation, isTrue);
+        expect(cubit.state.pendingBeacon?.lapsed, isTrue);
+
+        await cubit.confirmAccept();
+        expect(repo.acceptCalls, 0);
+        expect(cubit.state.pendingInvite, isNull);
+        expect(postJoin.inviteBeaconIds, isEmpty);
+        expect(
+          effects.emitted.whereType<NavigateReplace>().map((e) => e.target),
+          [NavigateReplaceTarget.home],
+        );
+      });
 
       test(
         'keeps confirmation dismissed when a preview arrives after admission',
@@ -319,13 +332,12 @@ InvitePreview _requestPreview({required bool lapsed}) => InvitePreview(
 );
 
 Future<void> _expectRequestAdmission({
-  required bool previewLapsed,
   required ExistingInviteAcceptance result,
   required List<String> destinations,
   required NavigateReplaceTarget route,
 }) async {
   final repo = FakeInvitationAcceptPort()
-    ..previewResult = _requestPreview(lapsed: previewLapsed)
+    ..previewResult = _requestPreview(lapsed: false)
     ..acceptResult = result;
   final effects = FakeUiEffectPort();
   final postJoin = RecordingPostJoinNavigationCubit();
@@ -338,7 +350,7 @@ Future<void> _expectRequestAdmission({
 
   await cubit.start('I806d29daebbe');
   expect(cubit.state.needsConfirmation, isTrue);
-  expect(cubit.state.pendingBeacon?.lapsed, previewLapsed);
+  expect(cubit.state.pendingBeacon?.lapsed, isFalse);
   await cubit.confirmAccept();
 
   expect(repo.acceptCalls, 1);
@@ -369,7 +381,7 @@ Future<void> _expectRequestAdmission({
       'requests': destinations,
       'routes': [route],
     },
-    reason: 'Admission was $result (preview lapsed: $previewLapsed).',
+    reason: 'Admission was $result.',
   );
 }
 

@@ -799,10 +799,7 @@ function renderAnonymous(p) {
   });
   const lapsedNotice = lapsedRequestNotice(p, name);
   const why = lapsedNotice
-    ? `${lapsedNotice} ${t(
-        "You're still welcome on Tentura, and you're now connected with {name}.",
-        { name },
-      )}`
+    ? t("You're still welcome on Tentura, and you're now connected with {name}.", { name })
     : copy.why;
   // #601: a failed Google sign-in started here comes back to this invite
   // page with `?auth_error=`.
@@ -816,7 +813,7 @@ function renderAnonymous(p) {
     { class: 'content' },
     beaconOverlay(p),
     signedInFlash(),
-    el('h1', {}, t('{name} invited you to Tentura', { name })),
+    el('h1', {}, lapsedNotice ?? t('{name} invited you to Tentura', { name })),
     authError ? el('p', { class: 'error', role: 'alert' }, authError) : null,
     el('p', { class: 'invite-about' }, copy.about),
     el('p', {}, why),

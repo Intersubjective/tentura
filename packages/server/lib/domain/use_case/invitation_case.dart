@@ -323,14 +323,12 @@ final class InvitationCase extends UseCaseBase {
     String? requestId,
     String? callerUserId,
   ) async {
-    if (requestId == null) return null;
-    final pendingForwards = _pendingForwards;
-    if (pendingForwards == null) return null;
-    final senderId = await pendingForwards.findManualDeliverySender(
+    final delivery = await _pendingForwards?.findManualDelivery(
       code: code,
       beaconId: requestId,
     );
-    if (senderId == null) return null;
+    if (delivery == null) return null;
+    final (:senderId, :beaconId) = delivery;
     if (callerUserId != null &&
         await _userBlockRepository.isBlockedPair(
           a: callerUserId,
@@ -341,7 +339,7 @@ final class InvitationCase extends UseCaseBase {
 
     final BeaconEntity beacon;
     try {
-      beacon = await _beaconRepository.getBeaconById(beaconId: requestId);
+      beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
     } on IdNotFoundException {
       return null;
     } on BeaconStructuralOnlyException {
@@ -350,7 +348,7 @@ final class InvitationCase extends UseCaseBase {
     if (beacon.kind != BeaconKind.request ||
         beacon.status != BeaconStatus.closed ||
         await _requestAuthorBlocksCaller(beacon, senderId, callerUserId) ||
-        !await _guard.canReadContent(beaconId: requestId, viewerId: senderId)) {
+        !await _guard.canReadContent(beaconId: beaconId, viewerId: senderId)) {
       return null;
     }
     return _previewResult(
@@ -410,12 +408,18 @@ final class InvitationCase extends UseCaseBase {
     String? callerUserId,
   ) async {
     final phantomId = invitation.phantomId;
-    final beaconId = phantomId == null ? invitation.beaconId : requestId;
+    final pendingForwards = _pendingForwards;
+    final beaconId = phantomId == null
+        ? invitation.beaconId
+        : requestId ??
+              await pendingForwards?.findClosedRequestShare(
+                phantomId: phantomId,
+                senderId: invitation.issuer.id,
+              );
     if (beaconId == null) return null;
 
     String? deliveredTo;
     var pending = false;
-    final pendingForwards = _pendingForwards;
     if (phantomId != null) {
       if (pendingForwards == null) return null;
       switch (codeStatus) {
@@ -460,7 +464,11 @@ final class InvitationCase extends UseCaseBase {
     } catch (_) {
       return null;
     }
-    if (phantomId != null && beacon.kind != BeaconKind.request) return null;
+    if (phantomId != null &&
+        (beacon.kind != BeaconKind.request ||
+            (requestId == null && beacon.status != BeaconStatus.closed))) {
+      return null;
+    }
 
     final issuerId = invitation.issuer.id;
     Future<bool> issuerCanReadContent() => _guard.canReadContent(
@@ -499,11 +507,14 @@ final class InvitationCase extends UseCaseBase {
       } else {
         if (codeStatus != InviteCodeStatus.available) return null;
         if (phantomId != null && beacon.status == BeaconStatus.closed) {
-          final senders = await _forwardEdgeRepository
-              .fetchDistinctSenderIdsByBeaconId(beaconId);
-          return senders.contains(issuerId) && await issuerCanReadContent()
-              ? _RequestOrPostExcerpt(_lapsedRequest(beacon))
-              : null;
+          if (!await issuerCanReadContent()) return null;
+          if (!pending &&
+              !(await _forwardEdgeRepository.fetchDistinctSenderIdsByBeaconId(
+                beaconId,
+              )).contains(issuerId)) {
+            return null;
+          }
+          return _RequestOrPostExcerpt(_lapsedRequest(beacon));
         }
         final canForward = await BeaconForwardPolicy.canForwardRequestInvite(
           beacon: beacon,

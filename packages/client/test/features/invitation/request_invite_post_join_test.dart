@@ -138,10 +138,10 @@ void main() {
   }
 
   for (final lapsed in [true, false]) {
-    final requestState = lapsed ? 'a closed Request' : 'an open Request';
     test(
-      'confirming $requestState invite consumes it and '
-      '${lapsed ? 'returns to Home' : 'hands the Request to Inbox'}',
+      lapsed
+          ? 'closing a closed Request invite returns to Home without accepting'
+          : 'confirming an open Request invite consumes it and hands it to Inbox',
       () async {
         final wire = _InviteHttp(
           lapsed: lapsed,
@@ -158,12 +158,17 @@ void main() {
           expect(cubit.state.needsConfirmation, isTrue);
           expect(cubit.state.pendingBeacon?.lapsed, lapsed);
           expect(cubit.state.pendingBeacon?.id, _requestId);
-          await cubit.confirmAccept();
+          if (lapsed) {
+            cubit.cancelAccept();
+          } else {
+            await cubit.confirmAccept();
+          }
 
           expect(wire.inviteRequests, [
             'GET $_previewPath',
-            'POST $_acceptPath',
+            if (!lapsed) 'POST $_acceptPath',
           ]);
+          expect(cubit.state.pendingInvite, isNull);
           expect(effects.emitted.whereType<ShowError>(), isEmpty);
           expect(_requestMessages(effects), isEmpty);
           expect(
@@ -318,7 +323,7 @@ void main() {
     for (final (lapsed, locale) in [(true, _ru), (false, _ru), (false, _en)]) {
       testWidgets(
         lapsed
-            ? 'accepting a closed Request in Russian on a phone stays on Home'
+            ? 'closing a closed Request invite in Russian on a phone returns to Home'
             : 'Request acceptance snackbar has one sentence and opens the same '
                   'Request in ${locale == _ru ? 'Russian' : 'English'}',
         (tester) async {
@@ -343,6 +348,22 @@ void main() {
             expect(app.accept.state.pendingBeacon?.lapsed, lapsed);
             expect(dialog, findsOneWidget);
             if (lapsed) {
+              final alert = tester.widget<AlertDialog>(
+                find.descendant(
+                  of: dialog,
+                  matching: find.bySubtype<AlertDialog>(),
+                ),
+              );
+              expect(alert.actions, hasLength(1));
+              expect(find.text('Закрыть'), findsOneWidget);
+              expect(
+                find.widgetWithText(TextButton, l10n.inviteAccept),
+                findsNothing,
+              );
+              expect(
+                find.widgetWithText(TextButton, l10n.buttonYes),
+                findsNothing,
+              );
               final closureCopy = find.text(
                 'Vadim пригласил вас в запрос «Fix the roof», но он уже закрыт.',
                 findRichText: true,
@@ -364,7 +385,7 @@ void main() {
                 of: dialog,
                 matching: find.widgetWithText(
                   TextButton,
-                  lapsed ? l10n.inviteAccept : l10n.buttonYes,
+                  lapsed ? l10n.buttonClose : l10n.buttonYes,
                 ),
               ),
             );
@@ -372,7 +393,7 @@ void main() {
 
             expect(wire.inviteRequests, [
               'GET $_previewPath',
-              'POST $_acceptPath',
+              if (!lapsed) 'POST $_acceptPath',
             ]);
             expect(dialog, findsNothing);
             expect(tester.takeException(), isNull);
