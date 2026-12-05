@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { assertNeutralInviteCopy } from './fixtures/neutral_invite_copy.mjs';
 import { installBrowserFake, landingReplaceTo } from './landing_browser_fake.mjs';
 
 const origin = 'https://tentura.test';
@@ -110,9 +111,9 @@ test('opening a bare used invite link shows the used-invite message and stays on
 
 // The API deliberately gives a blocked caller the same preview as an unknown
 // code, without the inviter or Request. Keep their messages identical too.
-for (const [lang, heading, body, title] of [
-  ['en', "This invite can't be opened", /^We couldn['’]t find this invite\.$/, 'Invite unavailable — Tentura'],
-  ['ru', 'Это приглашение не удалось открыть', /^Мы не нашли это приглашение\.$/, 'Приглашение недоступно — Tentura'],
+for (const [lang, heading, title] of [
+  ['en', "This invite can't be opened", 'Invite unavailable — Tentura'],
+  ['ru', 'Это приглашение не удалось открыть', 'Приглашение недоступно — Tentura'],
 ]) {
   test(`an unavailable invite shows neutral copy in ${lang}`, async () => {
     const { card, destination } = await openInvite(`unavailable-${lang}`, {
@@ -127,7 +128,10 @@ for (const [lang, heading, body, title] of [
     });
     assert.equal(card.querySelector('h1').textContent, heading);
     assert.equal(document.title, title);
-    assert.match(card.querySelector('p').textContent, body);
+    assertNeutralInviteCopy(lang, {
+      heading: card.querySelector('h1').textContent,
+      body: card.querySelector('p').textContent,
+    });
     assert.equal(destination(), null);
   });
 }

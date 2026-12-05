@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { renderLanding } from './landing_browser_fake.mjs';
+import { assertNeutralInviteCopy } from './fixtures/neutral_invite_copy.mjs';
+import { landingReplaceTo, renderLanding } from './landing_browser_fake.mjs';
 
 const invalidPreview = {
   codeStatus: 'invalid',
@@ -10,43 +11,75 @@ const invalidPreview = {
   inviter: null,
 };
 
-async function openInvite(code, language, preview) {
+async function openInvite(code, language, preview, { signedInReturn = false } = {}) {
   const pathname = `/invite/${code}`;
   const requests = [];
   const card = await renderLanding({
     pathname,
+    search: signedInReturn ? '?signed_in=1' : '',
     languages: [language],
+    storage: signedInReturn ? {
+      getItem: (key) => key === 'tentura_post_signup_done' ? '1' : null,
+      setItem() {},
+      removeItem() {},
+    } : undefined,
     fetchResponse: async (url, options) => {
       if (url === '/wasm-preload-manifest.json') return { ok: false, status: 404 };
       requests.push([url, options.credentials]);
       return { ok: true, status: 200, json: async () => preview };
     },
-  }, `${code}-${language}`);
+  }, `plain-invite-${code}-${language}-${preview.callerStatus}-${signedInReturn}`);
   assert.deepEqual(requests, [[`/api/v2${pathname}/preview`, 'include']]);
+  assert.equal(landingReplaceTo(card), null);
   return card;
 }
 
 function copy(card) {
+  const heading = card.querySelector('h1');
+  const body = card.querySelector('p');
+  assert.ok(heading?.isShownIn(card), 'the invite heading is visible');
+  assert.ok(body?.isShownIn(card), 'the invite explanation is visible');
   return {
-    heading: card.querySelector('h1')?.textContent,
-    body: card.querySelector('p')?.textContent,
+    heading: heading.textContent,
+    body: body.textContent,
   };
 }
 
-for (const [language, heading, body] of [
-  ['en', "This invite can't be opened", /^(?:We couldn['’]t find this invite\.)$/],
-  ['ru', 'Это приглашение не удалось открыть', /^Мы не нашли это приглашение\.$/],
-]) {
-  test(`unavailable invite copy is neutral in ${language}`, async () => {
-    // The preview endpoint returns this same wire payload for either block
-    // direction and for an unknown code.
-    const blocked = copy(await openInvite('I806d29daebbe', language, invalidPreview));
-    const reverseBlock = copy(await openInvite('I806d29daebbd', language, invalidPreview));
-    const unknown = copy(await openInvite('I806d29daebbf', language, invalidPreview));
-    assert.deepEqual(blocked, unknown);
-    assert.deepEqual(reverseBlock, unknown);
-    assert.match(unknown.body, body);
-    assert.equal(unknown.heading, heading);
+for (const language of ['en', 'ru']) {
+  for (const [callerStatus, visitor] of [
+    ['anonymous', 'an anonymous visitor'],
+    ['existing-user', 'a signed-in visitor'],
+  ]) {
+    test(`plain invite failures show the same neutral page to ${visitor} in ${language}`, async () => {
+      const preview = { ...invalidPreview, callerStatus };
+      const rendered = [];
+      // Neither direction of a block can be distinguished from an unknown
+      // code at the preview boundary.
+      const codes = {
+        inviterBlockedCaller: 'I806d29daebbe',
+        callerBlockedInviter: 'I806d29daebbd',
+        unknown: 'I806d29daebbf',
+      };
+      for (const code of Object.values(codes)) {
+        const card = await openInvite(code, language, preview);
+        assert.doesNotMatch(card.textContent, /Morgan Gardener|Help plant the community garden/);
+        assert.ok(document.title.trim(), 'the invite page has a title');
+        rendered.push({ ...copy(card), title: document.title });
+      }
+      const [inviterBlockedCaller, callerBlockedInviter, unknown] = rendered;
+      assert.deepEqual(inviterBlockedCaller, unknown);
+      assert.deepEqual(callerBlockedInviter, unknown);
+      assertNeutralInviteCopy(language, unknown);
+    });
+  }
+
+  test(`returning from sign-in keeps the neutral plain invite copy in ${language}`, async () => {
+    const preview = { ...invalidPreview, callerStatus: 'existing-user' };
+    const code = 'I806d29daebc0';
+    const direct = copy(await openInvite(code, language, preview));
+    const returned = copy(await openInvite(code, language, preview, { signedInReturn: true }));
+    assert.deepEqual(returned, direct);
+    assertNeutralInviteCopy(language, returned);
   });
 }
 

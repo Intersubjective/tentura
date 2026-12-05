@@ -637,7 +637,7 @@ function renderInvalid(p) {
   }
   let title = 'Invite unavailable — Tentura';
   let heading = "This invite can't be opened";
-  let message = 'We couldn’t find this invite.';
+  let message = "This invite isn't available.";
   switch (p.codeStatus) {
     case 'blocked':
       heading = 'Invite unavailable';

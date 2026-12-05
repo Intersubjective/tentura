@@ -22,10 +22,10 @@ final class InviteNotFoundMessage extends LocalizableMessage {
   const InviteNotFoundMessage();
 
   @override
-  String get toEn => "We couldn't find this invite.";
+  String get toEn => "This invite isn't available.";
 
   @override
-  String get toRu => 'Мы не нашли это приглашение.';
+  String get toRu => 'Это приглашение недоступно.';
 }
 
 final class InviteUnavailableToYouMessage extends LocalizableMessage {
