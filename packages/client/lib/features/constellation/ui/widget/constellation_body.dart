@@ -3409,13 +3409,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   )
                 : chainMarker,
           );
-    if (isEgo) {
-      return Semantics(
-        selected: selected,
-        label: label,
-        child: ExcludeSemantics(child: marker),
-      );
-    }
     // One node per marker (#391): the marker's focus semantics (focusable /
     // focused / focus action) merge into this labelled button, so Tab and the
     // web engine's tabindex land on it, and Enter/Space (ActivateIntent, and
@@ -3429,12 +3422,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
       label: label,
       onTap: () => _onNodeTap(context, cubit, node),
       neighbourOffsets: () => _neighbourOffsets(node.graphNodeId),
-      child: _ConstellationMapNodeFocus(
-        circle: node is FieldPersonNode || node is FieldPhantomNode,
-        onActivate: () => _onNodeTap(context, cubit, node),
-        onKeyboardFocus: () => _revealFocusedNode(cubit, node),
-        child: ExcludeSemantics(child: marker),
-      ),
+      child: isEgo
+          ? ExcludeSemantics(child: marker)
+          : _ConstellationMapNodeFocus(
+              circle: node is FieldPersonNode || node is FieldPhantomNode,
+              onActivate: () => _onNodeTap(context, cubit, node),
+              onKeyboardFocus: () => _revealFocusedNode(cubit, node),
+              child: ExcludeSemantics(child: marker),
+            ),
     );
   }
 
