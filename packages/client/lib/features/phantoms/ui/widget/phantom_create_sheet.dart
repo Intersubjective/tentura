@@ -309,8 +309,9 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                     FutureBuilder<void>(
                       future: _tagsLoaded,
                       builder: (context, snapshot) {
-                        if (snapshot.hasError)
+                        if (snapshot.hasError) {
                           return Text(l10n.errorGenericAction);
+                        }
                         return Wrap(
                           spacing: tt.rowGap,
                           children: [

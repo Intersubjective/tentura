@@ -18,9 +18,9 @@ const kConstellationFieldNewPulseDuration = Duration(milliseconds: 450);
 /// Graph ids of people in [newPersonIds] who are on the map (`fp:<id>`).
 Set<GraphNodeId> constellationNewOnFieldGraphIds({
   required Set<String> newPersonIds,
-  Set<String> newPhantomIds = const {},
   required String viewerId,
   required bool Function(GraphNodeId id) isOnMap,
+  Set<String> newPhantomIds = const {},
 }) => {
   for (final personId in newPersonIds)
     if (personId != viewerId)
