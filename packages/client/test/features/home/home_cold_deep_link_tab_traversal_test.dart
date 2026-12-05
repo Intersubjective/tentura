@@ -265,26 +265,6 @@ void _expectHomeShell(WidgetTester tester, Finder nav) {
   expect(find.text(_networkButton), findsOneWidget, reason: 'Network tab');
 }
 
-/// Tab from Home's shell moves focus into Home without throwing, and the
-/// screen reader's focus follows every stop.
-Future<void> _tabTraversesHome(WidgetTester tester) async {
-  final semantics = tester.ensureSemantics();
-  try {
-    final home = find.byType(HomeScreen);
-    final seen = <String>[];
-    var inHome = false;
-    for (var i = 0; i < 6 && !inHome; i++) {
-      await _tab(tester, shift: false);
-      expect(tester.takeException(), isNull, reason: 'Tab #$i in Home');
-      seen.add(_expectSemanticsFocus('Tab #$i in Home', seen));
-      inHome = _focusUnder(home);
-    }
-    expect(inHome, isTrue, reason: 'Tab reaches Home once it is shown');
-  } finally {
-    semantics.dispose();
-  }
-}
-
 /// A semantics node says it has focus: on the web the browser's focus (and
 /// the screen reader's) follows Flutter's primaryFocus to this stop. Returns
 /// the stop as the screen reader names it; [seen] are the earlier stops.
@@ -401,16 +381,23 @@ void _matrix({
   required bool navHiddenOnBranchDetail,
 }) {
   group('#927 cold deep link, $name', () {
-    for (final shift in [false, true]) {
-      final key = shift ? 'Shift+Tab' : 'Tab';
-      testWidgets('graph: the first $key lands in the Graph, no throw', (
-        tester,
-      ) async {
+    testWidgets(
+      'legacy graph URL opens the Field tab without the trust-graph screen',
+      (tester) async {
         await surface(tester);
-        await _coldStart(tester, path: '$kPathGraph/U2', locale: locale);
-        await _firstTabsLandInDetail(tester, shift: shift);
-      });
-    }
+        final router = await _start(
+          tester,
+          path: '$kPathGraph/U2',
+          locale: locale,
+        );
+        expect(find.byKey(_detailKey), findsNothing);
+        expect(router.navigationHistory.urlState.url, kPathConstellation);
+        expect(
+          router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex,
+          HomeTabSpec.forTab(HomeTab.constellation).index,
+        );
+      },
+    );
 
     testWidgets('profile: the first Tab lands in the profile, no throw', (
       tester,
@@ -426,87 +413,6 @@ void _matrix({
       await surface(tester);
       await _coldStart(tester, path: '$kPathBeaconView/B1', locale: locale);
       await _firstTabsLandInDetail(tester, shift: false);
-    });
-
-    for (final appBarBack in [false, true]) {
-      final how = appBarBack ? 'the app-bar back' : 'router back';
-      testWidgets(
-        'graph, $how: Home is shown with its shell, Tab traverses it',
-        (
-          tester,
-        ) async {
-          await surface(tester);
-          final router = await _coldStart(
-            tester,
-            path: '$kPathGraph/U2',
-            locale: locale,
-          );
-          await _firstTabsLandInDetail(tester, shift: false);
-
-          if (appBarBack) {
-            await tester.tap(find.byType(BackButton));
-          } else {
-            await router.maybePop();
-          }
-          await _settle(tester);
-          expect(tester.takeException(), isNull);
-          _expectHomeShell(tester, nav);
-          await _tabTraversesHome(tester);
-        },
-      );
-    }
-
-    testWidgets(
-      'graph, notification link: the request opens on top, Back returns '
-      'to the Graph',
-      (tester) async {
-        await surface(tester);
-        final router = await _coldStart(
-          tester,
-          path: '$kPathGraph/U2',
-          locale: locale,
-        );
-
-        unawaited(router.openFromNotificationLink('$kPathBeaconView/B1'));
-        await _settle(tester);
-        expect(tester.takeException(), isNull);
-        expect(find.text('request A'), findsOneWidget);
-        expect(router.stackData.map((r) => r.name), [
-          HomeRoute.name,
-          GraphRoute.name,
-          BeaconViewRoute.name,
-        ], reason: 'the Graph the person was on stays under the request');
-
-        await router.maybePop();
-        await _settle(tester);
-        expect(find.text('graph A'), findsOneWidget, reason: 'Back: Graph');
-
-        await router.maybePop();
-        await _settle(tester);
-        expect(tester.takeException(), isNull);
-        _expectHomeShell(tester, nav);
-      },
-    );
-
-    testWidgets('graph, open invitations: Network › Invitations in the shell', (
-      tester,
-    ) async {
-      await surface(tester);
-      final router = await _coldStart(
-        tester,
-        path: '$kPathGraph/U2',
-        locale: locale,
-      );
-
-      unawaited(router.openInvitations());
-      await _settle(tester);
-      expect(tester.takeException(), isNull);
-      _expectHomeShell(tester, nav);
-      expect(
-        router.innerRouterOf<TabsRouter>(HomeRoute.name)!.activeIndex,
-        HomeTabSpec.forTab(HomeTab.network).index,
-      );
-      expect(find.text('$_friendsTab: $kHomeTabInvitations'), findsOneWidget);
     });
 
     testWidgets('profile, open blocked users: Blocked users in Network', (

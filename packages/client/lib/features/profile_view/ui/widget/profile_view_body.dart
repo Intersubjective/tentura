@@ -553,8 +553,8 @@ class _SeenHelpingWithSection extends StatelessWidget {
   }
 }
 
-/// The other profile's navigation: connections, invite tree, shared
-/// Requests and mutual trust.
+/// The other profile's navigation: invite tree, shared Requests and mutual
+/// trust.
 class ProfileViewNetworkGroup extends StatelessWidget {
   const ProfileViewNetworkGroup({required this.profile, super.key});
 
@@ -569,11 +569,6 @@ class ProfileViewNetworkGroup extends StatelessWidget {
       child: TenturaMenuGroup(
         title: l10n.profileSectionNetwork,
         children: [
-          TenturaMenuTile(
-            icon: TenturaIcons.graph,
-            title: l10n.showConnections,
-            onTap: () => screenCubit.showGraphFor(profile.id),
-          ),
           TenturaMenuTile(
             icon: Icons.device_hub_outlined,
             title: l10n.showInviteGenealogy,
