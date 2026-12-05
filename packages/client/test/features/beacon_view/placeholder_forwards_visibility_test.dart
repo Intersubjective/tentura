@@ -21,6 +21,8 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dar
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
+import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -35,6 +37,8 @@ import '../../support/phone_surface.dart';
 import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../invitation/reopen_used_request_invite_test.dart'
+    show expectClosedRequestFromCopiedInvite;
 import 'request_open_round_trips_support.dart';
 
 const _requestId = 'B000000000042';
@@ -50,6 +54,59 @@ const _otherSenderForwards = [
 ];
 
 void main() {
+  testWidgets('a link copied from Forwards opens the closed Request', (
+    tester,
+  ) async {
+    const locale = Locale('ru');
+    const code = 'I806d29daebbe';
+    final l10n = lookupL10n(locale);
+    final copied = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await usePhoneSurface(tester);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      await _openForwards(
+        tester,
+        locale,
+        _author,
+        (settle) async {
+          final row = find.text(l10n.placeholderForwardName('Аня'));
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          tapPersonRowButton('Аня');
+          await settle();
+          await tester.pumpAndSettle();
+          expect(find.byType(PhantomContextPanel), findsOneWidget);
+          final action = find.text(l10n.personCreateCopyInvite);
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          await tester.tap(action.hitTestable());
+          await settle();
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        },
+        withPersonPanels: true,
+        copyInviteCode: code,
+      );
+    });
+    expect(copied, [
+      Uri.parse(kServerName).resolve('/invite/$code').toString(),
+    ]);
+    await expectClosedRequestFromCopiedInvite(tester, Uri.parse(copied.single));
+  }, timeout: const Timeout(Duration(seconds: 45)));
+
   group('Forwards person panels', () {
     const locale = Locale('ru');
     final l10n = lookupL10n(locale);
@@ -77,7 +134,7 @@ void main() {
               tester,
               locale,
               _author,
-              () async {
+              (_) async {
                 final row = find.text(
                   offered ? name : l10n.placeholderForwardName(name),
                 );
@@ -177,7 +234,7 @@ void main() {
           tester,
           locale,
           author,
-          () {
+          (_) {
             final copy = lookupL10n(locale);
             expect(find.text(copy.placeholderForwardLapsed), findsOneWidget);
             expect(find.text('Avery Chen'), findsOneWidget);
@@ -213,7 +270,7 @@ void main() {
             tester,
             locale,
             author,
-            () {
+            (_) {
               _expectPlaceholderStatuses(tester, locale, lapsedName: 'Avery');
             },
             requestId: capture['requestId']! as String,
@@ -231,7 +288,7 @@ void main() {
         final russian = locale.languageCode == 'ru';
         if (russian) await usePhoneSurface(tester);
         await tester.runAsync(() async {
-          await _openForwards(tester, locale, _author, () {
+          await _openForwards(tester, locale, _author, (_) {
             _expectPlaceholderStatuses(tester, locale, lapsedName: 'Vasya');
           }, authorOwnsForwards: true);
         });
@@ -246,12 +303,12 @@ void main() {
         await tester.runAsync(() async {
           final row = _rowName(locale);
           // A mixed response still hides these rows from an unrelated member.
-          await _openForwards(tester, locale, _member, () {
+          await _openForwards(tester, locale, _member, (_) {
             expect(row, findsNothing);
             expect(_status(locale, lapsed: false), findsNothing);
             expect(_status(locale, lapsed: true), findsNothing);
           });
-          await _openForwards(tester, locale, _sender, () {
+          await _openForwards(tester, locale, _sender, (_) {
             expect(row, findsNWidgets(2));
             final pending = _status(locale, lapsed: false);
             final lapsed = _status(locale, lapsed: true);
@@ -299,7 +356,7 @@ Future<void> _expectForwardNowIsIndependent(
     tester,
     locale,
     _author,
-    () async {
+    (_) async {
       final forwardNow = find.text(lookupL10n(locale).linkedPersonForwardNow);
       await tester.ensureVisible(forwardNow);
       await tester.pumpAndSettle();
@@ -437,12 +494,13 @@ Future<void> _openForwards(
   WidgetTester tester,
   Locale locale,
   Profile viewer,
-  FutureOr<void> Function() check, {
+  FutureOr<void> Function(Future<void> Function() settle) check, {
   bool authorOwnsForwards = false,
   String requestId = _requestId,
   String? forwardResponse,
   bool withPersonPanels = false,
   List<Object?>? confirmations,
+  String? copyInviteCode,
 }) async {
   final server = _requestServer(
     viewer,
@@ -453,11 +511,27 @@ Future<void> _openForwards(
   );
   final fixtureClient = server.client;
   var replays = 0;
-  final client = forwardResponse == null && confirmations == null
+  final client =
+      forwardResponse == null && confirmations == null && copyInviteCode == null
       ? fixtureClient
       : MockClient((request) async {
           if (request.url.path.endsWith('/graphql')) {
             final operation = jsonDecode(request.body);
+            if (copyInviteCode != null &&
+                operation is Map &&
+                operation['operationName'] == 'PhantomInviteEnsure') {
+              expect(operation['variables'], {'id': 'PH000000000001'});
+              return http.Response(
+                jsonEncode({
+                  'data': {
+                    '__typename': 'mutation_root',
+                    'phantomInviteEnsure': copyInviteCode,
+                  },
+                }),
+                200,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
             if (confirmations != null &&
                 operation is Map &&
                 operation['operationName'] == 'ConfirmOfferedRequestForward') {
@@ -525,6 +599,11 @@ Future<void> _openForwards(
             ..registerSingleton<ForwardCase>(
               buildTestForwardCase(wired.forwards),
             );
+          if (copyInviteCode != null) {
+            scope.registerSingleton<PhantomRepositoryPort>(
+              PhantomRepository(remote),
+            );
+          }
         },
       );
     }
@@ -606,7 +685,7 @@ Future<void> _openForwards(
         reason: server.describe(),
       );
       if (forwardResponse != null) expect(replays, 1);
-      await check();
+      await check(settle);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       server.answerPending();

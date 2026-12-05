@@ -19,6 +19,7 @@ import 'package:tentura_server/domain/entity/oidc_identity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
@@ -31,7 +32,7 @@ import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
 
 const _origin = 'http://127.0.0.1:2080';
-const _sender = 'Uforwardprev01';
+const _sender = 'U806d29daebbd';
 const _otherUser = 'U000000000002';
 const _inviterName = 'Morgan';
 const _title = 'Help with the garden';
@@ -307,8 +308,8 @@ Future<void> main() async {
         );
       }
 
-      Future<String> deliverThroughSignup() async {
-        await fixtures.forward(person, requestId);
+      Future<String> deliverThroughSignup({bool recordForward = true}) async {
+        if (recordForward) await fixtures.forward(person, requestId);
         final signup = await qaSignup('qa-closed-link@example.test');
         await getIt<PhantomMergeCase>().runDue(
           leaseOwner: 'invite-preview-test',
@@ -324,6 +325,205 @@ Future<void> main() async {
         await fixtures.expectDelivered(requestId);
         return signup.cookie;
       }
+
+      // QA diagnosis for GET (anonymous/cookie) and POST (bearer, opened):
+      // The Forwards contact copy and plain /invite/:code both omit r.
+      // The Request share mutation returns /invite/:code?r=<request>.
+      // Landing forwards only r on GET. The app forwards r on GET and on
+      // its invalid/blocked POST retry. The server derives opened from POST.
+      //
+      // Manual link: preview finds the invitation revoked and dispatches to
+      // _previewManualDelivery. A plain link takes the missing-ID exit to
+      // invalid. A scoped link finds the delivery and returns a closed excerpt.
+      // Signup: _previewBeaconForInvite takes the absent-beacon-ID exit for
+      // a plain consumed code. With r it finds delivery to the signup account
+      // and returns the closed excerpt to that account and anonymous visitors.
+      // Undelivered: _previewBeaconForInvite takes the same absent-ID exit
+      // for a plain available code. With r it reaches the closed Request
+      // branch, but the prior-sender check suppresses the excerpt.
+      group('Closed Request on a forwarded invite', () {
+        Future<Map<String, Object?>> mutation(
+          String query,
+          Map<String, String> variables,
+        ) async {
+          final token = getIt<AuthCase>().issueAccessToken(_sender).rawToken;
+          final response = await handler(
+            Request(
+              'POST',
+              Uri.parse('$_origin/api/v2/graphql'),
+              headers: {
+                'authorization': 'Bearer $token',
+                'content-type': 'application/json',
+              },
+              body: jsonEncode({'query': query, 'variables': variables}),
+            ),
+          );
+          final body = await response.readAsString();
+          expect(response.statusCode, 200, reason: body);
+          final payload = jsonDecode(body) as Map<String, Object?>;
+          expect(payload['errors'], isNull, reason: body);
+          return payload['data']! as Map<String, Object?>;
+        }
+
+        Future<Uri> shareRequest() async {
+          final data = await mutation(
+            r'''
+mutation Forward($beacon: String!, $person: String!) {
+  beaconForwardToPhantom(beaconId: $beacon, phantomId: $person)
+}
+''',
+            {'beacon': requestId, 'person': person},
+          );
+          return Uri.parse(
+            _origin,
+          ).resolve(data['beaconForwardToPhantom']! as String);
+        }
+
+        Future<String> ensureContactInvite() async {
+          final data = await mutation(
+            r'''
+mutation CopyContactInvite($person: String!) {
+  phantomInviteEnsure(id: $person)
+}
+''',
+            {'person': person},
+          );
+          return data['phantomInviteEnsure']! as String;
+        }
+
+        void expectPlainOpen(Map<String, Object?> result, String codeStatus) {
+          expect(
+            result,
+            allOf(
+              containsPair('codeStatus', codeStatus),
+              isNot(contains('beacon')),
+            ),
+            reason: 'Opening a plain link while the Request is still open',
+          );
+        }
+
+        for (final delivery in ['manual link', 'signup', 'undelivered']) {
+          final state = delivery == 'undelivered'
+              ? 'when the forward is undelivered'
+              : 'after delivery through $delivery';
+          test('shows the closed Request $state', () async {
+            final requestLink = await shareRequest();
+            code = await ensureContactInvite();
+            expect(requestLink.path, '/invite/$code');
+            expect(requestLink.queryParameters, {'r': requestId});
+            final plainLink = Uri.parse('$_origin/invite/$code');
+
+            expectPlainOpen(await preview(), 'available');
+            final open = await preview(requestContext: requestId);
+            expect(open, _requestPreview(requestId));
+            expect(open['beacon'], containsPair('lapsed', false));
+
+            var cookie = await existingUserCookie();
+            if (delivery == 'signup') {
+              cookie = await deliverThroughSignup(recordForward: false);
+              expectPlainOpen(await preview(), 'consumed');
+              expectPlainOpen(await preview(cookie: cookie), 'consumed');
+              final open = await preview(
+                requestContext: requestId,
+                cookie: cookie,
+              );
+              expect(open, _requestPreview(requestId));
+              expect(open['beacon'], containsPair('lapsed', false));
+            } else if (delivery == 'manual link') {
+              final forward = await fixtures.pendingForwardId(
+                person,
+                requestId,
+              );
+              await fixtures.connectSenderAndRecipient();
+              final merge = await getIt<PhantomMergeCase>().merge(
+                ownerId: _sender,
+                phantomId: person,
+                userId: _otherUser,
+                origin: PhantomMergeOrigin.manualLink.code,
+              );
+              expect(merge, isA<PhantomMerged>());
+              final delivered = await getIt<PhantomForwardDeliveryCase>()
+                  .confirmForward(
+                    senderId: _sender,
+                    id: forward,
+                    mergeId: (merge as PhantomMerged).mergeId,
+                  );
+              expect(delivered.deliveredRecipientIds, [_otherUser]);
+              await fixtures.expectDelivered(requestId, recipient: _otherUser);
+              expectPlainOpen(await preview(), 'invalid');
+              expectPlainOpen(await preview(cookie: cookie), 'invalid');
+            } else {
+              expectPlainOpen(await preview(cookie: cookie), 'available');
+            }
+
+            await closeRequest();
+
+            final session = await handler(
+              Request(
+                'POST',
+                Uri.parse('$_origin/api/v2/session/access-token'),
+                headers: {'cookie': cookie},
+              ),
+            );
+            final sessionBody = await session.readAsString();
+            expect(session.statusCode, 200, reason: sessionBody);
+            final token = (jsonDecode(sessionBody) as Map)['access_token'];
+
+            final observed = <String, Map<String, Object?>>{};
+            final expected = <String, Matcher>{};
+            final getBeacons = <String, Object?>{};
+            final openedBeacons = <String, Object?>{};
+            for (final (label, link) in [
+              ('plain link', plainLink),
+              ('Request share link', requestLink),
+            ]) {
+              final url = link.replace(path: '/api/v2${link.path}/preview');
+              for (final (viewer, method, headers) in [
+                ('anonymous', 'GET', <String, String>{}),
+                ('signed in', 'GET', {'cookie': cookie}),
+                ('signed in', 'POST', {'authorization': 'Bearer $token'}),
+              ]) {
+                final response = await handler(
+                  Request(method, url, headers: headers),
+                );
+                final body = await response.readAsString();
+                expect(response.statusCode, 200, reason: '$method $url: $body');
+                final payload = jsonDecode(body) as Map<String, Object?>;
+                final key = '$label, $viewer, $method';
+                observed[key] = payload;
+                if (viewer == 'signed in') {
+                  final beacons = method == 'POST' ? openedBeacons : getBeacons;
+                  beacons[label] = payload['beacon'];
+                }
+                expected[key] = allOf([
+                  containsPair(
+                    'callerStatus',
+                    viewer == 'anonymous' ? 'anonymous' : 'existing-user',
+                  ),
+                  if (delivery == 'manual link')
+                    containsPair('codeStatus', isNot('invalid')),
+                  containsPair(
+                    'beacon',
+                    allOf(
+                      containsPair('id', requestId),
+                      containsPair('title', _title),
+                      containsPair('lapsed', true),
+                    ),
+                  ),
+                ]);
+              }
+            }
+            expect(
+              openedBeacons,
+              getBeacons,
+              reason: 'Opened POST should return the full signed-in GET beacon',
+            );
+            for (final entry in expected.entries) {
+              expect(observed[entry.key], entry.value, reason: entry.key);
+            }
+          });
+        }
+      });
 
       test(
         'closed Request preview on a used signup link for a signed-out visitor',
@@ -640,17 +840,27 @@ Future<void> main() async {
       },
     );
 
-    test('the Request excerpt disappears when the Request closes', () async {
-      await fixtures.forward(person, requestId);
-      final open = await preview(requestContext: requestId);
-      await fixtures.closeRequest(requestId);
-      await fixtures.expectPending(person, requestId);
+    test(
+      'closing a Request replaces the live excerpt with its closed title',
+      () async {
+        await fixtures.forward(person, requestId);
+        final open = await preview(requestContext: requestId);
+        await fixtures.closeRequest(requestId);
+        await fixtures.expectPending(person, requestId);
 
-      final plain = await preview();
-      expect(plain, isNot(contains('beacon')));
-      expect(await preview(requestContext: requestId), plain);
-      expect(open, _requestPreview(requestId));
-    });
+        final plain = await preview();
+        await expectClosedPreview(plain);
+        expect(
+          plain['beacon'],
+          allOf(
+            containsPair('description', ''),
+            containsPair('snippet', ''),
+          ),
+        );
+        expect(await preview(requestContext: requestId), plain);
+        expect(open, _requestPreview(requestId));
+      },
+    );
 
     test(
       'the Request excerpt disappears when the sender loses access',
@@ -918,6 +1128,18 @@ VALUES (@id, @person, @sender, @request, 'For Saturday', @state)
       },
     );
     return id;
+  }
+
+  Future<String> pendingForwardId(String person, String request) async {
+    final rows = await writer.execute(
+      Sql.named('''
+SELECT id FROM public.phantom_pending_forward
+WHERE phantom_id = @person AND beacon_id = @request AND state = 'pending'
+'''),
+      parameters: {'person': person, 'request': request},
+    );
+    expect(rows, hasLength(1));
+    return rows.single.single! as String;
   }
 
   Future<void> expectPending(String person, String request) async {

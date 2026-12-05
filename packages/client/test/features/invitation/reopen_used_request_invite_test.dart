@@ -15,7 +15,9 @@ import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/invitation/ui/bloc/accept_invite_cubit.dart';
+import 'package:tentura/features/invitation/ui/message/accept_invite_messages.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -55,6 +57,114 @@ void main() {
     (const Locale('en'), 'This invite is no longer valid.'),
     (const Locale('ru'), 'Это приглашение больше недействительно.'),
   ]) {
+    testWidgets(
+      'a closed Request preview offers only Close (${locale.languageCode})',
+      (tester) async {
+        if (locale.languageCode == 'ru') {
+          await usePhoneSurface(tester);
+          tester.view
+            ..physicalSize = kPhoneSurface
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+        }
+        registerEmptyPeopleTags();
+        final l10n = lookupL10n(locale);
+        final actual = <String, Object?>{};
+        for (final (codeStatus, suggestedAction) in [
+          ('consumed', 'consumed'),
+          ('invalid', 'invalid'),
+          ('available', 'accept-as-existing'),
+        ]) {
+          await _openLink(
+            tester,
+            _recipient,
+            _request,
+            locale,
+            invalidNotice,
+            entryPath: kPathAcceptInvite,
+            previewBody: {
+              'codeStatus': codeStatus,
+              'callerStatus': 'existing-user',
+              'suggestedAction': suggestedAction,
+              'inviter': {'id': _inviter, 'displayName': 'Morgan'},
+              'phantomInvite': true,
+              'beacon': {
+                'id': _request,
+                'kind': 'request',
+                'title': _titles[_request],
+                'lapsed': true,
+              },
+            },
+            // An opened preview can still return the generic invalid result
+            // after GET already supplied the closed Request.
+            openedPreviewBody: codeStatus == 'invalid'
+                ? {
+                    'codeStatus': 'invalid',
+                    'callerStatus': 'anonymous',
+                    'suggestedAction': 'invalid',
+                    'inviter': null,
+                  }
+                : null,
+            inspect: (effects) {
+              final dialog = find.bySubtype<AlertDialog>();
+              actual[codeStatus] = {
+                'title': find
+                    .descendant(
+                      of: dialog,
+                      matching: find.text(l10n.inviteLapsedTitle),
+                    )
+                    .evaluate()
+                    .isNotEmpty,
+                'closure notice': find
+                    .descendant(
+                      of: dialog,
+                      matching: find.text(
+                        l10n.inviteLapsedExistingBody(
+                          'Morgan',
+                          _titles[_request]!,
+                        ),
+                      ),
+                    )
+                    .evaluate()
+                    .isNotEmpty,
+                'actions': [
+                  for (final alert in tester.widgetList<AlertDialog>(dialog))
+                    [
+                      for (final action in alert.actions ?? const <Widget>[])
+                        switch (action) {
+                          TextButton(child: Text(:final data)) => data,
+                          _ => action,
+                        },
+                    ],
+                ],
+                'invite errors': effects
+                    .whereType<ShowMessage>()
+                    .map((effect) => effect.message)
+                    .where(
+                      (message) =>
+                          message is InviteNotFoundMessage ||
+                          message is InviteNoLongerValidMessage,
+                    )
+                    .map((message) => message.runtimeType.toString())
+                    .toList(),
+              };
+            },
+          );
+        }
+        expect(actual, {
+          for (final status in ['consumed', 'invalid', 'available'])
+            status: {
+              'title': true,
+              'closure notice': true,
+              'actions': [
+                [l10n.buttonClose],
+              ],
+              'invite errors': isEmpty,
+            },
+        });
+      },
+    );
+
     testWidgets(
       'closed Request dialog on available and used links (${locale.languageCode})',
       (tester) async {
@@ -185,6 +295,40 @@ void main() {
   }
 }
 
+Future<void> expectClosedRequestFromCopiedInvite(
+  WidgetTester tester,
+  Uri copiedLink,
+) async {
+  const locale = Locale('ru');
+  final screen = await _openLink(
+    tester,
+    _recipient,
+    _request,
+    locale,
+    const InviteNoLongerValidMessage().toRu,
+    entryUri: copiedLink,
+    code: copiedLink.pathSegments.last,
+    previewBody: {
+      'codeStatus': 'consumed',
+      'callerStatus': 'existing-user',
+      'suggestedAction': 'consumed',
+      'inviter': {'id': _inviter, 'displayName': 'Morgan'},
+      'phantomInvite': true,
+      'beacon': {
+        'id': _request,
+        'kind': 'request',
+        'title': _titles[_request],
+        'lapsed': true,
+      },
+    },
+  );
+  expect(
+    (screen.closedDialog, screen.closedRequestTitle, screen.notice),
+    (true, true, false),
+    reason: 'Opening the copied URL should show the closed Request',
+  );
+}
+
 Future<_Screen> _openLink(
   WidgetTester tester,
   String viewer,
@@ -192,8 +336,18 @@ Future<_Screen> _openLink(
   Locale locale,
   String invalidNotice, {
   String code = _code,
+  String entryPath = '/invite',
+  Uri? entryUri,
   Map<String, Object?>? previewBody,
+  Map<String, Object?>? openedPreviewBody,
+  void Function(List<UiEffect>)? inspect,
 }) async {
+  final link =
+      entryUri ??
+      Uri(
+        path: '$entryPath/$code',
+        queryParameters: {'r': requestId},
+      );
   final previews = <http.Request>[];
   final accepts = <http.Request>[];
   final token = 'token-for-$viewer';
@@ -206,9 +360,11 @@ Future<_Screen> _openLink(
         'expires_in': 3600,
       });
     }
-    if (request.method == 'GET' &&
-        request.url.path == '/api/v2/invite/$code/preview') {
+    if (request.url.path == '/api/v2/invite/$code/preview' &&
+        (request.method == 'GET' ||
+            (openedPreviewBody != null && request.method == 'POST'))) {
       previews.add(request);
+      if (request.method == 'POST') return _json(openedPreviewBody!);
       if (previewBody != null) return _json(previewBody);
       return _json({
         'codeStatus': 'consumed',
@@ -239,7 +395,7 @@ Future<_Screen> _openLink(
   return http.runWithClient(() async {
     final remote = testRealtimeClient();
     final repository = InvitationRepository(remote);
-    final effects = UiEffectBus();
+    final effects = _RecordingEffects();
     final postJoin = PostJoinNavigationCubit();
     final auth = _Auth(viewer);
     final router = RootRouter(
@@ -289,7 +445,7 @@ Future<_Screen> _openLink(
 
       await remote.setSessionAuth();
       tester.binding.platformDispatcher.defaultRouteNameTestValue =
-          '/invite/$code?r=$requestId';
+          link.path + (link.hasQuery ? '?${link.query}' : '');
       await tester.pumpWidget(
         MaterialApp.router(
           locale: locale,
@@ -313,14 +469,21 @@ Future<_Screen> _openLink(
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(tester.takeException(), isNull);
-      expect(previews, hasLength(1));
-      expect(previews.single.url.queryParameters, {'r': requestId});
-      expect(previews.single.headers['authorization'], 'Bearer $token');
+      if (openedPreviewBody == null) expect(previews, hasLength(1));
+      expect(
+        previews.where((request) => request.method == 'GET'),
+        hasLength(1),
+      );
+      for (final request in previews) {
+        expect(request.url.queryParameters, link.queryParameters);
+        expect(request.headers['authorization'], 'Bearer $token');
+      }
       expect(
         accepts,
         isEmpty,
         reason: 'Opening an invite preview is read-only',
       );
+      inspect?.call(effects.observed);
       final requestView = find.byType(BeaconViewScreen);
       final title = find.text(_titles[requestId]!, findRichText: true);
       final dialog = find.bySubtype<AlertDialog>();
@@ -368,6 +531,16 @@ http.Response _json(Map<String, Object?> value) => http.Response(
   200,
   headers: {'content-type': 'application/json'},
 );
+
+final class _RecordingEffects extends UiEffectBus {
+  final observed = <UiEffect>[];
+
+  @override
+  void emit(UiEffect effect) {
+    observed.add(effect);
+    super.emit(effect);
+  }
+}
 
 final class _Auth extends Cubit<AuthState> implements AuthCubit {
   _Auth(String viewer)

@@ -1,5 +1,7 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
@@ -9,6 +11,9 @@ import '../database/tentura_db.dart';
 import 'attention_dispatch_repository.dart';
 import 'forward_parent_chain_lock.dart';
 import 'owner_graph_unit_of_work.dart';
+
+// Former PENDING_REVIEW, still decoded as closed by BeaconStatus.
+const _legacyClosedStatus = 4;
 
 @LazySingleton(as: PhantomPendingForwardRepositoryPort)
 final class PhantomPendingForwardRepository
@@ -173,30 +178,72 @@ SELECT EXISTS (
       .exists();
 
   @override
-  Future<String?> findManualDeliverySender({
+  Future<String?> findClosedRequestShare({
+    required String phantomId,
+    required String senderId,
+  }) async {
+    final matches = await _database
+        .customSelect(
+          r'''
+SELECT DISTINCT f.beacon_id
+FROM public.phantom_pending_forward AS f
+JOIN public.beacon AS b ON b.id = f.beacon_id
+WHERE f.phantom_id = $1 AND f.sender_id = $2
+  AND b.kind = $3 AND b.status IN ($4, $5)
+LIMIT 2
+''',
+          variables: [
+            Variable.withString(phantomId),
+            Variable.withString(senderId),
+            Variable.withInt(BeaconKind.request.value),
+            Variable.withInt(BeaconStatus.closed.smallintValue),
+            Variable.withInt(_legacyClosedStatus),
+          ],
+        )
+        .get();
+    return matches.length == 1
+        ? matches.single.read<String>('beacon_id')
+        : null;
+  }
+
+  @override
+  Future<({String senderId, String beaconId})?> findManualDelivery({
     required String code,
-    required String beaconId,
-  }) => _database
-      .customSelect(
-        r'''
-SELECT f.sender_id
+    required String? beaconId,
+  }) async {
+    final matches = await _database
+        .customSelect(
+          r'''
+SELECT DISTINCT f.sender_id, f.beacon_id
 FROM public.phantom_pending_forward AS f
 JOIN public.phantom_merge AS m ON m.id = f.merge_id
 JOIN public.beacon_forward_edge AS e ON e.id = f.forward_edge_id
-WHERE f.beacon_id = $1 AND f.state = 'delivered'
-  AND m.origin = $2 AND m.undone_at IS NULL
-  AND m.undo->>'revokedInviteCode' = $3
+JOIN public.beacon AS b ON b.id = f.beacon_id
+WHERE f.state = 'delivered'
+  AND m.origin = $1 AND m.undone_at IS NULL
+  AND m.undo->>'revokedInviteCode' = $2
   AND e.cancelled_at IS NULL
-LIMIT 1
+  AND b.kind = $3 AND b.status IN ($4, $5)
+  AND ($6::text IS NULL OR f.beacon_id = $6)
+LIMIT 2
 ''',
-        variables: [
-          Variable.withString(beaconId),
-          Variable.withInt(PhantomMergeOrigin.manualLink.code),
-          Variable.withString(code),
-        ],
-      )
-      .map((row) => row.read<String>('sender_id'))
-      .getSingleOrNull();
+          variables: [
+            Variable.withInt(PhantomMergeOrigin.manualLink.code),
+            Variable.withString(code),
+            Variable.withInt(BeaconKind.request.value),
+            Variable.withInt(BeaconStatus.closed.smallintValue),
+            Variable.withInt(_legacyClosedStatus),
+            Variable<String>(beaconId),
+          ],
+        )
+        .get();
+    if (matches.length != 1) return null;
+    final row = matches.single;
+    return (
+      senderId: row.read<String>('sender_id'),
+      beaconId: row.read<String>('beacon_id'),
+    );
+  }
 
   @override
   Future<void> lapseBlocked(

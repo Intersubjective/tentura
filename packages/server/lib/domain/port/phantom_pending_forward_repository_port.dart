@@ -67,10 +67,17 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String recipientId,
   });
 
-  /// Sender of a delivered Request shared under a manually revoked invite.
-  Future<String?> findManualDeliverySender({
+  /// The single closed Request associated with the placeholder's shares.
+  Future<String?> findClosedRequestShare({
+    required String phantomId,
+    required String senderId,
+  });
+
+  /// A delivered closed Request shared under a manually revoked invite.
+  /// Without a Request ID, the association must be unambiguous.
+  Future<({String senderId, String beaconId})?> findManualDelivery({
     required String code,
-    required String beaconId,
+    required String? beaconId,
   });
 
   /// Lapses pending shares after a block. When supplied, [unclaimedInviteId]

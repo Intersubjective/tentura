@@ -37,6 +37,15 @@ class InvitePreview {
   final bool phantomInvite;
 
   bool get isAvailable => codeStatus == InviteCodeStatus.available;
+
+  bool get hasClosedRequest => switch ((beacon, inviter)) {
+    (
+      InvitePreviewBeacon(:final id, isPost: false, lapsed: true),
+      InvitePreviewInviter(id: final inviterId),
+    ) =>
+      id.isNotEmpty && inviterId.isNotEmpty,
+    _ => false,
+  };
 }
 
 enum InviteCodeStatus { available, consumed, expired, invalid, blocked }

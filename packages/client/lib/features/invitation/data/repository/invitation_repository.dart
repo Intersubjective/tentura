@@ -229,7 +229,8 @@ class InvitationRepository implements RequestInvitePreviewPort {
       requestId: requestId,
     );
     if (preview.codeStatus != InviteCodeStatus.blocked &&
-        preview.codeStatus != InviteCodeStatus.invalid) {
+        (preview.codeStatus != InviteCodeStatus.invalid ||
+            preview.hasClosedRequest)) {
       return preview;
     }
 
