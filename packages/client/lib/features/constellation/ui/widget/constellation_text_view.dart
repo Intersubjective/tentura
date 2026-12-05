@@ -293,6 +293,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
               privateAvatarObjectKey: phantom.privateAvatarObjectKey,
               status: l10n.constellationPhantomStatus,
               selected: state.selectedPhantomId == phantom.id,
+              isNewOnField: cubit.isNewOnField(phantom.id),
               onTap: () => cubit.selectPhantom(phantom.id),
             ),
         ];
@@ -472,7 +473,7 @@ class _PersonRequestGroup extends StatelessWidget {
               authorId,
             ),
             selected: selectedPersonId == authorId,
-            isNewOnField: cubit.fieldPersonById(authorId)?.isNew ?? false,
+            isNewOnField: cubit.isNewOnField(authorId),
             onTap: person.isViewer ? null : () => cubit.selectPerson(authorId),
           ),
           if (person.contactOnly)

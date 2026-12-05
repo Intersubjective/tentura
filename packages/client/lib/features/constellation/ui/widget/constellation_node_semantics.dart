@@ -34,7 +34,7 @@ String constellationNodeSemanticLabel({
               viewerId: cubit.viewerId,
             )[person.id];
       final pinState = cubit.fieldPersonById(person.id)?.pinState;
-      final isNewOnField = cubit.fieldPersonById(person.id)?.isNew ?? false;
+      final isNewOnField = cubit.isNewOnField(person.id);
       final shownName =
           cubit.profileForPersonId(person.id)?.shownName ?? person.shownName;
       final base = [
@@ -73,8 +73,10 @@ String constellationNodeSemanticLabel({
       }
       return labelled;
     }(),
-    FieldPhantomNode(:final label) =>
-      '$label, ${l10n.constellationPhantomStatus}',
+    FieldPhantomNode(:final id, :final label) =>
+      cubit.isNewOnField(id)
+          ? l10n.constellationFieldNewSemantics(label)
+          : '$label, ${l10n.constellationPhantomStatus}',
     FieldBeaconNode(request: final request?) => () {
       if (request.isPlaceholder) {
         return '${constellationPinStateLabel(l10n, request.pinState)}, '

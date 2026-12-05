@@ -238,6 +238,42 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   Future<void> refreshAfterPhantomWrite() =>
       _case.requestRefresh(ConstellationRefreshReason.localWrite);
 
+  /// Marks someone «new on your Field» until the viewer selects them (#1369).
+  Future<void> markSessionNewOnField(String personId) async {
+    if (isClosed || personId.isEmpty || personId == viewerId) {
+      return;
+    }
+    if (state.sessionNewOnFieldIds.contains(personId)) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        sessionNewOnFieldIds: {...state.sessionNewOnFieldIds, personId},
+      ),
+    );
+  }
+
+  bool isNewOnField(String personId) {
+    if (personId.isEmpty || personId == viewerId) {
+      return false;
+    }
+    if (state.sessionNewOnFieldIds.contains(personId)) {
+      return true;
+    }
+    return fieldPersonById(personId)?.isNew ?? false;
+  }
+
+  Set<String> _sessionNewOnFieldIdsWithout(Iterable<String> personIds) {
+    final remove = personIds.toSet();
+    if (remove.isEmpty || !state.sessionNewOnFieldIds.any(remove.contains)) {
+      return state.sessionNewOnFieldIds;
+    }
+    return {
+      for (final id in state.sessionNewOnFieldIds)
+        if (!remove.contains(id)) id,
+    };
+  }
+
   /// Recomposes at Post deadlines and as the last hour runs out, so a Post
   /// leaves the Field and fades with no network event.
   PostExpiryClock? _expiry;
@@ -5525,9 +5561,14 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (personId != null) {
       _clearSearchPickSession();
     }
-    if (personId != null &&
+    final sessionNewCleared = personId == null
+        ? state.sessionNewOnFieldIds
+        : _sessionNewOnFieldIdsWithout([personId]);
+    final shouldAcknowledgeNew =
+        personId != null &&
         personId != viewerId &&
-        (fieldPersonById(personId)?.isNew ?? false)) {
+        (fieldPersonById(personId)?.isNew ?? false);
+    if (shouldAcknowledgeNew) {
       unawaited(_newPeopleCase?.acknowledgeOpened([personId]));
     }
     cancelPersonFocusTimeout();
@@ -5545,6 +5586,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         selectedPersonId: personId,
         selectedRequestId: personId != null ? null : state.selectedRequestId,
         selectedPhantomId: personId != null ? null : state.selectedPhantomId,
+        sessionNewOnFieldIds: sessionNewCleared,
       ),
     );
     _ensureMutualTrust();
@@ -5565,7 +5607,15 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       if (state.selectedRequestId != null) selectRequest(null);
       _clearSearchPickSession();
     }
-    emit(state.copyWith(selectedPhantomId: id));
+    final sessionNewCleared = id == null
+        ? state.sessionNewOnFieldIds
+        : _sessionNewOnFieldIdsWithout([id]);
+    emit(
+      state.copyWith(
+        selectedPhantomId: id,
+        sessionNewOnFieldIds: sessionNewCleared,
+      ),
+    );
   }
 
   void focusPhantom(String id, {required EdgeInsets insets}) {
