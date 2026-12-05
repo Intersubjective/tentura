@@ -83,6 +83,335 @@ final _internalContactTerms = RegExp(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  group('Contact preview merges shared email addresses', () {
+    final duplicateCount = RegExp(
+      r'\b2\s+contacts?\b.*\b1\s+duplicat',
+      caseSensitive: false,
+    );
+    final threeContacts = RegExp(r'\b3\s+contacts?\b', caseSensitive: false);
+    final places = RegExp(r'\b188\b');
+    final englishCap = _contactDetailCapCopy(russian: false);
+    final russianCap = _contactDetailCapCopy(russian: true);
+
+    for (final (format, file) in [
+      ('vCard', _sharedEmailVCard()),
+      (
+        'Google CSV',
+        _ContactFile(
+          'contacts.csv',
+          utf8.encode(
+            'Name,E-mail 1 - Value\n'
+            'Anna Home,anna@example.test\n'
+            'Anna Work,anna@example.test\n'
+            'Boris Lane,boris@example.test\n',
+          ),
+        ),
+      ),
+    ]) {
+      testWidgets('$format shows two rows and counts one duplicate', (
+        tester,
+      ) async {
+        await _withField(tester, _ContactPicker(file), (flow) async {
+          await flow.openChecklist();
+          expect(
+            {
+              'row checkboxes': _rowChecks().evaluate().length,
+              'Anna Home checkbox': _contactCheck(
+                'Anna Home',
+              ).evaluate().length,
+              'Boris Lane checkbox': _contactCheck(
+                'Boris Lane',
+              ).evaluate().length,
+              'Anna Work labels': _contactLabel('Anna Work').evaluate().length,
+              'two contacts and one duplicate': find
+                  .textContaining(duplicateCount)
+                  .hitTestable()
+                  .evaluate()
+                  .length,
+              'three contacts': find
+                  .textContaining(threeContacts)
+                  .hitTestable()
+                  .evaluate()
+                  .length,
+            },
+            {
+              'row checkboxes': 2,
+              'Anna Home checkbox': 1,
+              'Boris Lane checkbox': 1,
+              'Anna Work labels': 0,
+              'two contacts and one duplicate': 1,
+              'three contacts': 0,
+            },
+          );
+        }, existingActiveCount: 12);
+      });
+
+      testWidgets('$format flags only the merged contact as a duplicate', (
+        tester,
+      ) async {
+        await _withField(tester, _ContactPicker(file), (flow) async {
+          await flow.openChecklist();
+          final duplicate = find
+              .text(
+                lookupL10n(flow.locale).contactImportDuplicate,
+              )
+              .hitTestable();
+          final anna = _contactCheck('Anna Home').first;
+          expect(
+            (
+              duplicate.evaluate().length,
+              _controlByLabel(
+                duplicate,
+                _rowChecks(),
+              ).evaluate().contains(anna.evaluate().single),
+              _rowFor(
+                'Anna Home',
+                duplicate,
+                others: const ['Boris Lane', 'Anna Work'],
+              ).evaluate().length,
+              _rowFor(
+                'Boris Lane',
+                duplicate,
+                others: const ['Anna Home', 'Anna Work'],
+              ).evaluate().length,
+            ),
+            (1, true, 1, 0),
+            reason: 'The first Anna Home row carries the only duplicate label',
+          );
+        }, existingActiveCount: 12);
+      });
+
+      for (final locale in [const Locale('en'), const Locale('ru')]) {
+        testWidgets(
+          '$format shows remaining places and the per-contact detail cap '
+          'in ${locale.languageCode}',
+          (tester) async {
+            final l10n = lookupL10n(locale);
+            final russian = locale.languageCode == 'ru';
+            await _withField(
+              tester,
+              _ContactPicker(file),
+              (flow) async {
+                await flow.openPicker(label: l10n.contactImportEntry);
+                final search = _searchField(russian: russian);
+                expect(search, findsOneWidget);
+                expect(
+                  find.text(l10n.contactImportCapacity(188)).hitTestable(),
+                  findsOneWidget,
+                );
+                final capCopy = russian ? russianCap : englishCap;
+                final cap = find.textContaining(capCopy).hitTestable();
+                expect(
+                  cap,
+                  findsOneWidget,
+                  reason:
+                      'The header states a limit of ten emails and ten phones per person',
+                );
+                expect(
+                  tester.getBottomLeft(cap).dy,
+                  lessThanOrEqualTo(tester.getTopLeft(search).dy),
+                  reason: 'The detail cap is in the preview header',
+                );
+              },
+              locale: locale,
+              existingActiveCount: 12,
+            );
+          },
+        );
+        if (locale.languageCode == 'ru') {
+          testWidgets(
+            '$format exposes the Russian detail cap semantics label',
+            (
+              tester,
+            ) async {
+              await _withField(
+                tester,
+                _ContactPicker(file),
+                (flow) async {
+                  await flow.openPicker(
+                    label: lookupL10n(locale).contactImportEntry,
+                  );
+                  expect(find.bySemanticsLabel(russianCap), findsOneWidget);
+                },
+                locale: locale,
+                existingActiveCount: 12,
+              );
+            },
+          );
+        }
+      }
+
+      testWidgets(
+        '$format exposes the count, duplicate, remaining places and cap as semantics labels',
+        (tester) async {
+          await _withField(tester, _ContactPicker(file), (flow) async {
+            await flow.openChecklist();
+            Finder previewLabel(Pattern pattern) => find.descendant(
+              of: find.byType(Dialog),
+              matching: find.bySemanticsLabel(pattern),
+            );
+            final duplicateLabel = previewLabel(
+              RegExp(
+                r'^(?![\s\S]*\b\d+\s+contacts?\b)[\s\S]*duplicat',
+                caseSensitive: false,
+              ),
+            );
+            expect(
+              {
+                'count': previewLabel(duplicateCount).evaluate().length,
+                'duplicate': duplicateLabel.evaluate().length,
+                'duplicate on Anna Home': _rowFor(
+                  'Anna Home',
+                  duplicateLabel,
+                  others: const ['Boris Lane', 'Anna Work'],
+                ).evaluate().length,
+                'remaining places': previewLabel(places).evaluate().length,
+                'detail cap': previewLabel(englishCap).evaluate().length,
+              },
+              {
+                'count': 1,
+                'duplicate': 1,
+                'duplicate on Anna Home': 1,
+                'remaining places': 1,
+                'detail cap': 1,
+              },
+            );
+          }, existingActiveCount: 12);
+        },
+      );
+    }
+
+    testWidgets('checking and clearing the merged row counts it once', (
+      tester,
+    ) async {
+      await _withField(
+        tester,
+        _ContactPicker(_sharedEmailVCard()),
+        (flow) async {
+          await flow.openChecklist();
+          // Use the first Anna even when the preview still shows both cards.
+          final anna = _contactCheck('Anna Home').first;
+          int selectedCountLines(int count) => find
+              .textContaining(
+                RegExp(
+                  '\\b2\\s+contacts?\\b.*\\b$count\\s+selected\\b',
+                  caseSensitive: false,
+                ),
+              )
+              .hitTestable()
+              .evaluate()
+              .length;
+          final capacityWarning = find.text(
+            lookupL10n(flow.locale).contactImportOverCapacity(1),
+          );
+
+          await _tap(tester, anna);
+          final checked = selectedCountLines(1);
+          expect(capacityWarning, findsNothing);
+          await _tap(tester, anna);
+          final cleared = selectedCountLines(0);
+          expect(capacityWarning, findsNothing);
+          expect(
+            (checked, cleared),
+            (1, 1),
+            reason: 'The count line shows one selected and then zero selected',
+          );
+        },
+        existingActiveCount: 12,
+      );
+    });
+
+    testWidgets('importing the merged email-only row sends one person', (
+      tester,
+    ) async {
+      await _withField(
+        tester,
+        _ContactPicker(_sharedEmailVCard()),
+        (flow) async {
+          await flow.openChecklist();
+          final anna = _contactCheck('Anna Home');
+          final annaRows = anna.evaluate().length;
+          await _tap(tester, anna.first);
+          await flow.submit();
+
+          expect(flow.rows, [
+            allOf(
+              containsPair('name', 'Anna Home'),
+              containsPair('emails', ['anna@example.test']),
+            ),
+          ]);
+          expect(
+            annaRows,
+            1,
+            reason: 'The submitted row represents both cards for Anna Home',
+          );
+        },
+        existingActiveCount: 12,
+      );
+    });
+
+    testWidgets(
+      'importing the merged vCard row sends one person with both phones',
+      (
+        tester,
+      ) async {
+        const phones = ['+15555550101', '+15555550102'];
+        final file = _sharedEmailVCard(
+          firstPhones: [phones.first],
+          lastPhones: [phones.last],
+        );
+        await _withField(tester, _ContactPicker(file), (flow) async {
+          await flow.openChecklist();
+          await _tap(tester, _toggle(_keepDetails));
+          await _tap(tester, _contactCheck('Anna Home').first);
+          await flow.submit();
+
+          expect(flow.rows, [
+            {
+              'name': 'Anna Home',
+              'emails': ['anna@example.test'],
+              'phones': phones,
+            },
+          ]);
+        }, existingActiveCount: 12);
+      },
+    );
+
+    testWidgets(
+      'a merged vCard import keeps the first ten distinct emails and phones',
+      (
+        tester,
+      ) async {
+        final extraEmails = [
+          for (var i = 1; i <= 11; i++) 'anna$i@example.test',
+        ];
+        final phones = [
+          for (var i = 101; i <= 112; i++) '+15555550$i',
+        ];
+        final file = _sharedEmailVCard(
+          firstExtraEmails: extraEmails.take(5),
+          lastExtraEmails: ['ANNA5@EXAMPLE.TEST', ...extraEmails.skip(5)],
+          firstPhones: phones.take(6),
+          lastPhones: phones.skip(5),
+        );
+        await _withField(tester, _ContactPicker(file), (flow) async {
+          await flow.openChecklist();
+          await _tap(tester, _toggle(_keepDetails));
+          await _tap(tester, _contactCheck('Anna Home').first);
+          await flow.submit();
+
+          expect(flow.rows, [
+            {
+              'name': 'Anna Home',
+              'emails': ['anna@example.test', ...extraEmails.take(9)],
+              'phones': phones.take(10).toList(),
+            },
+          ]);
+        }, existingActiveCount: 12);
+      },
+    );
+  });
+
   group('Contact preview totals and capacity', () {
     const names = ['Anna Home', 'Boris Lane', 'Nora James'];
     final total = RegExp(r'\b3\s+contacts?\b', caseSensitive: false);
@@ -2078,6 +2407,73 @@ class _Card {
 _ContactFile _names(List<String> names) => _vCard([
   for (final name in names) _Card(name),
 ]);
+
+RegExp _contactDetailCapCopy({required bool russian}) {
+  final email = russian
+      ? r'(?:(?:адрес[а-яё]*\s+)?электронн[а-яё]*\s+(?:почт|адрес)[а-яё]*|почтов[а-яё]*\s+адрес[а-яё]*|почт[а-яё]*|имейл[а-яё]*|e[-‑ ]?mails?)'
+      : r'\b(?:e[-‑ ]?mails?|electronic mail)(?:\s+addresses?)?\b';
+  final phone = russian
+      ? r'(?:номер[а-яё]*(?:\s+телефон[а-яё]*)?|телефон[а-яё]*)'
+      : r'\b(?:phones?|telephones?|mobiles?)(?:\s+numbers?)?\b';
+  final limit = russian
+      ? r'(?:до\s+10|не\s+(?:более|больше|свыше)|максимум|максимальн|огранич|лимит|первые|только)'
+      : r'\b(?:up to|at most|no more than|limit(?:s|ed)?|maximum|max|cap(?:ped)?|first|only)\b';
+  final perPerson = russian
+      ? r'(?:(?:на|для|у|в|по)\s+(?:(?:кажд[а-яё]*|од[а-яё]*|одн[а-яё]*|импортированн[а-яё]*)\s+)*(?:контакт[а-яё]*|человек[а-яё]*|персон[а-яё]*)|(?:кажд|один)[а-яё]*\s+(?:контакт[а-яё]*|человек[а-яё]*|персон[а-яё]*))'
+      : r'\b(?:(?:per|for each|for every|for a)\s+(?:imported\s+)?(?:contact|person|individual)|(?:each|every|a|one)\s+(?:imported\s+)?(?:contact|person|individual))\b';
+  final eachType = russian
+      ? r'(?:кажд[а-яё]*\s+(?:вид[а-яё]*|тип[а-яё]*|категори[а-яё]*)|кажд[а-яё]*\s+из\s+них|отдельно)'
+      : r'\b(?:each|per)\s+(?:detail\s+)?(?:type|kind|category)\b|\beach\b(?!\s+(?:imported\s+)?(?:contact|person|individual)\b)|\bapiece\b';
+  const ten = r'\b10\b';
+  String tenOf(String type) => '(?:$ten\\s+$type|$type\\s*[:=–—-]?\\s*$ten)';
+
+  // Both quantities may be stated separately or once with an explicit "each".
+  final bothQuantities =
+      '(?:${tenOf(email)}.*${tenOf(phone)}|${tenOf(phone)}.*${tenOf(email)})';
+  final conjunction = russian
+      ? r'(?:\s+и\s+|\s*[/,]\s*)'
+      : r'(?:\s+and\s+|\s*[&/,]\s*)';
+  final bothTypes = '(?:$email$conjunction$phone|$phone$conjunction$email)';
+  final sharedQuantity =
+      '(?=.*(?:$eachType))(?:$ten\\s+(?:each of\\s+)?$bothTypes|$bothTypes\\s*[:=–—-]?\\s*$ten)';
+  return RegExp(
+    '^(?=.*$limit)(?=.*$perPerson).*(?:$bothQuantities|$sharedQuantity)',
+    caseSensitive: false,
+    dotAll: true,
+  );
+}
+
+_ContactFile _sharedEmailVCard({
+  Iterable<String> firstExtraEmails = const [],
+  Iterable<String> lastExtraEmails = const [],
+  Iterable<String> firstPhones = const [],
+  Iterable<String> lastPhones = const [],
+}) => _ContactFile(
+  'contacts.vcf',
+  utf8.encode(
+    [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'FN:Anna Home',
+      'EMAIL:anna@example.test',
+      for (final email in firstExtraEmails) 'EMAIL:$email',
+      for (final phone in firstPhones) 'TEL:$phone',
+      'END:VCARD',
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'FN:Boris Lane',
+      'EMAIL:boris@example.test',
+      'END:VCARD',
+      'BEGIN:VCARD',
+      'VERSION:4.0',
+      'FN:Anna Home',
+      'EMAIL:ANNA@Example.TEST',
+      for (final email in lastExtraEmails) 'EMAIL:$email',
+      for (final phone in lastPhones) 'TEL;VALUE=uri:tel:$phone',
+      'END:VCARD',
+    ].join('\r\n'),
+  ),
+);
 
 _ContactFile _vCard(List<_Card> cards) => _ContactFile(
   'contacts.vcf',

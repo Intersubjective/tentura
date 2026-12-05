@@ -40,7 +40,7 @@ Future<List<ImportedContact>?> pickContactFile() async {
   if (contacts.length > kContactImportMaxRows) {
     throw ContactImportFileLimit.count;
   }
-  return contacts;
+  return ImportedContact.mergeByEmail(contacts);
 }
 
 ImagePicked? prepareContactAvatar(Uint8List bytes) {
