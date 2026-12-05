@@ -22,6 +22,7 @@ Future<void> showPhantomCreateSheet(
   required ConstellationAnchorPosition position,
   required Future<void> Function(BuildContext) onImportContacts,
   Future<void> Function()? onSaved,
+  Future<void> Function(String createdId)? onPersonCreated,
 }) {
   final create = newPhantomCreation();
   return showTenturaAdaptiveSheet<void>(
@@ -31,6 +32,7 @@ Future<void> showPhantomCreateSheet(
       create: create,
       position: position,
       onSaved: onSaved,
+      onPersonCreated: onPersonCreated,
       onImportContacts: onImportContacts,
     ),
   );
@@ -44,11 +46,13 @@ class _PhantomCreateSheet extends StatefulWidget {
     required this.position,
     required this.onImportContacts,
     this.onSaved,
+    this.onPersonCreated,
   });
 
   final PhantomCreationCase create;
   final ConstellationAnchorPosition position;
   final Future<void> Function()? onSaved;
+  final Future<void> Function(String createdId)? onPersonCreated;
   final Future<void> Function(BuildContext) onImportContacts;
 
   @override
@@ -138,6 +142,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     try {
       final create = widget.create;
       final onSaved = widget.onSaved;
+      final onPersonCreated = widget.onPersonCreated;
       final id = await create.save(
         name: name,
         position: widget.position,
@@ -146,6 +151,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         emoji: _emoji,
         photo: _photo,
       );
+      await onPersonCreated?.call(id);
       await onSaved?.call();
       if (!actionContext.mounted) return;
       if (action == _CreateAction.save) {
@@ -303,8 +309,9 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                     FutureBuilder<void>(
                       future: _tagsLoaded,
                       builder: (context, snapshot) {
-                        if (snapshot.hasError)
+                        if (snapshot.hasError) {
                           return Text(l10n.errorGenericAction);
+                        }
                         return Wrap(
                           spacing: tt.rowGap,
                           children: [
