@@ -93,6 +93,12 @@ final class PhantomActions {
 
   Future<void> delete({required String id}) => _people.delete(id: id);
 
+  Future<void> rename({
+    required String id,
+    required String name,
+    required String? emoji,
+  }) => _people.update(id: id, name: name, emoji: emoji);
+
   Future<void> link({required String phantomId, required String userId}) =>
       _people.link(phantomId: phantomId, userId: userId);
 

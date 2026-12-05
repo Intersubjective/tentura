@@ -24,7 +24,16 @@ class PersonTagsBlock extends StatefulWidget {
     this.trust,
     this.showHeading = true,
     super.key,
-  });
+  }) : _showAutomatic = true,
+       onChanged = null;
+
+  const PersonTagsBlock.forPlaceholder({
+    required this.personId,
+    required Future<void> Function() this.onChanged,
+    super.key,
+  }) : trust = null,
+       showHeading = false,
+       _showAutomatic = false;
 
   final String personId;
 
@@ -35,6 +44,9 @@ class PersonTagsBlock extends StatefulWidget {
   /// When embedded in the profile tags section, the outer title covers this block.
   final bool showHeading;
 
+  final bool _showAutomatic;
+  final Future<void> Function()? onChanged;
+
   @override
   State<PersonTagsBlock> createState() => _PersonTagsBlockState();
 }
@@ -43,7 +55,7 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
   final _peopleTags = GetIt.I<PeopleTagsCase>();
   final _profiles = PeopleTagProfiles();
 
-  late Future<List<PersonAutoTagOf>> _auto;
+  Future<List<PersonAutoTagOf>>? _auto;
 
   @override
   void initState() {
@@ -55,27 +67,34 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
   @override
   void didUpdateWidget(PersonTagsBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.personId != widget.personId) _auto = _loadAuto();
+    if (oldWidget.personId != widget.personId ||
+        oldWidget._showAutomatic != widget._showAutomatic) {
+      _auto = _loadAuto();
+    }
   }
 
-  Future<List<PersonAutoTagOf>> _loadAuto() => _peopleTags
-      .autoTagsOf(widget.personId)
-      .catchError((Object _) => const <PersonAutoTagOf>[]);
+  Future<List<PersonAutoTagOf>>? _loadAuto() => widget._showAutomatic
+      ? _peopleTags
+            .autoTagsOf(widget.personId)
+            .catchError((Object _) => const <PersonAutoTagOf>[])
+      : null;
 
   Future<void> _remove(PersonTag tag) async {
     final l10n = L10n.of(context)!;
-    final inviterId = _peopleTags.inheritedFrom(tag.id, widget.personId);
+    final target = widget;
+    final inviterId = _peopleTags.inheritedFrom(tag.id, target.personId);
     try {
       await _peopleTags.removeFromTag(
-        personId: widget.personId,
+        personId: target.personId,
         tagId: tag.id,
       );
+      await target.onChanged?.call();
       if (!mounted) return;
       showUndoSnackBar(
         context,
         text: l10n.peopleTagsRemovedFromPersonOnPeer(tag.name),
         onUndo: () => unawaited(
-          _undoRemove(tag: tag, inviterId: inviterId),
+          _undoRemove(tag: tag, inviterId: inviterId, target: target),
         ),
       );
     } catch (e, s) {
@@ -94,19 +113,21 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
   Future<void> _undoRemove({
     required PersonTag tag,
     required String? inviterId,
+    required PersonTagsBlock target,
   }) async {
     try {
       await _peopleTags.addToTag(
-        personId: widget.personId,
+        personId: target.personId,
         tagId: tag.id,
       );
       if (inviterId != null) {
         _peopleTags.restoreInheritedMarker(
           tagId: tag.id,
-          personId: widget.personId,
+          personId: target.personId,
           inviterId: inviterId,
         );
       }
+      await target.onChanged?.call();
     } catch (e, s) {
       if (mounted) {
         showSnackBar(
@@ -225,42 +246,47 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
                     ),
                 TextButton(
                   onPressed: () => unawaited(
-                    showAddToTagSheet(context, personId: widget.personId),
+                    showAddToTagSheet(
+                      context,
+                      personId: widget.personId,
+                      onChanged: widget.onChanged,
+                    ),
                   ),
                   child: Text(l10n.constellationTagRowAdd),
                 ),
               ],
             ),
-            FutureBuilder<List<PersonAutoTagOf>>(
-              future: _auto,
-              builder: (context, snapshot) {
-                final auto = _currentAutoTags(
-                  snapshot.data ?? const <PersonAutoTagOf>[],
-                );
-                if (auto.isEmpty) return const SizedBox.shrink();
-                return Padding(
-                  padding: EdgeInsets.only(top: tt.rowGap),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.peopleTagsAutomatic,
-                        style: textTheme.labelLarge,
-                      ),
-                      SizedBox(height: runSpacing),
-                      Wrap(
-                        spacing: spacing,
-                        runSpacing: runSpacing,
-                        children: [
-                          for (final tag in auto)
-                            AutoTagChip(name: _autoName(l10n, tag)),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
+            if (_auto case final autoTags?)
+              FutureBuilder<List<PersonAutoTagOf>>(
+                future: autoTags,
+                builder: (context, snapshot) {
+                  final auto = _currentAutoTags(
+                    snapshot.data ?? const <PersonAutoTagOf>[],
+                  );
+                  if (auto.isEmpty) return const SizedBox.shrink();
+                  return Padding(
+                    padding: EdgeInsets.only(top: tt.rowGap),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.peopleTagsAutomatic,
+                          style: textTheme.labelLarge,
+                        ),
+                        SizedBox(height: runSpacing),
+                        Wrap(
+                          spacing: spacing,
+                          runSpacing: runSpacing,
+                          children: [
+                            for (final tag in auto)
+                              AutoTagChip(name: _autoName(l10n, tag)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
           ],
         );
       },

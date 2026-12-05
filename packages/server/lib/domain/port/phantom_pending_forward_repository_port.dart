@@ -29,6 +29,7 @@ abstract interface class PhantomPendingForwardRepositoryPort {
         String displayName,
         PhantomPendingForwardState state,
         String? mergeId,
+        bool isAccount,
       })
     >
   >
@@ -38,6 +39,13 @@ abstract interface class PhantomPendingForwardRepositoryPort {
   });
 
   Future<bool> hasPending({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+  });
+
+  /// Whether this Request link belongs to the placeholder, in any share state.
+  Future<bool> hasRequestShare({
     required String phantomId,
     required String senderId,
     required String beaconId,
@@ -57,6 +65,12 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String senderId,
     required String beaconId,
     required String recipientId,
+  });
+
+  /// Sender of a delivered Request shared under a manually revoked invite.
+  Future<String?> findManualDeliverySender({
+    required String code,
+    required String beaconId,
   });
 
   /// Lapses pending shares after a block. When supplied, [unclaimedInviteId]

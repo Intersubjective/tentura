@@ -1545,6 +1545,30 @@
                 }
               }
             ],
+            "computed_fields": [
+              {
+                "name": "blocked_recipient_name",
+                "definition": {
+                  "function": {
+                    "name": "blocked_forward_recipient_name",
+                    "schema": "public"
+                  },
+                  "session_argument": "hasura_session",
+                  "table_argument": "edge_row"
+                }
+              },
+              {
+                "name": "blocked_request_author_name",
+                "definition": {
+                  "function": {
+                    "name": "blocked_request_author_name",
+                    "schema": "public"
+                  },
+                  "session_argument": "hasura_session",
+                  "table_argument": "edge_row"
+                }
+              }
+            ],
             "select_permissions": [
               {
                 "role": "user",
@@ -1563,6 +1587,10 @@
                     "recipient_rejection_message",
                     "cancelled_at",
                     "recipient_read_at"
+                  ],
+                  "computed_fields": [
+                    "blocked_recipient_name",
+                    "blocked_request_author_name"
                   ],
                   "filter": {
                     "_or": [

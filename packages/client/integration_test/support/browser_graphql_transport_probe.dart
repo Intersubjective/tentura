@@ -16,7 +16,7 @@ final class BrowserGraphqlTransportProbe {
   if (window.__constellationTransportProbe) throw Error('probe already installed');
   const original = window.fetch;
   const state = {
-    entries: [], offline: false, holdApply: false, holdTrust: false, held: [],
+    entries: [], offline: false, rejectTieCreate: false, holdApply: false, holdTrust: false, held: [],
     clear() { this.entries.length = 0; },
     release() {
       this.holdApply = this.holdTrust = false;
@@ -41,7 +41,10 @@ final class BrowserGraphqlTransportProbe {
     };
     state.entries.push(entry);
     try {
-      if (state.offline) throw new TypeError('Failed to fetch');
+      if (state.offline ||
+          (state.rejectTieCreate && /phantomTieCreate/.test(entry.query))) {
+        throw new TypeError('Failed to fetch');
+      }
       const response = await original.call(this, input, init);
       entry.status = response.status;
       entry.response = await response.clone().json();
@@ -67,6 +70,8 @@ final class BrowserGraphqlTransportProbe {
   void holdApply() => _run('holdApply = true');
   void holdTrust() => _run('holdTrust = true');
   void goOffline() => _run('offline = true');
+  void rejectTieCreate() => _run('rejectTieCreate = true');
+  void allowTieCreate() => _run('rejectTieCreate = false');
   void restoreNetwork() => _run('offline = false');
   void release() => _run('release()');
   void dispose() => _run('restore()');

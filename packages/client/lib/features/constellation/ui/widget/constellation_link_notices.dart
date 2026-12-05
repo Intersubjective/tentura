@@ -295,6 +295,17 @@ Future<void> unlinkConstellationPerson(
   String phantomId, {
   String? mergeId,
 }) async {
+  if (mergeId == null) {
+    final l10n = L10n.of(context)!;
+    final confirmed = await TenturaConfirmDialog.show(
+      context: context,
+      title: l10n.personLinkUnlinkTitle,
+      content: l10n.personLinkUnlinkConfirmation,
+      cancelLabel: l10n.buttonCancel,
+      confirmLabel: l10n.personLinkUnlink,
+    );
+    if (confirmed != true || !context.mounted) return;
+  }
   try {
     await PhantomActions().unmerge(
       phantomId: phantomId,

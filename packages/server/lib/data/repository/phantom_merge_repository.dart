@@ -359,12 +359,18 @@ VALUES ($1, $2, $3, $4, $5, '{}'::jsonb)
     final copiedAvatarKey = await _copyAvatar(target);
     final contactUndo = await _writeContact(target, origin, displayName);
 
-    await _database.customStatement(
+    final revokedInvites = await _database.customWriteReturning(
       r'''
 DELETE FROM public.invitation
 WHERE user_id = $1 AND phantom_id = $2 AND invited_id IS NULL
+RETURNING id
 ''',
-      [ownerId, phantomId],
+      variables: [
+        Variable.withString(ownerId),
+        Variable.withString(phantomId),
+      ],
+      updates: {_database.invitations},
+      updateKind: UpdateKind.delete,
     );
     await _deleteTiesWithoutActiveEnd(phantomId);
     await _database.customStatement(
@@ -374,6 +380,10 @@ UPDATE public.phantom_merge SET undo = undo || $2::jsonb WHERE id = $1
       [
         mergeId,
         jsonEncode({
+          // Keep the Request preview context while revoking the signup link.
+          if (origin == PhantomMergeOrigin.manualLink &&
+              revokedInvites.isNotEmpty)
+            'revokedInviteCode': revokedInvites.single.read<String>('id'),
           'pin': ?pinUndo,
           if (copiedAvatarKey != null)
             'avatar': {'subjectUserId': userId, 'objectKey': copiedAvatarKey},

@@ -224,164 +224,185 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: SingleChildScrollView(
-          padding: tt.cardPadding,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.personCreateCanvasAction,
-                style: theme.textTheme.titleLarge,
-              ),
-              SizedBox(height: tt.rowGap),
-              OutlinedButton(
-                onPressed: canEditPerson ? _importContacts : null,
-                child: Text(l10n.contactImportEntry),
-              ),
-              SizedBox(height: tt.sectionGap),
-              TextField(
-                decoration: InputDecoration(labelText: l10n.personCreateName),
-                enabled: canEditPerson,
-                textCapitalization: TextCapitalization.words,
-                inputFormatters: const [
-                  CodePointLengthLimitingTextInputFormatter(kTitleMaxLength),
-                ],
-                onChanged: (name) => _changeName(name, l10n),
-              ),
-              SizedBox(height: tt.rowGap),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton.icon(
-                  onPressed: canEditPerson ? _pickEmoji : null,
-                  icon: switch (_emoji) {
-                    final emoji? => Text(emoji),
-                    null => const Icon(Icons.emoji_emotions_outlined),
-                  },
-                  label: Text(l10n.composerEmojiButtonTooltip),
-                ),
-              ),
-              SizedBox(height: tt.rowGap),
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: tt.tightGap,
-                children: [
-                  if (_photo case final photo?)
-                    ClipOval(
-                      child: Image.memory(
-                        photo.bytes,
-                        width: tt.avatarSize,
-                        height: tt.avatarSize,
-                        fit: BoxFit.cover,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: tt.cardPadding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      l10n.personCreateCanvasAction,
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    SizedBox(height: tt.rowGap),
+                    OutlinedButton(
+                      onPressed: canEditPerson ? _importContacts : null,
+                      child: Text(l10n.contactImportEntry),
+                    ),
+                    SizedBox(height: tt.sectionGap),
+                    TextField(
+                      decoration: InputDecoration(
+                        labelText: l10n.personCreateName,
+                      ),
+                      enabled: canEditPerson,
+                      textCapitalization: TextCapitalization.words,
+                      inputFormatters: const [
+                        CodePointLengthLimitingTextInputFormatter(
+                          kTitleMaxLength,
+                        ),
+                      ],
+                      onChanged: (name) => _changeName(name, l10n),
+                    ),
+                    SizedBox(height: tt.rowGap),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton.icon(
+                        onPressed: canEditPerson ? _pickEmoji : null,
+                        icon: switch (_emoji) {
+                          final emoji? => Text(emoji),
+                          null => const Icon(Icons.emoji_emotions_outlined),
+                        },
+                        label: Text(l10n.composerEmojiButtonTooltip),
                       ),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: canEditPhoto ? _pickPhoto : null,
-                    icon: const Icon(Icons.add_a_photo_outlined),
-                    label: Text(
-                      _photo == null
-                          ? l10n.personPhotoAdd
-                          : l10n.personPhotoChange,
-                    ),
-                  ),
-                  if (_photo != null)
-                    IconButton(
-                      tooltip: l10n.personPhotoRemove,
-                      onPressed: canEditPhoto
-                          ? () => setState(() => _photo = null)
-                          : null,
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-                ],
-              ),
-              SizedBox(height: tt.rowGap),
-              Text(
-                l10n.constellationTagsSection,
-                style: theme.textTheme.titleSmall,
-              ),
-              FutureBuilder<void>(
-                future: _tagsLoaded,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) return Text(l10n.errorGenericAction);
-                  return Wrap(
-                    spacing: tt.rowGap,
-                    children: [
-                      for (final tag in widget.create.tags)
-                        FilterChip(
-                          label: Text(tag.name),
-                          selected: _tagIds.contains(tag.id),
-                          onSelected: canEditPerson
-                              ? (selected) => setState(() {
-                                  if (selected) {
-                                    _tagIds.add(tag.id);
-                                  } else {
-                                    _tagIds.remove(tag.id);
-                                  }
-                                })
-                              : null,
+                    SizedBox(height: tt.rowGap),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: tt.tightGap,
+                      children: [
+                        if (_photo case final photo?)
+                          ClipOval(
+                            child: Image.memory(
+                              photo.bytes,
+                              width: tt.avatarSize,
+                              height: tt.avatarSize,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: canEditPhoto ? _pickPhoto : null,
+                          icon: const Icon(Icons.add_a_photo_outlined),
+                          label: Text(
+                            _photo == null
+                                ? l10n.personPhotoAdd
+                                : l10n.personPhotoChange,
+                          ),
                         ),
+                        if (_photo != null)
+                          IconButton(
+                            tooltip: l10n.personPhotoRemove,
+                            onPressed: canEditPhoto
+                                ? () => setState(() => _photo = null)
+                                : null,
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: tt.rowGap),
+                    Text(
+                      l10n.constellationTagsSection,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    FutureBuilder<void>(
+                      future: _tagsLoaded,
+                      builder: (context, snapshot) {
+                        if (snapshot.hasError)
+                          return Text(l10n.errorGenericAction);
+                        return Wrap(
+                          spacing: tt.rowGap,
+                          children: [
+                            for (final tag in widget.create.tags)
+                              FilterChip(
+                                label: Text(tag.name),
+                                selected: _tagIds.contains(tag.id),
+                                onSelected: canEditPerson
+                                    ? (selected) => setState(() {
+                                        if (selected) {
+                                          _tagIds.add(tag.id);
+                                        } else {
+                                          _tagIds.remove(tag.id);
+                                        }
+                                      })
+                                    : null,
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    SizedBox(height: tt.sectionGap),
+                    TextField(
+                      readOnly: _busy || create.hasSavedNote,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: l10n.personNoteLabel,
+                        hintText: l10n.personNoteAddHint,
+                        errorText: _noteTooLong ? l10n.personNoteTooLong : null,
+                      ),
+                      onChanged: (note) => setState(() => _note = note),
+                    ),
+                    SizedBox(height: tt.sectionGap),
+                    TextField(
+                      controller: _invite,
+                      enabled: !_busy,
+                      decoration: InputDecoration(
+                        labelText: l10n.personCreateInviteLabel,
+                      ),
+                      minLines: 2,
+                      maxLines: 3,
+                      onChanged: (_) => _inviteEdited = true,
+                    ),
+                    SizedBox(height: tt.sectionGap),
+                    OutlinedButton(
+                      onPressed: canSubmit
+                          ? () => _submit(context, _CreateAction.copy)
+                          : null,
+                      child: Text(l10n.personCreateCopyInvite),
+                    ),
+                    Builder(
+                      builder: (buttonContext) => OutlinedButton(
+                        onPressed: canSubmit
+                            ? () => _submit(buttonContext, _CreateAction.share)
+                            : null,
+                        child: Text(l10n.personCreateShare),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: tt.cardPadding,
+              child: SnackBarClearance(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_saveError case final message?) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: TenturaStatusText(
+                          message,
+                          tone: TenturaTone.danger,
+                          maxLines: null,
+                        ),
+                      ),
+                      SizedBox(height: tt.rowGap),
                     ],
-                  );
-                },
-              ),
-              SizedBox(height: tt.sectionGap),
-              TextField(
-                readOnly: _busy || create.hasSavedNote,
-                minLines: 2,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: l10n.personNoteLabel,
-                  hintText: l10n.personNoteAddHint,
-                  errorText: _noteTooLong ? l10n.personNoteTooLong : null,
-                ),
-                onChanged: (note) => setState(() => _note = note),
-              ),
-              SizedBox(height: tt.sectionGap),
-              TextField(
-                controller: _invite,
-                enabled: !_busy,
-                decoration: InputDecoration(
-                  labelText: l10n.personCreateInviteLabel,
-                ),
-                minLines: 2,
-                maxLines: 3,
-                onChanged: (_) => _inviteEdited = true,
-              ),
-              SizedBox(height: tt.sectionGap),
-              OutlinedButton(
-                onPressed: canSubmit
-                    ? () => _submit(context, _CreateAction.copy)
-                    : null,
-                child: Text(l10n.personCreateCopyInvite),
-              ),
-              Builder(
-                builder: (buttonContext) => OutlinedButton(
-                  onPressed: canSubmit
-                      ? () => _submit(buttonContext, _CreateAction.share)
-                      : null,
-                  child: Text(l10n.personCreateShare),
+                    FilledButton(
+                      onPressed: canSubmit
+                          ? () => _submit(context, _CreateAction.save)
+                          : null,
+                      child: Text(l10n.personCreateSave),
+                    ),
+                  ],
                 ),
               ),
-              if (_saveError case final message?) ...[
-                Semantics(
-                  liveRegion: true,
-                  child: TenturaStatusText(
-                    message,
-                    tone: TenturaTone.danger,
-                    maxLines: null,
-                  ),
-                ),
-                SizedBox(height: tt.rowGap),
-              ],
-              SnackBarClearance(
-                child: FilledButton(
-                  onPressed: canSubmit
-                      ? () => _submit(context, _CreateAction.save)
-                      : null,
-                  child: Text(l10n.personCreateSave),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

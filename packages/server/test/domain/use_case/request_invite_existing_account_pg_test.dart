@@ -526,9 +526,9 @@ WHERE invitation.id = @invite AND beacon.id = @request
         );
         expect(await previewAs(_acceptingAccount), {
           'inviter': null,
-          'codeStatus': 'invalid',
-          'callerStatus': 'anonymous',
-          'suggestedAction': 'invalid',
+          'codeStatus': 'blocked',
+          'callerStatus': 'existing-user',
+          'suggestedAction': 'blocked',
         });
         expect(await previewAs(_liveAccount), visible);
       });

@@ -719,6 +719,8 @@ type beacon_forward_edge {
   """An object relationship"""
   beacon: beacon!
   beacon_id: String!
+  blocked_recipient_name: String
+  blocked_request_author_name: String
   cancelled_at: timestamptz
   context: String
   created_at: timestamptz!
@@ -760,6 +762,8 @@ input beacon_forward_edge_bool_exp {
   batch_id: String_comparison_exp
   beacon: beacon_bool_exp
   beacon_id: String_comparison_exp
+  blocked_recipient_name: String_comparison_exp
+  blocked_request_author_name: String_comparison_exp
   cancelled_at: timestamptz_comparison_exp
   context: String_comparison_exp
   created_at: timestamptz_comparison_exp
@@ -7747,6 +7751,7 @@ type v2_PendingForward {
   displayName: String!
   state: String!
   mergeId: String
+  isAccount: Boolean
 }
 
 type v2_AttentionFeed {

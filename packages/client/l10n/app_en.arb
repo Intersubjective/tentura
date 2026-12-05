@@ -10893,6 +10893,13 @@
   "contactImportUsePhoto": "Use their photo as my private picture",
   "contactImportKeepDetails": "Keep phone/email privately",
   "contactImportOnMap": "Already on my map",
+  "contactImportPreview": "{total, plural, one{1 contact} other{{total} contacts}}{duplicates, plural, =0{} one{ · 1 duplicate} other{ · {duplicates} duplicates}}{selected, plural, =0{} other{ · {selected} selected}}",
+  "@contactImportPreview": {"placeholders": {"total": {"type": "int"}, "duplicates": {"type": "int"}, "selected": {"type": "int"}}},
+  "contactImportDuplicate": "Duplicate in file",
+  "contactImportCapacity": "{count, plural, one{1 place left} other{{count} places left}}",
+  "@contactImportCapacity": {"placeholders": {"count": {"type": "int"}}},
+  "contactImportOverCapacity": "{count, plural, one{1 contact will not be added.} other{{count} contacts will not be added.}}",
+  "@contactImportOverCapacity": {"placeholders": {"count": {"type": "int"}}},
   "contactImportAlreadyOnTentura": "Already on Tentura — send them an invite yourself.",
   "contactImportCheckLimitReached": "Couldn't check if they're already on Tentura: daily check limit reached.",
   "contactImportShortName": "Enter at least {min} characters for the name",
@@ -10968,6 +10975,8 @@
     }
   },
   "suggestedTieCreateError": "Couldn’t save the tie. Try again.",
+  "suggestedTieSaved": "Suggested tie with {name} saved.",
+  "@suggestedTieSaved": {"placeholders": {"name": {"type": "String"}}},
   "peopleWithoutAccounts": "Not on Tentura yet",
   "@peopleWithoutAccounts": {
     "description": "Heading on the People screen. The Russian heading uses the Latin brand as specified in the People design."
@@ -11070,6 +11079,8 @@
   "personLinkMerged": "{name} was linked to a Tentura account",
   "@personLinkMerged": {"placeholders": {"name": {"type": "String"}}},
   "personLinkUnlink": "Unlink",
+  "personLinkUnlinkConfirmation": "This removes the link between the person and the account.",
+  "personLinkUnlinkTitle": "Unlink this person?",
   "personLinkHint": "Is {privateName} the same person as {accountName}?",
   "@personLinkHint": {"placeholders": {"privateName": {"type": "String"}, "accountName": {"type": "String"}}},
   "personLinkConfirm": "Link them",

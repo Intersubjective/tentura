@@ -1648,14 +1648,20 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
               ? fetched
               : fetched.copyWith(status: statusOverride),
         );
-      } on BeaconFetchException {
-        if (isClosed) return;
+      } on BeaconFetchException catch (error) {
+        if (isClosed || blockGeneration != _blockGeneration) return;
         // After a block marker a missing Request means the block took the
         // viewer's access away, not a busy read.
-        if (!state.beaconContentLoaded || afterBlock) {
+        if (!state.beaconContentLoaded ||
+            afterBlock ||
+            error is BlockedRequestFetchException) {
           emit(
             state.copyWith(
-              load: BeaconViewLoad.unavailable,
+              load: switch (error) {
+                BlockedRequestFetchException(:final authorName) =>
+                  BeaconViewUnavailable(authorName: authorName),
+                _ => BeaconViewLoad.unavailable,
+              },
               status: const StateIsSuccess(),
             ),
           );
@@ -1697,11 +1703,11 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
             )
           : slice.then<_Slice<T>>((value) => (value: value, kept: false));
 
-      final needsAuthorForwards =
+      final needsOverviewForwards =
           !skipRoom &&
-          !_authorForwardStatusTried &&
-          state.needsAuthorForwardStatus;
-      var authorForwardStatusLoaded = !needsAuthorForwards;
+          !_initialForwardStatusTried &&
+          state.needsOverviewForwardStatus;
+      var initialForwardStatusLoaded = !needsOverviewForwards;
       var displayStatusLoaded = false;
       List<HelpOfferRowRecord>? loadedOffers;
       BeaconDisplayStatusDto? loadedDisplayStatus;
@@ -1718,7 +1724,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
             firstLoadDone:
                 loadedOffers != null &&
                 displayStatusLoaded &&
-                authorForwardStatusLoaded,
+                initialForwardStatusLoaded,
           ),
         );
       }
@@ -1771,12 +1777,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         return displayStatus;
       }
 
-      // The author's forwards (and forwards already on screen, on a reload)
+      // The Overview forwards (and forwards already on screen, on a reload)
       // and the final-check snapshot need only the Request just read, so
       // they leave with this round. Waiting until the round returns re-reads
       // the Request and adds a dependent chain.
       final joinsForwards =
-          needsAuthorForwards || (!skipRoom && wasForwardsLoaded);
+          needsOverviewForwards || (!skipRoom && wasForwardsLoaded);
       final closureFuture = _case
           .fetchClosureStateIfReviewOpenOrClosed(
             beaconId,
@@ -1949,21 +1955,21 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
           _refreshLatestUpdateReaders(beaconId, pending: updateReaders),
         );
       }
-      if (needsAuthorForwards) {
+      if (needsOverviewForwards) {
         // The read already ran with this round. A failure leaves the status
         // unknown; the screen still finishes loading.
-        _authorForwardStatusTried = true;
-        authorForwardStatusLoaded = true;
+        _initialForwardStatusTried = true;
+        initialForwardStatusLoaded = true;
         emitPrimary(state);
-      } else if (!_authorForwardStatusTried &&
+      } else if (!_initialForwardStatusTried &&
           state.needsTrailForDirectForward) {
         // A helper card's "forwarded directly" line follows this
         // viewer's trail, which is only known once offers are in hand.
         // Best effort: a failed read leaves the status unknown (no line, no
         // error; the card says "Joined via the network").
-        _authorForwardStatusTried = true;
+        _initialForwardStatusTried = true;
         await _loadForwards(silent: true);
-        authorForwardStatusLoaded = true;
+        initialForwardStatusLoaded = true;
         emitPrimary(state);
       }
     } catch (e) {
@@ -1985,6 +1991,8 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   Future<Beacon> _fetchBeaconByIdOrRetry(String beaconId) async {
     try {
       return await _case.fetchBeaconById(beaconId);
+    } on BlockedRequestFetchException {
+      rethrow;
     } on BeaconFetchException {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       return _case.fetchBeaconById(beaconId);
@@ -2002,9 +2010,9 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     await _fetchBeaconByIdWithTimeline();
   }
 
-  /// The silent author forward-status read runs at most once per cubit
+  /// The silent initial forward-status read runs at most once per cubit
   /// (success or failure); later content reloads don't re-fire it.
-  bool _authorForwardStatusTried = false;
+  bool _initialForwardStatusTried = false;
 
   bool _forwardReadSent = false;
 

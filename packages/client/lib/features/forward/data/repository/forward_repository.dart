@@ -458,6 +458,7 @@ class ForwardRepository {
               senderId: row.senderId,
               phantomId: row.phantomId,
               displayName: row.displayName,
+              isAccount: row.isAccount ?? false,
             ),
             ('offered', final mergeId) => PlaceholderForward.offered(
               senderId: row.senderId,
@@ -540,12 +541,31 @@ class ForwardRepository {
             GForwardEdgesFetchReq((r) => r..vars.beaconId = beaconId),
           )
           .firstLinkResponse(label: _label)
-          .then(
-            (r) => r
-                .dataOrThrow(label: _label)
-                .beacon_forward_edge
-                .map(
-                  (e) => ForwardEdge(
+          .then((r) {
+            final data = r.dataOrThrow(label: _label);
+            final edges = [
+              for (final e in data.beacon_forward_edge)
+                ForwardEdge(
+                  id: e.id,
+                  beaconId: e.beacon_id,
+                  context: e.context ?? '',
+                  note: e.note,
+                  parentEdgeId: e.parent_edge_id,
+                  batchId: e.batch_id,
+                  createdAt: e.created_at,
+                  sender: (e.sender as UserModel).toEntity(),
+                  recipient: (e.recipient as UserModel).toEntity(),
+                  recipientRejected: e.recipient_rejected,
+                  recipientRejectionMessage: e.recipient_rejection_message,
+                  recipientReadAt: e.recipient_read_at,
+                  cancelledAt: e.cancelled_at,
+                ),
+              for (final e in data.blocked_sent_edges)
+                if ((e.blocked_recipient_name, e.cancelled_at) case (
+                  final String name,
+                  final DateTime cancelledAt,
+                ))
+                  ForwardEdge(
                     id: e.id,
                     beaconId: e.beacon_id,
                     context: e.context ?? '',
@@ -554,15 +574,12 @@ class ForwardRepository {
                     batchId: e.batch_id,
                     createdAt: e.created_at,
                     sender: (e.sender as UserModel).toEntity(),
-                    recipient: (e.recipient as UserModel).toEntity(),
-                    recipientRejected: e.recipient_rejected,
-                    recipientRejectionMessage: e.recipient_rejection_message,
-                    recipientReadAt: e.recipient_read_at,
-                    cancelledAt: e.cancelled_at,
+                    recipient: Profile(id: e.recipient_id, displayName: name),
+                    cancelledAt: cancelledAt,
                   ),
-                )
-                .toList(),
-          );
+            ];
+            return edges..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+          });
 
   Future<
     List<

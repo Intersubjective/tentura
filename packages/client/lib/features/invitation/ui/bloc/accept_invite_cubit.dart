@@ -123,7 +123,8 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
       if (isClosed || state.code != code) return;
       // Admission completes this invite even if a same-code preview is pending.
       ++_previewGeneration;
-      if (result == ExistingInviteAcceptance.requestLapsed) {
+      if (result == ExistingInviteAcceptance.requestLapsed ||
+          (pendingInvite?.phantomInvite == true && beacon?.lapsed == true)) {
         _finishWithMessage(null);
       } else if (beacon != null && beacon.id.isNotEmpty) {
         _postJoinNavigation.setFromBeaconInvite(
@@ -157,23 +158,35 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
   void cancelAccept() => _goHome();
 
   Future<void> _handlePreview(String code, InvitePreview preview) async {
+    var usedClosedRequest = false;
     if (preview case InvitePreview(
       codeStatus: InviteCodeStatus.consumed,
       callerStatus: InviteCallerStatus.existingUser,
       phantomInvite: true,
-      beacon: InvitePreviewBeacon(:final id, isPost: false, lapsed: false),
+      beacon: InvitePreviewBeacon(:final id, :final lapsed, isPost: false),
     ) when id.isNotEmpty && id == _requestId) {
-      emit(state.copyWith(status: StateStatus.isSuccess));
-      _effects.emit(NavigatePush(beaconDetailPathFor(id, isPost: false)));
-      return;
+      if (!lapsed) {
+        emit(state.copyWith(status: StateStatus.isSuccess));
+        _effects.emit(NavigatePush(beaconDetailPathFor(id, isPost: false)));
+        return;
+      }
+      usedClosedRequest = true;
     }
-    if (preview.codeStatus != InviteCodeStatus.available) {
-      _finishWithMessage(
-        preview.codeStatus == InviteCodeStatus.invalid
-            ? const InviteNotFoundMessage()
-            : const InviteNoLongerValidMessage(),
-      );
-      return;
+    switch (preview.codeStatus) {
+      case InviteCodeStatus.blocked:
+        _finishWithMessage(const InviteUnavailableToYouMessage());
+        return;
+      case InviteCodeStatus.invalid:
+        _finishWithMessage(const InviteNotFoundMessage());
+        return;
+      case InviteCodeStatus.consumed when usedClosedRequest:
+        break;
+      case InviteCodeStatus.consumed:
+      case InviteCodeStatus.expired:
+        _finishWithMessage(const InviteNoLongerValidMessage());
+        return;
+      case InviteCodeStatus.available:
+        break;
     }
     switch (preview.callerStatus) {
       case InviteCallerStatus.isInviter:
@@ -191,6 +204,8 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
         emit(
           state.copyWith(
             status: StateStatus.isSuccess,
+            // A used link can show the Request without offering acceptance.
+            code: usedClosedRequest ? '' : code,
             pendingInvite: (
               inviter: inviter.toProfile(),
               beacon: preview.beacon,

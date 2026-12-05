@@ -2,6 +2,7 @@ import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 
 import '../database/tentura_db.dart';
@@ -30,6 +31,7 @@ final class PhantomPendingForwardRepository
         String displayName,
         PhantomPendingForwardState state,
         String? mergeId,
+        bool isAccount,
       })
     >
   >
@@ -42,12 +44,14 @@ final class PhantomPendingForwardRepository
           r'''
 SELECT f.id, f.phantom_id, f.sender_id,
        COALESCE(recipient.display_name, p.display_name) AS display_name, f.state,
+       recipient.id IS NOT NULL AS is_account,
        CASE WHEN f.sender_id = $1 AND f.state = 'offered' THEN f.merge_id END AS offer_merge_id
 FROM public.phantom_pending_forward f
 JOIN public.beacon b ON b.id = f.beacon_id
 JOIN public.phantom p ON p.id = f.phantom_id AND p.owner_id = f.sender_id
 LEFT JOIN public."user" recipient
-  ON recipient.id = f.recipient_id AND f.sender_id = $1 AND f.state = 'offered'
+  ON recipient.id = f.recipient_id AND f.sender_id = $1
+  AND f.state IN ('offered', 'lapsed')
 WHERE f.beacon_id = $2 AND (f.sender_id = $1 OR b.user_id = $1)
   AND f.state IN ('pending', 'offered', 'lapsed')
 ORDER BY f.created_at DESC, f.id DESC
@@ -69,6 +73,7 @@ ORDER BY f.created_at DESC, f.id DESC
             row.read<String>('state'),
           ),
           mergeId: row.readNullable<String>('offer_merge_id'),
+          isAccount: row.read<bool>('is_account'),
         ),
     ];
   }
@@ -102,6 +107,20 @@ ORDER BY f.created_at DESC, f.id DESC
             row.senderId.id(senderId) &
             row.beaconId.id(beaconId) &
             row.state.equals(PhantomPendingForwardState.pending),
+      )
+      .exists();
+
+  @override
+  Future<bool> hasRequestShare({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+  }) => _database.managers.phantomPendingForwards
+      .filter(
+        (row) =>
+            row.phantomId.id(phantomId) &
+            row.senderId.id(senderId) &
+            row.beaconId.id(beaconId),
       )
       .exists();
 
@@ -152,6 +171,32 @@ SELECT EXISTS (
             row.state.equals(PhantomPendingForwardState.delivered),
       )
       .exists();
+
+  @override
+  Future<String?> findManualDeliverySender({
+    required String code,
+    required String beaconId,
+  }) => _database
+      .customSelect(
+        r'''
+SELECT f.sender_id
+FROM public.phantom_pending_forward AS f
+JOIN public.phantom_merge AS m ON m.id = f.merge_id
+JOIN public.beacon_forward_edge AS e ON e.id = f.forward_edge_id
+WHERE f.beacon_id = $1 AND f.state = 'delivered'
+  AND m.origin = $2 AND m.undone_at IS NULL
+  AND m.undo->>'revokedInviteCode' = $3
+  AND e.cancelled_at IS NULL
+LIMIT 1
+''',
+        variables: [
+          Variable.withString(beaconId),
+          Variable.withInt(PhantomMergeOrigin.manualLink.code),
+          Variable.withString(code),
+        ],
+      )
+      .map((row) => row.read<String>('sender_id'))
+      .getSingleOrNull();
 
   @override
   Future<void> lapseBlocked(

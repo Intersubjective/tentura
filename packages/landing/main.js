@@ -629,13 +629,30 @@ function signedInFlash() {
 // --- State renderers -------------------------------------------------------
 function renderInvalid(p) {
   setState('invalid');
-  const specificMessage =
-    p.codeStatus === 'consumed'
-      ? t('This invite has already been used.')
-      : p.codeStatus === 'expired'
-        ? t('This invite has expired.')
-        : null;
-  setPageTitle(t(specificMessage ? 'Invite link invalid — Tentura' : 'Invite unavailable — Tentura'));
+  const name = p.inviter && inviterName(p);
+  const closed = name && lapsedRequestNotice(p, name);
+  if (closed) {
+    setPageTitle(t('{name} invited you — Tentura', { name }));
+    return el('div', { class: 'content' }, beaconOverlay(p), el('h1', {}, closed));
+  }
+  let title = 'Invite unavailable — Tentura';
+  let heading = "This invite can't be opened";
+  let message = 'We couldn’t find this invite.';
+  switch (p.codeStatus) {
+    case 'blocked':
+      heading = 'Invite unavailable';
+      message = 'This invite is unavailable to you.';
+      break;
+    case 'consumed':
+    case 'expired':
+      title = 'Invite link invalid — Tentura';
+      heading = 'This invite link is no longer valid';
+      message = p.codeStatus === 'consumed'
+        ? 'This invite has already been used.'
+        : 'This invite has expired.';
+      break;
+  }
+  setPageTitle(t(title));
   const rawCode = parseInviteCodeRaw();
   const showDashHint =
     inviteCodeHadTrailingDash(rawCode) ||
@@ -643,8 +660,8 @@ function renderInvalid(p) {
   return el(
     'div',
     { class: 'content' },
-    el('h1', {}, t(specificMessage ? 'This invite link is no longer valid' : "This invite can't be opened")),
-    el('p', {}, specificMessage ?? t('We couldn’t find this invite.')),
+    el('h1', {}, t(heading)),
+    el('p', {}, t(message)),
     showDashHint
       ? el(
           'p',

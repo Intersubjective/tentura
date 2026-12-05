@@ -31,6 +31,18 @@ import '../../support/session_database_di_harness.dart';
 const _owner = 'U0a1100000001';
 const _joiner = 'U0a1100000002';
 const _note = 'Could you bring a spare shovel?';
+const _unknownInvitePreview = {
+  'inviter': null,
+  'codeStatus': 'invalid',
+  'callerStatus': 'anonymous',
+  'suggestedAction': 'invalid',
+};
+const _blockedRequestPreview = {
+  'inviter': null,
+  'codeStatus': 'blocked',
+  'callerStatus': 'existing-user',
+  'suggestedAction': 'blocked',
+};
 
 typedef _Row = Map<String, Object?>;
 
@@ -85,6 +97,105 @@ Future<void> main() async {
     );
 
     group('Placeholder forwards after a block', () {
+      test(
+        'the sent forward keeps the linked account name after a block',
+        () async {
+          const accountName = 'Avery Chen';
+          const privateName = 'Avery from gardening';
+          await fixture.sql(
+            'UPDATE public."user" SET display_name = @name WHERE id = @user',
+            {'name': accountName, 'user': _joiner},
+          );
+          await fixture.sql(
+            '''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES (@author, @recipient, 1), (@recipient, @author, 1)
+''',
+            {'author': _owner, 'recipient': _joiner},
+          );
+          final share = await fixture.pending(name: privateName);
+
+          Future<_Row> readForward() async {
+            final reply = await _authorGraphql(
+              api,
+              r'''
+query SentForwardNames($request: String!) {
+  beaconPendingForwards(beaconId: $request) { id displayName state }
+}''',
+              {'request': share.request},
+            );
+            expect(reply['errors'], isNull, reason: jsonEncode(reply));
+            return ((reply['data']! as _Row)['beaconPendingForwards']! as List)
+                .cast<_Row>()
+                .singleWhere((row) => row['id'] == share.id);
+          }
+
+          expect((await readForward())['displayName'], privateName);
+          expect(
+            await _authorGraphql(
+              api,
+              r'''
+mutation LinkForwardRecipient($person: String!, $user: String!) {
+  phantomLink(phantomId: $person, userId: $user)
+}''',
+              {'person': share.person, 'user': _joiner},
+            ),
+            {
+              'data': {'phantomLink': true},
+            },
+          );
+          expect(await readForward(), {
+            'id': share.id,
+            'displayName': accountName,
+            'state': 'offered',
+          });
+
+          await getIt<UserBlockCase>().block(
+            blockerId: _owner,
+            blockedId: _joiner,
+            cascadeMode: 0,
+          );
+          final directory = Platform.environment['TENTURA_NAME_WIRE_DIR'];
+          if (directory != null) {
+            final reply = await _authorGraphql(
+              api,
+              r'''
+query SentForwardNamesWire($request: String!) {
+  beaconPendingForwards(beaconId: $request) {
+    __typename
+    id
+    phantomId
+    senderId
+    displayName
+    state
+    isAccount
+    mergeId
+  }
+}''',
+              {'request': share.request},
+            );
+            expect(reply['errors'], isNull, reason: jsonEncode(reply));
+            await File('$directory/linked.json').writeAsString(
+              jsonEncode({
+                'authorId': _owner,
+                'requestId': share.request,
+                'body': jsonEncode({
+                  'data': {
+                    '__typename': 'query_root',
+                    ...reply['data']! as _Row,
+                  },
+                }),
+              }),
+            );
+          }
+          expect(await readForward(), {
+            'id': share.id,
+            'displayName': accountName,
+            'state': 'lapsed',
+          });
+        },
+      );
+
       test(
         'a block withdraws a linked offer or refuses an invite claim without delivery',
         () async {
@@ -228,9 +339,8 @@ mutation Confirm($id: String!, $merge: String) {
           final previewBody = jsonDecode(blockedPreview.body) as _Row;
           expect(blockedPreview.status, 200);
           expect(unknownPreview.status, 200);
-          expect(previewBody, jsonDecode(unknownPreview.body));
-          expect(previewBody, containsPair('codeStatus', 'invalid'));
-          expect(previewBody, isNot(contains('beacon')));
+          expect(jsonDecode(unknownPreview.body), _unknownInvitePreview);
+          expect(previewBody, _blockedRequestPreview);
 
           final unknownClaim = await _inviteResponse(
             api,
@@ -444,9 +554,8 @@ WHERE phantom_id = @person AND user_id = @user AND state = 'done'
             _previewPath(first.invite, first.request),
             visitor,
           );
-          expect(blockedPreview, containsPair('codeStatus', 'invalid'));
-          expect(blockedPreview, isNot(contains('beacon')));
-          expect(blockedPreview, unknownPreview);
+          expect(unknownPreview, _unknownInvitePreview);
+          expect(blockedPreview, _blockedRequestPreview);
           final afterPreview = {
             for (final share in [first, second])
               share.request: await fixture.forwardRow(share),
@@ -505,7 +614,7 @@ WHERE phantom_id = @person AND user_id = @user AND state = 'done'
         cascadeMode: 0,
       );
 
-      test('the preview matches an unknown code when $direction', () async {
+      test('the preview hides Request details when $direction', () async {
         final share = await shareRequest();
         final other = await fixture.addUser();
         final control = await fixture.pending(request: share.request);
@@ -563,8 +672,7 @@ WHERE phantom_id = @person AND user_id = @user AND state = 'done'
           _previewPath(generateId('I'), share.request),
           _joiner,
         );
-        expect(unknownPreview, containsPair('codeStatus', 'invalid'));
-        expect(unknownPreview, isNot(contains('beacon')));
+        expect(unknownPreview, _unknownInvitePreview);
         expect(
           await _inviteRequest(
             api,
@@ -572,8 +680,7 @@ WHERE phantom_id = @person AND user_id = @user AND state = 'done'
             _previewPath(share.invite, share.request),
             _joiner,
           ),
-          unknownPreview,
-          reason: 'A blocked caller should see the ordinary invalid invite.',
+          _blockedRequestPreview,
         );
       });
 

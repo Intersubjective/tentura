@@ -246,6 +246,45 @@ void main() {
       });
     }
 
+    testWidgets('saving a tie confirms the chosen target by name', (
+      tester,
+    ) async {
+      final wire = _FieldWire(rejectFirstCreate: true);
+      await _withField(tester, wire, (cubit) async {
+        await _openSheet(tester, _firstId);
+        await _tap(tester, _targetChoice(tester, _peerName));
+        for (final (label, _) in _kindChoices) {
+          final option = find.descendant(
+            of: _sheet,
+            matching: find.bySemanticsLabel(label),
+          );
+          await _tap(tester, option);
+        }
+        final save = _inSheet(lookupL10n(_en).buttonSave);
+        await _tap(tester, save);
+        expect(_sheet, findsOneWidget);
+        expect(_inSheet('Couldn’t save the tie. Try again.'), findsOneWidget);
+        expect(_edgesBetween(cubit, _firstId, _peerId), isEmpty);
+
+        final expectedWrite = {
+          'fromId': _firstId,
+          'toId': _peerId,
+          'kind': 'to_vouches_from',
+        };
+        expect(wire.creates, [expectedWrite]);
+        await _tap(tester, save);
+        expect(wire.creates, [expectedWrite, expectedWrite]);
+        expect(_sheet, findsNothing);
+        final confirmation = RegExp(
+          r'(?:\bChris\b.*\b(?:saved|added|created|suggested)\b|'
+          r'\b(?:saved|added|created|suggested)\b.*\bChris\b)',
+          caseSensitive: false,
+        );
+        expect(find.textContaining(confirmation).hitTestable(), findsOneWidget);
+        expect(find.bySemanticsLabel(confirmation), findsOneWidget);
+      });
+    });
+
     testWidgets('a rejected tie shows a Russian error and can be saved again', (
       tester,
     ) async {

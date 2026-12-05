@@ -140,12 +140,21 @@ class BeaconRepository implements BeaconWritePort {
   Future<Beacon> fetchBeaconById(String id) => _remoteApiService
       .request(GBeaconFetchByIdReq((b) => b.vars.id = id))
       .firstLinkResponse(label: _label)
-      .then(
-        (r) =>
-            r.dataOrThrow(label: _label).beacon_by_pk
-                as BeaconModelWithAdmittedHelpers?,
-      )
-      .then((v) => v == null ? throw BeaconFetchException(id) : v.toEntity());
+      .then((response) {
+        final data = response.dataOrThrow(label: _label);
+        if (data.beacon_by_pk
+            case final BeaconModelWithAdmittedHelpers beacon) {
+          return beacon.toEntity();
+        }
+        final author = data
+            .blocked_request_author
+            .firstOrNull
+            ?.blocked_request_author_name;
+        if (author != null && author.isNotEmpty) {
+          throw BlockedRequestFetchException(author);
+        }
+        throw BeaconFetchException(id);
+      });
 
   /// Full admitted-helper roster (no preview limit) for the People tab.
   Future<List<Profile>> fetchAdmittedHelpers(String id) => _remoteApiService
