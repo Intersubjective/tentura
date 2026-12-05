@@ -13,9 +13,18 @@ final class BrowseDeepLinkStack {
   final PageRouteInfo detail;
 }
 
+/// Rewrites legacy `/graph/:personId` trust-graph URLs to the Field tab (#892).
+///
+/// Forwards graph URLs (`/graph/forwards/...`) are unchanged.
+Uri transformLegacyTrustGraphDeepLink(Uri uri) {
+  final graphId = _singleId(uri.path, kPathGraph);
+  if (graphId == null) return uri;
+  return uri.replace(path: kPathConstellation);
+}
+
 /// Centralized typed-stack builder for mutually navigable browse details.
 ///
-/// Only canonical root detail URLs (e.g. `/beacon/view/:id`, `/graph/:id`,
+/// Only canonical root detail URLs (e.g. `/beacon/view/:id`,
 /// `/profile/view/:id`) resolve here; each gets a semantic Home source.
 BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
   final resolved = _detailFor(input);
@@ -114,10 +123,6 @@ BrowseDeepLinkStack? buildBrowseDeepLinkStack(Uri input) {
         kind: query.optString(kQueryForwardsGraphKind),
       ),
     );
-  }
-  final graphId = _singleId(path, kPathGraph);
-  if (graphId != null) {
-    return (owner: HomeTab.network, route: GraphRoute(focus: graphId));
   }
   if (path == kPathInviteGenealogy) {
     return (

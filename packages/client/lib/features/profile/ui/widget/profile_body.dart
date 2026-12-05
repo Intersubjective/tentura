@@ -186,11 +186,6 @@ class ProfileBody extends StatelessWidget {
                 title: l10n.profileSectionNetwork,
                 children: [
                   TenturaMenuTile(
-                    icon: TenturaIcons.graph,
-                    title: l10n.showConnections,
-                    onTap: () => screenCubit.showGraphFor(profile.id),
-                  ),
-                  TenturaMenuTile(
                     icon: Icons.device_hub_outlined,
                     title: l10n.showInviteGenealogy,
                     onTap: screenCubit.showInviteGenealogy,
