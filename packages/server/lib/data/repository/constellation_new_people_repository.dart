@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 
 import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 
 import '../database/tentura_db.dart';
 import 'owner_graph_unit_of_work.dart';
@@ -53,6 +56,7 @@ final class ConstellationNewPeopleRepository
 
   final TenturaDb _database;
   final OwnerGraphUnitOfWork _ownerGraph;
+  Future<void>? _ownerScopeTail;
 
   @override
   Future<void> recordFirstSeen({
@@ -62,7 +66,7 @@ final class ConstellationNewPeopleRepository
     void Function()? onScopeWait,
   }) async {
     if (peerIds.isEmpty && !backfill) return;
-    await _ownerGraph.run({viewerId}, viewerId, (_) async {
+    Future<void> persist(OwnerGraphScope _) async {
       var didBackfill = false;
       if (backfill) {
         // The marker may have been cleared by a writer that held the lock.
@@ -98,7 +102,36 @@ RETURNING peer_id
       await _inheritInviterTags(viewerId, {
         for (final r in inserted) r.read<String>('peer_id'),
       });
-    }, onLockWait: onScopeWait);
+    }
+
+    Future<void> writeWithScope([void Function()? notifyWait]) =>
+        _ownerGraph.run(
+          {viewerId},
+          viewerId,
+          persist,
+          onLockWait: notifyWait,
+        );
+
+    if (onScopeWait == null) return writeWithScope();
+    void Function()? notifyWait = onScopeWait;
+    if (_ownerScopeTail != null) {
+      // An unlocked viewer can still commit immediately. A failed try has
+      // already released its connection, so the snapshot can return now.
+      if (await _ownerGraph.tryRun(viewerId, persist) != null) return;
+      onScopeWait();
+      notifyWait = null;
+    }
+
+    final previous = _ownerScopeTail;
+    final release = Completer<void>();
+    _ownerScopeTail = release.future;
+    try {
+      if (previous != null) await previous;
+      await writeWithScope(notifyWait);
+    } finally {
+      if (identical(_ownerScopeTail, release.future)) _ownerScopeTail = null;
+      release.complete();
+    }
   }
 
   /// Newcomers inherit level by level, each after their inviter when the

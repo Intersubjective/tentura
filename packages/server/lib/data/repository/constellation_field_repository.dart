@@ -481,7 +481,7 @@ final class _FirstSeenWrite {
   final peers = <String>{};
   bool backfill = false;
 
-  // Reads return once the write commits or starts waiting on the owner lock.
+  // Reads return once the write commits or is deferred by a held owner lock.
   void releaseSnapshot() {
     if (!snapshotReady.isCompleted) snapshotReady.complete();
   }
