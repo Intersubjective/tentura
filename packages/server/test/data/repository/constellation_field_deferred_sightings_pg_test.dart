@@ -30,6 +30,10 @@ const _laterNewcomer = 'Ufsburst0005';
 const _nextNewcomer = 'Ufsburst0006';
 const _otherPeer = 'Ufsburst0007';
 const _otherNewcomer = 'Ufsburst0008';
+const _thirdViewer = 'Ufsburst0009';
+const _thirdPeer = 'Ufsburst0010';
+const _probeViewer = 'Ufsburst0011';
+const _probePeer = 'Ufsburst0012';
 const _tag = 'Tfsburst0001';
 const _burstSize = 10;
 const _interactiveDeadline = Duration(milliseconds: 250);
@@ -68,18 +72,22 @@ Future<void> main() async {
     ownerGraph = OwnerGraphUnitOfWork(holder);
   });
 
-  setUp(() async {
-    await writer.execute('TRUNCATE public."user" CASCADE');
-    for (final (index, id) in [
-      _viewer,
-      _otherViewer,
-      _inviter,
-      _firstNewcomer,
-      _laterNewcomer,
-      _nextNewcomer,
-      _otherPeer,
-      _otherNewcomer,
-    ].indexed) {
+  const initialUsers = [
+    _viewer,
+    _otherViewer,
+    _inviter,
+    _firstNewcomer,
+    _laterNewcomer,
+    _nextNewcomer,
+    _otherPeer,
+    _otherNewcomer,
+  ];
+
+  Future<void> seedUsers(
+    List<String> users, {
+    String keyPrefix = 'fsburst',
+  }) async {
+    for (final (index, id) in users.indexed) {
       await writer.execute(
         Sql.named('''
 INSERT INTO public."user" (id, display_name, public_key, created_at)
@@ -87,11 +95,16 @@ VALUES (@id, @id, @key, timestamptz '2026-01-01' + make_interval(days => @day))
 '''),
         parameters: {
           'id': id,
-          'key': pgTestPublicKey('fsburst', index + 1),
+          'key': pgTestPublicKey(keyPrefix, index + 1),
           'day': index,
         },
       );
     }
+  }
+
+  setUp(() async {
+    await writer.execute('TRUNCATE public."user" CASCADE');
+    await seedUsers(initialUsers);
   });
 
   TenturaDb openPool(int connections) {
@@ -128,16 +141,19 @@ ORDER BY peer_id
       ),
   ];
 
-  Future<List<_Sighting>> waitForFirstSeen(Set<String> peers) async {
+  Future<List<_Sighting>> waitForFirstSeen(
+    Set<String> peers, {
+    String viewer = _viewer,
+  }) async {
     final clock = Stopwatch()..start();
     do {
-      final rows = await firstSeenRows(_viewer).timeout(
+      final rows = await firstSeenRows(viewer).timeout(
         ownerGraphWriteLimit - clock.elapsed,
       );
       if (rows.map((row) => row.peer).toSet().containsAll(peers)) return rows;
       await Future<void>.delayed(const Duration(milliseconds: 15));
     } while (clock.elapsed < ownerGraphWriteLimit);
-    fail('First-seen rows for $peers did not commit for $_viewer');
+    fail('First-seen rows for $peers did not commit for $viewer');
   }
 
   Future<List<bool>> backfillMarkers() async => [
@@ -151,20 +167,23 @@ WHERE viewer_id = @viewer
       row.single! as bool,
   ];
 
-  Future<int> waitingBackends() async {
+  Future<int> waitingBackends([List<String> viewers = const [_viewer]]) async {
     final result = await writer.execute(
       Sql.named('''
-WITH scope AS (SELECT hashtextextended('owner_graph:' || @viewer, 4242) AS key)
+WITH scope AS (
+  SELECT hashtextextended('owner_graph:' || viewer_id, 4242) AS key
+  FROM unnest(CAST(@viewers AS text[])) AS viewers(viewer_id)
+)
 SELECT count(DISTINCT pid)::int FROM pg_locks, scope
 WHERE locktype = 'advisory' AND objsubid = 1 AND NOT granted
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
   AND classid::bigint = ((key >> 32) & 4294967295)
   AND objid::bigint = (key & 4294967295)
 '''),
-      parameters: {'viewer': _viewer},
+      parameters: {'viewers': TypedValue(Type.textArray, viewers)},
     );
-    // Only the repository pool can wait on this key. The separate holder
-    // already owns it, and the writer only observes or seeds fixtures.
+    // The holders already own these scopes, and the writer only observes or
+    // seeds fixtures. Only the repository pool can be waiting on these keys.
     return result.single.single! as int;
   }
 
@@ -424,6 +443,165 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
           'Both unrelated requests must finish within 250 ms while the owner scope is held.',
     );
   });
+
+  test(
+    'Field sightings across locked viewers commit without blocking unrelated requests',
+    () async {
+      final db = openPool(3);
+      final repository = _fieldRepository(db);
+      await seedUsers(
+        [_thirdViewer, _thirdPeer, _probeViewer, _probePeer],
+        keyPrefix: 'fxburst',
+      );
+      const seenPeers = {
+        _viewer: _inviter,
+        _otherViewer: _otherPeer,
+        _thirdViewer: _thirdPeer,
+        _probeViewer: _probePeer,
+      };
+      for (final MapEntry(key: viewer, value: peer) in seenPeers.entries) {
+        await showPeer(viewer, peer);
+        final snapshot = await _readField(repository, viewer);
+        expect(snapshot.peers.single.id, peer, reason: viewer);
+        expect((await firstSeenRows(viewer)).map((row) => row.peer), [peer]);
+      }
+
+      const newcomers = {
+        _viewer: _firstNewcomer,
+        _otherViewer: _otherNewcomer,
+        _thirdViewer: _nextNewcomer,
+      };
+      for (final MapEntry(key: viewer, value: peer) in newcomers.entries) {
+        await showPeer(viewer, peer);
+      }
+
+      final failures = <String>[];
+      const retryLater = ConstellationExceptionCodes(
+        ConstellationExceptionCode.retryLater,
+      );
+      Future<void> checkRequest(
+        String label,
+        String viewer,
+        Future<void> Function() action, {
+        Duration? deadline,
+      }) async {
+        final request = RequestContext(requestId: label)..actor = viewer;
+        final elapsed = Stopwatch()..start();
+        final timeout = deadline == null ? ownerGraphWriteLimit : _probeTimeout;
+        try {
+          await request
+              .run(action)
+              .timeout(
+                timeout,
+                onTimeout: () {
+                  final error = TimeoutException(label, timeout);
+                  request.cancel(error);
+                  throw error;
+                },
+              );
+          if (deadline != null && elapsed.elapsed > deadline) {
+            failures.add('$label took ${elapsed.elapsedMilliseconds} ms');
+          }
+        } on ConstellationException catch (error) {
+          if (error.code.codeNumber != retryLater.codeNumber) rethrow;
+          failures.add('$label received admission retry-later');
+        } on TimeoutException {
+          failures.add('$label did not complete within $timeout');
+        } finally {
+          request.dispose();
+        }
+      }
+
+      Future<int> exerciseContendedPool() async {
+        for (final MapEntry(key: viewer, value: peer) in newcomers.entries) {
+          _expectNewcomer(await _readField(repository, viewer), peer);
+        }
+
+        await Future.wait([
+          checkRequest('Unrelated Field read', _probeViewer, () async {
+            final snapshot = await _readField(repository, _probeViewer);
+            expect(snapshot.peers.single.id, _probePeer);
+          }, deadline: _interactiveDeadline),
+          checkRequest('Interactive user lookup', _probeViewer, () async {
+            final user = await db.withConnectionScope(
+              () => db.customSelect(
+                '''SELECT display_name FROM public."user" WHERE id = '$_probePeer' ''',
+              ).getSingle(),
+              actorUserId: _probeViewer,
+              kind: MainDbWorkKind.interactive,
+            );
+            expect(user.read<String>('display_name'), _probePeer);
+          }, deadline: _interactiveDeadline),
+        ]);
+
+        await showPeer(_thirdViewer, _laterNewcomer);
+        await checkRequest(
+          'Field read with a later sighting',
+          _thirdViewer,
+          () async {
+            final snapshot = await _readField(repository, _thirdViewer);
+            _expectNewcomer(snapshot, _laterNewcomer);
+          },
+        );
+        return waitingBackends(newcomers.keys.toList());
+      }
+
+      final secondHolder = openDisposablePgDatabase(target);
+      addTearDown(secondHolder.close);
+      final thirdHolder = openDisposablePgDatabase(target);
+      addTearDown(thirdHolder.close);
+      late DateTime commitBarrier;
+      final waiters = await whileOwnerGraphScopeHeld(
+        ownerGraph,
+        _viewer,
+        () => whileOwnerGraphScopeHeld(
+          OwnerGraphUnitOfWork(secondHolder),
+          _otherViewer,
+          () => whileOwnerGraphScopeHeld(
+            OwnerGraphUnitOfWork(thirdHolder),
+            _thirdViewer,
+            exerciseContendedPool,
+            beforeCommit: () async => commitBarrier = await databaseTime(),
+          ),
+        ),
+      );
+
+      // Check admission first so a rejected read reports pool exhaustion
+      // directly, even if it prevented a sighting from reaching the writer.
+      expect(
+        waiters,
+        lessThanOrEqualTo(1),
+        reason:
+            'At most one pool backend may wait across all three scopes. '
+            'Request failures: $failures',
+      );
+      expect(
+        failures,
+        isEmpty,
+        reason:
+            'Both unrelated requests must finish within 250 ms, and the '
+            'later sighting must be visible while the scopes are held.',
+      );
+
+      final sightings = await Future.wait([
+        for (final MapEntry(key: viewer, value: peer) in newcomers.entries)
+          waitForFirstSeen({
+            peer,
+            if (viewer == _thirdViewer) _laterNewcomer,
+          }, viewer: viewer),
+      ]);
+      final checkedAt = await databaseTime();
+      for (final rows in sightings) {
+        for (final row in rows.where(
+          (row) => !seenPeers.containsValue(row.peer),
+        )) {
+          expect(row.at, isNotNull, reason: row.peer);
+          expect(row.at!.isBefore(commitBarrier), isFalse, reason: row.peer);
+          expect(row.at!.isAfter(checkedAt), isFalse, reason: row.peer);
+        }
+      }
+    },
+  );
 }
 
 ConstellationFieldRepository _fieldRepository(TenturaDb db) =>
