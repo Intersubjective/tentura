@@ -392,9 +392,15 @@
   "@friendsCreateInvitation": {
     "context": "FriendsScreen"
   },
-  "friendsPeopleGraph": "Graph",
-  "@friendsPeopleGraph": {
-    "context": "FriendsScreen"
+  "friendsPeopleSearch": "Search trusted people",
+  "@friendsPeopleSearch": {
+    "context": "FriendsScreen",
+    "description": "People tab: search icon tooltip and inline field hint"
+  },
+  "friendsPeopleSearchNoMatch": "No one in your list matches this name.",
+  "@friendsPeopleSearchNoMatch": {
+    "context": "FriendsScreen",
+    "description": "People tab: inline search filtered the list to zero rows"
   },
   "friendsPeopleMore": "More",
   "@friendsPeopleMore": {
@@ -2444,6 +2450,10 @@
   "connectivityOfflineBanner": "You're offline. Check your connection.",
   "@connectivityOfflineBanner": {
     "context": "RealtimeStatus: app-wide banner when the network is unreachable (#513)"
+  },
+  "connectivityBackOnlineBanner": "Back online",
+  "@connectivityBackOnlineBanner": {
+    "context": "RealtimeStatus: brief banner after connectivity returns (#1371)"
   },
   "beaconRoomSendFailedOffline": "Not sent — you're offline",
   "@beaconRoomSendFailedOffline": {

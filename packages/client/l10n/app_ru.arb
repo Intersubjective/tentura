@@ -392,9 +392,15 @@
   "@friendsCreateInvitation": {
     "context": "FriendsScreen"
   },
-  "friendsPeopleGraph": "Граф",
-  "@friendsPeopleGraph": {
-    "context": "FriendsScreen"
+  "friendsPeopleSearch": "Поиск среди доверенных",
+  "@friendsPeopleSearch": {
+    "context": "FriendsScreen",
+    "description": "People tab: search icon tooltip and inline field hint"
+  },
+  "friendsPeopleSearchNoMatch": "Никто в списке не подходит под этот запрос.",
+  "@friendsPeopleSearchNoMatch": {
+    "context": "FriendsScreen",
+    "description": "People tab: inline search filtered the list to zero rows"
   },
   "friendsPeopleMore": "Ещё",
   "@friendsPeopleMore": {
@@ -2260,6 +2266,7 @@
     "context": "RealtimeStatus"
   },
   "connectivityOfflineBanner": "Нет подключения к интернету. Проверьте соединение.",
+  "connectivityBackOnlineBanner": "Снова в сети",
   "beaconRoomSendFailedOffline": "Не отправлено — нет подключения к интернету",
   "beaconRoomSendUnconfirmed": "Не подтверждено — повтор не отправит дважды",
   "beaconRoomSendRetry": "Повторить",

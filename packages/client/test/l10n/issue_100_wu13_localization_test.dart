@@ -18,7 +18,7 @@ void main() {
           as Map<String, dynamic>;
 
   const wu13Keys = [
-    'friendsPeopleGraph',
+    'friendsPeopleSearch',
     'friendsPeopleMore',
     'friendsBlockedPeople',
     'graphBack',
@@ -51,8 +51,8 @@ void main() {
     final en = L10nEn();
     final ru = L10nRu();
 
-    expect(en.friendsPeopleGraph, 'Graph');
-    expect(ru.friendsPeopleGraph, 'Граф');
+    expect(en.friendsPeopleSearch, 'Search trusted people');
+    expect(ru.friendsPeopleSearch, 'Поиск среди доверенных');
     expect(en.friendsPeopleMore, 'More');
     expect(ru.friendsPeopleMore, 'Ещё');
     expect(en.friendsBlockedPeople, 'Blocked people');
@@ -67,8 +67,14 @@ void main() {
     expect(ru.trustThisUser, 'Доверять этому пользователю');
     expect(en.profileVisibilityMutual, 'Two-way visibility');
     expect(ru.profileVisibilityMutual, 'Двусторонняя видимость');
-    expect(en.profileVisibilityYouCanSee('Ada'), 'Ada is in your trust network');
-    expect(ru.profileVisibilityYouCanSee('Ada'), 'Пользователь Ada — в вашей сети доверия');
+    expect(
+      en.profileVisibilityYouCanSee('Ada'),
+      'Ada is in your trust network',
+    );
+    expect(
+      ru.profileVisibilityYouCanSee('Ada'),
+      'Пользователь Ada — в вашей сети доверия',
+    );
     expect(
       en.profileVisibilityCantSeeYou('Ada'),
       "You aren't in Ada's trust network yet",
@@ -77,8 +83,14 @@ void main() {
       ru.profileVisibilityCantSeeYou('Ada'),
       'Вас пока нет в сети доверия пользователя Ada',
     );
-    expect(en.profileVisibilityTheyCanSeeYou('Ada'), "You're in Ada's trust network");
-    expect(ru.profileVisibilityTheyCanSeeYou('Ada'), 'Вы — в сети доверия пользователя Ada');
+    expect(
+      en.profileVisibilityTheyCanSeeYou('Ada'),
+      "You're in Ada's trust network",
+    );
+    expect(
+      ru.profileVisibilityTheyCanSeeYou('Ada'),
+      'Вы — в сети доверия пользователя Ada',
+    );
     expect(
       en.profileVisibilityYouDontSeeThem('Ada'),
       "Ada isn't in your trust network yet",

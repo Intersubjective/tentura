@@ -24,7 +24,9 @@ GraphNodeId constellationGraphNodeIdForTarget(
       '${TenturaGraphNodeKind.fieldPerson}:${target.id}',
     ConstellationAnchorTargetKind.beacon =>
       '${TenturaGraphNodeKind.fieldRequest}:${target.id}',
-    ConstellationAnchorTargetKind.phantom => target.mapKey,
+    ConstellationAnchorTargetKind.phantom => FieldPhantomNode.graphIdFor(
+      target.id,
+    ),
   };
 }
 
