@@ -173,6 +173,14 @@ class UnifiedForwardRow extends StatelessWidget {
     final edge = outboundEdge!;
     final sender = edge.sender;
     final recipient = edge.recipient;
+    final recipientIsSelf = SelfUserHighlight.profileIsSelf(
+      recipient,
+      viewerUserId,
+    );
+    final accountName = recipient.objectiveDisplayNameForViewer;
+    final recipientName = accountName.trim().isEmpty
+        ? recipient.shownName
+        : accountName;
 
     final baseName = theme.textTheme.labelSmall?.copyWith(
       fontWeight: FontWeight.w700,
@@ -218,11 +226,11 @@ class UnifiedForwardRow extends StatelessWidget {
         const SizedBox(width: 4),
         Flexible(
           child: Text(
-            SelfUserHighlight.displayName(l10n, recipient, viewerUserId),
+            recipientIsSelf ? l10n.labelYou : recipientName,
             style: SelfUserHighlight.nameStyle(
               theme,
               baseName,
-              SelfUserHighlight.profileIsSelf(recipient, viewerUserId),
+              recipientIsSelf,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

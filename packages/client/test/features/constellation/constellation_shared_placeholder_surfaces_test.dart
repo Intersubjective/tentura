@@ -4,23 +4,42 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:logging/logging.dart';
+import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/complaint/data/repository/complaint_repository.dart';
+import 'package:tentura/features/complaint/domain/use_case/complaint_case.dart';
+import 'package:tentura/features/complaint/ui/screen/complaint_screen.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_field_search_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_visibility.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_search_case.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
+import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
+import 'package:tentura/ui/effect/ui_effect_handler.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura_root/domain/enums.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import '../complaint/recording_complaint_case.dart';
+import '../credentials/credentials_case_test.dart'
+    show FakeCredentialsRepository, TrackingAuthLocal;
 import 'fixtures/constellation_reference_fixture.dart';
 
 const _viewer = Profile(id: 'Uviewer000001', displayName: 'Alex');
@@ -36,6 +55,228 @@ final _now = DateTime.utc(2026, 11, 24, 12);
 typedef _Entry = ({String id, String name});
 
 void main() {
+  testWidgets(
+    'only a successful report removes a shared placeholder from the Field',
+    (
+      tester,
+    ) async {
+      final sent = <WireSent>[];
+      var rejectComplaint = true;
+      final hidden = <String>{};
+      final l10n = lookupL10n(_ru);
+      final node = _node('fh:${_anna.id}');
+      final panel = find.byType(SharedPhantomContextPanel);
+      final complaint = find.byType(ComplaintScreen);
+      final confirmation = find.text('Жалоба отправлена', findRichText: true);
+      final count = find.byKey(const Key('constellation.show.phantoms.count'));
+      await usePhoneSurface(tester);
+
+      await withRemoteWire(
+        {},
+        sent,
+        (remote) async {
+          final repository = ConstellationRepository(remote);
+          final effects = FakeUiEffectPort();
+          final navigator = _SharedPlaceholderComplaintNavigator();
+          final services = GetIt.I
+            ..pushNewScope(
+              init: (scope) => scope
+                ..registerSingleton<Logger>(Logger.root)
+                ..registerSingleton<AppNavigator>(navigator)
+                ..registerSingleton<UiEffectPort>(effects)
+                ..registerSingleton<PhantomRepositoryPort>(
+                  PhantomRepository(remote),
+                )
+                ..registerSingleton<ComplaintCase>(
+                  ComplaintCase(
+                    ComplaintRepository(
+                      remoteApiService: remote,
+                      log: Logger.root,
+                    ),
+                    CredentialsCase(
+                      FakeCredentialsRepository(),
+                      TrackingAuthLocal(),
+                    ),
+                    FakeComplaintBeacons(),
+                    FakeComplaintProfiles(),
+                    repository,
+                  ),
+                ),
+            );
+          addTearDown(services.popScope);
+          addTearDown(navigator.router.dispose);
+
+          Future<ConstellationCubit> openField() async {
+            final fixture = ConstellationStoreFixture(
+              repository,
+              accountId: _viewer.id,
+              now: () => _now,
+            );
+            if (services.isRegistered<ConstellationFieldStoreCase>()) {
+              await services.unregister<ConstellationFieldStoreCase>();
+            }
+            services.registerSingleton<ConstellationFieldStoreCase>(
+              fixture.store,
+            );
+            final cubit = fixture.createCubit(viewer: _viewer);
+            await cubit.load().timeout(const Duration(seconds: 4));
+            expect(cubit.state.loadError, isNull);
+            await pumpConstellationBody(
+              tester,
+              cubit,
+              size: kPhoneSurface,
+              effects: effects,
+              disableAnimations: true,
+              wrapBody: (body) => Builder(
+                builder: (context) {
+                  navigator.context = context;
+                  return UiEffectHandler(effects: effects, child: body);
+                },
+              ),
+            );
+            await _settle(tester);
+            return cubit;
+          }
+
+          String? countText() =>
+              tester.widgetList<Text>(count).singleOrNull?.data;
+
+          Future<void> expectEntryStillVisible() async {
+            expect(node, findsOneWidget);
+            expect(confirmation, findsNothing);
+            if (panel.evaluate().isNotEmpty) {
+              await _tap(
+                tester,
+                find.descendant(
+                  of: panel,
+                  matching: find.byTooltip(l10n.buttonClose),
+                ),
+              );
+            }
+            expect(countText(), '2');
+          }
+
+          Future<void> openReport() async {
+            if (panel.evaluate().isEmpty) await _tap(tester, node);
+            expect(_textInside(panel, _anna.name), findsOneWidget);
+            final report = _textInside(panel, l10n.sharedPlaceholderReport);
+            await tester.ensureVisible(report);
+            await _tap(tester, report);
+            expect(complaint, findsOneWidget);
+            expect(_textInside(complaint, _anna.name), findsOneWidget);
+          }
+
+          Future<Finder> fillReport() async {
+            await _tap(tester, find.byType(DropdownButton<ComplaintType>));
+            await _tap(tester, find.text(l10n.violatesPlatformRules).last);
+            await tester.enterText(
+              find.widgetWithText(
+                TextFormField,
+                l10n.detailsRequired(kComplaintDetailsMinLength),
+              ),
+              'This shared entry contains unwanted spam links.',
+            );
+            final submit = find.widgetWithText(
+              FilledButton,
+              l10n.buttonSubmitComplaint,
+            );
+            await tester.ensureVisible(submit);
+            return submit;
+          }
+
+          final originalField = await openField();
+          try {
+            expect(find.text(l10n.constellationShowPhantoms), findsOneWidget);
+            await expectEntryStillVisible();
+            await openReport();
+            await tester.binding.handlePopRoute();
+            await _settle(tester);
+            expect(complaint, findsNothing);
+            await expectEntryStillVisible();
+            expect(
+              sent.where((call) => call.operationName == 'CreateComplaint'),
+              isEmpty,
+            );
+            expect(hidden, isEmpty);
+
+            await openReport();
+            await _tap(tester, await fillReport());
+            expect(complaint, findsNothing);
+            await expectEntryStillVisible();
+            expect(
+              sent
+                  .where((call) => call.operationName == 'CreateComplaint')
+                  .single
+                  .variables['id'],
+              _anna.id,
+            );
+            expect(hidden, isEmpty);
+            snackbarKey.currentState?.clearSnackBars();
+            await _settle(tester);
+
+            rejectComplaint = false;
+            await openReport();
+            final submit = await fillReport();
+            int fieldReads() =>
+                sent.where((call) => call.operationName == _fieldFetch).length;
+            // The form's initial lookup has already completed.
+            final readsBeforeSubmit = fieldReads();
+            await _tap(tester, submit);
+            expect(confirmation, findsOneWidget);
+            expect(complaint, findsNothing);
+            expect(_node('fh:${_tess.id}'), findsOneWidget);
+            final immediate = (
+              node: node.evaluate().length,
+              panel: panel.evaluate().length,
+              count: countText(),
+              fieldReads: fieldReads() - readsBeforeSubmit,
+            );
+
+            await tester.pumpWidget(const SizedBox.shrink());
+            await originalField.close();
+            final readsBeforeReopen = fieldReads();
+            await openField();
+            expect(fieldReads(), greaterThan(readsBeforeReopen));
+            expect(_node('fh:${_tess.id}'), findsOneWidget);
+            final reopened = (
+              node: node.evaluate().length,
+              count: countText(),
+            );
+
+            expect(
+              (immediate: immediate, reopened: reopened),
+              (
+                immediate: (node: 0, panel: 0, count: '1', fieldReads: 0),
+                reopened: (node: 0, count: '1'),
+              ),
+            );
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump();
+          }
+        },
+        errorFor: (call) =>
+            call.operationName == 'CreateComplaint' && rejectComplaint
+            ? wireCodeError(1002)
+            : null,
+        responseFor: (call) async => switch (call.operationName) {
+          _fieldFetch => _fieldWire(
+            shared: [
+              _anna,
+              _tess,
+            ].where((entry) => !hidden.contains(entry.id)).toList(),
+            owned: [],
+          ),
+          'CreateComplaint' => {'complaintCreate': true},
+          'PhantomHide' => {
+            'phantomHide': hidden.add(call.variables['id'] as String),
+          },
+          _ => throw StateError('Unexpected operation ${call.operationName}'),
+        },
+      );
+    },
+  );
+
   group('Field placeholder counts', () {
     for (final (description, shared, owned) in [
       ('includes both shared entries', [_anna, _tess], <_Entry>[]),
@@ -352,6 +593,37 @@ void main() {
         );
       },
     );
+  }
+}
+
+class _SharedPlaceholderComplaintNavigator extends FakeAppNavigator {
+  final router = RootStackRouter.build(routes: []);
+
+  @override
+  Future<void> openPath(String path) async {
+    expect(path, '$kPathComplaint/${_anna.id}');
+    final page = ComplaintScreen(id: _anna.id);
+    await Navigator.of(context!).push<void>(
+      MaterialPageRoute(
+        builder: (context) => TenturaResponsiveScope(
+          child: RouterScope(
+            controller: router,
+            stateHash: 0,
+            inheritableObserversBuilder: () => const [],
+            child: StackRouterScope(
+              controller: router,
+              stateHash: 0,
+              child: page.wrappedRoute(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> popOrGoHome([Object? result]) async {
+    Navigator.of(context!).pop(result);
   }
 }
 

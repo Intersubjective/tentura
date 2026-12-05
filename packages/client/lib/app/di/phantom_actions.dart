@@ -65,9 +65,17 @@ final class PhantomActions {
 
   Future<void> requestRemoval(String id) => _people.requestRemoval(id: id);
 
-  Future<void> hideSharedEntry(String id) => _people.hideSharedEntry(id: id);
+  Future<void> hideSharedEntry(String id) async {
+    final field = GetIt.I.maybeGet<ConstellationFieldStoreCase>();
+    final generation = field?.current.generation;
+    await _people.hideSharedEntry(id: id);
+    if (field != null && field.current.generation == generation) {
+      field.applySharedPhantomHide(id);
+    }
+  }
 
-  Future<void> unhideSharedEntry(String id) => _people.unhideSharedEntry(id: id);
+  Future<void> unhideSharedEntry(String id) =>
+      _people.unhideSharedEntry(id: id);
 
   Future<String> invite(String id, {required bool rotate}) async {
     final code = rotate
