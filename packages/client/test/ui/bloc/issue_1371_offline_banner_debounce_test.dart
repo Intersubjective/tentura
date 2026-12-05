@@ -41,8 +41,9 @@ void main() {
         async.flushMicrotasks();
         expect(cubit.state.showOfflineBanner, isFalse);
 
-        async.elapse(kOfflineBannerShowDelay);
-        async.flushMicrotasks();
+        async
+          ..elapse(kOfflineBannerShowDelay)
+          ..flushMicrotasks();
         expect(cubit.state.showOfflineBanner, isFalse);
         expect(reachability.isOnline, isTrue);
       });
@@ -67,12 +68,14 @@ void main() {
         async.flushMicrotasks();
         expect(cubit.state.showOfflineBanner, isFalse);
 
-        async.elapse(kOfflineBannerShowDelay - const Duration(milliseconds: 1));
-        async.flushMicrotasks();
+        async
+          ..elapse(kOfflineBannerShowDelay - const Duration(milliseconds: 1))
+          ..flushMicrotasks();
         expect(cubit.state.showOfflineBanner, isFalse);
 
-        async.elapse(const Duration(milliseconds: 1));
-        async.flushMicrotasks();
+        async
+          ..elapse(const Duration(milliseconds: 1))
+          ..flushMicrotasks();
         expect(cubit.state.showOfflineBanner, isTrue);
       });
     });
@@ -94,8 +97,9 @@ void main() {
         reachability.reportTransportFailure();
         async.elapse(const Duration(seconds: 1));
         reachability.reportSuccess();
-        async.elapse(kOfflineBannerShowDelay);
-        async.flushMicrotasks();
+        async
+          ..elapse(kOfflineBannerShowDelay)
+          ..flushMicrotasks();
 
         expect(cubit.state.showOfflineBanner, isFalse);
       });
@@ -119,21 +123,24 @@ void main() {
         addTearDown(() async => cubit.close());
 
         reachability.reportTransportFailure();
-        async.elapse(kOfflineBannerShowDelay);
-        async.flushMicrotasks();
+        async
+          ..elapse(kOfflineBannerShowDelay)
+          ..flushMicrotasks();
         expect(cubit.state.showOfflineBanner, isTrue);
 
         serverUp = true;
-        async.elapse(
-          NetworkReachability.probeFirstDelay + const Duration(seconds: 1),
-        );
-        async.flushMicrotasks();
+        async
+          ..elapse(
+            NetworkReachability.probeFirstDelay + const Duration(seconds: 1),
+          )
+          ..flushMicrotasks();
 
         expect(cubit.state.showOfflineBanner, isFalse);
         expect(cubit.state.showBackOnlineBanner, isTrue);
 
-        async.elapse(kBackOnlineBannerDuration);
-        async.flushMicrotasks();
+        async
+          ..elapse(kBackOnlineBannerDuration)
+          ..flushMicrotasks();
         expect(cubit.state.showBackOnlineBanner, isFalse);
       });
     });
@@ -149,8 +156,9 @@ void main() {
         )..reportTransportFailure();
         addTearDown(() async => reachability.dispose());
 
-        async.elapse(const Duration(seconds: 8));
-        async.flushMicrotasks();
+        async
+          ..elapse(const Duration(seconds: 8))
+          ..flushMicrotasks();
 
         expect(probes, greaterThanOrEqualTo(2));
         expect(reachability.isOnline, isFalse);

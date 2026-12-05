@@ -47,8 +47,10 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
     // Keep the public testing seam free of a private named parameter.
     // ignore: prefer_initializing_formals
   }) : _pausedDelay = pausedDelay,
+       // Public testing seam; not `this._offlineBannerDelay`.
        // ignore: prefer_initializing_formals
        _offlineBannerDelay = offlineBannerDelay,
+       // Public testing seam; not `this._backOnlineBannerDuration`.
        // ignore: prefer_initializing_formals
        _backOnlineBannerDuration = backOnlineBannerDuration,
        super(const RealtimeStatusState()) {
