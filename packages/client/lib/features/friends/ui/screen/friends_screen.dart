@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/consts.dart';
@@ -17,8 +18,9 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.da
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/constellation/domain/constellation_people.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_addressee_dialog.dart';
@@ -68,6 +70,9 @@ class _FriendsScreenState extends State<FriendsScreen>
   /// [_onCreateInvitation] can force the view back to Pending.
   int _invitesSegment = 0;
 
+  var _peopleSearchOpen = false;
+  final _peopleSearchController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -89,6 +94,11 @@ class _FriendsScreenState extends State<FriendsScreen>
       }
       unawaited(_invitationCubit.fetch());
     });
+    _peopleSearchController.addListener(_onPeopleSearchTextChanged);
+  }
+
+  void _onPeopleSearchTextChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -96,6 +106,9 @@ class _FriendsScreenState extends State<FriendsScreen>
     unawaited(_authChanges.cancel());
     _tabController.dispose();
     _invitesScrollController.dispose();
+    _peopleSearchController
+      ..removeListener(_onPeopleSearchTextChanged)
+      ..dispose();
     unawaited(_invitationCubit.close());
     super.dispose();
   }
@@ -115,12 +128,14 @@ class _FriendsScreenState extends State<FriendsScreen>
     }
   }
 
-  void _onOpenGraph(BuildContext context) {
-    final accountId = context.read<ProfileCubit>().state.profile.id;
-    if (accountId.isEmpty) {
-      return;
+  void _togglePeopleSearch() {
+    setState(() => _peopleSearchOpen = !_peopleSearchOpen);
+  }
+
+  void _closePeopleSearch() {
+    if (_peopleSearchOpen) {
+      setState(() => _peopleSearchOpen = false);
     }
-    context.read<ScreenCubit>().showGraphFor(accountId);
   }
 
   Future<void> _onCreateInvitation(BuildContext context) async {
@@ -230,7 +245,8 @@ class _FriendsScreenState extends State<FriendsScreen>
           actions: [
             FriendsAppBarActions(
               compact: compact,
-              onGraph: () => _onOpenGraph(context),
+              searchOpen: _peopleSearchOpen,
+              onSearch: _togglePeopleSearch,
               onCreateInvitation: () => unawaited(_onCreateInvitation(context)),
               onScanInvitationQr: () =>
                   unawaited(ConnectBottomSheet.show(context)),
@@ -275,6 +291,9 @@ class _FriendsScreenState extends State<FriendsScreen>
                   children: [
                     FriendsListBody(
                       friendsCubit: friendsCubit,
+                      peopleSearchOpen: _peopleSearchOpen,
+                      peopleSearchController: _peopleSearchController,
+                      onClosePeopleSearch: _closePeopleSearch,
                       onCreateInvitation: () =>
                           unawaited(_onCreateInvitation(context)),
                       additionalPeople: people.isEmpty
@@ -320,6 +339,9 @@ class FriendsListBody extends StatelessWidget {
     required this.friendsCubit,
     this.onCreateInvitation,
     this.additionalPeople,
+    this.peopleSearchOpen = false,
+    this.peopleSearchController,
+    this.onClosePeopleSearch,
     super.key,
   });
 
@@ -330,74 +352,160 @@ class FriendsListBody extends StatelessWidget {
   final FriendsCubit friendsCubit;
   final VoidCallback? onCreateInvitation;
   final Widget? additionalPeople;
+  final bool peopleSearchOpen;
+  final TextEditingController? peopleSearchController;
+  final VoidCallback? onClosePeopleSearch;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return BlocBuilder<FriendsCubit, FriendsState>(
-      bloc: friendsCubit,
-      buildWhen: (_, c) => c.isSuccess || c.isLoading || c.hasError,
-      builder: (_, state) {
-        final showInviteFooter =
-            onCreateInvitation != null &&
-            state.friends.length < _inviteFooterBelow;
-        return TenturaFirstLoadGate(
-          ready: state.firstLoadDone,
-          error: state.loadError,
-          onRetry: () => unawaited(friendsCubit.fetch()),
-          child: RefreshIndicator.adaptive(
-            onRefresh: friendsCubit.fetch,
-            child: state.friends.isEmpty && additionalPeople == null
-                ? LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: TenturaEmptyState(
-                          icon: Icons.people_outline,
-                          title: l10n.friendsEmptyTitle,
-                          body: l10n.friendsEmptyBody,
-                          actionLabel: l10n.friendsCreateInvitation,
-                          onAction: onCreateInvitation,
+    final searchController = peopleSearchController;
+    final showSearchField = peopleSearchOpen && searchController != null;
+    return PopScope(
+      canPop: !showSearchField,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && showSearchField) {
+          onClosePeopleSearch?.call();
+        }
+      },
+      child: BlocBuilder<FriendsCubit, FriendsState>(
+        bloc: friendsCubit,
+        buildWhen: (_, c) => c.isSuccess || c.isLoading || c.hasError,
+        builder: (_, state) {
+          final query = searchController?.text ?? '';
+          final filteredFriends = _friendsMatchingQuery(state.friends, query);
+          final searchActive = query.trim().isNotEmpty;
+          final showInviteFooter =
+              onCreateInvitation != null &&
+              !searchActive &&
+              state.friends.length < _inviteFooterBelow;
+          final listEmpty = filteredFriends.isEmpty && additionalPeople == null;
+          return TenturaFirstLoadGate(
+            ready: state.firstLoadDone,
+            error: state.loadError,
+            onRetry: () => unawaited(friendsCubit.fetch()),
+            child: RefreshIndicator.adaptive(
+              onRefresh: friendsCubit.fetch,
+              child: listEmpty && !searchActive
+                  ? LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: TenturaEmptyState(
+                            icon: Icons.people_outline,
+                            title: l10n.friendsEmptyTitle,
+                            body: l10n.friendsEmptyBody,
+                            actionLabel: l10n.friendsCreateInvitation,
+                            onAction: onCreateInvitation,
+                          ),
                         ),
                       ),
-                    ),
-                  )
-                : ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      if (state.friends.isNotEmpty)
-                        PeopleOrderedList(
-                          friends: state.friends,
-                          friendContexts: state.friendContexts,
-                          listMeta: state.listMeta,
-                          optimisticListMeta: state.optimisticListMeta,
-                        ),
-                      ?additionalPeople,
-                      if (showInviteFooter)
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: tt.sectionGap,
-                          ),
-                          child: Center(
-                            child: FilledButton.tonalIcon(
-                              key: const Key('Friends.InviteFooter'),
-                              icon: const Icon(Icons.person_add_alt_1),
-                              label: Text(l10n.friendsInviteMore),
-                              onPressed: onCreateInvitation,
+                    )
+                  : ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        if (showSearchField)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: tt.rowGap,
+                              bottom: tt.tightGap,
+                            ),
+                            child: ListenableBuilder(
+                              listenable: searchController,
+                              builder: (context, _) {
+                                return SearchBar(
+                                  key: const Key('friends.people_search.field'),
+                                  controller: searchController,
+                                  hintText: l10n.friendsPeopleSearch,
+                                  leading: const Icon(Icons.search),
+                                  trailing: [
+                                    if (searchController.text.isNotEmpty)
+                                      IconButton(
+                                        key: const Key(
+                                          'friends.people_search.clear',
+                                        ),
+                                        tooltip: l10n.constellationSearchClear,
+                                        icon: const Icon(Icons.close),
+                                        onPressed: searchController.clear,
+                                      ),
+                                  ],
+                                  onChanged: (_) {},
+                                );
+                              },
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-          ),
-        );
-      },
+                        if (searchActive &&
+                            filteredFriends.isEmpty &&
+                            state.friends.isNotEmpty)
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: tt.sectionGap,
+                              horizontal: tt.screenHPadding,
+                            ),
+                            child: Center(
+                              child: Text(
+                                l10n.friendsPeopleSearchNoMatch,
+                                key: const Key(
+                                  'friends.people_search.no_match',
+                                ),
+                                style: TenturaText.body(
+                                  Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          )
+                        else if (filteredFriends.isNotEmpty)
+                          PeopleOrderedList(
+                            friends: filteredFriends,
+                            friendContexts: state.friendContexts,
+                            listMeta: state.listMeta,
+                            optimisticListMeta: state.optimisticListMeta,
+                          ),
+                        if (!searchActive) ?additionalPeople,
+                        if (showInviteFooter)
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: tt.sectionGap,
+                            ),
+                            child: Center(
+                              child: FilledButton.tonalIcon(
+                                key: const Key('Friends.InviteFooter'),
+                                icon: const Icon(Icons.person_add_alt_1),
+                                label: Text(l10n.friendsInviteMore),
+                                onPressed: onCreateInvitation,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          );
+        },
+      ),
     );
   }
+}
+
+Map<String, Profile> _friendsMatchingQuery(
+  Map<String, Profile> friends,
+  String query,
+) {
+  final trimmed = query.trim();
+  if (trimmed.isEmpty) {
+    return friends;
+  }
+  return {
+    for (final entry in friends.entries)
+      if (constellationNameMatches(entry.value.shownName, trimmed))
+        entry.key: entry.value,
+  };
 }
 
 Future<void> _refreshPeopleWithoutAccounts() async =>
