@@ -29,8 +29,10 @@ class ConstellationTagFilter {
     required Set<String> ownTagIds,
   }) => _matches(ownTagIds.contains, person.autoTagKinds.contains);
 
-  bool matchesPhantom(Phantom person) =>
-      _matches(person.ownTagIds.contains, (_) => false);
+  bool matchesPhantom(MapPlaceholder person) => _matches(
+    (id) => person is Phantom && person.ownTagIds.contains(id),
+    (_) => false,
+  );
 
   bool _matches(
     bool Function(String) hasOwnTag,

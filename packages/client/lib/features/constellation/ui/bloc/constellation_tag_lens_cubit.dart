@@ -35,6 +35,16 @@ class ConstellationTagLensCubit extends Cubit<ConstellationTagFilter> {
     );
   }
 
+  void retainOwnTags(Set<String> availableIds) {
+    _set(
+      ConstellationTagFilter(
+        selectedOwn: state.selectedOwn.intersection(availableIds),
+        selectedAuto: state.selectedAuto,
+        mode: state.mode,
+      ),
+    );
+  }
+
   void toggleAuto(ConstellationAutoTagKind kind) {
     final next = {...state.selectedAuto};
     if (!next.remove(kind)) next.add(kind);

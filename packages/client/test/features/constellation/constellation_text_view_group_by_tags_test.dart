@@ -100,11 +100,12 @@ Future<void> _tapTagRowChip(WidgetTester tester, String tagName) async {
 }
 
 void main() {
+  final unusedSection = _section(tagLensEmpty.id);
   final allSections = [
     _section(tagLensNeighbour.id),
     _section(tagLensWorkshop.id),
     _section(tagLensGarden.id),
-    _section(tagLensEmpty.id),
+    unusedSection,
     _withoutTagsSection,
   ];
 
@@ -123,30 +124,33 @@ void main() {
       }
     });
 
-    testWidgets('shows a section per own tag in tag order with its count', (
-      tester,
-    ) async {
-      await _mountList(tester);
+    testWidgets(
+      'shows populated own tag sections in tag order with their counts',
+      (
+        tester,
+      ) async {
+        await _mountList(tester);
 
-      await _groupByTags(tester);
+        await _groupByTags(tester);
 
-      expect(_countOf(tester, _section(tagLensNeighbour.id)), 2);
-      expect(_countOf(tester, _section(tagLensWorkshop.id)), 1);
-      expect(_countOf(tester, _section(tagLensGarden.id)), 3);
-      // An own tag nobody on the field carries still gets its (empty) section.
-      expect(_countOf(tester, _section(tagLensEmpty.id)), 0);
-      // Tag order, then the "without own tags" section after every tag.
-      final tops = [
-        for (final key in allSections) _top(tester, find.byKey(key)),
-      ];
-      for (var i = 1; i < tops.length; i++) {
-        expect(
-          tops[i],
-          greaterThan(tops[i - 1]),
-          reason: 'section $i should come after section ${i - 1}',
-        );
-      }
-    });
+        expect(_countOf(tester, _section(tagLensNeighbour.id)), 2);
+        expect(_countOf(tester, _section(tagLensWorkshop.id)), 1);
+        expect(_countOf(tester, _section(tagLensGarden.id)), 3);
+        expect(find.byKey(unusedSection), findsNothing);
+        // Tag order, then the "without own tags" section after every tag.
+        final tops = [
+          for (final key in allSections)
+            if (key != unusedSection) _top(tester, find.byKey(key)),
+        ];
+        for (var i = 1; i < tops.length; i++) {
+          expect(
+            tops[i],
+            greaterThan(tops[i - 1]),
+            reason: 'section $i should come after section ${i - 1}',
+          );
+        }
+      },
+    );
 
     testWidgets('lists a person with two tags in both of their sections', (
       tester,
@@ -182,7 +186,7 @@ void main() {
       expect(_countOf(tester, _withoutTagsSection), 1);
       expect(
         _top(tester, find.byKey(_withoutTagsSection)),
-        greaterThan(_top(tester, find.byKey(_section(tagLensEmpty.id)))),
+        greaterThan(_top(tester, find.byKey(_section(tagLensGarden.id)))),
       );
       expect(
         _peopleInSection(tester, _withoutTagsSection, allSections),
