@@ -282,21 +282,33 @@ INSERT INTO public.constellation_anchor_cursor (viewer_id) VALUES ('$viewer')
           result.results.map((r) => r.status),
           everyElement(AnchorOpStatus.ok),
         );
+        final beaconReads = writeStatements.where(
+          RegExp(r'\b(?:from|join) public\.beacon\b').hasMatch,
+        );
+        expect(
+          beaconReads,
+          hasLength(1),
+          reason: 'Beacon readability and profiles are loaded by the reader.',
+        );
+        final beaconLookup = beaconReads.single;
+        expect(
+          beaconLookup,
+          allOf(
+            startsWith('select id, kind, user_id from public.beacon where '),
+            endsWith('for key share'),
+          ),
+        );
+        expect(
+          writeStatements.indexOf(beaconLookup),
+          lessThan(writeStatements.indexWhere(_isCursorLock)),
+          reason: 'Account erasure locks the Beacon row before viewer cursors.',
+        );
         expect((await freshAnchors()).pinnedPeers.map((p) => p.id), [peers[1]]);
         expect((await freshAnchors()).pinnedRequests.map((b) => b.id), [
           openBeacon,
         ]);
         expectWriteWithoutPreparation(
           requiredProfiles: {peers.first, peers[1]},
-        );
-        final lock = sql.statements.indexWhere(_isCursorLock);
-        expect(
-          sql.statements
-              .take(lock)
-              .any((q) => q.contains('from public.beacon ')),
-          isFalse,
-          reason:
-              'Beacon existence is checked after the cursor lock; readability is read-only.',
         );
         await expectFreshProjection(result);
       },
