@@ -29,12 +29,12 @@ import '../../support/phone_surface.dart';
 import '../beacon_view/beacon_view_screen_harness.dart';
 
 const _code = 'I806d29daebbe';
+const _unusedCode = 'I806d29daebbf';
 const _request = 'B000000000042';
 const _unrelated = 'B000000000043';
 const _recipient = 'U000000000001';
 const _bystander = 'U000000000002';
 const _inviter = 'U000000000003';
-const _previewPath = '/api/v2/invite/$_code/preview';
 const _titles = {_request: 'Fix the bike', _unrelated: 'Paint the fence'};
 const _homeLabel = 'Home';
 
@@ -46,6 +46,8 @@ typedef _Screen = ({
   bool title,
   bool titleInRequest,
   bool notice,
+  bool closedDialog,
+  bool closedRequestTitle,
 });
 
 void main() {
@@ -53,6 +55,68 @@ void main() {
     (const Locale('en'), 'This invite is no longer valid.'),
     (const Locale('ru'), 'Это приглашение больше недействительно.'),
   ]) {
+    testWidgets(
+      'closed Request dialog on available and used links (${locale.languageCode})',
+      (tester) async {
+        if (locale.languageCode == 'ru') {
+          await usePhoneSurface(tester);
+          tester.view
+            ..physicalSize = kPhoneSurface
+            ..devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+        }
+        registerEmptyPeopleTags();
+
+        final outcomes = <String, (bool, bool, bool, bool)>{};
+        for (final (code, codeStatus, viewer, suggestedAction) in [
+          (_unusedCode, 'available', _bystander, 'accept-as-existing'),
+          (_code, 'consumed', _recipient, 'consumed'),
+        ]) {
+          final screen = await _openLink(
+            tester,
+            viewer,
+            _request,
+            locale,
+            invalidNotice,
+            code: code,
+            previewBody: {
+              'codeStatus': codeStatus,
+              'callerStatus': 'existing-user',
+              'suggestedAction': suggestedAction,
+              'inviter': {
+                'id': _inviter,
+                'displayName': 'Morgan',
+                'image': null,
+              },
+              'phantomInvite': true,
+              'beacon': {
+                'id': _request,
+                'kind': 'request',
+                'title': _titles[_request],
+                'lapsed': true,
+              },
+            },
+          );
+          outcomes[codeStatus] = (
+            screen.closedDialog,
+            screen.closedRequestTitle,
+            screen.notice,
+            screen.routeName == BeaconViewRoute.name || screen.request,
+          );
+        }
+        expect(
+          outcomes,
+          {
+            'available': (true, true, false, false),
+            'consumed': (true, true, false, false),
+          },
+          reason:
+              'Each link should show the closed Request and its title '
+              'without an invalid-invite snackbar or Request detail screen',
+        );
+      },
+    );
+
     testWidgets(
       'used Request link opens the recipient’s Request and sends denied viewers home '
       '(${locale.languageCode})',
@@ -126,8 +190,10 @@ Future<_Screen> _openLink(
   String viewer,
   String requestId,
   Locale locale,
-  String invalidNotice,
-) async {
+  String invalidNotice, {
+  String code = _code,
+  Map<String, Object?>? previewBody,
+}) async {
   final previews = <http.Request>[];
   final accepts = <http.Request>[];
   final token = 'token-for-$viewer';
@@ -140,8 +206,10 @@ Future<_Screen> _openLink(
         'expires_in': 3600,
       });
     }
-    if (request.method == 'GET' && request.url.path == _previewPath) {
+    if (request.method == 'GET' &&
+        request.url.path == '/api/v2/invite/$code/preview') {
       previews.add(request);
+      if (previewBody != null) return _json(previewBody);
       return _json({
         'codeStatus': 'consumed',
         'callerStatus': 'existing-user',
@@ -159,7 +227,7 @@ Future<_Screen> _openLink(
       });
     }
     if (request.method == 'POST' &&
-        (request.url.path == '/api/v2/invite/$_code/accept-as-existing' ||
+        (request.url.path == '/api/v2/invite/$code/accept-as-existing' ||
             (request.url.path.endsWith('/graphql') &&
                 request.body.contains('invitationAccept')))) {
       accepts.add(request);
@@ -221,7 +289,7 @@ Future<_Screen> _openLink(
 
       await remote.setSessionAuth();
       tester.binding.platformDispatcher.defaultRouteNameTestValue =
-          '/invite/$_code?r=$requestId';
+          '/invite/$code?r=$requestId';
       await tester.pumpWidget(
         MaterialApp.router(
           locale: locale,
@@ -251,10 +319,19 @@ Future<_Screen> _openLink(
       expect(
         accepts,
         isEmpty,
-        reason: 'Opening a consumed invite is read-only',
+        reason: 'Opening an invite preview is read-only',
       );
       final requestView = find.byType(BeaconViewScreen);
       final title = find.text(_titles[requestId]!, findRichText: true);
+      final dialog = find.bySubtype<AlertDialog>();
+      final closedDialog = find.descendant(
+        of: dialog,
+        matching: find.text(lookupL10n(locale).inviteLapsedTitle),
+      );
+      final closedRequestTitle = find.descendant(
+        of: dialog,
+        matching: find.textContaining(_titles[requestId]!, findRichText: true),
+      );
       return (
         location: router.navigationHistory.urlState.url,
         routeName: router.stackData.last.name,
@@ -269,6 +346,8 @@ Future<_Screen> _openLink(
             .text(invalidNotice, findRichText: true)
             .evaluate()
             .isNotEmpty,
+        closedDialog: closedDialog.evaluate().isNotEmpty,
+        closedRequestTitle: closedRequestTitle.evaluate().isNotEmpty,
       );
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

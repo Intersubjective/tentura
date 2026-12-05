@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
 
 import 'dart:convert';
@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
+import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_plus/shelf_plus.dart' show Handler, Request;
 import 'package:test/test.dart';
 
@@ -17,8 +18,11 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/oidc_identity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/oidc_provider_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -28,12 +32,16 @@ import '../../support/session_database_di_harness.dart';
 
 const _origin = 'http://127.0.0.1:2080';
 const _sender = 'Uforwardprev01';
-const _otherUser = 'Uforwardprev02';
+const _otherUser = 'U000000000002';
 const _inviterName = 'Morgan';
 const _title = 'Help with the garden';
 const _description = 'We need an extra pair of hands on Saturday.';
 const _postBody = 'The garden is open on Sunday.';
 const _qaToken = 'forwarded-invite-mail-test';
+// The PostgreSQL CI image has no Node.js. The Node-enabled baseline also
+// opens each signed-out link through the landing page's real HTTP fetch.
+final _checkLanding =
+    Platform.environment['TENTURA_TEST_INVITE_LANDING'] == '1';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -124,6 +132,143 @@ Future<void> main() async {
       return jsonDecode(body) as Map<String, Object?>;
     }
 
+    Future<void> closeRequest() async {
+      await getIt<ClosureCase>().close(
+        authorId: _sender,
+        beaconId: requestId,
+      );
+      final request = await getIt<BeaconRepositoryPort>().getBeaconById(
+        beaconId: requestId,
+      );
+      expect(request.status, BeaconStatus.closed);
+    }
+
+    Future<String> existingUserCookie() async {
+      final sessions = getIt<SessionCase>();
+      final token = await sessions.createSession(accountId: _otherUser);
+      return '${sessions.sessionCookieName()}=$token';
+    }
+
+    void expectOpenOrAbsent(Map<String, Object?> result) {
+      expect(result['beacon'], anyOf(isNull, containsPair('lapsed', false)));
+    }
+
+    Future<void> expectClosedPreview(
+      Map<String, Object?> result, {
+      String? signedOutCode,
+      String? callerStatus,
+      String? codeStatus,
+    }) async {
+      final previewMatcher = allOf([
+        if (callerStatus != null) containsPair('callerStatus', callerStatus),
+        if (codeStatus != null) containsPair('codeStatus', codeStatus),
+        containsPair(
+          'inviter',
+          isA<Map<String, Object?>>().having(
+            (inviter) => inviter['id'],
+            'id',
+            _sender,
+          ),
+        ),
+        containsPair(
+          'beacon',
+          allOf(
+            containsPair('id', requestId),
+            containsPair('kind', 'request'),
+            containsPair('title', _title),
+            containsPair('lapsed', true),
+          ),
+        ),
+      ]);
+      if (!_checkLanding || signedOutCode == null) {
+        expect(result, previewMatcher);
+        return;
+      }
+
+      final server = await shelf_io.serve(
+        handler,
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      try {
+        final link = Uri(
+          scheme: 'http',
+          host: server.address.address,
+          port: server.port,
+          path: '/invite/$signedOutCode',
+          queryParameters: {'r': requestId},
+        );
+        final landing = await Process.run(
+          'timeout',
+          [
+            '10s',
+            'node',
+            '--test',
+            '../landing/test/closed_request_invite_links_test.mjs',
+          ],
+          environment: {'TENTURA_CLOSED_REQUEST_INVITE_URL': link.toString()},
+        );
+        expect(
+          {'preview': result, 'landingExitCode': landing.exitCode},
+          allOf(
+            containsPair('preview', previewMatcher),
+            containsPair('landingExitCode', 0),
+          ),
+          reason: '${landing.stdout}${landing.stderr}',
+        );
+      } finally {
+        await server.close(force: true);
+      }
+    }
+
+    for (final signedIn in [false, true]) {
+      test(
+        'closed Request preview after manual delivery for '
+        '${signedIn ? 'the signed-in recipient' : 'a signed-out visitor'}',
+        () async {
+          final forward = await fixtures.forward(person, requestId);
+          final cookie = signedIn ? await existingUserCookie() : null;
+          final pending = await preview(
+            requestContext: requestId,
+            cookie: cookie,
+          );
+          expectOpenOrAbsent(pending);
+          expect(
+            pending,
+            containsPair(
+              'callerStatus',
+              signedIn ? 'existing-user' : 'anonymous',
+            ),
+          );
+          await fixtures.connectSenderAndRecipient();
+          final merge = await getIt<PhantomMergeCase>().merge(
+            ownerId: _sender,
+            phantomId: person,
+            userId: _otherUser,
+            origin: PhantomMergeOrigin.manualLink.code,
+          );
+          expect(merge, isA<PhantomMerged>());
+          // A manual link offers the forward. The sender confirms delivery.
+          final delivery = await getIt<PhantomForwardDeliveryCase>()
+              .confirmForward(
+                senderId: _sender,
+                id: forward,
+                mergeId: (merge as PhantomMerged).mergeId,
+              );
+          expect(delivery.deliveredRecipientIds, [_otherUser]);
+          await fixtures.expectDelivered(requestId, recipient: _otherUser);
+          expectOpenOrAbsent(
+            await preview(requestContext: requestId, cookie: cookie),
+          );
+          await closeRequest();
+          await expectClosedPreview(
+            await preview(requestContext: requestId, cookie: cookie),
+            signedOutCode: signedIn ? null : code,
+          );
+        },
+      );
+    }
+
     group('post-signup invite navigation', () {
       Request signupRequest(String endpoint, String email) => Request(
         'POST',
@@ -159,6 +304,92 @@ Future<void> main() async {
           containsPair('r', requestId),
           reason:
               'the return URL should retain the Request from the invite page',
+        );
+      }
+
+      Future<String> deliverThroughSignup() async {
+        await fixtures.forward(person, requestId);
+        final signup = await qaSignup('qa-closed-link@example.test');
+        await getIt<PhantomMergeCase>().runDue(
+          leaseOwner: 'invite-preview-test',
+          clock: DateTime.timestamp,
+        );
+        final delivered = await preview(
+          requestContext: requestId,
+          cookie: signup.cookie,
+        );
+        expect(delivered, containsPair('codeStatus', 'consumed'));
+        expect(delivered, containsPair('callerStatus', 'existing-user'));
+        expectOpenOrAbsent(delivered);
+        await fixtures.expectDelivered(requestId);
+        return signup.cookie;
+      }
+
+      test(
+        'closed Request preview on a used signup link for a signed-out visitor',
+        () async {
+          final cookie = await deliverThroughSignup();
+          final open = await preview(requestContext: requestId);
+          expect(open, containsPair('codeStatus', 'consumed'));
+          expectOpenOrAbsent(open);
+
+          await closeRequest();
+          final recipient = await preview(
+            requestContext: requestId,
+            cookie: cookie,
+          );
+          await expectClosedPreview(
+            recipient,
+            codeStatus: 'consumed',
+            callerStatus: 'existing-user',
+          );
+          final closed = await preview(requestContext: requestId);
+          await expectClosedPreview(
+            closed,
+            signedOutCode: code,
+            codeStatus: 'consumed',
+            callerStatus: 'anonymous',
+          );
+        },
+      );
+
+      for (final signedIn in [false, true]) {
+        test(
+          'closed Request preview on an unused link after delivery to someone '
+          'else for ${signedIn ? 'an existing member' : 'a signed-out visitor'}',
+          () async {
+            final otherPerson = await fixtures.person('Riley');
+            final unusedCode = await fixtures.invite(
+              person: otherPerson,
+              name: 'Riley',
+            );
+            await fixtures.forward(otherPerson, requestId);
+            final cookie = signedIn ? await existingUserCookie() : null;
+            Future<Map<String, Object?>> openUnusedLink() => preview(
+              inviteCode: unusedCode,
+              requestContext: requestId,
+              cookie: cookie,
+            );
+
+            final pending = await openUnusedLink();
+            expect(pending, containsPair('codeStatus', 'available'));
+            expect(
+              pending,
+              containsPair(
+                'callerStatus',
+                signedIn ? 'existing-user' : 'anonymous',
+              ),
+            );
+            expectOpenOrAbsent(pending);
+            await deliverThroughSignup();
+            expectOpenOrAbsent(await openUnusedLink());
+            await closeRequest();
+            await expectClosedPreview(
+              await openUnusedLink(),
+              signedOutCode: signedIn ? null : unusedCode,
+              callerStatus: signedIn ? 'existing-user' : 'anonymous',
+            );
+          },
         );
       }
 
@@ -574,6 +805,30 @@ VALUES (@id, @sender, @name)
     return id;
   }
 
+  Future<void> connectSenderAndRecipient() => writer.execute(
+    Sql.named('''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES (@sender, @recipient, 1), (@recipient, @sender, 1)
+'''),
+    parameters: {'sender': _sender, 'recipient': _otherUser},
+  );
+
+  Future<void> expectDelivered(String request, {String? recipient}) async {
+    final rows = await writer.execute(
+      Sql.named('''
+SELECT recipient_id FROM public.beacon_forward_edge
+WHERE beacon_id = @request AND sender_id = @sender AND cancelled_at IS NULL
+'''),
+      parameters: {'request': request, 'sender': _sender},
+    );
+    expect(rows, hasLength(1));
+    if (recipient != null) {
+      expect(rows.single.single, recipient);
+    } else {
+      expect(rows.single.single, isNot(anyOf(_sender, _otherUser)));
+    }
+  }
+
   Future<String> invite({
     String? person,
     String? beaconId,
@@ -641,25 +896,29 @@ VALUES (@root, @id, @author, @body)
     return id;
   }
 
-  Future<void> forward(
+  Future<String> forward(
     String person,
     String request, {
     String state = 'pending',
-  }) => writer.executeWithOwnerScopes(
-    [_sender],
-    Sql.named('''
+  }) async {
+    final id = generateId('PF');
+    await writer.executeWithOwnerScopes(
+      [_sender],
+      Sql.named('''
 INSERT INTO public.phantom_pending_forward
   (id, phantom_id, sender_id, beacon_id, note, state)
 VALUES (@id, @person, @sender, @request, 'For Saturday', @state)
 '''),
-    parameters: {
-      'id': generateId('PF'),
-      'person': person,
-      'sender': _sender,
-      'request': request,
-      'state': state,
-    },
-  );
+      parameters: {
+        'id': id,
+        'person': person,
+        'sender': _sender,
+        'request': request,
+        'state': state,
+      },
+    );
+    return id;
+  }
 
   Future<void> expectPending(String person, String request) async {
     final rows = await writer.execute(

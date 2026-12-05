@@ -20,6 +20,7 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/invite_accepted_notification_intent.dart';
 import 'package:tentura_server/domain/entity/invite_preview_result.dart';
+import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
@@ -206,7 +207,10 @@ final class InvitationCase extends UseCaseBase {
       callerStatus: InviteCallerStatus.anonymous,
     );
     final invitation = await _invitationRepository.getById(invitationId: code);
-    if (invitation == null) return invalid;
+    if (invitation == null) {
+      return await _previewManualDelivery(code, requestId, callerUserId) ??
+          invalid;
+    }
 
     final codeStatus = invitation.isAccepted
         ? InviteCodeStatus.consumed
@@ -262,24 +266,39 @@ final class InvitationCase extends UseCaseBase {
         beacon = null;
     }
 
-    final phantomInvite = invitation.phantomId != null;
+    return _previewResult(
+      issuer: invitation.issuer,
+      callerUserId: callerUserId,
+      codeStatus: codeStatus,
+      beacon: beacon,
+      phantomInvite: invitation.phantomId != null,
+    );
+  }
+
+  Future<InvitePreviewResult> _previewResult({
+    required UserEntity issuer,
+    required String? callerUserId,
+    required InviteCodeStatus codeStatus,
+    required InvitePreviewBeacon? beacon,
+    required bool phantomInvite,
+  }) async {
     final InviteCallerStatus callerStatus;
     if (callerUserId == null) {
       callerStatus = InviteCallerStatus.anonymous;
-    } else if (callerUserId == invitation.issuer.id) {
+    } else if (callerUserId == issuer.id) {
       callerStatus = InviteCallerStatus.isInviter;
     } else if (!phantomInvite &&
         beacon?.kind != BeaconKind.post &&
         await _friendshipLookup.isReciprocalSubscribe(
           viewerId: callerUserId,
-          peerId: invitation.issuer.id,
+          peerId: issuer.id,
         )) {
       callerStatus = InviteCallerStatus.alreadyFriends;
     } else {
       callerStatus = InviteCallerStatus.existingUser;
     }
 
-    var inviter = invitation.issuer;
+    var inviter = issuer;
     if (callerUserId != null && callerUserId != inviter.id) {
       final contactName = await _contactRepository.getName(
         viewerId: callerUserId,
@@ -298,6 +317,65 @@ final class InvitationCase extends UseCaseBase {
       phantomInvite: phantomInvite,
     );
   }
+
+  Future<InvitePreviewResult?> _previewManualDelivery(
+    String code,
+    String? requestId,
+    String? callerUserId,
+  ) async {
+    if (requestId == null) return null;
+    final pendingForwards = _pendingForwards;
+    if (pendingForwards == null) return null;
+    final senderId = await pendingForwards.findManualDeliverySender(
+      code: code,
+      beaconId: requestId,
+    );
+    if (senderId == null) return null;
+    if (callerUserId != null &&
+        await _userBlockRepository.isBlockedPair(
+          a: callerUserId,
+          b: senderId,
+        )) {
+      return null;
+    }
+
+    final BeaconEntity beacon;
+    try {
+      beacon = await _beaconRepository.getBeaconById(beaconId: requestId);
+    } on IdNotFoundException {
+      return null;
+    } on BeaconStructuralOnlyException {
+      return null;
+    }
+    if (beacon.kind != BeaconKind.request ||
+        beacon.status != BeaconStatus.closed ||
+        await _requestAuthorBlocksCaller(beacon, senderId, callerUserId) ||
+        !await _guard.canReadContent(beaconId: requestId, viewerId: senderId)) {
+      return null;
+    }
+    return _previewResult(
+      issuer: await _userRepository.getById(senderId),
+      callerUserId: callerUserId,
+      codeStatus: InviteCodeStatus.consumed,
+      beacon: _lapsedRequest(beacon),
+      phantomInvite: true,
+    );
+  }
+
+  Future<bool> _requestAuthorBlocksCaller(
+    BeaconEntity beacon,
+    String issuerId,
+    String? callerUserId,
+  ) async =>
+      callerUserId != null &&
+      beacon.author.id != issuerId &&
+      await _userBlockRepository.isBlockedPair(
+        a: callerUserId,
+        b: beacon.author.id,
+      );
+
+  InvitePreviewBeacon _lapsedRequest(BeaconEntity beacon) =>
+      InvitePreviewBeacon.lapsedRequest(id: beacon.id, title: beacon.title);
 
   Future<bool> _isRequestInvite(
     InvitationEntity invitation,
@@ -336,30 +414,30 @@ final class InvitationCase extends UseCaseBase {
     if (beaconId == null) return null;
 
     String? deliveredTo;
+    var pending = false;
+    final pendingForwards = _pendingForwards;
     if (phantomId != null) {
-      final pendingForwards = _pendingForwards;
       if (pendingForwards == null) return null;
       switch (codeStatus) {
         case InviteCodeStatus.available:
-          if (!await pendingForwards.hasPending(
+          pending = await pendingForwards.hasPending(
             phantomId: phantomId,
             senderId: invitation.issuer.id,
             beaconId: beaconId,
-          )) {
-            return null;
-          }
+          );
         case InviteCodeStatus.consumed:
-          if (callerUserId == null ||
-              callerUserId != invitation.invited?.id ||
+          final recipient = invitation.invited?.id;
+          if (recipient == null ||
+              (callerUserId != null && callerUserId != recipient) ||
               !await pendingForwards.hasDelivered(
                 phantomId: phantomId,
                 senderId: invitation.issuer.id,
                 beaconId: beaconId,
-                recipientId: callerUserId,
+                recipientId: recipient,
               )) {
             return null;
           }
-          deliveredTo = callerUserId;
+          deliveredTo = recipient;
         case InviteCodeStatus.invalid:
         case InviteCodeStatus.blocked:
         case InviteCodeStatus.expired:
@@ -391,12 +469,19 @@ final class InvitationCase extends UseCaseBase {
     );
 
     if (beacon.kind == BeaconKind.request) {
-      if (callerUserId != null &&
-          beacon.author.id != issuerId &&
-          await _userBlockRepository.isBlockedPair(
-            a: callerUserId,
-            b: beacon.author.id,
-          )) {
+      if (phantomId != null &&
+          pendingForwards != null &&
+          deliveredTo == null &&
+          !pending &&
+          (beacon.status != BeaconStatus.closed ||
+              !await pendingForwards.hasRequestShare(
+                phantomId: phantomId,
+                senderId: issuerId,
+                beaconId: beaconId,
+              ))) {
+        return null;
+      }
+      if (await _requestAuthorBlocksCaller(beacon, issuerId, callerUserId)) {
         return const _BlockedRequestPreview();
       }
 
@@ -408,15 +493,18 @@ final class InvitationCase extends UseCaseBase {
           return null;
         }
         if (beacon.status == BeaconStatus.closed) {
-          return _RequestOrPostExcerpt(
-            InvitePreviewBeacon.lapsedRequest(
-              id: beacon.id,
-              title: beacon.title,
-            ),
-          );
+          return _RequestOrPostExcerpt(_lapsedRequest(beacon));
         }
+        if (callerUserId == null) return null;
       } else {
         if (codeStatus != InviteCodeStatus.available) return null;
+        if (phantomId != null && beacon.status == BeaconStatus.closed) {
+          final senders = await _forwardEdgeRepository
+              .fetchDistinctSenderIdsByBeaconId(beaconId);
+          return senders.contains(issuerId) && await issuerCanReadContent()
+              ? _RequestOrPostExcerpt(_lapsedRequest(beacon))
+              : null;
+        }
         final canForward = await BeaconForwardPolicy.canForwardRequestInvite(
           beacon: beacon,
           issuerId: issuerId,
@@ -436,12 +524,7 @@ final class InvitationCase extends UseCaseBase {
               },
             )) {
           return phantomId == null
-              ? _RequestOrPostExcerpt(
-                  InvitePreviewBeacon.lapsedRequest(
-                    id: beacon.id,
-                    title: beacon.title,
-                  ),
-                )
+              ? _RequestOrPostExcerpt(_lapsedRequest(beacon))
               : null;
         }
       }
