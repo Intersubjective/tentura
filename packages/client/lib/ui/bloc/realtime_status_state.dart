@@ -5,6 +5,7 @@ final class RealtimeStatusState {
     this.phase = RealtimeConnectionPhase.unbound,
     this.showPausedBanner = false,
     this.showOfflineBanner = false,
+    this.showBackOnlineBanner = false,
   });
 
   final RealtimeConnectionPhase phase;
@@ -13,4 +14,9 @@ final class RealtimeStatusState {
   /// The network is unreachable (a request failed on transport or the browser
   /// reports offline), whatever the live socket says (#513).
   final bool showOfflineBanner;
+
+  /// Brief confirmation after connectivity returns (#1371).
+  final bool showBackOnlineBanner;
+
+  bool get showConnectivityBanner => showOfflineBanner || showBackOnlineBanner;
 }
