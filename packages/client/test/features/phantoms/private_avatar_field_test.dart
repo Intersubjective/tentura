@@ -23,7 +23,6 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
@@ -38,6 +37,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/env.dart';
 
+import '../../../integration_test/support/add_person_sheet_controls.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_clock_port.dart';
@@ -166,8 +166,10 @@ void main() {
               final pickException = tester.takeException();
               final prematureUploads = wire.uploads.length;
 
-              await _press(tester, find.text(l10n.personCreateSave));
+              await _press(tester, addPersonAction('ru'));
               await pumpPrivatePhotoFeedback(tester);
+              expect(personAddedHeading('ru', 'Sam'), findsOneWidget);
+              await _tap(tester, skipPersonInvite('ru'));
               expect(wire.picks, hasDraftPhoto ? 2 : 1);
               expect(wire.createdIds, hasLength(1));
               expect(
@@ -196,6 +198,7 @@ void main() {
               );
             });
           },
+          tags: const ['add-person-lifecycle'],
           timeout: const Timeout(Duration(seconds: 45)),
         );
       }
@@ -582,12 +585,17 @@ void main() {
       (tester) async {
         final wire = PrivateAvatarWire();
         final locale = withInvite ? _en : _ru;
-        final l10n = lookupL10n(locale);
+        final language = locale.languageCode;
         final clipboardWrites = _recordClipboard(tester);
         await _withField(tester, wire, locale, (field) async {
           if (!withInvite) {
             await _openAddPerson(tester, locale, name: 'Mira');
-            await _tap(tester, find.text(l10n.personCreateSave));
+            await _tap(tester, addPersonAction(locale.languageCode));
+            expect(
+              personAddedHeading(locale.languageCode, 'Mira'),
+              findsOneWidget,
+            );
+            await _tap(tester, skipPersonInvite(locale.languageCode));
             expect(wire.createdIds, hasLength(1));
             expect(wire.uploads, isEmpty);
             expect(wire.picks, 0);
@@ -611,12 +619,16 @@ void main() {
             }
           }
           _expectPublicCopy(sheet);
-          await _tap(
-            tester,
-            find.text(
-              withInvite ? l10n.personCreateCopyInvite : l10n.personCreateSave,
-            ),
+          await _tap(tester, addPersonAction(language));
+          expect(personAddedHeading(language, 'Sam'), findsOneWidget);
+          expect(
+            wire.calls.where((call) => call.field == 'phantomInviteEnsure'),
+            isEmpty,
           );
+          expect(clipboardWrites, isEmpty);
+          if (withInvite) {
+            await _tap(tester, copyPersonInvite(language));
+          }
 
           final id = wire.createdIds.last;
           final create = wire.calls.lastWhere(
@@ -634,19 +646,20 @@ void main() {
             );
             expect(invite.variables['id'], id);
             expect(clipboardWrites.single, contains('/invite/$invitedCode'));
-            // Copy leaves the sheet open so the same link can be shared again.
-            Navigator.of(tester.element(find.byType(ConstellationBody))).pop();
-            await _settle(tester);
+            await _tap(tester, finishPersonInvite(language));
           } else {
             expect(
               wire.calls.where((call) => call.field == 'phantomInviteEnsure'),
               isEmpty,
             );
+            await _tap(tester, skipPersonInvite(language));
           }
+          expect(personAddedHeading(language, 'Sam'), findsNothing);
           await field.notifyPersonChange(id, RealtimeOperation.insert);
           _expectPrivatePhoto(_node(id), wire, id);
         });
       },
+      tags: const ['add-person-lifecycle'],
     );
   }
 

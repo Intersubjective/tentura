@@ -1,4 +1,5 @@
 @TestOn('vm')
+@Tags(['add-person-lifecycle'])
 library;
 
 import 'dart:async';
@@ -14,6 +15,7 @@ import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../../../integration_test/support/add_person_sheet_controls.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phantom_capacity_fixture.dart';
 import '../../support/phone_surface.dart';
@@ -82,8 +84,7 @@ Finder _nameField(L10n copy) => find.byWidgetPredicate(
       widget.decoration?.labelText == copy.personCreateName,
 );
 
-Finder _save(L10n copy) =>
-    find.widgetWithText(FilledButton, copy.personCreateSave);
+Finder _save(L10n copy) => addPersonAction(copy.localeName);
 
 Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(
   const Duration(milliseconds: 40),
@@ -93,10 +94,11 @@ Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(
 
 Future<void> _tapSave(WidgetTester tester, L10n copy) async {
   final save = _save(copy);
+  expect(save, findsOneWidget);
   expect(
     tester.widget<FilledButton>(save).onPressed,
     isNotNull,
-    reason: 'Save without inviting is enabled once the request has finished',
+    reason: 'The add action is enabled once the request has finished',
   );
   await tester.ensureVisible(save);
   await _settle(tester);
@@ -141,6 +143,8 @@ Future<void> _retrySave(
     isNot(contains('PhantomInviteEnsure')),
   );
   expect(find.text(copy.personCreateCanvasAction), findsNothing);
+  expect(personAddedHeading(copy.localeName, _name), findsOneWidget);
+  expect(skipPersonInvite(copy.localeName), findsOneWidget);
 }
 
 Future<void> _withOpenSheet(

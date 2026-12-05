@@ -1,3 +1,4 @@
+@Tags(['add-person-lifecycle'])
 @TestOn('vm')
 library;
 
@@ -27,15 +28,24 @@ import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../../../integration_test/support/add_person_sheet_controls.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import 'fixtures/private_avatar_wire.dart';
 
 const _noteBody = 'met at climbing';
 const _openLabel = 'Open Add person';
-final _save = find.widgetWithText(FilledButton, 'Save without inviting');
+final _save = addPersonAction('en');
+final _added = personAddedHeading('en', 'Anna');
 final _title = find.text('Add someone not on Tentura yet');
-final _saveError = find.text('Something went wrong. Please try again.');
+final _retry = find.text('Retry');
+Finder _warning(String subject) => find.textContaining(
+  RegExp(
+    '$subject.*(?:not|couldn.t).*sav|(?:not|couldn.t).*sav.*$subject',
+    caseSensitive: false,
+  ),
+  findRichText: true,
+);
 
 void main() {
   group('Saving a private note when adding a person', () {
@@ -52,6 +62,9 @@ void main() {
         await _tap(tester, _save);
 
         expect(_title, findsNothing);
+        expect(_added, findsOneWidget);
+        await _tap(tester, skipPersonInvite('en'));
+        expect(_added, findsNothing);
         server.expectCreatedOnceWithoutInviting();
         expect(server.noteWrites, hasLength(1));
         server.expectNoteWrite(server.noteWrites.single, _noteBody);
@@ -73,6 +86,9 @@ void main() {
           await _tap(tester, _save);
 
           expect(_title, findsNothing);
+          expect(_added, findsOneWidget);
+          await _tap(tester, skipPersonInvite('en'));
+          expect(_added, findsNothing);
           server.expectCreatedOnceWithoutInviting();
           expect(server.noteWrites, isEmpty);
         });
@@ -86,6 +102,7 @@ void main() {
       await _withSheet(tester, server, (_) async {
         await _enterName(tester);
         await _enter(tester, _noteField('Private note'), 'a' * 4001);
+        expect(_save, findsOneWidget);
         // Validation can run on edit or on submit.
         if (tester.widget<FilledButton>(_save).onPressed != null) {
           await _tap(tester, _save);
@@ -107,15 +124,17 @@ void main() {
         await _enter(tester, _noteField('Private note'), _noteBody);
         await _tap(tester, _save);
 
-        expect(_title, findsOneWidget);
-        expect(_saveError.hitTestable(), findsOneWidget);
-        expect(tester.widget<FilledButton>(_save).onPressed, isNotNull);
+        expect(_title, findsNothing);
+        expect(_added, findsOneWidget);
+        expect(_warning('note'), findsOneWidget);
         server.expectCreatedOnceWithoutInviting();
         server.expectNoteWrite(server.noteWrites.single, _noteBody);
 
-        await _tap(tester, _save);
+        await _tap(tester, _retry);
 
-        expect(_title, findsNothing);
+        expect(_added, findsOneWidget);
+        expect(_warning('note'), findsNothing);
+        await _tap(tester, skipPersonInvite('en'));
         server.expectCreatedOnceWithoutInviting();
         expect(server.noteWrites, hasLength(2));
         server.expectNoteWrite(server.noteWrites.last, _noteBody);
@@ -150,6 +169,7 @@ void main() {
           expect(russian[key], isNot(english[key]));
         }
         await _withSheet(tester, _SheetServer(), (_) async {
+          expect(addPersonAction('ru'), findsOneWidget);
           final field = _noteField(russian['personNoteLabel']! as String);
           expect(field, findsOneWidget);
           expect(
@@ -165,14 +185,14 @@ void main() {
     );
   });
 
-  group('Recovering from a rejected photo when adding a person', () {
+  group('Editing a draft photo before adding a person', () {
     for (final replace in [false, true]) {
       testWidgets(
         replace
-            ? 'changing the rejected photo uploads only the replacement on retry'
-            : 'removing the rejected photo saves the same person without uploading again',
+            ? 'a replacement photo is the only one uploaded and retried'
+            : 'removing the draft photo creates the person without uploading',
         (tester) async {
-          final server = _SheetServer(rejectFirstPhoto: true);
+          final server = _SheetServer(rejectFirstPhoto: replace);
           final original = Uint8List.fromList(server.wire.pickedBytes);
           final replacement = img.encodeJpg(img.Image(width: 5, height: 7));
           await _withSheet(
@@ -181,17 +201,6 @@ void main() {
             (_) async {
               await _enterName(tester);
               await _tap(tester, find.text('Add photo'));
-              await _tap(tester, _save);
-
-              expect(_title, findsOneWidget);
-              expect(_saveError.hitTestable(), findsOneWidget);
-              server.expectCreatedOnceWithoutInviting();
-              final rejected = server.wire.uploads.single;
-              expect(rejected.file, orderedEquals(original));
-              expect(
-                rejected.variables['subjectPhantomId'],
-                server.wire.createdIds.single,
-              );
               final change = find.widgetWithText(
                 OutlinedButton,
                 'Change photo',
@@ -202,27 +211,38 @@ void main() {
                 description: 'Remove photo button',
               );
               expect(
-                [
-                  tester.widget<OutlinedButton>(change).onPressed != null,
-                  tester.widget<IconButton>(remove).onPressed != null,
-                ],
-                [true, true],
-                reason: 'Both recovery actions are enabled after the rejection',
+                tester.widget<OutlinedButton>(change).onPressed,
+                isNotNull,
               );
+              expect(tester.widget<IconButton>(remove).onPressed, isNotNull);
               await _tap(tester, replace ? change : remove);
+              expect(server.wire.uploads, isEmpty);
               await _tap(tester, _save);
 
-              expect(_title, findsNothing);
+              expect(_added, findsOneWidget);
+              expect(change, findsNothing);
+              expect(remove, findsNothing);
               server.expectCreatedOnceWithoutInviting();
-              expect(server.wire.uploads, hasLength(replace ? 2 : 1));
               if (replace) {
-                final retried = server.wire.uploads.last;
-                expect(retried.file, orderedEquals(replacement));
-                expect(
-                  retried.variables['subjectPhantomId'],
-                  server.wire.createdIds.single,
-                );
+                final rejected = server.wire.uploads.single;
+                expect(rejected.file, orderedEquals(replacement));
+                expect(_warning('photo'), findsOneWidget);
+                await _tap(tester, _retry);
+                expect(_warning('photo'), findsNothing);
+                expect(_added, findsOneWidget);
+                expect(server.wire.uploads, hasLength(2));
+                for (final upload in server.wire.uploads) {
+                  expect(upload.file, orderedEquals(replacement));
+                  expect(
+                    upload.variables['subjectPhantomId'],
+                    server.wire.createdIds.single,
+                  );
+                }
+              } else {
+                expect(server.wire.uploads, isEmpty);
               }
+              await _tap(tester, skipPersonInvite('en'));
+              server.expectCreatedOnceWithoutInviting();
             },
             photos: [original, replacement],
           );

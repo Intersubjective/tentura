@@ -10930,6 +10930,33 @@
   "@personCreateName": {
     "description": "Name field for a person who is not on Tentura."
   },
+  "personCreateAddToMap": "Add to map",
+  "personCreateSavedHeading": "{name} is now on your map",
+  "@personCreateSavedHeading": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "personCreateTagsNotSaved": "Tags were not saved.",
+  "personCreateNoteNotSaved": "The note was not saved.",
+  "personCreatePhotoNotSaved": "The photo was not saved.",
+  "personCreateRetry": "Retry",
+  "personCreateInviteQuestion": "Invite them to Tentura?",
+  "personCreateInviteBody": "You’ll be able to ask each other for help. The link also works if they already have an account.",
+  "personCreateSendInvite": "Send invitation…",
+  "personCreateNotNow": "Not now",
+  "personCreateDone": "Done",
+  "personCreateSendAgain": "Send again…",
+  "personCreateInviteFailed": "{name} is already on your map. You can invite them later from their card.",
+  "@personCreateInviteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "personCreateInviteLabel": "Invite text",
   "@personCreateInviteLabel": {
     "description": "Label of the editable personal invitation text."

@@ -1,4 +1,5 @@
 @TestOn('vm')
+@Tags(['add-person-lifecycle'])
 library;
 
 import 'dart:async';
@@ -18,6 +19,7 @@ import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../../../integration_test/support/add_person_sheet_controls.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -34,7 +36,7 @@ String _mathematicalBoldName(int codePoints) => List.generate(
 const _launchLabel = 'Open add-person sheet';
 
 void main() {
-  testWidgets('Save without inviting fits above the phone navigation bar', (
+  testWidgets('The add action fits above the phone navigation bar', (
     tester,
   ) async {
     final owner = _RecordingOwner();
@@ -48,7 +50,7 @@ void main() {
         await tester.enterText(_nameField(copy), name);
         await _settle(tester);
 
-        final save = find.widgetWithText(FilledButton, copy.personCreateSave);
+        final save = addPersonAction(copy.localeName);
         expect(save, findsOneWidget);
         expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
         final button = tester.getRect(save);
@@ -60,6 +62,7 @@ void main() {
         await tester.tap(save);
         await _settle(tester);
         expect(owner.requestedNames, [name]);
+        expect(personAddedHeading(copy.localeName, name), findsOneWidget);
       },
       owner: owner,
       showHomeBar: true,
@@ -71,7 +74,8 @@ void main() {
       'two supplementary letters do not enable Save (${kTitleMinLength - 1} cp)',
       (tester) async {
         await _withOpenSheet(tester, 'en', (copy) async {
-          final save = find.widgetWithText(FilledButton, copy.personCreateSave);
+          final save = addPersonAction(copy.localeName);
+          expect(save, findsOneWidget);
           expect(tester.widget<FilledButton>(save).onPressed, isNull);
 
           final field = _nameField(copy);
@@ -98,7 +102,8 @@ void main() {
           await tester.enterText(_nameField(copy), name);
           await _settle(tester);
 
-          final save = find.widgetWithText(FilledButton, copy.personCreateSave);
+          final save = addPersonAction(copy.localeName);
+          expect(save, findsOneWidget);
           expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
           await tester.ensureVisible(save);
           await _settle(tester);
@@ -106,6 +111,7 @@ void main() {
           await _settle(tester);
 
           expect(owner.requestedNames, [name]);
+          expect(personAddedHeading(copy.localeName, name), findsOneWidget);
         }, owner: owner);
       },
     );
@@ -124,6 +130,7 @@ void main() {
               matching: find.byType(EditableText),
             ),
           );
+          expect(addPersonAction(copy.localeName), findsOneWidget);
           expect(editable.controller.text.runes.length, kTitleMaxLength);
           expect(
             editable.controller.text,
@@ -189,7 +196,8 @@ void main() {
           expect(bounds.bottom, lessThanOrEqualTo(visible.bottom));
           expect(tester.takeException(), isNull);
 
-          final save = find.widgetWithText(FilledButton, copy.personCreateSave);
+          final save = addPersonAction(copy.localeName);
+          expect(save, findsOneWidget);
           await tester.enterText(
             _nameField(copy),
             _mathematicalBoldName(kTitleMinLength - 1),
