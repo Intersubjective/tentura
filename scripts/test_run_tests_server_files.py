@@ -49,8 +49,8 @@ class ServerFilesDryRunTest(unittest.TestCase):
         )
 
 
-class ServerFilesNameFilterTest(unittest.TestCase):
-    def test_multiword_name_filter_reaches_dart_without_file_scan_errors(self):
+class ServerFilesOptionsTest(unittest.TestCase):
+    def test_name_filter_and_reporter_reach_dart_without_file_scan_errors(self):
         test_name = "an invite claim keeps its row locked and uncommitted until release"
         name_filter = f"--plain-name={test_name}"
         with tempfile.TemporaryDirectory() as temporary:
@@ -81,7 +81,7 @@ class ServerFilesNameFilterTest(unittest.TestCase):
             result = subprocess.run(
                 [
                     "bash", str(scripts / "run_tests.sh"), "-j", "2",
-                    "server-files", NORMAL, name_filter,
+                    "server-files", NORMAL, name_filter, "--reporter", "expanded",
                 ],
                 cwd=repo,
                 env={
@@ -96,13 +96,12 @@ class ServerFilesNameFilterTest(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotRegex(result.stderr, r"(?m)^awk:")
         calls = [json.loads(line) for line in result.stdout.splitlines()]
-        self.assertEqual(len(calls), 1, calls)
-        call = calls[0]
-        self.assertEqual(call[0], "test")
-        self.assertEqual(call.count(NORMAL), 1)
-        self.assertEqual(call.count(name_filter), 1)
-        self.assertNotRegex(result.stderr, r"(?m)^awk:.*(?:cannot open|No such file)")
+        self.assertEqual(calls, [[
+            "test", "-j", "2", *EXCLUSIONS,
+            name_filter, "--reporter", "expanded", NORMAL,
+        ]])
 
 
 if __name__ == "__main__":
