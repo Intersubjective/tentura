@@ -265,26 +265,6 @@ void _expectHomeShell(WidgetTester tester, Finder nav) {
   expect(find.text(_networkButton), findsOneWidget, reason: 'Network tab');
 }
 
-/// Tab from Home's shell moves focus into Home without throwing, and the
-/// screen reader's focus follows every stop.
-Future<void> _tabTraversesHome(WidgetTester tester) async {
-  final semantics = tester.ensureSemantics();
-  try {
-    final home = find.byType(HomeScreen);
-    final seen = <String>[];
-    var inHome = false;
-    for (var i = 0; i < 6 && !inHome; i++) {
-      await _tab(tester, shift: false);
-      expect(tester.takeException(), isNull, reason: 'Tab #$i in Home');
-      seen.add(_expectSemanticsFocus('Tab #$i in Home', seen));
-      inHome = _focusUnder(home);
-    }
-    expect(inHome, isTrue, reason: 'Tab reaches Home once it is shown');
-  } finally {
-    semantics.dispose();
-  }
-}
-
 /// A semantics node says it has focus: on the web the browser's focus (and
 /// the screen reader's) follows Flutter's primaryFocus to this stop. Returns
 /// the stop as the screen reader names it; [seen] are the earlier stops.
