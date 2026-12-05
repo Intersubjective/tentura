@@ -53,6 +53,7 @@ void main() {
     final cubit = RealtimeStatusCubit.forTesting(
       realtime.case_,
       pausedDelay: Duration.zero,
+      offlineBannerDelay: Duration.zero,
       reachability: reachability,
     );
     addTearDown(() async {
@@ -121,6 +122,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
 
     expect(banner, findsNothing);
+    await tester.pump(kBackOnlineBannerDuration);
+    await tester.pump();
+
     expect(tester.getRect(find.text(_title)).top, titleTopBefore);
     // Showing and hiding the banner keeps the screen's state.
     expect(inits, 1);

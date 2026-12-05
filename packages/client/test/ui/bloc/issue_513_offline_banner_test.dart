@@ -41,6 +41,7 @@ void main() {
       final cubit = RealtimeStatusCubit.forTesting(
         realtime.case_,
         pausedDelay: _pausedDelay,
+        offlineBannerDelay: Duration.zero,
         reachability: reachability,
       );
       addTearDown(() async {
@@ -74,6 +75,7 @@ void main() {
       final cubit = RealtimeStatusCubit.forTesting(
         realtime.case_,
         pausedDelay: _pausedDelay,
+        offlineBannerDelay: Duration.zero,
         reachability: reachability,
       );
       addTearDown(() async {
@@ -105,6 +107,7 @@ void main() {
       final cubit = RealtimeStatusCubit.forTesting(
         realtime.case_,
         pausedDelay: Duration.zero,
+        offlineBannerDelay: Duration.zero,
         reachability: reachability,
       );
       addTearDown(() async {
