@@ -11070,6 +11070,8 @@
   "personLinkMerged": "{name} was linked to a Tentura account",
   "@personLinkMerged": {"placeholders": {"name": {"type": "String"}}},
   "personLinkUnlink": "Unlink",
+  "personLinkUnlinkConfirmation": "This removes the link between the person and the account.",
+  "personLinkUnlinkTitle": "Unlink this person?",
   "personLinkHint": "Is {privateName} the same person as {accountName}?",
   "@personLinkHint": {"placeholders": {"privateName": {"type": "String"}, "accountName": {"type": "String"}}},
   "personLinkConfirm": "Link them",

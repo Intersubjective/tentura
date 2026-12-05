@@ -4,11 +4,14 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
@@ -31,6 +34,38 @@ String _mathematicalBoldName(int codePoints) => List.generate(
 const _launchLabel = 'Open add-person sheet';
 
 void main() {
+  testWidgets('Save without inviting fits above the phone navigation bar', (
+    tester,
+  ) async {
+    final owner = _RecordingOwner();
+    await _withOpenSheet(
+      tester,
+      'ru',
+      (copy) async {
+        final nav = find.byType(HomeBottomNavigationBar);
+        expect(nav, findsOneWidget);
+        const name = 'Анна';
+        await tester.enterText(_nameField(copy), name);
+        await _settle(tester);
+
+        final save = find.widgetWithText(FilledButton, copy.personCreateSave);
+        expect(save, findsOneWidget);
+        expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+        final button = tester.getRect(save);
+        final view = tester.getRect(find.byType(BottomSheet));
+        expect(button.top, greaterThanOrEqualTo(view.top));
+        expect(button.bottom, lessThanOrEqualTo(tester.getTopLeft(nav).dy));
+        expect(save.hitTestable(at: const Alignment(0, -0.9)), findsOneWidget);
+        expect(save.hitTestable(at: const Alignment(0, 0.9)), findsOneWidget);
+        await tester.tap(save);
+        await _settle(tester);
+        expect(owner.requestedNames, [name]);
+      },
+      owner: owner,
+      showHomeBar: true,
+    );
+  });
+
   group('Add-person name counts Unicode code points', () {
     testWidgets(
       'two supplementary letters do not enable Save (${kTitleMinLength - 1} cp)',
@@ -98,26 +133,72 @@ void main() {
       },
     );
 
-    testWidgets('375×667 RU: sheet title fits with code-point name rules', (
-      tester,
-    ) async {
-      await usePhoneSurface(tester);
-      await _withOpenSheet(tester, 'ru', (copy) async {
-        expect(find.text(copy.personCreateCanvasAction), findsOneWidget);
-        final title = find.text(copy.personCreateCanvasAction);
-        expect(tester.takeException(), isNull);
-        await tester.ensureVisible(title);
-        expect(tester.getRect(title).width, lessThanOrEqualTo(375));
+    testWidgets(
+      'The phone sheet title is fully visible below its drag handle',
+      (tester) async {
+        await _withOpenSheet(tester, 'ru', (copy) async {
+          final sheet = find.byType(BottomSheet);
+          final nav = find.byType(HomeBottomNavigationBar);
+          expect(sheet, findsOneWidget);
+          expect(nav, findsOneWidget);
+          final dismissLabel = MaterialLocalizations.of(
+            tester.element(sheet),
+          ).modalBarrierDismissLabel;
+          final handle = find.descendant(
+            of: sheet,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics &&
+                  widget.properties.label == dismissLabel,
+            ),
+          );
+          expect(handle, findsOneWidget);
 
-        final save = find.widgetWithText(FilledButton, copy.personCreateSave);
-        await tester.enterText(
-          _nameField(copy),
-          _mathematicalBoldName(kTitleMinLength - 1),
-        );
-        await _settle(tester);
-        expect(tester.widget<FilledButton>(save).onPressed, isNull);
-      });
-    });
+          final title = find.text(copy.personCreateCanvasAction);
+          expect(title, findsOneWidget);
+          final scrollable = find
+              .ancestor(
+                of: title,
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: title, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
+          final visible = tester
+              .getRect(sheet)
+              .intersect(tester.getRect(scrollable))
+              .intersect(
+                Rect.fromLTRB(
+                  0,
+                  0,
+                  kPhoneSurface.width,
+                  tester.getTopLeft(nav).dy,
+                ),
+              );
+          final bounds = tester.getRect(title);
+          expect(
+            bounds.top,
+            greaterThanOrEqualTo(tester.getBottomLeft(handle).dy),
+          );
+          expect(bounds.left, greaterThanOrEqualTo(visible.left));
+          expect(bounds.top, greaterThanOrEqualTo(visible.top));
+          expect(bounds.right, lessThanOrEqualTo(visible.right));
+          expect(bounds.bottom, lessThanOrEqualTo(visible.bottom));
+          expect(tester.takeException(), isNull);
+
+          final save = find.widgetWithText(FilledButton, copy.personCreateSave);
+          await tester.enterText(
+            _nameField(copy),
+            _mathematicalBoldName(kTitleMinLength - 1),
+          );
+          await _settle(tester);
+          expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        }, showHomeBar: true);
+      },
+    );
   });
 }
 
@@ -138,8 +219,14 @@ Future<void> _withOpenSheet(
   String locale,
   Future<void> Function(L10n copy) exercise, {
   _RecordingOwner? owner,
+  bool showHomeBar = false,
 }) async {
   await usePhoneSurface(tester);
+  if (showHomeBar) {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = kPhoneSurface;
+    addTearDown(tester.view.reset);
+  }
   final records = owner ?? _RecordingOwner();
   await withRemoteWire(
     {},
@@ -152,30 +239,48 @@ Future<void> _withOpenSheet(
         ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote));
 
       try {
+        final launcherBody = Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(
+              showPhantomCreateSheet(
+                context,
+                position: const ConstellationAnchorPosition(
+                  xUnits: 1,
+                  yUnits: 1,
+                  coordinateSpaceVersion: 1,
+                ),
+                onImportContacts: (_) async {},
+              ),
+            ),
+            child: const Text(_launchLabel),
+          ),
+        );
         await tester.pumpPeopleTagsWidget(
           MaterialApp(
             locale: Locale(locale),
             theme: TenturaTheme.light(),
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => TextButton(
-                  onPressed: () => unawaited(
-                    showPhantomCreateSheet(
-                      context,
-                      position: const ConstellationAnchorPosition(
-                        xUnits: 1,
-                        yUnits: 1,
-                        coordinateSpaceVersion: 1,
-                      ),
-                      onImportContacts: (_) async {},
+            home: showHomeBar
+                ? HomeRailLayout.compact(
+                    bottomBar: HomeBottomNavigationBar(
+                      selectedIndex: 0,
+                      onDestinationSelected: (_) {},
+                      destinations: const [
+                        HomeNavDestination(
+                          icon: Icon(Icons.map_outlined),
+                          selectedIcon: Icon(Icons.map),
+                          label: 'Карта',
+                        ),
+                      ],
                     ),
-                  ),
-                  child: const Text(_launchLabel),
-                ),
-              ),
-            ),
+                    child: Navigator(
+                      onGenerateRoute: (_) => MaterialPageRoute<void>(
+                        builder: (_) => Scaffold(body: launcherBody),
+                      ),
+                    ),
+                  )
+                : Scaffold(body: launcherBody),
           ),
         );
         final launcher = find.text(_launchLabel);

@@ -6961,6 +6961,8 @@
   "personPanelLinkExisting": "Этот человек уже в Тентуре…",
   "personLinkMerged": "Запись «{name}» связана с аккаунтом в Тентуре",
   "personLinkUnlink": "Разъединить",
+  "personLinkUnlinkConfirmation": "Связь человека с аккаунтом будет удалена.",
+  "personLinkUnlinkTitle": "Разъединить человека и аккаунт?",
   "personLinkHint": "{privateName} и {accountName} — это один человек?",
   "personLinkConfirm": "Связать",
   "personLinkDismiss": "Не она",

@@ -22,19 +22,33 @@ final class ConstellationFieldHideCase {
   Future<void> hide({
     required int targetKind,
     required String targetId,
-  }) =>
-      _port.hide(targetKind: targetKind, targetId: targetId);
+  }) => _port.hide(targetKind: targetKind, targetId: targetId);
+
+  /// Keep the Field mutation bound to the account that submitted the report.
+  Future<void> Function()? prepareReportedEntryHide(String beaconId) {
+    final field = _store.current.field;
+    if (field == null || _store.hideSnapshotForBeacon(beaconId) == null) {
+      return null;
+    }
+    final generation = _store.current.generation;
+    final kind = ConstellationFieldTargetKind.forBeaconId(field, beaconId);
+    return () async {
+      if (_store.current.generation != generation) return;
+      await hide(targetKind: kind.wireValue, targetId: beaconId);
+      if (_store.current.generation == generation) {
+        _store.applyFieldHide(beaconId);
+      }
+    };
+  }
 
   Future<void> unhide({
     required int targetKind,
     required String targetId,
-  }) =>
-      _port.unhide(targetKind: targetKind, targetId: targetId);
+  }) => _port.unhide(targetKind: targetKind, targetId: targetId);
 
   Future<List<ConstellationFieldHiddenItem>> fetchHiddenItems({
     String? cursor,
-  }) =>
-      _port.fetchHiddenItems(cursor: cursor);
+  }) => _port.fetchHiddenItems(cursor: cursor);
 
   /// Restores a hidden item on the loaded field, then calls `fieldUnhide`.
   Future<void> showHiddenItemOnField(ConstellationFieldHiddenItem item) async {

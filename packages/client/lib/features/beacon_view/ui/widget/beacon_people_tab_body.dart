@@ -992,9 +992,11 @@ class _PlaceholderForwardRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          row is OfferedPlaceholderForward
-              ? row.displayName
-              : l10n.placeholderForwardName(row.displayName),
+          switch (row) {
+            OfferedPlaceholderForward() ||
+            LapsedPlaceholderForward(isAccount: true) => row.displayName,
+            _ => l10n.placeholderForwardName(row.displayName),
+          },
         ),
         TenturaStatusText(status, maxLines: null),
       ],

@@ -41,6 +41,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_view_first_load_pr
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
+import '../widget/beacon_unavailable_body.dart';
 import '../widget/beacon_activity_sheet.dart';
 import '../widget/beacon_anchor_status.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
@@ -323,59 +324,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
       beaconId: beaconId,
       retargetOwnerHomeTab: widget.isDeepLink,
       discardAlreadyConfirmed: true,
-    );
-  }
-
-  Widget _beaconViewErrorBody({
-    required ThemeData theme,
-    required ColorScheme scheme,
-    required TenturaTokens tt,
-    required String title,
-    required String body,
-    required VoidCallback onRetry,
-    required VoidCallback onGoBack,
-    required String retryLabel,
-    required String goBackLabel,
-  }) {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(tt.screenHPadding),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: tt.iconSize * 2,
-              color: scheme.error,
-            ),
-            SizedBox(height: tt.sectionGap),
-            Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: tt.rowGap),
-            Text(
-              body,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: tt.sectionGap),
-            FilledButton(
-              onPressed: onRetry,
-              child: Text(retryLabel),
-            ),
-            TextButton(
-              onPressed: onGoBack,
-              child: Text(goBackLabel),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1276,8 +1224,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                     p.openThreadId != c.openThreadId ||
                     p.switching != c.switching,
                 builder: (context, hostState) {
-                  final theme = Theme.of(context);
-                  final scheme = theme.colorScheme;
                   final tt = context.tt;
                   final beaconPending =
                       state.isLoading &&
@@ -1329,14 +1275,8 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
 
                       Widget body;
                       if (showInitialUnavailable) {
-                        body = _beaconViewErrorBody(
-                          theme: theme,
-                          scheme: scheme,
-                          tt: tt,
-                          title: l10n.beaconHudBeaconUnavailable,
-                          body: l10n.beaconViewUnavailableBody,
-                          retryLabel: l10n.myWorkRetry,
-                          goBackLabel: l10n.beaconViewErrorGoBack,
+                        body = BeaconUnavailableBody(
+                          load: state.load,
                           onRetry: () =>
                               unawaited(beaconViewCubit.retryInitialLoad()),
                           onGoBack: () => unawaited(_leaveBeaconView(context)),

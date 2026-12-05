@@ -205,10 +205,17 @@ class GraphqlRoundTripServer {
     String operationName,
   ) {
     final name = node.name.value;
+    final fieldName = switch (node.alias?.value) {
+      final String alias
+          when alias == 'blocked_sent_edges' ||
+              alias == 'blocked_request_author' =>
+        alias,
+      _ => name,
+    };
     if (name == '__typename') return parentType;
     final override = overrides == null
         ? auto
-        : overrides!(parentType, name, operationName);
+        : overrides!(parentType, fieldName, operationName);
     final type = _schema.fieldType(parentType, name);
     if (type is ListTypeNode) {
       if (identical(override, oneRow)) {

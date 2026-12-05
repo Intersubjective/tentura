@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -197,6 +199,9 @@ void main() {
       await logout(tester);
       await loginAs(tester, fixture.helperEmail);
       expect(GetIt.I<AuthCubit>().state.currentAccountId, fixture.helperUserId);
+      final account = await GetIt.I<ProfileRepositoryPort>().fetchById(
+        fixture.helperUserId,
+      );
       await GetIt.I<BlockCase>().block(
         objectId: fixture.authorUserId,
         cascadeMode: 0,
@@ -232,16 +237,21 @@ void main() {
       final wireRow = rows.singleWhere((row) => row['phantomId'] == person);
 
       final l10n = lookupL10n(const Locale('en'));
-      final placeholder = find.textContaining(
-        RegExp('^${RegExp.escape(name)}(?: |\$)'),
-      );
-      await pumpUntilVisible(tester, placeholder);
-      final row = tester
-          .element(placeholder)
-          .findAncestorWidgetOfExactType<Column>();
       final rowContents = find.byWidgetPredicate(
-        (widget) => identical(widget, row),
+        (widget) =>
+            widget is Column &&
+            widget.children.any(
+              (child) => child is Text && child.data == account.displayName,
+            ) &&
+            widget.children.any(
+              (child) =>
+                  child is TenturaStatusText &&
+                  child.text == l10n.placeholderForwardLapsed,
+            ),
       );
+      await pumpUntilVisible(tester, rowContents);
+      expect(rowContents, findsOneWidget);
+      expect(find.text(l10n.placeholderForwardName(name)), findsNothing);
       Finder status(String text) =>
           find.descendant(of: rowContents, matching: find.text(text));
 

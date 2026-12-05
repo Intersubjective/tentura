@@ -76,6 +76,75 @@ final _russian = RegExp('[А-Яа-яЁё]');
 final _letters = RegExp('[A-Za-zА-Яа-яЁё]');
 
 void main() {
+  for (final confirm in [false, true]) {
+    testWidgets(
+      confirm
+          ? 'Confirming Unlink detaches the person and updates the Field'
+          : 'Cancelling Unlink leaves the person linked without sending a write',
+      (tester) async {
+        const locale = 'ru';
+        await _withScreen(tester, locale, (field, cubit) async {
+          await _selectFieldPerson(tester, cubit, _memberId, _memberName);
+          final unlink = _inPanel(_unlink(locale));
+          expect(unlink, findsOneWidget);
+          await tester.ensureVisible(unlink);
+          expect(field.writes, isEmpty);
+          final readsBefore = field.sent
+              .where(
+                (call) => call.operationName == 'ConstellationFieldFetch',
+              )
+              .length;
+
+          await tester.tap(unlink.hitTestable());
+          await tester.pumpAndSettle();
+          final dialog = find.byType(TenturaConfirmDialog);
+          expect(dialog, findsOneWidget, reason: 'Unlink must ask first');
+          expect(field.writes, isEmpty, reason: 'The dialog is still open');
+          final dialogContext = tester.element(dialog);
+          final copy = L10n.of(dialogContext)!;
+          final materialCopy = MaterialLocalizations.of(dialogContext);
+          final cancelAction = find.descendant(
+            of: dialog,
+            matching: find.text(copy.buttonCancel),
+          );
+          final confirmAction = find.descendant(
+            of: dialog,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Text &&
+                  (widget.data == copy.personLinkUnlink ||
+                      widget.data == materialCopy.okButtonLabel),
+            ),
+          );
+          expect(cancelAction.hitTestable(), findsOneWidget);
+          expect(confirmAction.hitTestable(), findsOneWidget);
+
+          await tester.tap(confirm ? confirmAction : cancelAction);
+          await tester.pumpAndSettle();
+          expect(dialog, findsNothing);
+          expect(tester.takeException(), isNull);
+          if (confirm) {
+            expect(field.writes, [_unmerge]);
+            expect(
+              field.sent
+                  .where(
+                    (call) => call.operationName == 'ConstellationFieldFetch',
+                  )
+                  .length,
+              greaterThan(readsBefore),
+            );
+            await _selectFieldPerson(tester, cubit, _memberId, _memberName);
+            expect(unlink, findsNothing);
+          } else {
+            expect(field.writes, isEmpty);
+            expect(_inPanel(_text(_memberName)), findsWidgets);
+            expect(unlink.hitTestable(), findsOneWidget);
+          }
+        }, merged: true);
+      },
+    );
+  }
+
   testWidgets(
     'the Russian joined card says Связать and opens the person picker',
     (tester) async {
@@ -180,6 +249,7 @@ void main() {
                 await tester.tap(action.hitTestable());
                 await tester.pumpAndSettle();
 
+                if (!undo) await _confirmUnlink(tester, locale);
                 expect(field.writes, [
                   if (undo) _undoNoticeMerge else _unmerge,
                 ]);
@@ -295,6 +365,7 @@ void main() {
             await tester.ensureVisible(action);
             await tester.tap(action);
             await tester.pumpAndSettle();
+            await _confirmUnlink(tester, locale);
             expect(field.writes, [_unmerge]);
             expect(tester.takeException(), isNull);
           }, merged: true);
@@ -436,6 +507,17 @@ Future<void> _selectFieldPerson(
   await tester.pumpAndSettle();
   expect(_inPanel(_text(name)), findsWidgets);
   expect(tester.takeException(), isNull);
+}
+
+Future<void> _confirmUnlink(WidgetTester tester, String locale) async {
+  final l10n = lookupL10n(Locale(locale));
+  final confirm = find.descendant(
+    of: find.byType(TenturaConfirmDialog),
+    matching: find.text(l10n.personLinkUnlink),
+  );
+  expect(confirm.hitTestable(), findsOneWidget);
+  await tester.tap(confirm);
+  await tester.pumpAndSettle();
 }
 
 Finder _unlink(String locale) {

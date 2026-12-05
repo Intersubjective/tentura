@@ -98,6 +98,105 @@ Future<void> main() async {
 
     group('Placeholder forwards after a block', () {
       test(
+        'the sent forward keeps the linked account name after a block',
+        () async {
+          const accountName = 'Avery Chen';
+          const privateName = 'Avery from gardening';
+          await fixture.sql(
+            'UPDATE public."user" SET display_name = @name WHERE id = @user',
+            {'name': accountName, 'user': _joiner},
+          );
+          await fixture.sql(
+            '''
+INSERT INTO public.vote_user (subject, object, amount)
+VALUES (@author, @recipient, 1), (@recipient, @author, 1)
+''',
+            {'author': _owner, 'recipient': _joiner},
+          );
+          final share = await fixture.pending(name: privateName);
+
+          Future<_Row> readForward() async {
+            final reply = await _authorGraphql(
+              api,
+              r'''
+query SentForwardNames($request: String!) {
+  beaconPendingForwards(beaconId: $request) { id displayName state }
+}''',
+              {'request': share.request},
+            );
+            expect(reply['errors'], isNull, reason: jsonEncode(reply));
+            return ((reply['data']! as _Row)['beaconPendingForwards']! as List)
+                .cast<_Row>()
+                .singleWhere((row) => row['id'] == share.id);
+          }
+
+          expect((await readForward())['displayName'], privateName);
+          expect(
+            await _authorGraphql(
+              api,
+              r'''
+mutation LinkForwardRecipient($person: String!, $user: String!) {
+  phantomLink(phantomId: $person, userId: $user)
+}''',
+              {'person': share.person, 'user': _joiner},
+            ),
+            {
+              'data': {'phantomLink': true},
+            },
+          );
+          expect(await readForward(), {
+            'id': share.id,
+            'displayName': accountName,
+            'state': 'offered',
+          });
+
+          await getIt<UserBlockCase>().block(
+            blockerId: _owner,
+            blockedId: _joiner,
+            cascadeMode: 0,
+          );
+          final directory = Platform.environment['TENTURA_NAME_WIRE_DIR'];
+          if (directory != null) {
+            final reply = await _authorGraphql(
+              api,
+              r'''
+query SentForwardNamesWire($request: String!) {
+  beaconPendingForwards(beaconId: $request) {
+    __typename
+    id
+    phantomId
+    senderId
+    displayName
+    state
+    isAccount
+    mergeId
+  }
+}''',
+              {'request': share.request},
+            );
+            expect(reply['errors'], isNull, reason: jsonEncode(reply));
+            await File('$directory/linked.json').writeAsString(
+              jsonEncode({
+                'authorId': _owner,
+                'requestId': share.request,
+                'body': jsonEncode({
+                  'data': {
+                    '__typename': 'query_root',
+                    ...reply['data']! as _Row,
+                  },
+                }),
+              }),
+            );
+          }
+          expect(await readForward(), {
+            'id': share.id,
+            'displayName': accountName,
+            'state': 'lapsed',
+          });
+        },
+      );
+
+      test(
         'a block withdraws a linked offer or refuses an invite claim without delivery',
         () async {
           final outcomes = <String, Object?>{};

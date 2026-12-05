@@ -281,7 +281,16 @@ final class BeaconViewReady extends BeaconViewLoad {
 }
 
 final class BeaconViewUnavailable extends BeaconViewLoad {
-  const BeaconViewUnavailable();
+  const BeaconViewUnavailable({this.authorName});
+
+  final String? authorName;
+
+  @override
+  bool operator ==(Object other) =>
+      other is BeaconViewUnavailable && other.authorName == authorName;
+
+  @override
+  int get hashCode => authorName.hashCode;
 }
 
 /// The first read failed before the Request arrived.
@@ -426,14 +435,17 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
       beacon.isDiscoverable &&
       beacon.status == BeaconStatus.open;
 
-  /// The author's forward status is still unknown and worth reading.
-  bool get needsAuthorForwardStatus =>
+  /// Overview can load closed history with the other Request reads.
+  bool get needsOverviewForwardStatus =>
       forwardsLoad == ForwardsLoad.idle &&
       (_isAuthorsLiveFieldRequest ||
           kPhantomsEnabled &&
               isBeaconMine &&
               beacon.isRequest &&
-              beacon.status.allowsForward);
+              beacon.status.allowsForward ||
+          beacon.status == BeaconStatus.closed &&
+              ((isBeaconMine && beacon.isRequest) ||
+                  canReadMemberForwards(beacon)));
 
   /// Admitted members can have placeholder sends without a help-offer cue.
   bool get canPrefetchForwards =>
@@ -465,7 +477,9 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   int? get overviewForwardCount =>
       forwardsLoaded &&
           pendingPlaceholderForwards.any(
-            (row) => row is PendingPlaceholderForward,
+            (row) =>
+                row is PendingPlaceholderForward ||
+                beacon.status == BeaconStatus.closed,
           )
       ? forwardRowCount
       : null;

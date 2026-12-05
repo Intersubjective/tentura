@@ -157,6 +157,44 @@ void main() {
     }
   });
 
+  final nameWireDir = Platform.environment['TENTURA_NAME_WIRE_DIR'];
+  testWidgets(
+    'Forwards labels a blocked linked recipient with the account name',
+    (tester) async {
+      const locale = Locale('ru');
+      await usePhoneSurface(tester);
+      await tester.runAsync(() async {
+        final capture =
+            jsonDecode(
+                  await File('$nameWireDir/linked.json').readAsString(),
+                )
+                as Map<String, Object?>;
+        final author = Profile(
+          id: capture['authorId']! as String,
+          displayName: _author.displayName,
+        );
+        await _openForwards(
+          tester,
+          locale,
+          author,
+          () {
+            final copy = lookupL10n(locale);
+            expect(find.text(copy.placeholderForwardLapsed), findsOneWidget);
+            expect(find.text('Avery Chen'), findsOneWidget);
+            expect(find.textContaining('Avery from gardening'), findsNothing);
+            expect(
+              find.text(copy.placeholderForwardName('Avery Chen')),
+              findsNothing,
+            );
+          },
+          requestId: capture['requestId']! as String,
+          forwardResponse: capture['body']! as String,
+        );
+      });
+    },
+    skip: nameWireDir == null,
+  );
+
   final wirePath = Platform.environment['TENTURA_BLOCKED_FORWARD_WIRE'];
   for (final locale in const [Locale('en'), Locale('ru')]) {
     testWidgets(

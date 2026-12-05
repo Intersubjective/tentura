@@ -14,6 +14,7 @@ sealed class PlaceholderForward with _$PlaceholderForward {
     required String senderId,
     required String phantomId,
     required String displayName,
+    @Default(false) bool isAccount,
   }) = LapsedPlaceholderForward;
 
   const factory PlaceholderForward.offered({
