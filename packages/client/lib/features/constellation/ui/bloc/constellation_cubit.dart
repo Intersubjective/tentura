@@ -4787,6 +4787,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
           person.id == viewerId
               ? null
               : ConstellationAnchorTarget.person(person.id),
+        FieldPhantomNode(:final id) => ConstellationAnchorPhantomTarget(id),
         FieldBeaconNode(request: final request?) =>
           ConstellationAnchorTarget.beacon(
             request.id,

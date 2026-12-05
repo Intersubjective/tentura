@@ -215,7 +215,7 @@ abstract final class TestIds {
   static const graphPersonContextRequestOptions =
       'graph.person_context.request_options';
 
-  static const friendsGraph = 'friends.graph';
+  static const friendsPeopleSearch = 'friends.people_search';
   static const friendsCreateInvitation = 'friends.create_invitation';
   static const friendsTrustInfo = 'friends.trust_info';
   static const friendsMore = 'friends.more';
