@@ -32,4 +32,25 @@ query ForwardEdgesFetch($beaconId: String!) {
       ...UserModel
     }
   }
+  blocked_sent_edges: beacon_forward_edge(
+    where: {
+      beacon_id: {_eq: $beaconId}
+      blocked_recipient_name: {_is_null: false}
+    }
+    order_by: {created_at: desc}
+  ) {
+    id
+    beacon_id
+    context
+    note
+    parent_edge_id
+    batch_id
+    created_at
+    recipient_id
+    blocked_recipient_name
+    cancelled_at
+    sender {
+      ...UserModel
+    }
+  }
 }

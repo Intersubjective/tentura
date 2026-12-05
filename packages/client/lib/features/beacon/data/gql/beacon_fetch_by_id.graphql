@@ -4,4 +4,13 @@ query BeaconFetchById($id: String!) {
   beacon_by_pk(id: $id) {
     ...BeaconModelWithAdmittedHelpers
   }
+  blocked_request_author: beacon_forward_edge(
+    where: {
+      beacon_id: {_eq: $id}
+      blocked_request_author_name: {_is_null: false}
+    }
+    limit: 1
+  ) {
+    blocked_request_author_name
+  }
 }

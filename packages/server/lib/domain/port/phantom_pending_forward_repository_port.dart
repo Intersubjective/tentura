@@ -29,6 +29,7 @@ abstract interface class PhantomPendingForwardRepositoryPort {
         String displayName,
         PhantomPendingForwardState state,
         String? mergeId,
+        bool isAccount,
       })
     >
   >

@@ -531,6 +531,7 @@ final class PhantomCase {
         String displayName,
         PhantomPendingForwardState state,
         String? mergeId,
+        bool isAccount,
       })
     >
   >
@@ -566,6 +567,7 @@ final class PhantomCase {
           senderId: row.senderId,
           beaconId: beaconId,
           displayName: row.displayName,
+          isAccount: row.isAccount,
           state:
               !forwardableSenders.contains(row.senderId) &&
                   needsForwardableRequest(row.state)

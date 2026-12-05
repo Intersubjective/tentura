@@ -19,6 +19,7 @@ final class QueryPendingForward extends GqlNodeBase {
       ])
         field(name, graphQLString.nonNullable()),
       field('mergeId', graphQLString),
+      field('isAccount', graphQLBoolean),
     ]);
 
   GraphQLObjectField<dynamic, dynamic> get fieldForRequest =>
@@ -41,6 +42,7 @@ final class QueryPendingForward extends GqlNodeBase {
                 'displayName': row.displayName,
                 'state': row.state.name,
                 'mergeId': row.mergeId,
+                'isAccount': row.isAccount,
               },
           ];
         },

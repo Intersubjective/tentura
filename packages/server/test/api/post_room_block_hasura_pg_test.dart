@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
@@ -59,9 +60,14 @@ Future<void> main() async {
       session = await setUpDisposablePgWriter(target: target);
       writer = session.writer;
       for (final id in [_author, _forwarder, _recipient]) {
+        final name = switch (id) {
+          _author => 'Alina Wade',
+          _recipient => 'Rita Shore',
+          _ => 'Ben Cook',
+        };
         await writer.execute('''
 INSERT INTO public."user" (id, display_name, public_key)
-VALUES ('$id', '$id', 'pk-$id')
+VALUES ('$id', '$name', 'pk-$id')
 ''');
       }
       // The Post: author -> forwarder -> recipient. The forward-edge trigger
@@ -150,6 +156,135 @@ INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
 VALUES ('$blocker', '$blocked', '$blocked')
 ''');
 
+    test(
+      'a shared Request still supplies its author name after blocking',
+      () async {
+        const observer = 'Uhroomgateobs01';
+        await writer.execute('''
+INSERT INTO public."user" (id, display_name, public_key)
+VALUES ('$observer', 'Nora Lane', 'pk-$observer')
+''');
+        addTearDown(
+          () => writer.execute(
+            '''
+DELETE FROM public."user" WHERE id = '$observer'
+''',
+          ),
+        );
+        await writer.execute('''
+INSERT INTO public.beacon_forward_edge (id, beacon_id, sender_id, recipient_id)
+VALUES ('Fhroomgateedge5', '$_request', '$_forwarder', '$observer')
+''');
+
+        Future<Map<String, dynamic>> request() async {
+          final response = await _graphql(
+            hasura,
+            authCase.issueAccessToken(observer).rawToken,
+            '''
+query {
+  beacon_by_pk(id: "$_request") { access_level author { id display_name } }
+  blocked_request_author: beacon_forward_edge(where: {
+    beacon_id: {_eq: "$_request"}
+    blocked_request_author_name: {_is_null: false}
+  }, limit: 1) { blocked_request_author_name }
+}
+''',
+          );
+          expect(response['errors'], isNull, reason: response.toString());
+          return response['data']! as Map<String, dynamic>;
+        }
+
+        final account = {'id': _author, 'display_name': 'Alina Wade'};
+        final beforeBlock = await request();
+        expect(beforeBlock['beacon_by_pk'], {
+          'author': account,
+          'access_level': 2,
+        });
+        expect(beforeBlock['blocked_request_author'], isEmpty);
+
+        // A block from the author does not disclose their name to the viewer.
+        await block(_author, observer);
+        final authorBlocked = await request();
+        expect(authorBlocked['beacon_by_pk'], isNull);
+        expect(authorBlocked['blocked_request_author'], isEmpty);
+        await writer.execute('DELETE FROM public.user_block');
+
+        await block(observer, _author);
+        final afterBlock = await request();
+        await _captureNameWire('author', {
+          'before': beforeBlock,
+          'after': afterBlock,
+        });
+        expect(afterBlock['beacon_by_pk'], isNull);
+        expect(afterBlock['blocked_request_author'], [
+          {'blocked_request_author_name': 'Alina Wade'},
+        ]);
+      },
+    );
+
+    test(
+      'a direct sent forward still supplies the blocked account name',
+      () async {
+        Future<Map<String, dynamic>> history() async {
+          final response = await _graphql(
+            hasura,
+            authCase.issueAccessToken(_forwarder).rawToken,
+            '''
+query {
+  beacon_forward_edge(where: {
+    beacon_id: {_eq: "$_request"}
+    sender: {id: {_is_null: false}}
+    recipient: {id: {_is_null: false}}
+  }) { id sender { id display_name } recipient { id display_name } cancelled_at }
+  blocked_sent_edges: beacon_forward_edge(where: {
+    beacon_id: {_eq: "$_request"}
+    blocked_recipient_name: {_is_null: false}
+  }) {
+    id
+    recipient_id
+    blocked_recipient_name
+    sender { id display_name }
+    cancelled_at
+  }
+}
+''',
+          );
+          expect(response['errors'], isNull, reason: response.toString());
+          return response['data']! as Map<String, dynamic>;
+        }
+
+        final beforeBlock = await history();
+        expect(
+          beforeBlock['beacon_forward_edge'],
+          anyElement(
+            containsPair(
+              'recipient',
+              {'id': _recipient, 'display_name': 'Rita Shore'},
+            ),
+          ),
+        );
+        expect(beforeBlock['blocked_sent_edges'], isEmpty);
+        await block(_forwarder, _recipient);
+        await writer.execute('''
+UPDATE public.beacon_forward_edge SET cancelled_at = now()
+WHERE beacon_id = '$_request' AND sender_id = '$_forwarder'
+  AND recipient_id = '$_recipient'
+''');
+        final afterBlock = await history();
+        await _captureNameWire('direct', {
+          'before': beforeBlock,
+          'after': afterBlock,
+        });
+        expect(afterBlock['blocked_sent_edges'], [
+          allOf(
+            containsPair('recipient_id', _recipient),
+            containsPair('blocked_recipient_name', 'Rita Shore'),
+            containsPair('cancelled_at', isA<String>()),
+          ),
+        ]);
+      },
+    );
+
     test('Hasura accepts the repository metadata without dropping objects', () {
       return hasura.assertMetadataConsistent();
     });
@@ -223,6 +358,13 @@ VALUES ('$blocker', '$blocked', '$blocked')
       });
     }
   }, skip: dockerReachable ? false : 'Docker not available');
+}
+
+Future<void> _captureNameWire(String name, Object? result) async {
+  final directory = Platform.environment['TENTURA_NAME_WIRE_DIR'];
+  if (directory != null) {
+    await File('$directory/$name.json').writeAsString(jsonEncode(result));
+  }
 }
 
 Future<Map<String, dynamic>> _graphql(

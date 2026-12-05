@@ -3,11 +3,13 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -19,6 +21,8 @@ import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_state.d
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_unavailable_body.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -43,6 +47,186 @@ const _offerId = 'PF000000000006';
 const _mergeId = 'PM000000000012';
 
 void main() {
+  final nameWireDir = Platform.environment['TENTURA_NAME_WIRE_DIR'];
+  testWidgets(
+    'Overview names the account that authored the shared Request after a block',
+    (tester) async {
+      const locale = Locale('en');
+      const viewer = Profile(id: 'Uhroomgateobs01', displayName: 'Nora Lane');
+      await tester.runAsync(() async {
+        final wire = await _readNameWire(nameWireDir!, 'author');
+        for (final phase in ['before', 'after']) {
+          final response = wire[phase]! as Map<String, Object?>;
+          final request = response['beacon_by_pk'] as Map<String, Object?>?;
+          final author = request?['author'] as Map<String, Object?>?;
+          const name = 'Alina Wade';
+          final attributions =
+              (response['blocked_request_author']! as List<Object?>)
+                  .cast<Map<String, Object?>>();
+          await _openRequest(
+            tester,
+            locale,
+            (page) async {
+              await page.pumpRequestEntry();
+              await page.settle();
+              expect(tester.takeException(), isNull);
+              expect(
+                find.text(
+                  phase == 'before'
+                      ? name
+                      : lookupL10n(locale).beaconViewAuthorLine(name),
+                ),
+                findsOneWidget,
+                reason:
+                    'The Request author row should name the account $phase blocking',
+              );
+              expect(find.textContaining('(not on Tentura yet)'), findsNothing);
+              if (phase == 'after') {
+                expect(find.byType(BeaconUnavailableBody), findsOneWidget);
+                expect(find.byType(BeaconShowcaseSurface), findsNothing);
+              }
+            },
+            viewer: viewer,
+            identityWire: (type, field, operation) => switch ((type, field)) {
+              ('query_root', 'beacon_by_pk') when request == null => null,
+              ('query_root', 'blocked_request_author') => [
+                for (final attribution in attributions)
+                  {'__typename': 'beacon_forward_edge', ...attribution},
+              ],
+              ('beacon', 'access_level') => request?['access_level'],
+              ('beacon', 'access_reasons') => 8,
+              ('user', 'id') => author?['id'],
+              ('user', 'display_name') => author?['display_name'],
+              _ => GraphqlRoundTripServer.auto,
+            },
+          );
+        }
+      });
+    },
+    skip: nameWireDir == null,
+    timeout: const Timeout(Duration(seconds: 45)),
+  );
+
+  testWidgets(
+    'Forwards labels a blocked direct recipient with the account name',
+    (tester) async {
+      const locale = Locale('ru');
+      const viewer = Profile(id: 'Uhroomgatefwd01', displayName: 'Ben Cook');
+      await usePhoneSurface(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = kPhoneSurface;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        final wire = await _readNameWire(nameWireDir!, 'direct');
+        const accountName = 'Rita Shore';
+        final accountRow = find.descendant(
+          of: find.byType(UnifiedForwardRow),
+          matching: find.text(accountName),
+        );
+        for (final phase in ['before', 'after']) {
+          final response = wire[phase]! as Map<String, Object?>;
+          List<Map<String, Object?>> edges(String key) =>
+              (response[key]! as List<Object?>).cast<Map<String, Object?>>();
+          await _openRequest(
+            tester,
+            locale,
+            (page) async {
+              await page.settle();
+              await page.pumpPeople();
+              await page.expandForwards();
+              expect(
+                page.cubit.state.forwardsLoaded,
+                isTrue,
+                reason: page.server.describe(),
+              );
+              expect(tester.takeException(), isNull);
+              expect(
+                accountRow,
+                findsOneWidget,
+                reason: 'The sent row $phase blocking',
+              );
+              expect(
+                find.text(
+                  lookupL10n(locale).placeholderForwardName(accountName),
+                ),
+                findsNothing,
+              );
+            },
+            viewer: viewer,
+            identityWire: (type, field, operation) => switch ((type, field)) {
+              ('query_root', 'beacon_forward_edge') => [
+                for (final edge in edges('beacon_forward_edge'))
+                  _namedEdgeFromTransport(edge),
+              ],
+              ('query_root', 'blocked_sent_edges') => [
+                for (final edge in edges('blocked_sent_edges'))
+                  _namedEdgeFromTransport(edge),
+              ],
+              _ => GraphqlRoundTripServer.auto,
+            },
+          );
+        }
+      });
+    },
+    skip: nameWireDir == null,
+    timeout: const Timeout(Duration(seconds: 45)),
+  );
+
+  testWidgets(
+    'Overview keeps the same forwards line after closing a Request',
+    (tester) async {
+      const locale = Locale('ru');
+      await usePhoneSurface(tester);
+      final l10n = lookupL10n(locale);
+      final line = find.text('${l10n.labelForwards} (2)');
+      final lifecycle = _RequestLifecycleWire();
+
+      await tester.runAsync(() async {
+        await _openRequest(
+          tester,
+          locale,
+          (page) async {
+            await page.pumpNow();
+            await page.settle();
+            page.expectLoaded();
+            expect(page.cubit.state.beacon.status, BeaconStatus.open);
+            expect(line, findsOneWidget, reason: 'Overview before closing');
+
+            final closing = page.cubit.closeBeacon(
+              expectedRequiresReviewWindow: false,
+            );
+            await page.settle();
+            final result = await closing.timeout(const Duration(seconds: 5));
+            expect(result?.beaconStatus, BeaconStatus.closed);
+            expect(page.cubit.state.beacon.status, BeaconStatus.closed);
+            expect(tester.takeException(), isNull);
+            expect(line, findsOneWidget, reason: 'Overview just after closing');
+          },
+          pending: true,
+          recipients: [_bob],
+          lifecycle: lifecycle,
+        );
+
+        await _openRequest(
+          tester,
+          locale,
+          (page) async {
+            await page.pumpNow();
+            await page.settle();
+            page.expectLoaded();
+            expect(page.cubit.state.beacon.status, BeaconStatus.closed);
+            expect(tester.takeException(), isNull);
+            expect(line, findsOneWidget, reason: 'Overview on a new visit');
+          },
+          pending: true,
+          recipients: [_bob],
+          lifecycle: lifecycle,
+        );
+      });
+    },
+    timeout: const Timeout(Duration(seconds: 45)),
+  );
+
   for (final (locale, language) in const [
     (Locale('en'), 'English'),
     (Locale('ru'), 'Russian'),
@@ -273,10 +457,36 @@ void main() {
   );
 }
 
+Future<Map<String, Object?>> _readNameWire(
+  String directory,
+  String kind,
+) async =>
+    jsonDecode(await File('$directory/$kind.json').readAsString())
+        as Map<String, Object?>;
+
+Map<String, Object?> _namedEdgeFromTransport(Map<String, Object?> edge) {
+  return {
+    ..._forwardEdge(0, _bob),
+    ...edge,
+    'sender': {
+      ..._user(_author),
+      ...edge['sender']! as Map<String, Object?>,
+    },
+    if (edge['recipient'] case final Map<String, Object?> recipient)
+      'recipient': {
+        ..._user(_bob),
+        ...recipient,
+      },
+  };
+}
+
 Future<void> _openRequest(
   WidgetTester tester,
   Locale locale,
   Future<void> Function(_RequestPage) check, {
+  Profile viewer = _author,
+  GraphqlFieldOverride? identityWire,
+  _RequestLifecycleWire? lifecycle,
   bool pending = false,
   bool holdPendingResponse = false,
   List<Profile> recipients = const [],
@@ -284,56 +494,68 @@ Future<void> _openRequest(
   _SavedOfferWire? offer,
 }) async {
   final server = GraphqlRoundTripServer(
-    viewerId: _author.id,
-    overrides: (type, field, operation) => switch ((type, field)) {
-      ('beacon', 'id') || ('v2_BeaconDisplayStatus', 'beaconId') => _requestId,
-      ('beacon', 'title') => _title,
-      ('beacon', 'status') ||
-      ('beacon', 'kind') ||
-      ('beacon', 'access_level') ||
-      ('beacon', 'forward_policy') => 0,
-      ('beacon', 'access_reasons') => 1,
-      ('beacon', 'can_read_content') ||
-      ('beacon', 'can_read_involvement') ||
-      ('beacon', 'can_read_admitted_helpers') ||
-      ('beacon', 'is_discoverable') => true,
-      ('user', 'id') => _author.id,
-      ('user', 'display_name') => _author.displayName,
-      ('user', 'image') ||
-      ('user', 'user_presence') ||
-      ('user', 'user_availability') => null,
-      ('query_root', 'beacon_forward_edge') => [
-        for (final (index, recipient) in recipients.indexed)
-          _forwardEdge(index, recipient),
-        if (offer?.delivered ?? false) _forwardEdge(recipients.length, _anna),
-      ],
-      ('mutation_root', 'beaconForward')
-          when offer != null && operation == _confirmOfferedOperation =>
-        {
-          '__typename': 'v2_ForwardDeliveryResult',
-          'batchId': 'FB000000000001',
-          'deliveredRecipientIds': [_anna.id],
-          'availabilitySkippedRecipientIds': <String>[],
-          'alreadyForwardedRecipientIds': <String>[],
-          'blockedSkippedRecipientIds': <String>[],
-        },
-      ('query_root', 'beaconPendingForwards') when offer != null =>
-        offer.readTrail(),
-      ('v2_PendingForward', final field) when offer != null =>
-        offer.row[field] ?? GraphqlRoundTripServer.auto,
-      ('query_root', 'beaconPendingForwards') => [
-        if (pending)
+    viewerId: viewer.id,
+    overrides: (type, field, operation) {
+      if (identityWire != null) {
+        final value = identityWire(type, field, operation);
+        if (!identical(value, GraphqlRoundTripServer.auto)) return value;
+      }
+      return switch ((type, field)) {
+        ('beacon', 'id') ||
+        ('v2_BeaconDisplayStatus', 'beaconId') => _requestId,
+        ('beacon', 'title') => _title,
+        ('beacon', 'status') =>
+          (lifecycle?.status ?? BeaconStatus.open).smallintValue,
+        ('mutation_root', 'beaconClose') when lifecycle != null =>
+          lifecycle.close(),
+        ('v2_ClosureState', 'status') when lifecycle != null => 1,
+        ('beacon', 'access_level') when viewer.id != _author.id => 1,
+        ('beacon', 'kind') ||
+        ('beacon', 'access_level') ||
+        ('beacon', 'forward_policy') => 0,
+        ('beacon', 'access_reasons') => viewer.id == _author.id ? 1 : 4,
+        ('beacon', 'can_read_content') ||
+        ('beacon', 'can_read_involvement') ||
+        ('beacon', 'can_read_admitted_helpers') ||
+        ('beacon', 'is_discoverable') => true,
+        ('user', 'id') => _author.id,
+        ('user', 'display_name') => _author.displayName,
+        ('user', 'image') ||
+        ('user', 'user_presence') ||
+        ('user', 'user_availability') => null,
+        ('query_root', 'beacon_forward_edge') => [
+          for (final (index, recipient) in recipients.indexed)
+            _forwardEdge(index, recipient),
+          if (offer?.delivered ?? false) _forwardEdge(recipients.length, _anna),
+        ],
+        ('mutation_root', 'beaconForward')
+            when offer != null && operation == _confirmOfferedOperation =>
           {
-            '__typename': 'v2_PendingForward',
-            'id': 'PF000000000001',
-            'beaconId': _requestId,
-            'phantomId': 'PH000000000001',
-            'senderId': _author.id,
-            'displayName': _avery.displayName,
-            'state': 'pending',
+            '__typename': 'v2_ForwardDeliveryResult',
+            'batchId': 'FB000000000001',
+            'deliveredRecipientIds': [_anna.id],
+            'availabilitySkippedRecipientIds': <String>[],
+            'alreadyForwardedRecipientIds': <String>[],
+            'blockedSkippedRecipientIds': <String>[],
           },
-      ],
-      _ => GraphqlRoundTripServer.auto,
+        ('query_root', 'beaconPendingForwards') when offer != null =>
+          offer.readTrail(),
+        ('v2_PendingForward', final field) when offer != null =>
+          offer.row[field] ?? GraphqlRoundTripServer.auto,
+        ('query_root', 'beaconPendingForwards') => [
+          if (pending)
+            {
+              '__typename': 'v2_PendingForward',
+              'id': 'PF000000000001',
+              'beaconId': _requestId,
+              'phantomId': 'PH000000000001',
+              'senderId': _author.id,
+              'displayName': _avery.displayName,
+              'state': 'pending',
+            },
+        ],
+        _ => GraphqlRoundTripServer.auto,
+      };
     },
   );
 
@@ -346,7 +568,7 @@ Future<void> _openRequest(
     if (offer != null && request.body.contains(_confirmOfferedOperation)) {
       confirmationIndex = offer.recordConfirmation(request.body);
     }
-    if (failForwardRead && request.body.contains('beacon_forward_edge(')) {
+    if (failForwardRead && request.body.contains('query ForwardEdgesFetch(')) {
       rejectedForwardRead = true;
       return http.Response(
         jsonEncode({
@@ -382,7 +604,7 @@ Future<void> _openRequest(
     final realtime = buildTestRealtimeSync();
     final effects = FakeUiEffectPort();
     final screen = ScreenCubit(effects);
-    final profile = _ProfileCubit();
+    final profile = _ProfileCubit(viewer);
     final hierarchy = _HierarchyCubit();
     final wired = buildWiredBeaconViewCase(remote, realtime);
     if (offer != null) {
@@ -392,7 +614,7 @@ Future<void> _openRequest(
     }
     final cubit = BeaconViewCubit(
       id: _requestId,
-      myProfile: _author,
+      myProfile: viewer,
       beaconViewCase: wired.viewCase,
       effects: effects,
     );
@@ -425,6 +647,15 @@ Future<void> _openRequest(
       serverClient.close();
     }
   }, () => client);
+}
+
+class _RequestLifecycleWire {
+  BeaconStatus status = BeaconStatus.open;
+
+  bool close() {
+    status = BeaconStatus.closed;
+    return true;
+  }
 }
 
 const _confirmOfferedOperation = 'ConfirmOfferedRequestForward';
@@ -567,6 +798,14 @@ class _RequestPage {
     ),
   );
 
+  Future<void> pumpRequestEntry() => _pump(
+    (_) => BeaconShowcaseSurface(
+      beaconViewCubit: cubit,
+      screenCubit: screen,
+    ),
+    showUnavailable: true,
+  );
+
   void expectLoaded() {
     expect(cubit.state.firstLoadDone, isTrue, reason: server.describe());
     expect(cubit.state.loadError, isNull, reason: server.describe());
@@ -587,33 +826,42 @@ class _RequestPage {
     await settle();
   }
 
-  Future<void> _pump(Widget Function(BeaconViewState) surface) =>
-      tester.pumpPeopleTagsWidget(
-        MaterialApp(
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          locale: locale,
-          home: TenturaResponsiveScope(
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<BeaconViewCubit>.value(value: cubit),
-                BlocProvider<ScreenCubit>.value(value: screen),
-                BlocProvider<ProfileCubit>.value(value: profile),
-                BlocProvider<BeaconHierarchyCubit>.value(value: hierarchy),
-              ],
-              child: Scaffold(
-                body: BlocBuilder<BeaconViewCubit, BeaconViewState>(
-                  bloc: cubit,
-                  builder: (_, state) => state.beaconContentLoaded
-                      ? surface(state)
-                      : const SizedBox.shrink(),
-                ),
-              ),
+  Future<void> _pump(
+    Widget Function(BeaconViewState) surface, {
+    bool showUnavailable = false,
+  }) => tester.pumpPeopleTagsWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      locale: locale,
+      home: TenturaResponsiveScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<BeaconViewCubit>.value(value: cubit),
+            BlocProvider<ScreenCubit>.value(value: screen),
+            BlocProvider<ProfileCubit>.value(value: profile),
+            BlocProvider<BeaconHierarchyCubit>.value(value: hierarchy),
+          ],
+          child: Scaffold(
+            body: BlocBuilder<BeaconViewCubit, BeaconViewState>(
+              bloc: cubit,
+              builder: (_, state) => switch (state.load) {
+                BeaconViewUnavailable() when showUnavailable =>
+                  BeaconUnavailableBody(
+                    load: state.load,
+                    onRetry: () {},
+                    onGoBack: () {},
+                  ),
+                _ when state.beaconContentLoaded => surface(state),
+                _ => const SizedBox.shrink(),
+              },
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   Finder get _heading => find.textContaining(
     RegExp(
@@ -632,7 +880,7 @@ class _RequestPage {
 }
 
 class _ProfileCubit extends Cubit<ProfileState> implements ProfileCubit {
-  _ProfileCubit() : super(const ProfileState(profile: _author));
+  _ProfileCubit(Profile viewer) : super(ProfileState(profile: viewer));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

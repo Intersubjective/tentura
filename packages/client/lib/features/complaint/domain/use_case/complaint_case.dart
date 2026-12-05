@@ -1,9 +1,11 @@
+import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/domain/port/beacon_write_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
 import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
@@ -56,6 +58,11 @@ final class ComplaintCase {
     required String email,
     required String details,
   }) async {
+    final hideReportedEntry = id.startsWith('B')
+        ? GetIt.I
+              .maybeGet<ConstellationFieldHideCase>()
+              ?.prepareReportedEntryHide(id)
+        : null;
     await _complaintRepository.create(
       id: id,
       type: type,
@@ -68,6 +75,8 @@ final class ComplaintCase {
       } on Object catch (error) {
         logger.info('Hidden shared entry $id after report: $error');
       }
+    } else {
+      await hideReportedEntry?.call();
     }
   }
 
