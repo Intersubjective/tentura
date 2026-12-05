@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
@@ -87,6 +90,39 @@ void main() {
       hasLength(1),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a queued compact Field fit separates overlapping nodes', (
+    tester,
+  ) async {
+    final harness = await _mountPlaceholderField(
+      tester,
+      locale: const Locale('ru'),
+      surfaceSize: const Size(375, 667),
+    );
+    final field = harness.field;
+    final graph = field.graphController;
+    final layout = _HeldOverlappingLayout();
+    field.requestConstellationLayoutForTest(algorithm: layout);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    expect(graph.isRelayoutInFlight, isTrue);
+
+    field.fitWholeField(insets: EdgeInsets.zero);
+    expect(field.fieldCameraPendingForTest, isTrue);
+    layout.release.complete();
+    await settleTagLensBody(tester);
+
+    expect(tester.takeException(), isNull);
+    expect(field.fieldCameraPendingForTest, isFalse);
+    final ego = graph.getPositionForId('fp:ego');
+    final placeholder = graph.getPositionForId('fh:PHanna0000001');
+    expect(
+      (graph.sceneToViewportLocal(ego) -
+              graph.sceneToViewportLocal(placeholder))
+          .distance,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+    );
   });
 
   for (final (tag, members) in [
@@ -262,6 +298,23 @@ Future<TagLensBodyHarness> _mountPlaceholderField(
     contains('ConstellationFieldFetch'),
   );
   return harness;
+}
+
+class _HeldOverlappingLayout implements SceneLayoutAlgorithm {
+  final release = Completer<void>();
+
+  @override
+  Stream<GraphLayoutFrame> layout(GraphLayoutRequest request) async* {
+    await release.future;
+    yield GraphLayoutFrame(
+      ticket: request.ticket,
+      sequence: 0,
+      positions: {
+        for (final id in request.nodeIds) id: ScenePoint(x: 500, y: 500),
+      },
+      isTerminal: true,
+    );
+  }
 }
 
 class _FieldAccount implements ConstellationAccountPort {

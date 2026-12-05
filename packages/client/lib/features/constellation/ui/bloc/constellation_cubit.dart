@@ -1661,8 +1661,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       _finishDropReflowSpans();
     }
     if (outcome is GraphLayoutOutcomeSucceeded) {
-      _runPendingFieldCamera();
-      _runPendingOverflowRefit();
+      // Fitting a compact Field can move overlapping nodes. Wait for the
+      // scene notification to finish before changing their positions.
+      scheduleMicrotask(() {
+        if (isClosed) return;
+        _runPendingFieldCamera();
+        _runPendingOverflowRefit();
+      });
       _scheduleAutomaticFieldFraming();
       if (_footprintMetricsPending) {
         // Scene notifications cannot rebuild topology reentrantly.
