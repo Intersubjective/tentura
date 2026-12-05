@@ -89,10 +89,12 @@ class _ContactImportSheet extends StatelessWidget {
     final namesInFile = <String>{};
     final duplicates = <int>{};
     final visible = <int>[];
+    var mergedDuplicates = 0;
     var selectedCount = 0;
     for (final (index, row) in state.rows.indexed) {
       final name = ContactImportRow.foldName(row.name);
       if (name.isNotEmpty && !namesInFile.add(name)) duplicates.add(index);
+      mergedDuplicates += row.source.mergedDuplicates;
       if (name.contains(state.query)) visible.add(index);
       if (row.selected) selectedCount++;
       if (row.outcome case PhantomImportCreated(:final id)) {
@@ -106,7 +108,7 @@ class _ContactImportSheet extends StatelessWidget {
     final overCapacity = remaining == null ? 0 : selectedCount - remaining;
     final countLine = l10n.contactImportPreview(
       state.rows.length - duplicates.length,
-      duplicates.length,
+      mergedDuplicates + duplicates.length,
       selectedCount,
     );
     return PopScope(
@@ -149,6 +151,10 @@ class _ContactImportSheet extends StatelessWidget {
                   icon: const Icon(Icons.close),
                 ),
               ],
+            ),
+            TenturaStatusText(
+              l10n.contactImportDetailLimit(kContactImportMaxDetailsPerKind),
+              maxLines: null,
             ),
             TextField(
               decoration: InputDecoration(
@@ -194,7 +200,9 @@ class _ContactImportSheet extends StatelessWidget {
                       return _ContactRow(
                         key: ValueKey(index),
                         row: row,
-                        duplicate: duplicates.contains(index),
+                        duplicate:
+                            row.source.mergedDuplicates > 0 ||
+                            duplicates.contains(index),
                         onMap:
                             row.created ||
                             onMap.contains(ContactImportRow.foldName(row.name)),
