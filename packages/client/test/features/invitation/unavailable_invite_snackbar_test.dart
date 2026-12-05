@@ -13,7 +13,7 @@ import '../../data/service/_session_account_test_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _code = 'I806d29daebbe';
-const _notFound = "We couldn't find this invite.";
+const _unavailable = "This invite isn't available.";
 
 void main() {
   test('a refused invite has the same snackbar at preview and acceptance', () {
@@ -37,7 +37,7 @@ void main() {
         ];
 
         await cubit.start(_code);
-        expect(messages(), [_notFound]);
+        expect(messages(), [_unavailable]);
 
         effects.clear();
         await cubit.confirmAccept();
@@ -45,7 +45,7 @@ void main() {
           ('GET', '/api/v2/invite/$_code/preview'),
           ('POST', '/api/v2/invite/$_code/accept-as-existing'),
         ]);
-        expect(messages(), [_notFound]);
+        expect(messages(), [_unavailable]);
       },
       () => MockClient((request) async {
         final path = request.url.path;

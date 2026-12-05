@@ -70,7 +70,7 @@ const RU = {
   'Invite link invalid — Tentura': 'Ссылка-приглашение недействительна — Tentura',
   'This invite has already been used.': 'Это приглашение уже использовано.',
   'This invite has expired.': 'Срок действия этого приглашения истёк.',
-  'We couldn’t find this invite.': 'Мы не нашли это приглашение.',
+  "This invite isn't available.": 'Это приглашение недоступно.',
   'This invite link is no longer valid':
     'Эта ссылка-приглашение больше не действует',
   'This link ends with a hyphen. Remove any trailing "-" and try again.':

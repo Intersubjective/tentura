@@ -2,6 +2,7 @@
 // legacy hash invite URLs redirect to /invite/:code.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { assertNeutralInviteCopy } from './fixtures/neutral_invite_copy.mjs';
 import {
   renderLanding,
   landingReplaceTo,
@@ -23,8 +24,9 @@ test('invalid preview keeps BADCODE123 in the invite entry field (EN)', async ()
   );
   const input = card.querySelector('#invite-entry');
   assert.equal(input?.value, 'BADCODE123');
-  assert.equal(card.querySelector('h1')?.textContent, "This invite can't be opened");
-  assert.match(card.textContent, /find this invite/i);
+  const heading = card.querySelector('h1')?.textContent;
+  assert.equal(heading, "This invite can't be opened");
+  assertNeutralInviteCopy('en', { heading, body: card.querySelector('p')?.textContent });
 });
 
 test('invalid preview keeps trailing dash in the invite entry field (EN)', async () => {
@@ -63,8 +65,9 @@ test('invalid preview shows Russian copy when ?lang=ru', async () => {
     '1124-invalid-ru',
   );
   assert.equal(card.querySelector('#invite-entry')?.value, 'BADCODE123');
-  assert.equal(card.querySelector('h1')?.textContent, 'Это приглашение не удалось открыть');
-  assert.match(card.textContent, /не нашли это приглашение/i);
+  const heading = card.querySelector('h1')?.textContent;
+  assert.equal(heading, 'Это приглашение не удалось открыть');
+  assertNeutralInviteCopy('ru', { heading, body: card.querySelector('p')?.textContent });
 });
 
 test('/ with #/invite/ redirects to /invite/ preserving ?lang=ru', async () => {

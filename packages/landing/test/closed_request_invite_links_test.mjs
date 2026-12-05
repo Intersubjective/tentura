@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { renderLanding } from './landing_browser_fake.mjs';
 
 const closureNotice = 'Morgan invited you to «Help with the garden», but it has already closed.';
-const failureNotice = /We couldn[’']t find this invite\.|This invite has already been used\./u;
+const failureNotice = /We couldn[’']t find this invite\.|This invite isn't available\.|This invite has already been used\./u;
 const liveLink = process.env.TENTURA_CLOSED_REQUEST_INVITE_URL;
 
 if (liveLink) {
