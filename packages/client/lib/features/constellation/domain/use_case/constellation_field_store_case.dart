@@ -166,6 +166,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
   /// re-applied over every FULL that started before they were learned.
   final _heldRelations = <String, _HeldRelation>{};
   final _heldRequests = <String, _HeldRequest>{};
+  final _heldSharedPhantomHides = <String, int>{};
 
   /// Snapshots for «Hide from Field» so list «Show» can restore without refetch.
   final _restorableHideSnapshots = <String, ConstellationFieldHideSnapshot>{};
@@ -462,6 +463,12 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     return _restorableHideSnapshots.remove(beaconId);
   }
 
+  /// Apply a saved hide and carry it over any FULL already in flight.
+  void applySharedPhantomHide(String phantomId) {
+    _heldSharedPhantomHides[phantomId] = _fullReadSeq;
+    _emitHeld();
+  }
+
   /// A successful mute mutation for a beacon on the Field (#256).
   void noteBeaconMuted(String beaconId) {
     if (beaconId.isEmpty || !_mutedBeaconIds.add(beaconId)) {
@@ -551,7 +558,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     );
   }
 
-  /// [field] with every held relation and Request applied.
+  /// [field] with every held change applied.
   ConstellationField _withHeld(ConstellationField field) {
     var result = field;
     if (_heldRelations.isNotEmpty) {
@@ -569,6 +576,17 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
         for (final held in _heldRequests.values) held.request,
       ]);
     }
+    if (_heldSharedPhantomHides.isNotEmpty &&
+        result.foreignPhantoms.any(
+          (phantom) => _heldSharedPhantomHides.containsKey(phantom.id),
+        )) {
+      result = result.copyWith(
+        foreignPhantoms: [
+          for (final phantom in result.foreignPhantoms)
+            if (!_heldSharedPhantomHides.containsKey(phantom.id)) phantom,
+        ],
+      );
+    }
     return result;
   }
 
@@ -577,6 +595,9 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
   void _releaseHeldBefore(int readSeq) {
     _heldRelations.removeWhere((_, held) => held.releaseBefore(readSeq));
     _heldRequests.removeWhere((_, held) => held.fullReadSeq < readSeq);
+    _heldSharedPhantomHides.removeWhere(
+      (_, heldReadSeq) => heldReadSeq < readSeq,
+    );
   }
 
   bool get _visible => _browserVisible && _leases.any((l) => l.visible);
@@ -722,6 +743,7 @@ final class ConstellationFieldStoreCase extends UseCaseBase {
     _paramsGeneration++;
     _heldRelations.clear();
     _heldRequests.clear();
+    _heldSharedPhantomHides.clear();
     _restorableHideSnapshots.clear();
     _mutedBeaconIds.clear();
     _cancelTimer();

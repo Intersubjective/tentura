@@ -18,6 +18,9 @@ Future<void> showConstellationFilterSheet(
   BuildContext context, {
   required ConstellationCubit cubit,
 }) {
+  if (cubit.phantomsEnabled) {
+    unawaited(cubit.refreshHiddenSharedPlaceholderCount());
+  }
   return showTenturaAdaptiveSheet<void>(
     context: context,
     isScrollControlled: true,

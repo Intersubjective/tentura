@@ -1,21 +1,29 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:auto_route/auto_route.dart';
+import 'package:blurhash_shader/blurhash_shader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
+import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
@@ -23,6 +31,7 @@ import 'package:tentura/ui/widget/accordion_expansion.dart';
 import '../../support/graphql_round_trip_server.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_screen_harness.dart';
@@ -45,6 +54,134 @@ const _timeout = Timeout(Duration(seconds: 45));
 const _title = 'Fix the bike';
 
 void main() {
+  testWidgets('a delivered forward shows the linked account on each fresh open', (
+    tester,
+  ) async {
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    final linkedForward = _LinkedPlaceholderForwardWire();
+    await usePhoneSurface(tester);
+
+    await tester.runAsync(() async {
+      await BlurHash.loadShader();
+      final names = ContactNameStore()
+        ..set(linkedForward.account.id, linkedForward.savedName);
+      final services = GetIt.I
+        ..pushNewScope()
+        ..registerSingleton<ContactNameStore>(
+          names,
+          dispose: (store) => store.dispose(),
+        );
+      try {
+        Future<void> open(Future<void> Function(_RequestPage) check) =>
+            _openRequest(
+              tester,
+              locale: locale,
+              viewer: _author,
+              placeholderSender: _author,
+              linkedForward: linkedForward,
+              check: check,
+            );
+
+        await open((page) async {
+          await page.readForwards(
+            inspect: (fold) async {
+              Finder inFold(Finder finder) =>
+                  find.descendant(of: fold, matching: finder);
+              expect(
+                inFold(find.text(l10n.placeholderForwardOffered)),
+                findsOneWidget,
+              );
+              expect(
+                inFold(find.text(linkedForward.account.displayName)),
+                findsOneWidget,
+              );
+              expect(inFold(find.byType(UnifiedForwardRow)), findsNothing);
+              final send = inFold(find.text(l10n.linkedPersonForwardNow));
+              expect(send, findsOneWidget);
+              await tester.ensureVisible(send);
+              await tester.tap(send);
+              await page.settle();
+            },
+          );
+        });
+        expect(linkedForward.delivered, isTrue);
+
+        final snapshots =
+            <({int rows, int? headingCount, _LinkedForwardRowCopy visible})>[];
+        for (var openNumber = 0; openNumber < 2; openNumber++) {
+          await open((page) async {
+            late final _LinkedForwardRowCopy visible;
+            final forwards = await page.readForwards(
+              inspect: (fold) {
+                final rows = find.descendant(
+                  of: fold,
+                  matching: find.byType(UnifiedForwardRow),
+                );
+                int textCount(Finder parent, Pattern copy) => find
+                    .descendant(
+                      of: parent,
+                      matching: find.textContaining(copy, findRichText: true),
+                    )
+                    .evaluate()
+                    .length;
+                visible = (
+                  accountNames: textCount(
+                    rows,
+                    linkedForward.account.displayName,
+                  ),
+                  oldNames: textCount(
+                    fold,
+                    RegExp('QA-FX 1365 Mlink|kiwi1365 mlink'),
+                  ),
+                  avatars: find
+                      .descendant(
+                        of: rows,
+                        matching: find.byWidgetPredicate(
+                          (widget) =>
+                              widget is TenturaAvatar &&
+                              widget.profile.id == linkedForward.account.id &&
+                              widget.profile.image?.id ==
+                                  linkedForward.avatarId,
+                        ),
+                      )
+                      .evaluate()
+                      .length,
+                  unread: textCount(rows, l10n.forwardStatusNotYetSeen),
+                  offers: textCount(fold, l10n.placeholderForwardOffered),
+                );
+              },
+            );
+            snapshots.add((
+              rows: forwards.rowCount,
+              headingCount: forwards.headerCount,
+              visible: visible,
+            ));
+          });
+        }
+
+        expect(
+          snapshots,
+          List.filled(2, (
+            rows: 1,
+            headingCount: 1,
+            visible: (
+              accountNames: 1,
+              oldNames: 0,
+              avatars: 1,
+              unread: 1,
+              offers: 0,
+            ),
+          )),
+          reason:
+              'Delivery replaces the linked placeholder offer with a single account row on each fresh open',
+        );
+      } finally {
+        await services.popScope();
+      }
+    });
+  }, timeout: _timeout);
+
   for (final (status, description) in [
     (BeaconStatus.open, 'with pending and lapsed sends'),
     (BeaconStatus.closed, 'after the Request is closed'),
@@ -204,6 +341,14 @@ void main() {
   }
 }
 
+typedef _LinkedForwardRowCopy = ({
+  int accountNames,
+  int oldNames,
+  int avatars,
+  int unread,
+  int offers,
+});
+
 typedef _VisibleForwards = ({
   String collapsedHeading,
   int liveRows,
@@ -269,7 +414,9 @@ class _RequestPage {
     ];
   }
 
-  Future<_VisibleForwards> readForwards() async {
+  Future<_VisibleForwards> readForwards({
+    FutureOr<void> Function(Finder fold)? inspect,
+  }) async {
     expect(_peopleTab, findsOneWidget);
     await tester.tap(_peopleTab);
     await settle();
@@ -293,6 +440,7 @@ class _RequestPage {
       matching: find.byType(AccordionExpansionTile),
     );
     expect(fold, findsOneWidget);
+    await inspect?.call(fold);
     final liveRows = find
         .descendant(
           of: fold,
@@ -366,6 +514,7 @@ Future<void> _openRequest(
   List<Profile> recipients = const [_sender],
   bool includeLapsed = false,
   bool includeAuthorLapsed = false,
+  _LinkedPlaceholderForwardWire? linkedForward,
 }) async {
   final isAuthor = viewer == _author;
   final server = GraphqlRoundTripServer(
@@ -389,6 +538,8 @@ Future<void> _openRequest(
       ('user', 'id') => _author.id,
       ('user', 'display_name') => _author.displayName,
       ('user', 'image') => null,
+      ('query_root', 'beacon_forward_edge') when linkedForward != null =>
+        linkedForward.deliveredEdges,
       ('query_root', 'beacon_forward_edge') => [
         for (final (index, recipient) in recipients.indexed)
           {
@@ -403,6 +554,8 @@ Future<void> _openRequest(
             'recipient': _user(recipient),
           },
       ],
+      ('query_root', 'beaconPendingForwards') when linkedForward != null =>
+        linkedForward.offers,
       ('query_root', 'beaconPendingForwards') => [
         _placeholder(
           1,
@@ -418,7 +571,23 @@ Future<void> _openRequest(
     },
   );
 
-  final client = server.client;
+  final serverClient = server.client;
+  final client = linkedForward == null
+      ? serverClient
+      : MockClient((request) async {
+          if (request.url.path.endsWith('/graphql')) {
+            final operation = jsonDecode(request.body);
+            if (operation is Map &&
+                operation['operationName'] == 'ConfirmOfferedRequestForward') {
+              return linkedForward.confirm(operation['variables']);
+            }
+          }
+          return serverClient.post(
+            request.url,
+            headers: request.headers,
+            body: request.bodyBytes,
+          );
+        });
   await http.runWithClient(() async {
     final remote = RemoteApiService(
       const Env(),
@@ -427,6 +596,11 @@ Future<void> _openRequest(
     await remote.setSessionAuth();
     final realtime = buildTestRealtimeSync();
     final wired = buildWiredBeaconViewCase(remote, realtime);
+    if (linkedForward != null) {
+      GetIt.I.registerSingleton<ForwardCase>(
+        buildTestForwardCase(wired.forwards),
+      );
+    }
     final cubit = BeaconViewCubit(
       id: _requestId,
       myProfile: viewer,
@@ -474,6 +648,7 @@ Future<void> _openRequest(
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await unregisterBeaconViewHarnessGetIt();
+      if (linkedForward != null) await GetIt.I.unregister<ForwardCase>();
       server.answerPending();
       await host.close();
       await cubit.close();
@@ -482,8 +657,85 @@ Future<void> _openRequest(
       await realtime.port.dispose();
       await remote.close();
       client.close();
+      if (!identical(client, serverClient)) serverClient.close();
     }
   }, () => client);
+}
+
+// Once confirmed, the API exposes delivery through the forward edge. Its
+// pending-forwards query only returns pending, offered and lapsed rows.
+class _LinkedPlaceholderForwardWire {
+  final account = const Profile(id: 'U000000000007', displayName: 'JuPU');
+  final avatarId = 'IM00000000007';
+  final savedName = 'QA-FX 1365 Mlink';
+  static const _offerId = 'PF00000000007';
+  static const _mergeId = 'PM00000000007';
+  bool delivered = false;
+
+  List<Map<String, Object?>> get offers => [
+    if (!delivered)
+      {
+        ..._placeholder(7, _author, account.displayName, 'offered'),
+        'id': _offerId,
+        'mergeId': _mergeId,
+        'isAccount': true,
+      },
+  ];
+
+  List<Map<String, Object?>> get deliveredEdges => [
+    if (delivered)
+      {
+        '__typename': 'beacon_forward_edge',
+        'id': 'F000000000007',
+        'beacon_id': _requestId,
+        'created_at': '2026-10-20T12:00:00Z',
+        'note': '',
+        'recipient_rejected': false,
+        'recipient_rejection_message': '',
+        'recipient_read_at': null,
+        'sender': _user(_author),
+        'recipient': {
+          ..._user(account),
+          'image': {
+            '__typename': 'image',
+            'id': avatarId,
+            'author_id': account.id,
+            'hash': 'LEHV6nWB2yk8pyo0adR*.7kCMdnj',
+            'width': 64,
+            'height': 64,
+            'created_at': '2026-10-19T12:00:00Z',
+          },
+        },
+      },
+  ];
+
+  http.Response confirm(Object? variables) {
+    expect(delivered, isFalse);
+    expect(variables, {
+      'beaconId': _requestId,
+      'recipientIds': <String>[],
+      'offerId': _offerId,
+      'mergeId': _mergeId,
+    });
+    delivered = true;
+    return http.Response(
+      jsonEncode({
+        'data': {
+          '__typename': 'mutation_root',
+          'beaconForward': {
+            '__typename': 'v2_ForwardDeliveryResult',
+            'batchId': 'FB00000000007',
+            'deliveredRecipientIds': [account.id],
+            'availabilitySkippedRecipientIds': <String>[],
+            'alreadyForwardedRecipientIds': <String>[],
+            'blockedSkippedRecipientIds': <String>[],
+          },
+        },
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
 }
 
 Map<String, Object?> _user(Profile profile) => {
