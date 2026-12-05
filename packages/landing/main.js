@@ -629,6 +629,12 @@ function signedInFlash() {
 // --- State renderers -------------------------------------------------------
 function renderInvalid(p) {
   setState('invalid');
+  const name = p.inviter && inviterName(p);
+  const closed = name && lapsedRequestNotice(p, name);
+  if (closed) {
+    setPageTitle(t('{name} invited you — Tentura', { name }));
+    return el('div', { class: 'content' }, beaconOverlay(p), el('h1', {}, closed));
+  }
   let title = 'Invite unavailable — Tentura';
   let heading = "This invite can't be opened";
   let message = 'We couldn’t find this invite.';

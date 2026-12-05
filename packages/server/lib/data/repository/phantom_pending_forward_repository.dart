@@ -2,6 +2,7 @@ import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 
 import '../database/tentura_db.dart';
@@ -166,6 +167,32 @@ SELECT EXISTS (
             row.state.equals(PhantomPendingForwardState.delivered),
       )
       .exists();
+
+  @override
+  Future<String?> findManualDeliverySender({
+    required String code,
+    required String beaconId,
+  }) => _database
+      .customSelect(
+        r'''
+SELECT f.sender_id
+FROM public.phantom_pending_forward AS f
+JOIN public.phantom_merge AS m ON m.id = f.merge_id
+JOIN public.beacon_forward_edge AS e ON e.id = f.forward_edge_id
+WHERE f.beacon_id = $1 AND f.state = 'delivered'
+  AND m.origin = $2 AND m.undone_at IS NULL
+  AND m.undo->>'revokedInviteCode' = $3
+  AND e.cancelled_at IS NULL
+LIMIT 1
+''',
+        variables: [
+          Variable.withString(beaconId),
+          Variable.withInt(PhantomMergeOrigin.manualLink.code),
+          Variable.withString(code),
+        ],
+      )
+      .map((row) => row.read<String>('sender_id'))
+      .getSingleOrNull();
 
   @override
   Future<void> lapseBlocked(

@@ -14,12 +14,14 @@ class InvitationAcceptDialog extends StatelessWidget {
     required Profile profile,
     InvitePreviewBeacon? beacon,
     bool signup = false,
+    bool readOnly = false,
   }) => showAdaptiveDialog<bool>(
     context: context,
     builder: (_) => InvitationAcceptDialog(
       profile: profile,
       beacon: beacon,
       signup: signup,
+      readOnly: readOnly,
     ),
   );
 
@@ -27,12 +29,14 @@ class InvitationAcceptDialog extends StatelessWidget {
     required this.profile,
     this.beacon,
     this.signup = false,
+    this.readOnly = false,
     super.key,
   });
 
   final Profile profile;
   final InvitePreviewBeacon? beacon;
   final bool signup;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -111,19 +115,20 @@ class InvitationAcceptDialog extends StatelessWidget {
         ],
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(
-            signup
-                ? l10n.buttonNext
-                : lapsed
-                ? l10n.inviteAccept
-                : l10n.buttonYes,
+        if (!readOnly)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(
+              signup
+                  ? l10n.buttonNext
+                  : lapsed
+                  ? l10n.inviteAccept
+                  : l10n.buttonYes,
+            ),
           ),
-        ),
         TextButton(
           onPressed: Navigator.of(context).pop,
-          child: Text(l10n.buttonCancel),
+          child: Text(readOnly ? l10n.buttonClose : l10n.buttonCancel),
         ),
       ],
     );

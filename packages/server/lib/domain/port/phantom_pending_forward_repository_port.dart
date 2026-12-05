@@ -66,6 +66,12 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String recipientId,
   });
 
+  /// Sender of a delivered Request shared under a manually revoked invite.
+  Future<String?> findManualDeliverySender({
+    required String code,
+    required String beaconId,
+  });
+
   /// Lapses pending shares after a block. When supplied, [unclaimedInviteId]
   /// must still belong to this placeholder and be available to claim.
   Future<void> lapseBlocked(
