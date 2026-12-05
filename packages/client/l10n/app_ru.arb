@@ -2266,6 +2266,7 @@
     "context": "RealtimeStatus"
   },
   "connectivityOfflineBanner": "Нет подключения к интернету. Проверьте соединение.",
+  "connectivityBackOnlineBanner": "Снова в сети",
   "beaconRoomSendFailedOffline": "Не отправлено — нет подключения к интернету",
   "beaconRoomSendUnconfirmed": "Не подтверждено — повтор не отправит дважды",
   "beaconRoomSendRetry": "Повторить",

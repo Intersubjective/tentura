@@ -2451,6 +2451,10 @@
   "@connectivityOfflineBanner": {
     "context": "RealtimeStatus: app-wide banner when the network is unreachable (#513)"
   },
+  "connectivityBackOnlineBanner": "Back online",
+  "@connectivityBackOnlineBanner": {
+    "context": "RealtimeStatus: brief banner after connectivity returns (#1371)"
+  },
   "beaconRoomSendFailedOffline": "Not sent — you're offline",
   "@beaconRoomSendFailedOffline": {
     "context": "Room composer: inline notice when a message failed to send because there is no connection; the text stays in the field (#513)"

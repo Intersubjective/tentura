@@ -37,7 +37,12 @@ class NetworkReachability implements NetworkReachabilityPort {
   NetworkReachability.forTesting({
     Stream<bool>? browserOnline,
     ReachabilityProbe? probe,
-  }) : this._(probe, initialOnline: true, browserOnline: browserOnline);
+    bool initialOnline = true,
+  }) : this._(
+         probe,
+         initialOnline: initialOnline,
+         browserOnline: browserOnline,
+       );
 
   NetworkReachability._(
     this._probe, {
@@ -45,7 +50,11 @@ class NetworkReachability implements NetworkReachabilityPort {
     Stream<bool>? browserOnline,
   }) : _online = initialOnline {
     _browserSub = browserOnline?.listen(_setOnline);
-    if (!initialOnline) _startProbing();
+    if (_probe != null) {
+      unawaited(_runStartupProbe());
+    } else if (!initialOnline) {
+      _startProbing();
+    }
   }
 
   static const probeFirstDelay = Duration(seconds: 2);
@@ -102,6 +111,30 @@ class NetworkReachability implements NetworkReachabilityPort {
   void _scheduleProbe() {
     final generation = _probeGeneration;
     _probeTimer = Timer(_probeDelay, () => unawaited(_runProbe(generation)));
+  }
+
+  /// One immediate probe at start so [isOnline] is not only a stale browser
+  /// flag (#1371).
+  Future<void> _runStartupProbe() async {
+    final probe = _probe;
+    if (probe == null) return;
+    final generation = _probeGeneration;
+    var reached = false;
+    try {
+      reached = await probe();
+    } on Object {
+      reached = false;
+    }
+    if (generation != _probeGeneration || _changes.isClosed) return;
+    if (reached) {
+      if (!_online) _setOnline(true);
+      return;
+    }
+    if (_online) {
+      _setOnline(false);
+    } else {
+      _startProbing();
+    }
   }
 
   Future<void> _runProbe(int generation) async {

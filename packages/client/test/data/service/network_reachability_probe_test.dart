@@ -200,6 +200,26 @@ void main() {
       });
     });
 
+    test('startup runs one immediate probe instead of trusting a stale flag',
+        () {
+      fakeAsync((async) {
+        var probes = 0;
+        final reachability = NetworkReachability.forTesting(
+          initialOnline: false,
+          probe: () async {
+            probes++;
+            return true;
+          },
+        );
+        async.flushMicrotasks();
+        expect(probes, 1);
+        expect(reachability.isOnline, isTrue);
+
+        unawaited(reachability.dispose());
+        async.flushMicrotasks();
+      });
+    });
+
     test('an online service that never fails makes no probe calls', () {
       fakeAsync((async) {
         var probes = 0;
@@ -210,9 +230,12 @@ void main() {
           },
         );
 
+        async.flushMicrotasks();
+        expect(probes, 1, reason: 'one startup reachability probe');
+
         advance(async, const Duration(minutes: 5));
 
-        expect(probes, 0);
+        expect(probes, 1, reason: 'no probes while the app stays online');
         expect(reachability.isOnline, isTrue);
 
         unawaited(reachability.dispose());
