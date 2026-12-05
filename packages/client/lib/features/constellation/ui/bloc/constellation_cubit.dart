@@ -1324,6 +1324,19 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
   }
 
+  /// Fits the loaded Field against the map's measured space before painting.
+  void prepareFieldMapLayout(Size viewport, EdgeInsets insets) {
+    final previous = graphController.viewportSize;
+    if (previous == null ||
+        previous == viewport ||
+        _pendingFieldCamera != null) {
+      return;
+    }
+    graphController.setViewportSizeForLayout(viewport);
+    _fieldCameraViewportSnapshot = insets;
+    _runAutomaticFieldFramingIfNeeded();
+  }
+
   /// §C insets for widgets under the Field screen (may be outside ConstellationBody).
   EdgeInsets fieldCameraViewportInsets(
     BuildContext context, {
@@ -1704,7 +1717,15 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         _runPendingFieldCamera();
         _runPendingOverflowRefit();
       });
-      _scheduleAutomaticFieldFraming();
+      if (graphController.viewportSize != null) {
+        // Frame the accepted layout before its next paint, after the scene has
+        // finished notifying its listeners.
+        WidgetsBinding.instance.scheduleFrameCallback((_) {
+          if (!isClosed && _pendingFieldCamera == null) {
+            _runAutomaticFieldFramingIfNeeded();
+          }
+        });
+      }
       if (_footprintMetricsPending) {
         // Scene notifications cannot rebuild topology reentrantly.
         scheduleMicrotask(() {
@@ -3784,7 +3805,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   void _runAutomaticFieldFramingIfNeeded() {
-    if (state.field == null || state.viewMode != ConstellationViewMode.map) {
+    if (state.field == null ||
+        state.viewMode != ConstellationViewMode.map ||
+        state.placementPhase != ConstellationPlacementPhase.idle) {
       return;
     }
     // Re-checked here: the forward tree or a tag view may have opened between

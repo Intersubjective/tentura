@@ -380,8 +380,8 @@ class ConstellationSceneController {
       _requestLayoutHandoff(algorithm);
     }
 
-    // A scene that is already laid out has nothing to wait a frame for.
-    if (immediate && graphController.canLayout) {
+    // An attached view can lay out its first topology as well as updates.
+    if (immediate && graphController.viewportSize != null) {
       handoff();
     } else {
       runAfterNextFrame(handoff);
