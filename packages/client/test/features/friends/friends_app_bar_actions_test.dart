@@ -128,10 +128,11 @@ class _PendingInvitesRepository extends _FakeInvitationRepository {
 
 Future<void> _pumpFriendsAppBarActions(
   WidgetTester tester, {
-  required VoidCallback onGraph,
+  required VoidCallback onSearch,
   required VoidCallback onCreateInvitation,
   required VoidCallback onScanInvitationQr,
   required VoidCallback onBlockedPeople,
+  bool searchOpen = false,
   Size size = const Size(320, 640),
 }) async {
   await tester.binding.setSurfaceSize(size);
@@ -146,7 +147,8 @@ Future<void> _pumpFriendsAppBarActions(
         appBar: AppBar(
           actions: [
             FriendsAppBarActions(
-              onGraph: onGraph,
+              searchOpen: searchOpen,
+              onSearch: onSearch,
               onCreateInvitation: onCreateInvitation,
               onScanInvitationQr: onScanInvitationQr,
               onBlockedPeople: onBlockedPeople,
@@ -162,25 +164,28 @@ Future<void> _pumpFriendsAppBarActions(
 void main() {
   group('FriendsAppBarActions', () {
     testWidgets(
-      'shows Graph, Invite, Scan and More at 320px without overflow',
+      'shows Search, Invite, Scan and More at 320px without overflow',
       (
         tester,
       ) async {
         await _pumpFriendsAppBarActions(
           tester,
-          onGraph: () {},
+          onSearch: () {},
           onCreateInvitation: () {},
           onScanInvitationQr: () {},
           onBlockedPeople: () {},
         );
 
-        expect(find.byKey(TestIds.key(TestIds.friendsGraph)), findsOneWidget);
+        expect(
+          find.byKey(TestIds.key(TestIds.friendsPeopleSearch)),
+          findsOneWidget,
+        );
         expect(
           find.byKey(TestIds.key(TestIds.friendsCreateInvitation)),
           findsOneWidget,
         );
         expect(find.byKey(TestIds.key(TestIds.friendsMore)), findsOneWidget);
-        expect(find.byTooltip('Graph'), findsOneWidget);
+        expect(find.byTooltip('Search trusted people'), findsOneWidget);
         // #715: one label for creating an invite across People.
         expect(find.byTooltip('Invite someone you trust'), findsOneWidget);
         expect(find.byTooltip('More'), findsOneWidget);
@@ -195,7 +200,7 @@ void main() {
     ) async {
       await _pumpFriendsAppBarActions(
         tester,
-        onGraph: () {},
+        onSearch: () {},
         onCreateInvitation: () {},
         onScanInvitationQr: () {},
         onBlockedPeople: () {},
@@ -213,7 +218,7 @@ void main() {
 
       await _pumpFriendsAppBarActions(
         tester,
-        onGraph: () {},
+        onSearch: () {},
         onCreateInvitation: () {},
         onScanInvitationQr: () {},
         onBlockedPeople: () {},
@@ -234,22 +239,22 @@ void main() {
     });
 
     testWidgets('each action invokes exactly its callback', (tester) async {
-      var graphTaps = 0;
+      var searchTaps = 0;
       var createTaps = 0;
       var scanTaps = 0;
       var blockedTaps = 0;
 
       await _pumpFriendsAppBarActions(
         tester,
-        onGraph: () => graphTaps += 1,
+        onSearch: () => searchTaps += 1,
         onCreateInvitation: () => createTaps += 1,
         onScanInvitationQr: () => scanTaps += 1,
         onBlockedPeople: () => blockedTaps += 1,
       );
 
-      await tester.tap(find.byKey(TestIds.key(TestIds.friendsGraph)));
+      await tester.tap(find.byKey(TestIds.key(TestIds.friendsPeopleSearch)));
       await tester.pump();
-      expect(graphTaps, 1);
+      expect(searchTaps, 1);
 
       await tester.tap(
         find.byKey(TestIds.key(TestIds.friendsCreateInvitation)),
@@ -267,13 +272,13 @@ void main() {
       await tester.tap(find.text('Blocked people'));
       await tester.pump();
       expect(blockedTaps, 1);
-      expect(graphTaps, 1);
+      expect(searchTaps, 1);
       expect(createTaps, 1);
       expect(scanTaps, 1);
     });
   });
 
-  group('FriendsScreen graph navigation', () {
+  group('FriendsScreen invitations copy', () {
     late FakeUiEffectPort effects;
     late ScreenCubit screenCubit;
     late _MockFriendsCubit friendsCubit;
@@ -363,42 +368,6 @@ void main() {
       if (registeredUiEffectPort && getIt.isRegistered<UiEffectPort>()) {
         await getIt.unregister<UiEffectPort>();
       }
-    });
-
-    testWidgets('Graph uses ProfileCubit account id and emits NavigatePush', (
-      tester,
-    ) async {
-      const accountId = 'account-graph-42';
-      final profileCubit = _MockProfileCubit(
-        const Profile(id: accountId, displayName: 'Me'),
-      );
-
-      await tester.binding.setSurfaceSize(const Size(360, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: MultiBlocProvider(
-            providers: [
-              BlocProvider<ScreenCubit>.value(value: screenCubit),
-              BlocProvider<ProfileCubit>.value(value: profileCubit),
-            ],
-            child: const FriendsScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(TestIds.key(TestIds.friendsGraph)));
-      await tester.pump();
-
-      expect(
-        effects.emitted.whereType<NavigatePush>().map((e) => e.path).toList(),
-        ['$kPathGraph/$accountId'],
-      );
     });
 
     for (final entry in {

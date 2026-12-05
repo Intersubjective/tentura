@@ -5,14 +5,15 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/trust_info_sheet.dart';
 
-/// People top-bar actions: Graph, Create invitation, Scan invite code, and
+/// People top-bar actions: search, Create invitation, Scan invite code, and
 /// More (Blocked; trust info on compact bars).
 class FriendsAppBarActions extends StatelessWidget {
   const FriendsAppBarActions({
-    required this.onGraph,
+    required this.onSearch,
     required this.onCreateInvitation,
     required this.onScanInvitationQr,
     required this.onBlockedPeople,
+    this.searchOpen = false,
     this.compact = false,
     super.key,
   });
@@ -20,7 +21,8 @@ class FriendsAppBarActions extends StatelessWidget {
   /// Compact bars cannot fit every icon: the trust explainer moves into ⋮.
   final bool compact;
 
-  final VoidCallback onGraph;
+  final bool searchOpen;
+  final VoidCallback onSearch;
   final VoidCallback onCreateInvitation;
   final VoidCallback onScanInvitationQr;
   final VoidCallback onBlockedPeople;
@@ -38,10 +40,11 @@ class FriendsAppBarActions extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          key: TestIds.key(TestIds.friendsGraph),
-          tooltip: l10n.friendsPeopleGraph,
-          onPressed: onGraph,
-          icon: const Icon(TenturaIcons.graph),
+          key: TestIds.key(TestIds.friendsPeopleSearch),
+          tooltip: l10n.friendsPeopleSearch,
+          isSelected: searchOpen,
+          onPressed: onSearch,
+          icon: const Icon(Icons.search),
           padding: EdgeInsets.zero,
           constraints: touchTarget,
         ),
