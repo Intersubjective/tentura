@@ -2,12 +2,10 @@
 library;
 
 import 'dart:async';
-import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_anchor_repository.dart';
@@ -22,10 +20,8 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_pla
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
-import 'package:tentura/ui/bloc/screen_state.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_store_fixture.dart';
@@ -53,7 +49,7 @@ final _phantom = Phantom(
   createdAt: _createdAt,
 );
 
-final _peer = ConstellationPerson(id: _peerId, displayName: 'Annabel');
+const _peer = ConstellationPerson(id: _peerId, displayName: 'Annabel');
 
 ConstellationAnchorRevision _revision(int value) =>
     ConstellationAnchorRevision(BigInt.from(value));
@@ -173,7 +169,7 @@ final class _FieldsWithPhantoms implements ConstellationRepositoryPort {
     loadedAt: _createdAt,
     context: '',
     peers: [
-      ConstellationPerson(id: _ego.id, displayName: _ego.displayName!),
+      ConstellationPerson(id: _ego.id, displayName: 'Ego'),
       _peer,
     ],
     edges: [
@@ -235,15 +231,12 @@ Future<_Harness> _mount(
     await sync.port.dispose();
   });
   await tester.runAsync(
-    () => cubit.stream.firstWhere((state) => state.status is StateIsSuccess),
+    () => cubit.stream.firstWhere((state) => state.field != null),
   );
   await pumpConstellationBody(
     tester,
     cubit,
     size: _size,
-    locale: const Locale('ru'),
-    touchNodeDragLocked: false,
-    withSelectionCubit: true,
     arrangeV2Enabled: true,
   );
   await stabilizeConstellationFieldChromeForTests(tester, cubit);
@@ -276,29 +269,6 @@ Offset _phantomScreenCenter(WidgetTester tester, ConstellationCubit cubit) {
   return cubit.graphController.sceneToViewportLocal(Offset(point.x, point.y));
 }
 
-Future<TestGesture> _press(
-  WidgetTester tester,
-  Offset from,
-  Offset to, {
-  required ConstellationSelectionCubit selection,
-  PointerDeviceKind kind = PointerDeviceKind.touch,
-  bool unlockTouchNodeDrags = true,
-}) async {
-  final gesture = await startConstellationFieldGesture(
-    tester,
-    from,
-    kind: kind,
-    selection: selection,
-    unlockTouchNodeDrags: unlockTouchNodeDrags,
-  );
-  await _frames(tester);
-  for (var i = 1; i <= 8; i++) {
-    await gesture.moveTo(Offset.lerp(from, to, i / 8)!);
-    await tester.pump(const Duration(milliseconds: 16));
-  }
-  return gesture;
-}
-
 void main() {
   test(
     'constellationGraphNodeIdForTarget maps phantom anchors to fh graph ids',
@@ -324,7 +294,7 @@ void main() {
         await cubit.close();
         await sync.port.dispose();
       });
-      await cubit.stream.firstWhere((state) => state.status is StateIsSuccess);
+      await cubit.stream.firstWhere((state) => state.field != null);
       final phantomNode = cubit.graphController.nodes
           .whereType<FieldPhantomNode>()
           .singleWhere((node) => node.id == _phantomId);
@@ -391,7 +361,7 @@ void main() {
     enterConstellationArrangingForTests(h.selection);
     await _frames(tester);
     final phantomGraphId = FieldPhantomNode.graphIdFor(_phantomId);
-    final peerGraphId = 'fp:$_peerId';
+    const peerGraphId = 'fp:$_peerId';
     final phantomStart = _scene(h.cubit, phantomGraphId);
     final peerStart = _scene(h.cubit, peerGraphId);
     final phantomNode = h.cubit.graphController.nodePayloadForId(
@@ -429,8 +399,6 @@ void main() {
     final gesture = await startConstellationFieldGesture(
       tester,
       from,
-      kind: PointerDeviceKind.touch,
-      selection: h.selection,
       unlockTouchNodeDrags: false,
     );
     await _frames(tester);
@@ -567,8 +535,8 @@ Map<String, dynamic> _wireField({
     'context': '',
     'peersCapped': false,
     'requestsCapped': false,
-    'directContactIds': [],
-    'peers': [
+    'directContactIds': <String>[],
+    'peers': <Map<String, Object?>>[
       {
         '__typename': 'v2_ConstellationPeer',
         'id': _peerId,
@@ -580,15 +548,15 @@ Map<String, dynamic> _wireField({
         'pinState': null,
         'presence': 'visible',
         'temporaryBeaconId': null,
-        'bondContexts': [],
+        'bondContexts': <Object?>[],
         'visible': true,
       },
     ],
-    'edges': [],
-    'requests': [],
-    'posts': [],
-    'memberWebs': [],
-    'phantoms': [
+    'edges': <Object?>[],
+    'requests': <Object?>[],
+    'posts': <Object?>[],
+    'memberWebs': <Object?>[],
+    'phantoms': <Map<String, Object?>>[
       {
         '__typename': 'v2_ConstellationPhantom',
         'removalRequested': false,
@@ -596,7 +564,7 @@ Map<String, dynamic> _wireField({
         'displayName': 'Anna Petrova',
         'emoji': null,
         'hasPrivateAvatar': false,
-        'ownTagIds': [],
+        'ownTagIds': <String>[],
         'inviteState': 'none',
         'createdAt': _createdAt.toIso8601String(),
       },
@@ -604,9 +572,9 @@ Map<String, dynamic> _wireField({
     'anchorProjection': {
       '__typename': 'v2_ConstellationAnchorProjection',
       'revision': '6',
-      'anchors': [
+      'anchors': <Map<String, Object?>>[
         for (final position in anchors)
-          {
+          <String, Object?>{
             '__typename': 'v2_ConstellationAnchor',
             'targetKind': 'PHANTOM',
             'targetId': _phantomId,
@@ -617,11 +585,11 @@ Map<String, dynamic> _wireField({
             'placedAt': _createdAt.toIso8601String(),
           },
       ],
-      'pinnedPeers': [],
-      'pinnedRequests': [],
-      'supportPeers': [],
-      'supportEdges': [],
-      'serverFilteredBeaconIds': [],
+      'pinnedPeers': <Object?>[],
+      'pinnedRequests': <Object?>[],
+      'supportPeers': <Object?>[],
+      'supportEdges': <Object?>[],
+      'serverFilteredBeaconIds': <String>[],
       'serverFilteredBeaconCount': 0,
     },
   },
