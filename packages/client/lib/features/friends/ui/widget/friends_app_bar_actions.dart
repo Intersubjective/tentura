@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -60,7 +62,7 @@ class FriendsAppBarActions extends StatelessWidget {
           IconButton(
             key: TestIds.key(TestIds.friendsTrustInfo),
             tooltip: l10n.trustInfoTitle,
-            onPressed: () => showTrustInfoSheet(context),
+            onPressed: () => unawaited(showTrustInfoSheet(context)),
             icon: const Icon(Icons.info_outline),
             padding: EdgeInsets.zero,
             constraints: touchTarget,
@@ -86,7 +88,7 @@ class FriendsAppBarActions extends StatelessWidget {
               case 'blocked':
                 onBlockedPeople();
               case 'trust':
-                showTrustInfoSheet(context);
+                unawaited(showTrustInfoSheet(context));
             }
           },
           itemBuilder: (menuContext) => [

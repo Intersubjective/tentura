@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
@@ -431,9 +430,7 @@ class FriendsListBody extends StatelessWidget {
                                         ),
                                         tooltip: l10n.constellationSearchClear,
                                         icon: const Icon(Icons.close),
-                                        onPressed: () {
-                                          searchController.clear();
-                                        },
+                                        onPressed: searchController.clear,
                                       ),
                                   ],
                                   onChanged: (_) {},

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -12,7 +11,6 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -53,7 +51,7 @@ class _FakePresenceCubit implements PresenceCubit {
 class _FriendsCubitStub extends Fake implements FriendsCubit {
   _FriendsCubitStub(this._state);
 
-  FriendsState _state;
+  final FriendsState _state;
 
   @override
   FriendsState get state => _state;
@@ -138,7 +136,7 @@ Future<void> _pumpHarness(
   double width = 375,
 }) async {
   final cubit = _FriendsCubitStub(
-    FriendsState(
+    const FriendsState(
       friends: {'u-anna': _anna, 'u-boris': _boris},
       firstLoadDone: true,
     ),
