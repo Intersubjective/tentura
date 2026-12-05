@@ -6,12 +6,12 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 typedef SuggestedTieTarget = ({String id, String name, bool hasAccount});
 
-Future<bool?> showSuggestedTieSheet(
+Future<SuggestedTieTarget?> showSuggestedTieSheet(
   BuildContext context, {
   required String fromName,
   required List<SuggestedTieTarget> targets,
   required Future<String> Function(String toId, PhantomTieKind kind) create,
-}) => showTenturaAdaptiveSheet<bool>(
+}) => showTenturaAdaptiveSheet<SuggestedTieTarget>(
   context: context,
   builder: (_) => _SuggestedTieSheet(
     fromName: fromName,
@@ -65,7 +65,7 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
       }
       return;
     }
-    if (mounted) Navigator.of(context).pop(true);
+    if (mounted) Navigator.of(context).pop(target);
   }
 
   String _kindLabel(L10n l10n, PhantomTieKind kind, String toName) =>

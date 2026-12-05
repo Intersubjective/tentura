@@ -1,6 +1,7 @@
 import 'dart:math' show max;
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
@@ -161,7 +162,8 @@ extension PhantomActivation on PhantomRepositoryPort {
   Future<int> remainingActiveCapacity(
     OwnerGraphScope scope,
     String ownerId,
-  ) async => max(0, 200 - await countActive(scope, ownerId));
+  ) async =>
+      max(0, kMaxActivePhantomsPerOwner - await countActive(scope, ownerId));
 
   Future<void> requireActiveCapacity(
     OwnerGraphScope scope,
