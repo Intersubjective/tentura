@@ -23,6 +23,7 @@ Future<void> showPhantomContextSheet(
   final tags = GetIt.I.maybeGet<PeopleTagsCase>();
   return showTenturaAdaptiveSheet<void>(
     context: context,
+    showSnackBars: true,
     builder: (context) {
       void close() => Navigator.of(context).pop();
 

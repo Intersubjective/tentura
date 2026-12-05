@@ -15,7 +15,12 @@ import 'tag_editor_dialog.dart';
 Future<void> showAddToTagSheet(
   BuildContext context, {
   required String personId,
-}) => showAddPeopleToTagSheet(context, personIds: [personId]);
+  Future<void> Function()? onChanged,
+}) => showAddPeopleToTagSheet(
+  context,
+  personIds: [personId],
+  onChanged: onChanged,
+);
 
 /// [showAddToTagSheet] for several people at once: a tag is ticked when every
 /// one of [personIds] is in it, and the change closing the sheet makes (a tag
@@ -23,6 +28,7 @@ Future<void> showAddToTagSheet(
 Future<void> showAddPeopleToTagSheet(
   BuildContext context, {
   required Iterable<String> personIds,
+  Future<void> Function()? onChanged,
 }) async {
   final people = personIds.toSet();
   final peopleTags = GetIt.I<PeopleTagsCase>();
@@ -66,6 +72,7 @@ Future<void> showAddPeopleToTagSheet(
   if (ops.isEmpty) return;
   try {
     await peopleTags.applyMembership(ops);
+    await onChanged?.call();
   } catch (e, s) {
     if (context.mounted) {
       showSnackBar(

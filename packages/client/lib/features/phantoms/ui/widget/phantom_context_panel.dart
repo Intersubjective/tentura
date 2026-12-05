@@ -3,7 +3,10 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/string_input_validator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../../domain/entity/person_note.dart';
@@ -60,7 +63,8 @@ class PhantomContextPanel extends StatefulWidget {
   State<PhantomContextPanel> createState() => _PhantomContextPanelState();
 }
 
-class _PhantomContextPanelState extends State<PhantomContextPanel> {
+class _PhantomContextPanelState extends State<PhantomContextPanel>
+    with StringInputValidator {
   bool _busy = false;
 
   Future<void> _run(
@@ -94,6 +98,61 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
 
   Future<bool> _copy(String id, {required bool rotate}) async {
     await copyPhantomInviteLink(context, id: id, rotate: rotate);
+    return true;
+  }
+
+  Future<bool> _rename(Phantom person) async {
+    final formKey = GlobalKey<FormState>();
+    String? editedName;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        final l10n = L10n.of(context)!;
+        final tt = context.tt;
+        void save() {
+          final form = formKey.currentState;
+          if (form == null || !form.validate()) return;
+          form.save();
+          Navigator.of(context).pop(editedName);
+        }
+
+        return AlertDialog(
+          scrollable: true,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: tt.sectionGap,
+          ),
+          title: Text(l10n.renameContactMenuItem),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              initialValue: person.displayName,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: l10n.renameContactFieldLabel,
+                errorMaxLines: 3,
+              ),
+              validator: (value) => displayNameValidator(l10n, value?.trim()),
+              onSaved: (value) => editedName = value?.trim(),
+              onFieldSubmitted: (_) => save(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l10n.buttonCancel),
+            ),
+            FilledButton(onPressed: save, child: Text(l10n.buttonSave)),
+          ],
+        );
+      },
+    );
+    if (!mounted || name == null) return false;
+    await PhantomActions().rename(
+      id: person.id,
+      name: name,
+      emoji: person.emoji,
+    );
     return true;
   }
 
@@ -231,7 +290,14 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
           ),
           maxLines: null,
         ),
-      if (entry.tags.isNotEmpty) ...[
+      if (GetIt.I.isRegistered<PeopleTagsCase>()) ...[
+        SizedBox(height: tt.rowGap),
+        PersonTagsBlock.forPlaceholder(
+          key: ValueKey(person.id),
+          personId: person.id,
+          onChanged: entry.onChanged,
+        ),
+      ] else if (entry.tags.isNotEmpty) ...[
         SizedBox(height: tt.rowGap),
         Wrap(
           spacing: tt.tightGap,
@@ -248,6 +314,10 @@ class _PhantomContextPanelState extends State<PhantomContextPanel> {
       ],
       PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
       SizedBox(height: tt.sectionGap),
+      OutlinedButton(
+        onPressed: _busy ? null : () => _run(entry, () => _rename(person)),
+        child: Text(l10n.renameContactMenuItem),
+      ),
       if (entry.onSuggestTie != null)
         OutlinedButton(
           onPressed: _busy ? null : entry.onSuggestTie,
