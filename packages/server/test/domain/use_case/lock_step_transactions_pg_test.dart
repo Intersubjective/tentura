@@ -10,6 +10,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
+import 'package:tentura_server/data/database/postgres_advisory_lock.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/service/lock_step_hook.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
@@ -19,7 +20,6 @@ import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
-import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/trust_ledger_port.dart';
 import 'package:tentura_server/domain/trust/ledger_evidence.dart';
 import 'package:tentura_server/domain/trust/trust_evidence_kind.dart';
@@ -163,7 +163,7 @@ Future<void> main() async {
           barrier,
           _mergePoint,
           merge,
-          probeHeldLock: probeScope,
+          probeLock: probeScope,
         );
       },
     );
@@ -202,7 +202,8 @@ Future<void> main() async {
         point,
         scenario,
         openTransactionsWhilePaused: waitsBeforeSnapshot(point) ? 0 : 1,
-        probeHeldLock: scenario.probeLock,
+        probeLock: scenario.probeLock,
+        lockIsHeldWhilePaused: point != LockStepHook.anchorBeforeScopeAttempt,
       );
     }
 
@@ -332,11 +333,12 @@ Future<void> _checkPause(
   String point,
   _Scenario scenario, {
   int openTransactionsWhilePaused = 1,
-  Future<void> Function()? probeHeldLock,
+  Future<void> Function()? probeLock,
+  bool lockIsHeldWhilePaused = true,
 }) async {
   expect(await scenario.read(), scenario.before, reason: 'before $point');
   expect(await fixture.openTransactions(), isEmpty);
-  await probeHeldLock?.call();
+  await probeLock?.call();
   final pending = _Pending(barrier, point, scenario);
   try {
     await pending.expectReached();
@@ -345,8 +347,12 @@ Future<void> _checkPause(
       hasLength(openTransactionsWhilePaused),
       reason: 'Unexpected PostgreSQL transaction state at $point.',
     );
-    if (probeHeldLock != null) {
-      await expectLater(probeHeldLock(), _lockUnavailable);
+    if (probeLock != null) {
+      if (lockIsHeldWhilePaused) {
+        await expectLater(probeLock(), _lockUnavailable);
+      } else {
+        await probeLock();
+      }
     }
     await pending.expectHeld();
   } finally {
@@ -354,7 +360,7 @@ Future<void> _checkPause(
     await pending.finish();
   }
   await pending.expectCommitted();
-  await probeHeldLock?.call();
+  await probeLock?.call();
 }
 
 final class _Pending {
@@ -522,10 +528,7 @@ WHERE datname = current_database()
           when checkpoint == LockStepHook.tagRestoreBeforeMemberFk =>
         _tagRestore(pair),
       LockStepPath.tag => _tag(pair),
-      LockStepPath.anchor => _anchor(
-        pair,
-        waitForScope: checkpoint == LockStepHook.anchorAfterScopeWait,
-      ),
+      LockStepPath.anchor => _anchor(pair, checkpoint: checkpoint),
       LockStepPath.import => _import(pair),
       LockStepPath.erasure => _erasure(pair),
       LockStepPath.tie => _tie(pair),
@@ -657,7 +660,7 @@ SELECT EXISTS (
     }
   }
 
-  Future<void> _probeMergeScope(String owner) {
+  Future<void> _probeOwnerScope(String owner) {
     return observer
         .runTx((tx) async {
           // Advisory locks have no NOWAIT clause. A short nonzero server
@@ -754,7 +757,7 @@ WHERE j.invitation_id = @code
       after: [
         ['done', pair.joiner],
       ],
-      probeLock: () => _probeMergeScope(pair.owner),
+      probeLock: () => _probeOwnerScope(pair.owner),
     );
   }
 
@@ -986,8 +989,9 @@ SELECT owner_id FROM public.phantom_tag_member WHERE tag_id = @tag AND phantom_i
     );
   }
 
-  Future<_Scenario> _anchor(_Pair pair, {required bool waitForScope}) async {
+  Future<_Scenario> _anchor(_Pair pair, {required String? checkpoint}) async {
     final person = await _person(pair);
+    final waitForScope = checkpoint == LockStepHook.anchorAfterScopeWait;
     Future<void> apply() async {
       final result = await getIt<ConstellationAnchorCase>().apply(
         viewerId: pair.owner,
@@ -1007,24 +1011,33 @@ SELECT owner_id FROM public.phantom_tag_member WHERE tag_id = @tag AND phantom_i
       expect(result.results.map((op) => op.status), [AnchorOpStatus.ok]);
     }
 
+    Future<void> applyAfterScopeWait() async {
+      // The observer can hold the scope even when the app has only one lease.
+      final scope = ['owner_graph:${pair.owner}'];
+      await observer.execute(
+        lockAdvisorySessionScopeSql,
+        parameters: scope,
+        timeout: ownerGraphWriteLimit,
+      );
+      final write = apply()..ignore();
+      try {
+        expect(
+          await waitsForOwnerGraphScope(observer, pair.owner, write),
+          isTrue,
+        );
+      } finally {
+        final unlocked = await observer.execute(
+          unlockAdvisorySessionScopeSql,
+          parameters: scope,
+          timeout: ownerGraphWriteLimit,
+        );
+        expect(unlocked.single.single, isTrue);
+        await write;
+      }
+    }
+
     return _Scenario(
-      run: waitForScope
-          ? () async {
-              late Future<void> write;
-              await whileOwnerGraphScopeHeld(
-                getIt<OwnerGraphTransactionPort>(),
-                pair.owner,
-                () async {
-                  write = apply()..ignore();
-                  expect(
-                    await waitsForOwnerGraphScope(observer, pair.owner, write),
-                    isTrue,
-                  );
-                },
-              );
-              await write;
-            }
-          : apply,
+      run: waitForScope ? applyAfterScopeWait : apply,
       read: () => _rows(
         '''
 SELECT x_units, y_units FROM public.constellation_anchor
@@ -1035,7 +1048,10 @@ WHERE viewer_id = @owner AND target_kind = 'PHANTOM' AND target_id = @person
       after: const [
         [9.5, 18.75],
       ],
-      probeLock: waitForScope ? () => _probeMergeScope(pair.owner) : null,
+      probeLock:
+          waitForScope || checkpoint == LockStepHook.anchorBeforeScopeAttempt
+          ? () => _probeOwnerScope(pair.owner)
+          : null,
     );
   }
 
