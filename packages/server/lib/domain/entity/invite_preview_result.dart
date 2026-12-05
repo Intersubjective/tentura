@@ -5,7 +5,7 @@ import 'package:tentura_server/domain/entity/user_entity.dart';
 /// `InvitationEntity.isAccepted` / `InvitationEntity.isExpiredWithTtl`). No `revoked`
 /// state is modeled in Phase 0 — a deleted invitation row reads back as
 /// [InviteCodeStatus.invalid].
-enum InviteCodeStatus { available, consumed, expired, invalid }
+enum InviteCodeStatus { available, consumed, expired, invalid, blocked }
 
 /// Who the caller is relative to the invite issuer. Anonymous when the request
 /// carries no (non-anon) JWT; self-invite is surfaced as [isInviter] and blocked.
@@ -23,16 +23,21 @@ class InvitePreviewResult {
     this.phantomInvite = false,
   });
 
-  /// The recipient already received this Request separately from the invite.
-  /// A block still hides the issuer and the Request content and forbids joining.
-  InvitePreviewResult.previouslySharedRequest({String? requestId})
+  const InvitePreviewResult.blocked()
+    : codeStatus = InviteCodeStatus.blocked,
+      callerStatus = InviteCallerStatus.existingUser,
+      inviter = null,
+      beacon = null,
+      phantomInvite = false;
+
+  /// A bare contact link for a recipient who already received a Request
+  /// separately from the invite.
+  const InvitePreviewResult.previouslySharedRequest()
     : codeStatus = InviteCodeStatus.available,
       callerStatus = InviteCallerStatus.existingUser,
       inviter = null,
       phantomInvite = false,
-      beacon = requestId == null
-          ? null
-          : InvitePreviewBeacon.lapsedRequest(id: requestId, title: '');
+      beacon = null;
 
   final InviteCodeStatus codeStatus;
   final InviteCallerStatus callerStatus;
@@ -46,6 +51,7 @@ class InvitePreviewResult {
 
   /// Hint the landing uses to pick the primary CTA. Derived, not stored.
   String get suggestedAction {
+    if (codeStatus == InviteCodeStatus.blocked) return codeStatus.name;
     if (codeStatus == InviteCodeStatus.invalid || inviter == null) {
       return 'invalid';
     }

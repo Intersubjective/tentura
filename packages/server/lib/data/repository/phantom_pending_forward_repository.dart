@@ -106,6 +106,20 @@ ORDER BY f.created_at DESC, f.id DESC
       .exists();
 
   @override
+  Future<bool> hasRequestShare({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+  }) => _database.managers.phantomPendingForwards
+      .filter(
+        (row) =>
+            row.phantomId.id(phantomId) &
+            row.senderId.id(senderId) &
+            row.beaconId.id(beaconId),
+      )
+      .exists();
+
+  @override
   Future<bool> hasPendingRequestAlreadyForwardedTo({
     required String phantomId,
     required String senderId,

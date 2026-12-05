@@ -221,15 +221,16 @@ final class InvitationCase extends UseCaseBase {
       if (codeStatus == InviteCodeStatus.available &&
           phantomId != null &&
           pendingForwards != null &&
+          (requestId == null || opened) &&
           await pendingForwards.hasPendingRequestAlreadyForwardedTo(
             phantomId: phantomId,
             senderId: invitation.issuer.id,
             recipientId: callerUserId,
             beaconId: requestId,
           )) {
-        return InvitePreviewResult.previouslySharedRequest(
-          requestId: requestId,
-        );
+        return requestId == null
+            ? const InvitePreviewResult.previouslySharedRequest()
+            : const InvitePreviewResult.blocked();
       }
       if (opened &&
           codeStatus == InviteCodeStatus.available &&
@@ -240,7 +241,9 @@ final class InvitationCase extends UseCaseBase {
           requestId: requestId,
         );
       }
-      return invalid;
+      return await _isRequestInvite(invitation, requestId)
+          ? const InvitePreviewResult.blocked()
+          : invalid;
     }
 
     final excerpt = await _previewBeaconForInvite(
@@ -296,6 +299,32 @@ final class InvitationCase extends UseCaseBase {
     );
   }
 
+  Future<bool> _isRequestInvite(
+    InvitationEntity invitation,
+    String? requestId,
+  ) async {
+    final beaconId = invitation.beaconId;
+    if (beaconId != null) {
+      try {
+        return await _inviteBeaconKind(beaconId) == BeaconKind.request;
+      } on IdNotFoundException {
+        return false;
+      } on BeaconStructuralOnlyException {
+        return false;
+      }
+    }
+    final phantomId = invitation.phantomId;
+    final pendingForwards = _pendingForwards;
+    return requestId != null &&
+        phantomId != null &&
+        pendingForwards != null &&
+        await pendingForwards.hasRequestShare(
+          phantomId: phantomId,
+          senderId: invitation.issuer.id,
+          beaconId: requestId,
+        );
+  }
+
   Future<_InviteExcerpt?> _previewBeaconForInvite(
     InvitationEntity invitation,
     InviteCodeStatus codeStatus,
@@ -332,6 +361,7 @@ final class InvitationCase extends UseCaseBase {
           }
           deliveredTo = callerUserId;
         case InviteCodeStatus.invalid:
+        case InviteCodeStatus.blocked:
         case InviteCodeStatus.expired:
           return null;
       }

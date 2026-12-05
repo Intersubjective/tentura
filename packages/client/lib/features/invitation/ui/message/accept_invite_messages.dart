@@ -28,6 +28,16 @@ final class InviteNotFoundMessage extends LocalizableMessage {
   String get toRu => 'Мы не нашли это приглашение.';
 }
 
+final class InviteUnavailableToYouMessage extends LocalizableMessage {
+  const InviteUnavailableToYouMessage();
+
+  @override
+  String get toEn => 'This invite is unavailable to you.';
+
+  @override
+  String get toRu => 'Это приглашение недоступно для вас.';
+}
+
 final class InviteOwnInviteMessage extends LocalizableMessage {
   const InviteOwnInviteMessage();
 
