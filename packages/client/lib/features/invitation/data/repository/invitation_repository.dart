@@ -228,7 +228,10 @@ class InvitationRepository implements RequestInvitePreviewPort {
       _remoteApiService.getAuthenticatedJson,
       requestId: requestId,
     );
-    if (preview.codeStatus != InviteCodeStatus.invalid) return preview;
+    if (preview.codeStatus != InviteCodeStatus.blocked &&
+        preview.codeStatus != InviteCodeStatus.invalid) {
+      return preview;
+    }
 
     // Record the signed-in opening without attempting to claim the invite.
     return _fetchInvitePreview(

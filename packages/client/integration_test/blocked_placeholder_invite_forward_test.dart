@@ -109,8 +109,8 @@ void main() {
         Uri(path: link.path, query: link.query).toString(),
       );
 
-      final unknownInvite = find.textContaining(
-        RegExp(r'^We couldn[’\x27]t find this invite\.?$'),
+      final blockedInvite = find.text(
+        'This invite is unavailable to you.',
         findRichText: true,
       );
       await pumpUntil(
@@ -121,13 +121,16 @@ void main() {
       final preview =
           jsonDecode(_invitePreviewResult()!) as Map<String, Object?>;
       expect(preview['status'], 200);
-      final body = preview['body']! as Map<String, Object?>;
-      expect(body['codeStatus'], 'invalid');
-      expect(body, isNot(contains('beacon')));
+      expect(preview['body'], {
+        'inviter': null,
+        'codeStatus': 'blocked',
+        'callerStatus': 'existing-user',
+        'suggestedAction': 'blocked',
+      });
 
-      final sawUnknownInvite =
-          unknownInvite.evaluate().isNotEmpty ||
-          await tryPumpUntilVisible(tester, unknownInvite);
+      final sawBlockedInvite =
+          blockedInvite.evaluate().isNotEmpty ||
+          await tryPumpUntilVisible(tester, blockedInvite);
       expect(find.text(title), findsNothing);
 
       await logout(tester);
@@ -145,7 +148,7 @@ void main() {
 
       expect(
         {
-          'blocked account saw unknown-invite message': sawUnknownInvite,
+          'blocked account saw unavailable-invite message': sawBlockedInvite,
           'lapsed status': find
               .descendant(
                 of: rowContents,
@@ -162,7 +165,7 @@ void main() {
               .length,
         },
         {
-          'blocked account saw unknown-invite message': true,
+          'blocked account saw unavailable-invite message': true,
           'lapsed status': 1,
           'pending status': 0,
         },

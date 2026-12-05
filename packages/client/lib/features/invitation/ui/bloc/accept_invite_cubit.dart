@@ -167,13 +167,19 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
       _effects.emit(NavigatePush(beaconDetailPathFor(id, isPost: false)));
       return;
     }
-    if (preview.codeStatus != InviteCodeStatus.available) {
-      _finishWithMessage(
-        preview.codeStatus == InviteCodeStatus.invalid
-            ? const InviteNotFoundMessage()
-            : const InviteNoLongerValidMessage(),
-      );
-      return;
+    switch (preview.codeStatus) {
+      case InviteCodeStatus.blocked:
+        _finishWithMessage(const InviteUnavailableToYouMessage());
+        return;
+      case InviteCodeStatus.invalid:
+        _finishWithMessage(const InviteNotFoundMessage());
+        return;
+      case InviteCodeStatus.consumed:
+      case InviteCodeStatus.expired:
+        _finishWithMessage(const InviteNoLongerValidMessage());
+        return;
+      case InviteCodeStatus.available:
+        break;
     }
     switch (preview.callerStatus) {
       case InviteCallerStatus.isInviter:

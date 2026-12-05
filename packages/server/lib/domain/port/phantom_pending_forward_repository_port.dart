@@ -43,6 +43,13 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String beaconId,
   });
 
+  /// Whether this Request link belongs to the placeholder, in any share state.
+  Future<bool> hasRequestShare({
+    required String phantomId,
+    required String senderId,
+    required String beaconId,
+  });
+
   /// Whether this placeholder has a pending Request that the sender already
   /// forwarded directly to this recipient. With [beaconId], match that Request.
   Future<bool> hasPendingRequestAlreadyForwardedTo({

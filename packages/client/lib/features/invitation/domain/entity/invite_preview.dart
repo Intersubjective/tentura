@@ -39,13 +39,14 @@ class InvitePreview {
   bool get isAvailable => codeStatus == InviteCodeStatus.available;
 }
 
-enum InviteCodeStatus { available, consumed, expired, invalid }
+enum InviteCodeStatus { available, consumed, expired, invalid, blocked }
 
 extension InviteCodeStatusX on InviteCodeStatus {
   static InviteCodeStatus fromWire(String wire) => switch (wire) {
     'available' => InviteCodeStatus.available,
     'consumed' => InviteCodeStatus.consumed,
     'expired' => InviteCodeStatus.expired,
+    'blocked' => InviteCodeStatus.blocked,
     _ => InviteCodeStatus.invalid,
   };
 }

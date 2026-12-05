@@ -1295,27 +1295,23 @@ mutation CheckSavedEmail($value: String!) {
           viewer: viewer,
           requestId: _requestId,
         );
-        for (final reply in [preview, requestPreview]) {
-          expect(reply['codeStatus'], 'available');
-          expect(reply['callerStatus'], 'existing-user');
-        }
+        expect(preview['codeStatus'], 'available');
+        expect(preview['callerStatus'], 'existing-user');
         expect(preview['beacon'], isNull);
-        expect(requestPreview['beacon'], containsPair('id', _requestId));
         if (blocked) {
-          // The fixture already forwarded this Request to the viewer. The
-          // block leaves only a redacted, lapsed preview of that Request.
-          for (final reply in [preview, requestPreview]) {
-            expect(reply['inviter'], isNull);
-            expect(reply['suggestedAction'], 'invalid');
-          }
-          expect(requestPreview['beacon'], {
-            'id': _requestId,
-            'kind': 'request',
-            'lapsed': true,
-            'title': '',
-            'snippet': '',
-            'description': '',
+          expect(preview['inviter'], isNull);
+          expect(preview['suggestedAction'], 'invalid');
+          // A prior forward grants no Request excerpt in the blocked preview.
+          expect(requestPreview._data, {
+            'inviter': null,
+            'codeStatus': 'blocked',
+            'callerStatus': 'existing-user',
+            'suggestedAction': 'blocked',
           });
+        } else {
+          expect(requestPreview['codeStatus'], 'available');
+          expect(requestPreview['callerStatus'], 'existing-user');
+          expect(requestPreview['beacon'], containsPair('id', _requestId));
         }
 
         final activity = await api.query(viewer, _activity);
