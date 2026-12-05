@@ -188,6 +188,14 @@ class GraphController<N, E> with ChangeNotifier {
   /// Viewport size in logical pixels, or null before the first layout.
   Size? get viewportSize => _viewportPixelSize;
 
+  /// Sets the measured viewport before building its graph, so a camera fit
+  /// during that layout uses the same dimensions as the first paint.
+  void setViewportSizeForLayout(Size size) {
+    if (_viewportPixelSize == size) return;
+    _viewportPixelSize = size;
+    _syncActualViewportFromPixelSize();
+  }
+
   /// Number of times [_requestSceneLayout] has started. For tests only.
   @visibleForTesting
   int get relayoutInvocationCount => _relayoutInvocationCount;

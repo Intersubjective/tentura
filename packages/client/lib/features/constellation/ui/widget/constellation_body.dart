@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -703,6 +704,13 @@ class _ConstellationBodyState extends State<ConstellationBody>
   }
 
   void _onZoomLevel() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
     setState(() {});
   }
 
@@ -1880,37 +1888,33 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 );
                 final cubit = context.read<ConstellationCubit>();
 
-                if (state.status is StateIsLoading && state.field == null) {
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      const Center(child: TenturaCircularProgress()),
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: LinearPiActive.builder(context, true),
+                final fieldReady =
+                    state.resolvedField != null && cubit.layoutEgoId.isNotEmpty;
+                Widget? loadOverlay;
+                if (!fieldReady) {
+                  if (state.loadError case final error?) {
+                    loadOverlay = ScreenLoadErrorPanel(
+                      details: describeScreenLoadError(
+                        error: error,
+                        l10n: L10n.of(context)!,
                       ),
-                    ],
-                  );
+                      onRetry: () => unawaited(cubit.load()),
+                    );
+                  } else if (state.status is StateIsLoading) {
+                    loadOverlay = Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        const Center(child: TenturaCircularProgress()),
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          child: LinearPiActive.builder(context, true),
+                        ),
+                      ],
+                    );
+                  }
                 }
-
-                final loadError = state.loadError;
-                if (loadError != null && state.field == null) {
-                  return ScreenLoadErrorPanel(
-                    details: describeScreenLoadError(
-                      error: loadError,
-                      l10n: L10n.of(context)!,
-                    ),
-                    onRetry: () => unawaited(cubit.load()),
-                  );
-                }
-
-                final resolved = state.resolvedField;
-                if (resolved == null || cubit.layoutEgoId.isEmpty) {
-                  return const SizedBox.shrink();
-                }
-
                 final panelVisible = state.hasContextPanel;
                 final compactPanel = _compactContextPanelOpen(
                   context,
@@ -2017,13 +2021,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
                           builder: (context, bodyConstraints) => Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _buildCappedFieldTopChrome(
-                                context,
-                                bodyConstraints.maxHeight,
-                                state,
-                                cubit,
-                                hideMapChrome: compactPanel,
-                              ),
+                              if (fieldReady)
+                                _buildCappedFieldTopChrome(
+                                  context,
+                                  bodyConstraints.maxHeight,
+                                  state,
+                                  cubit,
+                                  hideMapChrome: compactPanel,
+                                ),
                               if (cubit.phantomsEnabled)
                                 if (state.field
                                     case final ConstellationField field)
@@ -2036,8 +2041,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                               Expanded(
                                 child: IndexedStack(
                                   index:
-                                      state.viewMode ==
-                                          ConstellationViewMode.map
+                                      !fieldReady ||
+                                          state.viewMode ==
+                                              ConstellationViewMode.map
                                       ? 0
                                       : 1,
                                   sizing: StackFit.expand,
@@ -2058,15 +2064,37 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                             _noteMapStackHeight(
                                               mapConstraints.maxHeight,
                                             );
-                                            return ClipRect(
-                                              child: _buildGraphStack(
-                                                context,
-                                                cubit,
-                                                cubit.state,
-                                                cubit.graphSceneLayoutAlgorithm,
-                                                panelVisible,
-                                                compactSheetExpanded,
-                                              ),
+                                            if (fieldReady) {
+                                              cubit.prepareFieldMapLayout(
+                                                mapConstraints.biggest,
+                                                _cameraViewportInsets(
+                                                  context,
+                                                  panelVisible,
+                                                ),
+                                              );
+                                            }
+                                            // The empty canvas establishes its
+                                            // viewport while the Field loads.
+                                            return Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                Visibility(
+                                                  visible: fieldReady,
+                                                  maintainState: true,
+                                                  child: ClipRect(
+                                                    child: _buildGraphStack(
+                                                      context,
+                                                      cubit,
+                                                      cubit.state,
+                                                      cubit
+                                                          .graphSceneLayoutAlgorithm,
+                                                      panelVisible,
+                                                      compactSheetExpanded,
+                                                    ),
+                                                  ),
+                                                ),
+                                                ?loadOverlay,
+                                              ],
                                             );
                                           },
                                         );
