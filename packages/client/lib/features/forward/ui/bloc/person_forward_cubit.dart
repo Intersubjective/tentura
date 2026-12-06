@@ -226,7 +226,7 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
     final person = state.person;
     final row = state.selectedRow;
     if (case_ == null || person == null || row == null) return;
-    if (!person.isMutuallyVisible || !row.isEligible) return;
+    if (!state.isPersonReachable || !row.isEligible) return;
 
     if (person.availability.blocksNewRequestsOn(_todayUtc())) {
       _effects.emit(

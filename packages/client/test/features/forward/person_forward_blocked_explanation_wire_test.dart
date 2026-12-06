@@ -30,18 +30,21 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
+import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/use_case/person_forward_case.dart';
 import 'package:tentura/features/forward/domain/entity/person_forward_row.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/message/person_forward_messages.dart';
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
+import 'package:tentura/features/profile/domain/exception.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -143,6 +146,10 @@ Future<_Contacts> _signedInContacts() async {
 }
 
 class _RecipientWire {
+  _RecipientWire({this.bondOnly = false});
+
+  final bool bondOnly;
+  late final PersonForwardCase personForwardCase;
   bool blocked = false;
   bool involvementUnavailable = false;
   bool profileUnavailable = false;
@@ -167,9 +174,10 @@ class _RecipientWire {
                 'display_name': 'Dave',
                 'handle': null,
                 'description': '',
-                'my_vote': 1,
-                'trusts_viewer': true,
-                'is_mutual_friend': true,
+                'my_vote': bondOnly ? 0 : 1,
+                'trusts_viewer': !bondOnly,
+                'is_mutual_friend': !bondOnly,
+                'shares_active_context': bondOnly,
                 'image': null,
                 'scores': <Object>[],
                 'user_presence': null,
@@ -180,10 +188,16 @@ class _RecipientWire {
       case 'BeaconInvolvementsData':
         return _involvementResponse();
       case 'ForwardBeacon':
-        expect(blocked, isTrue, reason: 'recipient blocks before Send');
+        expect(
+          blocked || bondOnly,
+          isTrue,
+          reason: 'the fixture permits only a blocked send or a bond-only send',
+        );
         expect(request.variables['recipientIds'], [_dave]);
         expect(request.variables['beaconId'], _beaconId);
-        return _forwardResponse(blockedSkipped: [_dave]);
+        return blocked
+            ? _forwardResponse(blockedSkipped: [_dave])
+            : _forwardResponse(delivered: [_dave]);
       default:
         throw StateError('Unexpected operation ${request.operationName}');
     }
@@ -192,10 +206,11 @@ class _RecipientWire {
 
 Future<void> _withRecipient(
   UiEffectPort effects,
-  Future<void> Function(PersonForwardCubit cubit, _RecipientWire wire) body,
-) async {
+  Future<void> Function(PersonForwardCubit cubit, _RecipientWire wire) body, {
+  bool bondOnly = false,
+}) async {
   final contacts = await _signedInContacts();
-  final wire = _RecipientWire();
+  final wire = _RecipientWire(bondOnly: bondOnly);
   try {
     await withRemoteWire(
       {},
@@ -208,17 +223,18 @@ Future<void> _withRecipient(
           beacons,
           buildTestRealtimeSync().port,
         );
+        wire.personForwardCase = PersonForwardCase(
+          forwards,
+          beacons,
+          profiles,
+          contacts.authLocal,
+          contacts.contactsCase,
+          env: const Env(),
+          logger: Logger('test'),
+        );
         final cubit = PersonForwardCubit(
           personId: _dave,
-          personForwardCase: PersonForwardCase(
-            forwards,
-            beacons,
-            profiles,
-            contacts.authLocal,
-            contacts.contactsCase,
-            env: const Env(),
-            logger: Logger('test'),
-          ),
+          personForwardCase: wire.personForwardCase,
           effects: effects,
         );
         try {
@@ -237,6 +253,12 @@ Future<void> _withRecipient(
         }
       },
       responseFor: wire.answer,
+      selectResponse: (query, data) {
+        if (bondOnly && data.containsKey('user')) {
+          expect(query, contains('shares_active_context'));
+        }
+        return data;
+      },
       errorFor: (request) async {
         if (wire.profileUnavailable &&
             request.operationName == 'UsersFetchByIds') {
@@ -262,6 +284,145 @@ void main() {
       await GetIt.I.unregister<ContactNameStore>();
       await store.dispose();
     }
+  });
+
+  group('Request reachability', () {
+    test('a shared active Request grants the Send primary action', () async {
+      final effects = FakeUiEffectPort();
+      await _withRecipient(effects, (cubit, _) async {
+        final person = cubit.state.person!;
+        expect(person.sharesActiveContext, isTrue);
+        expect(person.isMutuallyVisible, isFalse);
+        expect(ForwardCandidate(profile: person).canForwardTo, isTrue);
+
+        final policy = PersonActionPolicy.from(
+          person,
+          isSelf: false,
+          isBlocked: false,
+        );
+        expect(
+          (policy.visibilityState.name, policy.primaryAction),
+          ('sharedContext', PersonPrimaryAction.sendRequest),
+        );
+      }, bondOnly: true);
+    });
+
+    test(
+      'a bond-only recipient can receive a Request until unreadable',
+      () async {
+        final effects = FakeUiEffectPort();
+        await _withRecipient(effects, (cubit, wire) async {
+          expect(cubit.state.person?.sharesActiveContext, isTrue);
+          cubit.selectBeacon(_beaconId);
+          expect(cubit.state.selectedRow?.isEligible, isTrue);
+          final canSend = cubit.state.canSend;
+          await cubit.send().timeout(const Duration(seconds: 10));
+          final deliveredBeaconId = cubit.state.lastDeliveredBeaconId;
+          final forwardRequests = wire.sent
+              .where((request) => request.operationName == 'ForwardBeacon')
+              .toList();
+
+          cubit.selectBeacon(_beaconId);
+          expect(cubit.state.selectedBeaconId, _beaconId);
+          wire.blocked = true;
+          await expectLater(
+            wire.personForwardCase
+                .load(_dave)
+                .timeout(const Duration(seconds: 10)),
+            throwsA(isA<ProfileFetchException>()),
+          );
+          await cubit.load().timeout(const Duration(seconds: 10));
+          final unreadable = cubit.state.person!;
+          expect(unreadable.id, _dave);
+          expect(unreadable.sharesActiveContext, isFalse);
+          expect(ForwardCandidate(profile: unreadable).canForwardTo, isFalse);
+          expect(cubit.state.selectedBeaconId, isNull);
+          expect(cubit.state.canSend, isFalse);
+          expect(cubit.state.loadError, isNull);
+          expect(effects.emitted.whereType<ShowError>(), isEmpty);
+
+          expect(
+            (canSend, deliveredBeaconId, forwardRequests.length),
+            (true, _beaconId, 1),
+            reason:
+                'the Request must be selectable and delivered through the bond',
+          );
+        }, bondOnly: true);
+      },
+    );
+
+    testWidgets('the forwarding screen offers Send to a bond-only recipient', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      GetIt.I
+        ..registerSingleton<AppNavigator>(_UnusedNavigator())
+        ..registerSingleton<Logger>(Logger('BondForwardTest'));
+      addTearDown(() async {
+        await GetIt.I.unregister<AppNavigator>();
+        await GetIt.I.unregister<Logger>();
+      });
+
+      await tester.runAsync(
+        () => _withRecipient(FakeUiEffectPort(), (cubit, _) async {
+          final screen = ScreenCubit(FakeUiEffectPort());
+          try {
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: locale,
+                theme: TenturaTheme.light(),
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                home: TenturaResponsiveScope(
+                  child: MultiBlocProvider(
+                    providers: [
+                      BlocProvider<PersonForwardCubit>.value(value: cubit),
+                      BlocProvider<ScreenCubit>.value(value: screen),
+                    ],
+                    child: Scaffold(
+                      body: BlocBuilder<PersonForwardCubit, PersonForwardState>(
+                        builder: (context, state) =>
+                            personForwardBodyForTest(state: state),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            final request = find.text(_beacon.title);
+            expect(request, findsOneWidget);
+            await tester.tap(request);
+            await tester.pumpAndSettle();
+
+            final send = find.widgetWithText(
+              FilledButton,
+              l10n.beaconForwardPersonSend,
+            );
+            expect(
+              (
+                find
+                    .text(l10n.beaconForwardPersonUnreachable('Dave'))
+                    .evaluate()
+                    .length,
+                tester
+                    .widgetList<FilledButton>(send)
+                    .where((button) => button.onPressed != null)
+                    .length,
+              ),
+              (0, 1),
+              reason: 'the bond makes the Request selectable and enables Send',
+            );
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await screen.close();
+          }
+        }, bondOnly: true),
+      );
+    });
   });
 
   test(

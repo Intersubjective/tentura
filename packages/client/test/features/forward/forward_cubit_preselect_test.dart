@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
+import 'package:mockito/mockito.dart';
 
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -17,6 +19,8 @@ import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 
+import '../../support/bond_only_user_wire.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 
@@ -202,7 +206,69 @@ Future<void> _disposeHarness(
   await harness.store.dispose();
 }
 
+class _UnusedBeaconRepository extends Mock implements BeaconRepository {}
+
 void main() {
+  group('Request reachability', () {
+    test(
+      'a previous participant reachable through a bond is suggested',
+      () async {
+        const peerId = 'U-lineage';
+        final sent = <WireSent>[];
+        await withRemoteWire(
+          {
+            'ForwardCandidatesFetch': bondOnlyUserWire(
+              id: peerId,
+              name: 'Previous participant',
+            ),
+          },
+          sent,
+          (remote) async {
+            final realtime = buildTestRealtimeSync();
+            final repository = ForwardRepository(
+              remote,
+              _UnusedBeaconRepository(),
+              realtime.port,
+            );
+            addTearDown(realtime.port.dispose);
+            addTearDown(repository.dispose);
+            final profile = (await repository.fetchForwardCandidates()).single;
+            expect(profile.id, peerId);
+            expect(profile.sharesActiveContext, isTrue);
+            expect(profile.isMutuallyVisible, isFalse);
+
+            final beacon = _beacon(lineageParentBeaconId: 'B-parent');
+            final harness = await _buildHarness(
+              involvement: _involvement(beacon),
+              profileExtras: [profile],
+              lineage: const LineageForwardSuggestions(
+                sourceBeaconId: 'B-draft',
+                rootBeaconId: 'B-parent',
+                suggestedNote: '',
+                suggestions: [
+                  LineageForwardSuggestion(
+                    userId: peerId,
+                    group: LineageSuggestionGroup.involved,
+                    reasonCode: 'involved',
+                    autoSelect: true,
+                  ),
+                ],
+              ),
+            );
+            addTearDown(() => _disposeHarness(harness));
+            final load = await harness.forwardCase.loadForwardCandidates(
+              beaconId: beacon.id,
+            );
+            expect(load.lineageSuggestions.map((candidate) => candidate.id), [
+              peerId,
+            ]);
+            expect(load.lineageSuggestions.single.canForwardTo, isTrue);
+          },
+        );
+      },
+    );
+  });
+
   test(
     'preselectLineageSuggestions checks autoSelect lineage rows once',
     () async {

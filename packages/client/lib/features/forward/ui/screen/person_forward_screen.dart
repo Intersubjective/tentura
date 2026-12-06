@@ -122,11 +122,11 @@ class _PersonForwardBody extends StatelessWidget {
         tt.sectionGap,
       ),
       children: [
-        if (!person.isMutuallyVisible) ...[
+        if (!state.isPersonReachable) ...[
           _UnreachableBanner(personName: person.shownName, personId: person.id),
           SizedBox(height: tt.sectionGap),
         ],
-        if (isPaused && person.isMutuallyVisible) ...[
+        if (isPaused && state.isPersonReachable) ...[
           _AvailabilityPausedBanner(
             personName: person.shownName,
             resumeOn: availability.resumeOn!,
@@ -276,7 +276,7 @@ class _PersonForwardRowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final enabled = row.isEligible && (state.person?.isMutuallyVisible ?? false);
+    final enabled = row.isEligible && state.isPersonReachable;
     final alreadySent = row.block == PersonForwardBlock.alreadySent;
     final showForwardEdgeActions = alreadySent && row.isForwardEdgeCancellable;
     final muted = !enabled;
@@ -291,9 +291,9 @@ class _PersonForwardRowTile extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(tt.cardRadius),
           onTap: enabled
-              ? () => context
-                    .read<PersonForwardCubit>()
-                    .selectBeacon(row.beacon.id)
+              ? () => context.read<PersonForwardCubit>().selectBeacon(
+                  row.beacon.id,
+                )
               : alreadySent
               ? () => unawaited(
                   context.router.push(
@@ -366,9 +366,9 @@ class _PersonForwardRowTile extends StatelessWidget {
                       size: tt.iconSize,
                     ),
                     onPressed: () => unawaited(
-                      context
-                          .read<PersonForwardCubit>()
-                          .cancelSelectedOr(row.beacon.id),
+                      context.read<PersonForwardCubit>().cancelSelectedOr(
+                        row.beacon.id,
+                      ),
                     ),
                   ),
                 ],
@@ -524,7 +524,7 @@ class _NewRequestButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final reachable = context.select<PersonForwardCubit, bool>(
-      (c) => c.state.person?.isMutuallyVisible ?? false,
+      (c) => c.state.isPersonReachable,
     );
     return TextButton.icon(
       onPressed: reachable && enabled

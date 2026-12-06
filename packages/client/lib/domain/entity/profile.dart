@@ -119,7 +119,7 @@ abstract class Profile with _$Profile implements Likable, Scorable {
       subjectExplicitlyTrustsViewer || reverseMeritRankPositive;
 
   /// Two-way visibility: each direction is explicit trust or positive MeritRank.
-  /// Drives the open/closed eye badge and forward reachability.
+  /// Drives the trust-based eye badge.
   bool get isMutuallyVisible => viewerCanSeeSubject && subjectCanSeeViewer;
 
   /// Reverse MeritRank only — not incoming explicit trust.

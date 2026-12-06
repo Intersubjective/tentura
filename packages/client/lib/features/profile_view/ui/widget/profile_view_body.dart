@@ -70,7 +70,6 @@ class ProfileViewBody extends StatelessWidget {
               isSelf: isSelf,
               isBlocked: false,
               todayUtc: todayUtc,
-              sharesActiveContext: sharedContexts.isNotEmpty,
             );
 
             return Column(
@@ -261,9 +260,10 @@ class _ProfileVisibilitySection extends StatelessWidget {
 
   String _line() => switch (policy.visibilityState) {
     PersonVisibilityState.mutual => l10n.profileEyeOpen,
-    PersonVisibilityState.sharedContext => l10n.profileVisibilitySharedContext(
-      sharedContexts.first.title,
-    ),
+    PersonVisibilityState.sharedContext => switch (sharedContexts.firstOrNull) {
+      final shared? => l10n.profileVisibilitySharedContext(shared.title),
+      null => l10n.profileVisibilitySharedContextNote,
+    },
     PersonVisibilityState.viewerOnly ||
     PersonVisibilityState.subjectOnly ||
     PersonVisibilityState.neither => l10n.profileEyeClosed,

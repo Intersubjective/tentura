@@ -6575,29 +6575,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   final _viewerTrustsIds = <String>{};
   final _trustsViewerIds = <String>{};
 
-  /// [Profile.isMutuallyVisible] (and the "closed eye" copy it drives in the
-  /// reused graph person context panel) is derived from the *old*,
-  /// per-direction trust/MeritRank fields (`myVote`, `subjectExplicitlyTrustsViewer`,
-  /// `score`/`rScore`) — the exact asymmetric model D14/UNIT04 superseded.
-  /// Every peer in `field.peers` is already guaranteed mutually visible by
-  /// `person_visible_peers_symmetric` (that guarantee is *why* they're in the
-  /// field at all), so defaulting these fields to false — as a bare
-  /// `ConstellationPerson`→`Profile` mapping does — makes the panel falsely
-  /// claim "no two-way visibility" for every peer. Fix it using only data
-  /// Constellation is actually allowed to have without violating wire hygiene
-  /// (§9.1 forbids ever setting `score`/`rScore` from this feature — those
-  /// are MeritRank-shaped fields and this reused widget may render a score
-  /// badge from them elsewhere): if a **tier-1** (explicit `vote_user`) edge
-  /// exists between the viewer and this peer in either direction — checked
-  /// against `field.edges`, the full closure over the graph peer set, not
-  /// just the resolved tree — mark that direction's explicit-trust flag
-  /// true. That's an honest, score-free signal, and matches this specific
-  /// peer's real data in the common case (a direct, explicit connection).
-  /// A peer reached only via a tier-2/derived path, or with no edge to the
-  /// viewer in `field.edges` at all (e.g. a request-author-only profile),
-  /// still can't honestly be marked "explicit"; the panel's person-context
-  /// cubit swaps in the server profile on selection, which
-  /// carries the real visibility flags.
+  /// Keep direct trust available for the panel's trust toggle before its
+  /// authoritative profile arrives. Field edges do not supply a profile's
+  /// MeritRank scores or active Request bond.
   Profile _profileFromPeer(ConstellationPerson peer) {
     final field = state.field;
     if (!identical(field, _viewerEdgesSource)) {

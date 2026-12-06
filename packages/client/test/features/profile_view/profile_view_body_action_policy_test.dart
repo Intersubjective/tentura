@@ -116,12 +116,66 @@ void main() {
     int countFilledButtons(WidgetTester tester) =>
         tester.widgetList<FilledButton>(find.byType(FilledButton)).length;
 
+    group('Request reachability', () {
+      for (final hasBond in [false, true]) {
+        testWidgets(
+          hasBond
+              ? 'the profile offers Send when the bond has no Request title'
+              : 'a Request title alone does not grant Send on the profile',
+          (tester) async {
+            const locale = Locale('ru');
+            await usePhoneSurface(tester);
+            await pumpBody(
+              tester,
+              subject: Profile(
+                id: 'U-peer',
+                displayName: 'Алиса',
+                sharesActiveContext: hasBond,
+              ),
+              viewer: const Profile(id: 'U-viewer', displayName: 'Viewer'),
+              locale: locale,
+              peopleTagsEnabled: false,
+              sharedContexts: hasBond
+                  ? const []
+                  : const [(beaconId: 'B1', title: 'Помощь')],
+            );
+
+            expect(tester.takeException(), isNull);
+            final l10n = lookupL10n(locale);
+            expect(find.byType(TenturaAvatar), findsOneWidget);
+            final send = find.widgetWithText(
+              FilledButton,
+              l10n.profileSendRequestTo,
+            );
+            if (!hasBond) {
+              expect(send, findsNothing);
+              expect(find.text(l10n.profileSendRequestTo), findsNothing);
+              return;
+            }
+            expect(send, findsOneWidget);
+            expect(tester.widget<FilledButton>(send).onPressed, isNotNull);
+            await tester.ensureVisible(send);
+            await tester.tap(send);
+            await tester.pump();
+            expect(
+              effects.emitted.whereType<NavigatePush>().map((e) => e.path),
+              ['$kPathForwardPerson/U-peer'],
+            );
+          },
+        );
+      }
+    });
+
     for (final locale in const [Locale('en'), Locale('ru')]) {
       testWidgets(
         'bond-only peer shows shared-context lines and Send (${locale.languageCode})',
         (tester) async {
           const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-          const subject = Profile(id: 'U-peer', displayName: 'Peer');
+          const subject = Profile(
+            id: 'U-peer',
+            displayName: 'Peer',
+            sharesActiveContext: true,
+          );
           await pumpBody(
             tester,
             subject: subject,

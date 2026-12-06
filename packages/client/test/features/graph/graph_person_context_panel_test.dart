@@ -112,7 +112,14 @@ Future<void> _pumpPanel(
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
-  final ctx = contextCubit ?? _StubContextCubit();
+  final ctx =
+      contextCubit ??
+      _StubContextCubit(
+        GraphPersonContextState(
+          selectedProfile: profile,
+          hasLoadedAuthoritativeProfile: true,
+        ),
+      );
   final fx = effects ?? FakeUiEffectPort();
   addTearDown(ctx.close);
   addTearDown(graphCubit.close);

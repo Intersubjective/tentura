@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
@@ -21,13 +22,18 @@ import 'package:tentura/features/graph/domain/entity/graph_edge_colors.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_cubit.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
+import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/fake_person_shared_context_port.dart';
 import '../../support/graph_trust_write_fixture.dart';
+import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
@@ -95,6 +101,119 @@ void main() {
     setUp(() => harness = _Harness());
 
     tearDown(() => harness.dispose());
+
+    group('Request reachability', () {
+      test(
+        'only a successful profile read marks the selection authoritative',
+        () async {
+          final alice = _alice(myVote: 1, trustsViewer: true);
+          final bob = _bob(myVote: 1);
+          await harness.loadGraph(alice: alice, bob: bob);
+          final cubit = harness.contextCubit;
+
+          final success = Completer<Profile>();
+          harness.profiles.pendingFetch = success;
+          cubit.selectProfile(alice, intentional: true);
+          final pending = cubit.state.hasLoadedAuthoritativeProfile;
+          final fetched = _alice().copyWith(sharesActiveContext: true);
+          success.complete(fetched);
+          await _settle();
+          expect(cubit.state.selectedProfile, fetched);
+          final loaded = cubit.state.hasLoadedAuthoritativeProfile;
+
+          final failure = Completer<Profile>();
+          harness.profiles.pendingFetch = failure;
+          cubit.selectProfile(bob, intentional: true);
+          final pendingNext = cubit.state.hasLoadedAuthoritativeProfile;
+          failure.completeError(StateError('Profile unavailable'));
+          await _settle();
+          expect(cubit.state.selectedProfile, bob);
+          final failed = cubit.state.hasLoadedAuthoritativeProfile;
+
+          expect(
+            (pending, loaded, pendingNext, failed),
+            (false, true, false, false),
+          );
+        },
+      );
+
+      for (final result in ['loading', 'loaded', 'failed']) {
+        testWidgets(
+          switch (result) {
+            'loading' =>
+              'the Field panel hides Send while a profile is loading',
+            'loaded' => 'the Field panel offers Send for an authoritative bond',
+            _ => 'the Field panel hides Send when the profile read fails',
+          },
+          (tester) async {
+            await usePhoneSurface(tester);
+            final preview = _alice(myVote: 1, trustsViewer: true);
+            final read = Completer<Profile>();
+            await tester.runAsync(() async {
+              await harness.loadGraph(alice: preview, bob: _bob());
+            });
+            addTearDown(() {
+              if (!read.isCompleted) read.complete(preview);
+            });
+            harness.profiles.pendingFetch = read;
+            final readsBefore = harness.profiles.fetchCalls;
+            harness.contextCubit.selectProfile(preview, intentional: true);
+            expect(harness.profiles.fetchCalls, readsBefore + 1);
+            if (result == 'loaded') {
+              read.complete(_alice().copyWith(sharesActiveContext: true));
+            } else if (result == 'failed') {
+              read.completeError(StateError('Profile unavailable'));
+            }
+            await tester.pump();
+            expect(
+              harness.contextCubit.state.selectedProfile?.sharesActiveContext,
+              result == 'loaded',
+            );
+
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: const Locale('ru'),
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                theme: TenturaTheme.light(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    textScaler: const TextScaler.linear(1.3),
+                  ),
+                  child: child!,
+                ),
+                home: TenturaResponsiveScope(
+                  child: MultiBlocProvider(
+                    providers: [
+                      BlocProvider<GraphPersonContextCubit>.value(
+                        value: harness.contextCubit,
+                      ),
+                      BlocProvider<ScreenCubit>(
+                        create: (_) => ScreenCubit(FakeUiEffectPort()),
+                      ),
+                    ],
+                    child: Scaffold(
+                      body: GraphPersonContextPanel(
+                        profile: preview,
+                        focusedNode: UserNode(user: preview),
+                        peopleTagsEnabled: false,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            expect(find.text('Alice'), findsOneWidget);
+            expect(
+              find.byKey(TestIds.key(TestIds.graphPersonContextSendRequest)),
+              result == 'loaded' ? findsOneWidget : findsNothing,
+            );
+          },
+        );
+      }
+    });
 
     test(
       'trust patches graph and panel without refreshing visibility',

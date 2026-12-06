@@ -2,4 +2,5 @@
 
 fragment ProfileUserFields on user {
   created_at
+  shares_active_context
 }

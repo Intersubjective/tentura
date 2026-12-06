@@ -98,12 +98,16 @@ class GraphPersonContextPanel extends StatelessWidget {
       _ => this.profile,
     };
     final todayUtc = availabilityTodayUtc();
-    final policy = PersonActionPolicy.from(
-      profile,
-      isSelf: false,
-      isBlocked: isBlocked,
-      todayUtc: todayUtc,
-    );
+    final policy =
+        contextState.hasLoadedAuthoritativeProfile &&
+            contextState.selectedProfile?.id == profile.id
+        ? PersonActionPolicy.from(
+            profile,
+            isSelf: false,
+            isBlocked: isBlocked,
+            todayUtc: todayUtc,
+          )
+        : null;
     final canShowMore = !isLoading && canPageMore && hiddenNeighborCount > 0;
     final objectKey = privateAvatarObjectKey;
 
@@ -177,11 +181,12 @@ class GraphPersonContextPanel extends StatelessWidget {
                     ),
             ),
           ),
-        _VisibilitySection(
-          l10n: l10n,
-          profile: profile,
-          policy: policy,
-        ),
+        if (policy != null)
+          _VisibilitySection(
+            l10n: l10n,
+            profile: profile,
+            policy: policy,
+          ),
         if (peopleTagsEnabled) ...[
           SizedBox(height: tt.sectionGap),
           PersonTagsBlock(
@@ -270,7 +275,7 @@ class GraphPersonContextPanel extends StatelessWidget {
   List<Widget> _buildActions({
     required BuildContext context,
     required L10n l10n,
-    required PersonActionPolicy policy,
+    required PersonActionPolicy? policy,
     required bool canShowMore,
     required int hiddenCount,
     required UserNode focusedNode,
@@ -296,7 +301,7 @@ class GraphPersonContextPanel extends StatelessWidget {
       );
     }
 
-    switch (policy.primaryAction) {
+    switch (policy?.primaryAction) {
       case PersonPrimaryAction.sendRequest:
         addGap();
         children.add(
@@ -312,9 +317,10 @@ class GraphPersonContextPanel extends StatelessWidget {
         );
       // The trust toggle line above carries the trust action (#140).
       case PersonPrimaryAction.trust:
+      case null:
         break;
       case PersonPrimaryAction.none:
-        if (policy.showSubjectCantSeeViewerReason) {
+        if (policy?.showSubjectCantSeeViewerReason ?? false) {
           addGap();
           children.add(
             Text(
@@ -327,7 +333,7 @@ class GraphPersonContextPanel extends StatelessWidget {
         }
     }
 
-    if (policy.showRequestOptions) {
+    if (policy?.showRequestOptions ?? false) {
       addGap();
       children.add(
         FocusTraversalOrder(
@@ -441,10 +447,10 @@ class _VisibilitySection extends StatelessWidget {
         l10n.profileVisibilityTheyCanSeeYou(name),
         l10n.profileVisibilityYouDontSeeThem(name),
       ],
-      // issue-146: bond not shown here yet; the panel never passes
-      // sharesActiveContext, so this state is unreachable.
-      PersonVisibilityState.neither ||
-      PersonVisibilityState.sharedContext => [l10n.profileVisibilityNeither],
+      PersonVisibilityState.sharedContext => [
+        l10n.profileVisibilitySharedContextNote,
+      ],
+      PersonVisibilityState.neither => [l10n.profileVisibilityNeither],
     };
   }
 

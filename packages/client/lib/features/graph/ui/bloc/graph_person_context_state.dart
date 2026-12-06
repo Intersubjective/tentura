@@ -8,6 +8,7 @@ part 'graph_person_context_state.freezed.dart';
 abstract class GraphPersonContextState with _$GraphPersonContextState {
   const factory GraphPersonContextState({
     Profile? selectedProfile,
+    @Default(false) bool hasLoadedAuthoritativeProfile,
     String? dismissedFocusId,
     Object? trustError,
     @Default(0) int selectionSequence,

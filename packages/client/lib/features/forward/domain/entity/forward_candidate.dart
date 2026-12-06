@@ -1,5 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
+import 'package:tentura/domain/entity/person_visibility_state.dart'
+    as visibility;
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 
@@ -25,6 +27,7 @@ abstract class ForwardCandidate with _$ForwardCandidate {
     String? lineageReasonCode,
     String? lineageReasonArg,
     @Default(false) bool lineageAutoSelect,
+
     /// A member of the Post being budded: invitable whatever the viewer's
     /// visibility or MeritRank of them (the server already vetted the list).
     @Default(false) bool isBudPostMember,
@@ -38,10 +41,7 @@ abstract class ForwardCandidate with _$ForwardCandidate {
 
   String get displayName => profile.displayName;
 
-  bool get isReachable =>
-      isBudPostMember ||
-      profile.isMutuallyVisible ||
-      profile.sharesActiveContext;
+  bool get isReachable => isBudPostMember || visibility.isReachable(profile);
 
   double get mrScore => profile.score;
 
