@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -479,14 +480,34 @@ class _ConstellationViewportOverlayState
             final selectedRequestId = state.selectedRequestId;
             final rtl = Directionality.of(context) == TextDirection.rtl;
             final field = state.field;
+            final highContrast = MediaQuery.highContrastOf(context);
             final rings = constellationNodeRingInputs(
               nodeByGraphId: nodeByGraphId,
               trustByPersonId: field == null
                   ? const {}
                   : constellationTrustBadges(field: field, viewerId: viewerId),
+              hasPinState: (id) =>
+                  widget.cubit.fieldPersonById(id)?.pinState != null,
               selectedPersonId: selectedPersonId,
               selectedRequestId: selectedRequestId,
             );
+            final unreadGlowByGraphId = field == null
+                ? const <String, String>{}
+                : constellationFieldUnreadGlowGraphIds(
+                    field: field,
+                    beaconGraphIdsOnMap: {
+                      for (final id in order)
+                        if (nodeByGraphId[id] is FieldBeaconNode &&
+                            snapshot.resolvePosition(id) != null)
+                          id,
+                    },
+                    personGraphIdsOnMap: {
+                      for (final id in order)
+                        if (nodeByGraphId[id] is FieldPersonNode &&
+                            snapshot.resolvePosition(id) != null)
+                          id,
+                    },
+                  );
             // Off the selected person's trust chain (#641) or forward-tree
             // overlay (#774) the node fades; trust marks and presence halo with it.
             final dimmedGraphIds = <GraphNodeId>{
@@ -610,7 +631,10 @@ class _ConstellationViewportOverlayState
                   id: graphId,
                   centre: centre,
                   bodyDiameter: bodyDiameter,
-                  badgeOverhang: badgeOverhang,
+                  badgeOverhang:
+                      highContrast && unreadGlowByGraphId.containsKey(graphId)
+                      ? math.max(badgeOverhang, tt.unreadDotSize)
+                      : badgeOverhang,
                   labelSize: labelSize,
                   priority: priority,
                   ring: ring,
@@ -952,25 +976,6 @@ class _ConstellationViewportOverlayState
                 }
 
                 final tagsCase = context.read<PeopleTagsCase?>();
-                final unreadGlowByGraphId = field == null
-                    ? const <String, String>{}
-                    : constellationFieldUnreadGlowGraphIds(
-                        field: field,
-                        beaconGraphIdsOnMap: {
-                          for (final id in frame.bodies.keys)
-                            if (id.startsWith(
-                              kConstellationFieldBeaconGraphPrefix,
-                            ))
-                              id,
-                        },
-                        personGraphIdsOnMap: {
-                          for (final id in frame.bodies.keys)
-                            if (id.startsWith(
-                              kConstellationFieldPersonGraphPrefix,
-                            ))
-                              id,
-                        },
-                      );
 
                 return Stack(
                   children: [

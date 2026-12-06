@@ -428,17 +428,16 @@ void main() {
       'Mutual trust',
       'You trust them',
       'They trust you',
-      'Contact without content',
+      'You trust them · Outside your visible Field',
     ]) {
       expect(find.text(label), findsOneWidget);
     }
 
-    await tester.tap(find.text('Contact without content'));
+    await tester.tap(find.text('You trust them · Outside your visible Field'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(
       find.text(
-        "You trust this person, but you don't see each other through the "
-        'trust network yet, so the field shows only their name and picture.',
+        'You trust this person, but they are outside your visible Field.',
       ),
       findsOneWidget,
     );
@@ -506,7 +505,7 @@ void main() {
       'You and this person have each marked the other as someone you trust.',
       "You marked this person as someone you trust; they haven't marked you.",
       "This person marked you as someone they trust; you haven't marked them.",
-      "You trust this person, but you don't see each other through the trust network yet, so the field shows only their name and picture.",
+      'You trust this person, but they are outside your visible Field.',
       'One of these two people has marked the other as someone they trust.',
       "These two are linked through other people's trust, not by a direct mark.",
       'Joins a request to the person who asked for help.',
@@ -740,7 +739,7 @@ void main() {
           'Mutual trust',
           'You trust them',
           'They trust you',
-          'Contact without content',
+          'You trust them · Outside your visible Field',
         ])
           if (find
               .ancestor(
@@ -762,7 +761,7 @@ void main() {
     for (final next in [
       'You trust them',
       'They trust you',
-      'Contact without content',
+      'You trust them · Outside your visible Field',
     ]) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();

@@ -134,14 +134,18 @@ void main() {
   });
 
   group('trust badge styles', () {
-    test('each state differs by more than colour', () {
+    test('trust directions have distinct glyphs', () {
       final scheme = ColorScheme.fromSeed(seedColor: Colors.teal);
       final styles = {
         for (final b in ConstellationTrustBadge.values)
           b: constellationTrustBadgeStyle(b, scheme, rtl: false),
       };
       final icons = styles.values.map((s) => s.icon).toSet();
-      expect(icons, hasLength(ConstellationTrustBadge.values.length));
+      expect(icons, hasLength(3));
+      expect(
+        styles[ConstellationTrustBadge.contactOnly]!.icon,
+        styles[ConstellationTrustBadge.youTrust]!.icon,
+      );
       // Direction glyphs mirror in RTL.
       expect(
         constellationTrustBadgeStyle(
@@ -186,7 +190,7 @@ void main() {
         ('m', 'Maria', 'Mutual trust'),
         ('y', 'Yuri', 'You trust them'),
         ('t', 'Tanya', 'They trust you'),
-        ('c', 'Clara', 'Contact without content'),
+        ('c', 'Clara', 'You trust them · Outside your visible Field'),
       ]) {
         final node = find.byKey(TestIds.key(TestIds.graphNode(id)));
         expect(node, findsOneWidget, reason: id);

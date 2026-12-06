@@ -10621,7 +10621,7 @@
   "@constellationListPostLabel": {
     "context": "Field list: screen-reader prefix of a Post row (#253)"
   },
-  "constellationContactOnlyNote": "You trust them. Their Requests and Posts show up here once you can see each other.",
+  "constellationContactOnlyNote": "You trust them. They are outside your visible Field.",
   "@constellationContactOnlyNote": {
     "context": "Field list: under a person the viewer trusts who is outside the viewer's visible set, so the field shows nothing of theirs (#246)"
   },
@@ -10733,11 +10733,11 @@
   "@constellationTrustTheyTrustHint": {
     "context": "Field legend: one-sentence hint for the one-way 'they trust you' ring (#643)"
   },
-  "constellationTrustContactOnly": "Contact without content",
+  "constellationTrustContactOnly": "You trust them · Outside your visible Field",
   "@constellationTrustContactOnly": {
     "context": "Field legend + node semantics: a contact node without content; the viewer trusts them but they are outside the visibility wall (#246, #643)"
   },
-  "constellationTrustContactOnlyHint": "You trust this person, but you don't see each other through the trust network yet, so the field shows only their name and picture.",
+  "constellationTrustContactOnlyHint": "You trust this person, but they are outside your visible Field.",
   "@constellationTrustContactOnlyHint": {
     "context": "Field legend: one-sentence hint for the contact-node ring (#643)"
   },
