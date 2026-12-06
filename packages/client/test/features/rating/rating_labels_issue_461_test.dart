@@ -7,6 +7,9 @@
 // explains the number (not just the label again); class words are
 // "mutual" / "you → them" / "them → you"; no disabled X in the top bar.
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -184,10 +187,16 @@ void main() {
       expect(find.textContaining('→'), findsAtLeastNWidgets(2));
     });
 
-    test('graph legend note no longer cites the old class words', () {
-      final en = lookupL10n(const Locale('en'));
-      expect(en.graphLegendNoteTextLabels, isNot(contains('one-way out')));
-      expect(en.graphLegendNoteTextLabels, isNot(contains('one-way in')));
+    test('the retired graph legend note is no longer translated', () {
+      for (final locale in ['en', 'ru']) {
+        final messages =
+            jsonDecode(
+                  File('l10n/app_$locale.arb').readAsStringSync(),
+                )
+                as Map<String, dynamic>;
+        expect(messages, isNot(contains('graphLegendNoteTextLabels')));
+        expect(messages, isNot(contains('@graphLegendNoteTextLabels')));
+      }
     });
   });
 

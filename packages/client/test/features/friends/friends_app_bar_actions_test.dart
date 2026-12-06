@@ -1,9 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -13,15 +22,29 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/features/constellation/domain/constellation_trust_badge.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_node_ring_layer.dart';
+import 'package:tentura/features/graph/ui/widget/graph_legend_edge_swatch.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/friends/ui/widget/friends_app_bar_actions.dart';
+import 'package:tentura/features/friends/ui/widget/people_without_accounts.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
+import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
+import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
@@ -29,15 +52,27 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/contact_badge_legend.dart';
 
+import 'package:tentura_root/domain/contact_import_limits.dart';
+import 'package:tentura_root/domain/enums.dart';
+
+import '../../support/constellation_field_wire_fixture.dart';
+import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_clock_port.dart';
+import '../../support/fake_wake_up_port.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../auth/auth_test_helpers.dart';
+import '../constellation/fixtures/constellation_reference_fixture.dart';
 import '../../support/fake_block_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../contacts/contacts_case_test.dart';
 
 class _MockFriendsCubit extends Mock implements FriendsCubit {
+  _MockFriendsCubit([this.state = const FriendsState(friends: {})]);
+
   @override
-  FriendsState get state => const FriendsState(friends: {});
+  final FriendsState state;
 
   @override
   Stream<FriendsState> get stream => Stream<FriendsState>.value(state);
@@ -63,7 +98,11 @@ class _FakeLikeRemoteRepository extends Fake implements LikeRemoteRepository {}
 class _FakeFriendsRemoteRepository extends Fake
     implements FriendsRemoteRepository {}
 
-class _FakePresenceRepository extends Fake implements PresenceRepository {}
+class _FakePresenceRepository extends Fake implements PresenceRepository {
+  @override
+  Stream<Map<String, UserPresenceStatus>> get presenceChanges =>
+      const Stream.empty();
+}
 
 class _FakeInvitationRepository extends Fake implements InvitationRepository {
   @override
@@ -133,6 +172,8 @@ Future<void> _pumpFriendsAppBarActions(
   required VoidCallback onBlockedPeople,
   bool searchOpen = false,
   Size size = const Size(320, 640),
+  Locale? locale,
+  double textScale = 1,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -142,6 +183,12 @@ Future<void> _pumpFriendsAppBarActions(
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
+      locale: locale,
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: textScale,
+        maxScaleFactor: textScale,
+        child: child!,
+      ),
       home: Scaffold(
         appBar: AppBar(
           actions: [
@@ -163,10 +210,8 @@ Future<void> _pumpFriendsAppBarActions(
 void main() {
   group('FriendsAppBarActions', () {
     testWidgets(
-      'shows Search, Invite, Scan and More at 320px without overflow',
-      (
-        tester,
-      ) async {
+      'shows Search, Add person, Scan and More at 320px without overflow',
+      (tester) async {
         await _pumpFriendsAppBarActions(
           tester,
           onSearch: () {},
@@ -180,13 +225,12 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byKey(TestIds.key(TestIds.friendsCreateInvitation)),
+          find.byKey(TestIds.key(TestIds.friendsAddPerson)),
           findsOneWidget,
         );
         expect(find.byKey(TestIds.key(TestIds.friendsMore)), findsOneWidget);
         expect(find.byTooltip('Search trusted people'), findsOneWidget);
-        // #715: one label for creating an invite across People.
-        expect(find.byTooltip('Invite someone you trust'), findsOneWidget);
+        expect(find.byTooltip('Add person'), findsOneWidget);
         expect(find.byTooltip('More'), findsOneWidget);
         expect(find.byTooltip('Scan invite code'), findsOneWidget);
         expect(find.text('Blocked people'), findsNothing);
@@ -212,30 +256,57 @@ void main() {
       expect(find.text('Blocked people'), findsOneWidget);
     });
 
-    testWidgets('trust info button opens trust info sheet', (tester) async {
-      final l10n = lookupL10n(const Locale('en'));
-
-      await _pumpFriendsAppBarActions(
+    testWidgets(
+      'trust info explains Field trust and edges without avatar badges',
+      (
         tester,
-        onSearch: () {},
-        onCreateInvitation: () {},
-        onScanInvitationQr: () {},
-        onBlockedPeople: () {},
-      );
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
 
-      expect(
-        find.byKey(TestIds.key(TestIds.friendsTrustInfo)),
-        findsOneWidget,
-      );
-      expect(find.byTooltip(l10n.trustInfoTitle), findsOneWidget);
+        await _pumpFriendsAppBarActions(
+          tester,
+          onSearch: () {},
+          onCreateInvitation: () {},
+          onScanInvitationQr: () {},
+          onBlockedPeople: () {},
+          locale: locale,
+          size: kPhoneSurface,
+          textScale: 1.3,
+        );
 
-      await tester.tap(find.byKey(TestIds.key(TestIds.friendsTrustInfo)));
-      await tester.pumpAndSettle();
+        expect(
+          find.byKey(TestIds.key(TestIds.friendsTrustInfo)),
+          findsOneWidget,
+        );
+        expect(find.byTooltip(l10n.trustInfoTitle), findsOneWidget);
 
-      expect(find.text(l10n.trustInfoTitle), findsOneWidget);
-      expect(find.text(l10n.trustInfoBody), findsOneWidget);
-      expect(find.byType(ContactBadgeLegend), findsOneWidget);
-    });
+        await tester.tap(find.byKey(TestIds.key(TestIds.friendsTrustInfo)));
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.trustInfoTitle), findsOneWidget);
+        expect(find.text(l10n.trustInfoBody), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ContactBadgeLegend), findsNothing);
+        final trustSwatches = tester.widgetList<ConstellationTrustBadgeSwatch>(
+          find.byType(ConstellationTrustBadgeSwatch),
+        );
+        expect(
+          trustSwatches.map((swatch) => swatch.badge),
+          unorderedEquals(ConstellationTrustBadge.values),
+        );
+        expect(find.text(l10n.graphLegendEdgesTitle), findsOneWidget);
+        expect(
+          find.text(l10n.graphLegendConstellationDirectConnection),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.graphLegendConstellationIndirectConnection),
+          findsOneWidget,
+        );
+        expect(find.byType(GraphLegendConstellationEdgeSwatch), findsWidgets);
+      },
+    );
 
     testWidgets('each action invokes exactly its callback', (tester) async {
       var searchTaps = 0;
@@ -256,7 +327,7 @@ void main() {
       expect(searchTaps, 1);
 
       await tester.tap(
-        find.byKey(TestIds.key(TestIds.friendsCreateInvitation)),
+        find.byKey(TestIds.key(TestIds.friendsAddPerson)),
       );
       await tester.pump();
       expect(createTaps, 1);
@@ -275,6 +346,265 @@ void main() {
       expect(createTaps, 1);
       expect(scanTaps, 1);
     });
+  });
+
+  group('Add person from People', () {
+    final icon = find.byKey(TestIds.key(TestIds.friendsAddPerson));
+    final footer = find.byKey(const Key('Friends.InviteFooter'));
+    final emptyAction = find.descendant(
+      of: find.byType(FriendsListBody),
+      matching: find.byKey(TenturaEmptyState.actionKey),
+    );
+    const friend = Profile(
+      id: 'Ufriend000001',
+      displayName: 'Samuel Reed',
+      contactName: 'Sam Reed',
+    );
+
+    for (final (language, label) in [
+      ('en', 'Add person'),
+      ('ru', 'Добавить человека'),
+    ]) {
+      for (final (entry, action, hasFriend) in [
+        ('top-bar icon', icon, false),
+        ('list footer', footer, true),
+        ('empty-state action', emptyAction, false),
+      ]) {
+        testWidgets('$entry reads "$label" in $language', (tester) async {
+          await _withPeople(
+            tester,
+            locale: Locale(language),
+            friends: hasFriend ? {friend.id: friend} : const {},
+            (people) async {
+              expect(action, findsOneWidget);
+              if (entry == 'top-bar icon') {
+                expect(tester.widget<IconButton>(action).tooltip, label);
+              } else {
+                expect(
+                  find.descendant(of: action, matching: find.text(label)),
+                  findsOneWidget,
+                );
+              }
+              expect(tester.takeException(), isNull);
+            },
+          );
+        });
+      }
+    }
+
+    for (final (entry, action, hasFriend) in [
+      ('top-bar icon', icon, false),
+      ('list footer', footer, true),
+      ('empty-state action', emptyAction, false),
+    ]) {
+      testWidgets(
+        '$entry opens the add-person form and keeps People selected',
+        (tester) async {
+          await _withPeople(
+            tester,
+            friends: hasFriend ? {friend.id: friend} : const {},
+            (people) => people.openAddPerson(action),
+          );
+        },
+      );
+    }
+
+    testWidgets('closing the form leaves People and the Field unchanged', (
+      tester,
+    ) async {
+      await _withPeople(tester, (people) async {
+        final readsBefore = people.fieldReads;
+        final refreshesBefore = people.refreshes.calls;
+        await people.openAddPerson(icon);
+        final callbacksBefore = people.refreshes.savedCallbackRefreshes;
+        expect(people.refreshes.enteredCreation, isFalse);
+        await people.tap(find.byTooltip(people.l10n.buttonClose));
+        expect(people.refreshes.enteredCreation, isFalse);
+        expect(people.refreshes.savedCallbackRefreshes, callbacksBefore);
+        expect(find.text(people.l10n.personCreateTitle), findsNothing);
+        expect(people.creates, isEmpty);
+        expect(people.refreshes.calls, refreshesBefore);
+        expect(people.fieldReads, readsBefore);
+        expect(find.text(people.l10n.peopleWithoutAccounts), findsNothing);
+      });
+    });
+
+    testWidgets('the form saved callback refreshes the People Field snapshot', (
+      tester,
+    ) async {
+      await _withPeople(tester, (people) async {
+        await people.openAddPerson(icon);
+        final readsBefore = people.fieldReads;
+        final refreshesBefore = people.refreshes.calls;
+        final callback = people.onSaved;
+        expect(callback, isNotNull);
+        await people.refreshes.observe(callback!);
+        await tester.pumpAndSettle();
+        expect(people.refreshes.calls, refreshesBefore + 1);
+        expect(people.fieldReads, readsBefore + 1);
+        expect(people.creates, isEmpty);
+      });
+    });
+
+    testWidgets(
+      'saving without a pin refreshes People once and places a marker on the Field',
+      (tester) async {
+        const name = 'Анна Соседка';
+        await _withPeople(tester, locale: const Locale('ru'), (people) async {
+          expect(find.text(name), findsNothing);
+          final readsBefore = people.fieldReads;
+          final refreshesBefore = people.refreshes.calls;
+          await people.openAddPerson(icon);
+          expect(people.onSaved, isNotNull);
+          final callbacksBefore = people.refreshes.savedCallbackRefreshes;
+          final nameField = find.widgetWithText(
+            TextField,
+            people.l10n.personCreateName,
+          );
+          await tester.ensureVisible(nameField);
+          await tester.enterText(nameField, name);
+          await tester.pump();
+          await people.tap(
+            find.widgetWithText(FilledButton, people.l10n.personCreateAddToMap),
+          );
+          expect(people.refreshes.enteredCreation, isTrue);
+          expect(people.creates, hasLength(1));
+          expect(people.creates.single.variables['name'], name);
+          expect(people.creates.single.variables['position'], isNull);
+          expect(people.refreshes.savedCallbackRefreshes, callbacksBefore + 1);
+          expect(people.refreshes.calls, refreshesBefore + 1);
+          expect(people.fieldReads, readsBefore + 1);
+          await people.tap(find.text(people.l10n.personCreateNotNow));
+          final section = find.byType(PeopleWithoutAccounts);
+          expect(
+            find.descendant(
+              of: section,
+              matching: find.text('Ещё не в Тентуре'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: section, matching: find.text(name)),
+            findsOneWidget,
+          );
+
+          final field = people.field.createCubit(viewer: _peopleViewer);
+          await field.load();
+          await pumpConstellationBody(
+            tester,
+            field,
+            size: kPhoneSurface,
+          );
+          await tester.pumpAndSettle();
+          const markerId = 'fh:$_addedPersonId';
+          expect(
+            find.byKey(TestIds.key(TestIds.graphNode(markerId))),
+            findsOneWidget,
+          );
+          expect(
+            field.graphController.getPositionOrNullForId(markerId)?.isFinite,
+            isTrue,
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'contact import recognizes friends and placeholders and counts only placeholders toward capacity',
+      (tester) async {
+        const otherFriend = Profile(
+          id: 'Ufriend000002',
+          displayName: 'Alex Silva',
+          contactName: 'Alex Next Door',
+        );
+        const placeholders = {
+          'PH000000000001': 'Mira Lane',
+          'PH000000000002': 'Charlie Park',
+        };
+        final existing = placeholders.values.first;
+        final existingNames = [
+          friend.shownName,
+          otherFriend.shownName,
+          ...placeholders.values,
+        ];
+        final capacity = kMaxActivePhantomsPerOwner - placeholders.length;
+        const newcomer = 'Nora Vale';
+        final picker = FilePickerPlatform.instance;
+        FilePickerPlatform.instance = _PeopleContactPicker([
+          ...existingNames,
+          newcomer,
+        ]);
+        addTearDown(() => FilePickerPlatform.instance = picker);
+
+        await _withPeople(
+          tester,
+          friends: {friend.id: friend, otherFriend.id: otherFriend},
+          placeholders: placeholders,
+          (people) async {
+            await people.openAddPerson(icon);
+            await people.tap(
+              find.widgetWithText(
+                TextButton,
+                people.l10n.personCreateImportContacts,
+              ),
+            );
+            final importSheet = people.widgetOnRoute('_ContactImportSheet');
+            final activePersonIds =
+                importSheet.activePersonIds as Iterable<String>? Function();
+            expect(activePersonIds(), unorderedEquals(placeholders.keys));
+            expect(
+              importSheet.onMap,
+              unorderedEquals(existingNames.map((name) => name.toLowerCase())),
+            );
+            expect(
+              find.text(people.l10n.contactImportCapacity(capacity)),
+              findsOneWidget,
+            );
+            final search = find.byWidgetPredicate(
+              (widget) =>
+                  widget is TextField &&
+                  widget.decoration?.hintText ==
+                      people.l10n.contactImportSearch,
+            );
+            Finder checkbox(String name) => find.byWidgetPredicate(
+              (widget) => widget is Checkbox && widget.semanticLabel == name,
+            );
+
+            for (final name in [...existingNames, newcomer]) {
+              await tester.enterText(search, name);
+              await tester.pumpAndSettle();
+              final row = find
+                  .ancestor(of: checkbox(name), matching: find.byType(Row))
+                  .first;
+              expect(row, findsOneWidget);
+              expect(
+                find.descendant(
+                  of: row,
+                  matching: find.text(people.l10n.contactImportOnMap),
+                ),
+                name != newcomer ? findsOneWidget : findsNothing,
+                reason:
+                    'Existing people are marked as already on the map: $name',
+              );
+            }
+
+            // A replay of this exact placeholder ID must consume no extra slot.
+            await tester.enterText(search, existing);
+            await tester.pumpAndSettle();
+            await people.tap(checkbox(existing));
+            await people.tap(find.text(people.l10n.contactImportAction));
+            expect(
+              tester.widget<Checkbox>(checkbox(existing)).onChanged,
+              isNull,
+            );
+            expect(
+              find.text(people.l10n.contactImportCapacity(capacity)),
+              findsOneWidget,
+            );
+          },
+        );
+      },
+    );
   });
 
   group('FriendsScreen invitations copy', () {
@@ -511,23 +841,20 @@ void main() {
       (const Locale('en'), 'Request invite', 'Invitation code'),
       (const Locale('ru'), 'Приглашение к запросу', 'Код приглашения'),
     ]) {
-      testWidgets(
-        'a request invite re-opens with the request header '
-        '(${locale.languageCode})',
-        (tester) async {
-          await openInvite(tester, name: 'Bob', locale: locale);
+      testWidgets('a request invite re-opens with the request header '
+          '(${locale.languageCode})', (tester) async {
+        await openInvite(tester, name: 'Bob', locale: locale);
 
-          expect(dialogText(header), findsOneWidget);
-          expect(dialogText(plainHeader), findsNothing);
-          expect(
-            find.descendant(
-              of: find.byType(ShareCodeDialog),
-              matching: find.textContaining('I0000000000b'),
-            ),
-            findsOneWidget,
-          );
-        },
-      );
+        expect(dialogText(header), findsOneWidget);
+        expect(dialogText(plainHeader), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(ShareCodeDialog),
+            matching: find.textContaining('I0000000000b'),
+          ),
+          findsOneWidget,
+        );
+      });
     }
 
     testWidgets('a people invite still re-opens as Invitation code', (
@@ -539,4 +866,393 @@ void main() {
       expect(dialogText('Request invite'), findsNothing);
     });
   });
+}
+
+const _peopleViewer = Profile(id: 'Uviewer000001', displayName: 'Viewer');
+const _addedPersonId = 'PH0123456789ab';
+final _peopleTestTime = DateTime.utc(2026, 11, 24);
+
+Future<void> _withPeople(
+  WidgetTester tester,
+  Future<void> Function(_PeopleOpenFlow) scenario, {
+  Locale locale = const Locale('en'),
+  Map<String, Profile> friends = const {},
+  Map<String, String> placeholders = const {},
+}) async {
+  await usePhoneSurface(tester);
+  SharedPreferences.setMockInitialValues({});
+  final operations = <WireSent>[];
+  final people = {...placeholders};
+  await withRemoteWire(
+    const {},
+    operations,
+    (remote) async {
+      final originalObserver = Bloc.observer;
+      final observer = _InvitationCallObserver();
+      Bloc.observer = observer;
+      addTearDown(() => Bloc.observer = originalObserver);
+      final invitations = _RecordingInvitesRepository();
+      final auth = buildTestAuthCase(_SignedInAuthLocal(), EmptyAuthRemote());
+      final realtime = buildTestRealtimeSync();
+      final effects = FakeUiEffectPort();
+      final screenCubit = ScreenCubit.local(effects);
+      final contacts = ContactsCase(
+        FakeContactsRepository(),
+        auth,
+        ContactNameStore(),
+        realtime.case_,
+        env: const Env(),
+        logger: Logger.detached('PeopleContactsTest'),
+      );
+      addTearDown(realtime.port.dispose);
+      addTearDown(contacts.dispose);
+      addTearDown(screenCubit.close);
+      final tags = PeopleTagsCase(
+        PeopleTagsRepository(remote),
+        realtime.case_,
+        env: const Env(),
+        logger: Logger.detached('PeopleTagsTest'),
+      );
+      addTearDown(tags.dispose);
+      final field = ConstellationStoreFixture(
+        ConstellationRepository(remote),
+        accountId: _peopleViewer.id,
+        clock: FakeClockPort(_peopleTestTime),
+        wakeUp: FakeWakeUpPort(),
+        realtime: realtime.case_,
+      );
+      GetIt.I.pushNewScope(
+        init: (scope) => scope
+          ..registerSingleton<AuthCase>(auth)
+          ..registerSingleton<FriendsCubit>(
+            _MockFriendsCubit(
+              FriendsState(friends: friends, firstLoadDone: true),
+            ),
+          )
+          ..registerSingleton<FriendsCase>(
+            FriendsCase(
+              _FakeCapabilityRepository(),
+              invitations,
+              _FakeLikeRemoteRepository(),
+              _FakeFriendsRemoteRepository(),
+              _FakePresenceRepository(),
+              contacts,
+              auth,
+              realtime.case_,
+              FakeBlockCase(),
+            ),
+          )
+          ..registerSingleton<InvitationRepository>(invitations)
+          ..registerSingleton<UiEffectPort>(effects)
+          ..registerSingleton<PeopleTagsCase>(tags)
+          ..registerSingleton<ConstellationFieldStoreCase>(field.store)
+          ..registerSingleton<PhantomRepositoryPort>(PhantomRepository(remote))
+          ..registerSingleton<PersonNoteRepositoryPort>(
+            PersonNoteRepository(remote),
+          ),
+      );
+      addTearDown(GetIt.I.popScope);
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: TenturaTheme.light(),
+            locale: locale,
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: MultiBlocProvider(
+              providers: [
+                BlocProvider<ScreenCubit>.value(value: screenCubit),
+                BlocProvider(
+                  create: (_) => PresenceCubit(_FakePresenceRepository()),
+                ),
+                BlocProvider<ProfileCubit>.value(
+                  value: _MockProfileCubit(_peopleViewer),
+                ),
+              ],
+              child: const FriendsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          operations.map((call) => call.operationName),
+          contains('ConstellationFieldFetch'),
+        );
+        await scenario(
+          _PeopleOpenFlow(
+            tester,
+            lookupL10n(locale),
+            invitations,
+            observer,
+            operations,
+            field,
+          ),
+        );
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+    },
+    responseFor: (call) async {
+      if (call.operationName == 'PhantomCreate') {
+        people[_addedPersonId] = call.variables['name']! as String;
+        return {'phantomCreate': _addedPersonId};
+      }
+      return switch (call.operationName) {
+        'PhantomCreateBatch' => {
+          'phantomCreateBatch': {
+            '__typename': 'PhantomImportResult',
+            'created': [
+              {
+                '__typename': 'PhantomImportCreated',
+                'rowIndex': 0,
+                'id': placeholders.entries
+                    .singleWhere(
+                      (entry) =>
+                          entry.value ==
+                          (call.variables['rows'] as List<Object?>)
+                              .cast<Map<String, Object?>>()
+                              .single['name'],
+                    )
+                    .key,
+              },
+            ],
+            'refused': <Object?>[],
+          },
+        },
+        'ConstellationFieldFetch' ||
+        'ConstellationAnchorsFetch' => constellationFieldWire(
+          now: _peopleTestTime,
+          viewerId: _peopleViewer.id,
+          phantoms: [
+            for (final person in people.entries)
+              constellationPhantomWire(
+                person.key,
+                person.value,
+                now: _peopleTestTime,
+              ),
+          ],
+        ),
+        'PersonTags' => {'personTags': <Object?>[]},
+        'PersonAutoTags' => {'personAutoTags': <Object?>[]},
+        'PersonTagMemberships' => {'personTagMemberships': <Object?>[]},
+        _ => throw StateError('Unexpected operation ${call.operationName}'),
+      };
+    },
+  );
+}
+
+class _PeopleOpenFlow {
+  _PeopleOpenFlow(
+    this.tester,
+    this.l10n,
+    this.invitations,
+    this.observer,
+    this.operations,
+    this.field,
+  );
+
+  final WidgetTester tester;
+  final L10n l10n;
+  final _RecordingInvitesRepository invitations;
+  final _InvitationCallObserver observer;
+  final List<WireSent> operations;
+  final ConstellationStoreFixture field;
+
+  List<WireSent> get creates => operations
+      .where((call) => call.operationName == 'PhantomCreate')
+      .toList();
+  int get fieldReads => operations
+      .where((call) => call.operationName == 'ConstellationFieldFetch')
+      .length;
+
+  // The two private sheet types expose their arguments on the mounted widget.
+  dynamic widgetOnRoute(String type) => tester.widget(
+    find.byWidgetPredicate((widget) => widget.runtimeType.toString() == type),
+  );
+
+  Future<void> Function()? get onSaved =>
+      widgetOnRoute('_PhantomCreateSheet').onSaved as Future<void> Function()?;
+
+  final refreshes = _FieldRefreshObserver();
+
+  Future<void> tap(Finder finder) => refreshes.observe(() async {
+    expect(finder, findsOneWidget);
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  });
+
+  Future<void> openAddPerson(Finder action) async {
+    await tap(action);
+    final tabView = tester.widget<TabBarView>(find.byType(TabBarView));
+    expect(
+      (
+        find.text(l10n.personCreateTitle).evaluate().length,
+        invitations.creates,
+        observer.sawCreateInvocation,
+        find.byType(ShareCodeDialog).evaluate().length,
+        tabView.controller!.index,
+      ),
+      (1, 0, false, 0, 0),
+      reason:
+          'Open the add-person sheet without creating or sharing an invitation or leaving People',
+    );
+    expect(tester.takeException(), isNull);
+  }
+}
+
+// The Field facade owns a final store. Observe the first await registered by
+// its real refresh call while the synchronous caller frames are still present.
+class _FieldRefreshObserver {
+  int calls = 0;
+  int savedCallbackRefreshes = 0;
+  bool enteredCreation = false;
+
+  static final _savedLines = _savedCallbackAwaitLines();
+  static final _sheetFrame = RegExp(r'phantom_create_sheet\.dart:(\d+):\d+');
+
+  Future<void> observe(Future<void> Function() action) => runZoned(
+    action,
+    zoneSpecification: ZoneSpecification(
+      registerUnaryCallback:
+          <R, T>(self, parent, zone, R Function(T) callback) {
+            final trace = StackTrace.current.toString();
+            if (trace.contains('PhantomCreationCase.save')) {
+              enteredCreation = true;
+            }
+            if (trace.contains('ConstellationFieldStoreCase.requestRefresh') &&
+                trace.contains('PhantomFieldAccess.refresh')) {
+              calls++;
+              if (_sheetFrame
+                  .allMatches(trace)
+                  .any(
+                    (frame) => _savedLines.contains(int.parse(frame.group(1)!)),
+                  )) {
+                savedCallbackRefreshes++;
+              }
+            }
+            return parent.registerUnaryCallback(zone, callback);
+          },
+    ),
+  );
+}
+
+// Use parsed await sites so an unrelated refresh inside the save handler
+// cannot stand in for the callback supplied to the mounted sheet.
+Set<int> _savedCallbackAwaitLines() {
+  const path = 'lib/features/phantoms/ui/widget/phantom_create_sheet.dart';
+  final parsed = parseString(
+    path: path,
+    content: File(path).readAsStringSync(),
+  );
+  final visitor = _SavedCallbackAwaits();
+  parsed.unit.accept(visitor);
+  return {
+    for (final site in visitor.sites)
+      for (
+        var line = parsed.lineInfo.getLocation(site.offset).lineNumber;
+        line <= parsed.lineInfo.getLocation(site.end).lineNumber;
+        line++
+      )
+        line,
+  };
+}
+
+class _SavedCallbackAwaits extends RecursiveAstVisitor<void> {
+  final sites = <AwaitExpression>[];
+
+  @override
+  void visitAwaitExpression(AwaitExpression node) {
+    final callback = switch (node.expression) {
+      MethodInvocation(:final methodName, :final target)
+          when methodName.name == 'call' =>
+        target,
+      FunctionExpressionInvocation(:final function) => function,
+      _ => null,
+    };
+    if (callback?.endToken.lexeme == 'onSaved') sites.add(node);
+    super.visitAwaitExpression(node);
+  }
+}
+
+class _InvitationCallObserver extends BlocObserver {
+  bool sawCreateInvocation = false;
+
+  @override
+  void onChange(BlocBase<dynamic> bloc, Change<dynamic> change) {
+    super.onChange(bloc, change);
+    // createInvitation synchronously emits loading before entering the repository.
+    if (bloc is InvitationCubit &&
+        StackTrace.current.toString().contains(
+          'InvitationCubit.createInvitation',
+        )) {
+      sawCreateInvocation = true;
+    }
+  }
+}
+
+class _RecordingInvitesRepository extends _FakeInvitationRepository {
+  int creates = 0;
+
+  @override
+  Future<InvitationEntity> create({
+    required String addresseeName,
+    String? beaconId,
+  }) async {
+    creates++;
+    return InvitationEntity(
+      id: 'I0000000000a',
+      createdAt: _peopleTestTime,
+      updatedAt: _peopleTestTime,
+      addresseeName: addresseeName,
+    );
+  }
+}
+
+class _PeopleContactPicker extends FilePickerPlatform {
+  _PeopleContactPicker(this.names);
+
+  final List<String> names;
+
+  @override
+  Future<List<PlatformFile>> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    void Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => [_PeopleContactFile(names)];
+}
+
+final class _PeopleContactFile extends PlatformFile {
+  _PeopleContactFile(List<String> names)
+    : bytes = Uint8List.fromList(
+        utf8.encode(
+          [
+            for (final (index, name) in names.indexed)
+              'BEGIN:VCARD\r\nVERSION:3.0\r\nFN:$name\r\nTEL:+1202555010$index\r\nEND:VCARD\r\n',
+          ].join(),
+        ),
+      );
+
+  @override
+  String get name => 'contacts.vcf';
+  final Uint8List bytes;
+  @override
+  Uri get uri => Uri.dataFromBytes(bytes);
+  @override
+  XFile get xFile => XFile.fromData(bytes, name: name);
+  @override
+  Future<int> length() async => bytes.length;
+  @override
+  Future<Uint8List> readAsBytes() async => bytes;
+  @override
+  Stream<Uint8List> readAsByteStream() => Stream.value(bytes);
 }

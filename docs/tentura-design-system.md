@@ -239,8 +239,20 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
    - **Tab hit target** — every tab cell is wrapped in `ConstrainedBox(minHeight: kMinInteractiveDimension)` (**48** dp minimum interactive height), including icon-only compact cells.
 6. **Button hierarchy** (themed once in `TenturaTheme`): **Filled** = the one primary action on a screen; **Filled.tonal** = secondary actions (brand container); **Text** = tertiary; **Outlined** = neutral frame (`outlineVariant`), brand ink. All share `tt.buttonRadius`, `tt.buttonHeight` and `labelLarge`. Disabled filled buttons are neutral grey, never a washed-out brand. Count badges are brand (`BadgeTheme`), not error red.
 7. **Actions** — [`TenturaTextAction`](../packages/client/lib/design_system/components/tentura_text_action.dart) / [`TenturaCommandButton`](../packages/client/lib/design_system/components/tentura_command_button.dart); avoid filled buttons inside dense cards unless truly primary.
-8. **Avatars** — unified [`TenturaAvatar`](../packages/client/lib/design_system/components/tentura_avatar.dart) with four buckets via `TenturaAvatarSize`: **big** (120, profile hero), **medium** (`avatarSize`, list rows / people tab), **small** (`metadataAvatarSize`, facepiles / coordination footer), **tiny** (`avatarTinySize`, inline log/timeline). Optional flags: `showAuthorStar` (beacon author), `isSelf` (viewer halo), `withRating` / `withContactBadge` (MeritRank; honored at big/medium/small only). Personal/identity surfaces default to plain avatars (`withRating: false`). Viewer identity is resolved only in [`SelfAwareAvatar`](../packages/client/lib/ui/widget/self_aware_profile_avatar.dart) (never in the DS widget). Facepiles use [`OverlappingPeopleAvatars`](../packages/client/lib/ui/widget/overlapping_people_avatars.dart) with `selfUserId` + `starredProfileId`. Photo-less avatars draw initials on a per-person hue (`TenturaColorPalette.avatarHueFor(userId)`), so a list of people is scannable by colour.
+8. **Avatars** — unified [`TenturaAvatar`](../packages/client/lib/design_system/components/tentura_avatar.dart) with four buckets via `TenturaAvatarSize`: **big** (120, profile hero), **medium** (`avatarSize`, list rows / people tab), **small** (`metadataAvatarSize`, facepiles / coordination footer), **tiny** (`avatarTinySize`, inline log/timeline). The constructor takes `profile`, `sizeBucket`, and an optional `size` override. Use `showAuthorStar` for the author star, `isSelf` for the viewer halo, and `isOnline` for the presence dot. Set `meritDebugChrome` only on the rating screen to show MeritRank arcs and the eye or mutual-trust mark. Viewer identity is resolved only in [`SelfAwareAvatar`](../packages/client/lib/ui/widget/self_aware_profile_avatar.dart) (never in the DS widget). Facepiles use [`OverlappingPeopleAvatars`](../packages/client/lib/ui/widget/overlapping_people_avatars.dart) with `selfUserId` + `starredProfileId`. Photo-less avatars draw initials on a per-person hue (`TenturaColorPalette.avatarHueFor(userId)`), so a list of people is scannable by colour.
 9. **A11y** — min tap targets (e.g. button height from tokens); respect system text scaling.
+
+### Badge slots
+
+| Slot | Avatars | Field nodes | Graph nodes |
+|---|---|---|---|
+| top-start | — | Object state (blocked, unavailable, deleted account, or Request status) if present, else trust disc | — |
+| top-end | Author star | Unread attention dot | Forwarded on |
+| bottom-end | Presence dot | Forward-tree outcome marks | — |
+| bottom-start | — | +N count | +N count (anonymous-forwarder count wins over hidden-neighbour count) |
+| bottom-centre | — | — | Recipient marker label |
+
+All overlays use `PositionedDirectional` or start/end geometry. Never anchor them with `left` or `right`. Use one badge per slot. Object state takes precedence over the trust disc.
 
 ### Updates feed (home tab)
 
@@ -259,13 +271,43 @@ Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPad
 | `listRowPadding` / `searchBarHeight` / `searchBarRadius` / `unreadDotSize` | dense Updates list |
 
 
-## Components (use these)
+## Components by role (look here before writing a widget)
 
-- `TenturaTopBar`, `TenturaPrimaryTabBar`
-- `TenturaTechCard` / `TenturaTechCardStatic`
-- `TenturaStatusText`, `TenturaMetaText`, `TenturaTypeLabel`
-- `TenturaTextAction`, `TenturaCommandButton`
-- `TenturaUnderlineTabs`, `TenturaAvatar`, `TenturaHairlineDivider`
+Find the role you need, then use or extend the listed widget: a parameter, a slot or a named constructor. Write a new class only when nothing here fits. A thin feature widget that composes one of these and adds behaviour (not a second look) is fine. Paths: `lib/design_system/components/` (DS) and `lib/ui/widget/` (ui).
+
+| Role | Use | Notes |
+|---|---|---|
+| Screen top bar | `TenturaTopBar` (DS); `TenturaTopBarControl` for actions; `AutoLeadingWithFallback` (ui) for Back | Raw `AppBar` is linted (`use_tentura_top_bar`) |
+| Title with filter / trailing control | `TenturaTitleFilterControls` (DS) | Collapses trailing control first |
+| Tabs | `TenturaPrimaryTabBar` (top level), `TenturaUnderlineTabs` (in content) (DS) | |
+| Card / grouped surface | `TenturaTechCard`, `TenturaTechCardStatic` (DS) | |
+| Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | |
+| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus |
+| Section header (+ count, helper) | `TenturaSectionHeader` (DS) | |
+| Count badge | `TenturaCountBadge` (DS) | |
+| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine` (DS); `BeaconCardPill` (ui) | `BeaconCardPill` is retiring (Profile redesign); `TenturaRelationChip` is unused and becomes `TenturaToneChip` |
+| Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
+| Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |
+| "Open the full list" summary row | `TenturaAttentionSummaryRow` (DS) | |
+| Empty / caught-up / error / first load | `TenturaEmptyState` (DS); `CaughtUpPanel`, `ScreenLoadErrorPanel`, `TenturaFirstLoadGate`, `FirstLoadStatusPanel` (ui) | |
+| Progress | `TenturaCircularProgress` (DS); `TenturaTopBar.loadingBar`, `LinearPiActive` (ui) | Raw `CircularProgressIndicator` is linted |
+| Divider | `TenturaHairlineDivider`, `TenturaVerticalHairline` (DS) | |
+| Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; people without an account use `PrivatePersonAvatar` |
+| Face pile | `TenturaAvatarStack` (DS, no +N); `OverlappingPeopleAvatars` (ui, +N); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | |
+| Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
+| Images | `BeaconImage`, `BeaconImageGallery`; full screen `BeaconGalleryViewer`, `TenturaFullscreenImageViewer` (ui) | Never `Image.network` / `ClipRRect` in features |
+| Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | |
+| Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
+| Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
+| Confirmation | `TenturaConfirmDialog.show` (DS) | Not a hand-built `AlertDialog` |
+| Popup / overflow menu | `showAnchoredPopupMenu` (ui) | |
+| Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |
+| Chat surface | `BasicChatBody`, `BeaconRoomComposer` (ui) | Request Discussion and Post Replies share them |
+| Relative time, show more, highlight | `RelativeTimestampTicker`, `ShowMoreText`, `FocusFlashHighlight` (ui); `TenturaChangeHighlight` (DS) | |
+| Trust toggle / explanation | `TrustToggleLine`, `showTrustInfoSheet` (ui) | |
+| Horizontally scrolled row | `TenturaEdgeFadedRow` (DS) | |
+
+When a theme or consolidation change adds, renames or retires a component, update this table in the same change.
 
 ## Top app bar
 

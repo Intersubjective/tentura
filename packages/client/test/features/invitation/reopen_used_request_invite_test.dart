@@ -58,6 +58,97 @@ void main() {
     (const Locale('ru'), 'Это приглашение больше недействительно.'),
   ]) {
     testWidgets(
+      'a signed-in viewer sees the closure on a used Request invite '
+      '(${locale.languageCode})',
+      (tester) async {
+        await usePhoneSurface(tester);
+        tester.view
+          ..physicalSize = kPhoneSurface
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        registerEmptyPeopleTags();
+
+        const wireInput = String.fromEnvironment('TENTURA_USED_REQUEST_INVITE');
+        final wire = wireInput.isEmpty
+            ? null
+            : jsonDecode(wireInput) as Map<String, Object?>;
+        final link = Uri.parse(
+          wire?['link'] as String? ?? '/invite/$_code?r=$_request',
+        );
+        final requestId = link.queryParameters['r']!;
+        final title = wire?['title'] as String? ?? _titles[_request]!;
+        final l10n = lookupL10n(locale);
+        final screen = await _openLink(
+          tester,
+          _bystander,
+          requestId,
+          locale,
+          invalidNotice,
+          code: link.pathSegments.last,
+          entryUri: link,
+          requestTitle: title,
+          previewBody:
+              wire?['preview'] as Map<String, Object?>? ??
+              {
+                'codeStatus': 'consumed',
+                'callerStatus': 'existing-user',
+                'suggestedAction': 'consumed',
+                'inviter': {'id': _inviter, 'displayName': 'Morgan'},
+                'phantomInvite': true,
+                'beacon': {
+                  'id': requestId,
+                  'kind': 'request',
+                  'title': title,
+                  'lapsed': true,
+                },
+              },
+          inspect: (effects) {
+            final dialog = find.bySubtype<AlertDialog>();
+            expect(dialog, findsOneWidget);
+            final alert = tester.widget<AlertDialog>(dialog);
+            expect(
+              find.descendant(
+                of: dialog,
+                matching: find.text(l10n.inviteLapsedTitle),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: dialog,
+                matching: find.text(
+                  l10n.inviteLapsedExistingBody('Morgan', title),
+                ),
+              ),
+              findsOneWidget,
+            );
+            expect(alert.actions, hasLength(1));
+            expect(
+              find.descendant(
+                of: dialog,
+                matching: find.widgetWithText(TextButton, l10n.buttonClose),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              effects.whereType<ShowMessage>().map((effect) => effect.message),
+              isNot(
+                contains(
+                  anyOf(
+                    isA<InviteNotFoundMessage>(),
+                    isA<InviteNoLongerValidMessage>(),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+        expect(screen.routeName, isNot(BeaconViewRoute.name));
+        expect(screen.request, isFalse);
+      },
+    );
+
+    testWidgets(
       'a closed Request preview offers only Close (${locale.languageCode})',
       (tester) async {
         if (locale.languageCode == 'ru') {
@@ -338,6 +429,7 @@ Future<_Screen> _openLink(
   String code = _code,
   String entryPath = '/invite',
   Uri? entryUri,
+  String? requestTitle,
   Map<String, Object?>? previewBody,
   Map<String, Object?>? openedPreviewBody,
   void Function(List<UiEffect>)? inspect,
@@ -434,7 +526,11 @@ Future<_Screen> _openLink(
           );
           return beaconViewHarnessRouteScope(
             beaconState: state.copyWith(
-              beacon: state.beacon.copyWith(title: _titles[id] ?? ''),
+              beacon: state.beacon.copyWith(
+                title: id == requestId && requestTitle != null
+                    ? requestTitle
+                    : _titles[id] ?? '',
+              ),
               myProfile: profile,
             ),
             threadsState: beaconViewHarnessThreadsState(authorId: _inviter),
@@ -485,7 +581,8 @@ Future<_Screen> _openLink(
       );
       inspect?.call(effects.observed);
       final requestView = find.byType(BeaconViewScreen);
-      final title = find.text(_titles[requestId]!, findRichText: true);
+      final expectedTitle = requestTitle ?? _titles[requestId]!;
+      final title = find.text(expectedTitle, findRichText: true);
       final dialog = find.bySubtype<AlertDialog>();
       final closedDialog = find.descendant(
         of: dialog,
@@ -493,7 +590,7 @@ Future<_Screen> _openLink(
       );
       final closedRequestTitle = find.descendant(
         of: dialog,
-        matching: find.textContaining(_titles[requestId]!, findRichText: true),
+        matching: find.textContaining(expectedTitle, findRichText: true),
       );
       return (
         location: router.navigationHistory.urlState.url,

@@ -216,7 +216,10 @@ void main() {
           availability: Availability(resumeOn: _resumeOn),
         ),
       );
-      expect(line.relationLabel, lookupL10n(const Locale('en')).notReachable);
+      expect(
+        line.relationLabel,
+        lookupL10n(const Locale('en')).personReachNeither,
+      );
       expect(line.presenceOrAvailabilityLine, isNull);
     });
 

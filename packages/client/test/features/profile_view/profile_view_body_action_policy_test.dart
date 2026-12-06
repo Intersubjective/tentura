@@ -19,22 +19,27 @@ import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
+import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/profile_view/domain/port/person_shared_context_port.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_view_body.dart';
+import 'package:tentura/features/profile_view/ui/widget/profile_info_sheet.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import '../../support/fake_person_shared_context_port.dart';
+import '../../support/avatar_rating_paints.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../block/support/controllable_block_case.dart';
 import '../../support/phone_surface.dart';
+import '../../support/person_reach_expectations.dart';
+import '../../support/profile_reach_wire.dart';
+import '../../support/remote_wire_harness.dart';
 import '../contacts/contacts_case_test.dart';
 import '../../support/people_tags_widget_harness.dart';
 
@@ -55,49 +60,42 @@ void main() {
       await harness.dispose();
     });
 
-    Future<void> pumpBody(
+    Future<void> pumpLoadedBody(
       WidgetTester tester, {
-      required Profile subject,
       required Profile viewer,
-      List<PersonSharedContext> sharedContexts = const [],
-      PersonCapabilityCues cues = PersonCapabilityCues.empty,
-      Locale locale = const Locale('en'),
+      required Locale locale,
       bool peopleTagsEnabled = true,
+      TextScaler? textScaler,
     }) async {
-      harness.start(id: subject.id, autoFetch: false);
-      harness.cubit.emit(
-        ProfileViewState(
-          profile: subject,
-          sharedContexts: sharedContexts,
-          cues: cues,
-        ),
-      );
-
       await tester.pumpPeopleTagsWidget(
         MaterialApp(
           locale: locale,
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: const MediaQueryData(size: Size(400, 900)),
-            child: TenturaResponsiveScope(
-              child: MultiBlocProvider(
-                providers: [
-                  BlocProvider<ProfileViewCubit>.value(value: harness.cubit),
-                  BlocProvider<ProfileCubit>(
-                    create: (_) => _FakeProfileCubit(viewer),
-                  ),
-                  BlocProvider<ScreenCubit>.value(value: screenCubit),
-                ],
-                child: Scaffold(
-                  body: CustomScrollView(
-                    slivers: [
-                      if (peopleTagsEnabled)
-                        const ProfileViewBody()
-                      else
-                        const ProfileViewBody(peopleTagsEnabled: false),
-                    ],
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: textScaler == null
+                  ? const MediaQueryData(size: Size(400, 900))
+                  : MediaQuery.of(context).copyWith(textScaler: textScaler),
+              child: TenturaResponsiveScope(
+                child: MultiBlocProvider(
+                  providers: [
+                    BlocProvider<ProfileViewCubit>.value(value: harness.cubit),
+                    BlocProvider<ProfileCubit>(
+                      create: (_) => _FakeProfileCubit(viewer),
+                    ),
+                    BlocProvider<ScreenCubit>.value(value: screenCubit),
+                  ],
+                  child: Scaffold(
+                    body: CustomScrollView(
+                      slivers: [
+                        if (peopleTagsEnabled)
+                          const ProfileViewBody()
+                        else
+                          const ProfileViewBody(peopleTagsEnabled: false),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -108,20 +106,314 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> openEyeInfo(WidgetTester tester, L10n l10n) async {
-      await tester.tap(find.byTooltip(l10n.profileEyeInfoTitle));
+    Future<void> pumpBody(
+      WidgetTester tester, {
+      required Profile subject,
+      required Profile viewer,
+      List<PersonSharedContext> sharedContexts = const [],
+      PersonCapabilityCues cues = PersonCapabilityCues.empty,
+      Locale locale = const Locale('en'),
+      bool peopleTagsEnabled = true,
+      TextScaler? textScaler,
+    }) async {
+      harness.start(id: subject.id, autoFetch: false);
+      harness.cubit.emit(
+        ProfileViewState(
+          profile: subject,
+          sharedContexts: sharedContexts,
+          cues: cues,
+        ),
+      );
+
+      await pumpLoadedBody(
+        tester,
+        viewer: viewer,
+        locale: locale,
+        peopleTagsEnabled: peopleTagsEnabled,
+        textScaler: textScaler,
+      );
+    }
+
+    group('Reach text on the profile', () {
+      const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
+      for (final example in reachExamples) {
+        testWidgets('describes ${example.description} with a link icon', (
+          tester,
+        ) async {
+          await usePhoneSurface(tester);
+          final sent = <WireSent>[];
+          await tester.runAsync(() async {
+            await withRemoteWire(
+              {'UserFetchById': profileReachWire(example.profile)},
+              sent,
+              (remote) async {
+                await harness.dispose();
+                harness = _ProfileViewBodyHarness(
+                  profiles: ProfileRepository(remote),
+                )..start(id: example.profile.id, autoFetch: false);
+                await harness.cubit.fetch().timeout(const Duration(seconds: 5));
+              },
+            );
+          });
+          expect(sent.single.operationName, 'UserFetchById');
+          expect(sent.single.variables['id'], example.profile.id);
+          expect(harness.cubit.state.loadError, isNull);
+          expect(
+            harness.cubit.state.profile.displayName,
+            example.profile.displayName,
+          );
+          expect(
+            harness.cubit.state.profile.sharesActiveContext,
+            example.profile.sharesActiveContext,
+          );
+          expect(harness.cubit.state.sharedContexts, isEmpty);
+          expect(harness.sharedContexts.reads, [example.profile.id]);
+          await pumpLoadedBody(
+            tester,
+            viewer: viewer,
+            locale: const Locale('ru'),
+            textScaler: const TextScaler.linear(1.3),
+          );
+          expect(tester.takeException(), isNull);
+          final row = find.ancestor(
+            of: find.byIcon(Icons.info_outline),
+            matching: find.byType(ProfileFactRow),
+          );
+          expect(row, findsOneWidget);
+          Finder inRow(Finder matching) =>
+              find.descendant(of: row, matching: matching);
+          final label = inRow(find.text(example.text));
+          expect(
+            (
+              label.evaluate().length,
+              inRow(find.byIcon(example.icon)).evaluate().length,
+              inRow(find.byIcon(Icons.visibility_outlined)).evaluate().length,
+              inRow(
+                find.byIcon(Icons.visibility_off_outlined),
+              ).evaluate().length,
+            ),
+            (1, 1, 0, 0),
+            reason:
+                'Expected the complete sentence "${example.text}" and its link icon',
+          );
+          if (example.text != reachExamples.first.text) {
+            expectReachTextToWrapInFull(tester, label, example.text);
+          }
+        });
+
+        for (final locale in [const Locale('ru'), const Locale('en')]) {
+          testWidgets(
+            'info for ${example.description} explains reach in ${locale.languageCode}',
+            (tester) async {
+              await pumpBody(
+                tester,
+                subject: example.profile,
+                viewer: viewer,
+                locale: locale,
+              );
+              final info = find.descendant(
+                of: find.byType(ProfileFactRow),
+                matching: find.byIcon(Icons.info_outline),
+              );
+              expect(info, findsOneWidget);
+              await tester.ensureVisible(info);
+              await tester.tap(info);
+              await tester.pumpAndSettle();
+              final sheet = find.byType(BottomSheet);
+              expect(sheet, findsOneWidget);
+              final lines = tester
+                  .widgetList<Text>(
+                    find.descendant(of: sheet, matching: find.byType(Text)),
+                  )
+                  .map((text) => text.data ?? text.textSpan!.toPlainText())
+                  .toList();
+              expect(lines.length, greaterThan(1));
+              final eye = RegExp(r'глаз|\beyes?\b', caseSensitive: false);
+              final sharedContactRemedy = RegExp(
+                '(общ(ий|его|им) контакт|shared contact).{0,80}'
+                '(помож|позвол|сдела|откро|станете|can see|can reach|lets? |makes? |will see)',
+                caseSensitive: false,
+              );
+              expect(
+                lines.where(
+                  (line) =>
+                      eye.hasMatch(line) || sharedContactRemedy.hasMatch(line),
+                ),
+                isEmpty,
+              );
+            },
+          );
+        }
+      }
+
+      testWidgets('updates the shared Request fallback when its title arrives', (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        const bond = Profile(
+          id: 'U-peer',
+          displayName: 'Алиса',
+          sharesActiveContext: true,
+        );
+        final sent = <WireSent>[];
+        late Completer<void> started;
+        late Completer<List<PersonSharedContext>> titleRead;
+        late Future<void> wire;
+        late int before;
+        try {
+          await tester.runAsync(() async {
+            started = Completer<void>();
+            titleRead = Completer<List<PersonSharedContext>>();
+            wire = withRemoteWire(
+              {'UserFetchById': profileReachWire(bond)},
+              sent,
+              (remote) async {
+                await harness.dispose();
+                harness = _ProfileViewBodyHarness(
+                  profiles: ProfileRepository(remote),
+                )..start(id: bond.id, autoFetch: false);
+                await harness.cubit.fetch().timeout(const Duration(seconds: 5));
+                harness.sharedContexts
+                  ..readStarted = started
+                  ..pendingResult = titleRead.future;
+                await harness.cubit.fetch().timeout(const Duration(seconds: 5));
+              },
+            );
+            await started.future.timeout(const Duration(seconds: 5));
+          });
+          expect(harness.cubit.state.loadError, isNull);
+          expect(harness.cubit.state.profile.sharesActiveContext, isTrue);
+          expect(harness.cubit.state.isLoading, isTrue);
+          expect(harness.cubit.state.sharedContexts, isEmpty);
+          await pumpLoadedBody(
+            tester,
+            viewer: viewer,
+            locale: const Locale('ru'),
+            textScaler: const TextScaler.linear(1.3),
+          );
+          before = find.text(sharedRequestFallback).evaluate().length;
+        } finally {
+          await tester.runAsync(() async {
+            titleRead.complete([(beaconId: 'B-shared', title: 'Сбор')]);
+            await wire;
+          });
+        }
+        expect(sent.first.operationName, 'UserFetchById');
+        expect(harness.sharedContexts.reads, [bond.id, bond.id]);
+        expect(harness.cubit.state.sharedContexts.single.title, 'Сбор');
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        final title = find.text(sharedRequestWithTitle);
+        expect(
+          (
+            before,
+            title.evaluate().length,
+            find.text(sharedRequestFallback).evaluate().length,
+          ),
+          (1, 1, 0),
+          reason:
+              'Expected "$sharedRequestFallback" followed by "$sharedRequestWithTitle"',
+        );
+        expectReachTextToWrapInFull(tester, title, sharedRequestWithTitle);
+      });
+    });
+
+    testWidgets('profile hero shows the person without avatar rating marks', (
+      tester,
+    ) async {
+      const subject = mutuallyTrustedRatedProfile;
+      await pumpBody(
+        tester,
+        subject: subject,
+        viewer: const Profile(id: 'U-viewer', displayName: 'Viewer'),
+        peopleTagsEnabled: false,
+      );
+      final avatar = avatarFor(subject.id);
+      expect(avatar, findsOneWidget);
+      expect(avatarRatingPaints(tester, avatar), isEmpty);
+    });
+
+    Future<void> openReachInfo(WidgetTester tester) async {
+      final info = find.descendant(
+        of: find.byType(ProfileFactRow),
+        matching: find.byIcon(Icons.info_outline),
+      );
+      await tester.ensureVisible(info);
+      await tester.tap(info);
       await tester.pumpAndSettle();
     }
 
+    Finder reachIcon(IconData icon) => find.descendant(
+      of: find.ancestor(
+        of: find.byIcon(Icons.info_outline),
+        matching: find.byType(ProfileFactRow),
+      ),
+      matching: find.byIcon(icon),
+    );
+
     int countFilledButtons(WidgetTester tester) =>
         tester.widgetList<FilledButton>(find.byType(FilledButton)).length;
+
+    group('Request reachability', () {
+      for (final hasBond in [false, true]) {
+        testWidgets(
+          hasBond
+              ? 'the profile offers Send when the bond has no Request title'
+              : 'a Request title alone does not grant Send on the profile',
+          (tester) async {
+            const locale = Locale('ru');
+            await usePhoneSurface(tester);
+            await pumpBody(
+              tester,
+              subject: Profile(
+                id: 'U-peer',
+                displayName: 'Алиса',
+                sharesActiveContext: hasBond,
+              ),
+              viewer: const Profile(id: 'U-viewer', displayName: 'Viewer'),
+              locale: locale,
+              peopleTagsEnabled: false,
+              sharedContexts: hasBond
+                  ? const []
+                  : const [(beaconId: 'B1', title: 'Помощь')],
+            );
+
+            expect(tester.takeException(), isNull);
+            final l10n = lookupL10n(locale);
+            expect(find.byType(TenturaAvatar), findsOneWidget);
+            final send = find.widgetWithText(
+              FilledButton,
+              l10n.profileSendRequestTo,
+            );
+            if (!hasBond) {
+              expect(send, findsNothing);
+              expect(find.text(l10n.profileSendRequestTo), findsNothing);
+              return;
+            }
+            expect(send, findsOneWidget);
+            expect(tester.widget<FilledButton>(send).onPressed, isNotNull);
+            await tester.ensureVisible(send);
+            await tester.tap(send);
+            await tester.pump();
+            expect(
+              effects.emitted.whereType<NavigatePush>().map((e) => e.path),
+              ['$kPathForwardPerson/U-peer'],
+            );
+          },
+        );
+      }
+    });
 
     for (final locale in const [Locale('en'), Locale('ru')]) {
       testWidgets(
         'bond-only peer shows shared-context lines and Send (${locale.languageCode})',
         (tester) async {
           const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-          const subject = Profile(id: 'U-peer', displayName: 'Peer');
+          const subject = Profile(
+            id: 'U-peer',
+            displayName: 'Peer',
+            sharesActiveContext: true,
+          );
           await pumpBody(
             tester,
             subject: subject,
@@ -135,17 +427,17 @@ void main() {
 
           final l10n = lookupL10n(locale);
           expect(
-            find.text(l10n.profileVisibilitySharedContext('Fix the roof')),
+            find.textContaining('Fix the roof'),
             findsOneWidget,
           );
           expect(
             find.text(l10n.profileVisibilitySharedContextNote),
             findsNothing,
           );
-          expect(find.text(l10n.profileEyeClosed), findsNothing);
+          expect(reachIcon(Icons.link_off), findsNothing);
           expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
 
-          await openEyeInfo(tester, l10n);
+          await openReachInfo(tester);
           expect(
             find.text(l10n.profileVisibilitySharedContextNote),
             findsOneWidget,
@@ -171,15 +463,15 @@ void main() {
 
       expect(find.text(l10n.trustSentenceOneWayOut), findsOneWidget);
       expect(find.text(l10n.trustSentenceMutual), findsNothing);
-      expect(find.text(l10n.profileEyeOpen), findsOneWidget);
+      expect(reachIcon(Icons.link), findsOneWidget);
       expect(countFilledButtons(tester), 1);
       expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
       expect(find.text(l10n.profileYourTagsFor('Peer')), findsOneWidget);
       expect(find.text(l10n.profileEditLabels), findsOneWidget);
       expect(find.text(l10n.capabilityTagsDisclosure('Peer')), findsNothing);
 
-      await openEyeInfo(tester, l10n);
-      expect(find.text(l10n.profileEyeReasonMutualTrust), findsOneWidget);
+      await openReachInfo(tester);
+      expect(find.text('Because you trust each other.'), findsOneWidget);
       final avatar = find.byType(TenturaAvatar).first;
       expect(tester.getSize(avatar), const Size(120, 120));
     });
@@ -224,7 +516,7 @@ void main() {
       await pumpBody(tester, subject: subject, viewer: viewer);
 
       final l10n = lookupL10n(const Locale('en'));
-      expect(find.text(l10n.profileEyeClosed), findsOneWidget);
+      expect(reachIcon(Icons.link_off), findsOneWidget);
       expect(find.text(l10n.profileTrustNotYet), findsOneWidget);
       expect(
         find.text(l10n.profileVisibilitySharedContextNote),
@@ -296,9 +588,14 @@ void main() {
         expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
         expect(find.byTooltip(l10n.trustThisUser), findsOneWidget);
         expect(find.text(l10n.profileRequestOptions), findsNothing);
-        expect(find.text(l10n.profileEyeOpen), findsOneWidget);
-        await openEyeInfo(tester, l10n);
-        expect(find.text(l10n.profileEyeReasonMeritRank), findsOneWidget);
+        expect(reachIcon(Icons.link), findsOneWidget);
+        await openReachInfo(tester);
+        expect(
+          find.text(
+            'Through your trust networks: each of you is linked to the other, directly or through people you trust.',
+          ),
+          findsOneWidget,
+        );
       },
     );
 
@@ -339,8 +636,8 @@ void main() {
         expect(find.byTooltip(l10n.trustThisUser), findsOneWidget);
         expect(find.text(l10n.profileRequestOptions), findsOneWidget);
         expect(find.text(l10n.profileSendRequestTo), findsNothing);
-        expect(find.text(l10n.profileEyeClosed), findsOneWidget);
-        await openEyeInfo(tester, l10n);
+        expect(reachIcon(Icons.link_off), findsOneWidget);
+        await openReachInfo(tester);
         expect(
           find.text(l10n.profileVisibilityTheyCanSeeYou('Peer')),
           findsOneWidget,
@@ -360,7 +657,7 @@ void main() {
       expect(find.byTooltip(l10n.trustThisUser), findsOneWidget);
       expect(find.text(l10n.profileRequestOptions), findsNothing);
       expect(find.text(l10n.profileRequestUnavailable), findsNothing);
-      expect(find.text(l10n.profileEyeClosed), findsOneWidget);
+      expect(reachIcon(Icons.link_off), findsOneWidget);
     });
 
     testWidgets(
@@ -384,8 +681,8 @@ void main() {
         expect(find.text(l10n.profileRequestUnavailable), findsOneWidget);
         // #679: the forward screen is fully disabled while they cannot see you.
         expect(find.text(l10n.profileRequestOptions), findsNothing);
-        expect(find.text(l10n.profileEyeClosed), findsOneWidget);
-        await openEyeInfo(tester, l10n);
+        expect(reachIcon(Icons.link_off), findsOneWidget);
+        await openReachInfo(tester);
         expect(
           find.text(l10n.profileVisibilityYouCanSee('Peer')),
           findsOneWidget,
@@ -553,7 +850,8 @@ class _FakeProfileCubit implements ProfileCubit {
 }
 
 class _ProfileViewBodyHarness {
-  _ProfileViewBodyHarness() {
+  _ProfileViewBodyHarness({ProfileRepositoryPort? profiles})
+    : profiles = profiles ?? _FakeProfileRepository() {
     final realtime = buildTestRealtimeSync();
     realtimePort = realtime.port;
     realtimeCase = realtime.case_;
@@ -567,7 +865,7 @@ class _ProfileViewBodyHarness {
       logger: Logger('test'),
     );
     case_ = ProfileViewCase(
-      profiles,
+      this.profiles,
       likes,
       capabilities,
       contactsCase,
@@ -581,8 +879,8 @@ class _ProfileViewBodyHarness {
   final authLocal = StreamingAuthLocal();
   final contactsRepository = FakeContactsRepository();
   final contactStore = ContactNameStore();
-  final sharedContexts = FakePersonSharedContextPort();
-  final profiles = _FakeProfileRepository();
+  final sharedContexts = _RecordingSharedContexts();
+  final ProfileRepositoryPort profiles;
   final likes = _FakeLikeRepository();
   final capabilities = _FakeCapabilityRepository();
   final blockCase = ControllableBlockCase();
@@ -622,6 +920,19 @@ class _ProfileViewBodyHarness {
     await likes.dispose();
     await capabilities.dispose();
     await authLocal.dispose();
+  }
+}
+
+final class _RecordingSharedContexts implements PersonSharedContextPort {
+  final reads = <String>[];
+  Completer<void>? readStarted;
+  Future<List<PersonSharedContext>>? pendingResult;
+
+  @override
+  Future<List<PersonSharedContext>> fetchSharedContexts(String userId) async {
+    reads.add(userId);
+    readStarted?.complete();
+    return pendingResult ?? const [];
   }
 }
 

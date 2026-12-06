@@ -14,12 +14,14 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_drag_cluster.dart';
 import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
@@ -38,9 +40,12 @@ import 'package:tentura/features/phantoms/data/repository/phantom_repository.dar
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
+import '../../../integration_test/support/add_person_sheet_controls.dart';
+import '../../support/add_person_ownership.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/fake_clock_port.dart';
@@ -57,10 +62,11 @@ const _code = 'I123456789abc';
 const _canvasAction = 'Add someone not on Tentura yet';
 const _personAction = '+ Person';
 const _ruPersonAction = '+ Человек';
+const _ruInvitePlaceholders = 'Пригласить тех, кто ещё не здесь';
+final _enInvitePlaceholders = RegExp(
+  r"^Invite (?:those|people) (?:who (?:aren['’]t|are not) here yet|not on Tentura yet)$",
+);
 const _ruPeople = ['Анна', 'Иван', 'Ольга', 'Павел'];
-const _save = 'Save without inviting';
-const _copy = 'Copy invite link';
-const _share = 'Share…';
 const _personalLine =
     'Hi Anna, I put you on my map in Tentura — join so we can ask each other for a hand.';
 const _editedLine = 'Anna, come join our neighbourhood group!';
@@ -70,13 +76,13 @@ const _postItem = Key('constellation.canvas.create_menu.post');
 const _shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
 final _now = DateTime.utc(2026, 11, 24, 12);
 // Five sheets, with two taps to open each, one to focus the name,
-// one to select its tag and one to save (or save and copy).
+// one to select its tag and one to add the person.
 const _addFivePeopleTapBudget = 25;
 
 Finder get _canvas => find.byType(GraphView<NodeDetails, EdgeDetails>);
 Finder get _banner => find.byKey(ConstellationNoContactsBanner.bannerKey);
 Finder _inBanner(Finder child) => find.descendant(of: _banner, matching: child);
-Finder get _personInBanner => _inBanner(find.text(_personAction));
+Finder get _personInBanner => _inBanner(find.text('Add person'));
 Finder _personInMenu([String label = _personAction]) => find.descendant(
   of: find.byWidgetPredicate((widget) => widget is PopupMenuItem<Object?>),
   matching: find.text(label),
@@ -97,6 +103,218 @@ Finder get _message => _editableNamed(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Field empty-state actions for adding and inviting people', () {
+    for (final (language, title, action) in [
+      ('ru', 'В «Поле» пока никого нет', 'Добавить человека'),
+      ('en', 'No one is on your Field yet', 'Add person'),
+    ]) {
+      testWidgets('a map with nobody on it offers only Add person in $language', (
+        tester,
+      ) async {
+        final locale = Locale(language);
+        await _withField(tester, (field) async {
+          final nav = _recordNavigation();
+          expect(_inBanner(find.text(title)), findsOneWidget);
+          expect(field.cubit.state.field!.phantoms, isEmpty);
+
+          // List and tag views use their own content in place of the map banner.
+          field.cubit.setViewMode(ConstellationViewMode.text);
+          await tester.pumpAndSettle();
+          expect(_banner.hitTestable(), findsNothing);
+          field.cubit.setViewMode(ConstellationViewMode.map);
+          await tester.pumpAndSettle();
+          expect(_banner.hitTestable(), findsOneWidget);
+          field.cubit.enterTagView(
+            filter: const ConstellationTagFilter(selectedOwn: {'Tneighbours'}),
+            ownTagIdsOf: (_) => const {},
+          );
+          await tester.pumpAndSettle();
+          expect(field.cubit.state.tagView, isNotNull);
+          expect(_banner.hitTestable(), findsNothing);
+          field.cubit.exitTagView();
+          await tester.pumpAndSettle();
+
+          final add = _inBanner(find.text(action));
+          expect(_inBanner(_enabledButtons), findsOneWidget);
+          expect(add.hitTestable(), findsOneWidget);
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          expect(
+            find.text(lookupL10n(locale).personCreateTitle),
+            findsOneWidget,
+          );
+          expect(nav.calls, isEmpty);
+        }, locale: locale);
+      });
+    }
+
+    for (final (language, title, addLabel, inviteLabel, storedInviteLabel) in [
+      (
+        'ru',
+        'В «Поле» пока нет контактов с аккаунтами',
+        'Добавить человека',
+        _ruInvitePlaceholders,
+        'Пригласить того, кому доверяете',
+      ),
+      (
+        'en',
+        'No contacts with accounts on your Field yet',
+        'Add person',
+        _enInvitePlaceholders,
+        'Invite someone you trust',
+      ),
+    ]) {
+      testWidgets(
+        'a map with only a saved person offers invites first in $language',
+        (
+          tester,
+        ) async {
+          final locale = Locale(language);
+          // Both account-peer cases are checked through the same map used below.
+          for (final hasPlaceholder in [false, true]) {
+            await _withField(
+              tester,
+              (field) async {
+                expect(
+                  field.cubit.state.field!.peers.map((peer) => peer.id),
+                  contains('Ufriend000001'),
+                );
+                expect(_banner, findsNothing);
+                await tester.pumpWidget(const SizedBox.shrink());
+              },
+              locale: locale,
+              contacts: const {'Ufriend000001': 'Alex'},
+              withPlaceholder: hasPlaceholder,
+            );
+          }
+          await _withField(
+            tester,
+            (field) async {
+              final nav = _recordNavigation();
+              final l10n = lookupL10n(locale);
+              expect(field.cubit.state.field!.phantoms, hasLength(1));
+              expect(_inBanner(find.text(title)), findsOneWidget);
+              expect(_inBanner(find.text(storedInviteLabel)), findsNothing);
+              final invite = _inBanner(find.textContaining(inviteLabel));
+              final add = _inBanner(find.text(addLabel));
+              final buttons = _inBanner(_enabledButtons);
+              expect(buttons, findsNWidgets(2));
+              expect(
+                find.descendant(
+                  of: buttons.first,
+                  matching: find.textContaining(inviteLabel),
+                ),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(
+                  of: buttons.last,
+                  matching: find.text(addLabel),
+                ),
+                findsOneWidget,
+              );
+
+              await tester.tap(invite.hitTestable());
+              await tester.pumpAndSettle();
+              expect(find.text(l10n.personCreateTitle), findsNothing);
+              expect(nav.calls, [#openPeopleWithoutAccounts]);
+
+              nav.calls.clear();
+              await tester.tap(add.hitTestable());
+              await tester.pumpAndSettle();
+              expect(find.text(l10n.personCreateTitle), findsOneWidget);
+              expect(nav.calls, isEmpty);
+            },
+            locale: locale,
+            withPlaceholder: true,
+          );
+        },
+      );
+    }
+
+    testWidgets('the empty Field list opens Add person directly', (
+      tester,
+    ) async {
+      await _withField(
+        tester,
+        (_) async {
+          final nav = _recordNavigation();
+          final empty = find.byKey(ConstellationNoContactsEmptyState.emptyKey);
+          final add = find.descendant(
+            of: empty,
+            matching: find.text('Добавить человека'),
+          );
+          expect(empty, findsOneWidget);
+          final action = find.descendant(of: empty, matching: _enabledButtons);
+          expect(action.hitTestable(), findsOneWidget);
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(
+            nav.calls,
+            isEmpty,
+            reason: 'Adding someone does not open Invitations',
+          );
+          expect(find.text('Новый человек'), findsOneWidget);
+          expect(add, findsOneWidget);
+        },
+        locale: const Locale('ru'),
+        listWithoutMap: true,
+      );
+    });
+
+    test(
+      'the Field uses the shared add flow and leaves trust-invite copy to forwarding',
+      () {
+        expectAddPersonOwnership();
+        final en = _catalog('en');
+        final ru = _catalog('ru');
+        for (final key in ['personCreateEntry', 'emptyInviteSomeoneAction']) {
+          expect(en[key], isA<String>());
+          expect(ru[key], isA<String>());
+        }
+        expect(en['emptyInviteSomeoneAction'], 'Invite someone you trust');
+        expect(
+          ru['emptyInviteSomeoneAction'],
+          'Пригласить того, кому доверяете',
+        );
+        final picker = File(
+          'lib/features/forward/ui/widget/forward_recipient_picker.dart',
+        ).readAsStringSync();
+        expect(picker, contains('emptyInviteSomeoneAction'));
+
+        final banner = File(
+          'lib/features/constellation/ui/widget/constellation_no_contacts.dart',
+        ).readAsStringSync();
+        final oldReferences = RegExp(
+          r'\bopenInvitations\b|\bemptyInviteSomeoneAction\b',
+        ).allMatches(banner).map((match) => match[0]);
+        expect(oldReferences, isEmpty);
+
+        final port = File(
+          'lib/ui/navigation/app_navigator.dart',
+        ).readAsStringSync();
+        final methods = RegExp(
+          r'Future<void>\s+(\w+)\(',
+        ).allMatches(port).map((match) => match[1]!).toList();
+        expect(methods, contains('openPeopleWithoutAccounts'));
+        expect(
+          (methods.indexOf('openPeopleWithoutAccounts') -
+                  methods.indexOf('openInvitations'))
+              .abs(),
+          1,
+          reason: 'People and Invitations are adjacent navigator intents.',
+        );
+
+        final inviteKey = ru.entries
+            .singleWhere(
+              (entry) => entry.value == _ruInvitePlaceholders,
+            )
+            .key;
+        expect(en[inviteKey], matches(_enInvitePlaceholders));
+      },
+    );
+  });
 
   group('Separate places for new people on the Field Map', () {
     testWidgets(
@@ -162,6 +380,7 @@ void main() {
           peopleAtViewportCentre: 70,
         );
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets(
@@ -239,6 +458,7 @@ void main() {
           );
         }, locale: const Locale('ru'));
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets(
@@ -247,7 +467,9 @@ void main() {
         tester,
       ) async {
         await _withField(tester, (field) async {
-          final bannerAdd = _inBanner(find.text(_ruPersonAction)).hitTestable();
+          final bannerAdd = _inBanner(
+            find.text('Добавить человека'),
+          ).hitTestable();
           await _tap(tester, bannerAdd);
           await _savePrivatePerson(tester, field, 'Анна');
           expect(_savedPeople(field).keys, ['Анна']);
@@ -289,6 +511,7 @@ void main() {
           );
         }, locale: const Locale('ru'));
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets('linked accounts take over their own saved places', (
@@ -357,7 +580,7 @@ void main() {
         locale: const Locale('ru'),
         contacts: contacts,
       );
-    });
+    }, tags: const ['add-person-lifecycle']);
   });
 
   group('Adding people when the Field camera cannot supply a pin', () {
@@ -395,6 +618,7 @@ void main() {
           );
         }, locale: const Locale('ru'));
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets(
@@ -442,6 +666,7 @@ void main() {
           desktopSize: const Size(1280, 800),
         );
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets(
@@ -464,6 +689,7 @@ void main() {
           );
         }, locale: const Locale('ru'));
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets(
@@ -488,6 +714,7 @@ void main() {
           contacts: const {'Umarina000001': 'Marina'},
         );
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets('the List menu still works after leaving the Map off-centre', (
@@ -501,7 +728,7 @@ void main() {
         await _openPlacementSheet(tester, field);
         await _saveAndExpectInBoundsPin(tester, field, 'Anna');
       }, contacts: const {'Umarina000001': 'Marina'});
-    });
+    }, tags: const ['add-person-lifecycle']);
 
     testWidgets(
       'a freshly opened Map can add a person with an off-centre starting camera',
@@ -518,6 +745,7 @@ void main() {
           contacts: const {'Umarina000001': 'Marina'},
         );
       },
+      tags: const ['add-person-lifecycle'],
     );
 
     testWidgets(
@@ -538,6 +766,7 @@ void main() {
           await _saveAndExpectInBoundsPin(tester, field, 'Анна');
         }, locale: const Locale('ru'));
       },
+      tags: const ['add-person-lifecycle'],
     );
   });
 
@@ -560,7 +789,7 @@ void main() {
           _expectSheet();
           _expectPublicCopy();
         }, enabled: null);
-      });
+      }, tags: const ['add-person-lifecycle']);
     }
 
     testWidgets(
@@ -576,6 +805,13 @@ void main() {
         final clipboard = _recordClipboard(tester);
         await _withField(tester, (field) async {
           var taps = 0;
+          var inviteStepTaps = 0;
+          Future<void> tapInviteStep(Finder target) async {
+            inviteStepTaps++;
+            await _tap(tester, target);
+            _expectPublicCopy();
+          }
+
           Future<void> tap(Finder target) async {
             taps++;
             await _tap(tester, target);
@@ -601,7 +837,13 @@ void main() {
               matching: find.byType(FilterChip),
             );
             await tap(tag);
-            await tap(find.text(copyInvite ? _copy : _save));
+            await tap(addPersonAction('en'));
+            expect(personAddedHeading('en', entry.key), findsOneWidget);
+            if (copyInvite) {
+              await tapInviteStep(copyPersonInvite('en'));
+            } else {
+              await tapInviteStep(skipPersonInvite('en'));
+            }
           }
 
           _expectInvitePayload(
@@ -615,16 +857,11 @@ void main() {
                 'Adding five tagged people and copying one invite took '
                 '$taps taps (budget $_addFivePeopleTapBudget).',
           );
-          expect(
-            find.text(
-              'The link has been copied to the clipboard',
-              findRichText: true,
-            ),
-            findsOneWidget,
-          );
+          _expectInlineCopyConfirmation();
 
-          // Copy saves the fifth person and leaves the sheet open.
-          await _dismissOverlay(tester);
+          await tapInviteStep(finishPersonInvite('en'));
+          expect(inviteStepTaps, 6);
+          expect(personAddedHeading('en', people.keys.last), findsNothing);
           final invitedId = field.invites.single.variables['id'];
           await field.deliverPersonChange(tester, id: invitedId! as String);
           final snapshot = field.cubit.state.field!;
@@ -679,6 +916,7 @@ void main() {
           }
         }, enabled: null);
       },
+      tags: const ['add-person-lifecycle'],
     );
   });
 
@@ -694,6 +932,7 @@ void main() {
         expect(field.creates, isEmpty);
       });
     },
+    tags: const ['add-person-lifecycle'],
   );
 
   testWidgets('right-clicking an empty point opens the same add-person sheet', (
@@ -705,7 +944,7 @@ void main() {
       _expectSheet();
       expect(field.creates, isEmpty);
     });
-  });
+  }, tags: const ['add-person-lifecycle']);
 
   testWidgets(
     'saving from the canvas keeps the name, chosen emoji and pressed point',
@@ -720,12 +959,12 @@ void main() {
         await _enterName(tester, '  Anna  ');
 
         const emoji = '😀';
-        final emojiControl = find.byTooltip('Emoji').evaluate().isEmpty
-            ? find.text('Emoji')
-            : find.byTooltip('Emoji');
-        await _tap(tester, emojiControl);
+        final copy = lookupL10n(const Locale('en'));
+        await _tap(tester, find.byTooltip(copy.personCreateAvatar));
+        await _tap(tester, find.text(copy.composerEmojiButtonTooltip));
         await _tap(tester, find.text(emoji).hitTestable().first);
-        await _tap(tester, find.text(_save));
+        await tester.pump(kTenturaSheetCloseTapShield);
+        await _addThenSkip(tester, 'en', 'Anna');
 
         field.expectCreatedAt(scene, emoji: emoji);
         expect(field.invites, isEmpty, reason: 'saving alone mints no invite');
@@ -734,6 +973,7 @@ void main() {
         field.expectPersonOnMap(scene, emoji: emoji);
       });
     },
+    tags: const ['add-person-lifecycle'],
   );
 
   testWidgets('the app-bar add menu saves a pin at the viewport centre', (
@@ -745,21 +985,21 @@ void main() {
       await _choosePerson(tester, _personInMenu());
       _expectSheet();
       await _enterName(tester, 'Anna');
-      await _tap(tester, find.text(_save));
+      await _addThenSkip(tester, 'en', 'Anna');
 
       field.expectCreatedAt(centre);
       await field.deliverPersonChange(tester);
       field.expectPersonOnMap(centre);
     });
-  });
+  }, tags: const ['add-person-lifecycle']);
 
   testWidgets(
-    'the empty Field offers a visible add button next to its invite',
+    'the empty Field offers Add person and gains an invite after saving',
     (
       tester,
     ) async {
       await _withField(tester, (field) async {
-        _expectBannerInvite();
+        expect(_inBanner(_enabledButtons), findsOneWidget);
         final emptyFieldTitle = _inBanner(
           find.text('No one is on your Field yet'),
         );
@@ -769,7 +1009,7 @@ void main() {
         await _choosePerson(tester, add);
         _expectSheet();
         await _enterName(tester, 'Anna');
-        await _tap(tester, find.text(_save));
+        await _addThenSkip(tester, 'en', 'Anna');
 
         field.expectCreatedAt(centre);
         await field.deliverPersonChange(tester);
@@ -782,13 +1022,15 @@ void main() {
         );
       });
     },
+    tags: const ['add-person-lifecycle'],
   );
 
   testWidgets('the rollout gate hides each add-person entry until enabled', (
     tester,
   ) async {
     await _withField(tester, (field) async {
-      _expectBannerInvite();
+      expect(_banner, findsOneWidget);
+      expect(_inBanner(_enabledButtons), findsNothing);
       expect(_personInBanner, findsNothing);
       await _openCanvasMenu(tester, _emptyPoint(tester));
       expect(find.text(_canvasAction), findsNothing);
@@ -812,29 +1054,25 @@ void main() {
   ) async {
     await _withField(tester, (field) async {
       await _openFromAppBar(tester);
+      final add = addPersonAction('en');
       for (final name in ['Al', '  Al  ']) {
         await _enterName(tester, name);
-        for (final action in [_save, _copy, _share]) {
-          final label = find.text(action);
-          final button = find.ancestor(
-            of: label,
-            matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
-          );
-          expect(button, findsOneWidget, reason: 'the sheet shows $action');
-          expect(tester.widget<ButtonStyleButton>(button).enabled, isFalse);
-          await tester.ensureVisible(label);
-          await tester.tap(label, warnIfMissed: false);
-          await tester.pumpAndSettle();
-        }
+        expect(add, findsOneWidget);
+        expect(tester.widget<FilledButton>(add).enabled, isFalse);
+        expect(copyPersonInvite('en'), findsNothing);
+        expect(sharePersonInvite('en'), findsNothing);
+        await tester.ensureVisible(add);
+        await tester.tap(add, warnIfMissed: false);
+        await tester.pumpAndSettle();
         expect(field.creates, isEmpty);
         expect(field.invites, isEmpty);
       }
 
       await _enterName(tester, '  Ann  ');
-      await _tap(tester, find.text(_save));
+      await _addThenSkip(tester, 'en', 'Ann');
       expect(field.creates.single.variables['name'], 'Ann');
     });
-  });
+  }, tags: const ['add-person-lifecycle']);
 
   testWidgets('the name field accepts at most 32 characters', (tester) async {
     await _withField(tester, (field) async {
@@ -842,10 +1080,10 @@ void main() {
       const limit = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ123456';
       await _enterName(tester, '${limit}789');
       expect(_entered(tester, _name), limit);
-      await _tap(tester, find.text(_save));
+      await _addThenSkip(tester, 'en', limit);
       expect(field.creates.single.variables['name'], limit);
     });
-  });
+  }, tags: const ['add-person-lifecycle']);
 
   testWidgets(
     'saving selected tags adds the newly created person to each tag',
@@ -855,18 +1093,10 @@ void main() {
       await _withField(tester, (field) async {
         await _openFromAppBar(tester);
         await _enterName(tester, 'Anna');
-        // Use the tag chooser if the sheet presents the tags behind a button.
-        if (find.text(_tags.keys.first).evaluate().isEmpty) {
-          await _tap(tester, find.text('Tags'));
-        }
         for (final tag in _tags.keys) {
           await _tap(tester, find.text(tag));
         }
-        if (find.text(_save).hitTestable().evaluate().isEmpty) {
-          // A separate tag chooser applies its selection via a visible action.
-          await _tap(tester, find.textContaining(RegExp(r'^(Done|Apply)$')));
-        }
-        await _tap(tester, find.text(_save));
+        await _addThenSkip(tester, 'en', 'Anna');
 
         expect(field.creates, hasLength(1));
         final writes = field.tagWrites;
@@ -890,49 +1120,54 @@ void main() {
         );
       });
     },
+    tags: const ['add-person-lifecycle'],
   );
 
   testWidgets(
-    'the personal line follows name edits until it is edited by hand',
+    'the invite line uses the final saved name and accepts an edit',
     (
       tester,
     ) async {
       await _withField(tester, (field) async {
         await _openFromAppBar(tester);
         await _enterName(tester, 'Anna');
-        expect(_entered(tester, _message), _personalLine);
+        expect(_message, findsNothing);
         await _enterName(tester, 'Mira');
+        expect(_message, findsNothing);
+        expect(field.creates, isEmpty);
+        await _tap(tester, addPersonAction('en'));
+        expect(_name, findsNothing);
+        expect(personAddedHeading('en', 'Mira'), findsOneWidget);
         expect(
           _entered(tester, _message),
           _personalLine.replaceFirst('Anna', 'Mira'),
         );
-
         await tester.ensureVisible(_message);
         await tester.enterText(_message, _editedLine);
-        await _enterName(tester, 'Anna');
         expect(_entered(tester, _message), _editedLine);
-        expect(field.creates, isEmpty);
+        expect(field.creates.single.variables['name'], 'Mira');
         expect(field.invites, isEmpty);
       });
     },
+    tags: const ['add-person-lifecycle'],
   );
 
   testWidgets(
     'copy puts the personal line and ensured link on the clipboard and '
-    'further sharing reuses the person',
+    'further sharing reuses the invite',
     (tester) async {
       final clipboard = _recordClipboard(tester);
       final shares = _recordShares(tester);
       await _withField(tester, (field) async {
         await _openFromAppBar(tester);
         await _enterName(tester, 'Anna');
+        await _tap(tester, addPersonAction('en'));
+        expect(personAddedHeading('en', 'Anna'), findsOneWidget);
+        expect(field.invites, isEmpty);
         await tester.ensureVisible(_message);
         await tester.enterText(_message, _editedLine);
         await tester.pump();
-        expect(field.creates, isEmpty);
-        expect(field.invites, isEmpty);
-
-        await _tap(tester, find.text(_copy));
+        await _tap(tester, copyPersonInvite('en'));
         expect(field.creates.single.variables['name'], 'Anna');
         expect(field.invites.single.variables, {'id': _newPerson});
         expect(
@@ -942,34 +1177,23 @@ void main() {
           ),
         );
         _expectInvitePayload(clipboard.single, _editedLine);
-        expect(
-          find.descendant(
-            of: find.byType(SnackBar),
-            matching: find.text(
-              'The link has been copied to the clipboard',
-              findRichText: true,
-            ),
-          ),
-          findsOneWidget,
-        );
+        _expectInlineCopyConfirmation();
 
-        await _tap(tester, find.text(_copy));
-        expect(clipboard, hasLength(2));
-        _expectInvitePayload(clipboard.last, _editedLine);
-        await _tap(tester, find.text(_share));
+        expect(finishPersonInvite('en'), findsOneWidget);
+        await _tap(tester, sharePersonInviteAgain('en'));
         _expectInvitePayload(shares.single['text'], _editedLine);
         expect(field.creates, hasLength(1));
         expect(
           field.invites.map((call) => call.variables['id']),
-          everyElement(_newPerson),
+          [_newPerson],
         );
       });
     },
+    tags: const ['add-person-lifecycle'],
   );
 
   testWidgets(
-    'sharing first creates the person and sends the default line with '
-    'their ensured invite link to the system sheet',
+    'sharing after adding a person sends their prefilled message and invite link',
     (tester) async {
       final shares = _recordShares(tester);
       await _withField(tester, (field) async {
@@ -977,7 +1201,10 @@ void main() {
         await _enterName(tester, 'Anna');
         expect(field.creates, isEmpty);
         expect(field.invites, isEmpty);
-        await _tap(tester, find.text(_share));
+        await _tap(tester, addPersonAction('en'));
+        expect(personAddedHeading('en', 'Anna'), findsOneWidget);
+        expect(field.invites, isEmpty);
+        await _tap(tester, sharePersonInvite('en'));
 
         expect(field.creates.single.variables['name'], 'Anna');
         expect(field.invites.single.variables, {'id': _newPerson});
@@ -990,6 +1217,7 @@ void main() {
         _expectInvitePayload(shares.single['text'], _personalLine);
       });
     },
+    tags: const ['add-person-lifecycle'],
   );
 
   testWidgets('Russian phone menus, banner and sheet use the Russian catalog', (
@@ -1006,25 +1234,15 @@ void main() {
       final canvas = _localized(en, ru, _canvasAction);
       final person = _localized(en, ru, _personAction);
       await _choosePerson(tester, find.text(canvas));
-      final save = _localized(en, ru, _save);
-      final copy = _localized(en, ru, _copy);
-      final share = _localized(en, ru, _share);
-      for (final action in [save, copy, share]) {
-        final label = find.text(action);
-        expect(label, findsOneWidget);
-        await tester.ensureVisible(label);
-        await tester.pumpAndSettle();
-        expect(label.hitTestable(), findsOneWidget);
-      }
-
+      final save = addPersonAction('ru');
+      expect(save, findsOneWidget);
       final name = _editableNamed(RegExp('имя', caseSensitive: false));
       final message = _editableNamed(
-        RegExp(
-          'приглашен|сообщени',
-          caseSensitive: false,
-        ),
+        RegExp('приглашен|сообщени', caseSensitive: false),
       );
-      for (final field in [name, message]) {
+      expect(message, findsNothing);
+
+      void expectRussianField(Finder field) {
         final textField = find.ancestor(
           of: field,
           matching: find.byType(TextField),
@@ -1033,18 +1251,31 @@ void main() {
         expect(ru.values, contains(label));
         expect(en.values, isNot(contains(label)));
       }
-      for (final english in ['Emoji', 'Tags']) {
-        final label = _localized(en, ru, english);
-        expect(
-          find.text(label).evaluate().isNotEmpty ||
-              find.byTooltip(label).evaluate().isNotEmpty,
-          isTrue,
-          reason: 'the sheet shows the Russian label $label',
-        );
-      }
+
+      expectRussianField(name);
+      final tags = _localized(en, ru, 'Tags');
+      expect(find.text(tags).hitTestable(), findsOneWidget);
+      final avatar = _localized(en, ru, 'Edit avatar');
+      await _tap(tester, find.byTooltip(avatar));
+      final emoji = _localized(en, ru, 'Emoji');
+      expect(find.text(emoji).hitTestable(), findsOneWidget);
+      await _dismissOverlay(tester);
       await tester.ensureVisible(name);
       await tester.enterText(name, 'Анна');
       await tester.pump();
+      await _tap(tester, save);
+      expect(personAddedHeading('ru', 'Анна'), findsOneWidget);
+      expectRussianField(message);
+      for (final action in [
+        copyPersonInvite('ru'),
+        sharePersonInvite('ru'),
+        skipPersonInvite('ru'),
+      ]) {
+        expect(action, findsOneWidget);
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        expect(action.hitTestable(), findsOneWidget);
+      }
       final placeholder = RegExp(r'\{[^{}]+\}');
       final templateKey = en.entries.singleWhere((entry) {
         final text = entry.value;
@@ -1081,19 +1312,24 @@ void main() {
         );
       }
       expect(tester.takeException(), isNull);
-      await _dismissOverlay(tester);
+      await _tap(tester, skipPersonInvite('ru'));
 
       await _openAppBarMenu(tester);
       await _choosePerson(tester, _personInMenu(person));
-      expect(find.text(save), findsOneWidget);
+      expect(save, findsOneWidget);
       await _dismissOverlay(tester);
 
-      _expectBannerInvite();
-      await _choosePerson(tester, _inBanner(find.text(person)).hitTestable());
-      expect(find.text(save), findsOneWidget);
+      _expectBannerInvite(language: 'ru');
+      await _choosePerson(
+        tester,
+        _inBanner(
+          find.text(lookupL10n(const Locale('ru')).personCreateEntry),
+        ).hitTestable(),
+      );
+      expect(save, findsOneWidget);
       expect(tester.takeException(), isNull);
     }, locale: const Locale('ru'));
-  });
+  }, tags: const ['add-person-lifecycle']);
 }
 
 Offset _scenePoint(Offset units) {
@@ -1135,7 +1371,7 @@ Future<Offset> _openPlacementSheet(
   if (fromBanner) {
     await _choosePerson(
       tester,
-      _inBanner(find.text(l10n.personCreateAction)).hitTestable(),
+      _inBanner(find.text(l10n.personCreateEntry)).hitTestable(),
     );
   } else {
     final centre = _cameraCentre(field);
@@ -1152,7 +1388,7 @@ Future<Offset> _openPlacementSheet(
   }
   expect(
     [
-      find.text(l10n.personCreateSave).evaluate().length,
+      addPersonAction(l10n.localeName).evaluate().length,
       find
           .text(l10n.personCreateOutsideField, findRichText: true)
           .evaluate()
@@ -1203,7 +1439,7 @@ Future<Offset> _saveAndExpectInBoundsPin(
   final createCount = field.creates.length;
   await tester.enterText(input, name);
   await tester.pump();
-  await _tap(tester, find.text(l10n.personCreateSave));
+  await _addThenSkip(tester, l10n.localeName, name);
   expect(input, findsNothing);
   expect(field.creates, hasLength(createCount + 1));
   final variables = field.creates.last.variables;
@@ -1250,8 +1486,12 @@ Future<void> _savePrivatePerson(
   final input = _editableNamed('Имя');
   await tester.enterText(input, name);
   await tester.pump();
-  await _tap(tester, find.text('Сохранить без приглашения'));
-  expect(input, findsNothing, reason: 'Saving $name should close the sheet');
+  await _addThenSkip(tester, 'ru', name);
+  expect(
+    input,
+    findsNothing,
+    reason: 'The form stays closed after adding $name',
+  );
   expect(field.creates.last.variables['name'], name);
   final id = _createdPersonId(field.creates.length - 1);
   await field.deliverPersonChange(tester, id: id);
@@ -1350,21 +1590,19 @@ int _overlappingMarkers(List<Rect> markers) => [
       if (marker.overlaps(other)) (marker, other),
 ].length;
 
-void _expectBannerInvite() {
+void _expectBannerInvite({String language = 'en'}) {
   expect(_banner, findsOneWidget);
-  expect(
-    _inBanner(
-      find.byKey(ConstellationNoContactsBanner.inviteKey),
-    ).hitTestable(),
-    findsOneWidget,
-  );
+  final label = language == 'ru'
+      ? _ruInvitePlaceholders
+      : _enInvitePlaceholders;
+  expect(_inBanner(find.textContaining(label)).hitTestable(), findsOneWidget);
 }
 
 void _expectSheet() {
   expect(_name, findsOneWidget);
-  for (final action in [_save, _copy, _share]) {
-    expect(find.text(action), findsOneWidget);
-  }
+  expect(addPersonAction('en'), findsOneWidget);
+  expect(copyPersonInvite('en'), findsNothing);
+  expect(sharePersonInvite('en'), findsNothing);
 }
 
 void _expectPublicCopy() {
@@ -1426,6 +1664,18 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _addThenSkip(
+  WidgetTester tester,
+  String locale,
+  String name,
+) async {
+  await _tap(tester, addPersonAction(locale));
+  final heading = personAddedHeading(locale, name);
+  expect(heading, findsOneWidget);
+  await _tap(tester, skipPersonInvite(locale));
+  expect(heading, findsNothing);
+}
+
 Future<void> _enterName(WidgetTester tester, String name) async {
   await tester.ensureVisible(_name);
   await tester.enterText(_name, name);
@@ -1458,6 +1708,14 @@ String _localized(
   final translated = values.single;
   expect(translated, matches(RegExp('[А-Яа-яЁё]')));
   return translated;
+}
+
+void _expectInlineCopyConfirmation() {
+  expect(
+    find.widgetWithText(TenturaStatusText, '✓ Link copied').hitTestable(),
+    findsOneWidget,
+  );
+  expect(find.byType(SnackBar), findsNothing);
 }
 
 void _expectInvitePayload(Object? payload, String line) {
@@ -1519,10 +1777,14 @@ Future<void> _withField(
   bool listWithoutMap = false,
   Offset? initialCameraCentre,
   int peopleAtViewportCentre = 0,
+  bool withPlaceholder = false,
   Size desktopSize = const Size(1200, 900),
 }) async {
   final sent = <WireSent>[];
   final server = _FieldServer(contacts);
+  if (withPlaceholder) {
+    server._people[_newPerson] = {'name': 'Анна'};
+  }
   await withRemoteWire(
     {},
     sent,
@@ -1907,5 +2169,25 @@ class _FieldServer {
       ],
     };
     return snapshot;
+  }
+}
+
+Finder get _enabledButtons => find.byWidgetPredicate(
+  (widget) => widget is ButtonStyleButton && widget.onPressed != null,
+);
+
+_NavigationRecorder _recordNavigation() {
+  final nav = _NavigationRecorder();
+  GetIt.I.registerSingleton<AppNavigator>(nav);
+  return nav;
+}
+
+class _NavigationRecorder implements AppNavigator {
+  final calls = <Symbol>[];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    calls.add(invocation.memberName);
+    return Future<void>.value();
   }
 }

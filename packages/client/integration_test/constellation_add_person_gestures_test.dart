@@ -8,6 +8,7 @@ import 'package:tentura/features/constellation/ui/widget/constellation_body.dart
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'support/add_person_sheet_controls.dart';
 import 'support/e2e_test_helpers.dart';
 
 void main() {
@@ -62,6 +63,8 @@ void main() {
           widget.decoration?.labelText == l10n.personCreateName,
     );
 
+    final locale = Localizations.localeOf(context).languageCode;
+    final stepOneControls = <({int add, int invite})>[];
     Future<void> openSheet() async {
       await pumpUntilVisible(
         tester,
@@ -79,9 +82,15 @@ void main() {
       await tapAndSettle(tester, menuEntry);
       await pumpUntilVisible(tester, name);
       expect(menuEntry, findsNothing);
-      expect(find.text(l10n.personCreateSave), findsOneWidget);
-      expect(find.text(l10n.personCreateCopyInvite), findsOneWidget);
-      expect(find.text(l10n.personCreateShare), findsOneWidget);
+      final inviteText = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == l10n.personCreateInviteLabel,
+      );
+      stepOneControls.add((
+        add: addPersonAction(locale).evaluate().length,
+        invite: inviteText.evaluate().length,
+      ));
       expect(tester.takeException(), isNull);
     }
 
@@ -114,6 +123,7 @@ void main() {
         await openSheet();
       },
     );
+    expect(stepOneControls, [(add: 1, invite: 0), (add: 1, invite: 0)]);
   });
 }
 

@@ -76,8 +76,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.beaconRoomFactCardCorrectedBadge), findsNothing);
+    expect(find.text('Edited'), findsNothing);
     expect(
       find.descendant(
         of: find.byType(FactProvenanceLine),

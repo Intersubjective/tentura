@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -6,6 +8,13 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import '../entity/person_note.dart';
 import '../exception.dart';
 import '../port/phantom_repository_port.dart';
+
+enum PhantomCreationField { tags, note, photo }
+
+typedef PhantomCreationResult = ({
+  String id,
+  Map<PhantomCreationField, AsyncError> failures,
+});
 
 /// One add-person sheet owns this case and serializes its actions. Keep the
 /// acknowledged id and completed writes so retrying reuses the same entry.
@@ -26,22 +35,16 @@ final class PhantomCreationCase {
   final void Function()? _onInviteChanged;
 
   Future<String>? _createRequest;
-  String? _createdId;
-  bool _savedTags = false;
-  bool _savedNote = false;
-  bool _uploadedPhoto = false;
+  Map<PhantomCreationField, Future<void> Function()>? _pendingDetails;
 
   bool get hasStarted => _createRequest != null;
-  bool get hasCreatedPerson => _createdId != null;
-  bool get hasSavedNote => _savedNote;
-  bool get hasUploadedPhoto => _uploadedPhoto;
 
   List<PersonTag> get tags => _peopleTags.tags;
   Future<void> loadTags() => _peopleTags.ensureLoaded();
 
-  Future<String> save({
+  Future<PhantomCreationResult> save({
     required String name,
-    required ConstellationAnchorPosition position,
+    required ConstellationAnchorPosition? position,
     required Set<String> tagIds,
     required String? note,
     String? emoji,
@@ -56,28 +59,36 @@ final class PhantomCreationCase {
     );
     final String id;
     try {
-      id = _createdId ??= await request;
+      id = await request;
     } on PhantomWriteRefusedException {
       if (identical(_createRequest, request)) _createRequest = null;
       rethrow;
     }
     final subject = PhantomNoteSubject(id);
-    if (!_savedTags && tagIds.isNotEmpty) {
-      await _peopleTags.applyMembership([
-        for (final tagId in tagIds)
-          PersonTagMemberOp(tagId: tagId, personId: id, add: true),
-      ]);
-      _savedTags = true;
+    final pending = _pendingDetails ??= {
+      if (tagIds.isNotEmpty)
+        PhantomCreationField.tags: () => _peopleTags.applyMembership([
+          for (final tagId in tagIds)
+            PersonTagMemberOp(tagId: tagId, personId: id, add: true),
+        ]),
+      if (note != null)
+        PhantomCreationField.note: () => _saveNote(subject, note),
+      if (photo != null)
+        PhantomCreationField.photo: () => _uploadPhoto(subject, photo),
+    };
+    final failures = <PhantomCreationField, AsyncError>{};
+    for (final entry in pending.entries) {
+      try {
+        await entry.value();
+      } on Exception catch (error, trace) {
+        failures[entry.key] = AsyncError(error, trace);
+      }
     }
-    if (!_savedNote) {
-      if (note != null) await _saveNote(subject, note);
-      _savedNote = true;
-    }
-    if (photo != null && !_uploadedPhoto) {
-      await _uploadPhoto(subject, photo);
-      _uploadedPhoto = true;
-    }
-    return id;
+    pending.removeWhere((field, _) => !failures.containsKey(field));
+    return (
+      id: id,
+      failures: Map<PhantomCreationField, AsyncError>.unmodifiable(failures),
+    );
   }
 
   Future<String> ensureInvite(String id) async {

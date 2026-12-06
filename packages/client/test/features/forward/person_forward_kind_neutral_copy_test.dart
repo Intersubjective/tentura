@@ -13,6 +13,7 @@ import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../../support/profile_reach_arb.dart';
 
 class _NoPopRouter extends Mock implements StackRouter {
   @override
@@ -102,14 +103,14 @@ void main() {
 
   group('kind-neutral forwarding copy (#501)', () {
     for (final locale in L10n.supportedLocales) {
-      test('${locale.languageCode}: the open-eye line names no request', () {
-        final l10n = lookupL10n(locale);
-        expect(l10n.profileEyeOpen, isNot(matches(_requestWord)));
-        expect(
-          l10n.profileEyeOpen.toLowerCase(),
-          isNot(contains('запрос')),
-        );
-      });
+      test(
+        '${locale.languageCode}: the mutual reach label names no request',
+        () {
+          final open = profileReachBadgeLabels(locale.languageCode).open;
+          expect(open, isNot(matches(_requestWord)));
+          expect(open.toLowerCase(), isNot(contains('запрос')));
+        },
+      );
 
       test('${locale.languageCode}: the forward action label names no '
           'request', () {

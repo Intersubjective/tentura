@@ -77,6 +77,7 @@ const kPathProfileEdit = '/profile/edit';
 const kPathProfileView = '/profile/view';
 const kQueryHomeTab = 'tab';
 const kHomeTabInvitations = 'invitations';
+const kHomeTabPeopleWithoutAccounts = 'people-without-accounts';
 
 /// Inbox primary tab query value for the folded Updates / receipts feed.
 const kInboxTabReceipts = 'receipts';

@@ -405,7 +405,7 @@ void main() {
               badge,
               frame.bodies['p']!,
               scheme,
-            )!;
+            );
             expect(rings(), isNot(paints..paragraph()));
             expect(
               rings(),
@@ -533,7 +533,7 @@ void main() {
           ConstellationTrustBadge.mutual,
           frame.bodies['p']!,
           scheme,
-        )!;
+        );
         expect(
           rings(),
           paints..circle(
@@ -547,13 +547,30 @@ void main() {
         );
         expect(rings(), isNot(paints..paragraph()), reason: 'no glyph disc');
 
-        // A contact without content has no relation colour: nothing.
+        // A contact outside the visible Field has the outgoing trust rim.
         await pumpLayer(
           tester,
           frame: frame,
           trust: {'p': ConstellationTrustBadge.contactOnly},
         );
-        expect(rings(), paintsNothing);
+        final outgoingRim = constellationTrustRimOf(
+          ConstellationTrustBadge.youTrust,
+          frame.bodies['p']!,
+          scheme,
+        );
+        final outgoingStroke = Paint()..strokeWidth = outgoingRim.width;
+        expect(
+          rings(),
+          paints..circle(
+            x: 200,
+            y: 200,
+            radius: 12.5 - outgoingRim.width / 2,
+            strokeWidth: outgoingStroke.strokeWidth,
+            color: outgoingRim.color,
+            style: PaintingStyle.stroke,
+          ),
+        );
+        expect(rings(), isNot(paints..paragraph()), reason: 'no glyph disc');
 
         // Selected, it also gets the plain target-size ring, after the rim.
         await pumpLayer(
@@ -581,12 +598,12 @@ void main() {
         ConstellationTrustBadge.mutual,
         body(8),
         scheme,
-      )!;
+      );
       final large = constellationTrustRimOf(
         ConstellationTrustBadge.mutual,
         body(30),
         scheme,
-      )!;
+      );
       expect(small.width, 1, reason: 'a floor so it stays visible');
       expect(large.width, greaterThan(small.width));
       expect(large.width, lessThan(15 / 2), reason: 'never fills the node');
@@ -594,7 +611,7 @@ void main() {
         ConstellationTrustBadge.youTrust,
         body(30),
         scheme,
-      )!;
+      );
       expect(oneWay.width, lessThan(large.width), reason: 'one-way is thinner');
     });
 

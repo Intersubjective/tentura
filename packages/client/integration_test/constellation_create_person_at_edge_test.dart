@@ -19,6 +19,7 @@ import 'package:tentura/ui/bloc/app_update_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import 'support/add_person_sheet_controls.dart';
 import 'support/e2e_test_helpers.dart';
 
 void main() {
@@ -125,9 +126,17 @@ Future<void> _addFromMap(
         widget.decoration?.labelText == l10n.personCreateName,
   );
   await pumpUntilVisible(tester, input);
-  final save = find.widgetWithText(FilledButton, l10n.personCreateSave);
+  final locale = Localizations.localeOf(context).languageCode;
+  final save = addPersonAction(locale);
+  expect(save, findsOneWidget);
   await tester.enterText(input, name);
   await tester.pump();
+  final nameEditor = find.descendant(
+    of: input,
+    matching: find.byType(EditableText),
+  );
+  final nameFocus = tester.widget<EditableText>(nameEditor).focusNode;
+  expect(nameFocus.hasFocus, isTrue);
   expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
   await tester.ensureVisible(save);
   await tester.tap(save);
@@ -138,10 +147,22 @@ Future<void> _addFromMap(
         !finderHasMatch(input) ||
         find.text(l10n.personCreateCheckField).evaluate().isNotEmpty ||
         find.text(l10n.errorGenericAction).evaluate().isNotEmpty,
-    label: 'saving $name at ($x, 1.25) closes the sheet or displays an error',
+    label: 'saving $name at ($x, 1.25) leaves the form or displays an error',
     timeout: const Duration(seconds: 6),
   );
   expect(input, findsNothing, reason: 'Saving at ($x, 1.25) must succeed.');
+  final heading = personAddedHeading(locale, name);
+  expect(heading.hitTestable(), findsOneWidget);
+  expect(nameFocus.hasFocus, isFalse);
+  expect(Focus.maybeOf(tester.element(heading))?.hasPrimaryFocus, isTrue);
+  final semantics = tester.getSemantics(heading).getSemanticsData();
+  expect(semantics.label, contains(name));
+  expect(semantics.flagsCollection.isLiveRegion, isTrue);
+  expect(copyPersonInvite(locale), findsOneWidget);
+  expect(sharePersonInvite(locale), findsOneWidget);
+  final skip = skipPersonInvite(locale);
+  await tapAndSettle(tester, skip);
+  expect(heading, findsNothing);
 }
 
 Future<void> _checkUpdateFloor(WidgetTester tester, String email) async {
@@ -171,7 +192,7 @@ Future<void> _checkUpdateFloor(WidgetTester tester, String email) async {
   remote.webSocketSend(jsonEncode({'type': 'ping'}));
   final floor = await advertisedFloor.timeout(timeout);
   final version = Version.parse(
-    floor.trim().replaceFirst(RegExp(r'^[vV]'), ''),
+    floor.trim().replaceFirst(RegExp('^[vV]'), ''),
   );
   expect(
     (version.major, version.minor, version.patch),

@@ -16,6 +16,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/overlapping_people_avatars.dart';
 
 const _author = Profile(id: 'u-author', displayName: 'Tab QA');
 const _nina = Profile(id: 'u-nina', displayName: 'Nina Mover');
@@ -56,6 +57,117 @@ Widget _pile({PresenceCubit? presence, bool showPresence = true}) {
 }
 
 void main() {
+  group('Facepile follows reading direction', () {
+    testWidgets(
+      'the first face starts at the edge and faces step toward the end',
+      (
+        tester,
+      ) async {
+        await _pumpDirectionalPile(tester, TextDirection.ltr);
+        final ltr = _faceRects(tester);
+        final ltrPile = tester.getRect(find.byType(OverlappingPeopleAvatars));
+        expect(ltr.first.left, closeTo(ltrPile.left, 0.01));
+        expect(ltr[0].left, lessThan(ltr[1].left));
+        expect(ltr[1].left, lessThan(ltr[2].left));
+
+        await _pumpDirectionalPile(tester, TextDirection.rtl);
+        final rtl = _faceRects(tester);
+        final rtlPile = tester.getRect(find.byType(OverlappingPeopleAvatars));
+        expect(rtl.first.right, closeTo(rtlPile.right, 0.01));
+        expect(rtl[0].left, greaterThan(rtl[1].left));
+        expect(rtl[1].left, greaterThan(rtl[2].left));
+      },
+    );
+
+    testWidgets('each online dot stays within its own face at bottom-end', (
+      tester,
+    ) async {
+      for (final direction in const [TextDirection.ltr, TextDirection.rtl]) {
+        for (final online in const [_author, _nina, _omar]) {
+          await _pumpDirectionalPile(tester, direction, onlineIds: {online.id});
+          final face = tester.getRect(_faceFor(online));
+          final dot = tester.getRect(find.byType(TenturaPresenceDot));
+          expect(
+            _bottomEnd(face, direction).contains(dot.center),
+            isTrue,
+            reason:
+                '${direction.name}: the dot belongs on ${online.displayName}',
+          );
+          // inflate allows exactly touching the edge (Rect.contains excludes
+          // its right and bottom edges).
+          expect(face.inflate(0.01).contains(dot.topLeft), isTrue);
+          expect(face.inflate(0.01).contains(dot.bottomRight), isTrue);
+        }
+      }
+    });
+
+    testWidgets('the online middle profile owns its dot in RTL', (
+      tester,
+    ) async {
+      await _pumpDirectionalPile(
+        tester,
+        TextDirection.rtl,
+        onlineIds: {_nina.id},
+      );
+      final faces = _faceRects(tester);
+      final dot = tester.getCenter(find.byType(TenturaPresenceDot));
+      expect(
+        [
+          for (final face in faces)
+            _bottomEnd(face, TextDirection.rtl).contains(dot),
+        ],
+        [false, true, false],
+      );
+    });
+
+    testWidgets('the overflow count sits beyond the last RTL face', (
+      tester,
+    ) async {
+      await _pumpDirectionalPile(
+        tester,
+        TextDirection.rtl,
+        overflowCount: 2,
+      );
+      final last = _faceRects(tester).last;
+      final overflow = tester.getRect(find.text('+2'));
+      expect(overflow.center.dx, lessThan(last.left));
+    });
+
+    for (final direction in TextDirection.values) {
+      testWidgets(
+        '${direction.name}: an online starred face has separate markers',
+        (
+          tester,
+        ) async {
+          await _pumpDirectionalPile(
+            tester,
+            direction,
+            onlineIds: {_nina.id},
+            starredProfileId: _nina.id,
+          );
+          final faceFinder = _faceFor(_nina);
+          final face = tester.getRect(faceFinder);
+          final star = tester.getRect(
+            find.descendant(
+              of: faceFinder,
+              matching: find.byType(ProfileAuthorStarBadge),
+            ),
+          );
+          final dot = tester.getRect(find.byType(TenturaPresenceDot));
+          expect(
+            [star.overlaps(dot), star.center.dy >= face.center.dy],
+            [false, false],
+            reason: 'The author star belongs above the online dot.',
+          );
+          expect(
+            _bottomEnd(face, direction).contains(dot.center),
+            isTrue,
+          );
+        },
+      );
+    }
+  });
+
   testWidgets('online team members carry the presence dot', (tester) async {
     await tester.pumpWidget(
       _pile(
@@ -106,20 +218,15 @@ void main() {
     final stack = tester.widget<Stack>(
       find.ancestor(of: dot, matching: find.byType(Stack)).first,
     );
-    final dotLayer = find.ancestor(of: dot, matching: find.byType(Positioned));
-    final dotIndex = stack.children.indexOf(tester.widget(dotLayer.first));
+    final stackChild = find.byWidgetPredicate(stack.children.contains);
+    int layerIndex(Finder marker) => stack.children.indexOf(
+      tester.widget(find.ancestor(of: marker, matching: stackChild).first),
+    );
+
+    final dotIndex = layerIndex(dot);
     final faceIndexes = [
       for (final face in find.byType(TenturaAvatarStackRing).evaluate())
-        stack.children.indexOf(
-          tester.widget(
-            find
-                .ancestor(
-                  of: find.byWidget(face.widget),
-                  matching: find.byType(Positioned),
-                )
-                .first,
-          ),
-        ),
+        layerIndex(find.byWidget(face.widget)),
     ];
     expect(faceIndexes, isNotEmpty);
     expect(faceIndexes.every((i) => i >= 0 && i < dotIndex), isTrue);
@@ -180,3 +287,52 @@ void main() {
     semantics.dispose();
   });
 }
+
+Future<void> _pumpDirectionalPile(
+  WidgetTester tester,
+  TextDirection direction, {
+  Set<String> onlineIds = const {},
+  int overflowCount = 0,
+  String? starredProfileId,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: Directionality(
+        textDirection: direction,
+        child: Center(
+          child: BlocProvider<PresenceCubit>.value(
+            value: _PresenceCubit({
+              for (final id in onlineIds) id: UserPresenceStatus.online,
+            }),
+            child: OverlappingPeopleAvatars(
+              profiles: const [_author, _nina, _omar],
+              overflowCount: overflowCount,
+              showPresence: true,
+              starredProfileId: starredProfileId,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder _faceFor(Profile profile) => find.byWidgetPredicate(
+  (widget) => widget is TenturaAvatar && widget.profile.id == profile.id,
+);
+
+List<Rect> _faceRects(WidgetTester tester) => [
+  for (final profile in const [_author, _nina, _omar])
+    tester.getRect(_faceFor(profile)),
+];
+
+Rect _bottomEnd(Rect face, TextDirection direction) => Rect.fromLTRB(
+  direction == TextDirection.ltr ? face.center.dx : face.left,
+  face.center.dy,
+  direction == TextDirection.ltr ? face.right : face.center.dx,
+  face.bottom,
+);

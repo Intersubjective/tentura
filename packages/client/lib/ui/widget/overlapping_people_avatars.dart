@@ -9,9 +9,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 /// Overlapping mini-avatars with circular `+N` overflow (inbox forwarders style).
 ///
-/// Facepile layout: overlap grows right (LTR). Stack paint order (back → front):
-/// rightmost face, …, leftmost face (primary slot foremost), self slot above
-/// other profiles, then `+N` on top.
+/// Faces overlap from start to end. The first face paints above later faces,
+/// then the self slot, the `+N` badge, and the online dots paint above them.
 class OverlappingPeopleAvatars extends StatelessWidget {
   const OverlappingPeopleAvatars({
     required this.profiles,
@@ -66,6 +65,7 @@ class OverlappingPeopleAvatars extends StatelessWidget {
 
     final step = avatarSize - overlap;
     final width = avatarSize + (n - 1) * step;
+    final dotSize = avatarSize * _dotFraction;
     final theme = Theme.of(context);
     final label =
         semanticsLabel ??
@@ -85,8 +85,8 @@ class OverlappingPeopleAvatars extends StatelessWidget {
     final stackChildren = <Widget>[
       for (var i = profiles.length - 1; i >= 0; i--)
         if (i != selfIndex)
-          Positioned(
-            left: i * step,
+          PositionedDirectional(
+            start: i * step,
             child: _PeopleAvatarSlot(
               profile: profiles[i],
               sizeBucket: sizeBucket,
@@ -98,8 +98,8 @@ class OverlappingPeopleAvatars extends StatelessWidget {
             ),
           ),
       if (selfIndex >= 0)
-        Positioned(
-          left: selfIndex * step,
+        PositionedDirectional(
+          start: selfIndex * step,
           child: _PeopleAvatarSlot(
             profile: profiles[selfIndex],
             sizeBucket: sizeBucket,
@@ -111,8 +111,8 @@ class OverlappingPeopleAvatars extends StatelessWidget {
           ),
         ),
       if (overflowCount > 0)
-        Positioned(
-          left: profiles.length * step,
+        PositionedDirectional(
+          start: profiles.length * step,
           child: Container(
             width: avatarSize,
             height: avatarSize,
@@ -137,12 +137,12 @@ class OverlappingPeopleAvatars extends StatelessWidget {
       // as a slashed glyph (#533).
       if (presence != null)
         for (var i = 0; i < profiles.length; i++)
-          Positioned(
-            left: i * step + avatarSize - avatarSize * _dotFraction,
-            top: avatarSize - avatarSize * _dotFraction,
+          PositionedDirectional(
+            start: i * step + avatarSize - dotSize,
+            bottom: 0,
             child: _PresenceDotSlot(
               userId: profiles[i].id,
-              size: avatarSize * _dotFraction,
+              size: dotSize,
               presence: presence,
             ),
           ),

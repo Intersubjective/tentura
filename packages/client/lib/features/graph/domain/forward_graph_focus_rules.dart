@@ -32,9 +32,3 @@ String deriveHelpOffererGraphFocus({
   required String authorId,
   required String helpOffererId,
 }) => viewerIsHelpOfferer ? authorId : helpOffererId;
-
-/// MeritRank rating arcs are shown on graph nodes except the viewer's ego node.
-bool graphNodeShowsMeritRankRating({
-  required String nodeId,
-  required String viewerId,
-}) => nodeId.isNotEmpty && nodeId != viewerId;

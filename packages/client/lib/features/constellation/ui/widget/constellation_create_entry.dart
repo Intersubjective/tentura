@@ -100,7 +100,7 @@ Future<void> showConstellationAddPerson(
     showSnackBar(context, text: L10n.of(context)!.personCreateOutsideField);
     return;
   }
-  await showPhantomCreateSheet(
+  await showAddPerson(
     context,
     position: position,
     onPersonCreated: cubit.markSessionNewOnField,

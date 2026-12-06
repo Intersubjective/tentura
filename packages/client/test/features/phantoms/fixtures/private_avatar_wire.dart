@@ -54,6 +54,7 @@ class PrivateAvatarWire {
       otherAccountHolderId: 'Alex',
     },
     this.responseFor,
+    this.errorFor,
     this.uploadError,
     this.uploadErrorFor,
     ({Uint8List bytes, String name})? pickedImage,
@@ -83,6 +84,7 @@ class PrivateAvatarWire {
   /// Overrides the payload for calls the scenario handles. Null uses the
   /// ordinary Field or avatar fixture response.
   final FutureOr<Object?> Function(AvatarWireCall)? responseFor;
+  final Map<String, Object?>? Function(AvatarWireCall)? errorFor;
   final Map<String, Object?>? uploadError;
   final Map<String, Object?>? Function(AvatarWireCall)? uploadErrorFor;
   final _GalleryPicker _picker;
@@ -271,6 +273,11 @@ class PrivateAvatarWire {
           'errors': [error],
         });
       }
+    }
+    if (errorFor?.call(call) case final error?) {
+      return _json({
+        'errors': [error],
+      });
     }
     final respond = responseFor;
     final override = respond == null ? null : await respond(call);

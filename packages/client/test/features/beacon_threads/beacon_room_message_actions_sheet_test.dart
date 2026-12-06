@@ -298,7 +298,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(l10n.beaconRoomActionUpdatePlan), findsOneWidget);
-      expect(find.text(l10n.beaconRoomNeedInfoPickTarget), findsNothing);
+      expect(find.text('Who is this for?'), findsNothing);
       expect(find.text('Hello room'), findsOneWidget);
     },
   );

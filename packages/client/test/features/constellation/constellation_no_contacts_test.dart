@@ -1,7 +1,6 @@
-// #252: a field with nobody on it but the viewer says what to do (invite
-// someone) and why trust matters, instead of "No active requests".
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -11,6 +10,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_store_fixture.dart';
@@ -95,21 +95,25 @@ void main() {
     );
   });
 
-  testWidgets('map banner: title, trust sentence and invite', (tester) async {
+  testWidgets('the empty map explains trust and opens Add person', (
+    tester,
+  ) async {
     final cubit = await _loadCubit(_field());
     addTearDown(cubit.close);
-    var invited = false;
-    await _pump(
-      tester,
-      cubit,
-      ConstellationNoContactsBanner(onInvite: () => invited = true),
+    GetIt.I.registerSingleton<PhantomRepositoryPort>(
+      _UnusedPhantomRepository(),
     );
+    addTearDown(() => GetIt.I.unregister<PhantomRepositoryPort>());
+    await _pump(tester, cubit, const ConstellationNoContactsBanner());
 
     expect(find.byKey(ConstellationNoContactsBanner.bannerKey), findsOneWidget);
     expect(find.text('No one is on your Field yet'), findsOneWidget);
     expect(find.text(_trustSentence), findsOneWidget);
-    await tester.tap(find.byKey(ConstellationNoContactsBanner.inviteKey));
-    expect(invited, isTrue);
+    final add = find.text('Add person');
+    expect(add.hitTestable(), findsOneWidget);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('New person'), findsOneWidget);
   });
 
   testWidgets('map banner stays away once someone is on the field', (
@@ -126,7 +130,7 @@ void main() {
     expect(find.byKey(ConstellationNoContactsBanner.bannerKey), findsNothing);
   });
 
-  testWidgets('list view: empty field shows the no-contacts state', (
+  testWidgets('the empty Field list explains trust and offers Add person', (
     tester,
   ) async {
     final cubit = await _loadCubit(_field());
@@ -139,7 +143,7 @@ void main() {
     );
     expect(find.text(_trustSentence), findsOneWidget);
     final l10n = lookupL10n(const Locale('en'));
-    expect(find.text(l10n.emptyInviteSomeoneAction), findsOneWidget);
+    expect(find.text(l10n.personCreateEntry), findsOneWidget);
   });
 
   testWidgets('list view: visible people without requests remain listed', (
@@ -161,3 +165,5 @@ void main() {
     expect(find.text('Ann'), findsOneWidget);
   });
 }
+
+class _UnusedPhantomRepository extends Fake implements PhantomRepositoryPort {}

@@ -37,17 +37,14 @@ ConstellationTrustBadgeStyle constellationTrustBadgeStyle(
       color: scheme.primary,
       icon: Icons.sync_alt,
     ),
-    ConstellationTrustBadge.youTrust => ConstellationTrustBadgeStyle(
+    ConstellationTrustBadge.youTrust ||
+    ConstellationTrustBadge.contactOnly => ConstellationTrustBadgeStyle(
       color: scheme.primary,
       icon: rtl ? Icons.arrow_back : Icons.arrow_forward,
     ),
     ConstellationTrustBadge.theyTrust => ConstellationTrustBadgeStyle(
       color: scheme.tertiary,
       icon: rtl ? Icons.arrow_forward : Icons.arrow_back,
-    ),
-    ConstellationTrustBadge.contactOnly => ConstellationTrustBadgeStyle(
-      color: scheme.onSurfaceVariant,
-      icon: Icons.visibility_off_outlined,
     ),
   };
 }
@@ -78,6 +75,7 @@ String constellationTrustBadgeHint(L10n l10n, ConstellationTrustBadge badge) =>
 constellationNodeRingInputs({
   required Map<GraphNodeId, NodeDetails> nodeByGraphId,
   required Map<String, ConstellationTrustBadge> trustByPersonId,
+  required bool Function(String personId) hasPinState,
   required String? selectedPersonId,
   required String? selectedRequestId,
 }) {
@@ -91,7 +89,8 @@ constellationNodeRingInputs({
       _ => (null, null),
     };
     if (personId != null) {
-      if (trustByPersonId[personId] case final badge?) {
+      if (trustByPersonId[personId] case final badge?
+          when !hasPinState(personId)) {
         trust[graphId] = badge;
       }
       if (personId == selectedPersonId) {
@@ -146,8 +145,7 @@ ConstellationNodeRingGeometry constellationNodeRingGeometry({
   final bodyRadius = body.shortestSide / 2;
   final trustRadius = math.max(bodyRadius + gap + stroke / 2, minTrustRadius);
   final actionRadius = math.max(minTarget / 2, bodyRadius + gap + stroke);
-  // Top start, at 45 degrees: a person's label sits below and the pin badge
-  // at the top end.
+  // Top start, at 45 degrees. A pin-state badge takes over this slot.
   final offset = trustRadius * math.sqrt1_2;
   return ConstellationNodeRingGeometry(
     centre: body.center,
@@ -171,10 +169,9 @@ double constellationTrustMinRadius(TenturaTokens tt) => tt.avatarTinySize / 2;
 /// it; its colour is a muted tone of the badge colour.
 typedef ConstellationTrustRim = ({Color color, double width});
 
-/// The rim for [badge] around [body], or null for a contact without
-/// content (no relation colour to show). Mutual trust gets the full width,
-/// one-way trust a thinner rim; «they trust you» keeps its own colour.
-ConstellationTrustRim? constellationTrustRimOf(
+/// Mutual trust gets the full width, and one-way trust gets a thinner rim.
+/// Incoming-only trust keeps its own colour.
+ConstellationTrustRim constellationTrustRimOf(
   ConstellationTrustBadge badge,
   Rect body,
   ColorScheme scheme,
@@ -182,7 +179,7 @@ ConstellationTrustRim? constellationTrustRimOf(
   final full = (body.shortestSide / 2 * 0.16).clamp(1, 3).toDouble();
   final (width, base) = switch (badge) {
     ConstellationTrustBadge.mutual => (full, scheme.primary),
-    ConstellationTrustBadge.youTrust => (
+    ConstellationTrustBadge.youTrust || ConstellationTrustBadge.contactOnly => (
       math.max<double>(1, full * 0.6),
       scheme.primary,
     ),
@@ -190,11 +187,7 @@ ConstellationTrustRim? constellationTrustRimOf(
       math.max<double>(1, full * 0.6),
       scheme.tertiary,
     ),
-    ConstellationTrustBadge.contactOnly => (0.0, null),
   };
-  if (base == null) {
-    return null;
-  }
   return (
     color: constellationMutedRimColor(base, scheme.surface),
     width: width,
@@ -277,9 +270,8 @@ double constellationNodeBadgeOverhang({
 /// * every person with a trust relation to the viewer gets a glyph disc on
 ///   their top start corner, at a fixed on-screen size, at normal detail (as
 ///   the pin badge); zoomed out, where the disc would cover the node, a
-///   muted rim on the node's own edge instead (no rim for a contact without
-///   content). There is no ring around the person: it repeated the disc and
-///   cluttered a busy field;
+///   muted rim on the node's own edge instead. Pin-state badges take
+///   precedence at all zoom levels;
 /// * a node smaller than a tap target gets a hover ring (mouse) and, when
 ///   selected, a selection ring at the tap target's size — larger than the
 ///   node, matching what a tap there resolves to.
@@ -484,17 +476,16 @@ class ConstellationNodeRingPainter extends CustomPainter {
       // Mutual trust stays rim-only at every zoom (#1142). Zoomed out, every
       // other relation uses a rim instead of the fixed-size disc that would
       // cover the node.
-      if (constellationTrustRimOf(badge, body, scheme) case final rim?) {
-        canvas.drawCircle(
-          body.center,
-          body.shortestSide / 2 - rim.width / 2,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = rim.width
-            ..isAntiAlias = true
-            ..color = rim.color,
-        );
-      }
+      final rim = constellationTrustRimOf(badge, body, scheme);
+      canvas.drawCircle(
+        body.center,
+        body.shortestSide / 2 - rim.width / 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = rim.width
+          ..isAntiAlias = true
+          ..color = rim.color,
+      );
       return;
     }
     final g = _geometry(body);

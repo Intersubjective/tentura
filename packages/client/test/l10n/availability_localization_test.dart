@@ -22,10 +22,7 @@ void main() {
     'availabilitySelfThenLimited',
     'availabilityResumeEcho',
     'availabilityPersonPaused',
-    'availabilityUnaffectedNote',
     'availabilityResumeNow',
-    'availabilityDeliveredPartial',
-    'availabilityDeliveredPartialMany',
     'availabilitySheetTitle',
     'availabilityLimitedSwitchTitle',
     'availabilityLimitedSwitchDescription',
@@ -50,7 +47,7 @@ void main() {
     }
   });
 
-  test('availability EN/RU copy matches architecture §10 and unit contracts', () {
+  test('availability copy in English and Russian', () {
     final en = L10nEn();
     final ru = L10nRu();
 
@@ -102,35 +99,8 @@ void main() {
       'Ada не принимает новые запросы до чт.',
     );
 
-    expect(
-      en.availabilityUnaffectedNote,
-      "Requests and discussions you're already in aren't affected.",
-    );
-    expect(
-      ru.availabilityUnaffectedNote,
-      'Уже открытые запросы и обсуждения это не затрагивает.',
-    );
-
     expect(en.availabilityResumeNow, 'Resume now');
     expect(ru.availabilityResumeNow, 'Возобновить сейчас');
-
-    expect(
-      en.availabilityDeliveredPartial(2, 3, 'Bob'),
-      "Delivered to 2 of 3 — Bob isn't taking new requests right now.",
-    );
-    expect(
-      ru.availabilityDeliveredPartial(2, 3, 'Bob'),
-      'Отправлено 2 из 3 — Bob сейчас не принимает новые запросы.',
-    );
-
-    expect(
-      en.availabilityDeliveredPartialMany(1, 4, 3),
-      "Delivered to 1 of 4 — 3 people aren't taking new requests right now.",
-    );
-    expect(
-      ru.availabilityDeliveredPartialMany(1, 4, 3),
-      'Отправлено 1 из 4 — 3 получателей сейчас не принимают новые запросы.',
-    );
 
     expect(en.availabilitySheetTitle, 'Request availability');
     expect(ru.availabilitySheetTitle, 'Приём запросов');
@@ -158,9 +128,7 @@ void main() {
         isFalse,
         reason: '$key must not use room',
       );
-      if (key.contains('Delivered') ||
-          key.contains('Unaffected') ||
-          key.contains('PauseSection')) {
+      if (key.contains('PauseSection')) {
         expect(
           value.toLowerCase(),
           anyOf(contains('request'), contains('chat')),

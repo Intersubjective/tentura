@@ -4,18 +4,11 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-/// Shared rows explaining [TenturaAvatar] contact badges (mutual / eye).
-///
-/// Used on the graph legend and profile trust-info sheet so copy stays aligned.
+/// Explains the eye and mutual-trust marks on the Rating screen.
 class ContactBadgeLegend extends StatelessWidget {
-  const ContactBadgeLegend({
-    this.showTextLabelNote = false,
-    super.key,
-  });
+  const ContactBadgeLegend({this.compact = false, super.key});
 
-  /// When true, adds a note that profile/People text labels distinguish states
-  /// the closed eye merges.
-  final bool showTextLabelNote;
+  final bool compact;
 
   /// Sample profiles that carry each badge (also used by the scatter legend).
   static const mutualProfile = Profile(
@@ -40,6 +33,31 @@ class ContactBadgeLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
+    final rows = [
+      _BadgeRow(
+        label: compact ? l10n.graphLegendEdgeMutual : l10n.graphLegendMutual,
+        profile: mutualProfile,
+        compact: compact,
+      ),
+      _BadgeRow(
+        label: compact ? l10n.profileReachOpen : l10n.graphLegendEyeOpen,
+        profile: eyeOpenProfile,
+        compact: compact,
+      ),
+      _BadgeRow(
+        label: compact ? l10n.profileReachClosed : l10n.graphLegendEyeClosed,
+        profile: eyeClosedProfile,
+        compact: compact,
+      ),
+    ];
+    if (compact) {
+      return Wrap(
+        alignment: WrapAlignment.center,
+        spacing: tt.rowGap,
+        runSpacing: tt.tightGap,
+        children: rows,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -49,29 +67,7 @@ class ContactBadgeLegend extends StatelessWidget {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         SizedBox(height: tt.rowGap),
-        _BadgeRow(
-          label: l10n.graphLegendMutual,
-          profile: mutualProfile,
-        ),
-        SizedBox(height: tt.tightGap),
-        _BadgeRow(
-          label: l10n.graphLegendEyeOpen,
-          profile: eyeOpenProfile,
-        ),
-        SizedBox(height: tt.tightGap),
-        _BadgeRow(
-          label: l10n.graphLegendEyeClosed,
-          profile: eyeClosedProfile,
-        ),
-        if (showTextLabelNote) ...[
-          SizedBox(height: tt.rowGap),
-          Text(
-            l10n.graphLegendNoteTextLabels,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+        Column(spacing: tt.tightGap, children: rows),
       ],
     );
   }
@@ -81,31 +77,44 @@ class _BadgeRow extends StatelessWidget {
   const _BadgeRow({
     required this.label,
     required this.profile,
+    required this.compact,
   });
 
   final String label;
   final Profile profile;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final theme = Theme.of(context);
     return Semantics(
       label: label,
+      excludeSemantics: true,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: compact
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
         children: [
-          TenturaAvatar.medium(
+          TenturaAvatar(
             profile: profile,
-            withContactBadge: true,
-            withRating: false,
+            sizeBucket: compact
+                ? TenturaAvatarSize.small
+                : TenturaAvatarSize.medium,
+            meritDebugChrome: true,
           ),
-          SizedBox(width: tt.avatarTextGap),
-          Expanded(
+          SizedBox(width: compact ? tt.tightGap : tt.avatarTextGap),
+          Flexible(
             child: Padding(
-              padding: EdgeInsets.only(top: tt.tightGap),
+              padding: compact
+                  ? EdgeInsets.zero
+                  : EdgeInsets.only(top: tt.tightGap),
               child: Text(
                 label,
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: compact
+                    ? TenturaText.bodySmall(theme.colorScheme.onSurfaceVariant)
+                    : theme.textTheme.bodyMedium,
               ),
             ),
           ),

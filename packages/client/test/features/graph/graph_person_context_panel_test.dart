@@ -25,7 +25,11 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../../support/avatar_rating_paints.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/person_reach_expectations.dart';
+import '../../support/phone_surface.dart';
+import '../../support/profile_reach_wire.dart';
 
 class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
   _StubGraphCubit({
@@ -100,7 +104,7 @@ Future<void> _pumpPanel(
   required Profile profile,
   required GraphState graphState,
   required _StubGraphCubit graphCubit,
-  _StubContextCubit? contextCubit,
+  GraphPersonContextCubit? contextCubit,
   FakeUiEffectPort? effects,
   Size size = const Size(900, 600),
   int? hiddenNeighborCount,
@@ -108,13 +112,22 @@ Future<void> _pumpPanel(
   bool? canPageMore,
   VoidCallback? onExpand,
   bool inCompactOverlay = false,
+  Locale locale = const Locale('en'),
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
-  final ctx = contextCubit ?? _StubContextCubit();
+  final ctx =
+      contextCubit ??
+      _StubContextCubit(
+        GraphPersonContextState(
+          selectedProfile: profile,
+          hasLoadedAuthoritativeProfile: true,
+        ),
+      );
   final fx = effects ?? FakeUiEffectPort();
-  addTearDown(ctx.close);
+  if (ctx is _StubContextCubit) addTearDown(ctx.close);
   addTearDown(graphCubit.close);
 
   final focusedNode = UserNode(user: profile);
@@ -131,12 +144,12 @@ Future<void> _pumpPanel(
 
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: MediaQuery(
-        data: MediaQueryData(size: size),
+        data: MediaQueryData(size: size, textScaler: textScaler),
         child: TenturaResponsiveScope(
           child: MultiBlocProvider(
             providers: [
@@ -191,7 +204,92 @@ Future<void> _tabToNextFocus(WidgetTester tester) async {
 }
 
 void main() {
+  group('Reach text on the graph panel', () {
+    for (final example in reachExamples) {
+      testWidgets('describes ${example.description} after loading the profile', (
+        tester,
+      ) async {
+        final graphCubit = _StubGraphCubit(
+          initial: const GraphState(
+            me: Profile(id: 'U-me', displayName: 'Me'),
+            focus: 'U-peer',
+          ),
+        );
+        const locale = Locale('ru');
+        final preview = Profile(id: example.profile.id, displayName: 'Preview');
+        final context = await loadGraphReachProfile(
+          tester,
+          viewerId: 'U-me',
+          preview: preview,
+          profile: example.profile,
+        );
+        await _pumpPanel(
+          tester,
+          profile: preview,
+          graphState: graphCubit.state,
+          graphCubit: graphCubit,
+          contextCubit: context,
+          size: kPhoneSurface,
+          locale: locale,
+          textScaler: const TextScaler.linear(1.3),
+        );
+
+        final l10n = lookupL10n(locale);
+        expect(tester.takeException(), isNull);
+        Finder inPanel(Finder matching) => find.descendant(
+          of: find.byType(GraphPersonContextPanel),
+          matching: matching,
+        );
+        expect(inPanel(find.text(example.profile.displayName)), findsOneWidget);
+        final label = inPanel(find.text(example.text));
+        expect(inPanel(find.byIcon(Icons.info_outline)), findsNothing);
+        expect(inPanel(find.byIcon(Icons.info)), findsNothing);
+        expect(
+          (
+            label.evaluate().length,
+            inPanel(find.byIcon(example.icon)).evaluate().length,
+            inPanel(find.byIcon(Icons.visibility_outlined)).evaluate().length,
+            inPanel(
+              find.byIcon(Icons.visibility_off_outlined),
+            ).evaluate().length,
+            inPanel(find.byTooltip(l10n.graphLegendEyeOpen)).evaluate().length,
+            inPanel(
+              find.byTooltip(l10n.graphLegendEyeClosed),
+            ).evaluate().length,
+          ),
+          (1, 1, 0, 0, 0, 0),
+          reason:
+              'Expected "${example.text}" with its link icon and no eye tooltip',
+        );
+        if (example.text != reachExamples.first.text) {
+          expectReachTextToWrapInFull(tester, label, example.text);
+        }
+      });
+    }
+  });
+
   group('GraphPersonContextPanel', () {
+    testWidgets('person context shows an avatar without rating marks', (
+      tester,
+    ) async {
+      const profile = mutuallyTrustedRatedProfile;
+      final graphCubit = _StubGraphCubit(
+        initial: const GraphState(
+          me: Profile(id: 'U-me', displayName: 'Me'),
+          focus: 'Umutual000001',
+        ),
+      );
+      await _pumpPanel(
+        tester,
+        profile: profile,
+        graphState: graphCubit.state,
+        graphCubit: graphCubit,
+      );
+      final avatar = avatarFor(profile.id);
+      expect(avatar, findsOneWidget);
+      expect(avatarRatingPaints(tester, avatar), isEmpty);
+    });
+
     testWidgets(
       'mutual MR without outgoing trust: Send, profile, expand, Trust',
       (
@@ -313,7 +411,7 @@ void main() {
       expect(find.text(l10n.profile), findsOneWidget);
     });
 
-    testWidgets('visibility eye and trust icon share a leading column', (
+    testWidgets('Reach text and trust icons share a leading column', (
       tester,
     ) async {
       final graphCubit = _StubGraphCubit(
@@ -328,19 +426,19 @@ void main() {
         graphState: graphCubit.state,
         graphCubit: graphCubit,
       );
-      final eye = find.byIcon(Icons.visibility_off_outlined);
+      final reach = find.byIcon(Icons.link_off);
       final person = find.byIcon(Icons.person_outline);
-      expect(eye, findsOneWidget);
+      expect(reach, findsOneWidget);
       expect(person, findsWidgets);
-      final eyeColumn = tester.getRect(
-        find.ancestor(of: eye, matching: find.byType(SizedBox)).first,
+      final reachColumn = tester.getRect(
+        find.ancestor(of: reach, matching: find.byType(SizedBox)).first,
       );
       final trustColumn = tester.getRect(
         find.ancestor(of: person.first, matching: find.byType(SizedBox)).first,
       );
-      expect(eyeColumn.left, trustColumn.left);
-      expect(eyeColumn.width, trustColumn.width);
-      expect(tester.getRect(eye).left, tester.getRect(person.first).left);
+      expect(reachColumn.left, trustColumn.left);
+      expect(reachColumn.width, trustColumn.width);
+      expect(tester.getRect(reach).left, tester.getRect(person.first).left);
     });
 
     testWidgets('trust toggle: on trusts, off asks to confirm first', (

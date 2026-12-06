@@ -1,5 +1,6 @@
 import 'package:built_collection/built_collection.dart';
 import 'package:injectable/injectable.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
@@ -195,18 +196,23 @@ final class PeopleTagsRepository implements PeopleTagsRepositoryPort {
   }) => _remoteApiService
       .request(
         GPersonTagMembersApplyReq(
-          (b) => b.vars
-            ..clientOpId = clientOpId
-            ..ops = ListBuilder([
-              for (final op in ops)
-                Gv2_PersonTagMemberOpInput(
-                  (o) => o
-                    ..tagId = op.tagId
-                    ..personId = op.personId
-                    ..op = op.keep ? 'keep' : (op.add ? 'add' : 'remove')
-                    ..source = op.source,
-                ),
-            ]),
+          (b) {
+            // A retry shares its server operation id but needs a fresh
+            // Ferry stream once the previous attempt has failed.
+            b.requestId = const Uuid().v4();
+            b.vars
+              ..clientOpId = clientOpId
+              ..ops = ListBuilder([
+                for (final op in ops)
+                  Gv2_PersonTagMemberOpInput(
+                    (o) => o
+                      ..tagId = op.tagId
+                      ..personId = op.personId
+                      ..op = op.keep ? 'keep' : (op.add ? 'add' : 'remove')
+                      ..source = op.source,
+                  ),
+              ]);
+          },
         ),
       )
       .firstLinkResponse(label: 'PersonTagMembersApply')

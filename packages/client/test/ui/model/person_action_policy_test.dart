@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
+import 'package:tentura/features/forward/ui/bloc/forward_state.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 
 Profile _profile({
@@ -20,17 +22,6 @@ Profile _profile({
   availability: availability,
 );
 
-PersonVisibilityState _expectedVisibility(Profile profile) {
-  if (profile.isMutuallyVisible) return PersonVisibilityState.mutual;
-  if (profile.viewerCanSeeSubject && !profile.subjectCanSeeViewer) {
-    return PersonVisibilityState.viewerOnly;
-  }
-  if (!profile.viewerCanSeeSubject && profile.subjectCanSeeViewer) {
-    return PersonVisibilityState.subjectOnly;
-  }
-  return PersonVisibilityState.neither;
-}
-
 PersonPrimaryAction _expectedPrimary(
   Profile profile, {
   required bool isSelf,
@@ -48,6 +39,94 @@ final _limitedAvailability = const Availability(isLimited: true);
 final _pausedAvailability = Availability(resumeOn: _futureResumeOn);
 
 void main() {
+  group('Request reachability', () {
+    test('directional trust and shared Requests determine who can receive', () {
+      const cases = [
+        (Profile(id: 'U-neither'), 'neither', false),
+        (Profile(id: 'U-viewer', score: 1), 'viewerOnly', false),
+        (
+          Profile(id: 'U-subject', subjectExplicitlyTrustsViewer: true),
+          'subjectOnly',
+          false,
+        ),
+        (Profile(id: 'U-mutual', myVote: 1, rScore: 1), 'mutual', true),
+        (
+          Profile(id: 'U-bond', sharesActiveContext: true),
+          'sharedContext',
+          true,
+        ),
+        (
+          Profile(id: 'U-bond-one-way', rScore: 1, sharesActiveContext: true),
+          'sharedContext',
+          true,
+        ),
+        (
+          Profile(
+            id: 'U-mutual-bond',
+            score: 1,
+            rScore: 1,
+            sharesActiveContext: true,
+          ),
+          'mutual',
+          true,
+        ),
+      ];
+
+      for (final (profile, _, reachable) in cases) {
+        expect(
+          ForwardCandidate(profile: profile).canForwardTo,
+          reachable,
+          reason: profile.id,
+        );
+      }
+
+      const viewerOnly = ForwardCandidate(
+        profile: Profile(id: 'U-peer', myVote: 1),
+      );
+      expect(ForwardState.viewerCanSeeCandidate(viewerOnly), isTrue);
+      expect(viewerOnly.canForwardTo, isFalse);
+      const invisible = ForwardCandidate(profile: Profile(id: 'U-post-member'));
+      expect(invisible.canForwardTo, isFalse);
+      expect(invisible.copyWith(isBudPostMember: true).canForwardTo, isTrue);
+
+      const bond = Profile(id: 'U-peer', sharesActiveContext: true);
+      final today = DateTime.utc(2026, 12, 6);
+      final paused = bond.copyWith(
+        availability: Availability(resumeOn: DateTime.utc(2026, 12, 10)),
+      );
+      expect(ForwardCandidate(profile: paused).canForwardToOn(today), isFalse);
+      for (final (profile, isBlocked) in [(paused, false), (bond, true)]) {
+        final policy = PersonActionPolicy.from(
+          profile,
+          isSelf: false,
+          isBlocked: isBlocked,
+          todayUtc: today,
+        );
+        expect(policy.canDirectSendRequest, isFalse);
+        expect(policy.primaryAction, isNot(PersonPrimaryAction.sendRequest));
+      }
+
+      final decisions = [
+        for (final (profile, _, _) in cases)
+          PersonActionPolicy.from(profile, isSelf: false, isBlocked: false),
+      ];
+      expect(
+        [
+          for (final policy in decisions)
+            (
+              policy.visibilityState.name,
+              policy.primaryAction == PersonPrimaryAction.sendRequest,
+              policy.canDirectSendRequest,
+            ),
+        ],
+        [
+          for (final (_, name, reachable) in cases)
+            (name, reachable, reachable),
+        ],
+      );
+    });
+  });
+
   group('PersonActionPolicy — sixteen trust/MR mechanism rows', () {
     final cases =
         <
@@ -95,7 +174,15 @@ void main() {
         expect(policy.subjectExplicitlyTrustsViewer, c.tIn);
         expect(policy.viewerCanSeeSubject, c.tOut || c.mrOut);
         expect(policy.subjectCanSeeViewer, c.tIn || c.mrIn);
-        expect(policy.visibilityState, _expectedVisibility(profile));
+        expect(
+          policy.visibilityState.name,
+          switch ((c.tOut || c.mrOut, c.tIn || c.mrIn)) {
+            (true, true) => 'mutual',
+            (true, false) => 'viewerOnly',
+            (false, true) => 'subjectOnly',
+            (false, false) => 'neither',
+          },
+        );
         expect(policy.isMutuallyVisible, profile.isMutuallyVisible);
         expect(
           policy.canDirectSendRequest,
@@ -237,7 +324,7 @@ void main() {
         isBlocked: false,
         todayUtc: _todayUtc,
       );
-      expect(beforePolicy.visibilityState, PersonVisibilityState.subjectOnly);
+      expect(beforePolicy.visibilityState.name, 'subjectOnly');
       expect(beforePolicy.primaryAction, PersonPrimaryAction.trust);
 
       final after = before.copyWith(myVote: 1);
@@ -247,7 +334,7 @@ void main() {
         isBlocked: false,
         todayUtc: _todayUtc,
       );
-      expect(afterPolicy.visibilityState, PersonVisibilityState.mutual);
+      expect(afterPolicy.visibilityState.name, 'mutual');
       expect(afterPolicy.primaryAction, PersonPrimaryAction.sendRequest);
       expect(after.viewerExplicitlyTrustsSubject, isTrue);
     });
@@ -260,7 +347,7 @@ void main() {
         isBlocked: false,
         todayUtc: _todayUtc,
       );
-      expect(beforePolicy.visibilityState, PersonVisibilityState.neither);
+      expect(beforePolicy.visibilityState.name, 'neither');
       expect(beforePolicy.primaryAction, PersonPrimaryAction.trust);
 
       final after = before.copyWith(myVote: 1);
@@ -270,7 +357,7 @@ void main() {
         isBlocked: false,
         todayUtc: _todayUtc,
       );
-      expect(afterPolicy.visibilityState, PersonVisibilityState.viewerOnly);
+      expect(afterPolicy.visibilityState.name, 'viewerOnly');
       expect(afterPolicy.primaryAction, PersonPrimaryAction.none);
       // #679: the forward screen is a dead end while they cannot see you.
       expect(afterPolicy.showRequestOptions, isFalse);
@@ -289,7 +376,7 @@ void main() {
           todayUtc: _todayUtc,
         );
 
-        expect(policy.visibilityState, PersonVisibilityState.viewerOnly);
+        expect(policy.visibilityState.name, 'viewerOnly');
         expect(policy.primaryAction, PersonPrimaryAction.none);
         expect(policy.showRequestOptions, isFalse);
         expect(policy.showSubjectCantSeeViewerReason, isTrue);
@@ -409,50 +496,65 @@ void main() {
     });
   });
 
-  group('PersonActionPolicy — co-participant bond (issue-146)', () {
-    test('bond-only peer is sharedContext and mutually visible', () {
+  group('Policy actions for co-participants', () {
+    test('a bond-only profile offers Send without two-way trust or rank', () {
+      final profile = _profile().copyWith(sharesActiveContext: true);
+      expect(profile.isMutuallyVisible, isFalse);
+      final policy = PersonActionPolicy.from(
+        profile,
+        isSelf: false,
+        isBlocked: false,
+      );
+      expect(
+        (
+          policy.visibilityState.name,
+          policy.canDirectSendRequest,
+          policy.primaryAction,
+        ),
+        ('sharedContext', true, PersonPrimaryAction.sendRequest),
+      );
+    });
+
+    test('a bond with one-way trust still permits sending', () {
+      final profile = _profile(
+        myVote: 1,
+        score: 1,
+      ).copyWith(sharesActiveContext: true);
+      expect(profile.isMutuallyVisible, isFalse);
+      final policy = PersonActionPolicy.from(
+        profile,
+        isSelf: false,
+        isBlocked: false,
+      );
+      expect(
+        (policy.visibilityState.name, policy.canDirectSendRequest),
+        ('sharedContext', true),
+      );
+    });
+
+    test('a profile without a bond or trust stays unreachable', () {
       final policy = PersonActionPolicy.from(
         _profile(),
         isSelf: false,
         isBlocked: false,
-        sharesActiveContext: true,
       );
-      expect(policy.visibilityState, PersonVisibilityState.sharedContext);
-      expect(policy.isMutuallyVisible, isTrue);
-      expect(policy.canDirectSendRequest, isTrue);
-      expect(policy.primaryAction, PersonPrimaryAction.sendRequest);
-    });
-
-    test('bond with one-way trust is still sharedContext', () {
-      final policy = PersonActionPolicy.from(
-        _profile(myVote: 1, score: 1),
-        isSelf: false,
-        isBlocked: false,
-        sharesActiveContext: true,
-      );
-      expect(policy.visibilityState, PersonVisibilityState.sharedContext);
-      expect(policy.isMutuallyVisible, isTrue);
-    });
-
-    test("no bond keeps today's trust-only behavior", () {
-      final policy = PersonActionPolicy.from(
-        _profile(),
-        isSelf: false,
-        isBlocked: false,
-      );
-      expect(policy.visibilityState, PersonVisibilityState.neither);
+      expect(policy.visibilityState.name, 'neither');
       expect(policy.isMutuallyVisible, isFalse);
     });
 
     for (final bond in [true, false]) {
       test('mutual trust wins regardless of bond=$bond', () {
+        final profile = _profile(
+          score: 1,
+          rScore: 1,
+        ).copyWith(sharesActiveContext: bond);
         final policy = PersonActionPolicy.from(
-          _profile(score: 1, rScore: 1),
+          profile,
           isSelf: false,
           isBlocked: false,
-          sharesActiveContext: bond,
         );
-        expect(policy.visibilityState, PersonVisibilityState.mutual);
+        expect(policy.visibilityState.name, 'mutual');
+        expect(profile.isMutuallyVisible, isTrue);
         expect(policy.isMutuallyVisible, isTrue);
       });
     }

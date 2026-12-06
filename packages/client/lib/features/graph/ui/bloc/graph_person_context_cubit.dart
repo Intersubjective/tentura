@@ -63,6 +63,7 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
       emit(
         state.copyWith(
           selectedProfile: _trustWrites.overlay(profile),
+          hasLoadedAuthoritativeProfile: false,
           dismissedFocusId: null,
           trustError: null,
           selectionSequence: state.selectionSequence + 1,
@@ -99,6 +100,9 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
 
   Future<void> _loadAuthoritative(String id, int sequence) async {
     final generation = ++_loadGeneration;
+    if (state.hasLoadedAuthoritativeProfile) {
+      emit(state.copyWith(hasLoadedAuthoritativeProfile: false));
+    }
     final Profile fetched;
     try {
       fetched = await _case.fetchProfile(id);
@@ -114,7 +118,12 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
       return;
     }
     _authoritative = _trustWrites.overlay(fetched, authoritative: true);
-    emit(state.copyWith(selectedProfile: _authoritative));
+    emit(
+      state.copyWith(
+        selectedProfile: _authoritative,
+        hasLoadedAuthoritativeProfile: true,
+      ),
+    );
   }
 
   void _watchProjection(String id) {
@@ -239,6 +248,7 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
     emit(
       state.copyWith(
         selectedProfile: null,
+        hasLoadedAuthoritativeProfile: false,
         dismissedFocusId: null,
         trustError: null,
       ),

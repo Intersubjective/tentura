@@ -411,7 +411,7 @@ void main() {
 
       final l10n = L10nEn();
       expect(find.text(l10n.inbox), findsOneWidget);
-      expect(find.text(l10n.updatesTitle), findsNothing);
+      expect(find.text('Updates'), findsNothing);
       expect(
         find.byIcon(Icons.done_all),
         findsNothing,

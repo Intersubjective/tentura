@@ -49,7 +49,7 @@ class PendingInvitesEmptyState extends StatelessWidget {
         SizedBox(height: tt.sectionGap),
         FilledButton.icon(
           icon: const Icon(Icons.person_add_alt_1),
-          label: Text(l10n.friendsCreateInvitation),
+          label: Text(l10n.personCreateEntry),
           onPressed: onCreateInvitation,
         ),
       ],

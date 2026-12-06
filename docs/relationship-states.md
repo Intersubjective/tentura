@@ -32,7 +32,7 @@ Trust can affect:
 - **Mutual trust**: a person only counts as “mutual trust” when both directions exist.
 - **Forwarding suggestions**: Tentura uses your trust graph when suggesting who might help on a forwarded request. Mutual trust is a stronger routing signal than one-way trust.
 
-Trust does **not** by itself let you open another person’s requests. You need an involvement path (forwarded to you, help offered, room admitted, etc.).
+Trust contributes to visibility. To read a Request, you need an access path such as a forward, an active help offer, discussion admission, or discovery. See the [content-read matrix](beacon-visibility-matrix.md#content-read-predicate).
 
 ## After a relationship-forming invite accept
 
@@ -40,16 +40,26 @@ A People invite that creates a connection (new signup or existing-account friend
 
 ## Icons & graph legend
 
-Avatars, graph nodes, and People lists reuse the same contact-badge chrome. Three signals are easy to confuse — keep them separate:
+### Who can see each other
 
-| Signal | What it means |
-|--------|----------------|
-| **Text label** (profile / People) | Vote-based reciprocity: mutual, one-way out, one-way in, none |
-| **Two linked dots** | Vote mutual trust (`isMutualFriend`) |
-| **Open / closed eye** | Bidirectional MeritRank (`score > 0` and `rScore > 0`, `isMutuallyVisible`); same gate as forward reachability — **not** the same as the text label or graph reachability |
-| **Primary rating arcs** | Your rating toward them (`score`); separate from the eye |
+Trust visibility is symmetric and uses the global trust context. Both directions must hold.
 
-The closed eye merges **one-way out**, **one-way in**, and **none**; use the text label when you need that distinction.
+```text
+(viewer trusts subject OR viewer → subject MR > 0)
+AND (subject trusts viewer OR subject → viewer MR > 0)
+```
+
+The **co-participant bond** also lets two members of the same open-family or `reviewOpen` Request see each other. It lasts until the Request leaves that window or either person's membership ends. Post membership does not create a bond. Blocks override all reach paths.
+
+Reach lets people forward or send a Request to each other and see each other on the Field. Discoverable Requests can be read through trust visibility only, never through the bond.
+
+### Where reach is shown
+
+Short reach text appears in forward picker and People rows. Long reach text appears on the profile and graph/Field person panel with a `link` or `link_off` icon. Forward picker text shares a line with other routing information, and People rows show the outgoing-only case among people you trust.
+
+The eye, mutual-trust mark, and rating arcs appear only on the rating screen. No reach or trust glyph appears on avatars in chat, the Request People tab, help offers, facepiles, My Work, Updates, graph nodes, or off-rating legends.
+
+The Field keeps its trust disc on map nodes. A `contactOnly` node uses the “you trust them” style, since the outgoing trust link is known. The person panel explains reach using the loaded profile.
 
 ### Graph edge colors (mode-dependent)
 

@@ -8,17 +8,15 @@
 
 | Term | Definition |
 |------|-----------|
-| **Vote-mutual friend** | Both voted for each other: `vote_user.amount > 0` in both directions — used for profile labels and mutual-trust bridge queries; does **not** grant beacon read access |
-| **One-way friend** | You voted for them (`myVote > 0`, `isFriend` in UI) — does **not** grant read access |
-| **MR bidirectional** | MeritRank scores both ways (`src_score > 0` AND `dst_score > 0`) — controls **who appears in the forward picker**, not read access |
-| **MR one-way ("sees me")** | They have positive MR toward you (`rScore > 0`, `isSeeingMe`) — used for one-way-in text labels only |
-| **MR bidirectional visibility** | MeritRank both ways (`score > 0` AND `rScore > 0`, `isMutuallyVisible`) — open eye badge and per-recipient **reachability** gate in the picker |
-| **Indirect / bridge friend** | You share a mutual friend with someone but are not vote-mutual with them — **no** content access |
+| **Vote-mutual friend** | Both set outgoing trust (`vote_user.amount > 0`), satisfying both directions of trust visibility |
+| **One-way friend** | You set outgoing trust (`myVote > 0`, `isFriend` in the UI), satisfying your direction of trust visibility |
+| **Trust visibility** | The symmetric global peer rule. Each direction requires trust or positive MeritRank. |
+| **Co-participant bond** | People visibility shared by members of the same open-family or `reviewOpen` Request until the Request leaves that window or membership ends. Post membership creates no bond. |
+| **Indirect / bridge friend** | You share a mutual friend. The shared friend alone grants no content access. |
 | **Forward recipient** | Active (non-cancelled) `beacon_forward_edge` with `recipient_id = you` |
-| **Forward sender only** | Active edge with `sender_id = you`, no other access path — **not** a read path |
+| **Forward sender only** | Active edge with `sender_id = you` and no independent read path |
 
-> **MeritRank is never a read gate.** It gates who appears in the forward-to picker only.  
-> See `CONTEXT.md` § Beacon visibility, ADR 0008.
+See [Beacon visibility & sharing](../CONTEXT.md#beacon-visibility--sharing) and ADR 0008.
 
 ---
 
@@ -36,12 +34,13 @@
 | Viewer has an active forward edge **as sender only** | ❌ |
 | Viewer is a **steward** or **room-admitted participant** (`room_access = 3`) | ✅ |
 | Viewer has an **active help offer** (`status = 0`) | ✅ |
-| Vote-mutual or one-way friend of author (trust only) | ❌ |
-| MR-connected (but not otherwise involved) | ❌ |
-| Bridge / indirect friend | ❌ |
+| Request is **discoverable**, **published**, in an active **open-family** status, and viewer is **mutually visible** with its resolved author through trust visibility | ✅ |
+| Relationship to the author without a qualifying discoverable Request or another read path | ❌ |
 | **Effective member of the immediate parent Request** viewing child Request content (`contextChild` only) | ✅ |
 | **Child Request member** viewing the parent Request or another Request ancestor (`contextAncestor` only) | ✅ |
 | **Post member** viewing a Request budded from that Post with no independent access to the bud (neither invited nor ticked and otherwise uninvolved) | ❌ |
+
+Discovery applies to `open`, `needsMoreHelp`, and `enoughHelp` and uses the symmetric peer predicate in the global context (`ctx = ''`). The bond never grants discovery. MeritRank by itself is never a read gate. Discovery grants content access and operation eligibility subject to each operation's existing gates. Discussion admission and involvement visibility require separate access.
 
 A bud is a fresh Request with the normal Request audience: its author, people
 invited or ticked by the author, forward recipients, admitted participants and
@@ -120,10 +119,8 @@ The three profile surfaces + "open detail" + "can forward" for each relationship
 | Viewer's relationship | Requests I'm involved in (P-authored) | Shared › Forwarded | Shared › Co-help | Open detail (read content) | Can forward beacon |
 |----------------------|:-------------------------------------:|:------------------:|:----------------:|:---------------------------:|:-----------------:|
 | **Author of the beacon** | If forwarded to you | If you forwarded to P | If both offered | ✅ | ✅ open-family only |
-| **Vote-mutual friend of author** | Only if forwarded to you | If you forwarded to P | If both offered | ❌ (trust alone) | ❌ |
-| **One-way friend of author** (you→author, not mutual) | Only if forwarded to you | If you forwarded to P | If both offered | ❌ | ❌ |
-| **MR bidirectional, not vote-mutual with author** | Only if otherwise involved | If you forwarded to P | If both offered | ❌ | ❌ |
-| **Indirect / bridge friend** (mutual with P, not author) | Only P's own beacons if P = author and you're involved | If you forwarded to P | If both offered | ❌ (to third-party beacons) | ❌ |
+| **Trust-visible peer of author** | Only if forwarded to you | If you forwarded to P | If both offered | ✅ for qualifying discoverable Requests | ✅ for qualifying discoverable Requests, subject to forwarding rules |
+| **Bond-only or otherwise lacking trust visibility with the author** | Only if forwarded to you | If you forwarded to P | If both offered | ❌ without another read path | ❌ without another read path |
 | **Forward recipient** (active inbound edge) | If P = author | If you forwarded to P | If both offered | ✅ | ✅ open-family only |
 | **Forward sender only** (outbound edge, no other path) | ❌ | Edge visible; beacon data ❌ if read lost | — | ❌ | ❌ |
 | **Active help offerer** (`status = 0`) | If P = author | If you forwarded to P | ✅ by definition | ✅ | ✅ open-family only |
@@ -153,20 +150,16 @@ Enforced server-side in `ForwardCase.forward`:
 
 ### Gate 2 — who can you forward it to?
 
-The **recipient picker** shows users from `rating(where: { src_score > 0, dst_score > 0 })` — MeritRank bidirectional.
+The **recipient picker** uses the V2 `forwardCandidates` query. Trust visibility follows the same symmetric global rule in both directions.
 
-Per-candidate **selectability** (`ForwardCandidate.canForwardTo`):
+```text
+(viewer trusts subject OR viewer → subject MR > 0)
+AND (subject trusts viewer OR subject → viewer MR > 0)
+```
 
-- `isReachable` = `profile.isMutuallyVisible` (`score > 0` AND `rScore > 0`, i.e. MeritRank both ways)
-- Excluded: already a forward recipient by you, author, help offerer, declined, withdrawn
+The co-participant bond also makes people reachable. Blocks override all reach paths. The picker can display people who cannot be selected, including some one-way contacts.
 
-| Relationship to recipient R | In picker? | Selectable? |
-|-----------------------------|:----------:|:-----------:|
-| MR bidirectional (`src > 0` AND `dst > 0`) | ✅ | ✅ unless already involved |
-| MR one-way (you→them only) | ❌ | ❌ |
-| Vote-mutual friend, MR below threshold | Maybe not in picker | ❌ if `rating` query returns no row |
-| Already a forward recipient of yours | Maybe visible | ❌ |
-| Author / help-offerer / declined | Maybe visible | ❌ |
+`ForwardCandidate.canForwardTo` requires reachability and availability for new Requests. It also excludes the author, recipients already forwarded to by you, and candidates with incompatible involvement such as an active help offer, a decline, or a withdrawal. The server-vetted Post-member invite list used when creating a Request from a Post has its own reach exception.
 
 ---
 
@@ -175,8 +168,8 @@ Per-candidate **selectability** (`ForwardCandidate.canForwardTo`):
 | Situation | Profile UI suggests… | Reality |
 |-----------|---------------------|---------|
 | You forwarded to P, later lost read access | Forwarded card still shows | Tapping → **Beacon unavailable** (sender ≠ reader) |
-| Vote-mutual with P, no forward/help path | Might expect to browse P's requests | **Requests I'm involved in** only lists forwards to you; trust alone does not open P's requests |
-| MR-strong connection, no involvement with author | In forward picker | **Cannot open** author's beacons unless forwarded/help-offered |
+| Trust-visible with P, no forward/help path | Might expect to browse P's Requests | **Requests I'm involved in** only lists forwards to you. Discovery separately grants read access to qualifying Requests. |
+| Bond-only connection, no involvement with author | May be reachable in the forward picker | The bond never grants discovery. Another content-read path is required. |
 | Friends tab `coInvolvedBeaconsCount` | "N shared beacons" badge | Uses involvement SQL without `can_read_content` — may over-count vs actually openable beacons |
 
 ---

@@ -24,6 +24,7 @@ import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
+import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -43,6 +44,8 @@ const _qaToken = 'forwarded-invite-mail-test';
 // opens each signed-out link through the landing page's real HTTP fetch.
 final _checkLanding =
     Platform.environment['TENTURA_TEST_INVITE_LANDING'] == '1';
+final _checkRendering =
+    Platform.environment['TENTURA_TEST_INVITE_RENDERING'] == '1';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -523,6 +526,158 @@ mutation CopyContactInvite($person: String!) {
             }
           });
         }
+
+        group('A used Request invite opened by another account', () {
+          late Uri previewUrl;
+
+          setUp(() async {
+            final link = await shareRequest();
+            code = await ensureContactInvite();
+            expect(link.path, '/invite/$code');
+            expect(link.queryParameters, {'r': requestId});
+            previewUrl = link.replace(path: '/api/v2${link.path}/preview');
+            await deliverThroughSignup(recordForward: false);
+          });
+
+          String accessToken(String account) =>
+              getIt<AuthCase>().issueAccessToken(account).rawToken;
+
+          Future<Map<String, Object?>> signedInPreview(
+            String method,
+            String token,
+          ) async {
+            final response = await handler(
+              Request(
+                method,
+                previewUrl,
+                headers: {'authorization': 'Bearer $token'},
+              ),
+            );
+            final body = await response.readAsString();
+            expect(response.statusCode, 200, reason: body);
+            return jsonDecode(body) as Map<String, Object?>;
+          }
+
+          Future<void> expectClosedForViewer(
+            Map<String, Object?> result,
+          ) async {
+            expect(result, containsPair('suggestedAction', 'consumed'));
+            expect(result, containsPair('phantomInvite', true));
+            await expectClosedPreview(
+              result,
+              codeStatus: 'consumed',
+              callerStatus: 'existing-user',
+            );
+          }
+
+          test('shows the closure only once the Request has closed', () async {
+            final viewerToken = accessToken(_otherUser);
+            final open = await signedInPreview('GET', viewerToken);
+            expect(open, containsPair('codeStatus', 'consumed'));
+            expect(open, isNot(contains('beacon')));
+
+            await closeRequest();
+            await expectClosedPreview(
+              await preview(requestContext: requestId),
+              codeStatus: 'consumed',
+              callerStatus: 'anonymous',
+            );
+            await expectClosedPreview(
+              await signedInPreview(
+                'GET',
+                accessToken(await fixtures.invitedAccount(code)),
+              ),
+              codeStatus: 'consumed',
+              callerStatus: 'existing-user',
+            );
+            final closed = await signedInPreview('GET', viewerToken);
+            await getIt<UserBlockCase>().block(
+              blockerId: _otherUser,
+              blockedId: _sender,
+              cascadeMode: 0,
+            );
+            final blocked = await signedInPreview('GET', viewerToken);
+            expect(blocked, containsPair('codeStatus', 'blocked'));
+            expect(blocked, containsPair('suggestedAction', 'blocked'));
+            expect(blocked, isNot(contains('beacon')));
+
+            await expectClosedForViewer(closed);
+          });
+
+          test(
+            'opening the preview shows closure without connecting the viewer',
+            () async {
+              await closeRequest();
+              final joiner = await fixtures.invitedAccount(code);
+              expect(joiner, isNot(anyOf(_sender, _otherUser)));
+              await fixtures.expectDelivered(requestId, recipient: joiner);
+              final opened = await signedInPreview(
+                'POST',
+                accessToken(_otherUser),
+              );
+              expect(await fixtures.invitedAccount(code), joiner);
+              await fixtures.expectDelivered(requestId, recipient: joiner);
+              await fixtures.expectNoViewerDeliveryOrFriendship(requestId);
+              await expectClosedForViewer(opened);
+            },
+          );
+
+          test(
+            'landing and app show the closure in English and Russian',
+            () async {
+              await closeRequest();
+              final closed = await signedInPreview(
+                'GET',
+                accessToken(_otherUser),
+              );
+              final wire = jsonEncode({
+                'link': '/invite/$code?r=$requestId',
+                'inviterName': _inviterName,
+                'title': _title,
+                'preview': closed,
+              });
+              const testName =
+                  'a signed-in viewer sees the closure on a used Request invite';
+              final landing = await Process.run(
+                'timeout',
+                [
+                  '10s',
+                  'node',
+                  '--test',
+                  '--test-name-pattern=$testName',
+                  'test/reopen_used_request_invite_test.mjs',
+                ],
+                workingDirectory: '../landing',
+                environment: {'TENTURA_USED_REQUEST_INVITE': wire},
+              );
+              final client = await Process.run(
+                'timeout',
+                [
+                  '150s',
+                  'flutter',
+                  'test',
+                  '--no-pub',
+                  '--reporter=expanded',
+                  '--dart-define=ENV=test',
+                  '--dart-define-from-file=env/test.env',
+                  '--dart-define=TENTURA_USED_REQUEST_INVITE=$wire',
+                  '--plain-name=$testName',
+                  'test/features/invitation/reopen_used_request_invite_test.dart',
+                ],
+                workingDirectory: '../client',
+              );
+              expect(
+                [landing.exitCode, client.exitCode],
+                [0, 0],
+                reason:
+                    'Landing:\n${landing.stdout}${landing.stderr}'
+                    '\nClient:\n${client.stdout}${client.stderr}',
+              );
+            },
+            skip: !_checkRendering,
+            timeout: const Timeout(Duration(minutes: 4)),
+          );
+        });
       });
 
       test(
@@ -1037,6 +1192,37 @@ WHERE beacon_id = @request AND sender_id = @sender AND cancelled_at IS NULL
     } else {
       expect(rows.single.single, isNot(anyOf(_sender, _otherUser)));
     }
+  }
+
+  Future<String> invitedAccount(String code) async {
+    final rows = await writer.execute(
+      Sql.named('''
+SELECT invited_id FROM public.invitation
+WHERE id = @code AND accepted_at IS NOT NULL
+'''),
+      parameters: {'code': code},
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single.single, isA<String>());
+    return rows.single.single! as String;
+  }
+
+  Future<void> expectNoViewerDeliveryOrFriendship(String request) async {
+    final rows = await writer.execute(
+      Sql.named('''
+SELECT 'friendship' FROM public.vote_user
+WHERE (subject = @sender AND object = @viewer)
+   OR (subject = @viewer AND object = @sender)
+UNION ALL
+SELECT 'forward' FROM public.beacon_forward_edge
+WHERE beacon_id = @request AND recipient_id = @viewer
+UNION ALL
+SELECT 'delivery' FROM public.phantom_pending_forward
+WHERE beacon_id = @request AND recipient_id = @viewer
+'''),
+      parameters: {'sender': _sender, 'viewer': _otherUser, 'request': request},
+    );
+    expect(rows, isEmpty);
   }
 
   Future<String> invite({

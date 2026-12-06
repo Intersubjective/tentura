@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
-import 'package:tentura/features/friends/ui/widget/pending_invites_empty_state.dart';
+import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/friends/ui/widget/people_without_accounts.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 
@@ -13,7 +13,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'a Field with only a placeholder opens Invites on a Russian phone',
+    'a Field invite opens the matching saved person in People',
     (
       tester,
     ) async {
@@ -37,24 +37,24 @@ void main() {
       expect(banner, findsOneWidget);
       final invite = find.descendant(
         of: banner,
-        matching: find.text('Пригласить того, кому доверяете'),
+        matching: find.text('Пригласить тех, кто ещё не здесь'),
       );
       expect(invite.hitTestable(), findsOneWidget);
       await tapAndSettle(tester, invite);
-      await pumpUntilVisible(tester, find.byType(PendingInvitesEmptyState));
-      expect(find.text('Приглашения').hitTestable(), findsOneWidget);
+      await pumpUntilVisible(tester, find.byType(FriendsScreen));
+      expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 0);
+      expect(find.text('Новый человек'), findsNothing);
 
       const status = 'Ещё не в Тентуре';
-      await tapAndSettle(tester, find.widgetWithText(Tab, 'Доверенные'));
       final people = find.byType(PeopleWithoutAccounts);
       final peopleStatus = find.descendant(
         of: people,
         matching: find.text(status),
       );
       await pumpUntilVisible(tester, peopleStatus);
-      expect(peopleStatus, findsOneWidget);
+      expect(peopleStatus.hitTestable(), findsOneWidget);
       expect(
-        find.descendant(of: people, matching: find.text(name)),
+        find.descendant(of: people, matching: find.text(name)).hitTestable(),
         findsOneWidget,
       );
 

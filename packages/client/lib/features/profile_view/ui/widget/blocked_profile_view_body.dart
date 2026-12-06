@@ -28,7 +28,6 @@ class BlockedProfileViewBody extends StatelessWidget {
           Center(
             child: TenturaAvatar.big(
               profile: profile,
-              withContactBadge: false,
             ),
           ),
           Padding(

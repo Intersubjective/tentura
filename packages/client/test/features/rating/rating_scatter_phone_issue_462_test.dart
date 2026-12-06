@@ -27,6 +27,8 @@ import 'package:tentura/features/rating/ui/widget/rating_scatter_view.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/contact_badge_legend.dart';
 
+import '../../support/profile_reach_arb.dart';
+
 class _RatingCubitStub extends Mock implements RatingCubit {
   @override
   RatingState get state => const RatingState();
@@ -221,10 +223,11 @@ void main() {
             reason: 'badge $a sits on the bottom edge of $view',
           );
         }
+        final reach = profileReachBadgeLabels(locale.languageCode);
         for (final label in [
           l10n.graphLegendEdgeMutual,
-          l10n.profileEyeOpen,
-          l10n.profileEyeClosed,
+          reach.open,
+          reach.closed,
         ]) {
           final f = _inScatter(find.text(label));
           expect(f, findsOneWidget, reason: label);

@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/contact_badge_legend.dart';
+import 'package:tentura/features/graph/ui/widget/graph_legend_content.dart';
+import 'package:tentura/features/graph/ui/widget/graph_legend_mode.dart';
 
 Future<void> showTrustInfoSheet(BuildContext context) =>
     showTenturaAdaptiveSheet<void>(
@@ -34,7 +35,10 @@ Future<void> showTrustInfoSheet(BuildContext context) =>
                 style: Theme.of(ctx).textTheme.bodyMedium,
               ),
               SizedBox(height: tt.sectionGap),
-              const ContactBadgeLegend(showTextLabelNote: true),
+              const GraphLegendContent(
+                mode: GraphLegendMode.constellation,
+                showOtherSection: false,
+              ),
             ],
           ),
         );

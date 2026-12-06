@@ -215,7 +215,10 @@ Future<void> _openImport(WidgetTester tester, List<String> names) async {
       matching: find.text(l10n.personCreateAction),
     ),
   );
-  await tapConstellationControl(tester, find.text(l10n.contactImportEntry));
+  await tapConstellationControl(
+    tester,
+    find.text(l10n.personCreateImportContacts),
+  );
 }
 
 web.HTMLElement? _checkbox(String name) =>

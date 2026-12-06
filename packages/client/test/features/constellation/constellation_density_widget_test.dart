@@ -95,32 +95,28 @@ Future<void> _pumpHarness(
   await tester.pumpAndSettle();
 }
 
-String _absenceLabel(L10n l10n, ConstellationCubit cubit, String personId) {
+String _absenceLabel(ConstellationCubit cubit, String personId) {
   final absence = cubit.absenceForPerson(personId);
   return switch (absence) {
     ConstellationNodeAbsence.none => '',
-    ConstellationNodeAbsence.filterHidden =>
-      l10n.constellationAbsenceFilterHidden,
-    ConstellationNodeAbsence.spaceCollapsed =>
-      l10n.constellationAbsenceSpaceCollapsed,
+    ConstellationNodeAbsence.filterHidden => 'Hidden by your filters',
+    ConstellationNodeAbsence.spaceCollapsed => 'Collapsed to save space',
     ConstellationNodeAbsence.ring =>
       cubit.peersCapped
-          ? l10n.constellationAbsencePathNotShown
-          : l10n.constellationAbsenceRing,
+          ? 'Path not shown'
+          : "Connection not explained within this map's path rules",
     ConstellationNodeAbsence.capDisplaced =>
-      l10n.constellationAbsenceCapDisplaced,
+      "Known connection omitted by the map's render budget",
     ConstellationNodeAbsence.ringBudgetOmitted =>
-      l10n.constellationAbsenceRingBudgetOmitted,
+      'This ring connection is not drawn on the map',
   };
 }
 
-String _requestAbsenceLabel(L10n l10n, ConstellationCubit cubit, String id) {
+String _requestAbsenceLabel(ConstellationCubit cubit, String id) {
   return switch (cubit.absenceForRequest(id)) {
     ConstellationNodeAbsence.none => '',
-    ConstellationNodeAbsence.filterHidden =>
-      l10n.constellationAbsenceFilterHidden,
-    ConstellationNodeAbsence.spaceCollapsed =>
-      l10n.constellationAbsenceSpaceCollapsed,
+    ConstellationNodeAbsence.filterHidden => 'Hidden by your filters',
+    ConstellationNodeAbsence.spaceCollapsed => 'Collapsed to save space',
     _ => '',
   };
 }
@@ -169,18 +165,17 @@ class _AbsenceProbeList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
     final probes = <Widget>[];
     final field = cubit.state.field;
     if (field != null) {
       for (final peer in field.peers) {
-        final label = _absenceLabel(l10n, cubit, peer.id);
+        final label = _absenceLabel(cubit, peer.id);
         if (label.isNotEmpty) {
           probes.add(Text(label, key: Key('absence.person.${peer.id}')));
         }
       }
       for (final request in field.requests) {
-        final label = _requestAbsenceLabel(l10n, cubit, request.id);
+        final label = _requestAbsenceLabel(cubit, request.id);
         if (label.isNotEmpty) {
           probes.add(Text(label, key: Key('absence.request.${request.id}')));
         }

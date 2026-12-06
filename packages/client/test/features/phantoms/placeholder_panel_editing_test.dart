@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -23,6 +24,7 @@ import 'package:tentura/features/phantoms/domain/port/person_note_repository_por
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
+import 'package:tentura/features/phantoms/ui/widget/private_avatar_actions.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
@@ -84,6 +86,52 @@ Finder _tagRow(PersonTag tag) =>
 L10n _strings(WidgetTester tester) => L10n.of(tester.element(_panel))!;
 
 void main() {
+  testWidgets('choosing a placeholder emoji saves it and refreshes the panel', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await _withWirePanel(tester, (sent) async {
+      await _openAvatarMenu(tester);
+      expect(find.text('Add photo'), findsOneWidget);
+      await _tap(tester, find.text('Choose emoji'), 'Choose emoji');
+      const emoji = '😀';
+      await _tap(tester, find.text(emoji), 'an emoji in the picker');
+
+      expect(_variablesOf(sent, 'PhantomUpdate'), [
+        {'id': _id, 'name': _original, 'emoji': emoji},
+      ]);
+      expect(_panelText(emoji), findsOneWidget);
+      expect(_panelText(_sunflower), findsNothing);
+    });
+  });
+
+  testWidgets('removing a placeholder emoji clears it on a Russian phone', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await _withWirePanel(tester, locale: const Locale('ru'), (sent) async {
+      expect(_panelText(_sunflower), findsOneWidget);
+      await _openAvatarMenu(tester);
+      expect(find.text('Выбрать эмодзи'), findsOneWidget);
+      final remove = find.text('Удалить эмодзи');
+      await _tap(tester, remove, 'Удалить эмодзи');
+
+      final update = _variablesOf(sent, 'PhantomUpdate').single;
+      expect(update['id'], _id);
+      expect(update['name'], _original);
+      expect(update['emoji'], isNull);
+      expect(_panelText(_sunflower), findsNothing);
+      await _openAvatarMenu(tester);
+      expect(remove, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('only the editable person panel offers Rename', (tester) async {
     await _mountPanel(tester, summary: true);
     expect(_panelText(_original), findsOneWidget);
@@ -383,6 +431,22 @@ void main() {
         expect(_chip(_family), findsNothing);
       }, assigned: [_family]);
     },
+  );
+}
+
+Future<void> _openAvatarMenu(WidgetTester tester) async {
+  final actions = find.descendant(
+    of: _panel,
+    matching: find.byType(PrivateAvatarActions),
+  );
+  expect(actions, findsOneWidget);
+  await _tap(
+    tester,
+    find.descendant(
+      of: actions,
+      matching: find.byTooltip(_strings(tester).personCreateAvatar),
+    ),
+    'the avatar menu on the person panel',
   );
 }
 
@@ -744,7 +808,7 @@ final class _PlaceholderWire {
     : _assigned = assigned.map((tag) => tag.id).toSet();
 
   String _name;
-  final String? _emoji;
+  String? _emoji;
   final Set<String> _assigned;
 
   Future<Map<String, dynamic>> respond(WireSent request) async {
@@ -816,6 +880,10 @@ final class _PlaceholderWire {
       case 'PhantomUpdate':
         if (request.variables['id'] == _id) {
           _name = request.variables['name']! as String;
+          _emoji = switch (request.variables['emoji']) {
+            final String emoji => emoji,
+            _ => null,
+          };
         }
         return {'__typename': 'mutation_root', 'phantomUpdate': true};
       case 'PersonTagMembersApply':

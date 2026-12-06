@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -238,6 +237,7 @@ class _ConstellationFieldUnreadGlowLayerState
             unreadDotColor: tt.info,
             isDark: isDark,
             highContrast: highContrast,
+            textDirection: Directionality.of(context),
             pulseBoost: pulseBoost,
             pulse: _reduceMotion ? null : _pulseEase,
             fadeControllers: _fadeControllers,
@@ -262,6 +262,7 @@ class ConstellationFieldUnreadGlowPainter extends CustomPainter {
     required this.isDark,
     required this.highContrast,
     required this.pulseBoost,
+    this.textDirection = TextDirection.ltr,
     this.dimmedGraphIds = const {},
     this.pulse,
     this.fadeControllers = const {},
@@ -283,6 +284,7 @@ class ConstellationFieldUnreadGlowPainter extends CustomPainter {
   final Color unreadDotColor;
   final bool isDark;
   final bool highContrast;
+  final TextDirection textDirection;
   final double pulseBoost;
   final Set<GraphNodeId> dimmedGraphIds;
   final Animation<double>? pulse;
@@ -333,6 +335,7 @@ class ConstellationFieldUnreadGlowPainter extends CustomPainter {
 
   void _paintHighContrastDots(Canvas canvas) {
     final dotR = unreadDotSize / 2;
+    final topEnd = AlignmentDirectional.topEnd.resolve(textDirection);
     final paint = Paint()
       ..color = unreadDotColor
       ..isAntiAlias = true;
@@ -344,16 +347,15 @@ class ConstellationFieldUnreadGlowPainter extends CustomPainter {
       final fade = dimmedGraphIds.contains(entry.key)
           ? kConstellationTrustChainDimOpacity
           : 1.0;
-      final inset = math.max(_dotInset, dotR);
-      final centre = body.topRight + Offset(-inset, inset);
+      // The dot clears the rim even when the overview marker is smaller
+      // than the dot, and leaves room for the badge at the opposite corner.
+      final centre = topEnd.withinRect(body) - Offset(0, dotR);
       paint.color = unreadDotColor.withValues(
         alpha: fade * entry.value.opacity,
       );
       canvas.drawCircle(centre, dotR, paint);
     }
   }
-
-  static const _dotInset = 3.0;
 
   @override
   bool shouldRepaint(ConstellationFieldUnreadGlowPainter old) =>
@@ -364,6 +366,7 @@ class ConstellationFieldUnreadGlowPainter extends CustomPainter {
       old.alphaLight != alphaLight ||
       old.isDark != isDark ||
       old.highContrast != highContrast ||
+      old.textDirection != textDirection ||
       old.pulseBoost != pulseBoost ||
       !setEquals(old.dimmedGraphIds, dimmedGraphIds) ||
       old.pulse != pulse ||

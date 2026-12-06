@@ -1,3 +1,4 @@
+import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
@@ -28,8 +29,13 @@ abstract class PersonForwardState extends StateBase with _$PersonForwardState {
       ? null
       : rows.where((r) => r.beacon.id == selectedBeaconId).firstOrNull;
 
+  bool get isPersonReachable {
+    final recipient = person;
+    return recipient != null && isReachable(recipient);
+  }
+
   bool canSendOn(DateTime todayUtc) =>
-      person?.isMutuallyVisible == true &&
+      isPersonReachable &&
       (selectedRow?.isEligible ?? false) &&
       !(person?.availability.blocksNewRequestsOn(todayUtc) ?? false);
 

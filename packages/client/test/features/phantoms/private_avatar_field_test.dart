@@ -23,9 +23,6 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
-import 'package:tentura/features/graph/domain/entity/node_details.dart';
-import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
@@ -38,6 +35,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/env.dart';
 
+import '../../../integration_test/support/add_person_sheet_controls.dart';
+import '../../support/avatar_rating_paints.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_clock_port.dart';
@@ -132,7 +131,12 @@ void main() {
               final controls = await _openAddPerson(tester, _ru, name: 'Sam');
               final preview = _in(controls, find.byType(Image));
               if (hasDraftPhoto) {
-                await _tapPhoto(tester, controls, _ru, _PhotoAction.add);
+                await _chooseDraftPhoto(
+                  tester,
+                  controls,
+                  _ru,
+                  _PhotoAction.add,
+                );
                 expect(preview, findsOneWidget);
                 wire.chooseNextPhoto(rejected.pick);
               } else {
@@ -142,10 +146,7 @@ void main() {
               final action = hasDraftPhoto
                   ? _PhotoAction.change
                   : _PhotoAction.add;
-              await _press(
-                tester,
-                _expectPhotoControl(tester, controls, _ru, action),
-              );
+              await _chooseDraftPhoto(tester, controls, _ru, action);
               await pumpPrivatePhotoFeedback(tester);
               final invalidPickSnack = privatePhotoSnackMessages(tester, l10n);
               final previews = tester.widgetList<Image>(preview).map((widget) {
@@ -153,21 +154,19 @@ void main() {
                 return provider is MemoryImage &&
                     listEquals(provider.bytes, validPrivatePhoto.bytes);
               }).toList();
-              final photoButton = find.widgetWithText(
-                OutlinedButton,
-                hasDraftPhoto ? l10n.personPhotoChange : l10n.personPhotoAdd,
-              );
               final enabledPhotoButtons = tester
-                  .widgetList<OutlinedButton>(
-                    photoButton,
+                  .widgetList<PopupMenuButton<dynamic>>(
+                    _avatarMenu(controls, _ru),
                   )
-                  .where((button) => button.onPressed != null)
+                  .where((button) => button.enabled)
                   .length;
               final pickException = tester.takeException();
               final prematureUploads = wire.uploads.length;
 
-              await _press(tester, find.text(l10n.personCreateSave));
+              await _press(tester, addPersonAction('ru'));
               await pumpPrivatePhotoFeedback(tester);
+              expect(personAddedHeading('ru', 'Sam'), findsOneWidget);
+              await _tap(tester, skipPersonInvite('ru'));
               expect(wire.picks, hasDraftPhoto ? 2 : 1);
               expect(wire.createdIds, hasLength(1));
               expect(
@@ -196,6 +195,7 @@ void main() {
               );
             });
           },
+          tags: const ['add-person-lifecycle'],
           timeout: const Timeout(Duration(seconds: 45)),
         );
       }
@@ -280,83 +280,65 @@ void main() {
       });
     });
 
-    testWidgets('the contact badge stays visible over a private photo', (
-      tester,
-    ) async {
-      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
-      await _withField(tester, wire, _ru, (_) async {
-        await _tap(tester, _node(otherAccountHolderId));
-        final publicPanel = find.byType(GraphPersonContextPanel);
-        expect(_in(publicPanel, find.text('Alex')), findsOneWidget);
-        expect(
-          _publicPhoto(publicPanel, wire, otherAccountHolderId),
-          findsOneWidget,
-        );
-        expect(
-          _avatarPainter(publicPanel, '_AvatarBadgePainter', foreground: true),
-          findsOneWidget,
-        );
-        await _tap(
-          tester,
-          find.byKey(TestIds.key(TestIds.graphPersonContextClose)),
-        );
-
-        final panel = await _openPanel(tester, accountHolderId, 'Anna');
-        final photo = _seededImage(panel, wire);
-        final badge = _avatarPainter(
-          panel,
-          '_AvatarBadgePainter',
-          foreground: true,
-        );
-        expect(photo, findsOneWidget);
-        expect(badge, findsOneWidget);
-        expect(tester.getRect(badge).overlaps(tester.getRect(photo)), isTrue);
-      });
-    });
-
-    testWidgets('a rated Field node keeps its rating ring around the photo', (
-      tester,
-    ) async {
-      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
-      await _withField(tester, wire, _en, (field) async {
-        final person = field.cubit.graphController.nodes
-            .whereType<FieldPersonNode>()
-            .singleWhere((node) => node.id == accountHolderId);
-        final theme = Theme.of(tester.element(_node(accountHolderId)));
-        await tester.pumpWidget(const SizedBox.shrink());
-        const key = ValueKey('rated-person');
-        final node = find.byKey(key);
-
-        Future<void> showNode({required String? objectKey}) async {
-          await tester.pumpWidget(
-            _avatarScreen(
-              GraphNodeWidget(
-                key: key,
-                nodeDetails: FieldPersonNode(
-                  person: person.person,
-                  ring: person.ring,
-                  isKept: person.isKept,
-                  size: person.size,
-                  privateAvatarObjectKey: objectKey,
-                ),
-                withRating: true,
-              ),
-              theme: theme,
-            ),
+    testWidgets(
+      'person panels show public and private photos without avatar rating marks',
+      (
+        tester,
+      ) async {
+        final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+        await _withField(tester, wire, _ru, (_) async {
+          await _tap(tester, _node(otherAccountHolderId));
+          final publicPanel = find.byType(GraphPersonContextPanel);
+          expect(_in(publicPanel, find.text('Alex')), findsOneWidget);
+          expect(
+            _publicPhoto(publicPanel, wire, otherAccountHolderId),
+            findsOneWidget,
           );
-          await _settle(tester);
-        }
+          final publicAvatar = _in(
+            publicPanel,
+            avatarFor(otherAccountHolderId),
+          );
+          final publicPaints = avatarRatingPaints(tester, publicAvatar);
+          await _tap(
+            tester,
+            find.byKey(TestIds.key(TestIds.graphPersonContextClose)),
+          );
 
-        await showNode(objectKey: null);
-        expect(_avatarPainter(node, '_RatingArcsPainter'), findsOneWidget);
-        await showNode(objectKey: person.privateAvatarObjectKey);
-        final photo = _seededImage(node, wire);
-        final ring = _avatarPainter(node, '_RatingArcsPainter');
-        expect(photo, findsOneWidget);
-        expect(ring, findsOneWidget);
-        expect(tester.getRect(ring).overlaps(tester.getRect(photo)), isTrue);
-      });
-    });
+          final panel = await _openPanel(tester, accountHolderId, 'Anna');
+          final photo = _seededImage(panel, wire);
+          final avatar = _in(panel, avatarFor(accountHolderId));
+          expect(photo, findsOneWidget);
+          expect(avatar, findsOneWidget);
+          expect(
+            tester.getRect(avatar).overlaps(tester.getRect(photo)),
+            isTrue,
+          );
+          expect(
+            {
+              'public avatar': publicPaints,
+              'private avatar': avatarRatingPaints(tester, avatar),
+            },
+            {'public avatar': <String>{}, 'private avatar': <String>{}},
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'a Field node shows its private photo without avatar rating marks',
+      (
+        tester,
+      ) async {
+        final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+        await _withField(tester, wire, _en, (_) async {
+          final node = _node(accountHolderId);
+          final photo = _seededImage(node, wire);
+          expect(photo, findsOneWidget);
+          expect(tester.getRect(node).overlaps(tester.getRect(photo)), isTrue);
+          expect(avatarRatingPaints(tester, node), isEmpty);
+        });
+      },
+    );
 
     testWidgets('a remounted avatar uses the photo it already downloaded', (
       tester,
@@ -519,12 +501,6 @@ void main() {
         final wire = PrivateAvatarWire(pauseUploadResponse: true);
         await _withField(tester, wire, _ru, (field) async {
           final panel = await _openPanel(tester, id, name);
-          final remove = _photoControl(panel, _ru, _PhotoAction.remove);
-          expect(
-            remove,
-            findsNothing,
-            reason: 'There is no private photo to remove',
-          );
           if (id == accountHolderId) {
             expect(_publicPhoto(panel, wire, id), findsOneWidget);
           } else {
@@ -535,9 +511,15 @@ void main() {
           // Pause the actual HTTP reply so the picker result alone cannot
           // satisfy the assertion that a server photo is shown.
           try {
+            final controls = await _openPanelPhotoControls(tester, panel, id);
+            expect(
+              _photoControl(controls, _ru, _PhotoAction.remove),
+              findsNothing,
+              reason: 'There is no private photo to remove',
+            );
             final add = _expectPhotoControl(
               tester,
-              panel,
+              controls,
               _ru,
               _PhotoAction.add,
             );
@@ -558,8 +540,10 @@ void main() {
           await _settle(tester);
           _expectPrivatePhoto(panel, wire, id);
           _expectPrivatePhoto(_node(id), wire, id);
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.remove);
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.change);
+          final controls = await _openPanelPhotoControls(tester, panel, id);
+          _expectPhotoControl(tester, controls, _ru, _PhotoAction.remove);
+          _expectPhotoControl(tester, controls, _ru, _PhotoAction.change);
+          if (id == accountlessId) await _dismissAvatarMenu(tester);
           _expectPublicCopy(panel);
           if (id == accountHolderId) {
             expect(_publicPhoto(panel, wire, id), findsNothing);
@@ -582,12 +566,17 @@ void main() {
       (tester) async {
         final wire = PrivateAvatarWire();
         final locale = withInvite ? _en : _ru;
-        final l10n = lookupL10n(locale);
+        final language = locale.languageCode;
         final clipboardWrites = _recordClipboard(tester);
         await _withField(tester, wire, locale, (field) async {
           if (!withInvite) {
             await _openAddPerson(tester, locale, name: 'Mira');
-            await _tap(tester, find.text(l10n.personCreateSave));
+            await _tap(tester, addPersonAction(locale.languageCode));
+            expect(
+              personAddedHeading(locale.languageCode, 'Mira'),
+              findsOneWidget,
+            );
+            await _tap(tester, skipPersonInvite(locale.languageCode));
             expect(wire.createdIds, hasLength(1));
             expect(wire.uploads, isEmpty);
             expect(wire.picks, 0);
@@ -598,25 +587,27 @@ void main() {
             expect(_node(wire.createdIds.single), findsOneWidget);
           }
           final sheet = await _openAddPerson(tester, locale, name: 'Sam');
-          await _tapPhoto(tester, sheet, locale, _PhotoAction.add);
+          await _chooseDraftPhoto(tester, sheet, locale, _PhotoAction.add);
           expect(wire.picks, 1);
           expect(wire.uploads, isEmpty, reason: 'The person is still unsaved');
-          for (final action in [_PhotoAction.change, _PhotoAction.remove]) {
-            if (locale == _ru) {
-              expect(_photoControl(sheet, _en, action), findsNothing);
-            }
-            // Some sheet presentations offer actions on the draft photo.
-            if (_photoControl(sheet, locale, action).evaluate().isNotEmpty) {
-              _expectPhotoControl(tester, sheet, locale, action);
-            }
-          }
-          _expectPublicCopy(sheet);
-          await _tap(
-            tester,
-            find.text(
-              withInvite ? l10n.personCreateCopyInvite : l10n.personCreateSave,
-            ),
+          final menu = await _openAvatarMenu(tester, sheet, locale);
+          _expectPhotoControl(tester, menu, locale, _PhotoAction.change);
+          expect(
+            _in(menu, find.text(lookupL10n(locale).personCreateAvatarRemove)),
+            findsOneWidget,
           );
+          await _dismissAvatarMenu(tester);
+          _expectPublicCopy(sheet);
+          await _tap(tester, addPersonAction(language));
+          expect(personAddedHeading(language, 'Sam'), findsOneWidget);
+          expect(
+            wire.calls.where((call) => call.field == 'phantomInviteEnsure'),
+            isEmpty,
+          );
+          expect(clipboardWrites, isEmpty);
+          if (withInvite) {
+            await _tap(tester, copyPersonInvite(language));
+          }
 
           final id = wire.createdIds.last;
           final create = wire.calls.lastWhere(
@@ -634,19 +625,20 @@ void main() {
             );
             expect(invite.variables['id'], id);
             expect(clipboardWrites.single, contains('/invite/$invitedCode'));
-            // Copy leaves the sheet open so the same link can be shared again.
-            Navigator.of(tester.element(find.byType(ConstellationBody))).pop();
-            await _settle(tester);
+            await _tap(tester, finishPersonInvite(language));
           } else {
             expect(
               wire.calls.where((call) => call.field == 'phantomInviteEnsure'),
               isEmpty,
             );
+            await _tap(tester, skipPersonInvite(language));
           }
+          expect(personAddedHeading(language, 'Sam'), findsNothing);
           await field.notifyPersonChange(id, RealtimeOperation.insert);
           _expectPrivatePhoto(_node(id), wire, id);
         });
       },
+      tags: const ['add-person-lifecycle'],
     );
   }
 
@@ -786,17 +778,18 @@ void main() {
         final wire = PrivateAvatarWire(savedAvatars: [id], emoji: emoji);
         await _withField(tester, wire, _ru, (_) async {
           final panel = await _openPanel(tester, id, name);
-          final remove = _photoControl(panel, _ru, _PhotoAction.remove);
-          expect(
-            remove,
-            findsOneWidget,
-            reason: 'A saved private photo can be removed',
-          );
           _expectPrivatePhoto(panel, wire, id);
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.change);
           _expectPublicCopy(panel);
 
-          await _tapPhoto(tester, panel, _ru, _PhotoAction.remove);
+          final controls = await _openPanelPhotoControls(tester, panel, id);
+          _expectPhotoControl(tester, controls, _ru, _PhotoAction.change);
+          final remove = _expectPhotoControl(
+            tester,
+            controls,
+            _ru,
+            _PhotoAction.remove,
+          );
+          await _tap(tester, remove);
           // If the panel asks for confirmation, use the dialog's remove action.
           final dialog = find.byType(AlertDialog);
           if (dialog.evaluate().isNotEmpty) {
@@ -823,8 +816,17 @@ void main() {
             await _tap(tester, confirmation);
           }
 
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.add);
-          expect(_photoControl(panel, _ru, _PhotoAction.remove), findsNothing);
+          final updatedControls = await _openPanelPhotoControls(
+            tester,
+            panel,
+            id,
+          );
+          _expectPhotoControl(tester, updatedControls, _ru, _PhotoAction.add);
+          expect(
+            _photoControl(updatedControls, _ru, _PhotoAction.remove),
+            findsNothing,
+          );
+          if (id == accountlessId) await _dismissAvatarMenu(tester);
           for (final surface in [panel, _node(id)]) {
             expect(_privatePhoto(surface, wire, id), findsNothing);
             if (id == accountHolderId) {
@@ -876,7 +878,7 @@ Future<Finder> _openAddPerson(
   await _tap(tester, find.text(l10n.personCreateAction));
   final sheet = find
       .ancestor(
-        of: find.text(l10n.personCreateCanvasAction),
+        of: find.text(l10n.personCreateTitle),
         matching: find.byType(SingleChildScrollView),
       )
       .first;
@@ -886,6 +888,48 @@ Future<Finder> _openAddPerson(
   await tester.pump();
   _expectPublicCopy(sheet);
   return sheet;
+}
+
+Finder _avatarMenu(Finder surface, Locale locale) => _in(
+  surface,
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is PopupMenuButton<dynamic> &&
+        widget.tooltip == lookupL10n(locale).personCreateAvatar,
+  ),
+);
+
+Future<Finder> _openPanelPhotoControls(
+  WidgetTester tester,
+  Finder panel,
+  String id,
+) async {
+  if (id == accountlessId) return _openAvatarMenu(tester, panel, _ru);
+  return panel;
+}
+
+Future<Finder> _openAvatarMenu(
+  WidgetTester tester,
+  Finder surface,
+  Locale locale,
+) async {
+  await _tap(tester, _avatarMenu(surface, locale));
+  return find.byWidgetPredicate((widget) => widget is PopupMenuItem<dynamic>);
+}
+
+Future<void> _dismissAvatarMenu(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await _settle(tester);
+}
+
+Future<void> _chooseDraftPhoto(
+  WidgetTester tester,
+  Finder sheet,
+  Locale locale,
+  _PhotoAction action,
+) async {
+  final menu = await _openAvatarMenu(tester, sheet, locale);
+  await _tap(tester, _expectPhotoControl(tester, menu, locale, action));
 }
 
 enum _PhotoAction { add, change, remove }
@@ -943,13 +987,6 @@ Finder _expectPhotoControl(
   _expectTranslatedPhotoLabel(copy, locale, action);
   return control;
 }
-
-Future<void> _tapPhoto(
-  WidgetTester tester,
-  Finder scope,
-  Locale locale,
-  _PhotoAction action,
-) => _tap(tester, _expectPhotoControl(tester, scope, locale, action));
 
 void _expectTranslatedPhotoLabel(
   String copy,
@@ -1016,24 +1053,10 @@ Finder _seededImage(Finder surface, PrivateAvatarWire wire) => _in(
   }, description: 'image backed by the downloaded JPEG'),
 );
 
-Finder _avatarPainter(Finder surface, String type, {bool foreground = false}) =>
-    _in(
-      surface,
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint &&
-            (foreground ? widget.foregroundPainter : widget.painter).runtimeType
-                    .toString() ==
-                type,
-        description: type,
-      ),
-    );
-
 Iterable<Uri> _photoDownloads(PrivateAvatarWire wire) =>
     wire.downloads.where((url) => wire.isPrivateUrl(url, accountHolderId));
 
-MaterialApp _avatarScreen(Widget child, {ThemeData? theme}) => MaterialApp(
-  theme: theme,
+MaterialApp _avatarScreen(Widget child) => MaterialApp(
   localizationsDelegates: L10n.localizationsDelegates,
   supportedLocales: L10n.supportedLocales,
   home: Scaffold(body: Center(child: child)),

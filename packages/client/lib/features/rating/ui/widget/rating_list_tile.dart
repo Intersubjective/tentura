@@ -112,7 +112,7 @@ class RatingListTile extends StatelessWidget {
                 flex: 4,
                 child: Row(
                   children: [
-                    SelfAwareAvatar(profile: profile, withRating: true),
+                    SelfAwareAvatar(profile: profile, meritDebugChrome: true),
                     const SizedBox(width: kSpacingSmall),
                     Expanded(
                       child: Column(

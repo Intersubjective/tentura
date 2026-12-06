@@ -598,8 +598,8 @@ class _UpdatesFeedRowHoverToolbar extends StatelessWidget {
             tooltip: isUnread ? markSeenLabel : markUnseenLabel,
             icon: Icon(
               isUnread
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
+                  ? Icons.mark_email_read_outlined
+                  : Icons.mark_email_unread_outlined,
             ),
             onPressed: isUnread ? onMarkSeen : onMarkUnseen,
           ),

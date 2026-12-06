@@ -343,7 +343,7 @@ void main() {
       final l10n = lookupL10n(const Locale('en'));
       expect(find.byKey(_createButton), findsOneWidget);
       expect(find.text(l10n.constellationComposerCreate), findsOneWidget);
-      expect(find.text(l10n.constellationComposerDetails), findsNothing);
+      expect(find.text('Details'), findsNothing);
     });
   });
 

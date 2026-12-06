@@ -17,9 +17,9 @@ import '../../domain/exception.dart';
 import '../../domain/use_case/phantom_creation_case.dart';
 import 'private_avatar_error.dart';
 
-Future<void> showPhantomCreateSheet(
+Future<void> showAddPerson(
   BuildContext context, {
-  required ConstellationAnchorPosition position,
+  required ConstellationAnchorPosition? position,
   required Future<void> Function(BuildContext) onImportContacts,
   Future<void> Function()? onSaved,
   Future<void> Function(String createdId)? onPersonCreated,
@@ -38,7 +38,37 @@ Future<void> showPhantomCreateSheet(
   );
 }
 
-enum _CreateAction { save, copy, share }
+enum _DraftAvatarAction { emoji, photo, remove }
+
+enum _InviteAction { share, copy }
+
+sealed class _InviteFeedback {
+  const _InviteFeedback();
+}
+
+enum _InviteDelivered implements _InviteFeedback { sent, copied }
+
+final class _InviteLinkFailed extends _InviteFeedback {
+  const _InviteLinkFailed(this.action);
+
+  final _InviteAction action;
+}
+
+final class _InviteClipboardDenied extends _InviteFeedback {
+  const _InviteClipboardDenied(this.link);
+
+  final String link;
+}
+
+class _InviteStep {
+  _InviteStep(this.saved);
+
+  PhantomCreationResult saved;
+  _InviteFeedback? feedback;
+  String? code;
+
+  bool get delivered => feedback is _InviteDelivered;
+}
 
 class _PhantomCreateSheet extends StatefulWidget {
   const _PhantomCreateSheet({
@@ -50,7 +80,7 @@ class _PhantomCreateSheet extends StatefulWidget {
   });
 
   final PhantomCreationCase create;
-  final ConstellationAnchorPosition position;
+  final ConstellationAnchorPosition? position;
   final Future<void> Function()? onSaved;
   final Future<void> Function(String createdId)? onPersonCreated;
   final Future<void> Function(BuildContext) onImportContacts;
@@ -61,34 +91,45 @@ class _PhantomCreateSheet extends StatefulWidget {
 
 class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   final _invite = TextEditingController();
+  final _scroll = ScrollController();
+  final _savedHeading = FocusNode();
   final _tagIds = <String>{};
   late final _tagsLoaded = widget.create.loadTags();
   String _name = '';
   String _note = '';
+  bool _noteExpanded = false;
   String? _emoji;
   ImagePicked? _photo;
-  bool _inviteEdited = false;
   bool _busy = false;
   String? _saveError;
+  _InviteStep? _inviteStep;
 
-  String? get _validName =>
-      _name.runes.length >= kTitleMinLength ? _name : null;
+  String? get _validName {
+    final name = _name.trim();
+    return name.runes.length >= kTitleMinLength ? name : null;
+  }
+
+  bool get _canEditDraft => !_busy && !widget.create.hasStarted;
+
   bool get _noteTooLong => _note.runes.length > kPersonNoteMaxLength;
+
+  bool get _isDirty =>
+      _inviteStep == null &&
+      (_name.isNotEmpty ||
+          _note.isNotEmpty ||
+          _emoji != null ||
+          _photo != null ||
+          _tagIds.isNotEmpty);
 
   @override
   void dispose() {
     _invite.dispose();
+    _scroll.dispose();
+    _savedHeading.dispose();
     super.dispose();
   }
 
-  void _changeName(String name, L10n l10n) {
-    setState(() {
-      _name = name.trim();
-      if (!_inviteEdited) {
-        _invite.text = _name.isEmpty ? '' : l10n.personCreateInviteText(_name);
-      }
-    });
-  }
+  Future<void> _close() => Navigator.of(context).maybePop();
 
   Future<void> _pickEmoji() async {
     final emoji = await showSingleEmojiPicker(context);
@@ -130,20 +171,17 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     }
   }
 
-  Future<void> _submit(BuildContext actionContext, _CreateAction action) async {
+  Future<void> _save() async {
     final name = _validName;
     if (_busy || name == null || _noteTooLong) return;
-    final message = _invite.text;
     final l10n = L10n.of(context)!;
+    final previous = _inviteStep;
     setState(() {
       _busy = true;
       _saveError = null;
     });
     try {
-      final create = widget.create;
-      final onSaved = widget.onSaved;
-      final onPersonCreated = widget.onPersonCreated;
-      final id = await create.save(
+      final result = await widget.create.save(
         name: name,
         position: widget.position,
         tagIds: Set.of(_tagIds),
@@ -151,44 +189,38 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         emoji: _emoji,
         photo: _photo,
       );
-      await onPersonCreated?.call(id);
-      await onSaved?.call();
-      if (!actionContext.mounted) return;
-      if (action == _CreateAction.save) {
-        Navigator.of(actionContext).pop();
-        return;
+      for (final failure in result.failures.values) {
+        reportUserFacingError(failure.error, stackTrace: failure.stackTrace);
       }
-      final link = inviteShareUri(
-        await create.ensureInvite(id),
-      ).toString();
-      if (!actionContext.mounted) return;
-      final text = message.isEmpty ? link : '$message\n$link';
-      if (action == _CreateAction.copy) {
-        await copyShareLink(actionContext, link: link, text: text);
-      } else {
-        await shareLink(
-          actionContext,
-          link: link,
-          subject: l10n.personCreateCanvasAction,
-          text: text,
-        );
+      try {
+        if (previous == null) await widget.onPersonCreated?.call(result.id);
+        await widget.onSaved?.call();
+      } finally {
+        if (mounted) {
+          if (previous == null) {
+            FocusManager.instance.primaryFocus?.unfocus();
+            _scroll.jumpTo(0);
+            _invite.text = l10n.personCreateInviteText(name);
+            _inviteStep = _InviteStep(result);
+            _savedHeading.requestFocus();
+          } else {
+            previous.saved = result;
+          }
+        }
       }
     } on Exception catch (error, trace) {
-      if (actionContext.mounted) {
-        final inlineError = switch (error) {
-          PhantomCapReachedException() => l10n.contactImportCapReached,
-          PhantomWriteRefusedException() => l10n.errorGenericAction,
-          _ when widget.create.hasCreatedPerson => l10n.errorGenericAction,
-          _ => null,
-        };
-        if (inlineError != null) {
-          // Keep retries tappable on a compact sheet while the error is visible.
-          _saveError = inlineError;
+      if (mounted) {
+        if (_inviteStep == null) {
+          _saveError = switch (error) {
+            PhantomCapReachedException() => l10n.contactImportCapReached,
+            PhantomWriteRefusedException() => l10n.errorGenericAction,
+            _ => l10n.personCreateCheckField,
+          };
           reportUserFacingError(error, stackTrace: trace);
         } else {
           showSnackBar(
-            actionContext,
-            text: l10n.personCreateCheckField,
+            context,
+            text: l10n.errorGenericAction,
             isError: true,
             error: error,
             stackTrace: trace,
@@ -200,25 +232,307 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     }
   }
 
+  Future<void> _sendInvite(
+    BuildContext actionContext,
+    _InviteStep step,
+    _InviteAction action,
+  ) async {
+    if (_busy) return;
+    final l10n = L10n.of(context)!;
+    final message = _invite.text;
+    setState(() => _busy = true);
+    try {
+      final code = step.code ??= await widget.create.ensureInvite(
+        step.saved.id,
+      );
+      if (!actionContext.mounted) return;
+      final link = inviteShareUri(code).toString();
+      final text = message.isEmpty ? link : '$message\n$link';
+      final outcome = await switch (action) {
+        _InviteAction.share => shareLinkWithOutcome(
+          actionContext,
+          link: link,
+          subject: l10n.personCreateCanvasAction,
+          text: text,
+        ),
+        _InviteAction.copy => copyShareLinkWithOutcome(
+          actionContext,
+          link: link,
+          text: text,
+        ),
+      };
+      step.feedback = switch (outcome) {
+        ShareLinkOutcome.shared => _InviteDelivered.sent,
+        ShareLinkOutcome.copied => _InviteDelivered.copied,
+        ShareLinkOutcome.cancelled => step.feedback,
+        ShareLinkOutcome.failed => _InviteClipboardDenied(link),
+      };
+    } on Exception catch (error, trace) {
+      step.feedback = _InviteLinkFailed(action);
+      reportUserFacingError(error, stackTrace: trace);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editAvatar(_DraftAvatarAction action) async {
+    if (!_canEditDraft) return;
+    switch (action) {
+      case _DraftAvatarAction.emoji:
+        await _pickEmoji();
+      case _DraftAvatarAction.photo:
+        await _pickPhoto();
+      case _DraftAvatarAction.remove:
+        setState(() {
+          _emoji = null;
+          _photo = null;
+        });
+    }
+  }
+
+  List<Widget> _draftFields(
+    L10n l10n,
+    TenturaTokens tt,
+    TextTheme textTheme,
+  ) {
+    final canEdit = _canEditDraft;
+    final photo = _photo;
+    final emoji = _emoji;
+    return [
+      Text(l10n.personCreateSubtitle),
+      SizedBox(height: tt.sectionGap),
+      Row(
+        children: [
+          PopupMenuButton<_DraftAvatarAction>(
+            enabled: canEdit,
+            tooltip: l10n.personCreateAvatar,
+            onSelected: _editAvatar,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: _DraftAvatarAction.emoji,
+                child: Text(l10n.composerEmojiButtonTooltip),
+              ),
+              PopupMenuItem(
+                value: _DraftAvatarAction.photo,
+                child: Text(
+                  photo == null ? l10n.personPhotoAdd : l10n.personPhotoChange,
+                ),
+              ),
+              if (photo != null || emoji != null)
+                PopupMenuItem(
+                  value: _DraftAvatarAction.remove,
+                  child: Text(l10n.personCreateAvatarRemove),
+                ),
+            ],
+            child: CircleAvatar(
+              radius: kMinInteractiveDimension / 2,
+              child: switch ((photo, emoji)) {
+                (final image?, _) => ClipOval(
+                  child: Image.memory(
+                    image.bytes,
+                    width: kMinInteractiveDimension,
+                    height: kMinInteractiveDimension,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                (null, final emoji?) => Text(emoji),
+                (null, null) => const Icon(Icons.person_outline),
+              },
+            ),
+          ),
+          SizedBox(width: tt.avatarTextGap),
+          Expanded(
+            child: TextField(
+              decoration: InputDecoration(labelText: l10n.personCreateName),
+              enabled: canEdit,
+              textCapitalization: TextCapitalization.words,
+              inputFormatters: const [
+                CodePointLengthLimitingTextInputFormatter(kTitleMaxLength),
+              ],
+              onChanged: (name) => setState(() => _name = name),
+            ),
+          ),
+        ],
+      ),
+      SizedBox(height: tt.rowGap),
+      Text(
+        l10n.constellationTagsSection,
+        style: textTheme.titleSmall,
+      ),
+      FutureBuilder<void>(
+        future: _tagsLoaded,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Text(l10n.errorGenericAction);
+          }
+          return Wrap(
+            spacing: tt.rowGap,
+            children: [
+              for (final tag in widget.create.tags)
+                FilterChip(
+                  label: Text(tag.name),
+                  selected: _tagIds.contains(tag.id),
+                  onSelected: canEdit
+                      ? (selected) => setState(() {
+                          if (selected) {
+                            _tagIds.add(tag.id);
+                          } else {
+                            _tagIds.remove(tag.id);
+                          }
+                        })
+                      : null,
+                ),
+            ],
+          );
+        },
+      ),
+      SizedBox(height: tt.rowGap),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: canEdit && _note.isEmpty
+              ? () => setState(() => _noteExpanded = !_noteExpanded)
+              : null,
+          icon: Icon(_noteExpanded ? Icons.expand_less : Icons.expand_more),
+          label: Text(l10n.personCreateNote),
+        ),
+      ),
+      if (_noteExpanded)
+        TextField(
+          readOnly: !canEdit,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: l10n.personNoteLabel,
+            hintText: l10n.personNoteAddHint,
+            errorText: _noteTooLong ? l10n.personNoteTooLong : null,
+          ),
+          onChanged: (note) => setState(() => _note = note),
+        ),
+    ];
+  }
+
+  List<Widget> _inviteFields(
+    L10n l10n,
+    TenturaTokens tt,
+    _InviteStep step,
+    TextTheme textTheme,
+  ) {
+    final warning = [
+      for (final field in step.saved.failures.keys)
+        switch (field) {
+          PhantomCreationField.tags => l10n.personCreateTagsNotSaved,
+          PhantomCreationField.note => l10n.personCreateNoteNotSaved,
+          PhantomCreationField.photo => l10n.personCreatePhotoNotSaved,
+        },
+    ].join('\n');
+
+    return [
+      if (warning.isNotEmpty) ...[
+        _status(warning, TenturaTone.warn),
+        TextButton(
+          onPressed: _busy ? null : _save,
+          child: Text(l10n.personCreateRetry),
+        ),
+        SizedBox(height: tt.sectionGap),
+      ],
+      Text(l10n.personCreateInviteQuestion, style: textTheme.titleSmall),
+      SizedBox(height: tt.tightGap),
+      Text(l10n.personCreateInviteBody),
+      SizedBox(height: tt.sectionGap),
+      TextField(
+        controller: _invite,
+        enabled: !_busy,
+        decoration: InputDecoration(labelText: l10n.personCreateInviteLabel),
+        minLines: 2,
+        maxLines: 3,
+      ),
+      if (step.feedback case final _InviteDelivered delivery) ...[
+        SizedBox(height: tt.rowGap),
+        _status(
+          switch (delivery) {
+            _InviteDelivered.sent => l10n.personCreateInviteSent,
+            _InviteDelivered.copied => l10n.personCreateInviteCopied,
+          },
+          TenturaTone.good,
+        ),
+      ],
+      if (step.feedback case _InviteClipboardDenied(:final link)) ...[
+        SizedBox(height: tt.rowGap),
+        _status(l10n.personCreateClipboardDenied, TenturaTone.danger),
+        SizedBox(height: tt.tightGap),
+        SelectableText(link),
+      ],
+      if (step.feedback case _InviteLinkFailed(:final action)) ...[
+        SizedBox(height: tt.rowGap),
+        _status(
+          l10n.personCreateInviteFailed(_name.trim()),
+          TenturaTone.danger,
+        ),
+        Builder(
+          builder: (buttonContext) => TextButton(
+            onPressed: _busy
+                ? null
+                : () => _sendInvite(buttonContext, step, action),
+            child: Text(l10n.personCreateRetry),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Widget _status(String text, TenturaTone tone) => Semantics(
+    liveRegion: true,
+    child: TenturaStatusText(text, tone: tone, maxLines: null),
+  );
+
+  List<Widget> _inviteActions(L10n l10n, _InviteStep step) => [
+    if (step.delivered)
+      FilledButton(
+        onPressed: _busy ? null : _close,
+        child: Text(l10n.personCreateDone),
+      )
+    else
+      Builder(
+        builder: (buttonContext) => FilledButton(
+          onPressed: _busy
+              ? null
+              : () => _sendInvite(buttonContext, step, _InviteAction.share),
+          child: Text(l10n.personCreateSendInvite),
+        ),
+      ),
+    if (step.delivered)
+      Builder(
+        builder: (buttonContext) => OutlinedButton(
+          onPressed: _busy
+              ? null
+              : () => _sendInvite(buttonContext, step, _InviteAction.share),
+          child: Text(l10n.personCreateSendAgain),
+        ),
+      )
+    else
+      OutlinedButton(
+        onPressed: _busy
+            ? null
+            : () => _sendInvite(context, step, _InviteAction.copy),
+        child: Text(l10n.personCopyLink),
+      ),
+    if (!step.delivered)
+      TextButton(
+        onPressed: _busy ? null : _close,
+        child: Text(l10n.personCreateNotNow),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final theme = Theme.of(context);
-    final create = widget.create;
-    final canEditPerson = !_busy && !create.hasStarted;
-    final canEditPhoto =
-        !_busy &&
-        (!create.hasStarted ||
-            (create.hasCreatedPerson && !create.hasUploadedPhoto));
-    final canSubmit =
-        !_busy &&
-        !_noteTooLong &&
-        _validName != null &&
-        (!create.hasStarted || create.hasCreatedPerson);
+    final textTheme = Theme.of(context).textTheme;
+    final step = _inviteStep;
 
     return TenturaSheetDismissGuard(
-      isDirty: false,
+      isDirty: _isDirty,
       canDismiss: !_busy,
       child: Padding(
         padding: EdgeInsets.only(
@@ -229,148 +543,47 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
           children: [
             Flexible(
               child: SingleChildScrollView(
+                controller: _scroll,
                 padding: tt.cardPadding,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      l10n.personCreateCanvasAction,
-                      style: theme.textTheme.titleLarge,
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    OutlinedButton(
-                      onPressed: canEditPerson ? _importContacts : null,
-                      child: Text(l10n.contactImportEntry),
-                    ),
-                    SizedBox(height: tt.sectionGap),
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: l10n.personCreateName,
-                      ),
-                      enabled: canEditPerson,
-                      textCapitalization: TextCapitalization.words,
-                      inputFormatters: const [
-                        CodePointLengthLimitingTextInputFormatter(
-                          kTitleMaxLength,
-                        ),
-                      ],
-                      onChanged: (name) => _changeName(name, l10n),
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: OutlinedButton.icon(
-                        onPressed: canEditPerson ? _pickEmoji : null,
-                        icon: switch (_emoji) {
-                          final emoji? => Text(emoji),
-                          null => const Icon(Icons.emoji_emotions_outlined),
-                        },
-                        label: Text(l10n.composerEmojiButtonTooltip),
-                      ),
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: tt.tightGap,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (_photo case final photo?)
-                          ClipOval(
-                            child: Image.memory(
-                              photo.bytes,
-                              width: tt.avatarSize,
-                              height: tt.avatarSize,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        OutlinedButton.icon(
-                          onPressed: canEditPhoto ? _pickPhoto : null,
-                          icon: const Icon(Icons.add_a_photo_outlined),
-                          label: Text(
-                            _photo == null
-                                ? l10n.personPhotoAdd
-                                : l10n.personPhotoChange,
-                          ),
+                        Expanded(
+                          child: step == null
+                              ? Text(
+                                  l10n.personCreateTitle,
+                                  style: textTheme.titleLarge,
+                                )
+                              : Semantics(
+                                  container: true,
+                                  header: true,
+                                  liveRegion: true,
+                                  child: Focus(
+                                    focusNode: _savedHeading,
+                                    child: Text(
+                                      l10n.personAddedToMapHeading(
+                                        _name.trim(),
+                                      ),
+                                      style: textTheme.titleLarge,
+                                    ),
+                                  ),
+                                ),
                         ),
-                        if (_photo != null)
-                          IconButton(
-                            tooltip: l10n.personPhotoRemove,
-                            onPressed: canEditPhoto
-                                ? () => setState(() => _photo = null)
-                                : null,
-                            icon: const Icon(Icons.delete_outline),
-                          ),
+                        IconButton(
+                          tooltip: l10n.buttonClose,
+                          onPressed: _busy ? null : _close,
+                          icon: const Icon(Icons.close),
+                        ),
                       ],
                     ),
                     SizedBox(height: tt.rowGap),
-                    Text(
-                      l10n.constellationTagsSection,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    FutureBuilder<void>(
-                      future: _tagsLoaded,
-                      builder: (context, snapshot) {
-                        if (snapshot.hasError) {
-                          return Text(l10n.errorGenericAction);
-                        }
-                        return Wrap(
-                          spacing: tt.rowGap,
-                          children: [
-                            for (final tag in widget.create.tags)
-                              FilterChip(
-                                label: Text(tag.name),
-                                selected: _tagIds.contains(tag.id),
-                                onSelected: canEditPerson
-                                    ? (selected) => setState(() {
-                                        if (selected) {
-                                          _tagIds.add(tag.id);
-                                        } else {
-                                          _tagIds.remove(tag.id);
-                                        }
-                                      })
-                                    : null,
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                    SizedBox(height: tt.sectionGap),
-                    TextField(
-                      readOnly: _busy || create.hasSavedNote,
-                      minLines: 2,
-                      maxLines: 4,
-                      decoration: InputDecoration(
-                        labelText: l10n.personNoteLabel,
-                        hintText: l10n.personNoteAddHint,
-                        errorText: _noteTooLong ? l10n.personNoteTooLong : null,
-                      ),
-                      onChanged: (note) => setState(() => _note = note),
-                    ),
-                    SizedBox(height: tt.sectionGap),
-                    TextField(
-                      controller: _invite,
-                      enabled: !_busy,
-                      decoration: InputDecoration(
-                        labelText: l10n.personCreateInviteLabel,
-                      ),
-                      minLines: 2,
-                      maxLines: 3,
-                      onChanged: (_) => _inviteEdited = true,
-                    ),
-                    SizedBox(height: tt.sectionGap),
-                    OutlinedButton(
-                      onPressed: canSubmit
-                          ? () => _submit(context, _CreateAction.copy)
-                          : null,
-                      child: Text(l10n.personCreateCopyInvite),
-                    ),
-                    Builder(
-                      builder: (buttonContext) => OutlinedButton(
-                        onPressed: canSubmit
-                            ? () => _submit(buttonContext, _CreateAction.share)
-                            : null,
-                        child: Text(l10n.personCreateShare),
-                      ),
-                    ),
+                    if (step == null)
+                      ..._draftFields(l10n, tt, textTheme)
+                    else
+                      ..._inviteFields(l10n, tt, step, textTheme),
                   ],
                 ),
               ),
@@ -382,23 +595,23 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_saveError case final message?) ...[
-                      Semantics(
-                        liveRegion: true,
-                        child: TenturaStatusText(
-                          message,
-                          tone: TenturaTone.danger,
-                          maxLines: null,
-                        ),
+                    if (step == null) ...[
+                      if (_saveError case final message?) ...[
+                        _status(message, TenturaTone.danger),
+                        SizedBox(height: tt.rowGap),
+                      ],
+                      FilledButton(
+                        onPressed: !_busy && !_noteTooLong && _validName != null
+                            ? _save
+                            : null,
+                        child: Text(l10n.personCreateAddToMap),
                       ),
-                      SizedBox(height: tt.rowGap),
-                    ],
-                    FilledButton(
-                      onPressed: canSubmit
-                          ? () => _submit(context, _CreateAction.save)
-                          : null,
-                      child: Text(l10n.personCreateSave),
-                    ),
+                      TextButton(
+                        onPressed: _canEditDraft ? _importContacts : null,
+                        child: Text(l10n.personCreateImportContacts),
+                      ),
+                    ] else
+                      ..._inviteActions(l10n, step),
                   ],
                 ),
               ),

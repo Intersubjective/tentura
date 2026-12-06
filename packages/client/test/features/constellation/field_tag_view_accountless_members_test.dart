@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
+import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_tag_lens_body_harness.dart';
@@ -67,30 +70,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a Field with only a placeholder offers one route to Invites', (
-    tester,
-  ) async {
-    final harness = await _mountPlaceholderField(
-      tester,
-      locale: const Locale('ru'),
-      surfaceSize: const Size(375, 667),
-    );
-    expect(
-      find.byKey(const Key('constellation.phantom.ghost_badge')),
-      findsOneWidget,
-    );
-    final banner = find.byKey(ConstellationNoContactsBanner.bannerKey);
-    expect(banner, findsOneWidget);
-    final invite = find.text('Пригласить того, кому доверяете');
-    expect(invite, findsOneWidget);
-    await tester.tap(invite);
-    await settleTagLensBody(tester);
-    expect(
-      harness.navigator.named('openInvitations'),
-      hasLength(1),
-    );
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'the placeholder banner invites saved people first and can add another',
+    (tester) async {
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      final harness = await _mountPlaceholderField(
+        tester,
+        locale: locale,
+        surfaceSize: const Size(375, 667),
+      );
+      GetIt.I.registerSingleton<PhantomRepositoryPort>(
+        _UnusedPhantomRepository(),
+      );
+      expect(
+        find.byKey(const Key('constellation.phantom.ghost_badge')),
+        findsOneWidget,
+      );
+      final banner = find.byKey(ConstellationNoContactsBanner.bannerKey);
+      expect(banner, findsOneWidget);
+      final actions = find
+          .descendant(
+            of: banner,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is ButtonStyleButton && widget.onPressed != null,
+            ),
+          )
+          .hitTestable();
+      expect(actions, findsNWidgets(2));
+      final invite = actions.first;
+      final add = actions.last;
+      final inviteLabel = find
+          .descendant(
+            of: invite,
+            matching: find.text('Пригласить тех, кто ещё не здесь'),
+          )
+          .evaluate()
+          .length;
+      final addLabel = find
+          .descendant(
+            of: add,
+            matching: find.text('Добавить человека'),
+          )
+          .evaluate()
+          .length;
+      final sheet = find.text(l10n.personCreateTitle);
+
+      await tester.tap(invite);
+      await settleTagLensBody(tester);
+      expect(sheet, findsNothing);
+      final primaryIntents = harness.navigator.intents.toList();
+
+      await tester.tap(add);
+      await settleTagLensBody(tester);
+      expect(tester.takeException(), isNull);
+      expect(sheet, findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, l10n.personCreateName),
+        findsOneWidget,
+      );
+      expect(
+        harness.navigator.intents,
+        primaryIntents,
+        reason: 'Opening Add person makes no navigation call.',
+      );
+      expect(primaryIntents.map((intent) => intent.method), [
+        'openPeopleWithoutAccounts',
+      ]);
+      expect(
+        (inviteLabel, addLabel),
+        (1, 1),
+        reason: 'The invite action comes first, followed by Add person.',
+      );
+    },
+  );
 
   testWidgets('a queued compact Field fit separates overlapping nodes', (
     tester,
@@ -324,3 +378,5 @@ class _FieldAccount implements ConstellationAccountPort {
   Stream<String> get currentAccountChanges =>
       Stream.value(tagLensHarnessEgo.id);
 }
+
+class _UnusedPhantomRepository extends Fake implements PhantomRepositoryPort {}

@@ -349,10 +349,6 @@
   "@friendsEmptyBody": {
     "context": "FriendsScreen"
   },
-  "friendsInviteMore": "Invite someone you trust",
-  "@friendsInviteMore": {
-    "context": "FriendsScreen"
-  },
   "friendsPeopleSectionNew": "New",
   "@friendsPeopleSectionNew": {
     "context": "FriendsScreen"
@@ -388,10 +384,6 @@
   "@friendsScanInviteCode": {
     "context": "FriendsScreen"
   },
-  "friendsCreateInvitation": "Invite someone you trust",
-  "@friendsCreateInvitation": {
-    "context": "FriendsScreen"
-  },
   "friendsPeopleSearch": "Search trusted people",
   "@friendsPeopleSearch": {
     "context": "FriendsScreen",
@@ -410,15 +402,11 @@
   "@friendsBlockedPeople": {
     "context": "FriendsScreen"
   },
-  "friendsInvitesEmptyTitle": "No invitations yet",
-  "@friendsInvitesEmptyTitle": {
-    "context": "FriendsScreen"
-  },
   "friendsInvitesPendingEmptyTitle": "No pending invitations",
   "@friendsInvitesPendingEmptyTitle": {
     "context": "FriendsScreen"
   },
-  "friendsInvitesPendingEmptyBody": "Create an invitation to bring in someone you trust.",
+  "friendsInvitesPendingEmptyBody": "Invitations you send will appear here.",
   "@friendsInvitesPendingEmptyBody": {
     "context": "FriendsScreen"
   },
@@ -1052,10 +1040,6 @@
     "context": "ChooseLocationDialog",
     "description": "Button that confirms the picked point."
   },
-  "hideNegative": "Hide negative",
-  "@hideNegative": {
-    "context": "GraphScreen"
-  },
   "graphView": "Trust graph",
   "@graphView": {
     "context": "GraphScreen"
@@ -1095,10 +1079,6 @@
   "graphLegendEyeClosed": "Closed eye — you don't see each other yet and can't forward to each other",
   "@graphLegendEyeClosed": {
     "context": "GraphScreen"
-  },
-  "graphLegendNoteTextLabels": "Profile and People lists also show text labels (mutual, you → them, them → you, none). The closed eye merges you → them, them → you, and none.",
-  "@graphLegendNoteTextLabels": {
-    "context": "ProfileViewScreen"
   },
   "graphLegendEdgesTitle": "Connections",
   "@graphLegendEdgesTitle": {
@@ -1150,10 +1130,6 @@
   },
   "graphLegendRequestNode": "Request image — a request on the graph",
   "@graphLegendRequestNode": {
-    "context": "GraphScreen"
-  },
-  "graphLegendRatingArcs": "Primary arcs — your rating toward them (not the eye badge)",
-  "@graphLegendRatingArcs": {
     "context": "GraphScreen"
   },
   "graphLegendHelpOfferer": "Tertiary ring — offered help on this forward graph",
@@ -1713,30 +1689,6 @@
     },
     "context": "ConstellationFilterBar"
   },
-  "constellationAbsenceFilterHidden": "Hidden by your filters",
-  "@constellationAbsenceFilterHidden": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationAbsenceSpaceCollapsed": "Collapsed to save space",
-  "@constellationAbsenceSpaceCollapsed": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationAbsenceRing": "Connection not explained within this map's path rules",
-  "@constellationAbsenceRing": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationAbsencePathNotShown": "Path not shown",
-  "@constellationAbsencePathNotShown": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationAbsenceCapDisplaced": "Known connection omitted by the map's render budget",
-  "@constellationAbsenceCapDisplaced": {
-    "context": "ConstellationFilterBar"
-  },
-  "constellationAbsenceRingBudgetOmitted": "This ring connection is not drawn on the map",
-  "@constellationAbsenceRingBudgetOmitted": {
-    "context": "ConstellationFilterBar"
-  },
   "constellationViewModeMap": "Map",
   "@constellationViewModeMap": {
     "context": "ConstellationBody"
@@ -1850,10 +1802,6 @@
   "@graphLegendConstellationPinMarker": {
     "description": "Constellation legend: pin marker on map and text views"
   },
-  "friends": "Friends",
-  "@friends": {
-    "context": "HomeScreen"
-  },
   "profile": "Profile",
   "@profile": {
     "context": "HomeScreen"
@@ -1937,10 +1885,6 @@
   "@profileRemovalHint": {
     "context": "MyProfileDelete"
   },
-  "showConnections": "Connections",
-  "@showConnections": {
-    "context": "Profile"
-  },
   "profileSectionNetwork": "Network",
   "@profileSectionNetwork": {
     "context": "ProfileScreen"
@@ -1989,10 +1933,6 @@
   "@newBeacon": {
     "context": "Profile"
   },
-  "communityFeedback": "Community feedback",
-  "@communityFeedback": {
-    "context": "Profile"
-  },
   "profileSendRequestTo": "Send a request",
   "@profileSendRequestTo": {
     "context": "ProfileViewBody — open person-forward screen for this user"
@@ -2000,10 +1940,6 @@
   "trustThisUser": "Trust this user",
   "@trustThisUser": {
     "context": "ProfileViewBody — primary/secondary trust CTA (#100)"
-  },
-  "profileVisibilityMutual": "Two-way visibility",
-  "@profileVisibilityMutual": {
-    "context": "ProfileViewBody — mutual visibility summary"
   },
   "profileVisibilityYouCanSee": "{name} is in your trust network",
   "@profileVisibilityYouCanSee": {
@@ -2041,11 +1977,7 @@
       }
     }
   },
-  "profileVisibilityNeither": "No two-way visibility",
-  "@profileVisibilityNeither": {
-    "context": "ProfileViewBody — neither direction visible"
-  },
-  "profileVisibilitySharedContext": "You're working together on «{title}»",
+  "profileVisibilitySharedContext": "You can see each other while you’re both taking part in the Request “{title}”",
   "@profileVisibilitySharedContext": {
     "context": "ProfileViewBody — visibility via a shared active Request (co-participant bond)",
     "placeholders": {
@@ -2432,14 +2364,6 @@
   "@addOptionButton": {
     "context": "PollEditor"
   },
-  "closeButton": "Close",
-  "@closeButton": {
-    "context": "PollDialog"
-  },
-  "notifications": "Notifications",
-  "@notifications": {
-    "context": "NotificationCenter"
-  },
   "appUpdateBannerNative": "A new version is available. Please update the app.",
   "appUpdateBannerWeb": "A new version is available. Refresh the page to update.",
   "appUpdateBannerRefresh": "Refresh",
@@ -2549,10 +2473,6 @@
   "notificationQuietHoursTo": "To",
   "notificationLockScreen": "Hide details on lock screen",
   "notificationLockScreenDesc": "Show a generic summary instead of message content",
-  "inboxNeedsMe": "Waiting on you",
-  "@inboxNeedsMe": {
-    "context": "InboxScreen"
-  },
   "attentionMiniCardForwarded": "{name} forwarded",
   "@attentionMiniCardForwarded": {
     "description": "Event line of a forward mini-card on a Request card (issue-171 spec 7.1).",
@@ -2613,10 +2533,6 @@
         "type": "int"
       }
     }
-  },
-  "inboxTabRejected": "Dismissed",
-  "@inboxTabRejected": {
-    "context": "InboxScreen"
   },
   "inboxTabRejectedEmpty": "No dismissed requests or posts",
   "@inboxTabRejectedEmpty": {
@@ -2744,10 +2660,6 @@
         "type": "int"
       }
     }
-  },
-  "inboxForwardedByLabel": "Forwarded to me",
-  "@inboxForwardedByLabel": {
-    "context": "InboxItemTile"
   },
   "inboxCategoryGeneral": "General",
   "@inboxCategoryGeneral": {
@@ -2922,10 +2834,6 @@
   "forwardRecipientCapabilityMatchesNeed": "Matches this request’s stated needs",
   "@forwardRecipientCapabilityMatchesNeed": {
     "context": "ForwardRecipientRow capability chip (tooltip / accessibility)"
-  },
-  "notReachable": "Not reachable",
-  "@notReachable": {
-    "context": "ForwardBeaconScreen"
   },
   "forwardRequestNotAllowed": "You can’t forward this Request.",
   "forwardPostNotAllowed": "You can’t forward this Post.",
@@ -3424,18 +3332,6 @@
   "@firstLoadStageRequestHierarchy": {
     "context": "TenturaFirstLoadGate"
   },
-  "myWorkChipReviewWindowOpen": "Final check",
-  "@myWorkChipReviewWindowOpen": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkStatusNeedsMoreHelp": "Needs more help",
-  "@myWorkStatusNeedsMoreHelp": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkStatusEnoughHelp": "Enough help",
-  "@myWorkStatusEnoughHelp": {
-    "context": "MyWorkScreen"
-  },
   "myWorkStatusOverdue": "Deadline passed",
   "@myWorkStatusOverdue": {
     "description": "Past deadline on card WHEN line",
@@ -3457,14 +3353,6 @@
         "type": "String"
       }
     }
-  },
-  "myWorkOfferAwaitingAuthor": "Waiting for the author's reply",
-  "@myWorkOfferAwaitingAuthor": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkOfferAccepted": "Author accepted your offer",
-  "@myWorkOfferAccepted": {
-    "context": "MyWorkScreen"
   },
   "myWorkOfferDeclined": "Author declined your offer",
   "@myWorkOfferDeclined": {
@@ -3643,18 +3531,6 @@
   "@myWorkObligationOfferMissing": {
     "context": "MyWorkScreen"
   },
-  "myWorkWhatsNew": "{count, plural, one{{count} new · {headline}} other{{count} new · {headline}}}",
-  "@myWorkWhatsNew": {
-    "context": "MyWorkScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "headline": {
-        "type": "String"
-      }
-    }
-  },
   "activityForwardOutcomeHelping": "You offered help",
   "@activityForwardOutcomeHelping": {
     "context": "InboxScreen"
@@ -3811,10 +3687,6 @@
         "type": "String"
       }
     }
-  },
-  "myWorkLastEventBy": "by",
-  "@myWorkLastEventBy": {
-    "context": "MyWorkScreen"
   },
   "myWorkLastEventYou": "you",
   "@myWorkLastEventYou": {
@@ -4313,10 +4185,6 @@
   "coordinationNotSuitable": "Not suitable",
   "beaconRoomWaitingForApproval": "Waiting for approval",
   "beaconRoomNoAdmission": "No discussion admission",
-  "beaconRoomEmptyState": "No messages yet. This is where you and your helpers coordinate.",
-  "@beaconRoomEmptyState": {
-    "description": "Legacy one-line empty chat copy; Request rooms use beaconRoomEmptyTitle/Body instead."
-  },
   "postRoomEmptyReplies": "No replies yet",
   "@postRoomEmptyReplies": {
     "description": "Empty Post room when the root card is shown but there are no replies yet (#248 QA)."
@@ -4386,7 +4254,6 @@
     }
   },
   "beaconChildFooterUnavailable": "Request unavailable",
-  "threadGeneralTitle": "Discussion",
   "beaconItemsEmptyPlaceholder": "No coordination items yet",
   "beaconHudNowLabel": "NOW",
   "beaconHudYouLabel": "YOU",
@@ -4430,7 +4297,6 @@
   },
   "beaconYouWaitingOnOthers": "Waiting on others",
   "beaconYouNoOpenItems": "No open items",
-  "beaconYouEnoughHelp": "Enough help",
   "beaconYouNoInfo": "Nothing needed from you yet",
   "@beaconYouNoInfo": {
     "description": "YOU line fallback when non-author has no personal coordination items"
@@ -4440,8 +4306,6 @@
   "beaconHudEditCurrentLineTitle": "Next step",
   "beaconHudEditNowLine": "Edit next step",
   "beaconSituationCurrentLineLabel": "Next step",
-  "beaconSituationOpenRoom": "Open discussion",
-  "beaconBlockersPanelAskInRoom": "Ask in discussion",
   "beaconHudYouAuthorReview": "{count, plural, =1{Review 1 offer} other{Review {count} offers}}",
   "@beaconHudYouAuthorReview": {
     "placeholders": {
@@ -4457,7 +4321,6 @@
   "beaconHudYouWatching": "Following",
   "beaconHudYouCanOfferHelp": "You can offer help",
   "beaconHudYouNoAction": "No current action",
-  "beaconHudEnoughHelp": "ENOUGH HELP",
   "beaconHudNowBlocked": "Blocked: {title}",
   "@beaconHudNowBlocked": {
     "placeholders": {
@@ -4470,7 +4333,6 @@
   "beaconHudYouNoActionAvailable": "No action available",
   "beaconHudYouForward": "You can forward",
   "beaconHudYouForwardAfterDecline": "Everyone declined — forward to someone else",
-  "beaconHudReviewOpen": "REVIEW OPEN",
   "beaconHudNextMovePrefix": "Next: {text}",
   "@beaconHudNextMovePrefix": {
     "placeholders": {
@@ -4581,7 +4443,6 @@
     "description": "My Work section header for finished requests without live obligations"
   },
   "myWorkFinishedHint": "Finished requests stay here until you archive them.",
-  "myWorkStatusWrappingUp": "Final check",
   "beaconPeopleLensActiveHelpersHeading": "Active helpers",
   "beaconPeopleLensWillingToHelpHeading": "Willing to help",
   "beaconPeopleLensNotFittingHeading": "Declined offers",
@@ -4627,7 +4488,6 @@
   "requestStatusActivityOpen": "open for offers",
   "requestStatusActivityMoreHelp": "needing more help",
   "requestStatusActivityEnoughHelp": "having enough help",
-  "requestStatusActivityWrappingUp": "final check",
   "requestStatusActivityClosed": "closed",
   "requestStatusActivityCancelled": "cancelled",
   "requestStatusActivityDraft": "draft",
@@ -4636,7 +4496,6 @@
   "beaconHudWaitingForReviews": "Waiting on the final check",
   "beaconCtaEditHelpOffer": "Edit help offer",
   "beaconCtaReadOnly": "Read only",
-  "beaconChipEnoughHelp": "Enough help",
   "beaconHeaderWatch": "Follow",
   "beaconHeaderStopWatching": "Unfollow",
   "beaconHeaderUpdateHelpOffer": "Update help offer",
@@ -4665,7 +4524,6 @@
   "beaconStatusCancelTitle": "Cancel request?",
   "beaconStatusCancelBody": "This request will be marked cancelled. You can still view it, but it will no longer accept help.",
   "beaconStatusCancelConfirm": "Cancel request",
-  "beaconDefinitionLastRoomChangeLabel": "Last in discussion",
   "beaconDescriptionRequired": "Description is required",
   "@beaconDescriptionRequired": {},
   "beaconDescriptionTooLong": "Description must be {max} characters or fewer",
@@ -4806,7 +4664,6 @@
   },
   "helpOffersTabActionEdit": "Edit",
   "helpOffersTabActionWithdraw": "Withdraw",
-  "beaconRoomTitle": "Discussion",
   "beaconRoomMessageHint": "Write a message…",
   "beaconRoomMessageReadOnlyHint": "This discussion is read-only",
   "@beaconRoomMessageReadOnlyHint": {
@@ -5106,7 +4963,6 @@
   "beaconRoomFactCardRemoveConfirmTitle": "Unpin this fact?",
   "beaconRoomFactCardRemoveConfirmBody": "The fact card will no longer be pinned on this request. Messages in the discussion stay as they are.",
   "beaconRoomFactCardRemoveConfirmAction": "Unpin",
-  "beaconRoomFactCardCorrectedBadge": "Edited",
   "beaconRoomFactCardPinnedByLabel": "Pinned by {name}",
   "@beaconRoomFactCardPinnedByLabel": {
     "placeholders": {
@@ -5178,7 +5034,6 @@
   "beaconRoomFactManageSheetTitle": "Manage fact",
   "labelBeaconTabPeople": "People",
   "beaconRoomStripCurrentLineLabel": "What the team does next",
-  "beaconRoomStripOpenBlockerHint": "A blocker is open in the discussion (details in the thread).",
   "coordinationCreatePromiseAction": "Make a promise…",
   "beaconRoomUnreadDividerCount": "Unread · {count}",
   "@beaconRoomUnreadDividerCount": {
@@ -5386,7 +5241,6 @@
       }
     }
   },
-  "beaconRoomNeedInfoPickTarget": "Who is this for?",
   "beaconPeopleParticipantUpdated": "Updated {when}",
   "@beaconPeopleParticipantUpdated": {
     "placeholders": {
@@ -5521,29 +5375,17 @@
   "beaconRoomAttachmentUntitled": "File",
   "beaconRoomAttachmentOpenFailed": "Could not open attachment.",
   "profileTrustNotYet": "You don't trust them yet",
-  "profileEyeOpen": "You see each other and can forward to each other",
-  "profileEyeClosed": "You don't see each other yet",
-  "profileEyeInfoTitle": "Who sees whom",
-  "profileEyeReasonMutualTrust": "Because you trust each other.",
-  "profileEyeReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",
-  "profileEyeClosedHint": "To see each other, each of you needs to trust the other, directly or through people you trust.",
-  "profileEyeTrustNote": "Trust is your own choice. The eye shows the result: it can also open without direct trust, through people you trust.",
-  "profileMyLabelsLine": "You link them with: {tags}",
-  "@profileMyLabelsLine": {
-    "placeholders": {
-      "tags": {
-        "type": "String"
-      }
-    }
-  },
-  "profileMarkCapabilities": "Mark what {name} helps with",
-  "@profileMarkCapabilities": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
+  "profileReachOpen": "You see each other",
+  "profileReachClosed": "You don't see each other yet",
+  "profileReachInfoTitle": "Who sees whom",
+  "profileReachReasonMutualTrust": "Because you trust each other.",
+  "profileReachReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",
+  "profileReachClosedHint": "To see each other, each of you needs to trust the other, directly or through people you trust.",
+  "profileReachTrustNote": "Trust is your own choice. You can also see each other through people you trust.",
+  "profileReachNeither": "You can’t see each other yet, so you can’t send a Request",
+  "profileReachSubjectOnly": "You can’t see this person yet, so you can’t send them a Request",
+  "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
+  "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
   "profileYourTagsFor": "Your tags for {name}",
   "@profileYourTagsFor": {
     "placeholders": {
@@ -5561,7 +5403,6 @@
     }
   },
   "profileEditLabels": "Edit",
-  "profileSeedSuggestionInfo": "People who trust you will see this person in suggestions for these requests.",
   "capabilitySearchLabel": "Search",
   "@capabilitySearchLabel": {
     "description": "Label of the search box above a capability chip picker (Requirements, profile capabilities) (#741)."
@@ -5573,14 +5414,6 @@
   "capabilitySearchEmpty": "Nothing found",
   "@capabilitySearchEmpty": {
     "description": "Shown in a capability chip picker when the search matches no category or tag (#741)."
-  },
-  "capabilityDialogTitle": "What can {name} help with?",
-  "@capabilityDialogTitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
   },
   "capabilityCueMyLabels": "My tags: {tags}",
   "@capabilityCueMyLabels": {
@@ -5692,17 +5525,6 @@
     }
   },
   "helpOfferSearchLabel": "Search ways to help",
-  "helpOfferSubmit": "Offer help ({count}/{limit})",
-  "@helpOfferSubmit": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "limit": {
-        "type": "int"
-      }
-    }
-  },
   "helpOfferSubmitAction": "Offer help",
   "helpOfferOptionalEnrichmentLabel": "Ways you can help (optional)",
   "helpOfferOptionalEnrichmentHelper": "Optional — helps others find your offer. Choose up to 4.",
@@ -6065,7 +5887,6 @@
   "@profileDisplayNameNudgeAction": {
     "description": "Primary action on the display-name nudge card."
   },
-  "updatesTitle": "Updates",
   "updatesAll": "All",
   "updatesUnread": "Unread",
   "updatesNeedsYou": "Needs you",
@@ -6251,8 +6072,6 @@
       }
     }
   },
-  "inviteSeedPromptSkip": "Skip",
-  "inviteSeedPromptLoadError": "Couldn't load this prompt.",
   "inviteAcceptedSetupAddDetails": "Add details",
   "inviteAcceptedSetupRetry": "Try again",
   "inviteAcceptedSetupTitle": "Set up connection",
@@ -6321,24 +6140,6 @@
   "@promptBatchSkipAllRetry": {
     "description": "Retries Skip all for the prompts that were not skipped yet (#259)."
   },
-  "profileSeedSuggestionEditPrompt": "Edit routing suggestions for {name}",
-  "@profileSeedSuggestionEditPrompt": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "profileSeedSuggestionAddPrompt": "Suggest {name} for requests",
-  "@profileSeedSuggestionAddPrompt": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "profileSeedSuggestionSave": "Save",
-  "profileSeedSuggestionWithdraw": "Withdraw suggestions",
   "updatesFallbackTitleNeedsMe": "Asked of you",
   "updatesFallbackBodyNeedsMe": "Action needed on a request.",
   "updatesFallbackTitleBlockerOpened": "Blocker opened",
@@ -6554,10 +6355,6 @@
       }
     }
   },
-  "availabilityUnaffectedNote": "Requests and discussions you're already in aren't affected.",
-  "@availabilityUnaffectedNote": {
-    "description": "Reassurance that pause does not withdraw existing requests or chats."
-  },
   "availabilityResumeNow": "Resume now",
   "@availabilityResumeNow": {
     "description": "Own-profile action to clear an active pause immediately."
@@ -6578,36 +6375,6 @@
   "availabilityResumeConfirmBody": "People will be able to send you new requests right away.",
   "@availabilityResumeConfirmBody": {
     "description": "Body of the confirmation shown after tapping the own paused chip."
-  },
-  "availabilityDeliveredPartial": "Delivered to {n} of {m} — {name} isn't taking new requests right now.",
-  "@availabilityDeliveredPartial": {
-    "description": "Forward delivery snackbar when one recipient was skipped for availability.",
-    "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "m": {
-        "type": "int"
-      },
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "availabilityDeliveredPartialMany": "Delivered to {n} of {m} — {count} people aren't taking new requests right now.",
-  "@availabilityDeliveredPartialMany": {
-    "description": "Forward delivery snackbar when two or more recipients were skipped for availability.",
-    "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "m": {
-        "type": "int"
-      },
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "availabilitySheetTitle": "Request availability",
   "@availabilitySheetTitle": {
@@ -6692,9 +6459,7 @@
     }
   },
   "forwardCandidateFindingPath": "Finding a path through your network…",
-  "forwardCandidateOnePath": "One path through your network.",
   "forwardCandidateLongPathTitle": "Distant connection",
-  "forwardCandidateLongPathBody": "A compact path isn't available from this network snapshot.",
   "forwardCandidateContextUnavailable": "Connection details unavailable",
   "forwardCandidateUnavailablePerson": "Unavailable person",
   "forwardCandidateShowFullPath": "Show full path",
@@ -6704,16 +6469,6 @@
   "forwardCandidateRemove": "Remove",
   "forwardCandidateViewProfile": "View full profile",
   "forwardCandidateUnavailableMessage": "This person is no longer available.",
-  "attentionCardQuotedTitle": "“{title}”",
-  "@attentionCardQuotedTitle": {
-    "context": "RequestAttentionCard",
-    "description": "A Request title on a card headline, quoted per locale (issue-171 spec 6.1).",
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
   "attentionCardA11yRequest": "Request “{title}”, by {author}",
   "@attentionCardA11yRequest": {
     "context": "RequestAttentionCard",
@@ -7651,10 +7406,6 @@
   },
   "constellationOpenPost": "Open post",
   "constellationComposerAddPerson": "Choose people on the map",
-  "constellationComposerDetails": "Details",
-  "@constellationComposerDetails": {
-    "description": "Graph composer button that opens the full Request create form"
-  },
   "constellationComposerCreate": "Create",
   "@constellationComposerCreate": {
     "description": "Graph composer button that opens the full Post create screen with these recipients preselected"
@@ -10115,7 +9866,7 @@
   },
   "emptyInviteSomeoneAction": "Invite someone you trust",
   "@emptyInviteSomeoneAction": {
-    "description": "Invite CTA on the recipient picker / Field empty states (#252, #1050). Same verb as People → Invitations."
+    "description": "Invite action in the empty forward recipient picker."
   },
   "forwardSearchNoMatches": "No one found",
   "@forwardSearchNoMatches": {
@@ -10133,6 +9884,7 @@
   "@forwardScopeInvolvedEmpty": {
     "description": "Recipient picker, «Already involved» tab empty (#252)."
   },
+  "constellationInvitePeopleWithoutAccounts": "Invite those who aren't here yet",
   "constellationNoAccountsTitle": "No contacts with accounts on your Field yet",
   "constellationNoContactsTitle": "No one is on your Field yet",
   "@constellationNoContactsTitle": {
@@ -10174,14 +9926,6 @@
   "@forwardSectionNewMutualSelectAll": {
     "description": "Select every eligible person in the «New» forward picker section (#894)."
   },
-  "forwardSectionOthersReachable": "Others you can reach",
-  "@forwardSectionOthersReachable": {
-    "description": "Recipient picker section: reachable people the viewer does not trust directly (#440)."
-  },
-  "forwardSectionOthersReachableHint": "Not your direct connections: you see each other through the trust network or a shared request.",
-  "@forwardSectionOthersReachableHint": {
-    "description": "Helper line under «Others you can reach» (#440)."
-  },
   "forwardSectionThroughConnections": "Through your connections",
   "@forwardSectionThroughConnections": {
     "description": "Forward picker section: people reachable via a connection or shared request (#440)."
@@ -10206,15 +9950,6 @@
   "forwardReachYouTrustThem": "You trust them",
   "@forwardReachYouTrustThem": {
     "description": "Forward picker row reason when the viewer trusts the candidate directly (#440)."
-  },
-  "forwardReachYouTrustThemWithPresence": "You trust them · {presence}",
-  "@forwardReachYouTrustThemWithPresence": {
-    "description": "Direct-connection reason with online/offline presence (#440).",
-    "placeholders": {
-      "presence": {
-        "type": "String"
-      }
-    }
   },
   "forwardReachVouchedByOne": "Vouched for by {name}",
   "@forwardReachVouchedByOne": {
@@ -10262,10 +9997,10 @@
   "@forwardReachDistantConnection": {
     "description": "Wider-network reason on a forward picker row (#440)."
   },
-  "forwardPickerContactEyeTooltip": "Can see you through the network",
-  "@forwardPickerContactEyeTooltip": {
-    "description": "Tooltip and semantics on the MeritRank eye badge in the forward recipient picker (#440)."
-  },
+  "personReachViewerOnly": "They can't see you",
+  "personReachSubjectOnly": "You can't see this person",
+  "personReachNeither": "You can't see each other",
+  "personReachSharedContext": "In a Request together",
   "forwardPickerCandidateDetailsTooltip": "Details",
   "@forwardPickerCandidateDetailsTooltip": {
     "description": "Tooltip on the ⓘ control that opens forward candidate details (#440 mn5y.5)."
@@ -10529,10 +10264,6 @@
   "@constellationViewModeList": {
     "context": "Field view switch: the list of people on the field (#253)"
   },
-  "constellationSearchHint": "Search by name",
-  "@constellationSearchHint": {
-    "context": "Field: hint of the name search over the people on the field (#253)"
-  },
   "constellationSearchPeople": "Find a person on the field",
   "@constellationSearchPeople": {
     "context": "Field map: tooltip of the search button that finds and centres a person (#253)"
@@ -10624,7 +10355,7 @@
   "@constellationListPostLabel": {
     "context": "Field list: screen-reader prefix of a Post row (#253)"
   },
-  "constellationContactOnlyNote": "You trust them. Their Requests and Posts show up here once you can see each other.",
+  "constellationContactOnlyNote": "You trust them. They are outside your visible Field.",
   "@constellationContactOnlyNote": {
     "context": "Field list: under a person the viewer trusts who is outside the viewer's visible set, so the field shows nothing of theirs (#246)"
   },
@@ -10736,11 +10467,11 @@
   "@constellationTrustTheyTrustHint": {
     "context": "Field legend: one-sentence hint for the one-way 'they trust you' ring (#643)"
   },
-  "constellationTrustContactOnly": "Contact without content",
+  "constellationTrustContactOnly": "You trust them · Outside your visible Field",
   "@constellationTrustContactOnly": {
     "context": "Field legend + node semantics: a contact node without content; the viewer trusts them but they are outside the visibility wall (#246, #643)"
   },
-  "constellationTrustContactOnlyHint": "You trust this person, but you don't see each other through the trust network yet, so the field shows only their name and picture.",
+  "constellationTrustContactOnlyHint": "You trust this person, but they are outside your visible Field.",
   "@constellationTrustContactOnlyHint": {
     "context": "Field legend: one-sentence hint for the contact-node ring (#643)"
   },
@@ -10891,6 +10622,8 @@
   "personPhotoAdd": "Add photo",
   "personPhotoChange": "Change photo",
   "personPhotoRemove": "Remove photo",
+  "personEmojiChoose": "Choose emoji",
+  "personEmojiRemove": "Remove emoji",
   "personPhotoDimensionsTooLarge": "This photo is too large. Choose a smaller one.",
   "personPhotoInvalidFormat": "This photo has an invalid or unsupported format. Choose another photo.",
   "personCreateAction": "+ Person",
@@ -10928,7 +10661,44 @@
   "@contactImportShortName": {"placeholders": {"min": {"type": "int"}}},
   "personCreateName": "Name",
   "@personCreateName": {
-    "description": "Name field for a person who is not on Tentura."
+    "description": "Name field for adding a person to the map."
+  },
+  "personCreateEntry": "Add person",
+  "personCreateTitle": "New person",
+  "personCreateSubtitle": "They’ll appear on your map. You can invite them in the next step.",
+  "personCreateAvatar": "Edit avatar",
+  "personCreateAvatarRemove": "Remove avatar",
+  "personCreateNote": "Note",
+  "personCreateImportContacts": "Import from contacts…",
+  "personCreateAddToMap": "Add to map",
+  "personAddedToMapHeading": "{name} is now on your map",
+  "@personAddedToMapHeading": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "personCreateTagsNotSaved": "Tags were not saved.",
+  "personCreateNoteNotSaved": "The note was not saved.",
+  "personCreatePhotoNotSaved": "The photo was not saved.",
+  "personCreateRetry": "Retry",
+  "personCreateInviteQuestion": "Invite them to Tentura?",
+  "personCreateInviteBody": "You’ll be able to ask each other for help. The link also works if they already have an account.",
+  "personCreateSendInvite": "Send invitation…",
+  "personCreateNotNow": "Not now",
+  "personCreateDone": "Done",
+  "personCreateSendAgain": "Send again…",
+  "personCreateInviteSent": "✓ Link sent",
+  "personCreateInviteCopied": "✓ Link copied",
+  "personCreateClipboardDenied": "Couldn’t copy the link. Select it below to copy it manually.",
+  "personCreateInviteFailed": "{name} is already on your map. You can invite them later from their card.",
+  "@personCreateInviteFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "personCreateInviteLabel": "Invite text",
   "@personCreateInviteLabel": {
@@ -10937,14 +10707,6 @@
   "personCreateCopyInvite": "Copy invite link",
   "@personCreateCopyInvite": {
     "description": "Copies the personal text and invitation link."
-  },
-  "personCreateShare": "Share…",
-  "@personCreateShare": {
-    "description": "Opens the system share sheet for the personal invitation."
-  },
-  "personCreateSave": "Save without inviting",
-  "@personCreateSave": {
-    "description": "Saves the person to the Field without creating an invitation."
   },
   "personCreateInviteText": "Hi {name}, I put you on my map in Tentura — join so we can ask each other for a hand.",
   "@personCreateInviteText": {
@@ -11029,15 +10791,6 @@
       "count": {"type": "int"}
     }
   },
-  "sharedPlaceholderAdd": "I know {name} too — add to my map",
-  "@sharedPlaceholderAdd": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "sharedPlaceholderInvite": "Invite her",
   "sharedPlaceholderReport": "Report",
   "sharedPlaceholderHiddenTitle": "Hidden «Not on Tentura yet» entries",
   "@sharedPlaceholderHiddenTitle": {
@@ -11052,14 +10805,6 @@
     "placeholders": {
       "count": {
         "type": "int"
-      }
-    }
-  },
-  "sharedPlaceholderAskRemoval": "Ask {owner} to remove this placeholder",
-  "@sharedPlaceholderAskRemoval": {
-    "placeholders": {
-      "owner": {
-        "type": "String"
       }
     }
   },
@@ -12236,7 +11981,6 @@
   "postActionCloseNow": "End now",
   "postCloseNowConfirmTitle": "End the post?",
   "postCloseNowConfirmBody": "The post moves to the archive and no one can write in it. This can't be undone.",
-  "postCloseForbiddenError": "Only the author of the post can close it",
   "constellationPinNoAccess": "No access",
   "constellationPinUnpublished": "Unpublished",
   "constellationPinDeleted": "Deleted",

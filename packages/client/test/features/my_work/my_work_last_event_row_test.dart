@@ -175,7 +175,7 @@ void main() {
       find.textContaining(l10n.beaconActivityLifecycleReviewExpired),
       findsOneWidget,
     );
-    expect(find.textContaining(l10n.myWorkLastEventBy), findsNothing);
+    expect(find.textContaining('by'), findsNothing);
     expect(find.textContaining('ago'), findsOneWidget);
   });
 

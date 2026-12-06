@@ -8,6 +8,7 @@ alwaysApply: false
 
 Before changing layout, typography, colors, or shared widgets in `packages/client`:
 
+0. **Reuse before you create.** Before writing any new widget class, find its role in the table in [`docs/tentura-design-system.md`](../../docs/tentura-design-system.md) (§ Components by role) and grep `class \w*<Role> extends` under `packages/client/lib/`; extend what exists (parameter, slot, named constructor) instead of adding a parallel widget. See the AGENTS.md invariant.
 1. Read [`docs/tentura-design-system.md`](../../docs/tentura-design-system.md) when doing typography work.
 2. Prefer `import 'package:tentura/design_system/tentura_design_system.dart';`, `context.tt` for density tokens, and `TenturaText.*` / `theme.textTheme.*` for type — **no inline `fontSize:`** in `features/**` or `ui/**` (lint: `no_inline_font_size`).
 3. **Floors:** metadata ≥ 13 (`bodySmall`), body ≥ 15, action labels ≥ 15; nav labels 12.5 only exception. Banned literal sizes 8/10/11/12 in those trees.

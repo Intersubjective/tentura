@@ -374,6 +374,7 @@ for target in "${TARGETS[@]}"; do
       integration_test/constellation_add_person_gestures_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
       integration_test/constellation_placeholder_joined_cards_phone_test.dart | \
+      integration_test/constellation_placeholder_map_accessibility_phone_test.dart | \
       integration_test/constellation_placeholder_tag_focus_phone_test.dart | \
       integration_test/constellation_trust_chain_edges_phone_test.dart)
         browser_dimension="375x806" ;;

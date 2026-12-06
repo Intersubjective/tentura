@@ -671,12 +671,6 @@ class GraphBodyState extends State<GraphBody>
     nodeBuilder: (_, node) => GraphNodeWidget(
       key: TestIds.key(TestIds.graphNode(node.id)),
       nodeDetails: node,
-      withRating:
-          node is GenealogyUserNode ||
-          graphNodeShowsMeritRankRating(
-            nodeId: node.id,
-            viewerId: _graphCubit.state.me.id,
-          ),
       isSelf:
           node is GenealogyUserNode && node.id == _graphCubit.state.egoNodeId,
       isViewer: _isViewerNode(node),

@@ -78,7 +78,7 @@ void main() {
     );
     expect(find.byIcon(BeaconHudRowIcons.you), findsOneWidget);
     expect(find.text(l10n.beaconYouOfferSent), findsOneWidget);
-    expect(find.text(l10n.myWorkOfferAwaitingAuthor), findsNothing);
+    expect(find.text("Waiting for the author's reply"), findsNothing);
   });
 
   testWidgets('accepted does not render standing accepted copy in YOU', (
@@ -92,7 +92,7 @@ void main() {
         authorResponseType: CoordinationResponseType.useful,
       ),
     );
-    expect(find.text(l10n.myWorkOfferAccepted), findsNothing);
+    expect(find.text('Author accepted your offer'), findsNothing);
   });
 
   testWidgets('renders declined copy in YOU row', (tester) async {

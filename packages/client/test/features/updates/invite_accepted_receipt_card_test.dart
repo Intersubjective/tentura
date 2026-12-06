@@ -317,7 +317,7 @@ void main() {
       );
 
       expect(find.text(l10n.inviteAcceptedSetupRetry), findsOneWidget);
-      expect(find.text(l10n.inviteSeedPromptLoadError), findsNothing);
+      expect(find.text("Couldn't load this prompt."), findsNothing);
 
       await tester.tap(find.text(l10n.inviteAcceptedSetupRetry));
       await tester.pumpAndSettle();

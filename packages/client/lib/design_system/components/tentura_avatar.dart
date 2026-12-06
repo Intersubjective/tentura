@@ -31,17 +31,13 @@ const int kAvatarRatingSector = 100 ~/ 4;
 /// dominated the profile and pushed the actions below the fold (#210).
 const double kTenturaAvatarBigSize = 120;
 
-/// Largest avatar that still carries the MeritRank eye / mutual badge.
-const double kTenturaAvatarBadgeMaxSize = 64;
-
 /// Surface-coloured ring separating overlapped faces in a facepile.
 const double kTenturaAvatarStackRing = 1.5;
 
 /// Default list-row avatar diameter ([TenturaAvatarSize.medium] on compact).
 const double kTenturaAvatarDefaultMedium = 40;
 
-/// Unified circular profile avatar: identifier, optional MeritRank chrome,
-/// self halo, author star, and capability overlay badge.
+/// Circular profile avatar with optional identity and presence decorations.
 class TenturaAvatar extends StatelessWidget {
   const TenturaAvatar({
     required this.profile,
@@ -50,30 +46,25 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.imageBuilder,
     this.onTap,
-  }) : withContactBadge = withContactBadge ?? withRating;
+  });
 
   const TenturaAvatar.big({
     required this.profile,
     super.key,
     this.showAuthorStar = false,
     this.isSelf = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.big,
-       size = kTenturaAvatarBigSize,
-       withContactBadge = withContactBadge ?? withRating;
+       size = kTenturaAvatarBigSize;
 
   const TenturaAvatar.medium({
     required this.profile,
@@ -81,15 +72,12 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.imageBuilder,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.medium,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.medium;
 
   const TenturaAvatar.small({
     required this.profile,
@@ -97,15 +85,12 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.imageBuilder,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.small,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.small;
 
   const TenturaAvatar.tiny({
     required this.profile,
@@ -113,24 +98,21 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.imageBuilder,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.tiny,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.tiny;
 
   final Profile profile;
   final TenturaAvatarSize sizeBucket;
   final double? size;
   final bool showAuthorStar;
   final bool isSelf;
-  final bool withRating;
-  final bool withContactBadge;
-  final Widget? overlayBadge;
+
+  /// Shows MeritRank arcs and the eye or mutual-trust mark on Rating.
+  final bool meritDebugChrome;
   final bool isOnline;
   final BoxFit boxFit;
 
@@ -164,25 +146,11 @@ class TenturaAvatar extends StatelessWidget {
   double _effectiveSize(BuildContext context) =>
       size ?? resolveSize(context, sizeBucket);
 
-  bool _allowsMeritDecorations(BuildContext context, double s) {
-    return switch (sizeBucket) {
-      TenturaAvatarSize.tiny => s >= context.tt.metadataAvatarSize,
-      _ => true,
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final s = _effectiveSize(context);
     final cache = s.ceil();
-    final meritOk = _allowsMeritDecorations(context, s);
-    final paintRating = withRating && meritOk;
-    // The glyph scales with the avatar; on a hero avatar it became the
-    // heaviest thing on the page while the screen already says it in words.
-    final paintContact =
-        withContactBadge && meritOk && s <= kTenturaAvatarBadgeMaxSize;
-
     final initials = initialsForProfile(profile);
     final avatarCore = profile.hasNoAvatar
         ? ProfileAvatarInitials(
@@ -216,56 +184,37 @@ class TenturaAvatar extends StatelessWidget {
       ),
     );
 
-    if (paintRating || paintContact) {
+    if (meritDebugChrome) {
       final scheme = Theme.of(context).colorScheme;
-      inner = SizedBox.square(
-        dimension: s,
-        child: CustomPaint(
-          painter: paintRating
-              ? _RatingArcsPainter(
-                  color: scheme.primary,
-                  score: profile.score,
-                )
-              : null,
-          foregroundPainter: paintContact
-              ? _AvatarBadgePainter(
-                  color: scheme.primary,
-                  badgeFill: scheme.surface,
-                  isMutuallyVisible: profile.isMutuallyVisible,
-                  isMutualFriend: profile.isMutualFriend,
-                )
-              : null,
-          child: paintRating
-              ? Padding(
-                  padding: EdgeInsets.all(s / 8),
-                  child: inner,
-                )
-              : inner,
+      inner = CustomPaint(
+        painter: _RatingArcsPainter(
+          color: scheme.primary,
+          score: profile.score,
         ),
+        foregroundPainter: _AvatarBadgePainter(
+          color: scheme.primary,
+          badgeFill: scheme.surface,
+          isMutuallyVisible: profile.isMutuallyVisible,
+          isMutualFriend: profile.isMutualFriend,
+        ),
+        child: Padding(padding: EdgeInsets.all(s / 8), child: inner),
       );
-    } else {
-      inner = SizedBox.square(dimension: s, child: inner);
     }
+    inner = SizedBox.square(dimension: s, child: inner);
 
     if (isSelf) {
       inner = _SelfHalo(size: s, child: inner);
     }
 
-    if (showAuthorStar || overlayBadge != null || isOnline) {
+    if (showAuthorStar || isOnline) {
       inner = Stack(
         clipBehavior: Clip.none,
         children: [
           inner,
           if (showAuthorStar) ProfileAuthorStarBadge(avatarSize: s),
-          if (overlayBadge != null)
-            Positioned(
-              right: -1,
-              bottom: -1,
-              child: _OverlayBadge(size: s, child: overlayBadge!),
-            ),
           if (isOnline)
-            Positioned(
-              right: 0,
+            PositionedDirectional(
+              end: 0,
               bottom: 0,
               child: TenturaPresenceDot(size: s * 0.28),
             ),
@@ -364,7 +313,10 @@ class TenturaAvatar extends StatelessWidget {
         return '';
       }
 
-      final tokens = t.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+      final tokens = t
+          .split(RegExp(r'\s+'))
+          .where((p) => p.isNotEmpty)
+          .toList();
       if (tokens.length >= 2) {
         var firstIdx = -1;
         String? firstCluster;
@@ -434,7 +386,9 @@ class TenturaAvatar extends StatelessWidget {
       if (fromAlias.isNotEmpty) {
         return fromAlias;
       }
-      final objective = fromOrdinaryVisibleName(profile.objectiveDisplayNameForViewer);
+      final objective = fromOrdinaryVisibleName(
+        profile.objectiveDisplayNameForViewer,
+      );
       return objective.isNotEmpty ? objective : '?';
     }
 
@@ -542,9 +496,9 @@ class ProfileAuthorStarBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconSize = avatarSize * 0.5;
-    return Positioned(
-      right: -2,
-      bottom: -2,
+    return PositionedDirectional(
+      end: -2,
+      top: -2,
       child: Icon(
         Icons.star_rounded,
         size: iconSize,
@@ -613,45 +567,6 @@ class _SelfAvatarRingPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
 }
 
-class _OverlayBadge extends StatelessWidget {
-  const _OverlayBadge({
-    required this.size,
-    required this.child,
-  });
-
-  final double size;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final badgeSize = size * 0.44;
-    final iconSize = size * 0.26;
-    return Container(
-      width: badgeSize,
-      height: badgeSize,
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: scheme.outlineVariant,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: IconTheme.merge(
-          data: IconThemeData(size: iconSize),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _RatingArcsPainter extends CustomPainter {
   _RatingArcsPainter({
     required this.color,
@@ -704,7 +619,7 @@ class _AvatarBadgePainter extends CustomPainter {
 
   final Color color;
   final Color badgeFill;
-  final bool? isMutuallyVisible;
+  final bool isMutuallyVisible;
   final bool isMutualFriend;
 
   @override
@@ -712,10 +627,12 @@ class _AvatarBadgePainter extends CustomPainter {
     if (isMutualFriend) {
       _paintMutualContactBadge(canvas, size, color, badgeFill);
     } else {
-      final eye = _eyeGlyph(isMutuallyVisible);
-      if (eye != null) {
-        _paintBottomRightIconGlyph(canvas, size, color, eye);
-      }
+      _paintBottomRightIconGlyph(
+        canvas,
+        size,
+        color,
+        isMutuallyVisible ? TenturaIcons.eyeOpen : TenturaIcons.eyeClosed,
+      );
     }
   }
 
@@ -785,13 +702,6 @@ class _AvatarBadgePainter extends CustomPainter {
       paragraph,
       Offset(box.height / 8, box.width / 1.5),
     );
-  }
-
-  static IconData? _eyeGlyph(bool? isMutuallyVisible) {
-    if (isMutuallyVisible == null) {
-      return null;
-    }
-    return isMutuallyVisible ? TenturaIcons.eyeOpen : TenturaIcons.eyeClosed;
   }
 
   @override

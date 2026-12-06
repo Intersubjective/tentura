@@ -1,17 +1,11 @@
+import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 
+export 'package:tentura/domain/entity/person_visibility_state.dart'
+    show PersonVisibilityState;
+
 enum PersonPrimaryAction { none, trust, sendRequest }
-
-enum PersonVisibilityState {
-  neither,
-  viewerOnly,
-  subjectOnly,
-  mutual,
-
-  /// Trust is not mutual, but viewer and subject share an active Request.
-  sharedContext,
-}
 
 /// Pure policy for person-profile primary and secondary actions (#100).
 class PersonActionPolicy {
@@ -21,7 +15,6 @@ class PersonActionPolicy {
     required this.viewerCanSeeSubject,
     required this.subjectCanSeeViewer,
     required this.visibilityState,
-    required this.isMutuallyVisible,
     required this.canDirectSendRequest,
     required this.primaryAction,
     required this.showSecondaryTrust,
@@ -34,14 +27,12 @@ class PersonActionPolicy {
     required bool isSelf,
     required bool isBlocked,
     DateTime? todayUtc,
-    bool sharesActiveContext = false,
   }) {
     final effectiveTodayUtc = todayUtc ?? availabilityTodayUtc();
     final base = _baseFrom(
       profile,
       isSelf: isSelf,
       isBlocked: isBlocked,
-      sharesActiveContext: sharesActiveContext,
     );
     if (isSelf ||
         isBlocked ||
@@ -54,7 +45,6 @@ class PersonActionPolicy {
       viewerCanSeeSubject: base.viewerCanSeeSubject,
       subjectCanSeeViewer: base.subjectCanSeeViewer,
       visibilityState: base.visibilityState,
-      isMutuallyVisible: base.isMutuallyVisible,
       canDirectSendRequest: false,
       primaryAction: base.primaryAction == PersonPrimaryAction.sendRequest
           ? PersonPrimaryAction.none
@@ -69,22 +59,12 @@ class PersonActionPolicy {
     Profile profile, {
     required bool isSelf,
     required bool isBlocked,
-    required bool sharesActiveContext,
   }) {
     final viewerExplicitlyTrustsSubject = profile.viewerExplicitlyTrustsSubject;
     final subjectExplicitlyTrustsViewer = profile.subjectExplicitlyTrustsViewer;
     final viewerCanSeeSubject = profile.viewerCanSeeSubject;
     final subjectCanSeeViewer = profile.subjectCanSeeViewer;
-    final trustMutual = profile.isMutuallyVisible;
-    final isMutuallyVisible = trustMutual || sharesActiveContext;
-
-    final visibilityState = !trustMutual && sharesActiveContext
-        ? PersonVisibilityState.sharedContext
-        : _visibilityState(
-            isMutuallyVisible: trustMutual,
-            viewerCanSeeSubject: viewerCanSeeSubject,
-            subjectCanSeeViewer: subjectCanSeeViewer,
-          );
+    final visibilityState = personVisibilityStateOf(profile);
 
     if (isSelf || isBlocked) {
       return PersonActionPolicy._(
@@ -93,7 +73,6 @@ class PersonActionPolicy {
         viewerCanSeeSubject: viewerCanSeeSubject,
         subjectCanSeeViewer: subjectCanSeeViewer,
         visibilityState: visibilityState,
-        isMutuallyVisible: isMutuallyVisible,
         canDirectSendRequest: false,
         primaryAction: PersonPrimaryAction.none,
         showSecondaryTrust: false,
@@ -102,14 +81,13 @@ class PersonActionPolicy {
       );
     }
 
-    if (isMutuallyVisible) {
+    if (visibilityState.isReachable) {
       return PersonActionPolicy._(
         viewerExplicitlyTrustsSubject: viewerExplicitlyTrustsSubject,
         subjectExplicitlyTrustsViewer: subjectExplicitlyTrustsViewer,
         viewerCanSeeSubject: viewerCanSeeSubject,
         subjectCanSeeViewer: subjectCanSeeViewer,
         visibilityState: visibilityState,
-        isMutuallyVisible: true,
         canDirectSendRequest: true,
         primaryAction: PersonPrimaryAction.sendRequest,
         showSecondaryTrust: !viewerExplicitlyTrustsSubject,
@@ -125,7 +103,6 @@ class PersonActionPolicy {
         viewerCanSeeSubject: viewerCanSeeSubject,
         subjectCanSeeViewer: subjectCanSeeViewer,
         visibilityState: visibilityState,
-        isMutuallyVisible: false,
         canDirectSendRequest: false,
         primaryAction: PersonPrimaryAction.trust,
         showSecondaryTrust: false,
@@ -142,7 +119,6 @@ class PersonActionPolicy {
       viewerCanSeeSubject: viewerCanSeeSubject,
       subjectCanSeeViewer: subjectCanSeeViewer,
       visibilityState: visibilityState,
-      isMutuallyVisible: false,
       canDirectSendRequest: false,
       primaryAction: PersonPrimaryAction.none,
       showSecondaryTrust: false,
@@ -156,7 +132,7 @@ class PersonActionPolicy {
   final bool viewerCanSeeSubject;
   final bool subjectCanSeeViewer;
   final PersonVisibilityState visibilityState;
-  final bool isMutuallyVisible;
+  bool get isMutuallyVisible => visibilityState.isReachable;
   final bool canDirectSendRequest;
   final PersonPrimaryAction primaryAction;
   final bool showSecondaryTrust;
@@ -165,19 +141,4 @@ class PersonActionPolicy {
   /// Explain why a trusted contact cannot be sent Requests: they do not see
   /// the viewer yet (#679).
   final bool showSubjectCantSeeViewerReason;
-
-  static PersonVisibilityState _visibilityState({
-    required bool isMutuallyVisible,
-    required bool viewerCanSeeSubject,
-    required bool subjectCanSeeViewer,
-  }) {
-    if (isMutuallyVisible) return PersonVisibilityState.mutual;
-    if (viewerCanSeeSubject && !subjectCanSeeViewer) {
-      return PersonVisibilityState.viewerOnly;
-    }
-    if (!viewerCanSeeSubject && subjectCanSeeViewer) {
-      return PersonVisibilityState.subjectOnly;
-    }
-    return PersonVisibilityState.neither;
-  }
 }

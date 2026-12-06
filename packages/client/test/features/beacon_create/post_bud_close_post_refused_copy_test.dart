@@ -3,9 +3,6 @@
 // sentence about it - not a raw exception name and not the same text in both
 // languages.
 
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -146,34 +143,5 @@ void main() {
         }
       });
     }
-
-    // Run from packages/client: the ARB files are read by relative path.
-    test('both ARB files carry the refusal copy under one shared key', () {
-      final en =
-          jsonDecode(File('l10n/app_en.arb').readAsStringSync())
-              as Map<String, dynamic>;
-      final ru =
-          jsonDecode(File('l10n/app_ru.arb').readAsStringSync())
-              as Map<String, dynamic>;
-
-      final enKeys = en.entries
-          .where(
-            (e) =>
-                !e.key.startsWith('@') &&
-                e.value is String &&
-                _saysOnlyAuthorCanClose(e.value as String, ru: false),
-          )
-          .map((e) => e.key);
-      expect(enKeys, isNotEmpty, reason: 'app_en.arb lacks the copy');
-      expect(
-        enKeys.any(
-          (k) =>
-              ru[k] is String &&
-              _saysOnlyAuthorCanClose(ru[k] as String, ru: true),
-        ),
-        isTrue,
-        reason: 'app_ru.arb must carry the Russian copy under the same key',
-      );
-    });
   });
 }

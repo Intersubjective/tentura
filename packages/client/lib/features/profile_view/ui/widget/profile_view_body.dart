@@ -12,6 +12,7 @@ import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
+import 'package:tentura/ui/util/person_reach_presentation.dart';
 import 'package:tentura/ui/util/profile_presence_line.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
@@ -70,7 +71,6 @@ class ProfileViewBody extends StatelessWidget {
               isSelf: isSelf,
               isBlocked: false,
               todayUtc: todayUtc,
-              sharesActiveContext: sharedContexts.isNotEmpty,
             );
 
             return Column(
@@ -199,12 +199,10 @@ class _ProfileAvatarSection extends StatelessWidget {
             onTap: () => openProfileAvatarFullscreen(context, profile),
             child: TenturaAvatar.big(
               profile: profile,
-              withContactBadge: true,
             ),
           )
         : TenturaAvatar.big(
             profile: profile,
-            withContactBadge: true,
           ),
   );
 }
@@ -244,8 +242,7 @@ class _ProfileTrustRelationLine extends StatelessWidget {
   }
 }
 
-/// The open / closed eye: the result of trust and MeritRank in both
-/// directions (#140). One line on the profile; the reason sits behind ⓘ.
+/// Whether the viewer and this person can reach each other, with reasons behind ⓘ.
 class _ProfileVisibilitySection extends StatelessWidget {
   const _ProfileVisibilitySection({
     required this.l10n,
@@ -259,16 +256,6 @@ class _ProfileVisibilitySection extends StatelessWidget {
   final PersonActionPolicy policy;
   final List<PersonSharedContext> sharedContexts;
 
-  String _line() => switch (policy.visibilityState) {
-    PersonVisibilityState.mutual => l10n.profileEyeOpen,
-    PersonVisibilityState.sharedContext => l10n.profileVisibilitySharedContext(
-      sharedContexts.first.title,
-    ),
-    PersonVisibilityState.viewerOnly ||
-    PersonVisibilityState.subjectOnly ||
-    PersonVisibilityState.neither => l10n.profileEyeClosed,
-  };
-
   List<String> _reasons() {
     final name = profile.shownName;
     return [
@@ -277,43 +264,46 @@ class _ProfileVisibilitySection extends StatelessWidget {
           profile.isMutualFriend ||
                   (policy.viewerExplicitlyTrustsSubject &&
                       policy.subjectExplicitlyTrustsViewer)
-              ? [l10n.profileEyeReasonMutualTrust]
-              : [l10n.profileEyeReasonMeritRank],
+              ? [l10n.profileReachReasonMutualTrust]
+              : [l10n.profileReachReasonMeritRank],
         PersonVisibilityState.sharedContext => [
           l10n.profileVisibilitySharedContextNote,
         ],
         PersonVisibilityState.viewerOnly => [
           l10n.profileVisibilityYouCanSee(name),
           l10n.profileVisibilityCantSeeYou(name),
-          l10n.profileEyeClosedHint,
+          l10n.profileReachClosedHint,
         ],
         PersonVisibilityState.subjectOnly => [
           l10n.profileVisibilityTheyCanSeeYou(name),
           l10n.profileVisibilityYouDontSeeThem(name),
-          l10n.profileEyeClosedHint,
+          l10n.profileReachClosedHint,
         ],
-        PersonVisibilityState.neither => [l10n.profileEyeClosedHint],
+        PersonVisibilityState.neither => [l10n.profileReachClosedHint],
       },
       if (policy.subjectExplicitlyTrustsViewer &&
           !policy.viewerExplicitlyTrustsSubject)
         l10n.trustSentenceOneWayIn,
-      l10n.profileEyeTrustNote,
+      l10n.profileReachTrustNote,
     ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final eyeOpen = policy.isMutuallyVisible;
+    final reach = policy.visibilityState;
     return ProfileFactRow(
-      icon: eyeOpen ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-      text: _line(),
+      icon: reach.reachIcon,
+      text: reach.reachText(
+        l10n,
+        sharedRequestTitle: sharedContexts.firstOrNull?.title,
+      ),
       trailing: IconButton(
         onPressed: () => showProfileInfoSheet(
           context,
-          title: l10n.profileEyeInfoTitle,
+          title: l10n.profileReachInfoTitle,
           lines: _reasons(),
         ),
-        tooltip: l10n.profileEyeInfoTitle,
+        tooltip: l10n.profileReachInfoTitle,
         icon: const Icon(Icons.info_outline),
       ),
     );

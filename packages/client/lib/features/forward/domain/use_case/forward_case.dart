@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
+import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
@@ -246,7 +247,7 @@ final class ForwardCase {
     final lineageSuggestions = <ForwardCandidate>[];
     for (final s in lineage.suggestions) {
       final profile = profileById[s.userId];
-      if (profile == null || !profile.isMutuallyVisible) continue;
+      if (profile == null || !isReachable(profile)) continue;
       lineageSuggestions.add(
         ForwardCandidate(
           profile: profile,

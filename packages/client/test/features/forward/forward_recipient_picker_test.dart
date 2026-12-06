@@ -25,6 +25,7 @@ import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/avatar_rating_paints.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
@@ -404,7 +405,7 @@ void main() {
   });
 
   testWidgets(
-    'recipient avatars hide value-score arcs and keep the contact badge',
+    'recipient picker shows rated mutual contacts without avatar rating marks',
     (tester) async {
       final cubit = ForwardCubit(
         beaconId: 'draft-1',
@@ -417,18 +418,9 @@ void main() {
           beaconId: 'draft-1',
           beacon: Beacon.empty.copyWith(id: 'draft-1', title: 'Draft'),
           candidates: const [
-            ForwardCandidate(
-              profile: Profile(
-                id: 'u1',
-                displayName: 'Alex',
-                score: 10,
-                rScore: 1,
-                myVote: 1,
-                subjectExplicitlyTrustsViewer: true,
-              ),
-            ),
+            ForwardCandidate(profile: mutuallyTrustedRatedProfile),
           ],
-          selectedIds: {'u1'},
+          selectedIds: {mutuallyTrustedRatedProfile.id},
           candidatesLoad: const ForwardCandidatesReady(),
         ),
       );
@@ -455,11 +447,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final avatar = tester.widget<SelfAwareAvatar>(
-        find.byType(SelfAwareAvatar),
+      expect(
+        find.text(mutuallyTrustedRatedProfile.displayName),
+        findsOneWidget,
       );
-      expect(avatar.withRating, isFalse);
-      expect(avatar.withContactBadge, isTrue);
+      final avatar = avatarFor(mutuallyTrustedRatedProfile.id);
+      expect(avatar, findsOneWidget);
+      expect(avatarRatingPaints(tester, avatar), isEmpty);
     },
   );
 
@@ -768,7 +762,7 @@ void main() {
   );
 
   testWidgets(
-    'the genuinely empty picker RU phone: invite CTA matches People invitations (#1050)',
+    'the genuinely empty picker on a RU phone invites someone you trust (#1050)',
     (tester) async {
       await usePhoneSurface(tester);
       final cubit = ForwardCubit(
@@ -785,9 +779,6 @@ void main() {
           candidatesLoad: const ForwardCandidatesEmpty(),
         ),
       );
-
-      final l10n = lookupL10n(const Locale('ru'));
-      expect(l10n.emptyInviteSomeoneAction, l10n.friendsCreateInvitation);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -808,7 +799,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(l10n.emptyInviteSomeoneAction), findsOneWidget);
+      expect(find.text('Пригласить того, кому доверяете'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

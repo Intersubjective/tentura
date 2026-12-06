@@ -29,12 +29,12 @@ for (const audience of ['new account', 'existing account']) {
     const card = await renderRequestInvite({ audience, lapse: true });
 
     assert.match(card.textContent, /Vadim invited you to «Fix the roof», but it has already closed\./);
-    if (audience === 'new account') {
-      assert.match(card.textContent, /You're still welcome on Tentura, and you're now connected with Vadim\./);
-      assert.ok(card.querySelector('#email-signin')?.isShownIn(card), 'email signup is visible');
-    }
-
     assert.equal(sessionStorage.getItem(handoffKey), null);
+    if (audience === 'new account') {
+      assert.ok(card.querySelector('#email-signin')?.isShownIn(card), 'email signup is visible');
+      assert.match(card.textContent, /You['’]re still welcome on Tentura/i);
+      assert.doesNotMatch(card.textContent, /connected with Vadim|now connected/i);
+    }
   });
 }
 

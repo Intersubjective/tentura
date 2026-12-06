@@ -1603,6 +1603,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 .firstWhereOrNull((peer) => peer.id == personId)
                 ?.mergedPhantom
           : null;
+      final l10n = L10n.of(context)!;
+      final presenceText = widget.fieldMembershipV2Enabled
+          ? ConstellationPresenceLine.textFor(cubit, l10n, personId)
+          : null;
       return _wrapAdaptiveContextOverlay(
         context,
         cubit,
@@ -1618,19 +1622,20 @@ class _ConstellationBodyState extends State<ConstellationBody>
             context,
           )?.exitArrangingForNavigation(),
           focusedNode: UserNode(user: profile),
+          hasPresenceExplanation: presenceText != null,
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               if (mergedPhantom?.removalRequested ?? false)
                 TenturaStatusText(
-                  L10n.of(context)!.personPanelRemovalRequested,
+                  l10n.personPanelRemovalRequested,
                   maxLines: null,
                 ),
               if (cubit.fieldPersonById(personId)?.pinState == 'blockedByMe')
-                TenturaStatusText(L10n.of(context)!.constellationPinBlocked),
-              if (widget.fieldMembershipV2Enabled)
-                ConstellationPresenceLine(personId: personId),
+                TenturaStatusText(l10n.constellationPinBlocked),
+              if (presenceText != null)
+                ConstellationPresenceLine(text: presenceText),
               ConstellationTrustChainLine(personId: personId),
             ],
           ),
