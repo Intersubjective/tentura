@@ -1,0 +1,468 @@
+{
+ "version": 1,
+ "generated_at": "2026-12-06T16:00:09+00:00",
+ "generator": "scripts/landing_gate_ranking.py",
+ "prior": {
+  "global_stop_rate": 0.0716,
+  "pseudo_runs": 5.0
+ },
+ "executions": 1089,
+ "areas": {
+  "client": [
+   "packages/client/**"
+  ],
+  "server": [
+   "packages/server/**"
+  ],
+  "migrations": [
+   "packages/server/lib/data/database/migration/**"
+  ],
+  "scripts": [
+   "scripts/**",
+   ".github/**"
+  ]
+ },
+ "commands": {
+  "./scripts/run_tests.sh client-affected": {
+   "by_area": {
+    "*": {
+     "p_fail": 0.1004,
+     "cost_s": 506.0,
+     "n": 128,
+     "fails": 13,
+     "ratio_per_hour": 0.7145,
+     "cost_source": "mixed"
+    },
+    "client": {
+     "p_fail": 0.0956,
+     "cost_s": 696.7,
+     "n": 63,
+     "fails": 6,
+     "ratio_per_hour": 0.4941,
+     "cost_source": "mixed"
+    },
+    "client+migrations+scripts+server": {
+     "p_fail": 0.0717,
+     "cost_s": 506.0,
+     "n": 2,
+     "fails": 0,
+     "ratio_per_hour": 0.5104,
+     "cost_source": "mixed"
+    },
+    "client+migrations+server": {
+     "p_fail": 0.1252,
+     "cost_s": 311.1,
+     "n": 7,
+     "fails": 1,
+     "ratio_per_hour": 1.4486,
+     "cost_source": "mixed"
+    },
+    "client+scripts": {
+     "p_fail": 0.0628,
+     "cost_s": 277.8,
+     "n": 3,
+     "fails": 0,
+     "ratio_per_hour": 0.8134,
+     "cost_source": "mixed"
+    },
+    "client+scripts+server": {
+     "p_fail": 0.0628,
+     "cost_s": 405.1,
+     "n": 3,
+     "fails": 0,
+     "ratio_per_hour": 0.5579,
+     "cost_source": "mixed"
+    },
+    "client+server": {
+     "p_fail": 0.1182,
+     "cost_s": 346.1,
+     "n": 50,
+     "fails": 6,
+     "ratio_per_hour": 1.2297,
+     "cost_source": "mixed"
+    }
+   }
+  },
+  "./scripts/run_tests.sh client-gates": {
+   "by_area": {
+    "*": {
+     "p_fail": 0.0311,
+     "cost_s": 79.7,
+     "n": 103,
+     "fails": 3,
+     "ratio_per_hour": 1.4038,
+     "cost_source": "mixed"
+    },
+    "client": {
+     "p_fail": 0.0227,
+     "cost_s": 77.8,
+     "n": 46,
+     "fails": 1,
+     "ratio_per_hour": 1.0488,
+     "cost_source": "mixed"
+    },
+    "client+migrations+scripts+server": {
+     "p_fail": 0.0222,
+     "cost_s": 79.7,
+     "n": 2,
+     "fails": 0,
+     "ratio_per_hour": 1.0027,
+     "cost_source": "mixed"
+    },
+    "client+migrations+server": {
+     "p_fail": 0.1658,
+     "cost_s": 78.4,
+     "n": 8,
+     "fails": 2,
+     "ratio_per_hour": 7.6087,
+     "cost_source": "mixed"
+    },
+    "client+scripts": {
+     "p_fail": 0.0194,
+     "cost_s": 80.6,
+     "n": 3,
+     "fails": 0,
+     "ratio_per_hour": 0.8683,
+     "cost_source": "mixed"
+    },
+    "client+scripts+server": {
+     "p_fail": 0.0222,
+     "cost_s": 79.7,
+     "n": 2,
+     "fails": 0,
+     "ratio_per_hour": 1.0027,
+     "cost_source": "mixed"
+    },
+    "client+server": {
+     "p_fail": 0.0033,
+     "cost_s": 80.5,
+     "n": 42,
+     "fails": 0,
+     "ratio_per_hour": 0.148,
+     "cost_source": "mixed"
+    }
+   }
+  },
+  "./scripts/run_tests.sh server-affected": {
+   "by_area": {
+    "*": {
+     "p_fail": 0.2234,
+     "cost_s": 603.1,
+     "n": 207,
+     "fails": 47,
+     "ratio_per_hour": 1.3334,
+     "cost_source": "mixed"
+    },
+    "client+migrations+scripts+server": {
+     "p_fail": 0.3024,
+     "cost_s": 603.1,
+     "n": 2,
+     "fails": 1,
+     "ratio_per_hour": 1.8052,
+     "cost_source": "mixed"
+    },
+    "client+migrations+server": {
+     "p_fail": 0.2226,
+     "cost_s": 1283.7,
+     "n": 9,
+     "fails": 2,
+     "ratio_per_hour": 0.6244,
+     "cost_source": "mixed"
+    },
+    "client+scripts+server": {
+     "p_fail": 0.3463,
+     "cost_s": 1090.5,
+     "n": 4,
+     "fails": 2,
+     "ratio_per_hour": 1.1433,
+     "cost_source": "mixed"
+    },
+    "client+server": {
+     "p_fail": 0.1917,
+     "cost_s": 1001.1,
+     "n": 53,
+     "fails": 10,
+     "ratio_per_hour": 0.6893,
+     "cost_source": "mixed"
+    },
+    "migrations+server": {
+     "p_fail": 0.2542,
+     "cost_s": 57.7,
+     "n": 23,
+     "fails": 6,
+     "ratio_per_hour": 15.87,
+     "cost_source": "mixed"
+    },
+    "scripts+server": {
+     "p_fail": 0.1117,
+     "cost_s": 539.3,
+     "n": 5,
+     "fails": 0,
+     "ratio_per_hour": 0.7456,
+     "cost_source": "mixed"
+    },
+    "server": {
+     "p_fail": 0.2338,
+     "cost_s": 505.2,
+     "n": 111,
+     "fails": 26,
+     "ratio_per_hour": 1.6657,
+     "cost_source": "mixed"
+    }
+   }
+  },
+  "./scripts/run_tests.sh server-gates": {
+   "by_area": {
+    "*": {
+     "p_fail": 0.002,
+     "cost_s": 40.7,
+     "n": 170,
+     "fails": 0,
+     "ratio_per_hour": 0.181,
+     "cost_source": "mixed"
+    },
+    "client+migrations+scripts+server": {
+     "p_fail": 0.0015,
+     "cost_s": 40.7,
+     "n": 2,
+     "fails": 0,
+     "ratio_per_hour": 0.1293,
+     "cost_source": "mixed"
+    },
+    "client+migrations+server": {
+     "p_fail": 0.0009,
+     "cost_s": 39.5,
+     "n": 7,
+     "fails": 0,
+     "ratio_per_hour": 0.0777,
+     "cost_source": "mixed"
+    },
+    "client+scripts+server": {
+     "p_fail": 0.001,
+     "cost_s": 42.5,
+     "n": 5,
+     "fails": 0,
+     "ratio_per_hour": 0.0866,
+     "cost_source": "mixed"
+    },
+    "client+server": {
+     "p_fail": 0.0002,
+     "cost_s": 40.4,
+     "n": 46,
+     "fails": 0,
+     "ratio_per_hour": 0.0179,
+     "cost_source": "mixed"
+    },
+    "migrations+server": {
+     "p_fail": 0.0005,
+     "cost_s": 40.7,
+     "n": 16,
+     "fails": 0,
+     "ratio_per_hour": 0.0431,
+     "cost_source": "mixed"
+    },
+    "scripts+server": {
+     "p_fail": 0.001,
+     "cost_s": 42.6,
+     "n": 5,
+     "fails": 0,
+     "ratio_per_hour": 0.0865,
+     "cost_source": "mixed"
+    },
+    "server": {
+     "p_fail": 0.0001,
+     "cost_s": 40.8,
+     "n": 89,
+     "fails": 0,
+     "ratio_per_hour": 0.0096,
+     "cost_source": "mixed"
+    }
+   }
+  },
+  "./scripts/run_tests.sh server-unit": {
+   "by_area": {
+    "*": {
+     "p_fail": 0.0701,
+     "cost_s": 489.8,
+     "n": 214,
+     "fails": 15,
+     "ratio_per_hour": 0.5154,
+     "cost_source": "mixed"
+    },
+    "client+migrations+scripts+server": {
+     "p_fail": 0.0501,
+     "cost_s": 489.8,
+     "n": 2,
+     "fails": 0,
+     "ratio_per_hour": 0.3682,
+     "cost_source": "mixed"
+    },
+    "client+migrations+server": {
+     "p_fail": 0.025,
+     "cost_s": 569.8,
+     "n": 9,
+     "fails": 0,
+     "ratio_per_hour": 0.1582,
+     "cost_source": "mixed"
+    },
+    "client+scripts+server": {
+     "p_fail": 0.2351,
+     "cost_s": 406.0,
+     "n": 5,
+     "fails": 2,
+     "ratio_per_hour": 2.0845,
+     "cost_source": "mixed"
+    },
+    "client+server": {
+     "p_fail": 0.0923,
+     "cost_s": 571.0,
+     "n": 53,
+     "fails": 5,
+     "ratio_per_hour": 0.5816,
+     "cost_source": "mixed"
+    },
+    "migrations+server": {
+     "p_fail": 0.0466,
+     "cost_s": 376.1,
+     "n": 24,
+     "fails": 1,
+     "ratio_per_hour": 0.4458,
+     "cost_source": "mixed"
+    },
+    "scripts+server": {
+     "p_fail": 0.0351,
+     "cost_s": 376.1,
+     "n": 5,
+     "fails": 0,
+     "ratio_per_hour": 0.3356,
+     "cost_source": "mixed"
+    },
+    "server": {
+     "p_fail": 0.0607,
+     "cost_s": 505.4,
+     "n": 116,
+     "fails": 7,
+     "ratio_per_hour": 0.4327,
+     "cost_source": "mixed"
+    }
+   }
+  },
+  "python3 scripts/check_repo_files_tags.py": {
+   "by_area": {
+    "*": {
+     "p_fail": 0.0013,
+     "cost_s": 5.1,
+     "n": 267,
+     "fails": 0,
+     "ratio_per_hour": 0.9258,
+     "cost_source": "mixed"
+    },
+    "client": {
+     "p_fail": 0.0001,
+     "cost_s": 5.2,
+     "n": 64,
+     "fails": 0,
+     "ratio_per_hour": 0.0656,
+     "cost_source": "mixed"
+    },
+    "client+migrations+scripts+server": {
+     "p_fail": 0.0009,
+     "cost_s": 5.1,
+     "n": 2,
+     "fails": 0,
+     "ratio_per_hour": 0.6613,
+     "cost_source": "mixed"
+    },
+    "client+migrations+server": {
+     "p_fail": 0.0006,
+     "cost_s": 5.1,
+     "n": 6,
+     "fails": 0,
+     "ratio_per_hour": 0.4242,
+     "cost_source": "mixed"
+    },
+    "client+scripts": {
+     "p_fail": 0.0008,
+     "cost_s": 5.0,
+     "n": 3,
+     "fails": 0,
+     "ratio_per_hour": 0.5873,
+     "cost_source": "mixed"
+    },
+    "client+scripts+server": {
+     "p_fail": 0.0008,
+     "cost_s": 5.1,
+     "n": 3,
+     "fails": 0,
+     "ratio_per_hour": 0.5765,
+     "cost_source": "mixed"
+    },
+    "client+server": {
+     "p_fail": 0.0001,
+     "cost_s": 5.1,
+     "n": 48,
+     "fails": 0,
+     "ratio_per_hour": 0.0881,
+     "cost_source": "mixed"
+    },
+    "migrations+server": {
+     "p_fail": 0.0002,
+     "cost_s": 5.1,
+     "n": 23,
+     "fails": 0,
+     "ratio_per_hour": 0.1673,
+     "cost_source": "mixed"
+    },
+    "other": {
+     "p_fail": 0.0008,
+     "cost_s": 6.0,
+     "n": 3,
+     "fails": 0,
+     "ratio_per_hour": 0.4915,
+     "cost_source": "mixed"
+    },
+    "scripts": {
+     "p_fail": 0.0004,
+     "cost_s": 5.1,
+     "n": 11,
+     "fails": 0,
+     "ratio_per_hour": 0.2927,
+     "cost_source": "mixed"
+    },
+    "scripts+server": {
+     "p_fail": 0.0007,
+     "cost_s": 5.2,
+     "n": 4,
+     "fails": 0,
+     "ratio_per_hour": 0.5017,
+     "cost_source": "mixed"
+    },
+    "server": {
+     "p_fail": 0.0001,
+     "cost_s": 5.1,
+     "n": 100,
+     "fails": 0,
+     "ratio_per_hour": 0.044,
+     "cost_source": "mixed"
+    }
+   }
+  }
+ },
+ "constraints": [
+  {
+   "before": "./scripts/run_tests.sh client-gates",
+   "after": "./scripts/run_tests.sh client-affected",
+   "why": "client-gates bootstraps client codegen when it is missing"
+  },
+  {
+   "before": "./scripts/run_tests.sh server-gates",
+   "after": "./scripts/run_tests.sh server-unit",
+   "why": "server-gates bootstraps server codegen when it is missing"
+  },
+  {
+   "before": "./scripts/run_tests.sh server-gates",
+   "after": "./scripts/run_tests.sh server-affected",
+   "why": "server-gates bootstraps server codegen when it is missing"
+  }
+ ]
+}
