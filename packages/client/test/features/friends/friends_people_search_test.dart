@@ -3,18 +3,38 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:logging/logging.dart';
+import 'package:mockito/mockito.dart';
+import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/contacts/contact_name_store.dart';
+import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/env.dart';
+import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
+import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
+import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
+import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/fake_block_case.dart';
 import '../../support/phone_surface.dart';
+import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../auth/auth_test_helpers.dart';
+import '../contacts/contacts_case_test.dart';
 
 const _anna = Profile(id: 'u-anna', displayName: 'Anna Keller');
 const _boris = Profile(id: 'u-boris', displayName: 'Boris Volkov');
@@ -149,8 +169,10 @@ class _PeopleSearchHarnessState extends State<_PeopleSearchHarness>
                           peopleSearchOpen: _searchOpen,
                           peopleSearchController: _controller,
                           peopleSearchFocusNode: _focusNode,
-                          onClosePeopleSearch: () =>
-                              setState(() => _searchOpen = false),
+                          onClosePeopleSearch: () => setState(() {
+                            _searchOpen = false;
+                            _controller.clear();
+                          }),
                         ),
                         const Center(child: Text('invites-placeholder')),
                       ],
@@ -190,6 +212,168 @@ Future<void> _pumpHarness(
 }
 
 Finder get _searchField => find.byKey(const Key('friends.people_search.field'));
+
+Finder get _searchToggle =>
+    find.byKey(TestIds.key(TestIds.friendsPeopleSearch));
+
+class _FakeCapabilityRepository extends Fake
+    implements CapabilityRepositoryPort {}
+
+class _FakeLikeRemoteRepository extends Fake implements LikeRemoteRepository {}
+
+class _FakeFriendsRemoteRepository extends Fake
+    implements FriendsRemoteRepository {}
+
+class _FakePresenceRepository extends Fake implements PresenceRepository {}
+
+class _FakeInvitationRepository extends Fake implements InvitationRepository {
+  @override
+  Stream<void> get changes => const Stream<void>.empty();
+
+  @override
+  Future<InvitationsFetchResult> fetchMine({
+    int pendingOffset = 0,
+    int pendingLimit = 0,
+    int acceptedOffset = 0,
+    int acceptedLimit = 0,
+  }) async => (
+    pending: <InvitationEntity>[],
+    accepted: <InvitationEntity>[],
+    pendingCount: 0,
+  );
+}
+
+class _SignedInAuthLocal extends EmptyAuthLocal {
+  @override
+  Stream<String> currentAccountChanges() => Stream.value('viewer');
+}
+
+class _LoadedFriendsCubit extends Fake implements FriendsCubit {
+  _LoadedFriendsCubit(this._state);
+
+  final FriendsState _state;
+
+  @override
+  FriendsState get state => _state;
+
+  @override
+  Stream<FriendsState> get stream => Stream.value(_state);
+
+  @override
+  Future<void> fetch({bool showLoading = true, bool showError = true}) async {}
+}
+
+class _MockProfileCubit extends Mock implements ProfileCubit {
+  @override
+  ProfileState get state => const ProfileState(
+    profile: Profile(id: 'viewer', displayName: 'Viewer'),
+  );
+
+  @override
+  Stream<ProfileState> get stream => Stream.value(state);
+}
+
+Future<void> _registerFriendsScreenDeps(FriendsCubit cubit) async {
+  final authCase = buildTestAuthCase(_SignedInAuthLocal(), EmptyAuthRemote());
+  final realtime = buildTestRealtimeSync();
+  final invitations = _FakeInvitationRepository();
+  final contactsCase = ContactsCase(
+    FakeContactsRepository(),
+    authCase,
+    ContactNameStore(),
+    realtime.case_,
+    env: const Env(),
+    logger: Logger('friends_people_search_test'),
+  );
+  GetIt.I
+    ..registerSingleton<FriendsCubit>(cubit)
+    ..registerSingleton<AuthCase>(authCase)
+    ..registerSingleton<InvitationRepository>(invitations)
+    ..registerSingleton<FriendsCase>(
+      FriendsCase(
+        _FakeCapabilityRepository(),
+        invitations,
+        _FakeLikeRemoteRepository(),
+        _FakeFriendsRemoteRepository(),
+        _FakePresenceRepository(),
+        contactsCase,
+        authCase,
+        realtime.case_,
+        FakeBlockCase(),
+      ),
+    )
+    ..registerSingleton<UiEffectPort>(FakeUiEffectPort());
+  addTearDown(() async {
+    await GetIt.I.reset();
+    await contactsCase.dispose();
+    await realtime.port.dispose();
+  });
+}
+
+Future<void> _pumpFriendsScreen(
+  WidgetTester tester, {
+  required Locale locale,
+  required double width,
+}) async {
+  final cubit = _LoadedFriendsCubit(
+    const FriendsState(
+      friends: {'u-anna': _anna, 'u-boris': _boris},
+      firstLoadDone: true,
+    ),
+  );
+  await _registerFriendsScreenDeps(cubit);
+  final screenCubit = ScreenCubit.local(FakeUiEffectPort());
+  addTearDown(screenCubit.close);
+  if (width == kPhoneSurface.width) {
+    await usePhoneSurface(tester);
+  } else {
+    await tester.binding.setSurfaceSize(Size(width, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      locale: locale,
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<ScreenCubit>.value(value: screenCubit),
+            BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+            BlocProvider<PresenceCubit>.value(value: _FakePresenceCubit()),
+          ],
+          child: const FriendsScreen(),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openSearchWithNoMatch(WidgetTester tester) async {
+  await tester.tap(_searchToggle);
+  await tester.pumpAndSettle();
+  await tester.enterText(_searchField, 'zzz');
+  await tester.pump();
+  expect(find.text('Anna Keller'), findsNothing);
+  expect(find.text('Boris Volkov'), findsNothing);
+}
+
+Future<void> _expectFullListAndEmptyQuery(WidgetTester tester) async {
+  expect(_searchField, findsNothing);
+  expect(find.text('Anna Keller'), findsOneWidget);
+  expect(find.text('Boris Volkov'), findsOneWidget);
+  await tester.tap(_searchToggle);
+  await tester.pumpAndSettle();
+  final fieldText = tester
+      .widget<EditableText>(find.byType(EditableText))
+      .controller
+      .text;
+  expect(fieldText, isEmpty);
+  await tester.tap(_searchToggle);
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('Friends people search', () {
@@ -236,24 +420,29 @@ void main() {
 
     testWidgets('system back closes the search field', (tester) async {
       await _pumpHarness(tester);
-      expect(_searchField, findsOneWidget);
-      expect(find.text('invites-placeholder'), findsNothing);
+      await tester.enterText(_searchField, 'zzz');
+      await tester.pump();
+      expect(find.text('Anna Keller'), findsNothing);
 
       final handled = await tester.binding.handlePopRoute();
       await tester.pump();
       expect(handled, isTrue);
       expect(_searchField, findsNothing);
       expect(find.text('Anna Keller'), findsOneWidget);
-      expect(find.text('invites-placeholder'), findsNothing);
+      expect(find.text('Boris Volkov'), findsOneWidget);
     });
 
     testWidgets('escape closes the search field', (tester) async {
       await _pumpHarness(tester);
-      expect(_searchField, findsOneWidget);
+      await tester.enterText(_searchField, 'zzz');
+      await tester.pump();
+      expect(find.text('Boris Volkov'), findsNothing);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(_searchField, findsNothing);
+      expect(find.text('Anna Keller'), findsOneWidget);
+      expect(find.text('Boris Volkov'), findsOneWidget);
     });
 
     testWidgets('search field is focused when search opens', (tester) async {
@@ -308,5 +497,40 @@ void main() {
       expect(find.text('Boris Volkov'), findsNothing);
       expect(find.text('Anna Keller'), findsOneWidget);
     });
+  });
+
+  group('FriendsScreen closes people search', () {
+    for (final locale in [const Locale('ru'), const Locale('en')]) {
+      for (final width in [kPhoneSurface.width, 1024.0]) {
+        final label = '${locale.languageCode}, ${width.toInt()}×800';
+
+        testWidgets('escape restores full list ($label)', (tester) async {
+          await _pumpFriendsScreen(tester, locale: locale, width: width);
+          await _openSearchWithNoMatch(tester);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pump();
+          await _expectFullListAndEmptyQuery(tester);
+        });
+
+        testWidgets('browser back restores full list ($label)', (tester) async {
+          await _pumpFriendsScreen(tester, locale: locale, width: width);
+          await _openSearchWithNoMatch(tester);
+          final handled = await tester.binding.handlePopRoute();
+          expect(handled, isTrue);
+          await tester.pump();
+          await _expectFullListAndEmptyQuery(tester);
+        });
+
+        testWidgets('search toggle restores full list ($label)', (
+          tester,
+        ) async {
+          await _pumpFriendsScreen(tester, locale: locale, width: width);
+          await _openSearchWithNoMatch(tester);
+          await tester.tap(_searchToggle);
+          await tester.pumpAndSettle();
+          await _expectFullListAndEmptyQuery(tester);
+        });
+      }
+    }
   });
 }

@@ -161,6 +161,9 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   void _togglePeopleSearch() {
     final opening = !_peopleSearchOpen;
+    if (!opening) {
+      _peopleSearchController.clear();
+    }
     setState(() => _peopleSearchOpen = opening);
     if (opening) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -172,6 +175,7 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   void _closePeopleSearch() {
     if (_peopleSearchOpen) {
+      _peopleSearchController.clear();
       setState(() => _peopleSearchOpen = false);
       _syncPeopleSearchBrowserBack();
     }
