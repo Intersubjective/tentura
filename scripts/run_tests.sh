@@ -24,6 +24,13 @@
 #   client-all                    the whole client suite
 #   client-gates                  analyzer baseline + custom lints
 #
+# Green cache: server-gates, client-gates, server-unit and client-all are not
+# run again when the same profile passed on this exact tree (same HEAD, same
+# snapshot of the working tree, untracked files included) in the last
+# RUN_TESTS_GREEN_TTL_MIN minutes (default 240, an Alloy run's wall-time
+# budget). Any edit gives another snapshot and runs it. RUN_TESTS_FRESH=1
+# always runs. (The *-affected profiles have their own stamp, below.)
+#
 # Options (before the profile): --dry-run prints the commands; -j N overrides
 # the computed concurrency. Never run perf or load suites here: they are
 # manual measurements on an idle machine.
@@ -56,11 +63,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
     -j) force_j="$2"; shift 2 ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \?//'; exit 0 ;;
     *) break ;;
   esac
 done
-[[ $# -ge 1 ]] || { sed -n '2,29p' "$0" | sed 's/^# \?//'; exit 2; }
+[[ $# -ge 1 ]] || { sed -n '2,36p' "$0" | sed 's/^# \?//'; exit 2; }
 profile="$1"; shift
 
 log() { printf '[run-tests] %s\n' "$*" >&2; }
@@ -200,6 +207,46 @@ affected_green() {
   printf '%s\n' "$affected_snapshot" > "$affected_stamp"
 }
 
+# Green cache for whole profiles (see the header). The stamp holds
+# "<HEAD> <snapshot tree> <epoch>" per profile in the worktree's git dir; it
+# is written only when the profile passed and left the snapshot as it found
+# it (a profile that rewrote tracked or untracked files proves nothing about
+# the new tree).
+GREEN_PROFILES=" server-gates client-gates server-unit client-all "
+green_key=""
+green_stamp=""
+
+green_hit() {
+  [[ "$GREEN_PROFILES" == *" $profile "* ]] || return 1
+  (( dry_run )) && return 1
+  [[ -z "${RUN_TESTS_FRESH:-}" ]] || return 1
+  local head snap s_head s_tree s_time age ttl
+  head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || return 1
+  snap="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot 2>/dev/null)" || return 1
+  [[ -n "$head" && -n "$snap" ]] || return 1
+  green_key="$head $snap"
+  green_stamp="$(git -C "$ROOT" rev-parse --git-path "tentura-green-$profile" 2>/dev/null)" || return 1
+  [[ "$green_stamp" == /* ]] || green_stamp="$ROOT/$green_stamp"
+  [[ -f "$green_stamp" ]] && read -r s_head s_tree s_time < "$green_stamp" || return 1
+  [[ "$s_head $s_tree" == "$green_key" && "$s_time" =~ ^[0-9]+$ ]] || return 1
+  age=$(( $(date +%s) - s_time ))
+  ttl=$(( ${RUN_TESTS_GREEN_TTL_MIN:-240} * 60 ))
+  (( age >= 0 && age <= ttl )) || return 1
+  log "$profile: passed on this exact tree $(( age / 60 )) min ago; not run again (RUN_TESTS_FRESH=1 reruns)"
+}
+
+green_store() {
+  [[ -n "$green_key" && -n "$green_stamp" ]] || return 0
+  local snap head
+  head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || return 0
+  snap="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot 2>/dev/null)" || return 0
+  if [[ "$head $snap" != "$green_key" ]]; then
+    log "$profile changed the tree while it ran; not caching its result"
+    return 0
+  fi
+  { printf '%s %s\n' "$green_key" "$(date +%s)" > "$green_stamp"; } 2>/dev/null || true
+}
+
 touches_mr_area() {
   changed_in packages/server | grep -qE '(constellation|visib|meritrank|trust|graph|/migration/m[0-9]+\.dart)'
 }
@@ -265,6 +312,16 @@ server_files() {
   return "$rc"
 }
 
+# Open question (2026-12-06): the Alloy landing gate runs server-unit next
+# to server-affected for every packages/server diff. Dropping it would need
+# proof that the affected selection holds every unit test the diff can break;
+# scripts/affected_tests.py is a documented heuristic (runtime file readers
+# are matched by path strings, a rerun on the same HEAD selects only what
+# changed since the last green stamp), so that cannot be shown from the
+# definitions and server-unit stays. Evidence for the owner: 2026-11-22..12-06,
+# server-unit took ~30 h in 224 gate runs; in all 15 red gate runs its
+# failing files were also in an affected / server-files selection of the
+# same Alloy run.
 server_unit() {
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
@@ -383,6 +440,8 @@ if [[ "$profile" == client-files || "$profile" == server-files ]]; then
   parse_file_args "$@"
 fi
 
+if green_hit; then exit 0; fi
+
 case "$profile" in
   server-files) server_files "${test_paths[@]}" ;;
   server-affected) affected_tests t packages/server; server_files "${t[@]}"; affected_green ;;
@@ -406,3 +465,5 @@ case "$profile" in
   client-all) client_run ;;
   *) log "unknown profile: $profile"; exit 2 ;;
 esac
+# Reached only when the profile passed (set -e ends the script on a failure).
+green_store
