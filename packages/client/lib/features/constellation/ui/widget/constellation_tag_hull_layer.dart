@@ -4,6 +4,7 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 
 import 'package:tentura/design_system/tentura_tag_colors.dart';
 import 'package:tentura/design_system/tentura_tokens.dart';
+import 'package:tentura/features/constellation/domain/constellation_field_map_person.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
@@ -126,7 +127,9 @@ class ConstellationTagHullHitTester {
 
   List<Offset> _memberCentres(String tagId) => [
     for (final id in _peopleOf(tagId))
-      ?_controller.getPositionOrNullForId('fp:$id'),
+      ?_controller.getPositionOrNullForId(
+        constellationFieldMapPersonGraphId(id),
+      ),
   ];
 }
 
@@ -231,7 +234,9 @@ class ConstellationTagHullLayer extends StatelessWidget {
 
   List<Offset> _centres(String tagId) => [
     for (final id in peopleOf(tagId))
-      ?controller.getPositionOrNullForId('fp:$id'),
+      ?controller.getPositionOrNullForId(
+        constellationFieldMapPersonGraphId(id),
+      ),
   ];
 }
 

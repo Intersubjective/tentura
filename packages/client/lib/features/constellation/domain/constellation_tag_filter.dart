@@ -70,15 +70,24 @@ class ConstellationTagLens {
     required Iterable<ConstellationPerson> people,
     required Set<String> Function(String personId) ownTagIdsOf,
     required this.viewerId,
+    Iterable<MapPlaceholder> phantoms = const [],
   }) : brightPersonIds = {
          for (final person in people)
            if (filter.matches(person, ownTagIds: ownTagIdsOf(person.id)))
              person.id,
+       },
+       brightPhantomIds = {
+         for (final person in phantoms)
+           if (filter.matchesPhantom(person)) person.id,
        };
 
   final ConstellationTagFilter filter;
   final String viewerId;
   final Set<String> brightPersonIds;
+  final Set<String> brightPhantomIds;
+
+  /// People matching the filter: account peers plus private phantoms.
+  int get brightPeopleCount => brightPersonIds.length + brightPhantomIds.length;
 
   bool get isActive => !filter.isEmpty;
 

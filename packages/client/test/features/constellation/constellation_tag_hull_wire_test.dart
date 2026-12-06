@@ -42,7 +42,16 @@ void main() {
             'PersonTagMemberships': {
               '__typename': 'query_root',
               'personTagMemberships': [
-                for (final m in tagLensMemberships)
+                for (final m in [
+                  for (final entry in tagLensMemberships)
+                    if (entry.tagId != tagLensNeighbour.id)
+                      entry
+                    else
+                      PersonTagMembers(
+                        tagId: entry.tagId,
+                        personIds: [...entry.personIds, 'PHanna0000001'],
+                      ),
+                ])
                   {
                     '__typename': 'PersonTagMembership',
                     'tagId': m.tagId,
@@ -81,6 +90,10 @@ void main() {
               'cid',
             });
             expect(peopleTags.peopleInTag(tagLensEmpty.id), isEmpty);
+            expect(
+              peopleTags.peopleInTag(tagLensNeighbour.id),
+              contains('PHanna0000001'),
+            );
           },
         );
         expect(

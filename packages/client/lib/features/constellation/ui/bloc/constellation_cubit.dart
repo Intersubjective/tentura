@@ -37,6 +37,7 @@ import '../../domain/constellation_people.dart';
 import '../../domain/constellation_multi_selection.dart';
 import '../../domain/constellation_mutual_trust.dart';
 import '../../domain/constellation_shown_field.dart';
+import '../../domain/constellation_field_map_person.dart';
 import '../../domain/constellation_tag_filter.dart';
 import '../../domain/constellation_tag_view_scope.dart';
 import '../../domain/layout/constellation_tag_view_layout.dart';
@@ -2180,6 +2181,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     final fieldPersonIds = <String>{
       for (final p in field.peers) p.id,
       for (final p in field.resolvedAnchorProjection.pinnedPeers) p.id,
+      for (final p in field.phantoms) p.id,
     };
     final candidates = peopleOfTag(
       tagId,
@@ -2197,32 +2199,38 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return n;
     }
 
+    ConstellationAnchorTarget anchorFor(String id) =>
+        constellationFieldPersonIdIsPhantom(id)
+        ? ConstellationAnchorPhantomTarget(id)
+        : ConstellationAnchorTarget.person(id);
+
     final weights = <ConstellationAnchorTarget, double>{};
     for (final id in candidates) {
       final k = tagCountWithPeopleOnField(id);
       if (k <= 0) {
         continue;
       }
-      weights[ConstellationAnchorTarget.person(id)] = 1.0 / k;
+      weights[anchorFor(id)] = 1.0 / k;
     }
     if (weights.isEmpty) {
       return null;
     }
     final memberIds = [
       for (final t in weights.keys)
-        if (t.kind == ConstellationAnchorTargetKind.person) t.id,
+        if (t.kind == ConstellationAnchorTargetKind.person ||
+            t.kind == ConstellationAnchorTargetKind.phantom)
+          t.id,
     ]..sort();
     // Grab handle: a person who is only in this tag on the Field moves at full
     // pointer speed; shared members have lower weight (#1021).
     final rep = memberIds.firstWhere(
-      (id) =>
-          (weights[ConstellationAnchorTarget.person(id)]! - 1.0).abs() < 1e-9,
+      (id) => (weights[anchorFor(id)]! - 1.0).abs() < 1e-9,
       orElse: () => memberIds.first,
     );
-    final target = ConstellationAnchorTarget.person(rep);
+    final target = anchorFor(rep);
     final group = <ConstellationAnchorTarget>[
       for (final id in memberIds)
-        if (id != rep) ConstellationAnchorTarget.person(id),
+        if (id != rep) anchorFor(id),
     ];
     Offset? magnetStart;
     var virtualMembers = const <(Offset, double)>[];
