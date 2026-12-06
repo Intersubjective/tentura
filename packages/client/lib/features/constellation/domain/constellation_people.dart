@@ -93,6 +93,14 @@ bool constellationNameMatches(String name, String query) {
   return words.every(haystack.contains);
 }
 
+/// People tab inline search (#1394): match the row title ([Profile.shownName])
+/// and the account display name on the secondary line.
+bool friendsTrustedPeopleSearchMatches(Profile profile, String query) {
+  final haystack = '${profile.shownName} ${profile.canonicalSecondaryLabel}'
+      .trim();
+  return constellationNameMatches(haystack, query);
+}
+
 String? _nameOf(ConstellationPerson? peer) {
   if (peer == null) {
     return null;

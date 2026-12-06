@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -17,6 +18,11 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _anna = Profile(id: 'u-anna', displayName: 'Anna Keller');
 const _boris = Profile(id: 'u-boris', displayName: 'Boris Volkov');
+const _alias = Profile(
+  id: 'u-alias',
+  displayName: 'QA-FX 1389 JuPU',
+  contactName: 'QA-FX 1389 Mlink',
+);
 
 class _FakeProfileCubit implements ProfileCubit {
   @override
@@ -78,18 +84,27 @@ class _PeopleSearchHarness extends StatefulWidget {
   State<_PeopleSearchHarness> createState() => _PeopleSearchHarnessState();
 }
 
-class _PeopleSearchHarnessState extends State<_PeopleSearchHarness> {
+class _PeopleSearchHarnessState extends State<_PeopleSearchHarness>
+    with SingleTickerProviderStateMixin {
   var _searchOpen = true;
   final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  late final TabController _tabController;
 
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
     _controller.addListener(() => setState(() {}));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
+    _focusNode.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -116,11 +131,32 @@ class _PeopleSearchHarnessState extends State<_PeopleSearchHarness> {
                 onPressed: () => setState(() {}),
                 child: const Icon(Icons.refresh),
               ),
-              body: FriendsListBody(
-                friendsCubit: widget.friendsCubit,
-                peopleSearchOpen: _searchOpen,
-                peopleSearchController: _controller,
-                onClosePeopleSearch: () => setState(() => _searchOpen = false),
+              body: Column(
+                children: [
+                  TabBar(
+                    controller: _tabController,
+                    tabs: const [
+                      Tab(text: 'People'),
+                      Tab(text: 'Invites'),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        FriendsListBody(
+                          friendsCubit: widget.friendsCubit,
+                          peopleSearchOpen: _searchOpen,
+                          peopleSearchController: _controller,
+                          peopleSearchFocusNode: _focusNode,
+                          onClosePeopleSearch: () =>
+                              setState(() => _searchOpen = false),
+                        ),
+                        const Center(child: Text('invites-placeholder')),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -201,11 +237,58 @@ void main() {
     testWidgets('system back closes the search field', (tester) async {
       await _pumpHarness(tester);
       expect(_searchField, findsOneWidget);
+      expect(find.text('invites-placeholder'), findsNothing);
 
       final handled = await tester.binding.handlePopRoute();
       await tester.pump();
       expect(handled, isTrue);
       expect(_searchField, findsNothing);
+      expect(find.text('Anna Keller'), findsOneWidget);
+      expect(find.text('invites-placeholder'), findsNothing);
+    });
+
+    testWidgets('escape closes the search field', (tester) async {
+      await _pumpHarness(tester);
+      expect(_searchField, findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(_searchField, findsNothing);
+    });
+
+    testWidgets('search field is focused when search opens', (tester) async {
+      await _pumpHarness(tester);
+      expect(_searchField, findsOneWidget);
+      final searchBar = tester.widget<SearchBar>(_searchField);
+      expect(searchBar.focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('typing account display name finds aliased contact', (
+      tester,
+    ) async {
+      final cubit = _FriendsCubitStub(
+        const FriendsState(
+          friends: {'u-alias': _alias},
+          firstLoadDone: true,
+        ),
+      );
+      await usePhoneSurface(tester);
+      await tester.pumpWidget(
+        _PeopleSearchHarness(
+          friendsCubit: cubit,
+          locale: const Locale('en'),
+          width: kPhoneSurface.width,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('QA-FX 1389 Mlink'), findsOneWidget);
+      expect(find.text('QA-FX 1389 JuPU'), findsOneWidget);
+
+      await tester.enterText(_searchField, 'jupu');
+      await tester.pump();
+
+      expect(find.text('QA-FX 1389 Mlink'), findsOneWidget);
     });
 
     testWidgets('no match copy at 375×667 ru', (tester) async {
