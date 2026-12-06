@@ -145,8 +145,12 @@ matrix):
   Reads and writes must be separate tools. Names are at most 64 characters.
 - **No server push into claude.ai.** Reminders need scheduled tasks on Claude's side, plus
   Tentura's own push and email.
-- **Dart SDKs.** `dart_mcp` is stdio-only. `mcp_dart` claims 2026-07-28 support, Streamable
-  HTTP and auth hooks; that is unverified, and S0 decides.
+- **Dart SDKs (checked against source 2026-12-06).** `mcp_dart` 2.4.5 serves both revisions
+  over Streamable HTTP, including stateless mode. `dart_mcp` 0.5.2 is stdio-only; its
+  0.6.0-beta.0 adds an HTTP server for 2026-07-28 only and rejects `initialize`.
+  `mcp_server` binds its own port and keeps sessions in memory. All three take a
+  `dart:io HttpRequest`, which shelf does not pass to handlers (its request context holds
+  only `shelf.io.connection_info`). No Dart OAuth authorization-server library exists.
 
 ## 4. Architecture
 
@@ -198,9 +202,22 @@ It is on in prod from the moment S2's safety core is live (§12).
 - **No server-side connection state.** Cross-call state lives in explicit handles
   (`operation_id`, `preview_token`, `window_id`, `cursor`). Each handle is bound to the
   grant and is never accepted as authentication.
-- **Library (S0 spike).** Try `mcp_dart` mounted as a shelf handler. It must pass the
-  protocol matrix (§11) for both revisions. Fallback is our own thin JSON-RPC layer (about
-  1.5k lines). The decision is made on evidence.
+- **Own thin layer, no MCP library in production (owner, 2026-12-06, Q17).** The layer is
+  a shelf handler inside our own pipeline, so `/mcp` keeps the request context, Sentry,
+  logging and limits. It covers: header checks (`Accept`, `Content-Type`,
+  `MCP-Protocol-Version`, `Origin`, `Mcp-Method`/`Mcp-Name`), revision negotiation
+  (`initialize` and `server/discover`), `_meta` validation on 2026-07-28, the JSON-RPC
+  envelope and error codes, dispatch, the tool registry with schemas and hints, and MRTR
+  `input_required` results. It is about 1.5k lines.
+  - Why: every Dart library takes `dart:io HttpRequest` (§3); mounting one would mean
+    replacing `shelfRun` and routing `/mcp` around our middleware. Their heaviest parts
+    (sessions, SSE, resumable streams, server-to-client requests, tasks) are exactly what
+    a stateless, multi-isolate server turns off.
+  - Tests use `mcp_dart` and `dart_mcp` clients as **dev dependencies only**, as an
+    independent peer for both revisions, plus the conformance script (§11) and real Claude
+    clients (S0).
+  - Revisit when `dart_mcp` 0.6.0 is stable: its transport-agnostic
+    `handleRequestScopedMessage` could sit under our shelf transport.
 - **Tool list.** Deterministic order. It is filtered by the token's effective scopes, so a
   narrowed grant does not even see the tools it cannot use.
 
@@ -1101,7 +1118,7 @@ safety core (S2).
 
 | Epic | Content | Exit (deterministic) |
 |---|---|---|
-| **S0 Spike** | `mcp_dart` vs own layer; OAuth CIMD + DCR round trip with Claude Code and claude.ai against a dev deploy behind `AGENT_API_ENABLED`; which revision claude.ai negotiates (on 2025-11-25 there is no form confirmation, §4.6); whether form elicitation via `input_required` works in claude.ai | `docs/plans/superconnector-mcp-client-matrix.md` checked in with pass/fail per client × revision × registration; library decision recorded in this plan |
+| **S0 Spike** | After S1 is on dev: OAuth CIMD + DCR round trip with Claude Code and claude.ai against a dev deploy behind `AGENT_API_ENABLED`; which revision claude.ai negotiates (on 2025-11-25 there is no form confirmation, §4.6); whether form elicitation via `input_required` works in claude.ai | `docs/plans/superconnector-mcp-client-matrix.md` checked in with pass/fail per client × revision × registration × confirmation path |
 | **S1 Auth + stub** | AS endpoints, metadata (both well-known paths), clients, grants, families, tokens, consent transaction + pages, email code + Google continuation, new-account step, assistant terms, per-group CORS, Caddy routes (both files), kill switch, `/mcp` stub (401 challenge, discover/initialize, ping), **minimal Connected assistants screen** (list, scopes, policy, revoke) | OAuth pg/HTTP tests listed in §11; conformance script passes discover/initialize/ping and 401/403; widget tests + RU 375×667 for the settings screen |
 | **S2 Safety core + read** | transport (both revisions), registry, principal, `agent_operation` (idempotency, confirmation incl. elicitation, audit), effects, budget, burst limits, envelope, field matrix, exfiltration check, guide EN/RU, instructions, prompts, read tools (`overview`, people, person, tags, field_get, requests, request_get, `candidate_assess`, `contacts_check` batch + cache), effective limits service, eval harness scaffold | conformance script full; pg tests for operation reuse/conflict/partial, confirmation atomicity, budget reservation/refund, field matrix parity; eval "explain Tentura" 4/5 |
 | **S3 People** (after x7mr) | `people_add` (extended batch, dedup), `phantomContactsSet`, `person_update` (notes, contact name, photo via guarded fetcher), `phantom_capability_label` + merge copy/unmerge, ties, `tags_apply`, `invites_prepare` (+ batch ensure), `person_remove`, `profile_update`, import sheet reads effective cap, admin CLI for overrides | pg + lock-gate tests; eval "add 60 friends" 4/5 |
@@ -1150,12 +1167,14 @@ affected epic starts):
 - **Q16** (owner, 2026-12-06) The app's own login does not move to OAuth. The authorization
   server is generic (§4.3.0) so it can take more clients later. Settings gets one
   "Sign-ins and access" screen for sign-in methods and assistants (§8.1).
+- **Q17** (owner, 2026-12-06) Own thin MCP protocol layer on shelf; no MCP library in
+  production; `mcp_dart` and `dart_mcp` clients as test peers only (§4.2).
 
 ## 14. Risks
 
 - **Spec churn** (2026-07-28 vs what claude.ai negotiates): serve both; the client matrix
   is re-run each release.
-- **Dart MCP library maturity:** S0 decides; our own layer is small.
+- **Own protocol layer drifts from the spec:** tests run `mcp_dart` and `dart_mcp` clients against it for both revisions, plus the conformance script and real clients in S0 (Q17).
 - **No human gate on 2025-11-25:** confirmations there are confirmation-id only, which a model under injection can self-confirm (§4.6). If S0 finds claude.ai still negotiates 2025-11-25, red-team evals for negative tools must pass on that path alone.
 - **Full parity widens the injection blast radius:** §10.1 guards; red-team gates;
   narrowing in Settings from S1.
