@@ -81,7 +81,8 @@ Success metrics, measured on the first superconnector cohort (§11):
   network: no account deletion; no credential, session or email management; no managing
   assistant grants; no complaints filed in the user's name. The consent page and the
   agent's first reply say "full rights" plainly. Settings → Connected assistants (shipped
-  in S1) turns any scope off or narrows a policy.
+  in S1) turns any scope off and changes any policy; `confirm_mode` switches both ways.
+  The agent itself can never change a grant's scopes or policy.
 - **P3. Private writes freely, outward writes visibly, negative writes deliberately.**
   - *Private*: phantoms, notes, photos, tags, Field layout, drafts. Others cannot see them.
     Tools carry `openWorldHint: false`.
@@ -296,7 +297,9 @@ Grant **policy**, set on the consent page and editable later in Settings → Con
 assistants:
 
 - **`confirm_mode`**: `negative_only` (default) | `all_outward` | `none`. Controls which
-  tools need confirmation (§4.6).
+  tools need confirmation (§4.6). The user picks it on the consent page and can switch it
+  to any of the three values at any time in Settings → Connected assistants (Q12); only a
+  human session can change it.
 - **`admission_mode`**: `any` (default, parity) | `known_only` | `off`.
   - `known_only`: the server refuses an agent accept, and refuses an agent pre-approval,
     unless the candidate is `known` by evidence other than pre-approval (§7.6).
@@ -1094,11 +1097,13 @@ affected epic starts):
 - **Q10** Non-Claude clients are not blocked; consent shows the client name and verified
   state.
 - **Q11** "via assistant" mark on agent-written messages.
-- **Q12** Negative actions need confirmation by default (`negative_only`); users may choose
-  `none`.
+- **Q12** (owner-confirmed 2026-12-06) Negative actions need confirmation by default
+  (`negative_only`). The user switches `confirm_mode` freely in Settings → Connected
+  assistants, including to `none` and back.
 - **Q13** Trust edges via the agent one person per call.
-- **Q14** Pre-approval is a user decision: it survives grant revocation and `admission_mode`
-  changes; the user revokes it explicitly.
+- **Q14** (owner-confirmed 2026-12-06) Pre-approval is a user decision: it survives grant
+  revocation and `admission_mode` changes, including pre-approvals the agent set without a
+  separate confirmation. Nothing is cleared automatically; the user revokes it explicitly.
 - **Q15** No direct connect from an email match; email-matched people become phantoms and
   merge through the invite (preserves 781 D9).
 
