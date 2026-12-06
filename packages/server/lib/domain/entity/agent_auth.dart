@@ -1,0 +1,100 @@
+/// The protocol by which an OAuth client registered is stored as its kind.
+typedef AgentClient = ({String id, String kind, bool verified});
+
+typedef OAuthResource = ({String uri, List<String> scopes});
+
+enum AgentConfirmMode {
+  negativeOnly('negative_only'),
+  allOutward('all_outward'),
+  none('none');
+
+  const AgentConfirmMode(this.value);
+  final String value;
+}
+
+enum AgentAdmissionMode {
+  any('any'),
+  knownOnly('known_only'),
+  off('off');
+
+  const AgentAdmissionMode(this.value);
+  final String value;
+}
+
+typedef AgentGrantPolicy = ({
+  AgentConfirmMode confirmMode,
+  AgentAdmissionMode admissionMode,
+  int? dailyOutwardBudget,
+});
+
+typedef AgentConsent = ({
+  String id,
+  String userId,
+  String clientId,
+  String resource,
+  List<String> scopes,
+  String label,
+  String termsVersion,
+  AgentGrantPolicy policy,
+});
+
+typedef AgentGrant = ({
+  AgentConsent consent,
+  DateTime createdAt,
+  DateTime? lastUsedAt,
+  DateTime? revokedAt,
+});
+
+typedef AgentTokenFamily = ({
+  String id,
+  String grantId,
+  String resource,
+  List<String> scopes,
+});
+
+enum AgentTokenKind { access, refresh }
+
+typedef AgentToken = ({
+  String hash,
+  String familyId,
+  AgentTokenKind kind,
+  DateTime expiresAt,
+  String? rotatedTo,
+  DateTime? graceUntil,
+  DateTime? spentAt,
+});
+
+typedef AgentAuthCode = ({
+  String hash,
+  String grantId,
+  String clientId,
+  String redirectUri,
+  String codeChallenge,
+  String resource,
+  List<String> scopes,
+  DateTime expiresAt,
+  DateTime? usedAt,
+});
+
+typedef OAuthAuthorizeRequest = ({
+  String id,
+  String clientId,
+  String redirectUri,
+  String state,
+  String codeChallenge,
+  String resource,
+  List<String> scopes,
+  DateTime expiresAt,
+});
+
+typedef OAuthSessionBinding = ({
+  String sessionId,
+  String userId,
+  String csrfHash,
+});
+
+typedef OAuthAuthorizeTransaction = ({
+  OAuthAuthorizeRequest request,
+  DateTime createdAt,
+  OAuthSessionBinding? binding,
+});

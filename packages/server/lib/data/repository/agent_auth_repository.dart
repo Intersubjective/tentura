@@ -1,0 +1,336 @@
+import 'package:drift_postgres/drift_postgres.dart';
+import 'package:injectable/injectable.dart';
+
+import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+
+import '../database/tentura_db.dart';
+import '../mapper/user_mapper.dart';
+
+@Singleton(
+  as: AgentAuthRepositoryPort,
+  env: [Environment.dev, Environment.prod],
+)
+class AgentAuthRepository implements AgentAuthRepositoryPort {
+  const AgentAuthRepository(this._db);
+
+  final TenturaDb _db;
+
+  @override
+  Future<void> createClient(AgentClient client) async {
+    await _db
+        .into(_db.agentClients)
+        .insert(
+          AgentClientsCompanion.insert(
+            id: client.id,
+            kind: client.kind,
+            verified: Value(client.verified),
+          ),
+        );
+  }
+
+  @override
+  Future<AgentClient?> readClient(String id) async {
+    final row = await (_db.select(
+      _db.agentClients,
+    )..where((client) => client.id.equals(id))).getSingleOrNull();
+    return row == null
+        ? null
+        : (id: row.id, kind: row.kind, verified: row.verified);
+  }
+
+  @override
+  Future<OAuthResource?> readResource(String uri) async {
+    final row = await (_db.select(
+      _db.oAuthResources,
+    )..where((resource) => resource.uri.equals(uri))).getSingleOrNull();
+    return row == null
+        ? null
+        : (uri: row.uri, scopes: List<String>.unmodifiable(row.scopes));
+  }
+
+  @override
+  Future<void> createGrant(AgentConsent consent) async {
+    await _db
+        .into(_db.agentGrants)
+        .insert(
+          AgentGrantsCompanion.insert(
+            id: Value(UuidValue.fromString(consent.id)),
+            userId: consent.userId,
+            clientId: consent.clientId,
+            resource: consent.resource,
+            scopes: List.of(consent.scopes),
+            policy: {
+              'confirm_mode': consent.policy.confirmMode.value,
+              'admission_mode': consent.policy.admissionMode.value,
+              'daily_outward_budget': consent.policy.dailyOutwardBudget,
+            },
+            label: consent.label,
+            termsVersion: consent.termsVersion,
+          ),
+        );
+  }
+
+  @override
+  Future<List<AgentGrant>> listGrants(
+    String userId, {
+    bool includeRevoked = false,
+  }) async {
+    final query = _db.select(_db.agentGrants)
+      ..where((grant) => grant.userId.equals(userId))
+      ..orderBy([(grant) => OrderingTerm.desc(grant.createdAt)]);
+    if (!includeRevoked) query.where((grant) => grant.revokedAt.isNull());
+    return (await query.get()).map(_grant).toList();
+  }
+
+  @override
+  Future<bool> revokeGrant({
+    required String userId,
+    required String grantId,
+    required DateTime at,
+  }) async {
+    final query = _db.update(_db.agentGrants)
+      ..where(
+        (grant) =>
+            grant.userId.equals(userId) &
+            grant.id.equals(UuidValue.fromString(grantId)) &
+            grant.revokedAt.isNull(),
+      );
+    return await query.write(
+          AgentGrantsCompanion(revokedAt: Value(PgDateTime(at))),
+        ) ==
+        1;
+  }
+
+  @override
+  Future<void> createFamily(AgentTokenFamily family) async {
+    await _db
+        .into(_db.agentTokenFamilies)
+        .insert(
+          AgentTokenFamiliesCompanion.insert(
+            id: Value(UuidValue.fromString(family.id)),
+            grantId: UuidValue.fromString(family.grantId),
+            resource: family.resource,
+            scopes: List.of(family.scopes),
+          ),
+        );
+  }
+
+  @override
+  Future<AgentTokenFamily?> readFamily(String id) async {
+    final row =
+        await (_db.select(_db.agentTokenFamilies)
+              ..where((family) => family.id.equals(UuidValue.fromString(id))))
+            .getSingleOrNull();
+    return row == null ? null : _family(row);
+  }
+
+  @override
+  Future<void> createToken(AgentToken token) async {
+    await _db
+        .into(_db.agentTokens)
+        .insert(
+          AgentTokensCompanion.insert(
+            tokenHash: token.hash,
+            familyId: UuidValue.fromString(token.familyId),
+            kind: token.kind,
+            expiresAt: PgDateTime(token.expiresAt),
+            rotatedTo: Value(token.rotatedTo),
+            graceUntil: Value(_pgDate(token.graceUntil)),
+            spentAt: Value(_pgDate(token.spentAt)),
+          ),
+        );
+  }
+
+  @override
+  Future<AgentToken?> readToken(String hash) async {
+    final row = await (_db.select(
+      _db.agentTokens,
+    )..where((token) => token.tokenHash.equals(hash))).getSingleOrNull();
+    return row == null ? null : _token(row);
+  }
+
+  @override
+  Future<AgentTokenLookup?> lookupByHash(String hash) async {
+    final tokens = _db.agentTokens;
+    final families = _db.agentTokenFamilies;
+    final grants = _db.agentGrants;
+    final users = _db.users;
+    final query = _db.select(tokens).join([
+      innerJoin(families, families.id.equalsExp(tokens.familyId)),
+      innerJoin(grants, grants.id.equalsExp(families.grantId)),
+      innerJoin(users, users.id.equalsExp(grants.userId)),
+    ])..where(tokens.tokenHash.equals(hash) & grants.revokedAt.isNull());
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+    return (
+      token: _token(row.readTable(tokens)),
+      family: _family(row.readTable(families)),
+      grant: _grant(row.readTable(grants)),
+      user: userModelToEntity(row.readTable(users)),
+    );
+  }
+
+  @override
+  Future<void> createCode(AgentAuthCode code) async {
+    await _db
+        .into(_db.agentAuthCodes)
+        .insert(
+          AgentAuthCodesCompanion.insert(
+            codeHash: code.hash,
+            grantId: UuidValue.fromString(code.grantId),
+            clientId: code.clientId,
+            redirectUri: code.redirectUri,
+            codeChallenge: code.codeChallenge,
+            resource: code.resource,
+            scopes: List.of(code.scopes),
+            expiresAt: PgDateTime(code.expiresAt),
+            usedAt: Value(_pgDate(code.usedAt)),
+          ),
+        );
+  }
+
+  @override
+  Future<AgentAuthCode?> readCode(String hash) async {
+    final row = await (_db.select(
+      _db.agentAuthCodes,
+    )..where((code) => code.codeHash.equals(hash))).getSingleOrNull();
+    if (row == null) return null;
+    return (
+      hash: row.codeHash,
+      grantId: row.grantId.uuid,
+      clientId: row.clientId,
+      redirectUri: row.redirectUri,
+      codeChallenge: row.codeChallenge,
+      resource: row.resource,
+      scopes: List<String>.unmodifiable(row.scopes),
+      expiresAt: row.expiresAt.dateTime,
+      usedAt: row.usedAt?.dateTime,
+    );
+  }
+
+  @override
+  Future<void> createAuthorization(OAuthAuthorizeRequest request) async {
+    await _db
+        .into(_db.oAuthAuthorizeTransactions)
+        .insert(
+          OAuthAuthorizeTransactionsCompanion.insert(
+            id: Value(UuidValue.fromString(request.id)),
+            clientId: request.clientId,
+            redirectUri: request.redirectUri,
+            state: request.state,
+            codeChallenge: request.codeChallenge,
+            resource: request.resource,
+            scopes: List.of(request.scopes),
+            expiresAt: PgDateTime(request.expiresAt),
+          ),
+        );
+  }
+
+  @override
+  Future<OAuthAuthorizeTransaction?> readAuthorization(String id) async {
+    final row = await (_db.select(
+      _db.oAuthAuthorizeTransactions,
+    )..where((tx) => tx.id.equals(UuidValue.fromString(id)))).getSingleOrNull();
+    if (row == null) return null;
+    return (
+      request: (
+        id: row.id.uuid,
+        clientId: row.clientId,
+        redirectUri: row.redirectUri,
+        state: row.state,
+        codeChallenge: row.codeChallenge,
+        resource: row.resource,
+        scopes: List<String>.unmodifiable(row.scopes),
+        expiresAt: row.expiresAt.dateTime,
+      ),
+      createdAt: row.createdAt.dateTime,
+      binding: switch ((row.sessionId, row.userId, row.csrfHash)) {
+        (final String sessionId, final String userId, final String csrfHash) =>
+          (sessionId: sessionId, userId: userId, csrfHash: csrfHash),
+        (null, null, null) => null,
+        _ => throw StateError('Incomplete OAuth session binding'),
+      },
+    );
+  }
+
+  @override
+  Future<bool> bindAuthorization(String id, OAuthSessionBinding binding) async {
+    final sessions = _db.accountSessions;
+    final sessionOwnedByUser = _db.selectOnly(sessions)
+      ..addColumns([sessions.id])
+      ..where(
+        sessions.id.equals(binding.sessionId) &
+            sessions.accountId.equals(binding.userId),
+      );
+    final query = _db.update(_db.oAuthAuthorizeTransactions)
+      ..where(
+        (tx) =>
+            tx.id.equals(UuidValue.fromString(id)) &
+            existsQuery(sessionOwnedByUser) &
+            (tx.sessionId.isNull() |
+                (tx.sessionId.equals(binding.sessionId) &
+                    tx.userId.equals(binding.userId) &
+                    tx.csrfHash.equals(binding.csrfHash))),
+      );
+    return await query.write(
+          OAuthAuthorizeTransactionsCompanion(
+            sessionId: Value(binding.sessionId),
+            userId: Value(binding.userId),
+            csrfHash: Value(binding.csrfHash),
+          ),
+        ) ==
+        1;
+  }
+}
+
+PgDateTime? _pgDate(DateTime? date) => date == null ? null : PgDateTime(date);
+
+AgentGrant _grant(AgentGrantRow row) => (
+  consent: (
+    id: row.id.uuid,
+    userId: row.userId,
+    clientId: row.clientId,
+    resource: row.resource,
+    scopes: List<String>.unmodifiable(row.scopes),
+    policy: switch (row.policy) {
+      {
+        'confirm_mode': final String confirm,
+        'admission_mode': final String admission,
+        'daily_outward_budget': final int? budget,
+      } =>
+        (
+          confirmMode: AgentConfirmMode.values.firstWhere(
+            (mode) => mode.value == confirm,
+          ),
+          admissionMode: AgentAdmissionMode.values.firstWhere(
+            (mode) => mode.value == admission,
+          ),
+          dailyOutwardBudget: budget,
+        ),
+      _ => throw const FormatException('Invalid agent grant policy'),
+    },
+    label: row.label,
+    termsVersion: row.termsVersion,
+  ),
+  createdAt: row.createdAt.dateTime,
+  lastUsedAt: row.lastUsedAt?.dateTime,
+  revokedAt: row.revokedAt?.dateTime,
+);
+
+AgentTokenFamily _family(AgentTokenFamilyRow row) => (
+  id: row.id.uuid,
+  grantId: row.grantId.uuid,
+  resource: row.resource,
+  scopes: List<String>.unmodifiable(row.scopes),
+);
+
+AgentToken _token(AgentTokenRow row) => (
+  hash: row.tokenHash,
+  familyId: row.familyId.uuid,
+  kind: row.kind,
+  expiresAt: row.expiresAt.dateTime,
+  rotatedTo: row.rotatedTo,
+  graceUntil: row.graceUntil?.dateTime,
+  spentAt: row.spentAt?.dateTime,
+);

@@ -1,0 +1,36 @@
+import '../entity/agent_auth.dart';
+import '../entity/user_entity.dart';
+
+typedef AgentTokenLookup = ({
+  AgentToken token,
+  AgentTokenFamily family,
+  AgentGrant grant,
+  UserEntity user,
+});
+
+abstract interface class AgentAuthRepositoryPort {
+  Future<void> createClient(AgentClient client);
+  Future<AgentClient?> readClient(String id);
+  Future<OAuthResource?> readResource(String uri);
+
+  Future<void> createGrant(AgentConsent consent);
+  Future<List<AgentGrant>> listGrants(String userId, {bool includeRevoked});
+  Future<bool> revokeGrant({
+    required String userId,
+    required String grantId,
+    required DateTime at,
+  });
+
+  Future<void> createFamily(AgentTokenFamily family);
+  Future<AgentTokenFamily?> readFamily(String id);
+  Future<void> createToken(AgentToken token);
+  Future<AgentToken?> readToken(String hash);
+  Future<AgentTokenLookup?> lookupByHash(String hash);
+
+  Future<void> createCode(AgentAuthCode code);
+  Future<AgentAuthCode?> readCode(String hash);
+
+  Future<void> createAuthorization(OAuthAuthorizeRequest request);
+  Future<OAuthAuthorizeTransaction?> readAuthorization(String id);
+  Future<bool> bindAuthorization(String id, OAuthSessionBinding binding);
+}
