@@ -2100,7 +2100,7 @@ class _ComposerQuotedFactBanner extends StatelessWidget {
           children: [
             DecoratedBox(
               decoration: BoxDecoration(
-                color: scheme.tertiary,
+                color: tt.good,
                 borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
               ),
               child: const SizedBox(width: _accentWidth),
@@ -2114,7 +2114,7 @@ class _ComposerQuotedFactBanner extends StatelessWidget {
                   Text(
                     l10n.beaconRoomQuotedFactFrom(fact.pinnedByTitle),
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.tertiary,
+                      color: tt.good,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

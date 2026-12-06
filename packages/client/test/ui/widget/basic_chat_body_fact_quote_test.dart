@@ -14,10 +14,14 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/semantic_color_test_theme.dart';
 
 /// Filling all [kMaxRoomMessageAttachments] slots in one `Photos` tap so
 /// menu-disabled-state tests don't need to loop the picker.
@@ -72,6 +76,7 @@ final _factCard = BeaconFactCard(
 void main() {
   Future<void> pumpBody(
     WidgetTester tester, {
+    List<RoomMessage> messages = const [],
     VoidCallback? onPickFact,
     BeaconFactCard? pendingQuotedFact,
     VoidCallback? onCancelQuotedFact,
@@ -79,8 +84,11 @@ void main() {
     VoidCallback? onCancelReply,
     ImageRepository? imageRepository,
     double width = 1400,
+    double height = 720,
+    ThemeData? theme,
+    Locale locale = const Locale('en'),
   }) async {
-    await tester.binding.setSurfaceSize(Size(width, 720));
+    await tester.binding.setSurfaceSize(Size(width, height));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -90,16 +98,16 @@ void main() {
           BlocProvider<PresenceCubit>.value(value: _TestPresenceCubit()),
         ],
         child: MaterialApp(
-          locale: const Locale('en'),
-          theme: TenturaTheme.light(),
+          locale: locale,
+          theme: theme ?? TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
-            data: MediaQueryData(size: Size(width, 720)),
+            data: MediaQueryData(size: Size(width, height)),
             child: TenturaResponsiveScope(
               child: Scaffold(
                 body: BasicChatBody(
-                  messages: const [],
+                  messages: messages,
                   myProfile: const Profile(id: 'me', displayName: 'Me'),
                   participants: const [],
                   isLoading: false,
@@ -208,6 +216,89 @@ void main() {
       expect(cancelled, isTrue);
     },
   );
+
+  group('Semantic colors', () {
+    testWidgets('keep a completed message and the quoted Fact banner green', (
+      tester,
+    ) async {
+      const locale = Locale('ru');
+      final label = lookupL10n(locale).beaconRoomQuotedFactFrom(
+        _factCard.pinnedByTitle,
+      );
+      final message = RoomMessage(
+        id: 'completed-message',
+        beaconId: 'b1',
+        authorId: 'me',
+        author: const Profile(id: 'me', displayName: 'Me'),
+        body: 'Лестница на месте',
+        createdAt: DateTime.utc(2026, 6, 30, 12),
+        semanticMarker: BeaconRoomSemanticMarker.done,
+        systemPayloadJson: '{"semanticActorId":"me"}',
+      );
+      final doneLabel = lookupL10n(locale).beaconRoomSemanticDone;
+      final tile = find.byType(RoomMessageTile);
+      final banner = find.byKey(const ValueKey('quoted-fact-banner'));
+      final observed = <({Color? heading, Color? accent})>[];
+
+      for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
+        for (final variant in [theme, withRemappedSemanticColors(theme)]) {
+          await pumpBody(
+            tester,
+            messages: [message],
+            pendingQuotedFact: _factCard,
+            width: kPhoneSurface.width,
+            height: kPhoneSurface.height,
+            theme: variant,
+            locale: locale,
+          );
+          await tester.pump(kThemeAnimationDuration);
+          final done = find.descendant(
+            of: tile,
+            matching: find.text(doneLabel),
+          );
+          final doneIcon = find.descendant(
+            of: tile,
+            matching: find.byIcon(Icons.task_alt),
+          );
+          expect(done, findsOneWidget);
+          expect(doneIcon, findsOneWidget);
+          final good = theme.brightness == Brightness.light
+              ? const Color(0xFF047857)
+              : const Color(0xFF34D399);
+          expect(tester.widget<Text>(done).style?.color, good);
+          expect(tester.widget<Icon>(doneIcon).color, good);
+          expectNoSemanticColorSentinel(tile);
+
+          final header = find.descendant(
+            of: banner,
+            matching: find.text(label),
+          );
+          final accent = find.descendant(
+            of: banner,
+            matching: find.byType(DecoratedBox),
+          );
+          expect(header, findsOneWidget);
+          expect(accent, findsOneWidget);
+          final decoration = tester.widget<DecoratedBox>(accent).decoration;
+          observed.add((
+            heading: tester.widget<Text>(header).style?.color,
+            accent: (decoration as BoxDecoration).color,
+          ));
+          expect(tester.takeException(), isNull);
+        }
+      }
+
+      const light = Color(0xFF047857);
+      const dark = Color(0xFF34D399);
+      expect(observed, const [
+        (heading: light, accent: light),
+        (heading: light, accent: light),
+        (heading: dark, accent: dark),
+        (heading: dark, accent: dark),
+      ]);
+      expectNoSemanticColorSentinel(banner);
+    });
+  });
 
   testWidgets('reply banner and fact banner render together', (
     tester,

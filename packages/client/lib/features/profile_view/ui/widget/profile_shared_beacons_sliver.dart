@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -228,7 +229,7 @@ class _ReactionRow extends StatelessWidget {
       TargetBeaconReaction.helpOffered => (
         Icons.check_circle_outline,
         l10n.forwardReactionHelpOffered,
-        scheme.tertiary,
+        context.tt.good,
       ),
       TargetBeaconReaction.onward => (
         Icons.forward_to_inbox,

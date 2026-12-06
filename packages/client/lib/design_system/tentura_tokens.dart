@@ -22,6 +22,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     required this.graphPhantomAccent,
     required this.info,
     required this.good,
+    required this.goodContainer,
+    required this.onGoodContainer,
     required this.warn,
     required this.danger,
     required this.skyBorder,
@@ -94,6 +96,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   /// Info / mine / edit (sky family).
   final Color info;
   final Color good;
+  final Color goodContainer;
+  final Color onGoodContainer;
   final Color warn;
   final Color danger;
 
@@ -251,6 +255,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     graphPhantomAccent: p.graphPhantomAccent,
     info: p.info,
     good: p.good,
+    goodContainer: p.goodContainer,
+    onGoodContainer: p.onGoodContainer,
     warn: p.warn,
     danger: p.danger,
     skyBorder: p.brandBorder,
@@ -439,6 +445,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     Color? graphPhantomAccent,
     Color? info,
     Color? good,
+    Color? goodContainer,
+    Color? onGoodContainer,
     Color? warn,
     Color? danger,
     Color? skyBorder,
@@ -507,6 +515,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       graphPhantomAccent: graphPhantomAccent ?? this.graphPhantomAccent,
       info: info ?? this.info,
       good: good ?? this.good,
+      goodContainer: goodContainer ?? this.goodContainer,
+      onGoodContainer: onGoodContainer ?? this.onGoodContainer,
       warn: warn ?? this.warn,
       danger: danger ?? this.danger,
       skyBorder: skyBorder ?? this.skyBorder,
@@ -610,6 +620,11 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
           graphPhantomAccent,
       info: Color.lerp(info, other.info, t)!,
       good: Color.lerp(good, other.good, t)!,
+      goodContainer:
+          Color.lerp(goodContainer, other.goodContainer, t) ?? goodContainer,
+      onGoodContainer:
+          Color.lerp(onGoodContainer, other.onGoodContainer, t) ??
+          onGoodContainer,
       warn: Color.lerp(warn, other.warn, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       skyBorder: Color.lerp(skyBorder, other.skyBorder, t)!,

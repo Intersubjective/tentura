@@ -1669,8 +1669,7 @@ class RoomMessageTile extends StatelessWidget {
             child: Text(
               semantic,
               textAlign: TextAlign.start,
-              // Brand, not tertiary: a fact marker is a label, not a
-              // success state (UI review #199).
+              // Fact markers use the brand label color (UI review #199).
               style: theme.textTheme.labelMedium?.copyWith(
                 color: scheme.primary,
                 fontWeight: FontWeight.w600,

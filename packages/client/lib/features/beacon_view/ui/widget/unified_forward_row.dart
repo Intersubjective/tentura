@@ -241,7 +241,7 @@ class UnifiedForwardRow extends StatelessWidget {
     );
 
     final reactionRows = _outgoingReactionRows(
-      scheme,
+      context,
       l10n,
       edge,
       involvementHelpOfferedIds!,
@@ -264,7 +264,7 @@ class UnifiedForwardRow extends StatelessWidget {
   }
 
   List<Widget> _outgoingReactionRows(
-    ColorScheme scheme,
+    BuildContext context,
     L10n l10n,
     ForwardEdge edge,
     Set<String> helpOffered,
@@ -274,6 +274,7 @@ class UnifiedForwardRow extends StatelessWidget {
     Set<String> participationEnded,
     Set<String> declined,
   ) {
+    final scheme = Theme.of(context).colorScheme;
     final id = edge.recipient.id;
     // Cancelled is still history (#396): the row stays, saying so, and no
     // later reaction is credited to a forward that was taken back.
@@ -348,7 +349,7 @@ class UnifiedForwardRow extends StatelessWidget {
         _ReactionLine(
           icon: Icons.check_circle_outline,
           text: l10n.forwardReactionHelpOffered,
-          iconColor: scheme.tertiary,
+          iconColor: context.tt.good,
           alignEnd: false,
         ),
       ];
