@@ -10930,6 +10930,7 @@
   "@personCreateName": {
     "description": "Name field for adding a person to the map."
   },
+  "personCreateEntry": "Add person",
   "personCreateTitle": "New person",
   "personCreateSubtitle": "They’ll appear on your map. You can invite them in the next step.",
   "personCreateAvatar": "Edit avatar",

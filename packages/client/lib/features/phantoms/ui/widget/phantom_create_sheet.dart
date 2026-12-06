@@ -17,9 +17,9 @@ import '../../domain/exception.dart';
 import '../../domain/use_case/phantom_creation_case.dart';
 import 'private_avatar_error.dart';
 
-Future<void> showPhantomCreateSheet(
+Future<void> showAddPerson(
   BuildContext context, {
-  required ConstellationAnchorPosition position,
+  required ConstellationAnchorPosition? position,
   required Future<void> Function(BuildContext) onImportContacts,
   Future<void> Function()? onSaved,
   Future<void> Function(String createdId)? onPersonCreated,
@@ -80,7 +80,7 @@ class _PhantomCreateSheet extends StatefulWidget {
   });
 
   final PhantomCreationCase create;
-  final ConstellationAnchorPosition position;
+  final ConstellationAnchorPosition? position;
   final Future<void> Function()? onSaved;
   final Future<void> Function(String createdId)? onPersonCreated;
   final Future<void> Function(BuildContext) onImportContacts;

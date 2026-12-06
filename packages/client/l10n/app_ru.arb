@@ -6917,6 +6917,7 @@
   "contactImportRowRefused": "Не удалось импортировать этот контакт",
   "contactImportCapReached": "Сначала удалите с карты кого-нибудь, кого ещё нет в Тентуре.",
   "personCreateName": "Имя",
+  "personCreateEntry": "Добавить человека",
   "personCreateTitle": "Новый человек",
   "personCreateSubtitle": "Он появится на вашей карте. Пригласить можно будет следующим шагом.",
   "personCreateAvatar": "Изменить аватар",

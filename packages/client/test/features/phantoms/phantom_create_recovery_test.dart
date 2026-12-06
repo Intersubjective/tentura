@@ -175,7 +175,7 @@ Future<void> _withOpenSheet(
               body: Builder(
                 builder: (context) => TextButton(
                   onPressed: () => unawaited(
-                    showPhantomCreateSheet(
+                    showAddPerson(
                       context,
                       position: const ConstellationAnchorPosition(
                         xUnits: 1,

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
 
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/consts.dart';
@@ -13,10 +12,12 @@ import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/connect/ui/widget/connect_bottom_sheet.dart';
+import 'package:tentura/features/contacts/ui/widget/contact_import_sheet.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -25,6 +26,7 @@ import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_addressee_dialog.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_remove_dialog.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/ui/widget/first_load_gate.dart';
@@ -60,14 +62,10 @@ class _FriendsScreenState extends State<FriendsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   late final InvitationCubit _invitationCubit;
-  late final ScrollController _invitesScrollController;
 
   late final StreamSubscription<String> _authChanges;
 
-  String? _emphasizedInvitationId;
-
-  /// 0 = Pending, 1 = Accepted. Lives here (not inside `_InvitesTabBody`) so
-  /// [_onCreateInvitation] can force the view back to Pending.
+  /// 0 = Pending, 1 = Accepted.
   int _invitesSegment = 0;
 
   var _peopleSearchOpen = false;
@@ -84,7 +82,6 @@ class _FriendsScreenState extends State<FriendsScreen>
     _invitationCubit = InvitationCubit(
       serverChanges: GetIt.I<FriendsCase>().invitationServerChanges,
     );
-    _invitesScrollController = ScrollController();
     if (PhantomFieldAccess.enabled != null) {
       unawaited(_loadPeopleTags());
     }
@@ -105,7 +102,6 @@ class _FriendsScreenState extends State<FriendsScreen>
   void dispose() {
     unawaited(_authChanges.cancel());
     _tabController.dispose();
-    _invitesScrollController.dispose();
     _peopleSearchController
       ..removeListener(_onPeopleSearchTextChanged)
       ..dispose();
@@ -138,57 +134,27 @@ class _FriendsScreenState extends State<FriendsScreen>
     }
   }
 
-  Future<void> _onCreateInvitation(BuildContext context) async {
-    final l10n = L10n.of(context)!;
-
-    if (_tabController.index != 1) {
-      _tabController.animateTo(1);
-      if (!MediaQuery.disableAnimationsOf(context)) {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-      }
-    }
-    if (_invitesSegment != 0) {
-      setState(() => _invitesSegment = 0);
-    }
-
-    final invitation = await _invitationCubit.createInvitation(
-      addresseeName: '',
-    );
-    if (invitation == null || !context.mounted) return;
-
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-
-    setState(() => _emphasizedInvitationId = invitation.id);
-
-    if (disableAnimations) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_invitesScrollController.hasClients || !mounted) return;
-        _invitesScrollController.jumpTo(
-          _invitesScrollController.position.maxScrollExtent,
-        );
-      });
-      setState(() => _emphasizedInvitationId = null);
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_invitesScrollController.hasClients || !mounted) return;
-        _invitesScrollController.animateTo(
-          _invitesScrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      });
-      unawaited(
-        Future<void>.delayed(const Duration(milliseconds: 400)).then((_) {
-          if (mounted) setState(() => _emphasizedInvitationId = null);
-        }),
-      );
-    }
-
-    await ShareCodeDialog.show(
+  Future<void> _addPerson(BuildContext context, FriendsCubit friendsCubit) {
+    final accountId = context.read<ProfileCubit>().state.profile.id;
+    final fieldAccess = PhantomFieldAccess.enabled;
+    return showAddPerson(
       context,
-      header: l10n.labelInvitationCode,
-      link: inviteShareUri(invitation.id),
-      caption: l10n.invitationDualPurposeBody,
+      position: null,
+      onSaved: _refreshPeopleWithoutAccounts,
+      onImportContacts: (context) => showContactImportSheet(
+        context,
+        accountId: accountId,
+        activePersonIds: () =>
+            fieldAccess?.field?.phantoms.map((person) => person.id),
+        namesOnMap: () => [
+          for (final friend in friendsCubit.state.friends.values)
+            friend.shownName,
+          for (final person
+              in fieldAccess?.field?.phantoms ?? const <Phantom>[])
+            person.displayName,
+        ],
+        onImported: _refreshPeopleWithoutAccounts,
+      ),
     );
   }
 
@@ -247,7 +213,8 @@ class _FriendsScreenState extends State<FriendsScreen>
               compact: compact,
               searchOpen: _peopleSearchOpen,
               onSearch: _togglePeopleSearch,
-              onCreateInvitation: () => unawaited(_onCreateInvitation(context)),
+              onCreateInvitation: () =>
+                  unawaited(_addPerson(context, friendsCubit)),
               onScanInvitationQr: () =>
                   unawaited(ConnectBottomSheet.show(context)),
               onBlockedPeople: () =>
@@ -295,7 +262,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                       peopleSearchController: _peopleSearchController,
                       onClosePeopleSearch: _closePeopleSearch,
                       onCreateInvitation: () =>
-                          unawaited(_onCreateInvitation(context)),
+                          unawaited(_addPerson(context, friendsCubit)),
                       additionalPeople: people.isEmpty
                           ? null
                           : PeopleWithoutAccounts(
@@ -308,14 +275,12 @@ class _FriendsScreenState extends State<FriendsScreen>
                     ),
                     _InvitesTabBody(
                       invitationCubit: _invitationCubit,
-                      scrollController: _invitesScrollController,
-                      emphasizedInvitationId: _emphasizedInvitationId,
                       l10n: l10n,
                       segment: _invitesSegment,
                       onSegmentChanged: (i) =>
                           setState(() => _invitesSegment = i),
                       onCreateInvitation: () =>
-                          unawaited(_onCreateInvitation(context)),
+                          unawaited(_addPerson(context, friendsCubit)),
                       peopleWithoutAccounts: {
                         for (final person in people) person.id: person,
                       },
@@ -399,7 +364,7 @@ class FriendsListBody extends StatelessWidget {
                             icon: Icons.people_outline,
                             title: l10n.friendsEmptyTitle,
                             body: l10n.friendsEmptyBody,
-                            actionLabel: l10n.friendsCreateInvitation,
+                            actionLabel: l10n.personCreateEntry,
                             onAction: onCreateInvitation,
                           ),
                         ),
@@ -478,7 +443,7 @@ class FriendsListBody extends StatelessWidget {
                               child: FilledButton.tonalIcon(
                                 key: const Key('Friends.InviteFooter'),
                                 icon: const Icon(Icons.person_add_alt_1),
-                                label: Text(l10n.friendsInviteMore),
+                                label: Text(l10n.personCreateEntry),
                                 onPressed: onCreateInvitation,
                               ),
                             ),
@@ -521,8 +486,6 @@ Future<void> _showPersonWithoutAccount(BuildContext context, Phantom person) =>
 class _InvitesTabBody extends StatelessWidget {
   const _InvitesTabBody({
     required this.invitationCubit,
-    required this.scrollController,
-    required this.emphasizedInvitationId,
     required this.l10n,
     required this.segment,
     required this.onSegmentChanged,
@@ -531,8 +494,6 @@ class _InvitesTabBody extends StatelessWidget {
   });
 
   final InvitationCubit invitationCubit;
-  final ScrollController scrollController;
-  final String? emphasizedInvitationId;
   final L10n l10n;
 
   /// 0 = Pending, 1 = Accepted.
@@ -586,8 +547,6 @@ class _InvitesTabBody extends StatelessWidget {
               buildWhen: (_, c) => c.isSuccess,
               builder: (_, state) => _InvitesSegmentList(
                 invitationCubit: invitationCubit,
-                scrollController: scrollController,
-                emphasizedInvitationId: emphasizedInvitationId,
                 l10n: l10n,
                 isAccepted: isAccepted,
                 segmentInvites: isAccepted
@@ -608,8 +567,6 @@ class _InvitesTabBody extends StatelessWidget {
 class _InvitesSegmentList extends StatelessWidget {
   const _InvitesSegmentList({
     required this.invitationCubit,
-    required this.scrollController,
-    required this.emphasizedInvitationId,
     required this.l10n,
     required this.isAccepted,
     required this.segmentInvites,
@@ -619,8 +576,6 @@ class _InvitesSegmentList extends StatelessWidget {
   });
 
   final InvitationCubit invitationCubit;
-  final ScrollController scrollController;
-  final String? emphasizedInvitationId;
   final L10n l10n;
   final bool isAccepted;
   final List<InvitationEntity> segmentInvites;
@@ -634,7 +589,6 @@ class _InvitesSegmentList extends StatelessWidget {
     final scheme = theme.colorScheme;
     final tt = context.tt;
     final onSurfaceVariant = scheme.onSurfaceVariant;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     final peopleInvites = segmentInvites
         .where((i) => i.beaconId == null || i.beaconId!.isEmpty)
@@ -652,7 +606,7 @@ class _InvitesSegmentList extends StatelessWidget {
     final beaconGroupKeys = beaconGroups.keys.toList()..sort();
 
     return CustomScrollView(
-      controller: scrollController,
+      primary: false,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         if (segmentInvites.isEmpty)
@@ -703,7 +657,6 @@ class _InvitesSegmentList extends StatelessWidget {
               itemBuilder: (context, i) => _buildInviteTile(
                 context,
                 invitation: peopleInvites[i],
-                disableAnimations: disableAnimations,
                 isBeaconSection: false,
               ),
             ),
@@ -744,7 +697,6 @@ class _InvitesSegmentList extends StatelessWidget {
                 itemBuilder: (context, i) => _buildInviteTile(
                   context,
                   invitation: beaconGroups[groupTitle]![i],
-                  disableAnimations: disableAnimations,
                   isBeaconSection: true,
                 ),
               ),
@@ -758,7 +710,6 @@ class _InvitesSegmentList extends StatelessWidget {
   Widget _buildInviteTile(
     BuildContext context, {
     required InvitationEntity invitation,
-    required bool disableAnimations,
     required bool isBeaconSection,
   }) {
     if (segmentInvites.length > kFetchListOffset &&
@@ -792,8 +743,6 @@ class _InvitesSegmentList extends StatelessWidget {
       );
     }
 
-    final emphasize =
-        invitation.id == emphasizedInvitationId && !disableAnimations;
     final addressee = invitation.addresseeName;
     final isPersonal = invitation.phantomId != null;
     final person = peopleWithoutAccounts[invitation.phantomId];
@@ -803,7 +752,6 @@ class _InvitesSegmentList extends StatelessWidget {
     return RelativeTimestampTicker(
       key: ValueKey(invitation),
       builder: (_) => _InviteListTile(
-        emphasize: emphasize,
         title: name,
         subtitle: isPersonal
             ? null
@@ -910,7 +858,6 @@ class _AcceptedEmptyState extends StatelessWidget {
 
 class _InviteListTile extends StatelessWidget {
   const _InviteListTile({
-    required this.emphasize,
     required this.title,
     required this.subtitle,
     required this.onEdit,
@@ -918,7 +865,6 @@ class _InviteListTile extends StatelessWidget {
     required this.onTap,
   });
 
-  final bool emphasize;
   final String title;
   final String? subtitle;
   final Future<void> Function()? onEdit;
@@ -932,7 +878,7 @@ class _InviteListTile extends StatelessWidget {
     final tt = context.tt;
     const touchTarget = BoxConstraints(minWidth: 44, minHeight: 44);
 
-    final tile = ListTile(
+    return ListTile(
       contentPadding: EdgeInsets.symmetric(
         horizontal: tt.screenHPadding,
         vertical: tt.sectionGap,
@@ -966,22 +912,6 @@ class _InviteListTile extends StatelessWidget {
         ],
       ),
       onTap: onTap,
-    );
-
-    if (!emphasize) return tile;
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, (1 - t) * 8),
-          child: child,
-        ),
-      ),
-      child: tile,
     );
   }
 }
