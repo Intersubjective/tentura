@@ -14,12 +14,16 @@ ISOLATED = "test/data/database/main_db_scope_admission_pg_test.dart"
 EXCLUSIONS = ["-x", "perf", "-x", "load"]
 
 
-def dry_run(*files):
-    out = subprocess.run(
-        ["bash", str(ROOT / "scripts/run_tests.sh"), "--dry-run", "-j", "2", "server-files", *files],
-        capture_output=True, text=True, check=True, cwd=ROOT,
-        env={**os.environ, "TENTURA_TEST_CHUNK": "2"},
-    ).stderr
+def invoke_dry_run(*files, repo=ROOT, check=True):
+    return subprocess.run(
+        ["bash", str(repo / "scripts/run_tests.sh"), "--dry-run", "-j", "2", "server-files", *files],
+        capture_output=True, text=True, check=check, cwd=repo, timeout=15,
+        env={**os.environ, "TENTURA_TEST_CHUNK": "2", "LC_ALL": "C"},
+    )
+
+
+def dry_run(*files, repo=ROOT):
+    out = invoke_dry_run(*files, repo=repo).stderr
     prefix = "[run-tests] dart test "
     return [
         line.removeprefix(prefix).split(" (timeout ", 1)[0].split()
@@ -102,6 +106,80 @@ class ServerFilesOptionsTest(unittest.TestCase):
             "test", "-j", "2", *EXCLUSIONS,
             name_filter, "--reporter", "expanded", NORMAL,
         ]])
+
+
+class ServerFilesDirectorySelectionTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name)
+        scripts = self.repo / "scripts"
+        scripts.mkdir()
+        shutil.copy2(ROOT / "scripts/run_tests.sh", scripts / "run_tests.sh")
+        (self.repo / "packages/server/test").mkdir(parents=True)
+
+    def write_test_source(self, path, *tags):
+        target = self.repo / "packages/server" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        header = f"@Tags({list(tags)!r})\n" if tags else ""
+        target.write_text(f"{header}library;\n")
+
+    def test_directory_selection_requires_an_existing_path_and_expands_sorted_test_files(self):
+        directory = "test/selected"
+        missing = invoke_dry_run(directory, repo=self.repo, check=False)
+        self.assertEqual(missing.returncode, 2, missing.stderr)
+        self.assertIn(f"malformed command: test path not found: {directory}\n", missing.stderr)
+        self.assertNotIn("dart test ", missing.stderr + missing.stdout)
+
+        first = f"{directory}/a_test.dart"
+        nested = f"{directory}/nested/deeper/b_test.dart"
+        last = f"{directory}/z_test.dart"
+        for path in (last, nested, f"{directory}/nested/helper.dart", first):
+            self.write_test_source(path)
+
+        shared_options = ["-j", "2", *EXCLUSIONS]
+        selected_paths = []
+        for command in dry_run(directory, repo=self.repo):
+            self.assertEqual(command[:len(shared_options)], shared_options)
+            selected_paths.extend(command[len(shared_options):])
+        self.assertEqual(selected_paths, [first, nested, last])
+
+    def test_directory_and_explicit_selection_classify_tagged_tests_identically(self):
+        directory = "test/selected"
+        isolated = f"{directory}/isolated_test.dart"
+        mr = f"{directory}/mr_test.dart"
+        plain = f"{directory}/plain_test.dart"
+        self.write_test_source(isolated, "pg", "multi-connection", "rss-isolated")
+        self.write_test_source(mr, "pg", "mr")
+        self.write_test_source(plain)
+
+        explicit = dry_run(isolated, mr, plain, repo=self.repo)
+        self.assertEqual(
+            explicit,
+            [
+                ["-j", "2", *EXCLUSIONS, plain],
+                ["-j", "1", *EXCLUSIONS, mr],
+                ["-j", "1", *EXCLUSIONS, isolated],
+            ],
+        )
+        self.assertEqual(dry_run(directory, repo=self.repo), explicit)
+
+    def test_multiple_directories_and_an_explicit_file_join_their_tagged_runs(self):
+        plain = "test/selected/plain_test.dart"
+        mr = "test/also_selected/mr_test.dart"
+        outside = "test/outside_test.dart"
+        self.write_test_source(plain)
+        self.write_test_source(mr, "pg", "mr")
+        self.write_test_source(outside, "pg", "rss-isolated")
+
+        self.assertEqual(
+            dry_run("test/selected", outside, "test/also_selected", repo=self.repo),
+            [
+                ["-j", "2", *EXCLUSIONS, plain],
+                ["-j", "1", *EXCLUSIONS, mr],
+                ["-j", "1", *EXCLUSIONS, outside],
+            ],
+        )
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
 # suites never overlap). Use this instead of hand-written `dart test` lines.
 #
 # Profiles (run from the repo root):
-#   server-files <test files...>  server suites you name (pg allowed)
+#   server-files <test paths...>  server suites you name (pg allowed)
 #   server-affected               server tests the files changed vs HEAD reach
 #                                 (scripts/affected_tests.py; a rerun on the
 #                                 same HEAD runs only what changed since the
@@ -27,6 +27,7 @@
 # Options (before the profile): --dry-run prints the commands; -j N overrides
 # the computed concurrency. Never run perf or load suites here: they are
 # manual measurements on an idle machine.
+# The -files profiles expand directories recursively to sorted *_test.dart paths.
 #
 # Concurrency: -j = clamp(MemAvailable / per-suite budget, 1, profile cap),
 # read once at start. Budgets and caps come from the measurements in
@@ -337,16 +338,14 @@ client_run() {
       native=1
     else
       vm+=("$f")
-      if [[ -d "$ROOT/packages/client/$f" && "$native_test" == "${f%/}/"* ]]; then
-        native=1
-      fi
     fi
   done
-  # No paths is the complete client profile, including the native regression.
-  (( $# > 0 )) || native=1
+  # With no paths or filters, include the native regression in the full run.
+  (( $# > 0 || ${#test_options[@]} > 0 )) || native=1
   if (( $# == 0 || ${#vm[@]} > 0 )); then
     (cd "$ROOT/packages/client" && run 60m flutter test -j "$j" \
-      --dart-define=ENV=test --dart-define-from-file=env/test.env "${vm[@]}") || rc=1
+      --dart-define=ENV=test --dart-define-from-file=env/test.env \
+      "${test_options[@]}" "${vm[@]}") || rc=1
   fi
   if (( native )); then
     (cd "$ROOT/packages/client" && run 8m node "$native_runner") || rc=1
@@ -354,9 +353,9 @@ client_run() {
   return "$rc"
 }
 
-test_paths=() test_options=()
+test_paths=() test_options=() paths_requested=0
 parse_file_args() {
-  local package_dir="$ROOT/packages/${profile%-files}" path resolved
+  local package_dir="$ROOT/packages/${profile%-files}" path resolved file fd find_pid
   while (( $# )); do
     path="$1"; shift
     case "$path" in
@@ -375,7 +374,23 @@ parse_file_args() {
       printf 'malformed command: test path not found: %s\n' "$path" >&2
       exit 2
     fi
-    test_paths+=("$path")
+    paths_requested=1
+    # Tag and browser routing use paths relative to the package.
+    if [[ "$path" == /* || -d "$resolved" ]]; then
+      path="$(realpath --relative-to="$package_dir" -- "$resolved")"
+    fi
+    if [[ -d "$resolved" ]]; then
+      [[ "$path" != . ]] || path=""
+      exec {fd}< <(cd "$package_dir" && find "./$path" -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
+      find_pid=$!
+      while IFS= read -r -d '' -u "$fd" file; do
+        test_paths+=("${file#./}")
+      done
+      exec {fd}<&-
+      wait "$find_pid"
+    else
+      test_paths+=("$path")
+    fi
   done
 }
 
@@ -397,7 +412,11 @@ case "$profile" in
     server_pg
     if touches_mr_area; then server_mr; else log "server-mr skipped: no Field/visibility/trust change"; fi
     ;;
-  client-files) client_run "$@" ;;
+  client-files)
+    if (( ! paths_requested || ${#test_paths[@]} > 0 )); then
+      client_run "${test_paths[@]}"
+    fi
+    ;;
   client-affected)
     affected_tests t packages/client
     if (( ${#t[@]} == 0 )); then log "no affected client tests"; else client_run "${t[@]}"; fi
