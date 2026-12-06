@@ -636,6 +636,8 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
           }
         },
         child: ListView(
+          // Floating labels on the first field sit above the border (#339).
+          clipBehavior: Clip.none,
           children: [
             _copiedFromBanner(tt),
             const BroughtFactsSection(),
@@ -702,6 +704,33 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
 
   static final _descriptionCounterFrom = (kBeaconDescriptionMaxLength * 0.8)
       .floor();
+
+  /// When [BoxConstraints.maxHeight] is unbounded (a [ListView] child), the
+  /// multiline description must not use `maxLines: null`; web text-input uses
+  /// the editable render box size on every frame and can encode NaN/Infinity
+  /// (#1395). Matches the capped-lines pattern in profile edit.
+  static const _descriptionMaxLinesInScroll = 16;
+
+  int _descriptionMaxLines(
+    BoxConstraints constraints,
+    TextStyle style,
+    TextDirection textDirection,
+  ) {
+    const minLines = 4;
+    if (!constraints.maxHeight.isFinite) {
+      return _descriptionMaxLinesInScroll;
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: 'A', style: style),
+      maxLines: 1,
+      textDirection: textDirection,
+    )..layout();
+    final lineHeight = painter.height;
+    if (lineHeight <= 0) {
+      return _descriptionMaxLinesInScroll;
+    }
+    return (constraints.maxHeight / lineHeight).floor().clamp(minLines, 48);
+  }
 
   String? _titleError({required bool show}) {
     if (!show) return null;
@@ -802,66 +831,76 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
       builder: (context, state) {
         final show = _descriptionBlurred || state.showValidationHints;
         final error = _descriptionError(show: show);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              identifier: TestIds.requestDescription,
-              textField: true,
-              child: TextFormField(
-                key: TestIds.key(TestIds.requestDescription),
-                focusNode: _descriptionFocus,
-                controller: _descriptionController,
-                style: tenturaFormFieldTextStyle(context),
-                keyboardType: TextInputType.multiline,
-                minLines: 4,
-                maxLines: null,
-                maxLength: kBeaconDescriptionMaxLength,
-                inputFormatters: [
-                  CodeUnitLengthLimitingTextInputFormatter(
-                    kBeaconDescriptionMaxLength,
-                    onTruncated: () => _descriptionCutThisEdit = true,
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final fieldStyle = tenturaFormFieldTextStyle(context);
+            final maxLines = _descriptionMaxLines(
+              constraints,
+              fieldStyle,
+              Directionality.of(context),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  identifier: TestIds.requestDescription,
+                  textField: true,
+                  child: TextFormField(
+                    key: TestIds.key(TestIds.requestDescription),
+                    focusNode: _descriptionFocus,
+                    controller: _descriptionController,
+                    style: fieldStyle,
+                    keyboardType: TextInputType.multiline,
+                    minLines: 4,
+                    maxLines: maxLines,
+                    maxLength: kBeaconDescriptionMaxLength,
+                    inputFormatters: [
+                      CodeUnitLengthLimitingTextInputFormatter(
+                        kBeaconDescriptionMaxLength,
+                        onTruncated: () => _descriptionCutThisEdit = true,
+                      ),
+                    ],
+                    onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                    onChanged: (v) {
+                      _cubit.setDescription(v);
+                      setState(() {
+                        _descriptionShortened = _descriptionCutThisEdit;
+                        _descriptionCutThisEdit = false;
+                      });
+                    },
+                    onSaved: (value) => _cubit.setDescription(value ?? ''),
+                    decoration: tenturaFormFieldDecoration(
+                      context,
+                      labelText: _l10n.beaconCreateDescriptionHint,
+                      errorText: error,
+                      alignLabelWithHint: true,
+                    ).copyWith(counterText: ''),
                   ),
-                ],
-                onTapOutside: (_) => FocusScope.of(context).unfocus(),
-                onChanged: (v) {
-                  _cubit.setDescription(v);
-                  setState(() {
-                    _descriptionShortened = _descriptionCutThisEdit;
-                    _descriptionCutThisEdit = false;
-                  });
-                },
-                onSaved: (value) => _cubit.setDescription(value ?? ''),
-                decoration: tenturaFormFieldDecoration(
-                  context,
-                  labelText: _l10n.beaconCreateDescriptionHint,
-                  errorText: error,
-                  alignLabelWithHint: true,
-                ).copyWith(counterText: ''),
-              ),
-            ),
-            if (_descriptionShortened) _shortenedNotice(tt),
-            ListenableBuilder(
-              listenable: _descriptionController,
-              builder: (context, _) {
-                // Code units, as the validators and the server count them.
-                final n = _descriptionController.text.length;
-                return Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: n >= _descriptionCounterFrom
-                      ? Text(
-                          '$n/$kBeaconDescriptionMaxLength',
-                          style: TenturaText.withTabular(
-                            TenturaText.bodySmall(
-                              error != null ? tt.danger : tt.textMuted,
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                );
-              },
-            ),
-          ],
+                ),
+                if (_descriptionShortened) _shortenedNotice(tt),
+                ListenableBuilder(
+                  listenable: _descriptionController,
+                  builder: (context, _) {
+                    // Code units, as the validators and the server count them.
+                    final n = _descriptionController.text.length;
+                    return Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: n >= _descriptionCounterFrom
+                          ? Text(
+                              '$n/$kBeaconDescriptionMaxLength',
+                              style: TenturaText.withTabular(
+                                TenturaText.bodySmall(
+                                  error != null ? tt.danger : tt.textMuted,
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    );
+                  },
+                ),
+              ],
+            );
+          },
         );
       },
     );
