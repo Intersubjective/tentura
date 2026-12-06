@@ -38,6 +38,8 @@ Future<void> showPhantomCreateSheet(
   );
 }
 
+enum _DraftAvatarAction { emoji, photo, remove }
+
 enum _InviteAction { share, copy }
 
 sealed class _InviteFeedback {
@@ -95,6 +97,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   late final _tagsLoaded = widget.create.loadTags();
   String _name = '';
   String _note = '';
+  bool _noteExpanded = false;
   String? _emoji;
   ImagePicked? _photo;
   bool _busy = false;
@@ -105,6 +108,8 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     final name = _name.trim();
     return name.runes.length >= kTitleMinLength ? name : null;
   }
+
+  bool get _canEditDraft => !_busy && !widget.create.hasStarted;
 
   bool get _noteTooLong => _note.runes.length > kPersonNoteMaxLength;
 
@@ -270,70 +275,83 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     }
   }
 
+  Future<void> _editAvatar(_DraftAvatarAction action) async {
+    if (!_canEditDraft) return;
+    switch (action) {
+      case _DraftAvatarAction.emoji:
+        await _pickEmoji();
+      case _DraftAvatarAction.photo:
+        await _pickPhoto();
+      case _DraftAvatarAction.remove:
+        setState(() {
+          _emoji = null;
+          _photo = null;
+        });
+    }
+  }
+
   List<Widget> _draftFields(
     L10n l10n,
     TenturaTokens tt,
     TextTheme textTheme,
   ) {
-    final canEdit = !_busy && !widget.create.hasStarted;
+    final canEdit = _canEditDraft;
+    final photo = _photo;
+    final emoji = _emoji;
     return [
-      OutlinedButton(
-        onPressed: canEdit ? _importContacts : null,
-        child: Text(l10n.contactImportEntry),
-      ),
+      Text(l10n.personCreateSubtitle),
       SizedBox(height: tt.sectionGap),
-      TextField(
-        decoration: InputDecoration(
-          labelText: l10n.personCreateName,
-        ),
-        enabled: canEdit,
-        textCapitalization: TextCapitalization.words,
-        inputFormatters: const [
-          CodePointLengthLimitingTextInputFormatter(
-            kTitleMaxLength,
-          ),
-        ],
-        onChanged: (name) => setState(() => _name = name),
-      ),
-      SizedBox(height: tt.rowGap),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: OutlinedButton.icon(
-          onPressed: canEdit ? _pickEmoji : null,
-          icon: switch (_emoji) {
-            final emoji? => Text(emoji),
-            null => const Icon(Icons.emoji_emotions_outlined),
-          },
-          label: Text(l10n.composerEmojiButtonTooltip),
-        ),
-      ),
-      SizedBox(height: tt.rowGap),
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: tt.tightGap,
+      Row(
         children: [
-          if (_photo case final photo?)
-            ClipOval(
-              child: Image.memory(
-                photo.bytes,
-                width: tt.avatarSize,
-                height: tt.avatarSize,
-                fit: BoxFit.cover,
+          PopupMenuButton<_DraftAvatarAction>(
+            enabled: canEdit,
+            tooltip: l10n.personCreateAvatar,
+            onSelected: _editAvatar,
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: _DraftAvatarAction.emoji,
+                child: Text(l10n.composerEmojiButtonTooltip),
               ),
-            ),
-          OutlinedButton.icon(
-            onPressed: canEdit ? _pickPhoto : null,
-            icon: const Icon(Icons.add_a_photo_outlined),
-            label: Text(
-              _photo == null ? l10n.personPhotoAdd : l10n.personPhotoChange,
+              PopupMenuItem(
+                value: _DraftAvatarAction.photo,
+                child: Text(
+                  photo == null ? l10n.personPhotoAdd : l10n.personPhotoChange,
+                ),
+              ),
+              if (photo != null || emoji != null)
+                PopupMenuItem(
+                  value: _DraftAvatarAction.remove,
+                  child: Text(l10n.personCreateAvatarRemove),
+                ),
+            ],
+            child: CircleAvatar(
+              radius: kMinInteractiveDimension / 2,
+              child: switch ((photo, emoji)) {
+                (final image?, _) => ClipOval(
+                  child: Image.memory(
+                    image.bytes,
+                    width: kMinInteractiveDimension,
+                    height: kMinInteractiveDimension,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                (null, final emoji?) => Text(emoji),
+                (null, null) => const Icon(Icons.person_outline),
+              },
             ),
           ),
-          if (_photo != null)
-            IconButton(
-              tooltip: l10n.personPhotoRemove,
-              onPressed: canEdit ? () => setState(() => _photo = null) : null,
-              icon: const Icon(Icons.delete_outline),
+          SizedBox(width: tt.avatarTextGap),
+          Expanded(
+            child: TextField(
+              decoration: InputDecoration(labelText: l10n.personCreateName),
+              enabled: canEdit,
+              textCapitalization: TextCapitalization.words,
+              inputFormatters: const [
+                CodePointLengthLimitingTextInputFormatter(kTitleMaxLength),
+              ],
+              onChanged: (name) => setState(() => _name = name),
             ),
+          ),
         ],
       ),
       SizedBox(height: tt.rowGap),
@@ -368,18 +386,29 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
           );
         },
       ),
-      SizedBox(height: tt.sectionGap),
-      TextField(
-        readOnly: !canEdit,
-        minLines: 2,
-        maxLines: 4,
-        decoration: InputDecoration(
-          labelText: l10n.personNoteLabel,
-          hintText: l10n.personNoteAddHint,
-          errorText: _noteTooLong ? l10n.personNoteTooLong : null,
+      SizedBox(height: tt.rowGap),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: canEdit && _note.isEmpty
+              ? () => setState(() => _noteExpanded = !_noteExpanded)
+              : null,
+          icon: Icon(_noteExpanded ? Icons.expand_less : Icons.expand_more),
+          label: Text(l10n.personCreateNote),
         ),
-        onChanged: (note) => setState(() => _note = note),
       ),
+      if (_noteExpanded)
+        TextField(
+          readOnly: !canEdit,
+          minLines: 2,
+          maxLines: 4,
+          decoration: InputDecoration(
+            labelText: l10n.personNoteLabel,
+            hintText: l10n.personNoteAddHint,
+            errorText: _noteTooLong ? l10n.personNoteTooLong : null,
+          ),
+          onChanged: (note) => setState(() => _note = note),
+        ),
     ];
   }
 
@@ -525,7 +554,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                         Expanded(
                           child: step == null
                               ? Text(
-                                  l10n.personCreateCanvasAction,
+                                  l10n.personCreateTitle,
                                   style: textTheme.titleLarge,
                                 )
                               : Semantics(
@@ -576,6 +605,10 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                             ? _save
                             : null,
                         child: Text(l10n.personCreateAddToMap),
+                      ),
+                      TextButton(
+                        onPressed: _canEditDraft ? _importContacts : null,
+                        child: Text(l10n.personCreateImportContacts),
                       ),
                     ] else
                       ..._inviteActions(l10n, step),

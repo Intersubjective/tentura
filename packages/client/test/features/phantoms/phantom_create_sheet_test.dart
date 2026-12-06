@@ -161,7 +161,7 @@ void main() {
           );
           expect(handle, findsOneWidget);
 
-          final title = find.text(copy.personCreateCanvasAction);
+          final title = find.text(copy.personCreateTitle);
           expect(title, findsOneWidget);
           final scrollable = find
               .ancestor(

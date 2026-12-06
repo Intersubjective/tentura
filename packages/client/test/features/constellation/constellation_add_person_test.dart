@@ -738,11 +738,11 @@ void main() {
         await _enterName(tester, '  Anna  ');
 
         const emoji = '😀';
-        final emojiControl = find.byTooltip('Emoji').evaluate().isEmpty
-            ? find.text('Emoji')
-            : find.byTooltip('Emoji');
-        await _tap(tester, emojiControl);
+        final copy = lookupL10n(const Locale('en'));
+        await _tap(tester, find.byTooltip(copy.personCreateAvatar));
+        await _tap(tester, find.text(copy.composerEmojiButtonTooltip));
         await _tap(tester, find.text(emoji).hitTestable().first);
+        await tester.pump(kTenturaSheetCloseTapShield);
         await _addThenSkip(tester, 'en', 'Anna');
 
         field.expectCreatedAt(scene, emoji: emoji);
@@ -1031,15 +1031,13 @@ void main() {
       }
 
       expectRussianField(name);
-      for (final english in ['Emoji', 'Tags']) {
-        final label = _localized(en, ru, english);
-        expect(
-          find.text(label).evaluate().isNotEmpty ||
-              find.byTooltip(label).evaluate().isNotEmpty,
-          isTrue,
-          reason: 'the sheet shows the Russian label $label',
-        );
-      }
+      final tags = _localized(en, ru, 'Tags');
+      expect(find.text(tags).hitTestable(), findsOneWidget);
+      final avatar = _localized(en, ru, 'Edit avatar');
+      await _tap(tester, find.byTooltip(avatar));
+      final emoji = _localized(en, ru, 'Emoji');
+      expect(find.text(emoji).hitTestable(), findsOneWidget);
+      await _dismissOverlay(tester);
       await tester.ensureVisible(name);
       await tester.enterText(name, 'Анна');
       await tester.pump();

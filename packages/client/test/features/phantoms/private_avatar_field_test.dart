@@ -132,7 +132,12 @@ void main() {
               final controls = await _openAddPerson(tester, _ru, name: 'Sam');
               final preview = _in(controls, find.byType(Image));
               if (hasDraftPhoto) {
-                await _tapPhoto(tester, controls, _ru, _PhotoAction.add);
+                await _chooseDraftPhoto(
+                  tester,
+                  controls,
+                  _ru,
+                  _PhotoAction.add,
+                );
                 expect(preview, findsOneWidget);
                 wire.chooseNextPhoto(rejected.pick);
               } else {
@@ -142,10 +147,7 @@ void main() {
               final action = hasDraftPhoto
                   ? _PhotoAction.change
                   : _PhotoAction.add;
-              await _press(
-                tester,
-                _expectPhotoControl(tester, controls, _ru, action),
-              );
+              await _chooseDraftPhoto(tester, controls, _ru, action);
               await pumpPrivatePhotoFeedback(tester);
               final invalidPickSnack = privatePhotoSnackMessages(tester, l10n);
               final previews = tester.widgetList<Image>(preview).map((widget) {
@@ -153,15 +155,11 @@ void main() {
                 return provider is MemoryImage &&
                     listEquals(provider.bytes, validPrivatePhoto.bytes);
               }).toList();
-              final photoButton = find.widgetWithText(
-                OutlinedButton,
-                hasDraftPhoto ? l10n.personPhotoChange : l10n.personPhotoAdd,
-              );
               final enabledPhotoButtons = tester
-                  .widgetList<OutlinedButton>(
-                    photoButton,
+                  .widgetList<PopupMenuButton<dynamic>>(
+                    _draftAvatarMenu(controls, _ru),
                   )
-                  .where((button) => button.onPressed != null)
+                  .where((button) => button.enabled)
                   .length;
               final pickException = tester.takeException();
               final prematureUploads = wire.uploads.length;
@@ -606,18 +604,20 @@ void main() {
             expect(_node(wire.createdIds.single), findsOneWidget);
           }
           final sheet = await _openAddPerson(tester, locale, name: 'Sam');
-          await _tapPhoto(tester, sheet, locale, _PhotoAction.add);
+          await _chooseDraftPhoto(tester, sheet, locale, _PhotoAction.add);
           expect(wire.picks, 1);
           expect(wire.uploads, isEmpty, reason: 'The person is still unsaved');
-          for (final action in [_PhotoAction.change, _PhotoAction.remove]) {
-            if (locale == _ru) {
-              expect(_photoControl(sheet, _en, action), findsNothing);
-            }
-            // Some sheet presentations offer actions on the draft photo.
-            if (_photoControl(sheet, locale, action).evaluate().isNotEmpty) {
-              _expectPhotoControl(tester, sheet, locale, action);
-            }
-          }
+          await _tap(tester, _draftAvatarMenu(sheet, locale));
+          final menu = find.byWidgetPredicate(
+            (widget) => widget is PopupMenuItem<dynamic>,
+          );
+          _expectPhotoControl(tester, menu, locale, _PhotoAction.change);
+          expect(
+            _in(menu, find.text(lookupL10n(locale).personCreateAvatarRemove)),
+            findsOneWidget,
+          );
+          await tester.binding.handlePopRoute();
+          await _settle(tester);
           _expectPublicCopy(sheet);
           await _tap(tester, addPersonAction(language));
           expect(personAddedHeading(language, 'Sam'), findsOneWidget);
@@ -889,7 +889,7 @@ Future<Finder> _openAddPerson(
   await _tap(tester, find.text(l10n.personCreateAction));
   final sheet = find
       .ancestor(
-        of: find.text(l10n.personCreateCanvasAction),
+        of: find.text(l10n.personCreateTitle),
         matching: find.byType(SingleChildScrollView),
       )
       .first;
@@ -899,6 +899,28 @@ Future<Finder> _openAddPerson(
   await tester.pump();
   _expectPublicCopy(sheet);
   return sheet;
+}
+
+Finder _draftAvatarMenu(Finder sheet, Locale locale) => _in(
+  sheet,
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is PopupMenuButton<dynamic> &&
+        widget.tooltip == lookupL10n(locale).personCreateAvatar,
+  ),
+);
+
+Future<void> _chooseDraftPhoto(
+  WidgetTester tester,
+  Finder sheet,
+  Locale locale,
+  _PhotoAction action,
+) async {
+  await _tap(tester, _draftAvatarMenu(sheet, locale));
+  final menu = find.byWidgetPredicate(
+    (widget) => widget is PopupMenuItem<dynamic>,
+  );
+  await _tap(tester, _expectPhotoControl(tester, menu, locale, action));
 }
 
 enum _PhotoAction { add, change, remove }

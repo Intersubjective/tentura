@@ -55,7 +55,7 @@ void main() {
 
         await owner.removeFromAnotherSession();
         expect(owner.activePeople, hasLength(privatePersonLimit - 1));
-        expect(find.text(copy.personCreateCanvasAction), findsOneWidget);
+        expect(find.text(copy.personCreateTitle), findsOneWidget);
 
         await _retrySave(tester, owner, copy);
         expect(owner.activePeople, hasLength(privatePersonLimit));
@@ -110,7 +110,7 @@ void _expectRefusedCreate(WidgetTester tester, _OwnerPeople owner, L10n copy) {
   expect(tester.takeException(), isNull);
   expect(owner.requestedNames, [_name]);
   expect(owner.activePeople.values, isNot(contains(_name)));
-  expect(find.text(copy.personCreateCanvasAction), findsOneWidget);
+  expect(find.text(copy.personCreateTitle), findsOneWidget);
   expect(
     tester
         .widget<EditableText>(
@@ -142,7 +142,7 @@ Future<void> _retrySave(
     owner.sent.map((call) => call.operationName),
     isNot(contains('PhantomInviteEnsure')),
   );
-  expect(find.text(copy.personCreateCanvasAction), findsNothing);
+  expect(find.text(copy.personCreateTitle), findsNothing);
   expect(personAddedHeading(copy.localeName, _name), findsOneWidget);
   expect(skipPersonInvite(copy.localeName), findsOneWidget);
 }

@@ -10928,8 +10928,14 @@
   "@contactImportShortName": {"placeholders": {"min": {"type": "int"}}},
   "personCreateName": "Name",
   "@personCreateName": {
-    "description": "Name field for a person who is not on Tentura."
+    "description": "Name field for adding a person to the map."
   },
+  "personCreateTitle": "New person",
+  "personCreateSubtitle": "They’ll appear on your map. You can invite them in the next step.",
+  "personCreateAvatar": "Edit avatar",
+  "personCreateAvatarRemove": "Remove avatar",
+  "personCreateNote": "Note",
+  "personCreateImportContacts": "Import from contacts…",
   "personCreateAddToMap": "Add to map",
   "personCreateSavedHeading": "{name} is now on your map",
   "@personCreateSavedHeading": {

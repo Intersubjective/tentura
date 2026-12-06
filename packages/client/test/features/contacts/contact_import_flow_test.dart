@@ -47,7 +47,8 @@ import '../../support/test_realtime_sync.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import '../phantoms/fixtures/private_avatar_wire.dart';
 
-const _entry = 'Import from contacts';
+const _entry = 'Import from contacts…';
+const _checklistTitle = 'Import from contacts';
 const _import = 'Import';
 const _usePhoto = 'Use their photo as my private picture';
 const _keepDetails = 'Keep phone/email privately';
@@ -192,7 +193,7 @@ void main() {
               tester,
               _ContactPicker(file),
               (flow) async {
-                await flow.openPicker(label: l10n.contactImportEntry);
+                await flow.openPicker(label: l10n.personCreateImportContacts);
                 final search = _searchField(russian: russian);
                 expect(search, findsOneWidget);
                 expect(
@@ -229,7 +230,7 @@ void main() {
                 _ContactPicker(file),
                 (flow) async {
                   await flow.openPicker(
-                    label: lookupL10n(locale).contactImportEntry,
+                    label: lookupL10n(locale).personCreateImportContacts,
                   );
                   expect(find.bySemanticsLabel(russianCap), findsOneWidget);
                 },
@@ -544,7 +545,9 @@ void main() {
         tester,
         _ContactPicker(_names(names)),
         (flow) async {
-          await flow.openPicker(label: lookupL10n(locale).contactImportEntry);
+          await flow.openPicker(
+            label: lookupL10n(locale).personCreateImportContacts,
+          );
           expect(_searchField(russian: true), findsOneWidget);
           expect(
             find
@@ -743,7 +746,7 @@ void main() {
           tester,
           _ContactPicker(_vCard(contacts)),
           (flow) async {
-            await flow.openPicker(label: l10n.contactImportEntry);
+            await flow.openPicker(label: l10n.personCreateImportContacts);
             final search = find.widgetWithText(
               TextField,
               l10n.contactImportSearch,
@@ -866,7 +869,7 @@ void main() {
           _ContactFile('contacts.$extension', bytes),
         );
         await _withField(tester, picker, (flow) async {
-          await flow.openPicker(label: l10n.contactImportEntry);
+          await flow.openPicker(label: l10n.personCreateImportContacts);
           expect(
             find.text(l10n.contactImportReadFailed, findRichText: true),
             findsNothing,
@@ -897,7 +900,7 @@ void main() {
                 utf8.encode(['Name', ...names].join('\n')),
               );
         await _withField(tester, _ContactPicker(file), (flow) async {
-          await flow.openPicker(label: l10n.contactImportEntry);
+          await flow.openPicker(label: l10n.personCreateImportContacts);
           expect(find.text(l10n.contactImportSearch), findsNothing);
           expect(find.text(names.first), findsNothing);
           expect(
@@ -1304,7 +1307,7 @@ void main() {
               ]),
             ),
             (flow) async {
-              await flow.openPicker(label: l10n.contactImportEntry);
+              await flow.openPicker(label: l10n.personCreateImportContacts);
               final checkbox = _contactCheck(placeholder, options: options);
               await _tap(tester, checkbox);
               await flow.submit(label: l10n.contactImportAction);
@@ -1377,7 +1380,7 @@ void main() {
               ]),
             ),
             (flow) async {
-              await flow.openPicker(label: l10n.contactImportEntry);
+              await flow.openPicker(label: l10n.personCreateImportContacts);
               final options = [
                 l10n.contactImportUsePhoto,
                 l10n.contactImportKeepDetails,
@@ -2015,6 +2018,7 @@ Boris Lane,boris@example.test
         final copy = _ImportCopy('ru');
         final labels = [
           _entry,
+          _checklistTitle,
           _import,
           ..._englishOptions,
           _onMap,
@@ -2251,7 +2255,7 @@ class _ImportFlow {
   }) async {
     if (!fromAddPerson) await openAddPerson();
     expect(picker.requests, isEmpty);
-    final action = find.text(label);
+    final action = find.widgetWithText(TextButton, label);
     expect(
       action,
       findsOneWidget,

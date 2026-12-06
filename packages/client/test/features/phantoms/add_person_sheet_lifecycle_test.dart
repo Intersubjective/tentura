@@ -278,7 +278,7 @@ void main() {
               : wireCodeError(1005);
         await _withSheet(tester, server, (l10n) async {
           final name = _field(l10n.personCreateName);
-          final note = _field(l10n.personNoteLabel);
+          final note = await _openNote(tester, l10n);
           await _enter(tester, name, _name);
           await _tap(tester, _primary);
           expect(server.names, [_name]);
@@ -322,7 +322,7 @@ void main() {
     final server = _Server()..loseCreateResponse = true;
     await _withSheet(tester, server, (l10n) async {
       final name = _field(l10n.personCreateName);
-      final note = _field(l10n.personNoteLabel);
+      final note = await _openNote(tester, l10n);
       await _enter(tester, name, _name);
       await _enter(tester, note, _note);
       await _tap(tester, _primary);
@@ -376,8 +376,8 @@ void main() {
         await _withSheet(tester, server, (l10n) async {
           await _enter(tester, _field(l10n.personCreateName), _name);
           await _tap(tester, find.widgetWithText(FilterChip, _tagName));
-          await _enter(tester, _field(l10n.personNoteLabel), _note);
-          await _tap(tester, find.text(l10n.personPhotoAdd));
+          await _enter(tester, await _openNote(tester, l10n), _note);
+          await _chooseAvatarAction(tester, l10n, l10n.personPhotoAdd);
           await _tap(tester, _primary);
 
           expect(server.names, [_name]);
@@ -433,8 +433,8 @@ void main() {
     final server = _Server()..rejectPhoto = true;
     await _withSheet(tester, server, (l10n) async {
       await _enter(tester, _field(l10n.personCreateName), _name);
-      await _enter(tester, _field(l10n.personNoteLabel), _note);
-      await _tap(tester, find.text(l10n.personPhotoAdd));
+      await _enter(tester, await _openNote(tester, l10n), _note);
+      await _chooseAvatarAction(tester, l10n, l10n.personPhotoAdd);
       await _tap(tester, _primary);
 
       final id = server.wire.createdIds.single;
@@ -718,14 +718,18 @@ void main() {
       await _withSheet(tester, server, (l10n) async {
         switch (input) {
           case 'a note':
-            await _enter(tester, _field(l10n.personNoteLabel), _note);
+            await _enter(tester, await _openNote(tester, l10n), _note);
           case 'a tag':
             await _tap(tester, find.widgetWithText(FilterChip, _tagName));
           case 'a photo':
-            await _tap(tester, find.text(l10n.personPhotoAdd));
+            await _chooseAvatarAction(tester, l10n, l10n.personPhotoAdd);
           case 'an emoji':
             SharedPreferences.setMockInitialValues({});
-            await _tap(tester, find.text(l10n.composerEmojiButtonTooltip));
+            await _chooseAvatarAction(
+              tester,
+              l10n,
+              l10n.composerEmojiButtonTooltip,
+            );
             await _tap(tester, find.text('😀', findRichText: true).first);
             expect(find.text('😀'), findsOneWidget);
         }
@@ -789,12 +793,13 @@ void main() {
       final server = _Server();
       await _withSheet(tester, server, (l10n) async {
         final name = _field(l10n.personCreateName);
+        final note = await _openNote(tester, l10n);
         await _enter(tester, name, _name);
         tester.view.viewInsets = const FakeViewPadding(bottom: 230);
         await _settle(tester);
         expect(_editable(tester, name).focusNode.hasFocus, isTrue);
         expect(tester.testTextInput.hasAnyClients, isTrue);
-        await tester.ensureVisible(_field(l10n.personNoteLabel));
+        await tester.ensureVisible(note);
         await _settle(tester);
         final beforeScroll = _scrollAround(name);
         expect(
@@ -978,8 +983,10 @@ Future<void> _createPerson(
 void _expectNoPersonFields(L10n l10n) {
   expect(_field(l10n.personCreateName), findsNothing);
   expect(_field(l10n.personNoteLabel), findsNothing);
+  expect(find.byTooltip(l10n.personCreateAvatar), findsNothing);
   for (final label in [
-    l10n.contactImportEntry,
+    l10n.personCreateNote,
+    l10n.personCreateImportContacts,
     l10n.composerEmojiButtonTooltip,
     l10n.personPhotoAdd,
     l10n.personPhotoChange,
@@ -995,14 +1002,35 @@ void _expectPersonActions(
   L10n l10n, {
   required bool enabled,
 }) {
-  for (final label in [
-    l10n.composerEmojiButtonTooltip,
-    l10n.personPhotoAdd,
-    l10n.contactImportEntry,
-  ]) {
-    final control = find.widgetWithText(OutlinedButton, label);
-    expect(tester.widget<OutlinedButton>(control).onPressed != null, enabled);
-  }
+  expect(
+    tester.widget<PopupMenuButton<dynamic>>(_avatarMenu(l10n)).enabled,
+    enabled,
+  );
+  final import = find.widgetWithText(
+    TextButton,
+    l10n.personCreateImportContacts,
+  );
+  expect(tester.widget<TextButton>(import).onPressed != null, enabled);
+}
+
+Finder _avatarMenu(L10n l10n) => find.byWidgetPredicate(
+  (widget) =>
+      widget is PopupMenuButton<dynamic> &&
+      widget.tooltip == l10n.personCreateAvatar,
+);
+
+Future<void> _chooseAvatarAction(
+  WidgetTester tester,
+  L10n l10n,
+  String label,
+) async {
+  await _tap(tester, _avatarMenu(l10n));
+  await _tap(tester, find.text(label));
+}
+
+Future<Finder> _openNote(WidgetTester tester, L10n l10n) async {
+  await _tap(tester, find.text(l10n.personCreateNote));
+  return _field(l10n.personNoteLabel);
 }
 
 void _expectStatus(WidgetTester tester, Finder text, TenturaTone tone) {
