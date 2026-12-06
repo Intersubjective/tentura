@@ -24,6 +24,7 @@ import 'package:tentura/features/phantoms/domain/port/person_note_repository_por
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/share_link.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/phantom_capacity_fixture.dart';
@@ -52,6 +53,192 @@ final _sheet = find.byType(BottomSheet);
 final _discard = find.byType(TenturaConfirmDialog);
 
 void main() {
+  group('Invite delivery', () {
+    testWidgets('keeps the send and copy actions after sharing is cancelled', (
+      tester,
+    ) async {
+      final server = _Server();
+      final delivery = _Delivery(tester, shareResponse: '');
+      await _withSheet(tester, server, (l10n) async {
+        await _createPerson(tester, l10n, server);
+        final primary = find.widgetWithText(FilledButton, _share);
+
+        await shareLink(
+          tester.element(primary),
+          link: _inviteLink,
+          text: _inviteLink,
+        );
+        await _settle(tester);
+        expect(delivery.shared, [_inviteLink]);
+        expect(find.byType(SnackBar), findsNothing);
+
+        await _tap(tester, primary);
+        expect(delivery.shared.last, _invitePayload(l10n));
+        expect(delivery.copied, isEmpty);
+        _expectOneInvite(server);
+        expect(primary, findsOneWidget);
+        expect(tester.widget<FilledButton>(primary).onPressed, isNotNull);
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.widgetWithText(OutlinedButton, _copy),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, _notNow))
+              .onPressed,
+          isNotNull,
+        );
+        expect(_inviteStatus(TenturaTone.good), findsNothing);
+        expect(_inviteStatus(TenturaTone.danger), findsNothing);
+      });
+    });
+
+    for (final (language, sent) in [
+      ('ru', 'Ссылка отправлена'),
+      ('en', 'Link sent'),
+    ]) {
+      testWidgets('confirms a completed share as sent ($language)', (
+        tester,
+      ) async {
+        final server = _Server();
+        final delivery = _Delivery(tester);
+        await _withSheet(tester, server, (l10n) async {
+          await _createPerson(tester, l10n, server);
+          await _tap(tester, _primary);
+          expect(delivery.shared, [_invitePayload(l10n)]);
+          expect(delivery.copied, isEmpty);
+          _expectOneInvite(server);
+          await _expectDelivered(tester, l10n, sent);
+        }, language: language);
+      });
+    }
+
+    for (final (language, copied, sharingThrows, clipboardThrows, description)
+        in [
+          (
+            'ru',
+            'Ссылка скопирована',
+            false,
+            false,
+            'confirms an unavailable share as copied',
+          ),
+          (
+            'en',
+            'Link copied',
+            false,
+            false,
+            'confirms an unavailable share as copied',
+          ),
+          (
+            'ru',
+            'Ссылка скопирована',
+            true,
+            false,
+            'confirms a share that cannot open as copied',
+          ),
+          (
+            'ru',
+            'Ссылка скопирована',
+            false,
+            true,
+            'offers the invite link when sharing and copying are unavailable',
+          ),
+        ]) {
+      testWidgets('$description ($language)', (tester) async {
+        final server = _Server();
+        final delivery = _Delivery(
+          tester,
+          shareResponse: 'dev.fluttercommunity.plus/share/unavailable',
+          shareDenied: sharingThrows,
+        )..clipboardDenied = clipboardThrows;
+        await _withSheet(tester, server, (l10n) async {
+          await _createPerson(tester, l10n, server);
+          await _tap(tester, _primary);
+          final payload = _invitePayload(l10n);
+          expect(delivery.shared, [payload]);
+          expect(delivery.copied, [payload]);
+          _expectOneInvite(server);
+          if (clipboardThrows) {
+            await _expectClipboardDenied(tester, l10n);
+          } else {
+            await _expectDelivered(tester, l10n, copied);
+          }
+        }, language: language);
+      });
+    }
+
+    for (final (language, copied) in [
+      ('ru', 'Ссылка скопирована'),
+      ('en', 'Link copied'),
+    ]) {
+      testWidgets('confirms a successful copy ($language)', (tester) async {
+        final server = _Server();
+        final delivery = _Delivery(tester);
+        await _withSheet(tester, server, (l10n) async {
+          await _createPerson(tester, l10n, server);
+          final copy = find.widgetWithText(OutlinedButton, l10n.personCopyLink);
+          await _expectLegacyCopyFeedback(
+            tester,
+            copy,
+            language == 'ru'
+                ? 'Ссылка скопирована в буфер обмена'
+                : 'The link has been copied to the clipboard',
+          );
+          expect(delivery.copied, [_inviteLink]);
+          delivery.copied.clear();
+          await _tap(tester, copy);
+          expect(delivery.copied, [_invitePayload(l10n)]);
+          expect(delivery.shared, isEmpty);
+          _expectOneInvite(server);
+          await _expectDelivered(tester, l10n, copied);
+        }, language: language);
+      });
+
+      testWidgets(
+        'offers manual copying and can recover after clipboard denial ($language)',
+        (
+          tester,
+        ) async {
+          final server = _Server();
+          final delivery = _Delivery(tester)..clipboardDenied = true;
+          await _withSheet(tester, server, (l10n) async {
+            await _createPerson(tester, l10n, server);
+            final copy = find.widgetWithText(
+              OutlinedButton,
+              l10n.personCopyLink,
+            );
+            await _expectLegacyCopyFeedback(
+              tester,
+              copy,
+              language == 'ru'
+                  ? 'Не удалось скопировать ссылку. Выделите её выше, чтобы скопировать.'
+                  : "Couldn't copy the link. Select it above to copy it.",
+            );
+            expect(delivery.copied, [_inviteLink]);
+            delivery.copied.clear();
+            await _tap(tester, copy);
+            final payload = _invitePayload(l10n);
+            expect(delivery.copied, [payload]);
+            _expectOneInvite(server);
+            await _expectClipboardDenied(tester, l10n);
+
+            delivery.clipboardDenied = false;
+            await _tap(tester, copy);
+            expect(delivery.copied, [payload, payload]);
+            expect(delivery.shared, isEmpty);
+            _expectOneInvite(server);
+            await _expectDelivered(tester, l10n, copied);
+            expect(_selectableInviteLink(), findsNothing);
+          }, language: language);
+        },
+      );
+    }
+  });
+
   for (final (language, oldAction) in [
     ('ru', 'Сохранить без приглашения'),
     ('en', 'Save without inviting'),
@@ -647,6 +834,100 @@ void main() {
 Finder get _primary =>
     find.descendant(of: _sheet, matching: find.byType(FilledButton));
 
+String get _inviteLink => inviteShareUri(invitedCode).toString();
+
+String _invitePayload(L10n l10n) =>
+    '${l10n.personCreateInviteText(_name)}\n$_inviteLink';
+
+Finder _inviteStatus(TenturaTone tone) => find.descendant(
+  of: _sheet,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is TenturaStatusText && widget.tone == tone,
+    description: 'inline ${tone.name} status',
+  ),
+);
+
+Finder _selectableInviteLink() => find.byWidgetPredicate(
+  (widget) =>
+      widget is SelectableText &&
+      (widget.data ?? widget.textSpan?.toPlainText() ?? '').contains(
+        _inviteLink,
+      ),
+  description: 'selectable invite link $_inviteLink',
+);
+
+Future<void> _expectDelivered(
+  WidgetTester tester,
+  L10n l10n,
+  String confirmation,
+) async {
+  final status = find.descendant(
+    of: _inviteStatus(TenturaTone.good),
+    matching: find.textContaining(confirmation, findRichText: true),
+  );
+  expect(status, findsOneWidget);
+  await tester.ensureVisible(status);
+  await _settle(tester);
+  expect(status.hitTestable(), findsOneWidget);
+  final done = find.widgetWithText(FilledButton, l10n.personCreateDone);
+  expect(done.hitTestable(), findsOneWidget);
+  expect(tester.widget<FilledButton>(done).onPressed, isNotNull);
+  final sendAgain = find.widgetWithText(
+    OutlinedButton,
+    l10n.personCreateSendAgain,
+  );
+  expect(sendAgain.hitTestable(), findsOneWidget);
+  expect(tester.widget<OutlinedButton>(sendAgain).onPressed, isNotNull);
+  expect(find.text(l10n.personCopyLink), findsNothing);
+  expect(find.text(l10n.personCreateNotNow), findsNothing);
+  expect(_inviteStatus(TenturaTone.danger), findsNothing);
+}
+
+Future<void> _expectClipboardDenied(WidgetTester tester, L10n l10n) async {
+  final copyProblem = l10n.localeName == 'ru'
+      ? RegExp('буфер|скопировать|вручную', caseSensitive: false)
+      : RegExp('clipboard|copy', caseSensitive: false);
+  final error = find.descendant(
+    of: _inviteStatus(TenturaTone.danger),
+    matching: find.textContaining(copyProblem, findRichText: true),
+  );
+  expect(error, findsOneWidget);
+  await tester.ensureVisible(error);
+  await _settle(tester);
+  expect(error.hitTestable(), findsOneWidget);
+  expect(find.text(l10n.personCreateInviteFailed(_name)), findsNothing);
+  final selectable = _selectableInviteLink();
+  expect(selectable, findsOneWidget);
+  await tester.ensureVisible(selectable);
+  await _settle(tester);
+  expect(selectable.hitTestable(), findsOneWidget);
+  expect(
+    find.widgetWithText(FilledButton, l10n.personCreateSendInvite),
+    findsOneWidget,
+  );
+  expect(find.text(l10n.personCreateDone), findsNothing);
+  expect(_inviteStatus(TenturaTone.good), findsNothing);
+  final copy = find.widgetWithText(OutlinedButton, l10n.personCopyLink);
+  expect(tester.widget<OutlinedButton>(copy).onPressed, isNotNull);
+}
+
+Future<void> _expectLegacyCopyFeedback(
+  WidgetTester tester,
+  Finder anchor,
+  String feedback,
+) async {
+  final context = tester.element(anchor);
+  await copyShareLink(context, link: _inviteLink);
+  await _settle(tester);
+  final snackbar = find.descendant(
+    of: find.byType(SnackBar),
+    matching: find.text(feedback, findRichText: true),
+  );
+  expect(snackbar.hitTestable(), findsOneWidget);
+  ScaffoldMessenger.of(context).removeCurrentSnackBar();
+  await _settle(tester);
+}
+
 Finder _field(String label) => find.byWidgetPredicate(
   (widget) => widget is TextField && widget.decoration?.labelText == label,
   description: 'field labelled "$label"',
@@ -898,13 +1179,20 @@ Future<void> _withSheet(
 }
 
 final class _Delivery {
-  _Delivery(WidgetTester tester) {
+  _Delivery(
+    WidgetTester tester, {
+    String shareResponse = 'dev.fluttercommunity.plus/share/success',
+    bool shareDenied = false,
+  }) {
     final messenger = tester.binding.defaultBinaryMessenger
       ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
         if (call.method == 'Clipboard.setData') {
           copied.add(
             (call.arguments as Map<Object?, Object?>)['text']! as String,
           );
+          if (clipboardDenied) {
+            throw PlatformException(code: 'clipboard-denied');
+          }
         }
         return null;
       })
@@ -913,7 +1201,8 @@ final class _Delivery {
         shared.add(
           (call.arguments as Map<Object?, Object?>)['text']! as String,
         );
-        return 'dev.fluttercommunity.plus/share/success';
+        if (shareDenied) throw PlatformException(code: 'share-unavailable');
+        return shareResponse;
       });
     addTearDown(() {
       messenger
@@ -923,6 +1212,7 @@ final class _Delivery {
   }
 
   static const _shareChannel = MethodChannel('dev.fluttercommunity.plus/share');
+  bool clipboardDenied = false;
   final copied = <String>[];
   final shared = <String>[];
 }

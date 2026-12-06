@@ -10949,6 +10949,9 @@
   "personCreateNotNow": "Not now",
   "personCreateDone": "Done",
   "personCreateSendAgain": "Send again…",
+  "personCreateInviteSent": "✓ Link sent",
+  "personCreateInviteCopied": "✓ Link copied",
+  "personCreateClipboardDenied": "Couldn’t copy the link. Select it below to copy it manually.",
   "personCreateInviteFailed": "{name} is already on your map. You can invite them later from their card.",
   "@personCreateInviteFailed": {
     "placeholders": {

@@ -14,6 +14,7 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/env.dart';
@@ -635,13 +636,7 @@ void main() {
                 'Adding five tagged people and copying one invite took '
                 '$taps taps (budget $_addFivePeopleTapBudget).',
           );
-          expect(
-            find.text(
-              'The link has been copied to the clipboard',
-              findRichText: true,
-            ),
-            findsOneWidget,
-          );
+          _expectInlineCopyConfirmation();
 
           await tapInviteStep(finishPersonInvite('en'));
           expect(inviteStepTaps, 6);
@@ -960,16 +955,7 @@ void main() {
           ),
         );
         _expectInvitePayload(clipboard.single, _editedLine);
-        expect(
-          find.descendant(
-            of: find.byType(SnackBar),
-            matching: find.text(
-              'The link has been copied to the clipboard',
-              findRichText: true,
-            ),
-          ),
-          findsOneWidget,
-        );
+        _expectInlineCopyConfirmation();
 
         expect(finishPersonInvite('en'), findsOneWidget);
         await _tap(tester, sharePersonInviteAgain('en'));
@@ -1499,6 +1485,14 @@ String _localized(
   final translated = values.single;
   expect(translated, matches(RegExp('[А-Яа-яЁё]')));
   return translated;
+}
+
+void _expectInlineCopyConfirmation() {
+  expect(
+    find.widgetWithText(TenturaStatusText, '✓ Link copied').hitTestable(),
+    findsOneWidget,
+  );
+  expect(find.byType(SnackBar), findsNothing);
 }
 
 void _expectInvitePayload(Object? payload, String line) {

@@ -40,13 +40,32 @@ Future<void> showPhantomCreateSheet(
 
 enum _InviteAction { share, copy }
 
+sealed class _InviteFeedback {
+  const _InviteFeedback();
+}
+
+enum _InviteDelivered implements _InviteFeedback { sent, copied }
+
+final class _InviteLinkFailed extends _InviteFeedback {
+  const _InviteLinkFailed(this.action);
+
+  final _InviteAction action;
+}
+
+final class _InviteClipboardDenied extends _InviteFeedback {
+  const _InviteClipboardDenied(this.link);
+
+  final String link;
+}
+
 class _InviteStep {
   _InviteStep(this.saved);
 
   PhantomCreationResult saved;
-  _InviteAction? failedAction;
+  _InviteFeedback? feedback;
   String? code;
-  bool delivered = false;
+
+  bool get delivered => feedback is _InviteDelivered;
 }
 
 class _PhantomCreateSheet extends StatefulWidget {
@@ -224,22 +243,27 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
       if (!actionContext.mounted) return;
       final link = inviteShareUri(code).toString();
       final text = message.isEmpty ? link : '$message\n$link';
-      switch (action) {
-        case _InviteAction.share:
-          await shareLink(
-            actionContext,
-            link: link,
-            subject: l10n.personCreateCanvasAction,
-            text: text,
-          );
-        case _InviteAction.copy:
-          await copyShareLink(actionContext, link: link, text: text);
-      }
-      step
-        ..failedAction = null
-        ..delivered = true;
+      final outcome = await switch (action) {
+        _InviteAction.share => shareLinkWithOutcome(
+          actionContext,
+          link: link,
+          subject: l10n.personCreateCanvasAction,
+          text: text,
+        ),
+        _InviteAction.copy => copyShareLinkWithOutcome(
+          actionContext,
+          link: link,
+          text: text,
+        ),
+      };
+      step.feedback = switch (outcome) {
+        ShareLinkOutcome.shared => _InviteDelivered.sent,
+        ShareLinkOutcome.copied => _InviteDelivered.copied,
+        ShareLinkOutcome.cancelled => step.feedback,
+        ShareLinkOutcome.failed => _InviteClipboardDenied(link),
+      };
     } on Exception catch (error, trace) {
-      step.failedAction = action;
+      step.feedback = _InviteLinkFailed(action);
       reportUserFacingError(error, stackTrace: trace);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -394,7 +418,23 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         minLines: 2,
         maxLines: 3,
       ),
-      if (step.failedAction case final action?) ...[
+      if (step.feedback case final _InviteDelivered delivery) ...[
+        SizedBox(height: tt.rowGap),
+        _status(
+          switch (delivery) {
+            _InviteDelivered.sent => l10n.personCreateInviteSent,
+            _InviteDelivered.copied => l10n.personCreateInviteCopied,
+          },
+          TenturaTone.good,
+        ),
+      ],
+      if (step.feedback case _InviteClipboardDenied(:final link)) ...[
+        SizedBox(height: tt.rowGap),
+        _status(l10n.personCreateClipboardDenied, TenturaTone.danger),
+        SizedBox(height: tt.tightGap),
+        SelectableText(link),
+      ],
+      if (step.feedback case _InviteLinkFailed(:final action)) ...[
         SizedBox(height: tt.rowGap),
         _status(
           l10n.personCreateInviteFailed(_name.trim()),

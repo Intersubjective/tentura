@@ -11,6 +11,43 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 void main() {
   test(
+    'Invite delivery feedback uses paired Russian and English catalog messages',
+    () {
+      final ru = _messages('ru');
+      final en = _messages('en');
+
+      final required = [
+        (
+          'link copied',
+          r'^\s*✓?\s*ссылка скопирована[.!]?\s*$',
+          r'^\s*✓?\s*link copied[.!]?\s*$',
+        ),
+        (
+          'link sent',
+          r'^\s*✓?\s*ссылка отправлена[.!]?\s*$',
+          r'^\s*✓?\s*link sent[.!]?\s*$',
+        ),
+        (
+          'clipboard denial',
+          '(?:не удалось|невозможно|не получилось|запрещ|недоступ|вручную).*(?:копир|буфер)|(?:копир|буфер).*(?:запрещ|недоступ|вручную)',
+          '(?:couldn.t|can.t|unable to|failed to|cannot).*copy|clipboard.*(?:denied|blocked|unavailable)|copy.*manually',
+        ),
+      ];
+      final missing = [
+        for (final (label, russian, english) in required)
+          if (!ru.entries.any((entry) {
+            final translation = en[entry.key];
+            return translation != null &&
+                _has(entry.value, russian) &&
+                _has(translation, english);
+          }))
+            label,
+      ];
+      expect(missing, isEmpty, reason: 'Each message needs a shared ARB key.');
+    },
+  );
+
+  test(
     'The add-person catalogs generate and provide paired messages in both languages',
     () async {
       final ru = _messages('ru');
