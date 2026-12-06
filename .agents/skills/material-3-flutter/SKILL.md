@@ -18,6 +18,9 @@ Tentura already ships a Material 3 theme and a design system. Your job is to
 `ThemeExtension` for operational density.
 
 Read `docs/tentura-design-system.md` before non-trivial UI changes.
+Before writing any new widget class, look its role up in that doc's
+"Components by role" table and grep the client for an existing one; extend it
+instead of adding a parallel widget (AGENTS.md: "Reuse before you create").
 
 ## Core tools (import the barrel)
 

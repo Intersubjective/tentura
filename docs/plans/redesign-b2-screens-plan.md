@@ -9,14 +9,15 @@ Screens: Requests list (#1380) · Request (#1384) · Activity (#1382) · Posts l
 ## Execution order (one contiguous block per epic, no interleaving)
 
 1. **Theme epic** (theme plan U0–U12 incl. U1a tertiary audit and U1b = Field colour roles F1) — gated on `tentura-1brc.8` (badge epic ship bead; it edits the same avatar/badge widgets).
-2. **Requests** RQ1–RQ8 — RQ3 (`BeaconCardShell`) is the first shared card change; other screens' card beads depend on it.
-3. **Request** R1–R11 + **shared chat** SC1–SC2 (bubbles/message actions and composer, spec in the Post section changes 11–12; the Request Discussion is their first consumer).
-4. **Activity** ACT-1–ACT-7.
-5. **Posts list** PST-1–PST-6 (PST-5 is a server bead: multi-photo summary).
-6. **Post** POST-1–POST-6 (POST-3 = Replies header + shared-chat adoption checks; POST-4 dropped, folded into SC2).
-7. **People** PEO-1–PEO-9 (after x7mr and 1brc — both already earlier in the queue).
-8. **Profile** PF1–PF8.
-9. **Field style-only** F2–F6 (F1 moved into the theme epic as U1b).
+2. **Design-system consolidation** DSC-1–DSC-47, 52 beads ([`redesign-b2-ds-consolidation-plan.md`](redesign-b2-ds-consolidation-plan.md)): duplicate widgets merged into DS components, reuse lints and the new-widget report; gated on the theme epic, and Requests waits on DSC-47.
+3. **Requests** RQ1–RQ8 — RQ3 (`BeaconCardShell`) is the first shared card change; other screens' card beads depend on it.
+4. **Request** R1–R11 + **shared chat** SC1–SC2 (bubbles/message actions and composer, spec in the Post section changes 11–12; the Request Discussion is their first consumer).
+5. **Activity** ACT-1–ACT-7.
+6. **Posts list** PST-1–PST-6 (PST-5 is a server bead: multi-photo summary).
+7. **Post** POST-1–POST-6 (POST-3 = Replies header + shared-chat adoption checks; POST-4 dropped, folded into SC2).
+8. **People** PEO-1–PEO-9 (after x7mr and 1brc — both already earlier in the queue).
+9. **Profile** PF1–PF8.
+10. **Field style-only** F2–F6 (F1 moved into the theme epic as U1b).
 
 ## Merge decisions (cross-screen; they override the sections where they differ)
 
@@ -29,6 +30,7 @@ Screens: Requests list (#1380) · Request (#1384) · Activity (#1382) · Posts l
 - **X7 `BeaconCardShell`** restyle + whole-card state layer happens once in RQ3; Activity, Profile and child-request cards depend on it.
 - **X8 `PersonTagChip`** restyle is owned by People (PEO); the Field F6 changes only the tag palette tones, not the chip widget.
 - **X9 Tertiary remap**: no screen bead may rely on `colorScheme.tertiary` meaning "good"; U1a/U1b migrate every consumer first.
+- **X11 Consolidated components**: the consolidation epic runs before every screen epic. Where a screen section names a private widget that the consolidation plan merged or retired, the consolidated DS component applies (`TenturaListRow`, `TenturaNotice`, `TenturaSheetHeader` / `TenturaSheetBody`, `TenturaSearchField`, `TenturaTextPromptDialog`, `TenturaDismissButton`, `TenturaUnreadDot`, `TenturaToneChip`, `TenturaAvatarRing`, `RoomSystemLine`); the per-bead edits are listed in its §5.
 - **X10 Owner questions**: every section ends with open questions and a recommendation. Beads follow the recommendations; the owner can override any of them before the screen's block dispatches (all blocks run after x7mr, 1brc and the theme epic). The full list is in the last section.
 
 ## Requests list (#1380)

@@ -271,13 +271,43 @@ Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPad
 | `listRowPadding` / `searchBarHeight` / `searchBarRadius` / `unreadDotSize` | dense Updates list |
 
 
-## Components (use these)
+## Components by role (look here before writing a widget)
 
-- `TenturaTopBar`, `TenturaPrimaryTabBar`
-- `TenturaTechCard` / `TenturaTechCardStatic`
-- `TenturaStatusText`, `TenturaMetaText`, `TenturaTypeLabel`
-- `TenturaTextAction`, `TenturaCommandButton`
-- `TenturaUnderlineTabs`, `TenturaAvatar`, `TenturaHairlineDivider`
+Find the role you need, then use or extend the listed widget: a parameter, a slot or a named constructor. Write a new class only when nothing here fits. A thin feature widget that composes one of these and adds behaviour (not a second look) is fine. Paths: `lib/design_system/components/` (DS) and `lib/ui/widget/` (ui).
+
+| Role | Use | Notes |
+|---|---|---|
+| Screen top bar | `TenturaTopBar` (DS); `TenturaTopBarControl` for actions; `AutoLeadingWithFallback` (ui) for Back | Raw `AppBar` is linted (`use_tentura_top_bar`) |
+| Title with filter / trailing control | `TenturaTitleFilterControls` (DS) | Collapses trailing control first |
+| Tabs | `TenturaPrimaryTabBar` (top level), `TenturaUnderlineTabs` (in content) (DS) | |
+| Card / grouped surface | `TenturaTechCard`, `TenturaTechCardStatic` (DS) | |
+| Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | |
+| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus |
+| Section header (+ count, helper) | `TenturaSectionHeader` (DS) | |
+| Count badge | `TenturaCountBadge` (DS) | |
+| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine` (DS); `BeaconCardPill` (ui) | `BeaconCardPill` is retiring (Profile redesign); `TenturaRelationChip` is unused and becomes `TenturaToneChip` |
+| Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
+| Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |
+| "Open the full list" summary row | `TenturaAttentionSummaryRow` (DS) | |
+| Empty / caught-up / error / first load | `TenturaEmptyState` (DS); `CaughtUpPanel`, `ScreenLoadErrorPanel`, `TenturaFirstLoadGate`, `FirstLoadStatusPanel` (ui) | |
+| Progress | `TenturaCircularProgress` (DS); `TenturaTopBar.loadingBar`, `LinearPiActive` (ui) | Raw `CircularProgressIndicator` is linted |
+| Divider | `TenturaHairlineDivider`, `TenturaVerticalHairline` (DS) | |
+| Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; people without an account use `PrivatePersonAvatar` |
+| Face pile | `TenturaAvatarStack` (DS, no +N); `OverlappingPeopleAvatars` (ui, +N); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | |
+| Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
+| Images | `BeaconImage`, `BeaconImageGallery`; full screen `BeaconGalleryViewer`, `TenturaFullscreenImageViewer` (ui) | Never `Image.network` / `ClipRRect` in features |
+| Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | |
+| Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
+| Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
+| Confirmation | `TenturaConfirmDialog.show` (DS) | Not a hand-built `AlertDialog` |
+| Popup / overflow menu | `showAnchoredPopupMenu` (ui) | |
+| Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |
+| Chat surface | `BasicChatBody`, `BeaconRoomComposer` (ui) | Request Discussion and Post Replies share them |
+| Relative time, show more, highlight | `RelativeTimestampTicker`, `ShowMoreText`, `FocusFlashHighlight` (ui); `TenturaChangeHighlight` (DS) | |
+| Trust toggle / explanation | `TrustToggleLine`, `showTrustInfoSheet` (ui) | |
+| Horizontally scrolled row | `TenturaEdgeFadedRow` (DS) | |
+
+When a theme or consolidation change adds, renames or retires a component, update this table in the same change.
 
 ## Top app bar
 
