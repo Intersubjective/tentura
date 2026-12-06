@@ -432,7 +432,6 @@ final class InvitationCase extends UseCaseBase {
         case InviteCodeStatus.consumed:
           final recipient = invitation.invited?.id;
           if (recipient == null ||
-              (callerUserId != null && callerUserId != recipient) ||
               !await pendingForwards.hasDelivered(
                 phantomId: phantomId,
                 senderId: invitation.issuer.id,
@@ -467,6 +466,13 @@ final class InvitationCase extends UseCaseBase {
     if (phantomId != null &&
         (beacon.kind != BeaconKind.request ||
             (requestId == null && beacon.status != BeaconStatus.closed))) {
+      return null;
+    }
+    // A signed-in non-recipient can see the closure on a scoped Request link.
+    if (deliveredTo != null &&
+        callerUserId != null &&
+        callerUserId != deliveredTo &&
+        (requestId == null || beacon.status != BeaconStatus.closed)) {
       return null;
     }
 

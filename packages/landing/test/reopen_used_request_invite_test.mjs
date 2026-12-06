@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { installBrowserFake } from './landing_browser_fake.mjs';
+import { installBrowserFake, renderLanding } from './landing_browser_fake.mjs';
 
 const origin = 'https://tentura.test';
 const code = 'I806d29daebbe';
@@ -15,6 +15,33 @@ const usedInvite = {
   inviter: { id: 'U000000000003', displayName: 'Morgan' },
   phantomInvite: true,
 };
+
+for (const language of ['en-US', 'ru-RU']) {
+  test(`a signed-in viewer sees the closure on a used Request invite (${language})`, async () => {
+    const wireInput = process.env.TENTURA_USED_REQUEST_INVITE;
+    const wire = wireInput ? JSON.parse(wireInput) : null;
+    const link = new URL(wire?.link ?? pathname, origin);
+    const title = wire?.title ?? 'Fix the roof';
+    const name = wire?.inviterName ?? 'Vadim';
+    const english = `${name} invited you to «${title}», but it has already closed.`;
+    const russian = `${name} пригласил вас в запрос «${title}», но он уже закрыт.`;
+    const card = await renderLanding({
+      pathname: link.pathname,
+      search: link.search,
+      languages: [language],
+      preview: wire?.preview ?? {
+        ...usedInvite,
+        inviter: { displayName: name },
+        beacon: { id: request.id, kind: 'request', title, lapsed: true },
+      },
+    }, `used-closed-request-${language}`);
+    const isRussian = language === 'ru-RU';
+    const rendered = card.textContent;
+    assert.ok(rendered.includes(isRussian ? russian : english), rendered);
+    assert.doesNotMatch(rendered, /This invite link is no longer valid|This invite has already been used\.|Это приглашение уже использовано\./u);
+    if (isRussian) assert.ok(!rendered.includes(english), rendered);
+  });
+}
 
 async function openUsedInvite(preview, tag) {
   const requests = [];
