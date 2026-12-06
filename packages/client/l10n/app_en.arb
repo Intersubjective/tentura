@@ -10892,6 +10892,8 @@
   "personPhotoAdd": "Add photo",
   "personPhotoChange": "Change photo",
   "personPhotoRemove": "Remove photo",
+  "personEmojiChoose": "Choose emoji",
+  "personEmojiRemove": "Remove emoji",
   "personPhotoDimensionsTooLarge": "This photo is too large. Choose a smaller one.",
   "personPhotoInvalidFormat": "This photo has an invalid or unsupported format. Choose another photo.",
   "personCreateAction": "+ Person",

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
+import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -148,10 +149,26 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
       },
     );
     if (!mounted || name == null) return false;
+    return _saveIdentity(person, name: name, emoji: person.emoji);
+  }
+
+  Future<bool> _chooseEmoji(Phantom person) async {
+    final emoji = await showSingleEmojiPicker(context);
+    if (!mounted || emoji == null) return false;
+    final current = widget._editable?.person;
+    if (current == null || current.id != person.id) return false;
+    return _saveIdentity(current, name: current.displayName, emoji: emoji);
+  }
+
+  Future<bool> _saveIdentity(
+    Phantom person, {
+    required String name,
+    required String? emoji,
+  }) async {
     await PhantomActions().rename(
       id: person.id,
       name: name,
-      emoji: person.emoji,
+      emoji: emoji,
     );
     return true;
   }
@@ -250,11 +267,25 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
                     style: theme.textTheme.titleMedium,
                   ),
                 ),
-                if (editable != null)
+                if (editable != null && person != null)
                   PrivateAvatarActions(
-                    subject: PhantomNoteSubject(editable.person.id),
-                    hasPhoto: editable.person.hasPrivateAvatar,
+                    subject: PhantomNoteSubject(person.id),
+                    hasPhoto: person.hasPrivateAvatar,
                     onChanged: editable.onChanged,
+                    enabled: !_busy,
+                    emojiActions: (
+                      choose: () => _run(editable, () => _chooseEmoji(person)),
+                      remove: person.emoji?.isNotEmpty ?? false
+                          ? () => _run(
+                              editable,
+                              () => _saveIdentity(
+                                person,
+                                name: person.displayName,
+                                emoji: null,
+                              ),
+                            )
+                          : null,
+                    ),
                   ),
                 IconButton(
                   tooltip: l10n.buttonClose,
