@@ -367,7 +367,7 @@ class _FocusRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.secondary;
+    final color = context.fieldColors.selectionRing;
     return SizedBox(
       width: size,
       height: size,
@@ -489,7 +489,7 @@ class _HelpOffererRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.tertiary;
+    final color = context.fieldColors.edgeHelp;
     return SizedBox(
       width: size,
       height: size,

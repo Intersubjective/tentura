@@ -222,7 +222,7 @@ class ConstellationFieldNewRingSwatch extends StatelessWidget {
                   forcedLabels: const {},
                 ),
                 newGraphIds: const {'swatch'},
-                accentColor: scheme.secondary,
+                accentColor: context.fieldColors.selectionRing,
                 gap: tt.tightGap,
                 minTrustRadius: constellationTrustMinRadius(tt),
                 badgeDiameter: constellationTrustBadgeDiameter(tt),

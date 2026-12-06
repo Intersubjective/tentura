@@ -227,65 +227,40 @@ class GraphLegendContent extends StatelessWidget {
         ),
       ],
       GraphLegendMode.constellation => () {
-        final tier1Style = constellationEdgeStyle(
-          ConstellationEdgeKind.tier1Path,
-          tt,
-          scheme,
-        );
-        final tier2Style = constellationEdgeStyle(
-          ConstellationEdgeKind.tier2Path,
-          tt,
-          scheme,
-        );
-        final attachmentStyle = constellationEdgeStyle(
-          ConstellationEdgeKind.attachment,
-          tt,
-          scheme,
-        );
-        final ringStubStyle = constellationEdgeStyle(
-          ConstellationEdgeKind.ringStub,
-          tt,
-          scheme,
-        );
-        final grewFromStyle = constellationEdgeStyle(
-          ConstellationEdgeKind.grewFrom,
-          tt,
-          scheme,
-        );
+        final field = context.fieldColors;
+        ConstellationEdgeStyle styleOf(ConstellationEdgeKind kind) =>
+            constellationEdgeStyle(kind, tt, scheme, fieldColors: field);
+
         return [
           _ConstellationEdgeRow(
             label: l10n.graphLegendConstellationDirectConnection,
             hint: l10n.graphLegendConstellationDirectConnectionHint,
-            style: tier1Style,
+            style: styleOf(ConstellationEdgeKind.tier1Path),
           ),
           _ConstellationEdgeRow(
             label: l10n.graphLegendConstellationIndirectConnection,
             hint: l10n.graphLegendConstellationIndirectConnectionHint,
-            style: tier2Style,
+            style: styleOf(ConstellationEdgeKind.tier2Path),
           ),
           _ConstellationEdgeRow(
             label: l10n.graphLegendConstellationRequestLink,
             hint: l10n.graphLegendConstellationRequestLinkHint,
-            style: attachmentStyle,
+            style: styleOf(ConstellationEdgeKind.attachment),
           ),
           _ConstellationEdgeRow(
             label: l10n.graphLegendConstellationWiderNetworkReach,
             hint: l10n.graphLegendConstellationWiderNetworkReachHint,
-            style: ringStubStyle,
+            style: styleOf(ConstellationEdgeKind.ringStub),
           ),
           _ConstellationEdgeRow(
             label: l10n.beaconGrewFromPost,
-            style: grewFromStyle,
+            style: styleOf(ConstellationEdgeKind.grewFrom),
           ),
           _ConstellationEdgeRow(
             key: const ValueKey('constellation.legend.edge.mutualTrust'),
             label: l10n.graphLegendConstellationMutualTrust,
             hint: l10n.graphLegendConstellationMutualTrustHint,
-            style: constellationEdgeStyle(
-              ConstellationEdgeKind.mutualTrust,
-              tt,
-              scheme,
-            ),
+            style: styleOf(ConstellationEdgeKind.mutualTrust),
           ),
         ];
       }(),
@@ -336,7 +311,7 @@ class GraphLegendContent extends StatelessWidget {
         if (showHelpOffererRing) {
           rows.add(
             row(
-              _HelpOffererRingSwatch(color: scheme.tertiary),
+              _HelpOffererRingSwatch(color: context.fieldColors.edgeHelp),
               l10n.graphLegendHelpOfferer,
             ),
           );

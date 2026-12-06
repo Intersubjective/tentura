@@ -2934,6 +2934,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                     cubit.forwardTreeEdgePulseBySemanticId,
                 tt: context.tt,
                 scheme: Theme.of(context).colorScheme,
+                fieldColors: context.fieldColors,
                 repaint: _edgeRepaint,
                 cameraScale: () => cubit.graphController.cameraScale,
               ),
@@ -4244,9 +4245,11 @@ class ConstellationEdgePainter
     required this.scheme,
     required this.repaint,
     required this.cameraScale,
+    TenturaFieldColors? fieldColors,
     this.edgeFadeBySemanticId = const {},
     this.forwardTreePulseReader,
-  });
+  }) : fieldColors =
+           fieldColors ?? TenturaFieldColors.fromScheme(scheme, good: tt.good);
 
   final Map<String, ConstellationEdgeKind> edgeKindByPair;
   final Map<String, double> edgeFadeBySemanticId;
@@ -4255,6 +4258,7 @@ class ConstellationEdgePainter
   final Map<String, double> Function()? forwardTreePulseReader;
   final TenturaTokens tt;
   final ColorScheme scheme;
+  final TenturaFieldColors fieldColors;
   @override
   final Listenable repaint;
   final double Function() cameraScale;
@@ -4265,8 +4269,8 @@ class ConstellationEdgePainter
 
   // Painting depends only on these inputs (and the scene), so equal painters
   // paint identically and the render layer can skip redundant repaints.
-  // Theme objects are rebuilt without value equality, so compare the colours
-  // constellationEdgeStyle reads.
+  // Compare Field roles and the remaining scheme and token colours separately
+  // so unrelated theme changes can reuse the edge layer.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4274,8 +4278,8 @@ class ConstellationEdgePainter
           repaint == other.repaint &&
           tt.graphEdgePath == other.tt.graphEdgePath &&
           tt.graphPhantomAccent == other.tt.graphPhantomAccent &&
-          scheme.tertiary == other.scheme.tertiary &&
-          scheme.secondary == other.scheme.secondary &&
+          fieldColors == other.fieldColors &&
+          scheme.onSurfaceVariant == other.scheme.onSurfaceVariant &&
           scheme.primary == other.scheme.primary &&
           (identical(edgeKindByPair, other.edgeKindByPair) ||
               mapEquals(edgeKindByPair, other.edgeKindByPair)) &&
@@ -4287,8 +4291,8 @@ class ConstellationEdgePainter
     repaint,
     tt.graphEdgePath,
     tt.graphPhantomAccent,
-    scheme.tertiary,
-    scheme.secondary,
+    fieldColors,
+    scheme.onSurfaceVariant,
     scheme.primary,
   );
 
@@ -4310,7 +4314,12 @@ class ConstellationEdgePainter
       return;
     }
 
-    final style = constellationEdgeStyle(kind, tt, scheme);
+    final style = constellationEdgeStyle(
+      kind,
+      tt,
+      scheme,
+      fieldColors: fieldColors,
+    );
     final scale = cameraScale();
     final strokeWidth = effectiveWidth(style.width, scale);
     final dashLength = style.dash == 0

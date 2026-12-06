@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
-import 'package:tentura/design_system/tentura_field_backdrop_colors.dart';
+import 'package:tentura/design_system/tentura_field_colors.dart';
 
 import '../../domain/util/field_topo_contours.dart';
 
@@ -289,7 +289,7 @@ class ConstellationFieldTopoBackdropState
           isComplex: true,
           painter: FieldTopoBackdropPainter(
             shader: shown?.shader,
-            color: context.fieldBackdropColors.line,
+            color: context.fieldColors.line,
             band: shown?.band ?? _band,
           ),
         ),

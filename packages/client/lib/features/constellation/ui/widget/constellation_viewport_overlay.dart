@@ -1050,7 +1050,7 @@ class _ConstellationViewportOverlayState
                           isOnMap: nodeByGraphId.containsKey,
                         ),
                         dimmedGraphIds: dimmedGraphIds,
-                        accentColor: Theme.of(context).colorScheme.secondary,
+                        accentColor: context.fieldColors.selectionRing,
                       ),
                     ),
                     Positioned.fill(
