@@ -1,6 +1,6 @@
 # Superconnector agents: Tentura MCP server
 
-Status: **plan, rev 3 (2026-12-05)**. Nothing is implemented. Owner decisions are in §13.
+Status: **plan, rev 4 (2026-12-06)**. Nothing is implemented. Owner decisions are in §13.
 
 - Rev 1: first draft.
 - Rev 2 (owner): agentic-first. No allowlist. By default the assistant gets the user's full
@@ -8,6 +8,8 @@ Status: **plan, rev 3 (2026-12-05)**. Nothing is implemented. Owner decisions ar
 - Rev 3: folds in two independent reviews, Astra (codex `gpt-6-astra`, high) and Gemini 4
   Neon (Cursor Agent, high). The full reviews are in the session scratchpad. Every blocker
   is resolved here: see the change log in §15.
+- Rev 4: owner decisions Q12–Q17 (2026-12-06) and a second review round by the same two
+  reviewers over the plan **and** the beads. Resolutions are in §15.2.
 
 Source: user-testing feedback. Superconnectors want to tell their own Claude "here is
 Tentura's MCP, sign me up, learn the rules, tell me what it is good for, add all my friends".
@@ -108,7 +110,7 @@ Success metrics, measured on the first superconnector cohort (§11):
 
 | Need | Existing server API | Gap for agent use |
 |---|---|---|
-| Outside-app auth | Device-key Ed25519 sign-in, email magic link (`auth_email_controller.dart`), Google redirect with same-origin `returnTo` (`auth_google_controller.dart`, `oauth_return_uri.dart`). Access JWT lives 1 h with no refresh. | **No OAuth AS, no scoped/revocable credential, no consent.** Email verify always redirects to `/` or `/invite/…`. Google adds `new=1` only for `/invite/*`, and with `oauthPreloadEnabled` it shows a WASM warm-up interstitial. Deleting a credential does not revoke issued JWTs. Global CORS in `root_router.dart:104` allows only `serverUri.origin` and no MCP headers. `Caddyfile`/`Caddyfile.local` route unknown paths to Flutter (`@use_flutter`). |
+| Outside-app auth | Device-key Ed25519 sign-in, email magic link (`auth_email_controller.dart`), Google redirect with same-origin `returnTo` (`auth_google_controller.dart`, `oauth_return_uri.dart`). Access JWT lives 1 h with no refresh. | **No OAuth AS, no scoped/revocable credential, no consent.** Email verify always redirects to `/` or `/invite/…`. Google adds `new=1` only for `/invite/*`, and with `oauthPreloadEnabled` it shows a WASM warm-up interstitial. Deleting a credential revokes its sessions in the same transaction (`UserRepository.removeCredential`, `user_repository.dart:875`) but not JWTs already issued (#1398). Global CORS in `root_router.dart:104` allows only `serverUri.origin` and no MCP headers. `Caddyfile`/`Caddyfile.local` route unknown paths to Flutter (`@use_flutter`). |
 | Bulk add | `phantomCreateBatch` (≤ 1000 rows, chunks of 20, idempotent `clientOpId`, "Imported" tag). It calls `checkNormalizedEmail` for every email (`phantom_case.dart:419`). | No email on `phantomCreate`/`phantomUpdate`. Cap 200 is hard-coded (`phantom_repository_port.dart:166`) and also used by unmerge. The import sheet assumes 200 on its own. |
 | Email oracle | `contactCheck` takes **one** email and returns only `alreadyOnTentura: bool`, never a user id (781 D9). 200/day (`email_discoverability_repository.dart:15`). | No batch. A check followed by an import pays the quota twice. |
 | Invites | `phantomInviteEnsure`: one live, non-expiring code per phantom. `acceptAsExisting` merges a phantom invite into an existing account (x7mr D10, `invitation_case.dart`). `beaconForwardToPhantom` creates `phantom_pending_forward`, delivered **asynchronously** after merge (`PhantomForwardDeliveryCase`). Delivery re-validates and may lapse or reuse an existing edge (`forward_case.dart:418,450`). | One call per phantom. Tentura sends no invite email. `record()` uses `ON CONFLICT DO NOTHING`. |
@@ -197,8 +199,7 @@ It is on in prod from the moment S2's safety core is live (§12).
   header/body mismatch). The revision is chosen per request. `Origin` is validated: absent
   (native clients) or an allowlisted web origin.
 - **Methods:** `tools/list`, `tools/call`, `resources/list`, `resources/read`,
-  `prompts/list`, `prompts/get`, `ping`, plus discover/initialize. Elicitation is used only
-  where the client declares it (§4.6).
+  `prompts/list`, `prompts/get`, `ping`, plus discover/initialize. Form elicitation is used only on 2026-07-28, embedded in an `input_required` result (§4.6).
 - **No server-side connection state.** Cross-call state lives in explicit handles
   (`operation_id`, `preview_token`, `window_id`, `cursor`). Each handle is bound to the
   grant and is never accepted as authentication.
@@ -262,9 +263,12 @@ When `/mcp` is called without a valid token, it answers `401` with
 `WWW-Authenticate: Bearer resource_metadata="…", scope="<full set>"`. A missing scope gets
 `403 insufficient_scope` listing all scopes the call needs (step-up).
 
-Unauthenticated limits are per client IP. The IP is taken from Caddy's
-`X-Forwarded-For` only when the request comes from the proxy, the same trust rule
-`auth_email_controller.dart:485` uses. The limits are:
+Unauthenticated limits are per client IP, counted in the DB (`oauth_rate_limit`) so they hold
+across isolates. A new shared `ClientIpResolver` reads the peer address from
+`shelf.io.connection_info` and trusts `X-Forwarded-For` (the rightmost hop not in the trusted
+list) only when the peer is in `TRUSTED_PROXY_CIDRS` (Env); otherwise it uses the peer
+address. Today's `auth_email_controller.dart:485` trusts the header blindly and is not a
+model; it moves onto the resolver. The limits are:
 - authorize: 30/min;
 - token: 60/min;
 - register: 10/h, with a global row cap of 10 000 and garbage collection of clients unused
@@ -298,22 +302,31 @@ Unauthenticated limits are per client IP. The IP is taken from Caddy's
   resource **granted at issue time**. A token's effective scopes are the family's scopes
   intersected with the grant's *current* scopes. Narrowing in Settings therefore applies on
   the next call; widening needs a new consent.
-- **Access tokens.** Opaque (256-bit random) and stored as SHA-256 hashes. They live 1 h
-  and their audience is the MCP resource. Every `/mcp` call looks up the hash → family →
+- **Access tokens.** Opaque (256-bit random) and stored as SHA-256 hashes. They live 1 h and their audience is the resource they were issued for; `/mcp` accepts only tokens whose family resource is the MCP resource. Every `/mcp` call looks up the hash → family →
   grant → user and rejects revoked or expired tokens, so revocation is immediate for new
   calls. Calls already running finish.
 - **Auth codes.** Single use (atomic `UPDATE … SET used_at = now() WHERE used_at IS NULL
   RETURNING`), 60 s. Each code is bound to client, redirect, PKCE challenge, `resource`,
   scopes and grant. If a code is redeemed twice, the family it minted is revoked.
 - **Refresh tokens.** Opaque and rotated on every use with a conditional update.
-  - **Retry grace:** within 30 s, the same parent presented again returns the **same**
-    successor. This covers lost responses and concurrent retries.
-  - **Reuse:** a parent presented after the grace period, or a second *different* replay,
-    revokes the family and returns `invalid_grant`.
+  - **Retry grace:** within 30 s, the same parent presented again by the same client, for
+    the same resource and scopes, returns the **same** response (access and refresh
+    token). Tokens are stored only as hashes, so the successor response is kept for the
+    grace window in the rotation row, encrypted with an AEAD key derived from a server
+    secret, and deleted when the window ends or the successor is used. This covers lost
+    responses and concurrent retries across isolates.
+  - **Reuse:** the parent presented after the grace window, or after its successor has
+    itself been used, revokes the family and returns `invalid_grant`. A retry from another
+    client, or for another resource or scope set, is refused with `invalid_grant` without
+    revoking.
   - Spent hashes are kept for 30 days for reuse detection.
   - Sliding life is 30 days.
-- **Cascades.** Every `agent_*` table references `user` with `ON DELETE CASCADE`, so
-  `UserErasureCase` kills grants and tokens with the account.
+- **Ownership.** Clients (`agent_client`) and registered resources (`oauth_resource`) are
+  global records with no user reference: deleting one user never deletes a client others
+  use. Grants and everything under them (families, tokens, codes, operations, effects,
+  budget, checkpoints) reference `user` with `ON DELETE CASCADE`, so `UserErasureCase`
+  kills them with the account. `oauth_authorize_tx` exists before login, so its session
+  and user binding is nullable; it expires on its own.
 
 #### 4.3.4 Scopes and grant policy
 
@@ -357,13 +370,19 @@ assistants:
 - **Authorization transaction.** `GET /oauth/authorize` validates client, redirect, PKCE,
   `resource` and scopes, then stores `oauth_authorize_tx`:
   - fields: id, client, redirect, state, challenge, resource, requested scopes, created,
-    expires (10 min), and the bound browser session (set once a session exists);
-  - the server keeps the hash of a CSRF token for it;
+    expires (10 min), and the bound browser session (set when the consent page renders);
+  - the CSRF token is minted, and its hash stored, only when the consent page renders for an
+    authenticated session; at that moment the tx is bound to that session. Before login
+    there is no CSRF token and no binding;
   - the page and every login step carry only `tx=<id>`.
 - **Approval.** Only `POST /oauth/authorize/decision` with `tx`, the CSRF token, the
-  session cookie, and the scope and policy choices. It is single-use: an atomic consume
-  binds it to the tx and the session.
-- **Account switching.** "Not you? Switch account" ends the session and keeps the tx.
+  session cookie, the scope and policy choices, and a same-origin `Origin` (or
+  `Sec-Fetch-Site: same-origin`). The tx must be bound to exactly the current, live session,
+  and the CSRF hash must match. It is single-use: one atomic consume.
+- **Account switching.** "Not you? Switch account" is a CSRF-protected POST. It ends the
+  session, clears the tx's session binding and CSRF hash, and returns to login. A new
+  binding happens only when consent renders for the new session. Knowing `tx` alone never
+  binds or approves.
 - **Expired tx.** "Start again from your assistant".
 - **Headers on every OAuth page.**
   - `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'`
@@ -382,14 +401,14 @@ credential need a human.
 
 1. **No session.** The login page offers two ways:
    - **Email.** It reuses `EmailAuthCase.start` with a new optional continuation `tx`,
-     stored on `email_auth_transactions`. The email contains the magic link **and a
+     stored on `email_auth_transaction`. The email contains the magic link **and a
      6-digit code**. Typing the code into the OAuth window confirms it in place. This
      covers a link that opens in another browser or app, which is common on mobile. The
      link opened in the same browser continues the tx through `return_to`. The new code
      path reuses the existing transaction, its TTL and its rate limits; a code is valid for
      the same 15 min with 5 attempts.
    - **Google.** It reuses the existing redirect flow with `returnTo=/oauth/authorize?tx=…`.
-     The WASM warm-up interstitial is skipped when `returnTo` targets `/oauth/*`.
+     The WASM warm-up interstitial is skipped when `returnTo` targets `/oauth/*`, in both places it renders (`auth_google_controller.dart:176` in start and `:351` in callback).
      `destinationAfterOAuthCallback` passes `isNewAccount` through for that target.
    - **No device-seed signup here** (tier policy, Q9).
 2. **`NEED_INVITE` on.** The page asks for an invite code, exactly as app signup does. No
@@ -426,11 +445,17 @@ credential need a human.
     `undo_handle`.
 - **Behaviour on repeated calls:**
   - Same key, same hash, `done` → the stored result is returned.
-  - `running` → "in progress, retry in N s".
+  - `running` with a live lease → "in progress, retry in N s". A claim takes a lease
+    (`lease_until`, 60 s, extended per chunk) and a fencing counter (`fence`). A retry that
+    finds an expired lease reclaims the row, bumps `fence` and resumes from the recorded
+    effects; a write carrying an older `fence` is refused.
   - Same key, different hash → error `operation_id_reused`.
 - **Mapping to existing idempotency keys.** Where the use case has its own key
-  (`clientOpId`, `clientMessageId`), it is derived deterministically from the operation id
-  (`<operation_id>` or `<operation_id>:<chunk>`). Where it has none, the operation record
+  (`clientOpId`, `clientMessageId`), it is derived as a domain-separated digest,
+  `ag1_` + base32(SHA-256(grant_id ‖ tool ‖ operation_id ‖ effect_index)), truncated to the
+  target key's limit (`clientMessageId` ≤ 64, `beacon_room_case.dart:719`). Two grants or
+  two tools never share a downstream key (`clientOpId` dedups per user,
+  `beacon_repository.dart:354`). Where it has none, the operation record
   is the only guard, and the write runs in the same transaction that marks the operation
   `done` wherever the use case lets the caller own the transaction. Otherwise the plan
   for that tool names its own dedup rule (for example, forwards rely on the active-edge
@@ -439,6 +464,13 @@ credential need a human.
   id, outcome). Each row is written **inside the transaction that commits that effect**.
   A crash after some chunks therefore leaves an accurate `partial` record, and a retry
   resumes.
+- **Transaction contract for every write tool.** Its bead names either the transaction
+  hook it uses (the domain mutation, its effect rows and the budget settlement commit in
+  one transaction) or the durable dedup key that makes a replay a no-op. External I/O
+  (avatar upload, guarded fetch) runs before the transaction and is idempotent by content
+  key. Process-death tests: after the claim, after a committed chunk, and between the
+  domain commit and the operation's `done`. A retry neither duplicates an effect nor waits
+  forever.
 - **Lock order.** The operation, effect, confirmation and budget rows are taken **last**,
   after all domain locks. They are registered in `packages/server/tool/lock_gate/path_table.dart`
   with the new write paths.
@@ -481,28 +513,37 @@ The envelope alone does not stop injection. The other guards are in §10.1.
 
 - **Covered tools:** negative tools under `negative_only` (default); all outward tools
   under `all_outward`; none under `none`.
-- **Which path a call gets.** The form path is used only on **2026-07-28** with a client that
-  declares form elicitation. Every **2025-11-25** call, and every client without form
-  elicitation, gets the confirmation-id path.
-  - Why not `elicitation/create` on 2025-11-25: it is a server-to-client request. The
-    client's answer comes back as a separate POST, and we issue no session id and run
-    several isolates on one port. That POST can land in another isolate, and nothing
-    in-memory waits for it there. We keep no server-side connection state (§4.2), so this
-    request is never sent.
-- **Form path (2026-07-28).** The first call returns an MRTR `input_required` result with
-  a form elicitation: a human-readable summary with confirm and cancel. The server first
-  records the `agent_operation` row in `awaiting_confirmation` (10 min) and carries its
-  `operation_id` in the request state the client echoes back. The client shows the form,
-  then repeats the call with the answer. Any isolate resumes from the row, with the same
-  hash, expiry and single-use checks as below. This is a real client-side human gate: the
-  form is shown by the client, not answered by the model.
-- **Confirmation-id path** (2025-11-25, and clients without form elicitation). The first call returns
+- **Which path a call gets.** The form path is used only on **2026-07-28**, when the
+  request's own `_meta` client capabilities declare form elicitation (2026-07-28 carries
+  client capabilities on every request; there is no `initialize` to remember). Every
+  **2025-11-25** call, and every client without form elicitation, gets the confirmation-id
+  path. The path is stored on the operation row (`confirmation_path = form | confirm_id`)
+  and never changes for that operation.
+  - No **standalone** server-to-client request is ever sent. On 2025-11-25 that would be
+    `elicitation/create` on a stream; the client's answer comes back as a separate POST,
+    possibly to another isolate, and we keep no connection state (§4.2). On 2026-07-28 the
+    same method appears only **embedded** in the `input_required` result's
+    `inputRequests`, which is stateless.
+- **Form path (2026-07-28).** The server writes the `agent_operation` row in
+  `awaiting_confirmation` (10 min, `confirmation_path = form`), then returns
+  `input_required` with an embedded `elicitation/create` form: a human-readable summary,
+  confirm and cancel. Its request state is an HMAC-signed token over (grant, tool,
+  operation id, argument hash, expiry, challenge id, path). The client echoes it with the
+  answer; any isolate verifies it and resumes from the row. Cancel, decline, a missing or
+  malformed answer, a bad or expired signature, or a different argument hash refuse the
+  action. A `form` row is never consumed by `confirm: true` or by a 2025-11-25 request:
+  there is no path downgrade.
+- **Argument hash.** The canonical hash covers the business arguments only; `operation_id`,
+  `confirm`, request state and protocol `_meta` are excluded.
+- **Confirmation-id path** (2025-11-25, and clients without form elicitation; rows with `confirmation_path = confirm_id` only). The first call returns
   `confirmation_required` with the summary and an `operation_id` in state
   `awaiting_confirmation`, valid 10 min. The action happens only when the call is repeated
   with the same `operation_id`, the same canonical argument hash and `confirm: true`.
   Consumption is a single atomic update that also checks grant, tool, hash, expiry and
   state.
-- **What this does not prove.** The confirmation-id path cannot prove that a human read
+- **What this does not prove.** The form path is a human gate only for a compliant client:
+  the server cannot verify that a person, not software, answered it. The confirmation-id
+  path cannot prove that a human read
   anything: a model under injection can self-confirm. It is an audit and transcript speed
   bump. This is stated in §10.1 and in the consent terms.
 
@@ -608,7 +649,7 @@ Conventions:
 | `tentura_request_reopen` | requests.write | O | closure reopen | |
 | `tentura_request_share` | requests.write (+ admission.write if `preapprove`) | O | `beaconForward` (users), `beaconForwardToPhantom` (phantoms), pre-approval (§7.3) | budget per recipient; returns delivered/skipped with reasons and phantom invite links |
 | `tentura_share_cancel` | requests.write | N | `beaconForwardCancel` | also revokes pre-approval |
-| `tentura_invites_prepare` | people.write | O | new `phantomInviteEnsureBatch` | links + facts for drafting; nothing sent by Tentura |
+| `tentura_invites_prepare` | people.write | O | new `phantomInviteEnsureBatch` | links + facts for drafting; nothing sent by Tentura. Budget: 1 unit per newly created invite, 0 for an existing live link |
 | `tentura_offer_help` | requests.write | O | `beaconOfferHelp` | on Requests I can read |
 | `tentura_offer_withdraw` | requests.write | N | `beaconWithdraw` | `reason` required |
 | `tentura_cant_help` | requests.write | N | `beaconCantHelp` | |
@@ -713,9 +754,12 @@ Server changes:
   - is registered in the lock-gate path table.
 - **Effective limits service (Q4).** `EffectiveLimitsService.forOwner(userId)` returns
   `{activePhantomCap, contactCheckDaily}`.
-  - Every enforcement point uses it: create, batch, unmerge, contact check, overview and
-    `ConstellationFieldSnapshotReader`'s peer budget. The client's import sheet reads it
-    instead of its own 200.
+  - Every enforcement point uses it: create, batch, unmerge, contact check and overview.
+    The Field peer budget is **not** a cap: `ConstellationFieldSnapshotReader` keeps
+    `400 − actual phantom count` (`constellation_field_snapshot_reader.dart:135`).
+  - The client's import sheet reads the cap from a new V2 query `myEffectiveLimits`
+    (registered in the client's direct-operation list, `build_client.dart`) instead of the
+    compile-time `kMaxActivePhantomsPerOwner` (`contact_import_sheet.dart:107`).
   - Overrides live in `account_limit_override`. An admin sets them through a server CLI
     command under `packages/server/tool/`, run with production DB access; there are no
     HTTP or QA routes.
@@ -809,12 +853,16 @@ per grant, and a domain reputation budget.
   later withdraws, is removed, or re-offers, it does not apply again.
 - **Lock order** (same as the existing budded-invite path): hierarchy → `lockRequest(beaconId)`
   → beacon row → forward edge `FOR UPDATE` → offer rows → agent rows.
-  - `HelpOfferCase.offerHelp` does a cheap read before the transaction: does an active,
-    unconsumed, unrevoked pre-approval from the author exist for this helper? If yes, it
-    takes the locked path above, rechecks everything under the locks, and admits inline
-    through **`AdmissionOperation.admitWithConfirmations`**. That records the author's
-    earlier confirmation as data, inside the helper's transaction, with no actor switch.
-    If no pre-approval exists, the offer takes today's path.
+  - `HelpOfferCase.offerHelp` on a Request **always** takes this lock order, as its
+    budded-invite path already does (`help_offer_case.dart:114`), and checks for an active,
+    unconsumed, unrevoked pre-approval from the author **under the locks**. If one exists,
+    it admits inline through **`AdmissionOperation.admitWithConfirmations`**, recording the
+    author's earlier confirmation as data inside the helper's transaction, with no actor
+    switch. No read before the transaction decides the path.
+  - Delivery of a pre-approved pending forward (`PhantomForwardDeliveryCase._settle`) takes
+    hierarchy and `lockRequest(beaconId)` right after the owner-graph scope and **before**
+    `lockForPostDelivery`, so it never locks the Request row before `lockRequest`. The
+    `delivery` entry in `path_table.dart` is updated.
   - The pre-approval writers (share with preapprove, delivery of a pre-approved pending
     forward, revoke) take the same locks. If they find an active offer from that person,
     they admit it at once in the same transaction (setting pre-approval and admitting are
@@ -849,11 +897,11 @@ State transitions:
 | Request at `enoughHelp` | offer becomes a backup; pre-approval not consumed |
 | Helper withdraws, then re-offers | normal offer (single use) |
 | Two phantoms of the same owner merge into one account | each pending forward delivers separately; the first admission consumes its own pre-approval; the second edge is the same `(beacon, sender, recipient)`, upgraded in place, consumed state kept |
-| Grant revoked or admission set to `off` later | existing pre-approvals stay (they are the user's decisions). The app lists them under the Request's shares and under the grant's activity, with revoke. |
+| Grant revoked or admission set to `off` later | existing pre-approvals stay (they are the user's decisions) and still admit; new agent pre-approvals are refused. Revoked grants stay listed as history in Sign-ins and access with their live pre-approvals. The minimal list and revoke in the app ships with **S5**, not S7. A human revoke stops later admission. |
 
 Tests: deterministic pg tests for every row of the table, plus forced-interleaving
-scenarios in `tool/lock_gate` for offer vs pre-approve, offer vs revoke, and delivery vs
-offer.
+scenarios in `tool/lock_gate` for offer vs pre-approve (including an offer paused before
+it takes its locks while a pre-approval commits), offer vs revoke, and delivery vs offer.
 
 ### 7.4 Private details about people (ask 4)
 
@@ -871,19 +919,30 @@ offer.
     realtime trigger and evidence rebuild all assume a real subject.
   - While the person is a phantom, the labels are owner-private and are **not** capability
     evidence.
-  - **On merge** (async, post-commit, outside the owner-graph merge transaction, like the
-    other merge follow-ups), the labels are copied to the merged user as the owner's
-    ordinary `privateLabel` through the existing `PersonCapabilityEventRepository.upsertPrivateLabels`
-    path. They then behave exactly like labels the owner set on a real friend in the app,
+  - **On merge**, a durable copy job keyed by merge id is enqueued **inside** the merge
+    transaction and runs after commit, like the other merge follow-ups. The worker locks
+    the (owner, merged user) seed pair, re-checks that the merge is still in force (not
+    unmerged, phantom not deleted), reads the owner's current labels for that user and
+    writes the **union** with the phantom's slugs under the seed-write discipline of
+    `CapabilityEvidenceRepository`. It must **not** call `upsertPrivateLabels` with the
+    phantom's slugs alone: that is a complete replacement
+    (`capability_evidence_repository.dart:210`) and would delete the owner's other labels.
+    The job is idempotent on retry. The copied labels become the owner's ordinary
+    `privateLabel`s. They then behave exactly like labels the owner set on a real friend in the app,
     which **under ADR 0012 / m0286 are routing seeds**. This is parity, and the guide says
     it.
-  - The phantom rows stay (781 P3: merge never moves the phantom's private rows). The
-    copied slugs are recorded in `phantom_merge.undo`.
-  - **Unmerge** removes only the copied slugs that are still unchanged since the merge.
+  - The phantom rows stay (781 P3: merge never moves the phantom's private rows). Only
+    slugs the job newly introduced are recorded in `phantom_merge.undo`.
+  - **Unmerge** takes the same pair lock and removes only the copied slugs that are still
+    unchanged since the merge; a copy job for an unmerged merge does nothing.
     Edits the owner made after the merge stay.
   - Dedup: an existing label on the user is a no-op.
-  - Tests check: no evidence cell while a phantom; a seed after merge; correct state after
-    unmerge.
+  - Tests check: no evidence cell while a phantom; a seed after merge; the owner's
+    unrelated labels kept; overlapping slugs; a concurrent manual edit; two phantoms merged
+    into one user; crash and retry; unmerge before and during the job.
+  - The app reads and writes phantom labels through new owner-only GraphQL operations
+    (`phantomCapabilityLabels`, `phantomCapabilityLabelsSet`); the real-user capability
+    mutation is never used with a phantom id.
 - **Ties.** `tentura_ties_set` accepts only the legal combinations: me → my phantom, and my
   phantom ↔ my phantom (or a phantom ↔ a real person when one end is mine, per 781 D8).
   The guide says that **ties on shared phantoms are visible** to people who can see that
@@ -904,8 +963,14 @@ cursor):
 - **`changes`.** Events since the grant's checkpoint. These include `fieldPersonLinks`
   (`phantomMerged`), `inviteAccepted`, new members, admissions, closures and mentions,
   with discussion excerpts only under `discussions.read`.
-  - Each call captures a **window** `(checkpoint, upper]` with `upper = now() − 5 s`, so
-    rows still committing are not missed. Stable keyset pagination runs inside the window
+  - Each call captures a **window** `(checkpoint, upper]` with
+    `upper = least(now() − 5 s, start of the oldest open transaction in this database − 1 s)`
+    (from `pg_stat_activity`). A row's `created_at` is its transaction's `now()`, so no row
+    still uncommitted can have `created_at ≤ upper`. Every source table the case reads must
+    default `created_at` to the DB transaction time; a source that writes app-supplied
+    timestamps is switched first. Test: hold an event transaction open past 5 s while
+    another connection fetches and acks; after it commits, the event is delivered exactly
+    once. Stable keyset pagination runs inside the window
     by `(created_at, id)` ascending, and the result carries a `window_id`.
   - Rows are deduped by id across overlapping windows.
 - **`tentura_attention_ack(window_id)`** advances the checkpoint to that window's `upper`,
@@ -995,8 +1060,8 @@ existing widgets** (bead reuse contract).
    Removing a sign-in method also ends its sessions (separate task outside this epic).
 2. **Activity log per grant (S7):** from `agent_operation`, with names resolved at display
    time, and undo buttons for the handles in §8.2.
-3. **Pre-approve checkbox (S7):** in the existing forward sheet, plus a marker on the share
-   and member rows, with revoke.
+3. **Pre-approve checkbox (S5):** in the existing forward sheet (`ForwardBeaconScreen`), plus a
+   marker on the share and member rows, with revoke; each grant shows its live pre-approval count.
 4. **Phantom capabilities (S7):** the **existing** capability picker from real-user
    profiles, reused in the person sheet for people not on Tentura.
 5. **"via assistant" mark (S6):** in the existing room message widget.
@@ -1016,15 +1081,17 @@ existing widgets** (bead reuse contract).
 
 ## 9. Data model changes (raw SQL via migrant; new numbers only)
 
-- **Agent tables**, all with `user_id … ON DELETE CASCADE`: `agent_client`, `agent_grant`,
-  `agent_token_family`, `agent_token` (hashes, rotation links, grace successor),
-  `agent_auth_code`, `oauth_authorize_tx`, `agent_operation`, `agent_operation_effect`,
-  `agent_budget_usage(grant_id, utc_day, units)`, `agent_attention_checkpoint(grant_id,
-  upper)`.
-- `email_auth_transactions`: `oauth_tx_id` (nullable) and `code_hash`, `code_attempts`.
+- **Agent tables.** Global, no user reference: `agent_client` (kind, verified state),
+  `oauth_resource(uri, scopes)` seeded with `/mcp`, `oauth_rate_limit`. Nullable binding:
+  `oauth_authorize_tx`. User-owned, `ON DELETE CASCADE`: `agent_grant` (revoked grants are
+  kept as history), `agent_token_family` (resource), `agent_token` (hashes, rotation links,
+  encrypted grace response), `agent_auth_code`, `agent_operation` (`confirmation_path`,
+  `lease_until`, `fence`), `agent_operation_effect`, `agent_budget_usage(grant_id, utc_day,
+  units)`, `agent_attention_checkpoint(grant_id, upper)`.
+- `email_auth_transaction`: `oauth_tx_id` (nullable) and `code_hash`, `code_attempts`.
 - `account_limit_override(user_id PK, phantom_active_cap ≤ 350, contact_check_daily)`.
 - `contact_check_cache(owner_id, match_hmac, result, checked_at)`, 24 h.
-- `phantom_capability_label` (§7.4) and `phantom_merge.undo` shape extension.
+- `phantom_capability_label` (§7.4), its durable merge-copy job, and `phantom_merge.undo` shape extension.
 - `beacon_forward_edge` and `phantom_pending_forward`: pre-approval columns (§7.3).
 - Constellation snapshot payload: a magnets section (§7.2).
 - `beacon_room_message.via_agent boolean` and `via_agent_grant_id` (nullable, `ON DELETE
@@ -1088,13 +1155,13 @@ existing widgets** (bead reuse contract).
     scope narrowing, CIMD mismatch, DCR redirect rules, SSRF fetcher address classes;
   - field-matrix parity tests (§4.8);
   - client widget tests.
-- **Protocol conformance script** (`packages/server/tool/mcp_conformance/`): scripted
+- **Protocol conformance script** (code in `packages/server/tool/mcp_conformance/`, run by `packages/server/test/agent/conformance/*_test.dart` so the server test profiles pick it up): scripted
   JSON-RPC against a local server for both revisions (discover/initialize, list, call,
   errors, header mismatch, 401/403 challenges). It runs in the pg/server suite.
 - **Manual client matrix**, re-run each release: MCP Inspector, Claude Code, Claude
   Desktop, claude.ai web, claude.ai mobile; CIMD and DCR. Recorded as a checked-in table
   under `docs/plans/` (S0 creates it).
-- **Agent eval harness** (`packages/server/tool/agent_evals/`, scaffolded in S2):
+- **Agent eval harness** (`packages/server/tool/agent_evals/`, scaffolded in S2; grader unit tests in `packages/server/test/agent/evals/`). Every manual eval gate has a preceding bead that builds its scenario, fixture and grader, and grader tests must reject a deliberately bad transcript or DB outcome:
   - headless Claude Code (`claude -p --mcp-config …`) against the local stack with
     `scripts/seed_society` data and a fake superconnector with 60 contacts (some already
     users, duplicates, bad emails);
@@ -1118,18 +1185,23 @@ safety core (S2).
 
 | Epic | Content | Exit (deterministic) |
 |---|---|---|
-| **S0 Spike** | After S1 is on dev: OAuth CIMD + DCR round trip with Claude Code and claude.ai against a dev deploy behind `AGENT_API_ENABLED`; which revision claude.ai negotiates (on 2025-11-25 there is no form confirmation, §4.6); whether form elicitation via `input_required` works in claude.ai | `docs/plans/superconnector-mcp-client-matrix.md` checked in with pass/fail per client × revision × registration × confirmation path |
-| **S1 Auth + stub** | AS endpoints, metadata (both well-known paths), clients, grants, families, tokens, consent transaction + pages, email code + Google continuation, new-account step, assistant terms, per-group CORS, Caddy routes (both files), kill switch, `/mcp` stub (401 challenge, discover/initialize, ping), **minimal Connected assistants screen** (list, scopes, policy, revoke) | OAuth pg/HTTP tests listed in §11; conformance script passes discover/initialize/ping and 401/403; widget tests + RU 375×667 for the settings screen |
-| **S2 Safety core + read** | transport (both revisions), registry, principal, `agent_operation` (idempotency, confirmation incl. elicitation, audit), effects, budget, burst limits, envelope, field matrix, exfiltration check, guide EN/RU, instructions, prompts, read tools (`overview`, people, person, tags, field_get, requests, request_get, `candidate_assess`, `contacts_check` batch + cache), effective limits service, eval harness scaffold | conformance script full; pg tests for operation reuse/conflict/partial, confirmation atomicity, budget reservation/refund, field matrix parity; eval "explain Tentura" 4/5 |
+| **S0a OAuth on dev** (after S1) | OAuth CIMD + DCR round trip with Claude Code and claude.ai against dev behind `AGENT_API_ENABLED`; which revision each Claude client negotiates | `docs/plans/superconnector-mcp-client-matrix.md`: pass/fail per client × revision × registration |
+| **S0b Confirmation on dev** (after S2) | Both confirmation paths with each Claude client: the `input_required` form on 2026-07-28 clients, the confirmation id elsewhere | the same matrix gains the confirmation-path column; §14 records the observed claude.ai revision |
+| **S1 Auth + stub** | AS endpoints, metadata (both well-known paths), clients, grants, families, tokens, consent transaction + pages, email code + Google continuation, new-account step, assistant terms, per-group CORS, Caddy routes (both files), kill switch, `/mcp` stub (401 challenge, discover/initialize, ping), **Sign-ins and access screen** (`CredentialsScreen` plus a Connected assistants section: list, scopes, policy, revoke) | OAuth pg/HTTP tests listed in §11; conformance script passes discover/initialize/ping and 401/403; widget tests + RU 375×667 for the settings screen |
+| **S2 Safety core + read** | transport (both revisions), registry, principal, `agent_operation` (idempotency, lease/fence recovery, confirmation: form on 2026-07-28, confirmation id otherwise, audit), effects, budget, burst limits, envelope, field matrix, exfiltration check, guide EN/RU, instructions, prompts, read tools (`overview`, people, person, tags, field_get, requests, request_get, `candidate_assess`, `contacts_check` batch + cache), effective limits service, eval harness scaffold | conformance script full; pg tests for operation reuse/conflict/partial, confirmation atomicity, budget reservation/refund, field matrix parity; eval "explain Tentura" 4/5 |
 | **S3 People** (after x7mr) | `people_add` (extended batch, dedup), `phantomContactsSet`, `person_update` (notes, contact name, photo via guarded fetcher), `phantom_capability_label` + merge copy/unmerge, ties, `tags_apply`, `invites_prepare` (+ batch ensure), `person_remove`, `profile_update`, import sheet reads effective cap, admin CLI for overrides | pg + lock-gate tests; eval "add 60 friends" 4/5 |
-| **S4 Field** | extract the client algorithms to `lib/domain/constellation/` (client tests move, no behaviour change), `FieldArrangeCase` preview/apply, snapshot magnets | client test suite green on the moved code; pg tests for apply conflict/atomicity; eval "arrange by circles" 4/5 |
-| **S5 Requests + pre-approval** | draft/publish/update/close/reopen/share/share_cancel, offer_help/withdraw/cant_help, pre-approval storage + paths + delivery carry-through, `offer_accept`/`offer_decline`/`member_remove` | §7.3 table as pg tests; lock-gate interleavings; eval "to-dos → Requests" 4/5 (signup, eventual delivery, explicit offer, then admission); red-team admission 5/5 |
+| **S4 Field** | extract the client algorithms to `lib/domain/constellation/` in two steps (pure layout math, then the rearrange entry points; client tests stay in the client and import the moved code; no behaviour change), `FieldArrangeCase` preview/apply, snapshot magnets | client test suite green on the moved code; pg tests for apply conflict/atomicity; eval "arrange by circles" 4/5 |
+| **S5 Requests + pre-approval** | draft/publish/update/close/reopen/share/share_cancel, offer_help/withdraw/cant_help, pre-approval storage + paths + delivery carry-through + read fields, the pre-approve checkbox in `ForwardBeaconScreen`, share/member markers, revoke and the per-grant pre-approval count in the app (Q14), `offer_accept`/`offer_decline`/`member_remove` | §7.3 table as pg tests; lock-gate interleavings; eval "to-dos → Requests" 4/5 (signup, eventual delivery, explicit offer, then admission); red-team admission 5/5 |
 | **S6 Attention, discussions, trust** | `AgentAttentionCase` + ack, `check_in` prompt + scheduled-task recipe in guide, read-only discussion path, post/act/delete with `via_agent`, "via assistant" mark in the client, connect/disconnect/block/unblock | pg tests for windows/ack/concurrency, read-only path writes nothing; widget test for the mark; evals check-in + discussion 4/5; red-team exfiltration + injection 5/5 |
-| **S7 Client** | activity log + undo, pre-approve checkbox and markers, phantom capability picker (existing widget) | widget tests + RU 375×667; QA ticket PASS on dev |
+| **S7 Client** | activity log + undo, phantom capability picker (existing `EditCapabilitiesDialog`), cohort metrics report (admin CLI, counts only) | widget tests + RU 375×667; QA ticket PASS on dev |
 | **S8 Later** | parity backlog (§6.2), invite email (Q2 later), wake-up webhook, MCP Apps Field preview, Claude directory submission | per item, each with its own plan revision |
 
-Order: S0 → S1 → S2 → S3 → S4 → S5 → S6 → S7. Epics run in blocks, never interleaved. S3
-waits for x7mr. `AGENT_API_ENABLED` turns on in prod after S2 and the ToS update (§10.5).
+Order: S1 → S2 → S3 → S4 → S5 → S6 → S7. S0a runs on dev once S1 is there, S0b once S2 is;
+they gate only the production switch, not the next stage. Epics run in blocks, never
+interleaved. A stage's exit is its ship bead **and** its eval gate; the next stage's first
+beads wait for both. S3 waits for x7mr. `AGENT_API_ENABLED` turns on in prod after S2's
+exit, S0a, S0b and the ToS update (§10.5). The S1 roots also wait for `tentura-1brc.8`:
+that is an intentional queue barrier (epics in blocks), not a technical dependency.
 Server epics are Alloy work (auth, concurrency); S7 and the client parts of S1/S6 follow
 the usual client routing.
 
@@ -1219,3 +1291,26 @@ affected epic starts):
 | Sequencing: controls after writes; exits untestable (Astra 24, Neon 11) | Settings + stub in S1, safety core in S2, kill switch, deterministic exits, eval thresholds (§11, §12) |
 | Hasura fallback JWT (Neon 10) | Dropped (§4.1) |
 | Mixed positive/destructive tools (Neon 12) | Split into separate tools (§6.1) |
+
+### 15.2 Rev 4 change log (second review round: plan and beads)
+
+| Finding (reviewer) | Resolution |
+|---|---|
+| Offer path chosen by a read before the transaction can miss admission (Astra 1) | Offers on a Request always take the admission lock order and check pre-approval under the locks (§7.3) |
+| Delivery locks the Request row before `lockRequest` (Neon 12) | Delivery with pre-approval takes hierarchy + `lockRequest` before `lockForPostDelivery`; path table updated (§7.3) |
+| `upsertPrivateLabels` replaces all labels; copy job had no lifecycle (Astra 2, 3) | Union write under the seed pair lock; durable job keyed by merge id, enqueued in the merge transaction; unmerge serialized (§7.4) |
+| `running` had no recovery; downstream keys collide across grants (Astra 4, 5) | Lease + fence; transaction contract per write tool; digest keys per grant/tool/operation (§4.4) |
+| MRTR state, path downgrade, capability signal, hash scope (Astra 6, Neon 3) | Path stored on the row; signed request state; per-request `_meta` capabilities; no downgrade; hash excludes metadata (§4.6) |
+| Surviving pre-approvals undiscoverable (Astra 7, Neon 13) | Revoked grants kept as history; list + revoke in S5; tests for revocation and `admission_mode = off` (§7.3, §9) |
+| Generic AS still MCP-shaped; cascades on global clients (Astra 8, Neon 8) | Global clients/resources, user-owned grants; registry-driven scopes and resource checks; `/mcp` audience check (§4.3.3, §9) |
+| Refresh grace impossible with hash-only storage (Astra 9, Neon 8) | Encrypted grace response for 30 s, bound to client/resource/scopes (§4.3.3) |
+| Switch account vs CSRF binding (Astra 10, Neon 2) | CSRF minted at consent render for a session; switch clears binding; same-origin decision (§4.3.5) |
+| Client-IP trust rule cited from code that trusts the header blindly (Neon 4) | `ClientIpResolver` + `TRUSTED_PROXY_CIDRS`; DB counters (§4.3.1) |
+| Attention window `now() − 5 s` can lose events (Astra 13) | Upper bound also below the oldest open transaction; source tables use transaction time (§7.5) |
+| Field peer budget would shrink to 400 − cap (Astra 22, Neon 11) | Peer budget stays 400 − actual phantoms; import sheet reads `myEffectiveLimits` (§7.1) |
+| Evals do not gate exposure; S0 order; eval scenarios unbuilt (Astra 14, 15, Neon 16) | Stage exit = ship + eval; S0 split into S0a/S0b; a scenario/grader bead before each gate (§11, §12) |
+| Test commands with directories and missing paths (Astra 16, 17, Neon 5) | Runner expands directories; explicit files for wide areas; conformance and graders under `test/agent/` (§11; beads) |
+| fyaj.1 duplicated existing revocation (Astra 11, Neon 1) | Rewritten as verification + stale comment + pg test; #1398 corrected (§3) |
+| fyaj.2 claim matrix and WebSocket coverage (Astra 12, Neon 7) | Split into issuance and enforcement beads with an explicit sid/cid matrix (beads) |
+| Bead size, reuse targets, missing edges and acceptance (Astra 18–21, 23, Neon 6, 9, 10, 14, 15, 17) | Beads split, reuse contracts name the widgets, edges added, acceptance extended (beads) |
+
