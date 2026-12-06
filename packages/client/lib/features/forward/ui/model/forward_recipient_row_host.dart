@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
@@ -58,11 +59,6 @@ bool forwardRecipientAlreadyIneligibleInvolvement(CandidateInvolvement i) =>
     i == CandidateInvolvement.offerDeclinedByAuthor ||
     i == CandidateInvolvement.forwardedByMe;
 
-bool forwardRecipientPauseReplacesRelation(CandidateInvolvement i) =>
-    i == CandidateInvolvement.unseen ||
-    i == CandidateInvolvement.forwarded ||
-    i == CandidateInvolvement.watching;
-
 /// [isPost]: the forwarded beacon is a Post, so its author is the Post's
 /// author (#501).
 ///
@@ -75,11 +71,6 @@ String forwardRecipientRelationLabel(
   bool isPost = false,
   bool viewerIsAuthor = false,
 }) {
-  if (candidate.involvement != CandidateInvolvement.declined &&
-      candidate.involvement != CandidateInvolvement.author &&
-      !candidate.isReachable) {
-    return l10n.notReachable;
-  }
   return switch (candidate.involvement) {
     CandidateInvolvement.declined =>
       viewerIsAuthor && !isPost
@@ -105,15 +96,6 @@ TenturaTone forwardRecipientRelationTone(
   ForwardCandidate candidate, {
   required DateTime todayUtc,
 }) {
-  if (candidate.involvement != CandidateInvolvement.declined &&
-      candidate.involvement != CandidateInvolvement.author &&
-      !candidate.isReachable) {
-    return TenturaTone.neutral;
-  }
-  if (candidate.involvement == CandidateInvolvement.declined ||
-      candidate.involvement == CandidateInvolvement.author) {
-    return TenturaTone.warn;
-  }
   if (candidate.involvement == CandidateInvolvement.unseen) {
     return candidate.canForwardToOn(todayUtc)
         ? TenturaTone.good
@@ -174,25 +156,8 @@ ForwardRecipientLine2? _forwardReachReasonLine2({
   required ForwardCandidate candidate,
   required ForwardRecipientRowHost host,
   required L10n l10n,
-  required Locale locale,
-  required DateTime todayUtc,
 }) {
   if (!_hostShowsForwardReachReason(host: host, candidate: candidate)) {
-    return null;
-  }
-  if (!candidate.isReachable ||
-      forwardRecipientAlreadyIneligibleInvolvement(candidate.involvement)) {
-    return null;
-  }
-  if (candidate.involvement != CandidateInvolvement.unseen &&
-      candidate.involvement != CandidateInvolvement.forwarded &&
-      candidate.involvement != CandidateInvolvement.watching) {
-    return null;
-  }
-  if (host.showsAvailability &&
-      candidate.profile.availability.effectiveOn(todayUtc) ==
-          AvailabilityView.paused &&
-      forwardRecipientPauseReplacesRelation(candidate.involvement)) {
     return null;
   }
 
@@ -231,12 +196,39 @@ ForwardRecipientLine2 computeForwardRecipientLine2({
   bool isPost = false,
   bool viewerIsAuthor = false,
 }) {
+  if (forwardRecipientAlreadyIneligibleInvolvement(candidate.involvement)) {
+    return ForwardRecipientLine2(
+      relationLabel: forwardRecipientRelationLabel(
+        l10n,
+        candidate,
+        isPost: isPost,
+        viewerIsAuthor: viewerIsAuthor,
+      ),
+      relationTone: TenturaTone.warn,
+      forwardedByMeWithNote:
+          candidate.involvement == CandidateInvolvement.forwardedByMe &&
+          (candidate.myForwardNote?.isNotEmpty ?? false),
+    );
+  }
+
+  final visibility = personVisibilityStateOf(candidate.profile);
+  if (!candidate.isReachable) {
+    return ForwardRecipientLine2(
+      relationLabel: switch (visibility) {
+        PersonVisibilityState.viewerOnly => l10n.personReachViewerOnly,
+        PersonVisibilityState.subjectOnly => l10n.personReachSubjectOnly,
+        PersonVisibilityState.neither => l10n.personReachNeither,
+        PersonVisibilityState.mutual ||
+        PersonVisibilityState.sharedContext => null,
+      },
+      relationTone: TenturaTone.neutral,
+    );
+  }
+
   final reachLine = _forwardReachReasonLine2(
     candidate: candidate,
     host: host,
     l10n: l10n,
-    locale: locale,
-    todayUtc: todayUtc,
   );
   if (reachLine != null) {
     return reachLine;
@@ -244,13 +236,12 @@ ForwardRecipientLine2 computeForwardRecipientLine2({
 
   // A paused person cannot be picked; say why even where a tier label or
   // the suppressed exploration line would otherwise take the slot.
-  if (host.showsAvailability &&
-      candidate.isReachable &&
-      !forwardRecipientAlreadyIneligibleInvolvement(candidate.involvement) &&
-      forwardRecipientPauseReplacesRelation(candidate.involvement) &&
-      candidate.profile.availability.effectiveOn(todayUtc) ==
-          AvailabilityView.paused) {
-    final resumeOn = candidate.profile.availability.resumeOn;
+  final availability = candidate.profile.availability;
+  final availabilityView = host.showsAvailability
+      ? availability.effectiveOn(todayUtc)
+      : AvailabilityView.open;
+  if (availabilityView == AvailabilityView.paused) {
+    final resumeOn = availability.resumeOn;
     assert(resumeOn != null, 'paused availability must carry resumeOn');
     return ForwardRecipientLine2(
       presenceOrAvailabilityLine: l10n.availabilityPausedUntil(
@@ -272,6 +263,13 @@ ForwardRecipientLine2 computeForwardRecipientLine2({
     return const ForwardRecipientLine2(suppressed: true);
   }
 
+  if (visibility == PersonVisibilityState.sharedContext) {
+    return ForwardRecipientLine2(
+      relationLabel: l10n.personReachSharedContext,
+      relationTone: TenturaTone.info,
+    );
+  }
+
   final presence = profilePresenceDisplayLine(
     l10n: l10n,
     locale: locale,
@@ -290,77 +288,24 @@ ForwardRecipientLine2 computeForwardRecipientLine2({
     candidate,
     todayUtc: todayUtc,
   );
-  final forwardedByMeWithNote =
-      candidate.involvement == CandidateInvolvement.forwardedByMe &&
-      candidate.myForwardNote != null &&
-      candidate.myForwardNote!.isNotEmpty;
-
-  final notReachable =
-      candidate.involvement != CandidateInvolvement.declined &&
-      candidate.involvement != CandidateInvolvement.author &&
-      !candidate.isReachable;
-
-  if (notReachable) {
+  if (availabilityView == AvailabilityView.limited) {
     return ForwardRecipientLine2(
+      presenceOrAvailabilityLine: l10n.availabilityLimitedTitle,
+      presenceOrAvailabilityTone: TenturaTone.neutral,
+      presenceOrAvailabilityUsesStatusText: true,
       relationLabel: relationLabel,
       relationTone: relationTone,
-      forwardedByMeWithNote: forwardedByMeWithNote,
-    );
-  }
-
-  if (forwardRecipientAlreadyIneligibleInvolvement(candidate.involvement)) {
-    return ForwardRecipientLine2(
-      relationLabel: relationLabel,
-      relationTone: relationTone,
-      forwardedByMeWithNote: forwardedByMeWithNote,
-    );
-  }
-
-  if (host.showsAvailability) {
-    final view = candidate.profile.availability.effectiveOn(todayUtc);
-    switch (view) {
-      case AvailabilityView.paused:
-        if (forwardRecipientPauseReplacesRelation(candidate.involvement)) {
-          final resumeOn = candidate.profile.availability.resumeOn;
-          assert(resumeOn != null, 'paused availability must carry resumeOn');
-          return ForwardRecipientLine2(
-            presenceOrAvailabilityLine: l10n.availabilityPausedUntil(
-              availabilityWhenLabel(l10n, resumeOn!, todayUtc),
-            ),
-            presenceOrAvailabilityTone: TenturaTone.neutral,
-            presenceOrAvailabilityUsesStatusText: true,
-          );
-        }
-        break;
-      case AvailabilityView.limited:
-        return ForwardRecipientLine2(
-          presenceOrAvailabilityLine: l10n.availabilityLimitedTitle,
-          presenceOrAvailabilityTone: TenturaTone.neutral,
-          presenceOrAvailabilityUsesStatusText: true,
-          relationLabel: relationLabel,
-          relationTone: relationTone,
-        );
-      case AvailabilityView.open:
-        break;
-    }
-  }
-
-  if (presenceHidden) {
-    return ForwardRecipientLine2(
-      relationLabel: relationLabel,
-      relationTone: relationTone,
-      forwardedByMeWithNote: forwardedByMeWithNote,
     );
   }
 
   final redundantUnseen =
+      !presenceHidden &&
       candidate.involvement == CandidateInvolvement.unseen &&
       relationTone == TenturaTone.good;
   // Presence lives on the candidate details sheet (#440 mn5y.6).
   return ForwardRecipientLine2(
     relationLabel: redundantUnseen ? null : relationLabel,
     relationTone: relationTone,
-    forwardedByMeWithNote: forwardedByMeWithNote,
   );
 }
 

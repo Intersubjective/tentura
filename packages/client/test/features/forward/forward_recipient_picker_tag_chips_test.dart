@@ -309,7 +309,7 @@ void main() {
           expect(
             find.descendant(
               of: find.byKey(TestIds.key(TestIds.forwardRecipient('blocked'))),
-              matching: find.text(l10n.notReachable),
+              matching: find.text(l10n.personReachNeither),
             ),
             findsOneWidget,
           );

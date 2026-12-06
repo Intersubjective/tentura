@@ -53,7 +53,7 @@ ForwardBandRow _evidenceRow({
 );
 
 ForwardCandidate _candidate(String id, String name) => ForwardCandidate(
-  profile: Profile(id: id, displayName: name),
+  profile: Profile(id: id, displayName: name, score: 1, rScore: 1),
 );
 
 Widget _wrapBand({

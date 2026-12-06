@@ -155,6 +155,41 @@ void main() {
     expect(avatarRatingPaints(tester, avatar), isEmpty);
   });
 
+  testWidgets('the routing reason explains mutual trust in words', (
+    tester,
+  ) async {
+    await pumpHost(
+      tester,
+      const ForwardCandidate(
+        profile: mutuallyTrustedRatedProfile,
+        topCapabilities: ['transport'],
+      ),
+      size: kPhoneSurface,
+      locale: const Locale('ru'),
+    );
+    await tester.pumpAndSettle();
+
+    final heading = find.text('Как вы их знаете');
+    final relevance = find.text('Почему для этого запроса');
+    expect(heading, findsOneWidget);
+    expect(relevance, findsOneWidget);
+    expect(
+      avatarRatingPaints(tester, avatarFor(mutuallyTrustedRatedProfile.id)),
+      isEmpty,
+    );
+    expect(tester.takeException(), isNull);
+    final reason = find.text('Взаимное доверие');
+    expect(reason, findsOneWidget);
+    expect(
+      tester.getTopLeft(reason).dy,
+      greaterThan(tester.getTopLeft(heading).dy),
+    );
+    expect(
+      tester.getTopLeft(reason).dy,
+      lessThan(tester.getTopLeft(relevance).dy),
+    );
+  });
+
   testWidgets('joined 20 days ago shows Joined relative copy', (tester) async {
     final now = DateTime(2026, 6, 1, 12);
     await withClock(Clock.fixed(now), () async {

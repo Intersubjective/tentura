@@ -10255,10 +10255,10 @@
   "@forwardReachDistantConnection": {
     "description": "Wider-network reason on a forward picker row (#440)."
   },
-  "forwardPickerContactEyeTooltip": "Can see you through the network",
-  "@forwardPickerContactEyeTooltip": {
-    "description": "Tooltip and semantics on the MeritRank eye badge in the forward recipient picker (#440)."
-  },
+  "personReachViewerOnly": "They can't see you",
+  "personReachSubjectOnly": "You can't see this person",
+  "personReachNeither": "You can't see each other",
+  "personReachSharedContext": "In a Request together",
   "forwardPickerCandidateDetailsTooltip": "Details",
   "@forwardPickerCandidateDetailsTooltip": {
     "description": "Tooltip on the ⓘ control that opens forward candidate details (#440 mn5y.5)."

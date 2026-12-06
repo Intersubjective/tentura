@@ -530,14 +530,18 @@ List<Widget> _instantHowYouKnowLines({
   final l10n = L10n.of(context)!;
   final tt = context.tt;
   final reach = candidate.reach;
+  final profile = candidate.profile;
   final lines = <Widget>[];
 
-  if (phase == ForwardCandidateContextPhase.direct ||
+  if (profile.isMutualFriend ||
+      phase == ForwardCandidateContextPhase.direct ||
       reach?.kind == ForwardReachKind.direct ||
-      candidate.profile.isFriend) {
+      profile.isFriend) {
     lines.add(
       TenturaStatusText(
-        l10n.forwardCandidateDirectConnection,
+        profile.isMutualFriend
+            ? l10n.mutualFriendsTitle
+            : l10n.forwardCandidateDirectConnection,
         tone: TenturaTone.good,
       ),
     );

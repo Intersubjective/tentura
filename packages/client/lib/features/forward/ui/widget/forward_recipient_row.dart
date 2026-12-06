@@ -254,10 +254,7 @@ class ForwardRecipientRow extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _ForwardPickerContactAvatar(
-                            host: host,
-                            candidate: candidate,
-                          ),
+                          SelfAwareAvatar.medium(profile: candidate.profile),
                           SizedBox(width: tt.avatarTextGap),
                           Expanded(
                             child: Column(
@@ -561,10 +558,7 @@ class ForwardRecipientRow extends StatelessWidget {
             InkWell(
               onTap: onOpenDetails,
               customBorder: const CircleBorder(),
-              child: _ForwardPickerContactAvatar(
-                host: host,
-                candidate: candidate,
-              ),
+              child: SelfAwareAvatar.medium(profile: candidate.profile),
             ),
             SizedBox(width: tt.avatarTextGap),
             Expanded(child: metaColumn()),
@@ -668,51 +662,6 @@ class ForwardRecipientRow extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ForwardPickerContactAvatar extends StatelessWidget {
-  const _ForwardPickerContactAvatar({
-    required this.host,
-    required this.candidate,
-  });
-
-  final ForwardRecipientRowHost host;
-  final ForwardCandidate candidate;
-
-  @override
-  Widget build(BuildContext context) {
-    final profile = candidate.profile;
-    final avatar = SelfAwareAvatar.medium(
-      profile: profile,
-    );
-    final showBadgeSemantics = switch (host) {
-      ForwardRecipientRowHost.pickerStandard ||
-      ForwardRecipientRowHost.pickerLineage => true,
-      _ => false,
-    };
-    if (!showBadgeSemantics) {
-      return avatar;
-    }
-    final l10n = L10n.of(context)!;
-    final String? badgeLabel;
-    if (profile.isMutualFriend) {
-      badgeLabel = l10n.graphLegendEdgeMutual;
-    } else if (profile.isMutuallyVisible) {
-      badgeLabel = l10n.forwardPickerContactEyeTooltip;
-    } else {
-      badgeLabel = null;
-    }
-    if (badgeLabel == null) {
-      return avatar;
-    }
-    return Tooltip(
-      message: badgeLabel,
-      child: Semantics(
-        label: badgeLabel,
-        child: avatar,
       ),
     );
   }
