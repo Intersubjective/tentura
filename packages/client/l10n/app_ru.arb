@@ -362,7 +362,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonTrusted": "Вы доверились · {relative}",
+  "friendsPeopleNewReasonTrusted": "Вы доверяете · {relative}",
   "@friendsPeopleNewReasonTrusted": {
     "context": "FriendsScreen",
     "placeholders": {
