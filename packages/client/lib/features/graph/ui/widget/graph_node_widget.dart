@@ -126,6 +126,29 @@ class GraphNodeWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final anonForwardCount = switch (nodeDetails) {
+      UserNode(:final user, :final anonymousForwardCount)
+          when user.id.startsWith('Ufg:') =>
+        anonymousForwardCount,
+      _ => null,
+    };
+    final hiddenCount = hiddenNeighborCount;
+    final count =
+        anonForwardCount ??
+        (hiddenCount != null && hiddenCount > 0 ? hiddenCount : null);
+    final countBadge = count == null
+        ? null
+        : PositionedDirectional(
+            bottom: 0,
+            start: 0,
+            child: TenturaCountBadge(
+              key: anonForwardCount == null
+                  ? null
+                  : ValueKey<String>('forwards_graph.anon.$count'),
+              count: count,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+            ),
+          );
     final node = switch (nodeDetails) {
       final UserNode userNode => BlocBuilder<ProfileCubit, ProfileState>(
         buildWhen: (p, c) => p.profile.id != c.profile.id,
@@ -133,21 +156,17 @@ class GraphNodeWidget extends StatelessWidget {
           final s = nodeDetails.size;
           final tt = context.tt;
           final scheme = Theme.of(context).colorScheme;
-          final isGhostForward =
-              userNode.user.id.startsWith('Ufg:') &&
-              userNode.anonymousForwardCount != null;
-          final anonForwardCount = userNode.anonymousForwardCount;
           final isSelf = SelfUserHighlight.profileIsSelf(
             userNode.user,
             state.profile.id,
           );
           Widget core;
-          if (isGhostForward) {
+          if (anonForwardCount != null) {
             core = CircleAvatar(
               radius: s / 2,
               backgroundColor: scheme.surfaceContainerHighest,
               child: Icon(
-                Icons.visibility_off_outlined,
+                Icons.group_outlined,
                 size: s * 0.45,
                 color: scheme.onSurfaceVariant,
               ),
@@ -168,10 +187,12 @@ class GraphNodeWidget extends StatelessWidget {
           );
           final marker = markerLabel == null
               ? null
-              : Positioned(
-                  bottom: -2,
-                  left: 0,
-                  right: 0,
+              : PositionedDirectional(
+                  // A scaled count can reach the centre of a small node.
+                  top: countBadge == null ? null : s - TenturaSpacing.tight,
+                  bottom: countBadge == null ? -TenturaSpacing.tight : null,
+                  start: 0,
+                  end: 0,
                   child: Text(
                     markerLabel,
                     key: ValueKey<String>('forwards_graph.marker.$markerLabel'),
@@ -180,9 +201,9 @@ class GraphNodeWidget extends StatelessWidget {
                   ),
                 );
           final fwdOn = userNode.forwardsShowForwardedOn
-              ? Positioned(
-                  top: -2,
-                  right: -2,
+              ? PositionedDirectional(
+                  top: -TenturaSpacing.tight,
+                  end: -TenturaSpacing.tight,
                   child: Icon(
                     Icons.forward,
                     size: tt.iconSize * 0.65,
@@ -190,25 +211,13 @@ class GraphNodeWidget extends StatelessWidget {
                   ),
                 )
               : null;
-          final anonBadge = switch ((isGhostForward, anonForwardCount)) {
-            (true, final int c) => Positioned(
-                bottom: 0,
-                right: 0,
-                child: TenturaCountBadge(
-                  key: ValueKey<String>('forwards_graph.anon.$c'),
-                  count: c,
-                  backgroundColor: scheme.primary,
-                ),
-              ),
-            _ => null,
-          };
           return Stack(
             clipBehavior: Clip.none,
             children: [
               result,
               ?marker,
               ?fwdOn,
-              ?anonBadge,
+              if (anonForwardCount != null) ?countBadge,
             ],
           );
         },
@@ -293,15 +302,7 @@ class GraphNodeWidget extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Positioned.fill(child: decorated),
-          if (hiddenNeighborCount != null && hiddenNeighborCount! > 0)
-            Positioned(
-              top: 0,
-              right: 0,
-              child: TenturaCountBadge(
-                count: hiddenNeighborCount!,
-                backgroundColor: Theme.of(context).colorScheme.primary,
-              ),
-            ),
+          if (anonForwardCount == null) ?countBadge,
         ],
       ),
     );
