@@ -247,7 +247,7 @@ void main() {
           direction: direction,
           child: const GraphNodeWidget(
             nodeDetails: UserNode(
-              user: Profile(id: 'Ufg:anonymous_s', displayName: ''),
+              user: Profile(id: 'Ufg:anonymous_s'),
               anonymousForwardCount: 4,
             ),
             hiddenNeighborCount: 2,

@@ -388,7 +388,7 @@ void main() {
     (
       tester,
     ) async {
-      final locale = const Locale('ru');
+      const locale = Locale('ru');
       final clipboard = <String>[];
       final messenger = tester.binding.defaultBinaryMessenger
         ..setMockMethodCallHandler(SystemChannels.platform, (call) async {

@@ -192,7 +192,7 @@ Future<void> _checkUpdateFloor(WidgetTester tester, String email) async {
   remote.webSocketSend(jsonEncode({'type': 'ping'}));
   final floor = await advertisedFloor.timeout(timeout);
   final version = Version.parse(
-    floor.trim().replaceFirst(RegExp(r'^[vV]'), ''),
+    floor.trim().replaceFirst(RegExp('^[vV]'), ''),
   );
   expect(
     (version.major, version.minor, version.patch),
