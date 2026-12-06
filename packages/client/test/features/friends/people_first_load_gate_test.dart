@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -33,6 +35,8 @@ import 'package:tentura/features/invitation/data/repository/invitation_repositor
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 
+import '../../support/avatar_rating_paints.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/fake_block_case.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
@@ -73,6 +77,102 @@ _Frame _frame() => (
 );
 
 void main() {
+  testWidgets(
+    'People renders a rated mutual contact without avatar rating marks',
+    (
+      tester,
+    ) async {
+      const id = 'Ufriend000001';
+      const name = 'Ada Lovelace';
+      final sent = <WireSent>[];
+      final harness = await tester.runAsync(() async {
+        late final _FriendsHarness result;
+        await withRemoteWire(
+          {
+            'FriendsFetch': {
+              'vote_user': [
+                {
+                  '__typename': 'vote_user',
+                  'user': {
+                    '__typename': 'user',
+                    'id': id,
+                    'display_name': name,
+                    'handle': null,
+                    'description': '',
+                    'my_vote': 1,
+                    'trusts_viewer': true,
+                    'is_mutual_friend': true,
+                    'image': null,
+                    'scores': [
+                      {
+                        '__typename': 'graph_score',
+                        'src_score': 70.0,
+                        'dst_score': 80.0,
+                      },
+                    ],
+                    'user_presence': null,
+                    'user_availability': null,
+                  },
+                },
+              ],
+            },
+            'PeopleListMetaFetch': {
+              'peopleListMeta': const <Map<String, Object?>>[],
+            },
+          },
+          sent,
+          (remote) async {
+            result = _FriendsHarness(remote: remote);
+            addTearDown(result.dispose);
+            final loaded = result.cubit.stream
+                .firstWhere((state) => state.firstLoadDone || state.hasError)
+                .timeout(const Duration(seconds: 5));
+            result.signIn();
+            await loaded;
+          },
+        );
+        return result;
+      });
+      final cubit = harness!.cubit;
+      expect(
+        sent.map((request) => request.operationName),
+        contains('FriendsFetch'),
+      );
+      expect(cubit.state.loadError, isNull);
+      expect(cubit.state.friends[id]?.isMutualFriend, isTrue);
+      expect(cubit.state.friends[id]?.score, 80);
+
+      final screen = ScreenCubit.local(harness.effects);
+      addTearDown(screen.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<ScreenCubit>.value(value: screen),
+              BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
+              BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+            ],
+            child: Scaffold(body: FriendsListBody(friendsCubit: cubit)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = find.byType(NetworkPersonCard);
+      expect(card, findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.text(name)),
+        findsOneWidget,
+      );
+      final avatar = find.descendant(of: card, matching: avatarFor(id));
+      expect(avatar, findsOneWidget);
+      expect(avatarRatingPaints(tester, avatar), isEmpty);
+    },
+  );
+
   for (final locale in [const Locale('en'), const Locale('ru')]) {
     for (final surface in [kPhoneSurface, const Size(1280, 800)]) {
       testWidgets(
@@ -267,7 +367,7 @@ Profile _friend(String id, {bool isFriend = true}) => Profile(
 );
 
 final class _FriendsHarness {
-  _FriendsHarness() {
+  _FriendsHarness({RemoteApiService? remote}) {
     final realtime = buildTestRealtimeSync();
     realtimePort = realtime.port;
     realtimeCase = realtime.case_;
@@ -284,7 +384,12 @@ final class _FriendsHarness {
       capabilities,
       invitations,
       likes,
-      friendsRepository,
+      remote == null
+          ? friendsRepository
+          : FriendsRemoteRepository(
+              remoteApiService: remote,
+              log: Logger('test'),
+            ),
       presence,
       contactsCase,
       authCase,

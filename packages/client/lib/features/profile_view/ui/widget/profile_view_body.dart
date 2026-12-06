@@ -198,12 +198,10 @@ class _ProfileAvatarSection extends StatelessWidget {
             onTap: () => openProfileAvatarFullscreen(context, profile),
             child: TenturaAvatar.big(
               profile: profile,
-              withContactBadge: true,
             ),
           )
         : TenturaAvatar.big(
             profile: profile,
-            withContactBadge: true,
           ),
   );
 }

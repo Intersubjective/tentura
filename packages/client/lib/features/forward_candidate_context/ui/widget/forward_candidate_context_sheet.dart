@@ -271,8 +271,6 @@ class _SheetBody extends StatelessWidget {
                   children: [
                     TenturaAvatar.medium(
                       profile: profile,
-                      withRating: true,
-                      withContactBadge: true,
                     ),
                     SizedBox(width: tt.avatarTextGap),
                     Expanded(

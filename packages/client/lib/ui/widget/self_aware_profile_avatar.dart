@@ -16,77 +16,61 @@ class SelfAwareAvatar extends StatelessWidget {
     this.sizeBucket = TenturaAvatarSize.medium,
     this.size,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.onTap,
-  }) : withContactBadge = withContactBadge ?? withRating;
+  });
 
   const SelfAwareAvatar.big({
     required this.profile,
     super.key,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.big,
-       size = kTenturaAvatarBigSize,
-       withContactBadge = withContactBadge ?? withRating;
+       size = kTenturaAvatarBigSize;
 
   const SelfAwareAvatar.medium({
     required this.profile,
     super.key,
     this.size,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.medium,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.medium;
 
   const SelfAwareAvatar.small({
     required this.profile,
     super.key,
     this.size,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.small,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.small;
 
   const SelfAwareAvatar.tiny({
     required this.profile,
     super.key,
     this.size,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
+    this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.tiny,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.tiny;
 
   final Profile profile;
   final TenturaAvatarSize sizeBucket;
   final double? size;
   final bool showAuthorStar;
-  final bool withRating;
-  final bool withContactBadge;
-  final Widget? overlayBadge;
+  final bool meritDebugChrome;
   final bool isOnline;
   final BoxFit boxFit;
   final VoidCallback? onTap;
@@ -106,9 +90,7 @@ class SelfAwareAvatar extends StatelessWidget {
           size: size,
           showAuthorStar: showAuthorStar,
           isSelf: isSelf,
-          withRating: withRating,
-          withContactBadge: withContactBadge,
-          overlayBadge: overlayBadge,
+          meritDebugChrome: meritDebugChrome,
           isOnline: isOnline,
           boxFit: boxFit,
           onTap: onTap,

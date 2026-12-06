@@ -687,7 +687,6 @@ class _ForwardPickerContactAvatar extends StatelessWidget {
     final profile = candidate.profile;
     final avatar = SelfAwareAvatar.medium(
       profile: profile,
-      withContactBadge: true,
     );
     final showBadgeSemantics = switch (host) {
       ForwardRecipientRowHost.pickerStandard ||

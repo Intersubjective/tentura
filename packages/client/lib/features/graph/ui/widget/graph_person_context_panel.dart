@@ -120,7 +120,6 @@ class GraphPersonContextPanel extends StatelessWidget {
           children: [
             TenturaAvatar(
               profile: profile,
-              withContactBadge: true,
               imageBuilder: objectKey == null
                   ? null
                   : (size, fallback) => PrivatePersonAvatar(

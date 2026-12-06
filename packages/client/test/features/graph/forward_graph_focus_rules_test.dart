@@ -61,24 +61,4 @@ void main() {
       );
     });
   });
-
-  group('graphNodeShowsMeritRankRating', () {
-    test('hides rating on viewer ego node', () {
-      expect(
-        graphNodeShowsMeritRankRating(nodeId: 'U1', viewerId: 'U1'),
-        isFalse,
-      );
-    });
-
-    test('shows rating on other user and beacon nodes', () {
-      expect(
-        graphNodeShowsMeritRankRating(nodeId: 'U2', viewerId: 'U1'),
-        isTrue,
-      );
-      expect(
-        graphNodeShowsMeritRankRating(nodeId: 'B1', viewerId: 'U1'),
-        isTrue,
-      );
-    });
-  });
 }

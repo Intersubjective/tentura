@@ -18,6 +18,7 @@ import 'package:tentura/features/forward_candidate_context/ui/widget/forward_can
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../../../support/avatar_rating_paints.dart';
 import '../../../../support/phone_surface.dart';
 
 final class _Repository implements ForwardCandidateContextRepositoryPort {
@@ -140,10 +141,18 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('header paints MeritRank rating arcs', (tester) async {
-    await pumpHost(tester, candidate(direct: true));
+  testWidgets('candidate context shows an avatar without rating marks', (
+    tester,
+  ) async {
+    await pumpHost(
+      tester,
+      const ForwardCandidate(profile: mutuallyTrustedRatedProfile),
+    );
     await tester.pumpAndSettle();
-    expect(find.byType(CustomPaint), findsWidgets);
+    expect(find.text(mutuallyTrustedRatedProfile.displayName), findsOneWidget);
+    final avatar = avatarFor(mutuallyTrustedRatedProfile.id);
+    expect(avatar, findsOneWidget);
+    expect(avatarRatingPaints(tester, avatar), isEmpty);
   });
 
   testWidgets('joined 20 days ago shows Joined relative copy', (tester) async {

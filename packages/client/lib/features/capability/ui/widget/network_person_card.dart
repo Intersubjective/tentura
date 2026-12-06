@@ -97,7 +97,6 @@ class NetworkPersonCard extends StatelessWidget {
             PresenceAvatar.medium(
               profile: profile,
               userId: profile.id,
-              withContactBadge: true,
             ),
             SizedBox(width: tt.avatarTextGap),
             Expanded(

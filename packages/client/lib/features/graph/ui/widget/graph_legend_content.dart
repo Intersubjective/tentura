@@ -12,7 +12,6 @@ import 'package:tentura/features/constellation/ui/widget/constellation_node_ring
 import 'package:tentura/features/constellation/ui/widget/constellation_presence_halo_layer.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_status_marker.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/contact_badge_legend.dart';
 import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../domain/entity/graph_edge_colors.dart';
@@ -26,10 +25,12 @@ class GraphLegendContent extends StatelessWidget {
   const GraphLegendContent({
     required this.mode,
     this.showHelpOffererRing = true,
+    this.showOtherSection = true,
     super.key,
   });
 
   final GraphLegendMode mode;
+  final bool showOtherSection;
 
   /// Forwards graph only: whether the "offered help" ring is explained. A
   /// Post takes no help offers, so its graph leaves the row out (#611, #501).
@@ -53,11 +54,8 @@ class GraphLegendContent extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Field avatars carry no contact badge; they show trust rings (#643).
           if (mode == GraphLegendMode.constellation)
-            const _ConstellationTrustLegend()
-          else
-            const ContactBadgeLegend(),
+            const _ConstellationTrustLegend(),
           if (mode == GraphLegendMode.forwards) ...[
             SizedBox(height: tt.sectionGap),
             Text(
@@ -153,13 +151,15 @@ class GraphLegendContent extends StatelessWidget {
           ),
           SizedBox(height: tt.rowGap),
           ..._edgeRows(context, edgeColors),
-          SizedBox(height: tt.sectionGap),
-          Text(
-            l10n.graphLegendOtherTitle,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          SizedBox(height: tt.rowGap),
-          ..._otherRows(context, scheme),
+          if (showOtherSection) ...[
+            SizedBox(height: tt.sectionGap),
+            Text(
+              l10n.graphLegendOtherTitle,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            SizedBox(height: tt.rowGap),
+            ..._otherRows(context, scheme),
+          ],
         ],
       ),
     );
@@ -330,10 +330,6 @@ class GraphLegendContent extends StatelessWidget {
               ),
             ),
             l10n.graphLegendRequestNode,
-          ),
-          row(
-            _RatingArcSwatch(color: scheme.primary),
-            l10n.graphLegendRatingArcs,
           ),
         ]);
       case GraphLegendMode.forwards:
@@ -833,66 +829,6 @@ class _HelpOffererRingSwatch extends StatelessWidget {
       ),
     );
   }
-}
-
-class _RatingArcSwatch extends StatelessWidget {
-  const _RatingArcSwatch({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final size = context.tt.avatarSize;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _RatingArcSwatchPainter(color: color),
-        child: Center(
-          child: CircleAvatar(
-            radius: size / 2 - 6,
-            child: const Icon(Icons.person_outline, size: 16),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RatingArcSwatchPainter extends CustomPainter {
-  const _RatingArcSwatchPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 2;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    canvas
-      ..drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        -0.8,
-        1.2,
-        false,
-        paint,
-      )
-      ..drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        0.6,
-        0.9,
-        false,
-        paint,
-      );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RatingArcSwatchPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 class _ConstellationEdgeRow extends StatelessWidget {

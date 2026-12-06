@@ -33,6 +33,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/avatar_rating_paints.dart';
 import '../../support/fake_person_shared_context_port.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -302,49 +303,55 @@ void main() {
 
     tearDown(() => harness.dispose());
 
-    testWidgets('renders avatar, name, and unblock action only', (
-      tester,
-    ) async {
-      const profile = Profile(id: 'U-blocked', displayName: 'Blocked Person');
-      harness.start(id: profile.id, autoFetch: false);
-      harness.cubit.emit(
-        const ProfileViewState(
-          profile: profile,
-          blockedProfile: profile,
-        ),
-      );
+    testWidgets(
+      'blocked profile shows a plain avatar, name, and unblock action only',
+      (
+        tester,
+      ) async {
+        const profile = mutuallyTrustedRatedProfile;
+        harness.start(id: profile.id, autoFetch: false);
+        harness.cubit.emit(
+          const ProfileViewState(
+            profile: profile,
+            blockedProfile: profile,
+          ),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: const MediaQueryData(size: Size(400, 800)),
-            child: TenturaResponsiveScope(
-              child: Scaffold(
-                body: BlocProvider<ProfileViewCubit>.value(
-                  value: harness.cubit,
-                  child: const CustomScrollView(
-                    slivers: [BlockedProfileViewBody(profile: profile)],
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('en'),
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: MediaQuery(
+              data: const MediaQueryData(size: Size(400, 800)),
+              child: TenturaResponsiveScope(
+                child: Scaffold(
+                  body: BlocProvider<ProfileViewCubit>.value(
+                    value: harness.cubit,
+                    child: const CustomScrollView(
+                      slivers: [BlockedProfileViewBody(profile: profile)],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final l10n = lookupL10n(const Locale('en'));
-      expect(find.text('Blocked Person'), findsOneWidget);
-      expect(find.text(l10n.unblockUserMenuItem), findsOneWidget);
-      expect(find.text(l10n.showConnections), findsNothing);
-      expect(find.text(l10n.profileSendRequestTo), findsNothing);
-      expect(find.text(l10n.trustThisUser), findsNothing);
-      expect(find.text(l10n.profileRequestOptions), findsNothing);
-    });
+        final l10n = lookupL10n(const Locale('en'));
+        expect(find.text(profile.displayName), findsOneWidget);
+        final avatar = avatarFor(profile.id);
+        expect(avatar, findsOneWidget);
+        expect(avatarRatingPaints(tester, avatar), isEmpty);
+        expect(find.text(l10n.unblockUserMenuItem), findsOneWidget);
+        expect(find.text(l10n.showConnections), findsNothing);
+        expect(find.text(l10n.profileSendRequestTo), findsNothing);
+        expect(find.text(l10n.trustThisUser), findsNothing);
+        expect(find.text(l10n.profileRequestOptions), findsNothing);
+      },
+    );
 
     testWidgets('unblock button calls cubit.unblockBlockedProfile', (
       tester,

@@ -191,7 +191,7 @@ class _RatingScatterViewState extends State<RatingScatterView>
             tt.screenHPadding,
             tt.rowGap,
           ),
-          child: const _ScatterBadgeLegend(),
+          child: const ContactBadgeLegend(compact: true),
         ),
       ],
     );
@@ -616,7 +616,7 @@ class _RatingScatterViewState extends State<RatingScatterView>
                           leading: TenturaAvatar(
                             profile: p,
                             size: _avatarSize,
-                            withRating: true,
+                            meritDebugChrome: true,
                             isSelf: SelfUserHighlight.profileIsSelf(p, myId),
                           ),
                           title: Text(
@@ -664,7 +664,7 @@ class _RatingScatterViewState extends State<RatingScatterView>
     final avatarCore = TenturaAvatar(
       profile: profile,
       size: _avatarSize,
-      withRating: true,
+      meritDebugChrome: true,
       isSelf: isSelf,
     );
     final left = c.rect.left + offset.dx;
@@ -907,43 +907,4 @@ class _QuadrantBackgroundPainter extends CustomPainter {
       oldDelegate.quadrantMyFriends != quadrantMyFriends ||
       oldDelegate.quadrantAcquaintances != quadrantAcquaintances ||
       oldDelegate.quadrantMyFans != quadrantMyFans;
-}
-
-/// One-line legend for the avatar badges (#462): mutual trust, eye open,
-/// eye closed, with the words the profile and graph use.
-class _ScatterBadgeLegend extends StatelessWidget {
-  const _ScatterBadgeLegend();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final theme = Theme.of(context);
-    final style = TenturaText.bodySmall(theme.colorScheme.onSurfaceVariant);
-    Widget item(Profile sample, String label) => MergeSemantics(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExcludeSemantics(
-            child: TenturaAvatar.small(
-              profile: sample,
-              withContactBadge: true,
-            ),
-          ),
-          SizedBox(width: tt.tightGap),
-          Flexible(child: Text(label, style: style)),
-        ],
-      ),
-    );
-    return Wrap(
-      alignment: WrapAlignment.center,
-      spacing: tt.rowGap,
-      runSpacing: tt.tightGap,
-      children: [
-        item(ContactBadgeLegend.mutualProfile, l10n.graphLegendEdgeMutual),
-        item(ContactBadgeLegend.eyeOpenProfile, l10n.profileEyeOpen),
-        item(ContactBadgeLegend.eyeClosedProfile, l10n.profileEyeClosed),
-      ],
-    );
-  }
 }

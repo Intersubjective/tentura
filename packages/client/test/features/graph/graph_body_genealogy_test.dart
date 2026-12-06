@@ -10,8 +10,18 @@ import 'package:tentura/features/graph/ui/bloc/graph_cubit.dart';
 import 'scene_layout_test_support.dart';
 import 'package:tentura/features/graph/ui/widget/graph_scaffold.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../support/avatar_rating_paints.dart';
+
+class _ViewerCubit extends Cubit<ProfileState> implements ProfileCubit {
+  _ViewerCubit() : super(const ProfileState(profile: _viewer));
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 const _viewer = Profile(
   id: 'Uviewer',
@@ -21,20 +31,27 @@ const _viewer = Profile(
 );
 
 class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
-  _StubGraphCubit({required this.genealogyMode})
+  _StubGraphCubit({required this.genealogyMode, this.forwardsGraphBeaconId})
     : super(const GraphState(me: _viewer, focus: '', isAnimated: false));
 
   @override
   final bool genealogyMode;
 
   @override
-  final String? forwardsGraphBeaconId = null;
+  final String? forwardsGraphBeaconId;
 
   @override
-  GraphMode get mode => genealogyMode ? GraphMode.genealogy : GraphMode.trust;
+  GraphMode get mode => forwardsGraphBeaconId != null
+      ? GraphMode.forwards
+      : genealogyMode
+      ? GraphMode.genealogy
+      : GraphMode.trust;
 
   @override
   final graphController = testGraphController();
+
+  @override
+  Set<String> get forwardsRootIds => const {};
 
   @override
   bool get canPopFocus => false;
@@ -86,12 +103,16 @@ class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
 Future<_StubGraphCubit> _pumpGraphBody(
   WidgetTester tester, {
   required bool genealogyMode,
+  String? forwardsGraphBeaconId,
   Size size = const Size(900, 600),
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
-  final cubit = _StubGraphCubit(genealogyMode: genealogyMode);
+  final cubit = _StubGraphCubit(
+    genealogyMode: genealogyMode,
+    forwardsGraphBeaconId: forwardsGraphBeaconId,
+  );
   addTearDown(cubit.close);
   await tester.pumpWidget(
     MaterialApp(
@@ -101,6 +122,7 @@ Future<_StubGraphCubit> _pumpGraphBody(
       home: MultiBlocProvider(
         providers: [
           BlocProvider<GraphCubit>.value(value: cubit),
+          BlocProvider<ProfileCubit>(create: (_) => _ViewerCubit()),
           BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
         ],
         child: GraphScaffold(
@@ -135,25 +157,37 @@ void main() {
     },
   );
 
-  testWidgets(
-    'GraphBody wires withRating for GenealogyUserNode',
-    (tester) async {
-      final cubit = await _pumpGraphBody(tester, genealogyMode: true);
-      const node = GenealogyUserNode(nodeKey: 'Gviewer', user: _viewer);
+  for (final mode in [GraphMode.genealogy, GraphMode.forwards]) {
+    testWidgets('${mode.name} graph shows people without avatar rating marks', (
+      tester,
+    ) async {
+      final cubit = await _pumpGraphBody(
+        tester,
+        genealogyMode: mode == GraphMode.genealogy,
+        forwardsGraphBeaconId: mode == GraphMode.forwards ? 'B1' : null,
+      );
+      const profile = mutuallyTrustedRatedProfile;
+      final node = mode == GraphMode.genealogy
+          ? const GenealogyUserNode(nodeKey: 'Gpeer', user: profile)
+          : const UserNode(user: profile);
       cubit.graphController.reconcileTopology({node}, const {});
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      final widgets = tester.widgetList<GraphNodeWidget>(
-        find.byType(GraphNodeWidget),
-      );
-      expect(widgets, isNotEmpty);
+      final nodes = find.byType(GraphNodeWidget);
       expect(
-        widgets.any((w) => w.nodeDetails.id == 'Gviewer' && w.withRating),
-        isTrue,
+        find.descendant(of: nodes, matching: avatarFor(profile.id)),
+        findsOneWidget,
       );
-    },
-  );
+      expect(
+        avatarRatingPaints(
+          tester,
+          find.descendant(of: nodes, matching: find.byType(TenturaAvatar)),
+        ),
+        isEmpty,
+      );
+    });
+  }
 
   testWidgets('genealogy reset uses origin copy in app bar', (tester) async {
     await _pumpGraphBody(tester, genealogyMode: true);

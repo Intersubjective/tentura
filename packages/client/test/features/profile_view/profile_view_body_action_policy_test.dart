@@ -29,6 +29,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/avatar_rating_paints.dart';
 import '../../support/fake_person_shared_context_port.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -107,6 +108,21 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
+
+    testWidgets('profile hero shows the person without avatar rating marks', (
+      tester,
+    ) async {
+      const subject = mutuallyTrustedRatedProfile;
+      await pumpBody(
+        tester,
+        subject: subject,
+        viewer: const Profile(id: 'U-viewer', displayName: 'Viewer'),
+        peopleTagsEnabled: false,
+      );
+      final avatar = avatarFor(subject.id);
+      expect(avatar, findsOneWidget);
+      expect(avatarRatingPaints(tester, avatar), isEmpty);
+    });
 
     Future<void> openEyeInfo(WidgetTester tester, L10n l10n) async {
       await tester.tap(find.byTooltip(l10n.profileEyeInfoTitle));

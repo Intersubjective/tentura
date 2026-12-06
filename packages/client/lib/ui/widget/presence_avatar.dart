@@ -16,12 +16,9 @@ class PresenceAvatar extends StatelessWidget {
     this.sizeBucket = TenturaAvatarSize.medium,
     this.size,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
     this.boxFit = BoxFit.cover,
     this.onTap,
-  }) : withContactBadge = withContactBadge ?? withRating;
+  });
 
   const PresenceAvatar.small({
     required this.profile,
@@ -29,13 +26,9 @@ class PresenceAvatar extends StatelessWidget {
     super.key,
     this.size,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
     this.boxFit = BoxFit.cover,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.small,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.small;
 
   const PresenceAvatar.medium({
     required this.profile,
@@ -43,22 +36,15 @@ class PresenceAvatar extends StatelessWidget {
     super.key,
     this.size,
     this.showAuthorStar = false,
-    this.withRating = false,
-    bool? withContactBadge,
-    this.overlayBadge,
     this.boxFit = BoxFit.cover,
     this.onTap,
-  }) : sizeBucket = TenturaAvatarSize.medium,
-       withContactBadge = withContactBadge ?? withRating;
+  }) : sizeBucket = TenturaAvatarSize.medium;
 
   final Profile profile;
   final String userId;
   final TenturaAvatarSize sizeBucket;
   final double? size;
   final bool showAuthorStar;
-  final bool withRating;
-  final bool withContactBadge;
-  final Widget? overlayBadge;
   final BoxFit boxFit;
 
   /// Opens the person's profile; the avatar is then a named button (#416).
@@ -74,9 +60,6 @@ class PresenceAvatar extends StatelessWidget {
       sizeBucket: sizeBucket,
       size: size,
       showAuthorStar: showAuthorStar,
-      withRating: withRating,
-      withContactBadge: withContactBadge,
-      overlayBadge: overlayBadge,
       boxFit: boxFit,
       isOnline: isOnline,
       onTap: onTap,

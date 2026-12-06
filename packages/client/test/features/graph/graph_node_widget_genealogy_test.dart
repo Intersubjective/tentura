@@ -8,6 +8,8 @@ import 'package:tentura/features/graph/ui/bloc/graph_cubit.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/avatar_rating_paints.dart';
+
 const _viewer = Profile(
   id: 'Uviewer',
   displayName: 'Viewer',
@@ -97,20 +99,22 @@ void main() {
     expect(find.byKey(GraphNodeWidget.focusRingKey), findsNothing);
   });
 
-  testWidgets('genealogy user nodes pass rating chrome to TenturaAvatar', (
+  testWidgets('genealogy nodes show their person without avatar rating marks', (
     tester,
   ) async {
     await _pumpGraphNode(
       tester,
       const GraphNodeWidget(
-        nodeDetails: GenealogyUserNode(nodeKey: 'Gviewer', user: _viewer),
-        withRating: true,
+        nodeDetails: GenealogyUserNode(
+          nodeKey: 'Gpeer',
+          user: mutuallyTrustedRatedProfile,
+        ),
       ),
     );
 
-    final avatar = tester.widget<TenturaAvatar>(find.byType(TenturaAvatar));
-    expect(avatar.profile.id, _viewer.id);
-    expect(avatar.withRating, isTrue);
+    final avatar = avatarFor(mutuallyTrustedRatedProfile.id);
+    expect(avatar, findsOneWidget);
+    expect(avatarRatingPaints(tester, avatar), isEmpty);
   });
 
   testWidgets('self genealogy node suppresses rating/contact chrome', (
@@ -120,15 +124,13 @@ void main() {
       tester,
       const GraphNodeWidget(
         nodeDetails: GenealogyUserNode(nodeKey: 'Gviewer', user: _viewer),
-        withRating: true,
         isSelf: true,
       ),
     );
 
     final avatar = tester.widget<TenturaAvatar>(find.byType(TenturaAvatar));
-    expect(avatar.withRating, isFalse);
-    expect(avatar.withContactBadge, isFalse);
     expect(avatar.isSelf, isTrue);
+    expect(avatarRatingPaints(tester, find.byType(TenturaAvatar)), isEmpty);
   });
 
   testWidgets('hidden-neighbor badge follows GraphState count updates', (

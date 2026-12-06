@@ -28,6 +28,8 @@ import 'package:tentura/features/graph/ui/widget/graph_legend_mode.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
+
 const _viewer = Profile(
   id: 'Uviewer',
   displayName: 'Viewer',
@@ -150,6 +152,8 @@ Future<void> _pumpLegendContent(
   WidgetTester tester,
   GraphLegendMode mode, {
   GraphCubit? cubit,
+  Locale? locale,
+  double textScale = 1,
 }) async {
   final graphCubit = cubit ?? _StubGraphCubit();
   addTearDown(graphCubit.close);
@@ -158,6 +162,12 @@ Future<void> _pumpLegendContent(
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
+      locale: locale,
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: textScale,
+        maxScaleFactor: textScale,
+        child: child!,
+      ),
       home: BlocProvider<GraphCubit>.value(
         value: graphCubit,
         child: Scaffold(
@@ -169,6 +179,22 @@ Future<void> _pumpLegendContent(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+const _phoneLegendLocale = Locale('ru');
+
+Future<void> _pumpPhoneLegend(
+  WidgetTester tester,
+  GraphLegendMode mode,
+) async {
+  await usePhoneSurface(tester);
+  await _pumpLegendContent(
+    tester,
+    mode,
+    locale: _phoneLegendLocale,
+    textScale: 1.3,
+  );
+  expect(tester.takeException(), isNull);
 }
 
 void main() {
@@ -183,7 +209,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Legend'), findsOneWidget);
-    expect(find.text('People badges'), findsOneWidget);
+    expect(
+      find.text(lookupL10n(const Locale('en')).graphLegendEdgesTitle),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byIcon(Icons.expand_more));
     await tester.pumpAndSettle();
@@ -223,12 +252,20 @@ void main() {
     expect(swatches, isNotEmpty);
   });
 
-  testWidgets('forwards legend shows help offerer row', (tester) async {
-    await _pumpLegendContent(tester, GraphLegendMode.forwards);
+  testWidgets('forwards legend keeps help and edges without avatar badges', (
+    tester,
+  ) async {
+    await _pumpPhoneLegend(tester, GraphLegendMode.forwards);
 
-    expect(find.textContaining('help on this forward'), findsOneWidget);
-    expect(find.textContaining('more neighbors'), findsNothing);
-    expect(find.textContaining('Negative connection'), findsNothing);
+    final l10n = lookupL10n(_phoneLegendLocale);
+    expect(find.text(l10n.graphLegendHelpOfferer), findsOneWidget);
+    expect(find.text(l10n.graphLegendHiddenNeighbors), findsNothing);
+    expect(find.text(l10n.graphLegendEdgeNegative), findsNothing);
+    expect(find.text(l10n.graphLegendEdgesTitle), findsOneWidget);
+    expect(find.text(l10n.graphLegendEdgeEgo), findsOneWidget);
+    expect(find.text(l10n.graphLegendEdgeForwardOther), findsOneWidget);
+    expect(find.byType(GraphLegendEdgeSwatch), findsNWidgets(2));
+    expect(find.byType(ContactBadgeLegend), findsNothing);
   });
 
   testWidgets('constellation tier-1 swatch matches shared edge style', (
@@ -337,16 +374,24 @@ void main() {
     expect(find.text('One-way trust'), findsOneWidget);
   });
 
-  testWidgets('genealogy legend shows branch colors and hidden children', (
-    tester,
-  ) async {
-    await _pumpLegendContent(tester, GraphLegendMode.genealogy);
+  testWidgets(
+    'genealogy legend keeps branches and counts without avatar badges',
+    (
+      tester,
+    ) async {
+      await _pumpPhoneLegend(tester, GraphLegendMode.genealogy);
 
-    expect(find.textContaining('Your invite branch'), findsOneWidget);
-    expect(find.textContaining('Their invite branch'), findsOneWidget);
-    expect(find.textContaining('more invitees'), findsOneWidget);
-    expect(find.textContaining('Negative connection'), findsNothing);
-  });
+      final l10n = lookupL10n(_phoneLegendLocale);
+      expect(find.text(l10n.graphLegendEdgesTitle), findsOneWidget);
+      expect(find.text(l10n.graphLegendEdgeGenealogyEgo), findsOneWidget);
+      expect(find.text(l10n.graphLegendEdgeGenealogyTarget), findsOneWidget);
+      expect(find.text(l10n.graphLegendEdgeGenealogyNeutral), findsOneWidget);
+      expect(find.text(l10n.graphLegendHiddenChildren), findsOneWidget);
+      expect(find.text(l10n.graphLegendEdgeNegative), findsNothing);
+      expect(find.byType(GraphLegendEdgeSwatch), findsNWidgets(3));
+      expect(find.byType(ContactBadgeLegend), findsNothing);
+    },
+  );
 
   testWidgets('expanded layout shows navigation and legend controls', (
     tester,
@@ -429,10 +474,22 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('trust graph legend keeps the contact badges', (tester) async {
-    await _pumpLegendContent(tester, GraphLegendMode.trust);
-    expect(find.byType(ContactBadgeLegend), findsOneWidget);
-    expect(find.text('Trust between you'), findsNothing);
+  testWidgets('trust graph legend explains edges without avatar badges', (
+    tester,
+  ) async {
+    await _pumpPhoneLegend(tester, GraphLegendMode.trust);
+
+    final l10n = lookupL10n(_phoneLegendLocale);
+    expect(find.text(l10n.graphLegendEdgesTitle), findsOneWidget);
+    expect(find.text(l10n.graphLegendEdgeEgo), findsOneWidget);
+    expect(find.text(l10n.graphLegendEdgeOther), findsOneWidget);
+    expect(find.text(l10n.graphLegendEdgeNegative), findsOneWidget);
+    expect(find.text(l10n.graphLegendEdgeMutual), findsOneWidget);
+    expect(find.text(l10n.graphLegendEdgeOneWay), findsOneWidget);
+    expect(find.byType(GraphLegendEdgeSwatch), findsNWidgets(5));
+    expect(find.text(l10n.constellationTrustLegendTitle), findsNothing);
+    expect(find.byType(ContactBadgeLegend), findsNothing);
+    expect(find.text(l10n.graphLegendRatingArcs), findsNothing);
   });
 
   // #261: one plain sentence per field-legend row, on tap (touch) as well as

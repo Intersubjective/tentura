@@ -23,8 +23,6 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
-import 'package:tentura/features/graph/domain/entity/node_details.dart';
-import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
@@ -38,6 +36,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/env.dart';
 
 import '../../../integration_test/support/add_person_sheet_controls.dart';
+import '../../support/avatar_rating_paints.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_clock_port.dart';
@@ -281,83 +280,65 @@ void main() {
       });
     });
 
-    testWidgets('the contact badge stays visible over a private photo', (
-      tester,
-    ) async {
-      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
-      await _withField(tester, wire, _ru, (_) async {
-        await _tap(tester, _node(otherAccountHolderId));
-        final publicPanel = find.byType(GraphPersonContextPanel);
-        expect(_in(publicPanel, find.text('Alex')), findsOneWidget);
-        expect(
-          _publicPhoto(publicPanel, wire, otherAccountHolderId),
-          findsOneWidget,
-        );
-        expect(
-          _avatarPainter(publicPanel, '_AvatarBadgePainter', foreground: true),
-          findsOneWidget,
-        );
-        await _tap(
-          tester,
-          find.byKey(TestIds.key(TestIds.graphPersonContextClose)),
-        );
-
-        final panel = await _openPanel(tester, accountHolderId, 'Anna');
-        final photo = _seededImage(panel, wire);
-        final badge = _avatarPainter(
-          panel,
-          '_AvatarBadgePainter',
-          foreground: true,
-        );
-        expect(photo, findsOneWidget);
-        expect(badge, findsOneWidget);
-        expect(tester.getRect(badge).overlaps(tester.getRect(photo)), isTrue);
-      });
-    });
-
-    testWidgets('a rated Field node keeps its rating ring around the photo', (
-      tester,
-    ) async {
-      final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
-      await _withField(tester, wire, _en, (field) async {
-        final person = field.cubit.graphController.nodes
-            .whereType<FieldPersonNode>()
-            .singleWhere((node) => node.id == accountHolderId);
-        final theme = Theme.of(tester.element(_node(accountHolderId)));
-        await tester.pumpWidget(const SizedBox.shrink());
-        const key = ValueKey('rated-person');
-        final node = find.byKey(key);
-
-        Future<void> showNode({required String? objectKey}) async {
-          await tester.pumpWidget(
-            _avatarScreen(
-              GraphNodeWidget(
-                key: key,
-                nodeDetails: FieldPersonNode(
-                  person: person.person,
-                  ring: person.ring,
-                  isKept: person.isKept,
-                  size: person.size,
-                  privateAvatarObjectKey: objectKey,
-                ),
-                withRating: true,
-              ),
-              theme: theme,
-            ),
+    testWidgets(
+      'person panels show public and private photos without avatar rating marks',
+      (
+        tester,
+      ) async {
+        final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+        await _withField(tester, wire, _ru, (_) async {
+          await _tap(tester, _node(otherAccountHolderId));
+          final publicPanel = find.byType(GraphPersonContextPanel);
+          expect(_in(publicPanel, find.text('Alex')), findsOneWidget);
+          expect(
+            _publicPhoto(publicPanel, wire, otherAccountHolderId),
+            findsOneWidget,
           );
-          await _settle(tester);
-        }
+          final publicAvatar = _in(
+            publicPanel,
+            avatarFor(otherAccountHolderId),
+          );
+          final publicPaints = avatarRatingPaints(tester, publicAvatar);
+          await _tap(
+            tester,
+            find.byKey(TestIds.key(TestIds.graphPersonContextClose)),
+          );
 
-        await showNode(objectKey: null);
-        expect(_avatarPainter(node, '_RatingArcsPainter'), findsOneWidget);
-        await showNode(objectKey: person.privateAvatarObjectKey);
-        final photo = _seededImage(node, wire);
-        final ring = _avatarPainter(node, '_RatingArcsPainter');
-        expect(photo, findsOneWidget);
-        expect(ring, findsOneWidget);
-        expect(tester.getRect(ring).overlaps(tester.getRect(photo)), isTrue);
-      });
-    });
+          final panel = await _openPanel(tester, accountHolderId, 'Anna');
+          final photo = _seededImage(panel, wire);
+          final avatar = _in(panel, avatarFor(accountHolderId));
+          expect(photo, findsOneWidget);
+          expect(avatar, findsOneWidget);
+          expect(
+            tester.getRect(avatar).overlaps(tester.getRect(photo)),
+            isTrue,
+          );
+          expect(
+            {
+              'public avatar': publicPaints,
+              'private avatar': avatarRatingPaints(tester, avatar),
+            },
+            {'public avatar': <String>{}, 'private avatar': <String>{}},
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'a Field node shows its private photo without avatar rating marks',
+      (
+        tester,
+      ) async {
+        final wire = PrivateAvatarWire(savedAvatars: [accountHolderId]);
+        await _withField(tester, wire, _en, (_) async {
+          final node = _node(accountHolderId);
+          final photo = _seededImage(node, wire);
+          expect(photo, findsOneWidget);
+          expect(tester.getRect(node).overlaps(tester.getRect(photo)), isTrue);
+          expect(avatarRatingPaints(tester, node), isEmpty);
+        });
+      },
+    );
 
     testWidgets('a remounted avatar uses the photo it already downloaded', (
       tester,
@@ -1072,24 +1053,10 @@ Finder _seededImage(Finder surface, PrivateAvatarWire wire) => _in(
   }, description: 'image backed by the downloaded JPEG'),
 );
 
-Finder _avatarPainter(Finder surface, String type, {bool foreground = false}) =>
-    _in(
-      surface,
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint &&
-            (foreground ? widget.foregroundPainter : widget.painter).runtimeType
-                    .toString() ==
-                type,
-        description: type,
-      ),
-    );
-
 Iterable<Uri> _photoDownloads(PrivateAvatarWire wire) =>
     wire.downloads.where((url) => wire.isPrivateUrl(url, accountHolderId));
 
-MaterialApp _avatarScreen(Widget child, {ThemeData? theme}) => MaterialApp(
-  theme: theme,
+MaterialApp _avatarScreen(Widget child) => MaterialApp(
   localizationsDelegates: L10n.localizationsDelegates,
   supportedLocales: L10n.supportedLocales,
   home: Scaffold(body: Center(child: child)),

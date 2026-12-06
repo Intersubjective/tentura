@@ -24,6 +24,9 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/features/constellation/domain/constellation_trust_badge.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_node_ring_layer.dart';
+import 'package:tentura/features/graph/ui/widget/graph_legend_edge_swatch.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
@@ -169,6 +172,8 @@ Future<void> _pumpFriendsAppBarActions(
   required VoidCallback onBlockedPeople,
   bool searchOpen = false,
   Size size = const Size(320, 640),
+  Locale? locale,
+  double textScale = 1,
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -178,6 +183,12 @@ Future<void> _pumpFriendsAppBarActions(
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
+      locale: locale,
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        minScaleFactor: textScale,
+        maxScaleFactor: textScale,
+        child: child!,
+      ),
       home: Scaffold(
         appBar: AppBar(
           actions: [
@@ -245,27 +256,57 @@ void main() {
       expect(find.text('Blocked people'), findsOneWidget);
     });
 
-    testWidgets('trust info button opens trust info sheet', (tester) async {
-      final l10n = lookupL10n(const Locale('en'));
-
-      await _pumpFriendsAppBarActions(
+    testWidgets(
+      'trust info explains Field trust and edges without avatar badges',
+      (
         tester,
-        onSearch: () {},
-        onCreateInvitation: () {},
-        onScanInvitationQr: () {},
-        onBlockedPeople: () {},
-      );
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
 
-      expect(find.byKey(TestIds.key(TestIds.friendsTrustInfo)), findsOneWidget);
-      expect(find.byTooltip(l10n.trustInfoTitle), findsOneWidget);
+        await _pumpFriendsAppBarActions(
+          tester,
+          onSearch: () {},
+          onCreateInvitation: () {},
+          onScanInvitationQr: () {},
+          onBlockedPeople: () {},
+          locale: locale,
+          size: kPhoneSurface,
+          textScale: 1.3,
+        );
 
-      await tester.tap(find.byKey(TestIds.key(TestIds.friendsTrustInfo)));
-      await tester.pumpAndSettle();
+        expect(
+          find.byKey(TestIds.key(TestIds.friendsTrustInfo)),
+          findsOneWidget,
+        );
+        expect(find.byTooltip(l10n.trustInfoTitle), findsOneWidget);
 
-      expect(find.text(l10n.trustInfoTitle), findsOneWidget);
-      expect(find.text(l10n.trustInfoBody), findsOneWidget);
-      expect(find.byType(ContactBadgeLegend), findsOneWidget);
-    });
+        await tester.tap(find.byKey(TestIds.key(TestIds.friendsTrustInfo)));
+        await tester.pumpAndSettle();
+
+        expect(find.text(l10n.trustInfoTitle), findsOneWidget);
+        expect(find.text(l10n.trustInfoBody), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ContactBadgeLegend), findsNothing);
+        final trustSwatches = tester.widgetList<ConstellationTrustBadgeSwatch>(
+          find.byType(ConstellationTrustBadgeSwatch),
+        );
+        expect(
+          trustSwatches.map((swatch) => swatch.badge),
+          unorderedEquals(ConstellationTrustBadge.values),
+        );
+        expect(find.text(l10n.graphLegendEdgesTitle), findsOneWidget);
+        expect(
+          find.text(l10n.graphLegendConstellationDirectConnection),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.graphLegendConstellationIndirectConnection),
+          findsOneWidget,
+        );
+        expect(find.byType(GraphLegendConstellationEdgeSwatch), findsWidgets);
+      },
+    );
 
     testWidgets('each action invokes exactly its callback', (tester) async {
       var searchTaps = 0;

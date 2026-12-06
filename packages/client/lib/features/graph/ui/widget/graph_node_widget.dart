@@ -18,7 +18,6 @@ import '../../domain/entity/node_details.dart';
 class GraphNodeWidget extends StatelessWidget {
   const GraphNodeWidget({
     required this.nodeDetails,
-    this.withRating = false,
     this.isSelf = false,
     this.isViewer = false,
     this.isOrigin = false,
@@ -34,7 +33,6 @@ class GraphNodeWidget extends StatelessWidget {
   /// [CustomPaint] key for the selection ring when [isFocused] is true.
   static const focusRingKey = ValueKey<String>('graphNodeFocusRing');
 
-  final bool withRating;
   final bool isSelf;
 
   /// The viewer's own live-user node (ego projection, displayName "Me"):
@@ -99,7 +97,6 @@ class GraphNodeWidget extends StatelessWidget {
     Widget avatar(Profile profile) => TenturaAvatar(
       profile: profile,
       size: node.size,
-      withRating: withRating,
       isSelf: isSelf,
       imageBuilder: objectKey == null
           ? null
@@ -159,7 +156,6 @@ class GraphNodeWidget extends StatelessWidget {
             core = TenturaAvatar(
               profile: userNode.user,
               size: s,
-              withRating: withRating,
               isSelf: isSelf,
             );
           }
@@ -224,9 +220,6 @@ class GraphNodeWidget extends StatelessWidget {
       final GenealogyUserNode genealogyUser => TenturaAvatar(
         profile: genealogyUser.user,
         size: nodeDetails.size,
-        // Self never gets the eye/mutual-friend or rating overlay — those
-        // are relative-to-viewer signals that don't apply to one's own node.
-        withRating: withRating && !isSelf,
         isSelf: isSelf,
       ),
       final GenealogyDeletedNode _ => CircleAvatar(

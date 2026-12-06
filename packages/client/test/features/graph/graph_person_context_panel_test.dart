@@ -25,6 +25,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../../support/avatar_rating_paints.dart';
 import '../../support/people_tags_widget_harness.dart';
 
 class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
@@ -199,6 +200,27 @@ Future<void> _tabToNextFocus(WidgetTester tester) async {
 
 void main() {
   group('GraphPersonContextPanel', () {
+    testWidgets('person context shows an avatar without rating marks', (
+      tester,
+    ) async {
+      const profile = mutuallyTrustedRatedProfile;
+      final graphCubit = _StubGraphCubit(
+        initial: const GraphState(
+          me: Profile(id: 'U-me', displayName: 'Me'),
+          focus: 'Umutual000001',
+        ),
+      );
+      await _pumpPanel(
+        tester,
+        profile: profile,
+        graphState: graphCubit.state,
+        graphCubit: graphCubit,
+      );
+      final avatar = avatarFor(profile.id);
+      expect(avatar, findsOneWidget);
+      expect(avatarRatingPaints(tester, avatar), isEmpty);
+    });
+
     testWidgets(
       'mutual MR without outgoing trust: Send, profile, expand, Trust',
       (
