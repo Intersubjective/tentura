@@ -214,7 +214,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byKey(TestIds.key(TestIds.friendsCreateInvitation)),
+          find.byKey(TestIds.key(TestIds.friendsAddPerson)),
           findsOneWidget,
         );
         expect(find.byKey(TestIds.key(TestIds.friendsMore)), findsOneWidget);
@@ -286,7 +286,7 @@ void main() {
       expect(searchTaps, 1);
 
       await tester.tap(
-        find.byKey(TestIds.key(TestIds.friendsCreateInvitation)),
+        find.byKey(TestIds.key(TestIds.friendsAddPerson)),
       );
       await tester.pump();
       expect(createTaps, 1);
@@ -308,7 +308,7 @@ void main() {
   });
 
   group('Add person from People', () {
-    final icon = find.byKey(TestIds.key(TestIds.friendsCreateInvitation));
+    final icon = find.byKey(TestIds.key(TestIds.friendsAddPerson));
     final footer = find.byKey(const Key('Friends.InviteFooter'));
     final emptyAction = find.descendant(
       of: find.byType(FriendsListBody),

@@ -564,7 +564,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                                   child: Focus(
                                     focusNode: _savedHeading,
                                     child: Text(
-                                      l10n.personCreateSavedHeading(
+                                      l10n.personAddedToMapHeading(
                                         _name.trim(),
                                       ),
                                       style: textTheme.titleLarge,

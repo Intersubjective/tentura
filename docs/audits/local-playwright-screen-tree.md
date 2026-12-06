@@ -69,8 +69,7 @@ Legend:
 - `[x]` Inbox notifications
 - `[x]` My people tab
 - `[x]` My people empty state
-- `[x]` My people Create invitation
-- `[x]` My people invitation-code dialog
+- `[x]` My people invitation-code dialog (June 2026 flow)
 - `[x]` My people Scan invite code
 - `[x]` Profile tab
 - `[x]` Profile Edit profile
@@ -176,6 +175,12 @@ Legend:
 - `[x]` Fixed profile-edit save action to validate the form before saving
 - `[!]` Room mention suggestions originally failed to rebuild or accept reliably after participant handle/access refreshes
 - `[x]` Fixed room mention participant signature, overlay anchoring/selection, stale mention recompute, and Flutter web Enter handling
+
+## Current People flow
+
+- `[ ]` People → **Add person** icon opens the same sheet as the People empty-state action and the Field’s **Add person** action.
+- `[ ]` Step 1, **New person** → enter a name, optionally set an avatar, tags or a note, then select **Add to map**. **Import from contacts…** opens the contact import flow.
+- `[ ]` Step 2, **Invite them to Tentura?** → edit the invitation text and send or copy the link. **Not now** closes the sheet and leaves the person on the map. The link can be created later from their card.
 
 ## Observations
 

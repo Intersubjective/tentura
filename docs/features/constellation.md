@@ -134,6 +134,14 @@ Tier-2 edges are visually distinct and carry **no label** about what evidence pr
 - **Slow acknowledgement:** after 15 seconds without acknowledgement, a non-blocking notice explains that the displayed change is still unconfirmed and retries continue. The map remains interactive. Acknowledgement confirms the write without waiting for a fresh field read.
 - Actions revalidate current permissions and request state before offer/forward submission (UX8); stale snapshot shows recovery copy and refresh.
 
+### Adding and inviting people
+
+Choose **+ Person** from the Field’s creation menu or select the **Add person** icon in People. Enter a name, optionally add an avatar, tags or a note, then select **Add to map**. When you start from People, the Field positions the new person automatically. For bulk entry, choose **Import from contacts…** below the save button.
+
+Once saved, the same sheet lets you edit the invitation text and send or copy a link. The link works for someone with an existing Tentura account too. Choose **Not now** to keep the person on your map and invite them later from their card.
+
+When nobody else on the Field has joined Tentura, the banner offers **Add person**. If you have already added people to your map, **Invite those who aren’t here yet** opens the **Not on Tentura yet** section in People, where you can invite them individually.
+
 ### Arrangement
 
 The phase-2 arrangement controls ship in client **7.52.0** (`kFieldArrangeV2Enabled = true`).

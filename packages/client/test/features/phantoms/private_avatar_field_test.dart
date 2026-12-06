@@ -157,7 +157,7 @@ void main() {
               }).toList();
               final enabledPhotoButtons = tester
                   .widgetList<PopupMenuButton<dynamic>>(
-                    _draftAvatarMenu(controls, _ru),
+                    _avatarMenu(controls, _ru),
                   )
                   .where((button) => button.enabled)
                   .length;
@@ -520,12 +520,6 @@ void main() {
         final wire = PrivateAvatarWire(pauseUploadResponse: true);
         await _withField(tester, wire, _ru, (field) async {
           final panel = await _openPanel(tester, id, name);
-          final remove = _photoControl(panel, _ru, _PhotoAction.remove);
-          expect(
-            remove,
-            findsNothing,
-            reason: 'There is no private photo to remove',
-          );
           if (id == accountHolderId) {
             expect(_publicPhoto(panel, wire, id), findsOneWidget);
           } else {
@@ -536,9 +530,15 @@ void main() {
           // Pause the actual HTTP reply so the picker result alone cannot
           // satisfy the assertion that a server photo is shown.
           try {
+            final controls = await _openPanelPhotoControls(tester, panel, id);
+            expect(
+              _photoControl(controls, _ru, _PhotoAction.remove),
+              findsNothing,
+              reason: 'There is no private photo to remove',
+            );
             final add = _expectPhotoControl(
               tester,
-              panel,
+              controls,
               _ru,
               _PhotoAction.add,
             );
@@ -559,8 +559,10 @@ void main() {
           await _settle(tester);
           _expectPrivatePhoto(panel, wire, id);
           _expectPrivatePhoto(_node(id), wire, id);
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.remove);
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.change);
+          final controls = await _openPanelPhotoControls(tester, panel, id);
+          _expectPhotoControl(tester, controls, _ru, _PhotoAction.remove);
+          _expectPhotoControl(tester, controls, _ru, _PhotoAction.change);
+          if (id == accountlessId) await _dismissAvatarMenu(tester);
           _expectPublicCopy(panel);
           if (id == accountHolderId) {
             expect(_publicPhoto(panel, wire, id), findsNothing);
@@ -607,17 +609,13 @@ void main() {
           await _chooseDraftPhoto(tester, sheet, locale, _PhotoAction.add);
           expect(wire.picks, 1);
           expect(wire.uploads, isEmpty, reason: 'The person is still unsaved');
-          await _tap(tester, _draftAvatarMenu(sheet, locale));
-          final menu = find.byWidgetPredicate(
-            (widget) => widget is PopupMenuItem<dynamic>,
-          );
+          final menu = await _openAvatarMenu(tester, sheet, locale);
           _expectPhotoControl(tester, menu, locale, _PhotoAction.change);
           expect(
             _in(menu, find.text(lookupL10n(locale).personCreateAvatarRemove)),
             findsOneWidget,
           );
-          await tester.binding.handlePopRoute();
-          await _settle(tester);
+          await _dismissAvatarMenu(tester);
           _expectPublicCopy(sheet);
           await _tap(tester, addPersonAction(language));
           expect(personAddedHeading(language, 'Sam'), findsOneWidget);
@@ -799,17 +797,18 @@ void main() {
         final wire = PrivateAvatarWire(savedAvatars: [id], emoji: emoji);
         await _withField(tester, wire, _ru, (_) async {
           final panel = await _openPanel(tester, id, name);
-          final remove = _photoControl(panel, _ru, _PhotoAction.remove);
-          expect(
-            remove,
-            findsOneWidget,
-            reason: 'A saved private photo can be removed',
-          );
           _expectPrivatePhoto(panel, wire, id);
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.change);
           _expectPublicCopy(panel);
 
-          await _tapPhoto(tester, panel, _ru, _PhotoAction.remove);
+          final controls = await _openPanelPhotoControls(tester, panel, id);
+          _expectPhotoControl(tester, controls, _ru, _PhotoAction.change);
+          final remove = _expectPhotoControl(
+            tester,
+            controls,
+            _ru,
+            _PhotoAction.remove,
+          );
+          await _tap(tester, remove);
           // If the panel asks for confirmation, use the dialog's remove action.
           final dialog = find.byType(AlertDialog);
           if (dialog.evaluate().isNotEmpty) {
@@ -836,8 +835,17 @@ void main() {
             await _tap(tester, confirmation);
           }
 
-          _expectPhotoControl(tester, panel, _ru, _PhotoAction.add);
-          expect(_photoControl(panel, _ru, _PhotoAction.remove), findsNothing);
+          final updatedControls = await _openPanelPhotoControls(
+            tester,
+            panel,
+            id,
+          );
+          _expectPhotoControl(tester, updatedControls, _ru, _PhotoAction.add);
+          expect(
+            _photoControl(updatedControls, _ru, _PhotoAction.remove),
+            findsNothing,
+          );
+          if (id == accountlessId) await _dismissAvatarMenu(tester);
           for (final surface in [panel, _node(id)]) {
             expect(_privatePhoto(surface, wire, id), findsNothing);
             if (id == accountHolderId) {
@@ -901,8 +909,8 @@ Future<Finder> _openAddPerson(
   return sheet;
 }
 
-Finder _draftAvatarMenu(Finder sheet, Locale locale) => _in(
-  sheet,
+Finder _avatarMenu(Finder surface, Locale locale) => _in(
+  surface,
   find.byWidgetPredicate(
     (widget) =>
         widget is PopupMenuButton<dynamic> &&
@@ -910,16 +918,36 @@ Finder _draftAvatarMenu(Finder sheet, Locale locale) => _in(
   ),
 );
 
+Future<Finder> _openPanelPhotoControls(
+  WidgetTester tester,
+  Finder panel,
+  String id,
+) async {
+  if (id == accountlessId) return _openAvatarMenu(tester, panel, _ru);
+  return panel;
+}
+
+Future<Finder> _openAvatarMenu(
+  WidgetTester tester,
+  Finder surface,
+  Locale locale,
+) async {
+  await _tap(tester, _avatarMenu(surface, locale));
+  return find.byWidgetPredicate((widget) => widget is PopupMenuItem<dynamic>);
+}
+
+Future<void> _dismissAvatarMenu(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await _settle(tester);
+}
+
 Future<void> _chooseDraftPhoto(
   WidgetTester tester,
   Finder sheet,
   Locale locale,
   _PhotoAction action,
 ) async {
-  await _tap(tester, _draftAvatarMenu(sheet, locale));
-  final menu = find.byWidgetPredicate(
-    (widget) => widget is PopupMenuItem<dynamic>,
-  );
+  final menu = await _openAvatarMenu(tester, sheet, locale);
   await _tap(tester, _expectPhotoControl(tester, menu, locale, action));
 }
 
@@ -978,13 +1006,6 @@ Finder _expectPhotoControl(
   _expectTranslatedPhotoLabel(copy, locale, action);
   return control;
 }
-
-Future<void> _tapPhoto(
-  WidgetTester tester,
-  Finder scope,
-  Locale locale,
-  _PhotoAction action,
-) => _tap(tester, _expectPhotoControl(tester, scope, locale, action));
 
 void _expectTranslatedPhotoLabel(
   String copy,

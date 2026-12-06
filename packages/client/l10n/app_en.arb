@@ -349,10 +349,6 @@
   "@friendsEmptyBody": {
     "context": "FriendsScreen"
   },
-  "friendsInviteMore": "Invite someone you trust",
-  "@friendsInviteMore": {
-    "context": "FriendsScreen"
-  },
   "friendsPeopleSectionNew": "New",
   "@friendsPeopleSectionNew": {
     "context": "FriendsScreen"
@@ -386,10 +382,6 @@
   },
   "friendsScanInviteCode": "Scan invite code",
   "@friendsScanInviteCode": {
-    "context": "FriendsScreen"
-  },
-  "friendsCreateInvitation": "Invite someone you trust",
-  "@friendsCreateInvitation": {
     "context": "FriendsScreen"
   },
   "friendsPeopleSearch": "Search trusted people",
@@ -10941,8 +10933,8 @@
   "personCreateNote": "Note",
   "personCreateImportContacts": "Import from contacts…",
   "personCreateAddToMap": "Add to map",
-  "personCreateSavedHeading": "{name} is now on your map",
-  "@personCreateSavedHeading": {
+  "personAddedToMapHeading": "{name} is now on your map",
+  "@personAddedToMapHeading": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -10977,14 +10969,6 @@
   "personCreateCopyInvite": "Copy invite link",
   "@personCreateCopyInvite": {
     "description": "Copies the personal text and invitation link."
-  },
-  "personCreateShare": "Share…",
-  "@personCreateShare": {
-    "description": "Opens the system share sheet for the personal invitation."
-  },
-  "personCreateSave": "Save without inviting",
-  "@personCreateSave": {
-    "description": "Saves the person to the Field without creating an invitation."
   },
   "personCreateInviteText": "Hi {name}, I put you on my map in Tentura — join so we can ask each other for a hand.",
   "@personCreateInviteText": {

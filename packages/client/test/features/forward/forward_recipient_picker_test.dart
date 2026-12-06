@@ -768,7 +768,7 @@ void main() {
   );
 
   testWidgets(
-    'the genuinely empty picker RU phone: invite CTA matches People invitations (#1050)',
+    'the genuinely empty picker on a RU phone invites someone you trust (#1050)',
     (tester) async {
       await usePhoneSurface(tester);
       final cubit = ForwardCubit(
@@ -785,9 +785,6 @@ void main() {
           candidatesLoad: const ForwardCandidatesEmpty(),
         ),
       );
-
-      final l10n = lookupL10n(const Locale('ru'));
-      expect(l10n.emptyInviteSomeoneAction, l10n.friendsCreateInvitation);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -808,7 +805,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(l10n.emptyInviteSomeoneAction), findsOneWidget);
+      expect(find.text('Пригласить того, кому доверяете'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

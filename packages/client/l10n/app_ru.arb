@@ -349,10 +349,6 @@
   "@friendsEmptyBody": {
     "context": "FriendsScreen"
   },
-  "friendsInviteMore": "Пригласить того, кому доверяете",
-  "@friendsInviteMore": {
-    "context": "FriendsScreen"
-  },
   "friendsPeopleSectionNew": "Новые",
   "@friendsPeopleSectionNew": {
     "context": "FriendsScreen"
@@ -386,10 +382,6 @@
   },
   "friendsScanInviteCode": "Сканировать код приглашения",
   "@friendsScanInviteCode": {
-    "context": "FriendsScreen"
-  },
-  "friendsCreateInvitation": "Пригласить того, кому доверяете",
-  "@friendsCreateInvitation": {
     "context": "FriendsScreen"
   },
   "friendsPeopleSearch": "Поиск среди доверенных",
@@ -6928,7 +6920,7 @@
   "personCreateNote": "Заметка",
   "personCreateImportContacts": "Импорт из контактов…",
   "personCreateAddToMap": "Добавить на карту",
-  "personCreateSavedHeading": "{name} теперь на вашей карте",
+  "personAddedToMapHeading": "{name} теперь на вашей карте",
   "personCreateTagsNotSaved": "Метки не сохранились.",
   "personCreateNoteNotSaved": "Заметка не сохранилась.",
   "personCreatePhotoNotSaved": "Фото не сохранилось.",
@@ -6945,8 +6937,6 @@
   "personCreateInviteFailed": "{name} уже на карте. Пригласить можно позже из её карточки.",
   "personCreateInviteLabel": "Текст приглашения",
   "personCreateCopyInvite": "Скопировать ссылку-приглашение",
-  "personCreateShare": "Поделиться…",
-  "personCreateSave": "Сохранить без приглашения",
   "personCreateInviteText": "Привет, {name}! Ты теперь на моей карте в Тентуре. Присоединяйся, чтобы мы могли обращаться друг к другу за помощью.",
   "personCreateOutsideField": "Выберите точку ближе к центру Поля.",
   "personCreateCheckField": "Не удалось подтвердить сохранение. Проверьте Поле, прежде чем добавлять этого человека снова.",

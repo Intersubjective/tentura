@@ -1,6 +1,18 @@
 # Add person in two steps; adding a person becomes the way to invite
 
-Status: rev 2 (2026-12-05). Direction approved by the owner, revised after an Astra review (`gpt-6-astra`, high). All decisions confirmed by the owner. Epic `tentura-x7mr` (beads .1–.7), gated behind QA rounds 71br and pu32.
+## Status
+
+Implemented in epic `tentura-x7mr` (beads .1–.7). The owner approved rev 2 on 2026-12-05 after the Astra review.
+
+The widget subclass audit covered the production and test Dart diffs for units .1–.6 (`191f012fe`, `804ea3bf2`, `a93c4b254`, `99da16fa3`, `865d451ba`, `cfe81da19`) and the .7 cleanup. The list of added `Widget` subclasses is empty.
+
+| Existing type | Base and epic change |
+|---|---|
+| `_PhantomCreateSheet` | Extends `StatefulWidget`. The original form now saves and then offers to invite in the same adaptive sheet. |
+| `_PhantomCreateSheetState` | Extends `State<_PhantomCreateSheet>`. It owns the transition and optional invitation. |
+| `FriendsAppBarActions` | Extends `StatelessWidget`. Its existing add icon now opens the shared sheet. |
+
+`PhantomCreationCase` remains the save implementation. The shared opener uses `showTenturaAdaptiveSheet`. The sheet continues to use `TenturaSheetDismissGuard`, `TenturaStatusText` and `context.tt` tokens. The existing `placeholder_ui_boundaries_test.dart` checks the shared opener and rejects duplicate creation forms and cases.
 
 ## Problem
 
@@ -159,7 +171,7 @@ Each unit moves the existing tests it breaks along with it. A final QA ticket is
 4. **Shared opener + People entry.**
    - **Layering.** Add a presentation-layer `showAddPerson(context, {required ConstellationAnchorPosition? position, required Future<void> Function(BuildContext) onImportContacts, Future<void> Function()? onSaved})` in `features/phantoms/ui`. The case is still built in `app/di` (`newPhantomCreation()`). Field positioning stays in `constellation_create_entry.dart`, which computes the position and calls the opener. Extend `test/architecture/placeholder_ui_boundaries_test.dart` to cover the opener.
    - **People entry.** Point the top-bar icon, footer and empty state at the opener with `position: null`. People builds the import callback's `namesOnMap` / `activePersonIds` from `PhantomFieldAccess` and the friends list.
-   - **Cleanup.** Delete `_onCreateInvitation`, its scroll/emphasis code and the `ShareCodeDialog` call. Keep `TestIds.friendsCreateInvitation` on the icon so QA bots and integration tests keep their handle; rename the tooltip.
+   - **Cleanup.** Delete `_onCreateInvitation`, its scroll/emphasis code and the `ShareCodeDialog` call. Keep the QA selector value `friends.create_invitation` on the icon. The Dart constant is `TestIds.friendsAddPerson` and the tooltip is **Add person**.
    - **Tests.** Add a widget or integration test for People → save → the person appears in "Ещё не в Тентуре" and on the Field (auto placement) after refresh and after reload.
 5. **Empty states + Field banner.** New copy for the Pending invites empty state. Implement the D9 two-state banner and the Field empty state. «Пригласить тех, кто ещё не здесь» needs a People route that scrolls to the "Ещё не в Тентуре" section; add it to `AppNavigator` beside `openInvitations`.
 6. **Emoji in the person panel.** The panel's rename keeps `person.emoji`, and its avatar actions only edit the photo (`phantom_context_panel.dart:151`, `:253`). Since step 1 never reopens, add emoji change/remove to the panel's avatar actions. It saves through `PhantomActions().rename` with the new emoji.

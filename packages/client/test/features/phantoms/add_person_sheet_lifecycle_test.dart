@@ -260,7 +260,7 @@ void main() {
           }
           expect(_field(l10n.personCreateInviteLabel), findsNothing);
           expect(find.text(l10n.personCreateCopyInvite), findsNothing);
-          expect(find.text(l10n.personCreateShare), findsNothing);
+          expect(find.text(l10n.personCreateSendInvite), findsNothing);
         }, language: language);
       },
     );

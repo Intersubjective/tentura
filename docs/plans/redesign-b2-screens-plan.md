@@ -1028,7 +1028,7 @@ Astra items rejected:
    - Keep Search and Add person (x7mr's opener).
    - Move Scan invite code and How trust works into the ⋮ `PopupMenuButton` on every width (today Info is ⋮ only on compact).
    - Blocked people stays in ⋮.
-   - Keep `TestIds.friendsPeopleSearch`, `friendsCreateInvitation` and the scan key on the menu item.
+   - Keep `TestIds.friendsPeopleSearch`, `TestIds.friendsAddPerson` and the scan key on the menu item.
    - Behaviour-neutral (same actions, new placement).
 3. **Primary tab count** — `design_system/components/tentura_primary_tab_bar.dart` `TenturaPrimaryTabBar`:
    - Add optional `counts: List<int?>` rendered with `TenturaCountBadge.neutral` after the label.

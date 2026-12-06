@@ -51,7 +51,7 @@ class FriendsAppBarActions extends StatelessWidget {
           constraints: touchTarget,
         ),
         IconButton(
-          key: TestIds.key(TestIds.friendsCreateInvitation),
+          key: TestIds.key(TestIds.friendsAddPerson),
           tooltip: l10n.personCreateEntry,
           onPressed: onCreateInvitation,
           icon: const Icon(Icons.person_add_alt_1),

@@ -41,7 +41,7 @@ Future<void> main() async {
       await launchRussianPhone(tester, email);
       await goToPath(tester, kPathNetwork);
 
-      final icon = find.byKey(TestIds.key(TestIds.friendsCreateInvitation));
+      final icon = find.byKey(TestIds.key(TestIds.friendsAddPerson));
       await pumpUntilVisible(tester, icon, label: 'the People add-person icon');
       await tapAndSettle(tester, icon);
 
