@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 
 import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/profile_relationship_reconcile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/block/domain/use_case/block_case.dart';
@@ -87,6 +88,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
   Timer? _refreshTimer;
   int _fetchSequence = 0;
   bool _hasLoaded = false;
+  Profile? _profileBeforeBlock;
 
   static const _refreshDebounce = Duration(milliseconds: 100);
 
@@ -199,6 +201,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
     if (event is RepositoryEventCreate<BlockIntent>) {
       _refreshTimer?.cancel();
       _fetchSequence++;
+      _profileBeforeBlock = state.profile;
       final current = state.profile;
       final blocked = Profile(
         id: _profileId,
@@ -216,6 +219,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
   Future<void> unblockBlockedProfile() async {
     final blocked = state.blockedProfile;
     if (blocked == null) return;
+    final beforeBlock = _profileBeforeBlock;
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       await _blockCase.unblock(objectId: blocked.id);
@@ -226,7 +230,17 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
           status: const StateIsSuccess(),
         ),
       );
-      await fetch();
+      await fetch(showLoading: false, showError: false);
+      if (isClosed) return;
+      final reconciled = reconcileAfterUnblock(
+        beforeBlock: beforeBlock,
+        fetched: state.profile,
+      );
+      _profileBeforeBlock = null;
+      if (!identical(reconciled, state.profile)) {
+        emit(state.copyWith(profile: reconciled));
+      }
+      _scheduleSilentFetch();
     } catch (e) {
       _showSnackError(e);
     }
