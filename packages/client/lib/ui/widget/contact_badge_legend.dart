@@ -40,12 +40,12 @@ class ContactBadgeLegend extends StatelessWidget {
         compact: compact,
       ),
       _BadgeRow(
-        label: compact ? l10n.profileEyeOpen : l10n.graphLegendEyeOpen,
+        label: compact ? l10n.profileReachOpen : l10n.graphLegendEyeOpen,
         profile: eyeOpenProfile,
         compact: compact,
       ),
       _BadgeRow(
-        label: compact ? l10n.profileEyeClosed : l10n.graphLegendEyeClosed,
+        label: compact ? l10n.profileReachClosed : l10n.graphLegendEyeClosed,
         profile: eyeClosedProfile,
         compact: compact,
       ),

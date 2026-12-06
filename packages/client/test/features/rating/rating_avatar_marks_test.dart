@@ -18,6 +18,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/avatar_rating_paints.dart';
 import '../../support/phone_surface.dart';
+import '../../support/profile_reach_arb.dart';
 
 class _OnlinePresence extends Mock implements PresenceCubit {
   @override
@@ -144,6 +145,7 @@ void main() {
         matching: find.byType(ContactBadgeLegend),
       );
       expect(legend, findsOneWidget);
+      final reach = profileReachBadgeLabels(locale.languageCode);
       for (final (sample, labels) in [
         (
           ContactBadgeLegend.mutualProfile,
@@ -151,11 +153,11 @@ void main() {
         ),
         (
           ContactBadgeLegend.eyeOpenProfile,
-          {l10n.profileEyeOpen, l10n.graphLegendEyeOpen},
+          {reach.open, l10n.graphLegendEyeOpen},
         ),
         (
           ContactBadgeLegend.eyeClosedProfile,
-          {l10n.profileEyeClosed, l10n.graphLegendEyeClosed},
+          {reach.closed, l10n.graphLegendEyeClosed},
         ),
       ]) {
         final label = find.byWidgetPredicate(

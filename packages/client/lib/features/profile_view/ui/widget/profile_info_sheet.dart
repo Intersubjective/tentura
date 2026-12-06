@@ -53,7 +53,7 @@ Future<void> showProfileInfoSheet(
 );
 
 /// One compact profile fact: a leading icon (tappable when [onIconTap] is
-/// set), a single line of text, and an optional trailing action.
+/// set), wrapping text, and an optional trailing action.
 class ProfileFactRow extends StatelessWidget {
   const ProfileFactRow({
     required this.icon,
@@ -86,8 +86,6 @@ class ProfileFactRow extends StatelessWidget {
     final label = Text.rich(
       richText ?? TextSpan(text: text),
       semanticsLabel: richText == null ? null : text,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
       style: theme.textTheme.bodySmall?.copyWith(color: color),
     );
     return Row(

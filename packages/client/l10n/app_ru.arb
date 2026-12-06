@@ -1855,7 +1855,7 @@
   "@profileVisibilityNeither": {
     "context": "ProfileViewBody — neither direction visible"
   },
-  "profileVisibilitySharedContext": "Вы работаете вместе над «{title}»",
+  "profileVisibilitySharedContext": "Видите друг друга, пока оба участвуете в запросе «{title}»",
   "@profileVisibilitySharedContext": {
     "context": "ProfileViewBody — visibility via a shared active Request (co-participant bond)",
     "placeholders": {
@@ -4864,13 +4864,17 @@
   "beaconRoomAttachmentUntitled": "Файл",
   "beaconRoomAttachmentOpenFailed": "Не удалось открыть вложение.",
   "profileTrustNotYet": "Вы пока не доверяете этому человеку",
-  "profileEyeOpen": "Вы видите друг друга и можете пересылать друг другу",
-  "profileEyeClosed": "Пока не видите друг друга",
-  "profileEyeInfoTitle": "Кто кого видит",
-  "profileEyeReasonMutualTrust": "Потому что вы доверяете друг другу.",
-  "profileEyeReasonMeritRank": "Через сеть доверия: каждый из вас связан с другим — напрямую или через тех, кому доверяет.",
-  "profileEyeClosedHint": "Чтобы видеть друг друга, каждому из вас нужно доверять другому — напрямую или через тех, кому вы доверяете.",
-  "profileEyeTrustNote": "Доверие — ваш собственный выбор. Глаз показывает итог: он может открыться и без прямого доверия — через тех, кому вы доверяете.",
+  "profileReachOpen": "Вы видите друг друга",
+  "profileReachClosed": "Пока не видите друг друга",
+  "profileReachInfoTitle": "Кто кого видит",
+  "profileReachReasonMutualTrust": "Потому что вы доверяете друг другу.",
+  "profileReachReasonMeritRank": "Через сеть доверия: каждый из вас связан с другим — напрямую или через тех, кому доверяет.",
+  "profileReachClosedHint": "Чтобы видеть друг друга, каждому из вас нужно доверять другому — напрямую или через тех, кому вы доверяете.",
+  "profileReachTrustNote": "Доверие — ваш собственный выбор. Вы можете видеть друг друга и через людей, которым доверяете.",
+  "profileReachNeither": "Вы пока не видите друг друга — запрос не отправить",
+  "profileReachSubjectOnly": "Вы пока не видите этого человека — запрос ему не отправить",
+  "profileReachViewerOnly": "Этот человек пока не видит вас — запрос ему не отправить",
+  "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
   "profileMyLabelsLine": "Вы связываете с этим человеком: {tags}",
   "profileMarkCapabilities": "Отметить, чем помогает {name}",
   "profileYourTagsFor": "Ваши теги для {name}",

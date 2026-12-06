@@ -22,6 +22,8 @@ import 'package:tentura/features/rating/ui/widget/rating_scatter_view.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/contact_badge_legend.dart';
 
+import '../../support/profile_reach_arb.dart';
+
 class _RatingCubitStub extends Mock implements RatingCubit {
   @override
   RatingState get state => const RatingState();
@@ -283,10 +285,11 @@ void main() {
         await _pumpScatter(tester, _spread, locale: locale);
 
         final l10n = lookupL10n(locale);
+        final reach = profileReachBadgeLabels(locale.languageCode);
         for (final label in [
           l10n.graphLegendEdgeMutual,
-          l10n.profileEyeOpen,
-          l10n.profileEyeClosed,
+          reach.open,
+          reach.closed,
         ]) {
           expect(_inScatter(find.text(label)), findsOneWidget, reason: label);
           // Outside the plot area, so it never covers anyone.
@@ -318,13 +321,14 @@ void main() {
         final name = tester.getRect(
           _inScatter(find.text(_corner.displayName)),
         );
+        final reach = profileReachBadgeLabels('en');
         final below = [
           tester.getRect(_inScatter(find.text(l10n.rankToYou))),
           for (final v in ['0', '50', '100']) _xTick(tester, v),
           for (final label in [
             l10n.graphLegendEdgeMutual,
-            l10n.profileEyeOpen,
-            l10n.profileEyeClosed,
+            reach.open,
+            reach.closed,
           ])
             ..._rectsOf(tester, label),
         ];

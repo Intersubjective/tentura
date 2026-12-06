@@ -2037,7 +2037,7 @@
   "@profileVisibilityNeither": {
     "context": "ProfileViewBody — neither direction visible"
   },
-  "profileVisibilitySharedContext": "You're working together on «{title}»",
+  "profileVisibilitySharedContext": "You can see each other while you’re both taking part in the Request “{title}”",
   "@profileVisibilitySharedContext": {
     "context": "ProfileViewBody — visibility via a shared active Request (co-participant bond)",
     "placeholders": {
@@ -5513,13 +5513,17 @@
   "beaconRoomAttachmentUntitled": "File",
   "beaconRoomAttachmentOpenFailed": "Could not open attachment.",
   "profileTrustNotYet": "You don't trust them yet",
-  "profileEyeOpen": "You see each other and can forward to each other",
-  "profileEyeClosed": "You don't see each other yet",
-  "profileEyeInfoTitle": "Who sees whom",
-  "profileEyeReasonMutualTrust": "Because you trust each other.",
-  "profileEyeReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",
-  "profileEyeClosedHint": "To see each other, each of you needs to trust the other, directly or through people you trust.",
-  "profileEyeTrustNote": "Trust is your own choice. The eye shows the result: it can also open without direct trust, through people you trust.",
+  "profileReachOpen": "You see each other",
+  "profileReachClosed": "You don't see each other yet",
+  "profileReachInfoTitle": "Who sees whom",
+  "profileReachReasonMutualTrust": "Because you trust each other.",
+  "profileReachReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",
+  "profileReachClosedHint": "To see each other, each of you needs to trust the other, directly or through people you trust.",
+  "profileReachTrustNote": "Trust is your own choice. You can also see each other through people you trust.",
+  "profileReachNeither": "You can’t see each other yet, so you can’t send a Request",
+  "profileReachSubjectOnly": "You can’t see this person yet, so you can’t send them a Request",
+  "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
+  "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
   "profileMyLabelsLine": "You link them with: {tags}",
   "@profileMyLabelsLine": {
     "placeholders": {

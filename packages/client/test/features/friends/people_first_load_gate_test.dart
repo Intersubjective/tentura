@@ -21,6 +21,7 @@ import 'package:tentura/domain/capability/friend_context.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
@@ -34,9 +35,12 @@ import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
+import 'package:tentura/ui/widget/presence_avatar.dart';
 
 import '../../support/avatar_rating_paints.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../support/profile_reach_wire.dart';
+import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import '../../support/fake_block_case.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
@@ -172,6 +176,205 @@ void main() {
       expect(avatarRatingPaints(tester, avatar), isEmpty);
     },
   );
+
+  group('Reach text in People', () {
+    testWidgets(
+      'only a trusted person who cannot see the viewer gets a reach note',
+      (
+        tester,
+      ) async {
+        final sent = <WireSent>[];
+        final harness = await tester.runAsync(() async {
+          late final _FriendsHarness result;
+          await withRemoteWire(
+            {
+              'FriendsFetch': {
+                'vote_user': [
+                  _trustedPersonWire(
+                    'Uoneway00001',
+                    'Анна',
+                    trustsViewer: false,
+                  ),
+                  _trustedPersonWire(
+                    'Umutual00001',
+                    'Борис',
+                    trustsViewer: true,
+                  ),
+                  _trustedPersonWire(
+                    'Ureverse0001',
+                    'Женя',
+                    trustsViewer: false,
+                    reverseScore: 1,
+                  ),
+                ],
+              },
+              'PeopleListMetaFetch': {
+                'peopleListMeta': const <Map<String, Object?>>[],
+              },
+            },
+            sent,
+            (remote) async {
+              result = _FriendsHarness(remote: remote);
+              addTearDown(result.dispose);
+              final loaded = result.cubit.stream
+                  .firstWhere((state) => state.firstLoadDone || state.hasError)
+                  .timeout(const Duration(seconds: 5));
+              result.signIn();
+              await loaded;
+            },
+          );
+          return result;
+        });
+        final cubit = harness!.cubit;
+        expect(
+          sent.map((request) => request.operationName),
+          contains('FriendsFetch'),
+        );
+        expect(cubit.state.loadError, isNull);
+        expect(
+          personVisibilityStateOf(cubit.state.friends['Uoneway00001']!),
+          PersonVisibilityState.viewerOnly,
+        );
+        expect(
+          personVisibilityStateOf(cubit.state.friends['Umutual00001']!),
+          PersonVisibilityState.mutual,
+        );
+        expect(
+          personVisibilityStateOf(cubit.state.friends['Ureverse0001']!),
+          PersonVisibilityState.mutual,
+        );
+
+        final screen = ScreenCubit.local(harness.effects);
+        addTearDown(screen.close);
+        Future<void> pumpPeople(Widget body) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: const Locale('ru'),
+              theme: TenturaTheme.light(),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: TenturaResponsiveScope(
+                child: MultiBlocProvider(
+                  providers: [
+                    BlocProvider<ScreenCubit>.value(value: screen),
+                    BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
+                    BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+                  ],
+                  child: Scaffold(body: body),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        List<String> cardLines(String name) {
+          final card = find.ancestor(
+            of: find.text(name),
+            matching: find.byType(NetworkPersonCard),
+          );
+          expect(card, findsOneWidget);
+          final avatarText = tester
+              .widgetList<Text>(
+                find.descendant(
+                  of: find.descendant(
+                    of: card,
+                    matching: find.byType(PresenceAvatar),
+                  ),
+                  matching: find.byType(Text),
+                ),
+              )
+              .toSet();
+          return tester
+              .widgetList<Text>(
+                find.descendant(of: card, matching: find.byType(Text)),
+              )
+              .where((text) => !avatarText.contains(text))
+              .map((text) => text.data ?? text.textSpan!.toPlainText())
+              .toList();
+        }
+
+        // FriendsFetch only returns outgoing votes and omits the bond flag.
+        // Fetch the other projections through the profile query before opening
+        // their cards. Sending them as FriendsFetch rows would invent wire data.
+        const otherPeople = [
+          Profile(id: 'U-mr', displayName: 'Вера', score: 1),
+          Profile(
+            id: 'U-bond',
+            displayName: 'Глеб',
+            myVote: 1,
+            sharesActiveContext: true,
+          ),
+          Profile(
+            id: 'U-in',
+            displayName: 'Дина',
+            subjectExplicitlyTrustsViewer: true,
+          ),
+          Profile(id: 'U-neither', displayName: 'Егор'),
+        ];
+        final profileReads = <WireSent>[];
+        final cardProfiles = await tester.runAsync(() async {
+          final fetched = <Profile>[];
+          await withRemoteWire(
+            const {},
+            profileReads,
+            (remote) async {
+              final repo = ProfileRepository(remote);
+              addTearDown(repo.dispose);
+              for (final person in otherPeople) {
+                fetched.add(
+                  await repo
+                      .fetchById(person.id)
+                      .timeout(const Duration(seconds: 5)),
+                );
+              }
+            },
+            responseFor: (request) async => profileReachWire(
+              otherPeople.singleWhere(
+                (person) => person.id == request.variables['id'],
+              ),
+            ),
+          );
+          return fetched;
+        });
+        expect(
+          profileReads.map((request) => request.operationName),
+          everyElement('UserFetchById'),
+        );
+        final otherProfiles = cardProfiles!;
+        expect(otherProfiles.map(personVisibilityStateOf), [
+          PersonVisibilityState.viewerOnly,
+          PersonVisibilityState.sharedContext,
+          PersonVisibilityState.subjectOnly,
+          PersonVisibilityState.neither,
+        ]);
+        await pumpPeople(
+          Column(
+            children: [
+              for (final profile in otherProfiles)
+                NetworkPersonCard(profile: profile),
+            ],
+          ),
+        );
+        expect(cardLines('Вера'), ['Вера', 'Доверия пока нет']);
+        expect(cardLines('Глеб'), ['Глеб', 'Вы доверяете этому человеку']);
+        expect(cardLines('Дина'), ['Дина', 'Этот человек доверяет вам']);
+        expect(cardLines('Егор'), ['Егор', 'Доверия пока нет']);
+
+        await pumpPeople(FriendsListBody(friendsCubit: cubit));
+        expect(cardLines('Борис'), ['Борис', 'Вы доверяете друг другу']);
+        expect(cardLines('Женя'), ['Женя', 'Вы доверяете этому человеку']);
+        expect(
+          cardLines('Анна'),
+          unorderedEquals([
+            'Анна',
+            'Вы доверяете этому человеку',
+            'Не видит вас',
+          ]),
+        );
+      },
+    );
+  });
 
   for (final locale in [const Locale('en'), const Locale('ru')]) {
     for (final surface in [kPhoneSurface, const Size(1280, 800)]) {
@@ -359,6 +562,35 @@ void main() {
     }
   }
 }
+
+Map<String, dynamic> _trustedPersonWire(
+  String id,
+  String name, {
+  required bool trustsViewer,
+  double reverseScore = 0,
+}) => {
+  '__typename': 'vote_user',
+  'user': {
+    '__typename': 'user',
+    'id': id,
+    'display_name': name,
+    'handle': null,
+    'description': '',
+    'my_vote': 1,
+    'trusts_viewer': trustsViewer,
+    'is_mutual_friend': trustsViewer,
+    'image': null,
+    'scores': [
+      {
+        '__typename': 'graph_score',
+        'src_score': reverseScore,
+        'dst_score': 0.0,
+      },
+    ],
+    'user_presence': null,
+    'user_availability': null,
+  },
+};
 
 Profile _friend(String id, {bool isFriend = true}) => Profile(
   id: id,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/capability/friend_context.dart';
+import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -170,6 +171,13 @@ class NetworkPersonCard extends StatelessWidget {
                                 );
                               },
                             ),
+                            if (profile.viewerExplicitlyTrustsSubject &&
+                                personVisibilityStateOf(profile) ==
+                                    PersonVisibilityState.viewerOnly)
+                              TenturaStatusText(
+                                l10n.personReachViewerOnly,
+                                maxLines: null,
+                              ),
                           ],
                         ],
                       );

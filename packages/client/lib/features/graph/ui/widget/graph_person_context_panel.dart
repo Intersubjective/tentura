@@ -11,6 +11,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/availability_line.dart';
+import 'package:tentura/ui/util/person_reach_presentation.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
 
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -22,6 +23,7 @@ import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
 import 'package:tentura/features/phantoms/ui/widget/person_notes_block.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_avatar_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
+import 'package:tentura/features/profile_view/ui/widget/profile_info_sheet.dart';
 
 import '../../domain/entity/node_details.dart';
 import '../bloc/graph_person_context_cubit.dart';
@@ -44,6 +46,7 @@ class GraphPersonContextPanel extends StatelessWidget {
     this.personFieldItemsSection,
     this.footer,
     this.subtitle,
+    this.hasPresenceExplanation = false,
     this.onBeforeOpenProfile,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     this.privateAvatarObjectKey,
@@ -73,6 +76,9 @@ class GraphPersonContextPanel extends StatelessWidget {
 
   /// A line under the name, e.g. the field's chain of trust (#641).
   final Widget? subtitle;
+
+  /// The subtitle already explains why this person is visible on the Field.
+  final bool hasPresenceExplanation;
 
   /// Runs before navigating to the person's profile (Field Arranging #1062).
   final VoidCallback? onBeforeOpenProfile;
@@ -108,6 +114,7 @@ class GraphPersonContextPanel extends StatelessWidget {
             todayUtc: todayUtc,
           )
         : null;
+    final reach = policy?.visibilityState;
     final canShowMore = !isLoading && canPageMore && hiddenNeighborCount > 0;
     final objectKey = privateAvatarObjectKey;
 
@@ -180,11 +187,12 @@ class GraphPersonContextPanel extends StatelessWidget {
                     ),
             ),
           ),
-        if (policy != null)
-          _VisibilitySection(
-            l10n: l10n,
-            profile: profile,
-            policy: policy,
+        if (reach != null &&
+            !(hasPresenceExplanation &&
+                reach == PersonVisibilityState.sharedContext))
+          ProfileFactRow(
+            icon: reach.reachIcon,
+            text: reach.reachText(l10n),
           ),
         if (peopleTagsEnabled) ...[
           SizedBox(height: tt.sectionGap),
@@ -419,83 +427,6 @@ class _OtherProfileAvailabilityLine extends StatelessWidget {
         line,
         maxLines: null,
       ),
-    );
-  }
-}
-
-class _VisibilitySection extends StatelessWidget {
-  const _VisibilitySection({
-    required this.l10n,
-    required this.profile,
-    required this.policy,
-  });
-
-  final L10n l10n;
-  final Profile profile;
-  final PersonActionPolicy policy;
-
-  List<String> _directionalLines() {
-    final name = profile.shownName;
-    return switch (policy.visibilityState) {
-      PersonVisibilityState.mutual => [l10n.profileVisibilityMutual],
-      PersonVisibilityState.viewerOnly => [
-        l10n.profileVisibilityYouCanSee(name),
-        l10n.profileVisibilityCantSeeYou(name),
-      ],
-      PersonVisibilityState.subjectOnly => [
-        l10n.profileVisibilityTheyCanSeeYou(name),
-        l10n.profileVisibilityYouDontSeeThem(name),
-      ],
-      PersonVisibilityState.sharedContext => [
-        l10n.profileVisibilitySharedContextNote,
-      ],
-      PersonVisibilityState.neither => [l10n.profileVisibilityNeither],
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tt = context.tt;
-    final eyeOpen = policy.isMutuallyVisible;
-    final eyeTooltip = eyeOpen
-        ? l10n.graphLegendEyeOpen
-        : l10n.graphLegendEyeClosed;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Same leading column as TrustToggleLine's icon (#262).
-        SizedBox.square(
-          dimension: kMinInteractiveDimension,
-          child: Center(
-            child: Tooltip(
-              message: eyeTooltip,
-              child: Icon(
-                eyeOpen
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                size: tt.iconSize,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final line in _directionalLines())
-                Text(
-                  line,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

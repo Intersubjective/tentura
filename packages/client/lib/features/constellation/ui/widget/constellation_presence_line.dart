@@ -10,32 +10,34 @@ import '../bloc/constellation_cubit.dart';
 /// two work on together, or the Request that makes them visible for now.
 /// Nothing for anyone else.
 class ConstellationPresenceLine extends StatelessWidget {
-  const ConstellationPresenceLine({required this.personId, super.key});
+  const ConstellationPresenceLine({required this.text, super.key});
 
-  final String personId;
+  final String text;
+
+  static String? textFor(
+    ConstellationCubit cubit,
+    L10n l10n,
+    String personId,
+  ) => switch (cubit.fieldPersonById(personId)) {
+    ConstellationPerson(
+      fieldMembership: ConstellationFieldMembership.bond,
+      bondContexts: [final request, ...],
+    ) =>
+      l10n.peopleTagsWorkingTogether(request.title),
+    ConstellationPerson(
+      fieldMembership: ConstellationFieldMembership.temporary,
+      temporaryBeaconId: final requestId?,
+    ) =>
+      switch (cubit.requestById(requestId)) {
+        final request? => l10n.peopleTagsTemporary(request.title),
+        null => null,
+      },
+    _ => null,
+  };
 
   @override
-  Widget build(BuildContext context) {
-    final cubit = context.read<ConstellationCubit>();
-    final person = cubit.fieldPersonById(personId);
-    final l10n = L10n.of(context)!;
-    final text = switch (person?.fieldMembership) {
-      ConstellationFieldMembership.bond when person!.bondContexts.isNotEmpty =>
-        l10n.peopleTagsWorkingTogether(person.bondContexts.first.title),
-      ConstellationFieldMembership.temporary
-          when person!.temporaryBeaconId != null =>
-        switch (cubit.requestById(person.temporaryBeaconId!)) {
-          final request? => l10n.peopleTagsTemporary(request.title),
-          null => null,
-        },
-      _ => null,
-    };
-    if (text == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: EdgeInsets.only(top: context.tt.tightGap),
-      child: TenturaMetaText(text, maxLines: 3),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: context.tt.tightGap),
+    child: Text(text, style: TenturaText.bodySmall(context.tt.textMuted)),
+  );
 }
