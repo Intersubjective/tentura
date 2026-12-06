@@ -1,12 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderLanding } from './landing_browser_fake.mjs';
+import { installBrowserFake, renderLanding } from './landing_browser_fake.mjs';
 
-function renderRequestInvite(language, { lapsed, existingUser = false }) {
+function renderRequestInvite(language, { lapsed, existingUser = false, signedInReturn = false }) {
+  const pathname = '/invite/Iabc123';
+  let returnOptions = {};
+  if (signedInReturn) {
+    installBrowserFake({ pathname });
+    sessionStorage.setItem('tentura_post_signup_done', '1');
+    returnOptions = { search: '?signed_in=1', storage: sessionStorage };
+  }
   return renderLanding(
     {
-      pathname: '/invite/Iabc123',
+      pathname,
       languages: [language],
+      ...returnOptions,
       preview: {
         inviter: { displayName: 'Vadim' },
         codeStatus: 'available',
@@ -22,7 +30,7 @@ function renderRequestInvite(language, { lapsed, existingUser = false }) {
         },
       },
     },
-    `${language}-${lapsed}-${existingUser}`,
+    `${language}-${lapsed}-${existingUser}-${signedInReturn}`,
   );
 }
 
@@ -44,6 +52,7 @@ function assertJoinOptions(card, { email, google, existingAccount }) {
 const closedInEnglish = /Vadim invited you to «Fix the roof», but it has already closed\./;
 const welcomeInEnglish = /You['’]re still welcome on Tentura/i;
 const connectedInEnglish = /you['’]re now connected with Vadim/i;
+const connectionClaimInEnglish = /connected with Vadim|now connected/i;
 const internalTerminology = /phantom|фантом/iu;
 const activeRequestInEnglish = /Vadim wants your help with the request above/;
 const activeRequestInRussian = /Vadim просит вашей помощи с запросом выше/;
@@ -51,11 +60,15 @@ const activeRequestInRussian = /Vadim просит вашей помощи с з
 // flexible while requiring the closure and both substitutions in one sentence.
 const noticeInRussian = /(?=[^.!?]*Vadim)(?=[^.!?]*«Fix the roof»)[^.!?]*уже (?:закрыт[аоы]?|закрылся|заверш[её]н[аоы]?)(?![а-яё])/iu;
 
-test('a closed Request invite still welcomes new members in English', async () => {
+test('a closed Request invite welcomes visitors and confirms the connection only after sign-in in English', async () => {
   const active = await renderRequestInvite('en-US', { lapsed: false });
   assert.equal(active.querySelector('h1')?.textContent, 'Vadim invited you to Tentura');
   assert.match(active.textContent, activeRequestInEnglish);
   assert.doesNotMatch(active.textContent, /already closed/i);
+  assert.doesNotMatch(active.textContent, connectionClaimInEnglish);
+
+  const signedIn = await renderRequestInvite('en-US', { lapsed: true, signedInReturn: true });
+  assert.match(signedIn.textContent, /You['’]re still welcome on Tentura, and you['’]re now connected with Vadim\./);
 
   const closed = await renderRequestInvite('en-US', { lapsed: true });
   assertJoinOptions(closed, {
@@ -64,16 +77,20 @@ test('a closed Request invite still welcomes new members in English', async () =
     existingAccount: 'I already have an account',
   });
   assert.doesNotMatch(closed.textContent, internalTerminology);
-  assert.match(closed.textContent, closedInEnglish);
-  assert.match(closed.textContent, /You['’]re still welcome on Tentura, and you['’]re now connected with Vadim\./);
+  assert.equal(closed.querySelector('h1')?.textContent, 'Vadim invited you to «Fix the roof», but it has already closed.');
+  assert.match(closed.textContent, welcomeInEnglish);
   assert.doesNotMatch(closed.textContent, activeRequestInEnglish);
+  assert.doesNotMatch(closed.textContent, connectionClaimInEnglish);
 });
 
-test('a closed Request invite explains the closure and keeps sign-up available in Russian', async () => {
+test('a closed Request invite keeps sign-up available and confirms the connection only after sign-in in Russian', async () => {
   const active = await renderRequestInvite('ru-RU', { lapsed: false });
   assert.equal(active.querySelector('h1')?.textContent, 'Vadim приглашает вас в Tentura');
   assert.match(active.textContent, activeRequestInRussian);
   assert.doesNotMatch(active.textContent, noticeInRussian);
+
+  const signedIn = await renderRequestInvite('ru-RU', { lapsed: true, signedInReturn: true });
+  assert.ok(signedIn.textContent.includes('Вам по-прежнему рады в Тентуре, и теперь вы на связи с Vadim.'));
 
   const closed = await renderRequestInvite('ru-RU', { lapsed: true });
   assertJoinOptions(closed, {
@@ -84,8 +101,9 @@ test('a closed Request invite explains the closure and keeps sign-up available i
   assert.doesNotMatch(closed.textContent, internalTerminology);
   assert.doesNotMatch(closed.textContent, /but it has already closed/i);
   assert.doesNotMatch(closed.textContent, welcomeInEnglish);
-  assert.match(closed.textContent, noticeInRussian);
+  assert.equal(closed.querySelector('h1')?.textContent, 'Vadim пригласил вас в запрос «Fix the roof», но он уже закрыт.');
   assert.doesNotMatch(closed.textContent, activeRequestInRussian);
+  assert.doesNotMatch(closed.textContent, /на связи|connected with/iu);
 });
 
 test('a closed Request invite tells existing members about the closure in English', async () => {

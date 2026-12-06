@@ -798,12 +798,16 @@ function renderAnonymous(p) {
     inApp: env.inApp,
   });
   const lapsedNotice = lapsedRequestNotice(p, name);
-  const why = lapsedNotice
-    ? t("You're still welcome on Tentura, and you're now connected with {name}.", { name })
-    : copy.why;
+  const signedInReturn = isSignedInReturn();
+  let why = copy.why;
+  if (lapsedNotice) {
+    why = signedInReturn
+      ? t("You're still welcome on Tentura, and you're now connected with {name}.", { name })
+      : t("You're still welcome on Tentura.");
+  }
   // #601: a failed Google sign-in started here comes back to this invite
   // page with `?auth_error=`.
-  const authError = isSignedInReturn() ? null : authErrorMessage(location.search);
+  const authError = signedInReturn ? null : authErrorMessage(location.search);
   const authOptions = renderInviteAuthOptions(code);
   const { existingToggle, signInBlock } = createSignInReveal(code, {
     hideOnReveal: authOptions,
