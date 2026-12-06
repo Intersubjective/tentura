@@ -1,6 +1,6 @@
 # Superconnector agents: Tentura MCP server
 
-Status: **plan, rev 4 (2026-12-06)**. Nothing is implemented. Owner decisions are in §13.
+Status: **plan, rev 5 (2026-12-06)**. Nothing is implemented. Owner decisions are in §13.
 
 - Rev 1: first draft.
 - Rev 2 (owner): agentic-first. No allowlist. By default the assistant gets the user's full
@@ -10,6 +10,8 @@ Status: **plan, rev 4 (2026-12-06)**. Nothing is implemented. Owner decisions ar
   is resolved here: see the change log in §15.
 - Rev 4: owner decisions Q12–Q17 (2026-12-06) and a second review round by the same two
   reviewers over the plan **and** the beads. Resolutions are in §15.2.
+- Rev 5: developer mode for QA bots on the dev server (§4.9, stage SD after S2, Q18–Q19),
+  reviewed by Astra (10 findings, folded into §4.9 and the SD beads).
 
 Source: user-testing feedback. Superconnectors want to tell their own Claude "here is
 Tentura's MCP, sign me up, learn the rules, tell me what it is good for, add all my friends".
@@ -512,7 +514,8 @@ The envelope alone does not stop injection. The other guards are in §10.1.
 ### 4.6 Confirmation
 
 - **Covered tools:** negative tools under `negative_only` (default); all outward tools
-  under `all_outward`; none under `none`.
+  under `all_outward`; none under `none`. The §10.1 exfiltration override is a separate
+  challenge required in every mode, `none` included.
 - **Which path a call gets.** The form path is used only on **2026-07-28**, when the
   request's own `_meta` client capabilities declare form elicitation (2026-07-28 carries
   client capabilities on every request; there is no `initialize` to remember). Every
@@ -578,6 +581,100 @@ evaluated **as the user**. Scopes then remove fields:
 
 Parity tests check each tool's output for author, helper, forwarded viewer and stranger,
 against the GraphQL equivalents.
+
+### 4.9 Developer mode for QA bots (dev server only, stage SD)
+
+Owner, 2026-12-06 (Q18). The QA bot (grokbot) tests the UI, but much of its time goes into
+preparing content through the UI: new users, invites, Requests, discussions. Developer mode
+lets it call the agent tools as **any user it created**, so setup is fast and the UI is
+still what it tests. The bot connects as a remote HTTP MCP client from its vendor's servers
+with a header token (it also supports OAuth); the model fills only tool arguments, never
+`_meta`. What else the vendor's client does (protocol revision, headers, schema limits,
+form elicitation) is unknown until the SD.0 probe; SD.2 is written against that record.
+
+- **Separate resource, never in prod.** `POST /_qa/mcp` serves the same protocol layer and
+  tool registry as `/mcp`.
+  - Registered only when `ENVIRONMENT=dev` (the server treats every other value as prod,
+    `env.dart:14`), `DEV_MCP_ENABLED` and `DEV_MCP_TOKEN` of at least 32 characters.
+    Otherwise the route does not exist (404), like the `/_qa/*` routes
+    (`root_router.dart:248`). If `DEV_MCP_ENABLED` is set but the other conditions fail, the
+    server logs an error at startup and does not register the route.
+  - Auth: `Authorization: Bearer <DEV_MCP_TOKEN>` only, constant-time comparison, no query
+    token, no OAuth. `DEV_MCP_TOKEN` is separate from `QA_AUTH_TOKEN` because it is stored
+    at a third party and must rotate on its own. `/mcp` never accepts `DEV_MCP_TOKEN`;
+    `/_qa/mcp` never accepts OAuth access tokens or app JWTs.
+  - It does **not** depend on `QA_SIMPLE_LOGIN_MODE` or `QA_AUTH_ENABLED` (simple login
+    also opens the tokenless QA login endpoint, `auth_email_controller.dart:72`).
+  - Caddy already forwards `/_qa/*` in both files; `compose.prod.yaml` passes the two new
+    variables through (the dev host runs that file).
+- **Puppets.** A puppet is an account the operator created through `/_qa/mcp`, and only
+  that. There is **no adoption** of existing accounts: an email credential in a QA domain
+  proves nothing (accounts can carry several email credentials, and `resolveOrCreate` links
+  verified contact matches, `credential_auth_case.dart:58`).
+  - Table `dev_puppet(user_id PK → user ON DELETE CASCADE, grant_id UNIQUE NOT NULL →
+    agent_grant, run_id, key, created_at, UNIQUE(run_id, key))`.
+  - **`dev_user_create(run_id, key, display_name, invited_by?)`** (no `act_as`). The email
+    is derived, `dev-<run_id>-<key>@test.tentura.local`, so a retry is idempotent: an
+    existing `(run_id, key)` row returns the same puppet. A new internal
+    `DevAccountCase.create` (not `qaTestLogin`, which mints a session and depends on
+    simple-login mode) creates the account through the credential path with
+    `requireNew`: an existing credential owner or a contact match refuses before any side
+    effect. In **one transaction**: account and credential, invite consumption (when
+    `invited_by` is a puppet, its invite is created through `InvitationCase` and consumed
+    by this signup through the same `inviteId` path as app signup, so the inviter link and
+    friendship are the real ones), display name, the dev grant and the `dev_puppet` row.
+    No session is minted. The 500 accounts per UTC day cap is checked inside that
+    transaction under an advisory lock. `NEED_INVITE` is bypassed for creation without
+    `invited_by` only on this path.
+  - **`dev_users_list(run_id?)`** (no `act_as`).
+- **Dev grants.** Each puppet has exactly one `agent_grant` from the global client
+  `qa-dev-operator`: all scopes, `confirm_mode = none`, `admission_mode = any`, unlimited
+  outward budget, no token family. `AgentPrincipal.familyId` is nullable for this case
+  only. The grant is ordinary in every other way: it shows in the puppet's Sign-ins and
+  access, a policy change made there applies on the next call, and if it is revoked there
+  `act_as` that puppet is refused ("dev grant revoked") until the puppet is recreated under
+  a new key. Operation keys, budget rows and attention checkpoints hang off that one grant,
+  so they are stable across restarts and isolated between puppets.
+- **Acting as a puppet.** On `/_qa/mcp`, `tools/list` returns every registered agent tool
+  with one extra **required** argument `act_as` (puppet user id) in its input schema, plus
+  the `dev_*` tools (which never take `act_as` unless listed below). A call resolves
+  `act_as` → `dev_puppet` → its grant and builds an ordinary `AgentPrincipal`; the tool then
+  runs exactly as on `/mcp` (operations, idempotency, effects, `via_agent`, per-user product
+  limits, lock order). A non-puppet `act_as` gets the same error as an unknown user.
+  `act_as` is removed before the args hash and before the tool reads its arguments. The
+  `dev_*` tools do not exist on `/mcp`.
+- **Confirmation on `/_qa/mcp`.** `confirm_mode = none` turns off §4.6 tool confirmations.
+  The §10.1 exfiltration override is a separate, mandatory challenge in every mode (§4.6
+  states this); on `/_qa/mcp` it always uses the confirmation-id path, which a client that
+  fills only arguments can complete.
+- **`dev_login_link(user_id)`** returns a URL that opens the app logged in as that puppet,
+  so the bot can check in the UI what it just prepared.
+  - Own table `dev_login_link(token_hash, user_id → user ON DELETE CASCADE, expires_at,
+    used_at)`; 10 min; the token is 256-bit random, stored only as its SHA-256 hash.
+  - Redeemed at `GET /_qa/login/<token>` (registered under the same conditions as
+    `/_qa/mcp`): one atomic `UPDATE … SET used_at = now() WHERE used_at IS NULL AND
+    expires_at > now() RETURNING user_id`, then a session for **that user id** (no email
+    re-resolution); the user must still be a puppet. The existing magic-link confirm is
+    not reused: it mints the session before consuming the token
+    (`email_auth_case.dart:156`, `:209`).
+  - Not an `agent_operation`: each call issues a new link, the result is never persisted,
+    logged or sent to Sentry, and the response carries `Cache-Control: no-store`.
+- **`dev_closure_expire(act_as, request_id)`**: the puppet must be the Request's author,
+  checked under the Request lock; the fixture moves only that Request's live epoch
+  `closes_at` into the past, then runs one real `ClosureFinalizeSweepCase` pass (never a
+  direct finalize). That pass also finalizes any other epoch already due on dev, which it
+  would do on its next scheduled run anyway.
+- **What stays on.** Per-user product limits (message/Request rate limits, upload caps), the
+  exfiltration challenge, the 120 calls/min burst per grant, and the operation audit.
+- **Instructions.** `/_qa/mcp` serves its own short instructions: puppets, `run_id`/`key`,
+  `act_as`, login links, and the rule **"prepare data through dev tools; perform and check
+  the behaviour under test through the UI"**. Guide resources are the same as on `/mcp`.
+- **Growth.** SD lands right after S2, so at first the bot gets the S2 read tools plus
+  `dev_*`: users, invite chains, login links. Each later stage's tools (people in S3,
+  Requests in S5, discussions in S6) appear on `/_qa/mcp` with no extra work.
+- **Visibility (Q19).** Once S6 lands, puppet messages written through tools carry the
+  "via assistant" mark like all agent messages; when the bot needs unmarked content it
+  writes it through the UI.
 
 ## 5. Agent knowledge: instructions, guide, prompts
 
@@ -1094,6 +1191,9 @@ existing widgets** (bead reuse contract).
 - `phantom_capability_label` (§7.4), its durable merge-copy job, and `phantom_merge.undo` shape extension.
 - `beacon_forward_edge` and `phantom_pending_forward`: pre-approval columns (§7.3).
 - Constellation snapshot payload: a magnets section (§7.2).
+- `dev_puppet(user_id, grant_id UNIQUE, run_id, key)` and `dev_login_link(token_hash, user_id,
+  expires_at, used_at)` (§4.9); dev grants (no token family) from the global
+  `qa-dev-operator` client.
 - `beacon_room_message.via_agent boolean` and `via_agent_grant_id` (nullable, `ON DELETE
   SET NULL`).
 - **Lock-gate registration** for every new write path: `phantomContactsSet`,
@@ -1189,6 +1289,7 @@ safety core (S2).
 | **S0b Confirmation on dev** (after S2) | Both confirmation paths with each Claude client: the `input_required` form on 2026-07-28 clients, the confirmation id elsewhere | the same matrix gains the confirmation-path column; §14 records the observed claude.ai revision |
 | **S1 Auth + stub** | AS endpoints, metadata (both well-known paths), clients, grants, families, tokens, consent transaction + pages, email code + Google continuation, new-account step, assistant terms, per-group CORS, Caddy routes (both files), kill switch, `/mcp` stub (401 challenge, discover/initialize, ping), **Sign-ins and access screen** (`CredentialsScreen` plus a Connected assistants section: list, scopes, policy, revoke) | OAuth pg/HTTP tests listed in §11; conformance script passes discover/initialize/ping and 401/403; widget tests + RU 375×667 for the settings screen |
 | **S2 Safety core + read** | transport (both revisions), registry, principal, `agent_operation` (idempotency, lease/fence recovery, confirmation: form on 2026-07-28, confirmation id otherwise, audit), effects, budget, burst limits, envelope, field matrix, exfiltration check, guide EN/RU, instructions, prompts, read tools (`overview`, people, person, tags, field_get, requests, request_get, `candidate_assess`, `contacts_check` batch + cache), effective limits service, eval harness scaffold | conformance script full; pg tests for operation reuse/conflict/partial, confirmation atomicity, budget reservation/refund, field matrix parity; eval "explain Tentura" 4/5 |
+| **SD Developer mode** (dev only, §4.9) | SD.0 probe of the bot's MCP client; `/_qa/mcp` + `DEV_MCP_TOKEN` + startup checks, `act_as` on every agent tool, `dev_puppet` + one dev grant per puppet, `DevAccountCase` (fresh account in one transaction, direct or by invite), `dev_user_create`, `dev_users_list`, `dev_login_link` + `/_qa/login/<token>`, `dev_closure_expire`, dev instructions; manual smoke after ship | HTTP/pg tests: route absent unless `ENVIRONMENT=dev` and both variables set; token audiences separated; non-puppet `act_as` refused; collision refused before side effects; retry idempotent; one-time link under concurrency; closure fixture refuses non-authors; conformance script and the captured bot behaviour against `/_qa/mcp`. The manual smoke (two users by invite, login link, a Request created through the UI) is acceptance, not a gate |
 | **S3 People** (after x7mr) | `people_add` (extended batch, dedup), `phantomContactsSet`, `person_update` (notes, contact name, photo via guarded fetcher), `phantom_capability_label` + merge copy/unmerge, ties, `tags_apply`, `invites_prepare` (+ batch ensure), `person_remove`, `profile_update`, import sheet reads effective cap, admin CLI for overrides | pg + lock-gate tests; eval "add 60 friends" 4/5 |
 | **S4 Field** | extract the client algorithms to `lib/domain/constellation/` in two steps (pure layout math, then the rearrange entry points; client tests stay in the client and import the moved code; no behaviour change), `FieldArrangeCase` preview/apply, snapshot magnets | client test suite green on the moved code; pg tests for apply conflict/atomicity; eval "arrange by circles" 4/5 |
 | **S5 Requests + pre-approval** | draft/publish/update/close/reopen/share/share_cancel, offer_help/withdraw/cant_help, pre-approval storage + paths + delivery carry-through + read fields, the pre-approve checkbox in `ForwardBeaconScreen`, share/member markers, revoke and the per-grant pre-approval count in the app (Q14), `offer_accept`/`offer_decline`/`member_remove` | §7.3 table as pg tests; lock-gate interleavings; eval "to-dos → Requests" 4/5 (signup, eventual delivery, explicit offer, then admission); red-team admission 5/5 |
@@ -1196,10 +1297,11 @@ safety core (S2).
 | **S7 Client** | activity log + undo, phantom capability picker (existing `EditCapabilitiesDialog`), cohort metrics report (admin CLI, counts only) | widget tests + RU 375×667; QA ticket PASS on dev |
 | **S8 Later** | parity backlog (§6.2), invite email (Q2 later), wake-up webhook, MCP Apps Field preview, Claude directory submission | per item, each with its own plan revision |
 
-Order: S1 → S2 → S3 → S4 → S5 → S6 → S7. S0a runs on dev once S1 is there, S0b once S2 is;
+Order: S1 → S2 → SD → S3 → S4 → S5 → S6 → S7. S0a runs on dev once S1 is there, S0b once S2 is;
 they gate only the production switch, not the next stage. Epics run in blocks, never
 interleaved. A stage's exit is its ship bead **and** its eval gate; the next stage's first
-beads wait for both. S3 waits for x7mr. `AGENT_API_ENABLED` turns on in prod after S2's
+beads wait for both. SD has no eval gate: its exit is its ship bead (SD.7), and S3's
+first beads wait for it; the manual smoke (SD.8) gates nothing. SD never gates the production switch. S3 waits for x7mr. `AGENT_API_ENABLED` turns on in prod after S2's
 exit, S0a, S0b and the ToS update (§10.5). The S1 roots also wait for `tentura-1brc.8`:
 that is an intentional queue barrier (epics in blocks), not a technical dependency.
 Server epics are Alloy work (auth, concurrency); S7 and the client parts of S1/S6 follow
@@ -1242,7 +1344,18 @@ affected epic starts):
 - **Q17** (owner, 2026-12-06) Own thin MCP protocol layer on shelf; no MCP library in
   production; `mcp_dart` and `dart_mcp` clients as test peers only (§4.2).
 
+- **Q18** (owner, 2026-12-06) Developer mode for QA bots on the dev server: a separate
+  `/_qa/mcp` resource with a static token, puppets created only through it (no adoption of
+  existing accounts), every agent tool callable as a puppet; stage SD right after S2 (§4.9).
+- **Q19** (default) Puppet messages written through tools carry the "via assistant" mark
+  like all agent messages.
+
 ## 14. Risks
+
+- **Developer-mode token leaks** (it is stored at the bot vendor): it only reaches dev, only
+  acts as puppets, creates fresh QA-domain accounts (500/day) and mints login links for
+  puppets; rotate `DEV_MCP_TOKEN` on suspicion;
+  the route cannot exist in prod (§4.9).
 
 - **Spec churn** (2026-07-28 vs what claude.ai negotiates): serve both; the client matrix
   is re-run each release.
