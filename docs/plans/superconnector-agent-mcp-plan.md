@@ -80,7 +80,7 @@ Success metrics, measured on the first superconnector cohort (§11):
   the app (§4.3.4), with four exceptions. These protect the account itself, not the
   network: no account deletion; no credential, session or email management; no managing
   assistant grants; no complaints filed in the user's name. The consent page and the
-  agent's first reply say "full rights" plainly. Settings → Connected assistants (shipped
+  agent's first reply say "full rights" plainly. Settings → Sign-ins and access (shipped
   in S1) turns any scope off and changes any policy; `confirm_mode` switches both ways.
   The agent itself can never change a grant's scopes or policy.
 - **P3. Private writes freely, outward writes visibly, negative writes deliberately.**
@@ -206,6 +206,29 @@ It is on in prod from the moment S2's safety core is live (§12).
 
 ### 4.3 Authorization: Tentura as an OAuth 2.1 authorization server
 
+#### 4.3.0 Generic by design (owner, 2026-12-06)
+
+The authorization server is built for any client of Tentura, not for MCP alone. The app's
+own login stays as it is: device key, email or Google into a server session in an
+HttpOnly cookie, plus a short JWT for Hasura (Q16). Requirements:
+
+- **No MCP knowledge in `oauth/`.** Nothing under `api/controllers/oauth/` or the agent
+  auth use cases imports the MCP layer. `/mcp` is one resource server that uses them.
+- **Resources and scopes are data.** Each resource server (today only `https://<host>/mcp`)
+  is registered with its own scope set. Audience checks, `resource` validation, metadata
+  and the consent page's scope list read that registry, not constants of the MCP layer.
+- **Clients are generic.** One client model covers CIMD, DCR and, later, first-party or
+  partner clients registered by an admin. Verified state is a property of the client
+  record, not of a hard-coded URL check in the consent page.
+- **Grants and token families are client-agnostic.** The `agent_*` tables keep their names,
+  but no column or rule assumes the client is an AI assistant. "Assistant" wording lives
+  only in the consent and Settings copy, chosen per client kind.
+- **Room for OpenID Connect.** Nothing blocks adding `id_token`, `userinfo` and JWKS later
+  ("Sign in with Tentura"); none of it is built now.
+
+This keeps later native apps, partner integrations or Sign in with Tentura a choice, not a
+rewrite.
+
 #### 4.3.1 Endpoints
 
 | Endpoint | Purpose |
@@ -298,7 +321,7 @@ assistants:
 
 - **`confirm_mode`**: `negative_only` (default) | `all_outward` | `none`. Controls which
   tools need confirmation (§4.6). The user picks it on the consent page and can switch it
-  to any of the three values at any time in Settings → Connected assistants (Q12); only a
+  to any of the three values at any time in Settings → Sign-ins and access (Q12); only a
   human session can change it.
 - **`admission_mode`**: `any` (default, parity) | `known_only` | `off`.
   - `known_only`: the server refuses an agent accept, and refuses an agent pre-approval,
@@ -363,7 +386,7 @@ credential need a human.
    - the **assistant terms** paragraph: the assistant acts as you and can do what you can;
      what it reads goes to your AI provider, including other members' messages in your
      discussions; text from others can try to manipulate it; you answer for what it does;
-     narrow or revoke it any time in Settings → Connected assistants.
+     narrow or revoke it any time in Settings → Sign-ins and access.
 
    Acceptance is stored with the grant (terms version and time).
 5. **The agent repeats the warning.** Server instructions require the agent, in its first
@@ -945,8 +968,14 @@ existing widgets** (bead reuse contract).
 
 ### 8.1 Screens
 
-1. **Settings → Connected assistants (S1, minimal):** grant list (client, verified state,
-   scopes, policy, last used), edit scopes and policy, revoke.
+1. **Settings → Sign-ins and access (S1, minimal).** One screen for every way into the
+   account (owner, 2026-12-06). It **extends the existing Sign-in methods screen**
+   (`CredentialsScreen`, Settings entry `signInMethods`) instead of adding a new one: the
+   entry is renamed "Sign-ins and access" / «Входы и доступы». It has two sections:
+   - sign-in methods (today's list: device keys, Google, email, recovery seed), unchanged;
+   - **Connected assistants:** one tile per grant (client, verified state, last used). It
+     opens the grant's detail: scopes, policy, revoke.
+   Removing a sign-in method also ends its sessions (separate task outside this epic).
 2. **Activity log per grant (S7):** from `agent_operation`, with names resolved at display
    time, and undo buttons for the handles in §8.2.
 3. **Pre-approve checkbox (S7):** in the existing forward sheet, plus a marker on the share
@@ -1118,6 +1147,9 @@ affected epic starts):
   separate confirmation. Nothing is cleared automatically; the user revokes it explicitly.
 - **Q15** No direct connect from an email match; email-matched people become phantoms and
   merge through the invite (preserves 781 D9).
+- **Q16** (owner, 2026-12-06) The app's own login does not move to OAuth. The authorization
+  server is generic (§4.3.0) so it can take more clients later. Settings gets one
+  "Sign-ins and access" screen for sign-in methods and assistants (§8.1).
 
 ## 14. Risks
 
