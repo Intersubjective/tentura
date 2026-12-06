@@ -174,10 +174,20 @@ void main() {
                 .toList()
               ..sort();
       }
-      final references = await _referencesUsedByApp(
+      final appReferences = await _referencesUsedByApp(
         _dartFiles('lib').where((file) => !generated.hasMatch(file.path)),
         {...messages['en']!, ...messages['ru']!},
       );
+      // tool/ generators read ARB messages by key (beaconChildCommandConflict).
+      final toolSource = [
+        for (final file in Directory('tool').listSync().whereType<File>())
+          if (file.path.endsWith('.dart')) file.readAsStringSync(),
+      ].join('\n');
+      final references = {
+        ...appReferences,
+        for (final key in {...messages['en']!, ...messages['ru']!})
+          if (toolSource.contains("'$key'")) key,
+      };
       for (final MapEntry(key: locale, value: keys) in messages.entries) {
         problems['unused messages in $locale'] =
             keys.difference(references).toList()..sort();
