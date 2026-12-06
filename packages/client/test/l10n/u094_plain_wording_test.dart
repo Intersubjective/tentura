@@ -23,7 +23,6 @@ void main() {
     });
 
     test('Activity tabs and toasts', () {
-      expect(en.inboxNeedsMe, 'Waiting on you');
       expect(en.actionStopWatching, 'Return to Waiting on you');
       expect(
         en.activityMovedToStream,
@@ -40,14 +39,12 @@ void main() {
       for (final s in [
         en.beaconPhaseWrappingUp,
         en.beaconStatusRowWrappingUp,
-        en.myWorkStatusWrappingUp,
         en.beaconLifecycleReviewOpen,
         en.constellationRequestStatusWrappingUp,
         en.graphLegendConstellationRequestStatusWrappingUp,
       ]) {
         expect(s, 'Final check');
       }
-      expect(en.requestStatusActivityWrappingUp, 'final check');
       expect(en.requestStatusActivityReviewOpen, 'final check');
     });
 
@@ -96,7 +93,6 @@ void main() {
       expect(ru.beaconShowcaseTeamSheetTitle, 'Помогают');
       expect(ru.beaconHudNoCurrentLine, 'Следующего шага пока нет');
       expect(ru.beaconFactsRowLabel, 'Адрес и подробности');
-      expect(ru.inboxNeedsMe, 'Нужен ваш ответ');
       expect(ru.actionStopWatching, 'Вернуть в «Нужен ваш ответ»');
       expect(ru.activityMovedToStream, 'Перенесено из «Для вас» в список ниже');
       expect(
@@ -106,7 +102,6 @@ void main() {
       expect(ru.coordinationEnoughHelp, 'Помощи хватает');
       expect(ru.beaconPhaseWrappingUp, 'Подводим итоги');
       expect(ru.beaconStatusRowWrappingUp, 'Подводим итоги');
-      expect(ru.myWorkStatusWrappingUp, 'Подводим итоги');
       expect(ru.beaconPeopleLensNotFittingHeading, 'Отклонённые предложения');
       expect(ru.closureAuthorTitle, 'Подвести итоги и закрыть');
     });

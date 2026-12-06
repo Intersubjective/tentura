@@ -44,7 +44,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text(l10n.showConnections), findsNothing);
+    expect(find.text('Связи'), findsNothing);
     expect(find.text(l10n.showInviteGenealogy), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

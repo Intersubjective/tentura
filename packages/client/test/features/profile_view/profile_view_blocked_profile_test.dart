@@ -346,7 +346,7 @@ void main() {
         expect(avatar, findsOneWidget);
         expect(avatarRatingPaints(tester, avatar), isEmpty);
         expect(find.text(l10n.unblockUserMenuItem), findsOneWidget);
-        expect(find.text(l10n.showConnections), findsNothing);
+        expect(find.text('Connections'), findsNothing);
         expect(find.text(l10n.profileSendRequestTo), findsNothing);
         expect(find.text(l10n.trustThisUser), findsNothing);
         expect(find.text(l10n.profileRequestOptions), findsNothing);

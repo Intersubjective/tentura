@@ -488,7 +488,10 @@ void main() {
     expect(find.byType(GraphLegendEdgeSwatch), findsNWidgets(5));
     expect(find.text(l10n.constellationTrustLegendTitle), findsNothing);
     expect(find.byType(ContactBadgeLegend), findsNothing);
-    expect(find.text(l10n.graphLegendRatingArcs), findsNothing);
+    expect(
+      find.text('Основные дуги — ваша оценка к ним (не значок глаза)'),
+      findsNothing,
+    );
   });
 
   // #261: one plain sentence per field-legend row, on tap (touch) as well as

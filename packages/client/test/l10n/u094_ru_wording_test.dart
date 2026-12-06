@@ -21,7 +21,6 @@ void main() {
     });
 
     test('Activity tab for things that need your answer', () {
-      expect(ru.inboxNeedsMe, 'Нужен ваш ответ');
       expect(ru.actionStopWatching, 'Вернуть в «Нужен ваш ответ»');
     });
 
@@ -29,7 +28,6 @@ void main() {
       for (final s in [
         ru.constellationRequestStatusNeedsMoreHelp,
         ru.graphLegendConstellationRequestStatusNeedsMoreHelp,
-        ru.myWorkStatusNeedsMoreHelp,
         ru.beaconPhaseNeedsMoreHelp,
       ]) {
         expect(s, 'Нужна ещё помощь');
@@ -37,25 +35,19 @@ void main() {
       for (final s in [
         ru.constellationRequestStatusEnoughHelp,
         ru.graphLegendConstellationRequestStatusEnoughHelp,
-        ru.myWorkStatusEnoughHelp,
         ru.coordinationEnoughHelp,
-        ru.beaconYouEnoughHelp,
-        ru.beaconChipEnoughHelp,
       ]) {
         expect(s, 'Помощи хватает');
       }
-      expect(ru.beaconHudEnoughHelp, 'ПОМОЩИ ХВАТАЕТ');
       for (final s in [
         ru.constellationRequestStatusWrappingUp,
         ru.graphLegendConstellationRequestStatusWrappingUp,
-        ru.myWorkStatusWrappingUp,
         ru.beaconLifecycleReviewOpen,
         ru.beaconPhaseWrappingUp,
         ru.beaconStatusRowWrappingUp,
       ]) {
         expect(s, 'Подводим итоги');
       }
-      expect(ru.beaconHudReviewOpen, 'ПОДВОДИМ ИТОГИ');
     });
 
     test('status change line reads as a sentence', () {
@@ -90,17 +82,12 @@ void main() {
       );
       final values = <String>[
         ru.beaconHudStepLabel,
-        ru.inboxNeedsMe,
         ru.beaconFactsRowLabel,
         ru.beaconShowcaseTeamLabel,
         ru.beaconPeopleLensNotFittingHeading,
         ru.beaconPeopleStatusOfferedHelp,
         ru.beaconPeopleStatusWithdrawn,
-        ru.myWorkStatusNeedsMoreHelp,
-        ru.myWorkStatusEnoughHelp,
-        ru.beaconHudReviewOpen,
         ru.requestStatusActivityReviewOpen,
-        ru.requestStatusActivityWrappingUp,
         ru.beaconStatusHintCancelWrappingUp,
         ru.beaconStatusRowOutcomeWrappingUp,
         ru.beaconCloseSheetBranchWrappingUp,
@@ -114,7 +101,6 @@ void main() {
         ru.beaconActivityLifecycleClosedAfterReview,
         ru.beaconActivityLifecycleReviewExpired,
         ru.beaconStatusHintFinishReviewFirst,
-        ru.myWorkChipReviewWindowOpen,
       ];
       for (final v in values) {
         expect(retired.hasMatch(v), isFalse, reason: v);
@@ -129,8 +115,8 @@ void main() {
         'отзыв|Отзыв|окн[оа] оценки|Окно оценки|ОКНО ОЦЕНКИ|рецензент|'
         'Рецензент|Финальн|финальн|окончания проверки|Закрыть и завершить',
       );
-      // Legitimate uses: community feedback, and withdrawing your own help.
-      const allowed = {'communityFeedback', 'labelWithdrawReasonRequired'};
+      // Legitimate use: withdrawing your own help.
+      const allowed = {'labelWithdrawReasonRequired'};
       final arb =
           jsonDecode(File('l10n/app_ru.arb').readAsStringSync())
               as Map<String, dynamic>;

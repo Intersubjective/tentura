@@ -5377,13 +5377,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return ConstellationNodeAbsence.spaceCollapsed;
   }
 
-  String ringSemanticsKeyForPerson(String personId) {
-    if (peersCapped && (state.paths?.ring.contains(personId) ?? false)) {
-      return 'constellationAbsencePathNotShown';
-    }
-    return 'constellationAbsenceRing';
-  }
-
   /// Checks the current content-wall-gated store snapshot. The server validates
   /// authorization when the action is submitted.
   Future<ConstellationRequestPreflight> preflightRequestAction(

@@ -258,6 +258,6 @@ void main() {
     );
     expect(expected, isNotNull);
     expect(find.text(expected!.text), findsOneWidget);
-    expect(find.text(l10n.inboxForwardedByLabel), findsNothing);
+    expect(find.text('Forwarded to me'), findsNothing);
   });
 }

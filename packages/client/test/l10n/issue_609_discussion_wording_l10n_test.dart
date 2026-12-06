@@ -12,14 +12,8 @@ Map<String, dynamic> _arb(String path) =>
     jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
 
 const _roomKeys = [
-  'threadGeneralTitle',
-  'beaconRoomTitle',
   'beaconRoomOpen',
-  'beaconSituationOpenRoom',
   'beaconCloseSheetActionResolveRoom',
-  'beaconBlockersPanelAskInRoom',
-  'beaconDefinitionLastRoomChangeLabel',
-  'beaconRoomStripOpenBlockerHint',
   'inboxCardRoomUnread',
   'inboxCardRoomCurrentLine',
   'inboxCardRoomLastChange',
@@ -46,29 +40,11 @@ void main() {
     }
   });
 
-  test('the room title and its open labels read as decided', () {
-    for (final key in [
-      'threadGeneralTitle',
-      'beaconRoomTitle',
-      'beaconRoomOpen',
-    ]) {
-      expect(en[key], 'Discussion', reason: key);
-      expect(ru[key], 'Обсуждение', reason: key);
-    }
-    for (final key in [
-      'beaconSituationOpenRoom',
-      'beaconCloseSheetActionResolveRoom',
-    ]) {
-      expect(en[key], 'Open discussion', reason: key);
-      expect(ru[key], 'Открыть обсуждение', reason: key);
-    }
-    expect(en['beaconBlockersPanelAskInRoom'], 'Ask in discussion');
-    expect(ru['beaconBlockersPanelAskInRoom'], 'Спросить в обсуждении');
-    expect(en['beaconDefinitionLastRoomChangeLabel'], 'Last in discussion');
-    expect(
-      ru['beaconDefinitionLastRoomChangeLabel'],
-      'Последнее в обсуждении',
-    );
+  test('the discussion and its open actions use the same terminology', () {
+    expect(en['beaconRoomOpen'], 'Discussion');
+    expect(ru['beaconRoomOpen'], 'Обсуждение');
+    expect(en['beaconCloseSheetActionResolveRoom'], 'Open discussion');
+    expect(ru['beaconCloseSheetActionResolveRoom'], 'Открыть обсуждение');
   });
 
   test('placeholders survive the rename', () {

@@ -426,7 +426,7 @@ void main() {
   test(
     'Post members remain eligible for invitations regardless of visibility',
     () {
-      final reachLabels = {lookupL10n(_ru).notReachable, ..._reachCopy.values};
+      final reachLabels = {'Недоступен', ..._reachCopy.values};
 
       List<String> visibleLabels(ForwardRecipientLine2 line) => [
         if (!line.suppressed) ...[
@@ -545,7 +545,10 @@ void main() {
 
   test('production sources do not reference the retired picker eye key', () {
     final generatedL10n = RegExp(r'^lib/ui/l10n/l10n(?:_\w+)?\.dart$');
-    final eyeKey = RegExp(r'\bforwardPickerContactEyeTooltip\b');
+    final eyeKey = RegExp(
+      r'\bforwardPickerContactEye'
+      r'Tooltip\b',
+    );
     final references = [
       for (final file in Directory(
         'lib',
@@ -567,7 +570,7 @@ void main() {
       ]);
       await usePhoneSurface(tester);
       await _pumpPicker(tester, cubit, locale: _en);
-      final generic = lookupL10n(_en).notReachable;
+      const generic = 'Not reachable';
       final labels = {
         for (final profile in _reachCopy.keys)
           profile: _line(

@@ -239,8 +239,20 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
    - **Tab hit target** — every tab cell is wrapped in `ConstrainedBox(minHeight: kMinInteractiveDimension)` (**48** dp minimum interactive height), including icon-only compact cells.
 6. **Button hierarchy** (themed once in `TenturaTheme`): **Filled** = the one primary action on a screen; **Filled.tonal** = secondary actions (brand container); **Text** = tertiary; **Outlined** = neutral frame (`outlineVariant`), brand ink. All share `tt.buttonRadius`, `tt.buttonHeight` and `labelLarge`. Disabled filled buttons are neutral grey, never a washed-out brand. Count badges are brand (`BadgeTheme`), not error red.
 7. **Actions** — [`TenturaTextAction`](../packages/client/lib/design_system/components/tentura_text_action.dart) / [`TenturaCommandButton`](../packages/client/lib/design_system/components/tentura_command_button.dart); avoid filled buttons inside dense cards unless truly primary.
-8. **Avatars** — unified [`TenturaAvatar`](../packages/client/lib/design_system/components/tentura_avatar.dart) with four buckets via `TenturaAvatarSize`: **big** (120, profile hero), **medium** (`avatarSize`, list rows / people tab), **small** (`metadataAvatarSize`, facepiles / coordination footer), **tiny** (`avatarTinySize`, inline log/timeline). Optional flags: `showAuthorStar` (beacon author), `isSelf` (viewer halo), `withRating` / `withContactBadge` (MeritRank; honored at big/medium/small only). Personal/identity surfaces default to plain avatars (`withRating: false`). Viewer identity is resolved only in [`SelfAwareAvatar`](../packages/client/lib/ui/widget/self_aware_profile_avatar.dart) (never in the DS widget). Facepiles use [`OverlappingPeopleAvatars`](../packages/client/lib/ui/widget/overlapping_people_avatars.dart) with `selfUserId` + `starredProfileId`. Photo-less avatars draw initials on a per-person hue (`TenturaColorPalette.avatarHueFor(userId)`), so a list of people is scannable by colour.
+8. **Avatars** — unified [`TenturaAvatar`](../packages/client/lib/design_system/components/tentura_avatar.dart) with four buckets via `TenturaAvatarSize`: **big** (120, profile hero), **medium** (`avatarSize`, list rows / people tab), **small** (`metadataAvatarSize`, facepiles / coordination footer), **tiny** (`avatarTinySize`, inline log/timeline). The constructor takes `profile`, `sizeBucket`, and an optional `size` override. Use `showAuthorStar` for the author star, `isSelf` for the viewer halo, and `isOnline` for the presence dot. Set `meritDebugChrome` only on the rating screen to show MeritRank arcs and the eye or mutual-trust mark. Viewer identity is resolved only in [`SelfAwareAvatar`](../packages/client/lib/ui/widget/self_aware_profile_avatar.dart) (never in the DS widget). Facepiles use [`OverlappingPeopleAvatars`](../packages/client/lib/ui/widget/overlapping_people_avatars.dart) with `selfUserId` + `starredProfileId`. Photo-less avatars draw initials on a per-person hue (`TenturaColorPalette.avatarHueFor(userId)`), so a list of people is scannable by colour.
 9. **A11y** — min tap targets (e.g. button height from tokens); respect system text scaling.
+
+### Badge slots
+
+| Slot | Avatars | Field nodes | Graph nodes |
+|---|---|---|---|
+| top-start | — | Object state (blocked, unavailable, deleted account, or Request status) if present, else trust disc | — |
+| top-end | Author star | Unread attention dot | Forwarded on |
+| bottom-end | Presence dot | Forward-tree outcome marks | — |
+| bottom-start | — | +N count | +N count (anonymous-forwarder count wins over hidden-neighbour count) |
+| bottom-centre | — | — | Recipient marker label |
+
+All overlays use `PositionedDirectional` or start/end geometry. Never anchor them with `left` or `right`. Use one badge per slot. Object state takes precedence over the trust disc.
 
 ### Updates feed (home tab)
 

@@ -25,12 +25,10 @@ void main() {
     'graphCenterView',
     'graphResetGenealogyOrigin',
     'trustThisUser',
-    'profileVisibilityMutual',
     'profileVisibilityYouCanSee',
     'profileVisibilityCantSeeYou',
     'profileVisibilityTheyCanSeeYou',
     'profileVisibilityYouDontSeeThem',
-    'profileVisibilityNeither',
     'profileRequestUnavailable',
     'profileRequestOptions',
     'graphShowMoreConnections',
@@ -65,8 +63,6 @@ void main() {
     expect(ru.graphResetGenealogyOrigin, 'Вернуться к началу');
     expect(en.trustThisUser, 'Trust this user');
     expect(ru.trustThisUser, 'Доверять этому пользователю');
-    expect(en.profileVisibilityMutual, 'Two-way visibility');
-    expect(ru.profileVisibilityMutual, 'Двусторонняя видимость');
     expect(
       en.profileVisibilityYouCanSee('Ada'),
       'Ada is in your trust network',
@@ -99,8 +95,6 @@ void main() {
       ru.profileVisibilityYouDontSeeThem('Ada'),
       'Пользователя Ada пока нет в вашей сети доверия',
     );
-    expect(en.profileVisibilityNeither, 'No two-way visibility');
-    expect(ru.profileVisibilityNeither, 'Нет двусторонней видимости');
     expect(
       en.profileRequestUnavailable,
       'They don’t see you yet, so you can’t send them Requests.',

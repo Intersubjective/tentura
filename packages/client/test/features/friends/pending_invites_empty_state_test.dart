@@ -39,7 +39,7 @@ void main() {
       await pump(tester, locale: const Locale('en'), onCreateInvitation: () {});
 
       expect(find.text(en.invitationDualPurposeBody), findsNothing);
-      expect(find.text(en.friendsInvitesEmptyTitle), findsNothing);
+      expect(find.text('No invitations yet'), findsNothing);
       expect(find.textContaining('link'), findsNothing);
     },
   );

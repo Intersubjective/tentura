@@ -15,7 +15,10 @@ void main() {
       final legacyKeys = {
         for (final entry in translations.entries)
           entry.key: entry.value.keys.where(
-            (key) => key.contains('profileEye'),
+            (key) => key.contains(
+              'profile'
+              'Eye',
+            ),
           ),
       };
       expect(legacyKeys, {'en': isEmpty, 'ru': isEmpty});

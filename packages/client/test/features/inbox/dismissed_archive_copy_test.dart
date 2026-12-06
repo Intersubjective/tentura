@@ -14,9 +14,8 @@ void main() {
   final ru = lookupL10n(const Locale('ru'));
 
   group('dismissed-requests archive copy', () {
-    test('English archive title and tab label say Dismissed', () {
+    test('English archive title says Dismissed', () {
       expect(en.inboxRejectedTitle, 'Dismissed');
-      expect(en.inboxTabRejected, 'Dismissed');
     });
 
     test('English empty state talks about dismissed requests and posts', () {
@@ -28,7 +27,6 @@ void main() {
       expect(en.inboxTabRejectedEmpty.toLowerCase(), contains('post'));
       for (final s in [
         en.inboxRejectedTitle,
-        en.inboxTabRejected,
         en.inboxTabRejectedEmpty,
         en.inboxRejectedEmptyHint,
       ]) {
@@ -41,7 +39,6 @@ void main() {
       // ("Ваше предложение отклонено"), so the archive must not reuse it.
       for (final s in [
         ru.inboxRejectedTitle,
-        ru.inboxTabRejected,
         ru.inboxTabRejectedEmpty,
         ru.inboxRejectedEmptyHint,
       ]) {
