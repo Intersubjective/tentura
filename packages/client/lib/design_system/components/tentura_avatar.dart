@@ -496,9 +496,9 @@ class ProfileAuthorStarBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconSize = avatarSize * 0.5;
-    return Positioned(
-      right: -2,
-      bottom: -2,
+    return PositionedDirectional(
+      end: -2,
+      top: -2,
       child: Icon(
         Icons.star_rounded,
         size: iconSize,
