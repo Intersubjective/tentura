@@ -186,6 +186,10 @@ class FakeAppNavigator implements AppNavigator {
   Future<void> openInvitations() async => _record('openInvitations');
 
   @override
+  Future<void> openPeopleWithoutAccounts() async =>
+      _record('openPeopleWithoutAccounts');
+
+  @override
   Future<void> openBlockedUsers() async => _record('openBlockedUsers');
 
   @override

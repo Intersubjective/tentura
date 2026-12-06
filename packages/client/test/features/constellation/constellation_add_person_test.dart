@@ -21,6 +21,7 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_drag_cluster.dart';
 import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
@@ -39,10 +40,12 @@ import 'package:tentura/features/phantoms/data/repository/phantom_repository.dar
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import '../../../integration_test/support/add_person_sheet_controls.dart';
+import '../../support/add_person_ownership.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/fake_clock_port.dart';
@@ -59,6 +62,10 @@ const _code = 'I123456789abc';
 const _canvasAction = 'Add someone not on Tentura yet';
 const _personAction = '+ Person';
 const _ruPersonAction = '+ Человек';
+const _ruInvitePlaceholders = 'Пригласить тех, кто ещё не здесь';
+final _enInvitePlaceholders = RegExp(
+  r"^Invite (?:those|people) (?:who (?:aren['’]t|are not) here yet|not on Tentura yet)$",
+);
 const _ruPeople = ['Анна', 'Иван', 'Ольга', 'Павел'];
 const _personalLine =
     'Hi Anna, I put you on my map in Tentura — join so we can ask each other for a hand.';
@@ -75,7 +82,7 @@ const _addFivePeopleTapBudget = 25;
 Finder get _canvas => find.byType(GraphView<NodeDetails, EdgeDetails>);
 Finder get _banner => find.byKey(ConstellationNoContactsBanner.bannerKey);
 Finder _inBanner(Finder child) => find.descendant(of: _banner, matching: child);
-Finder get _personInBanner => _inBanner(find.text(_personAction));
+Finder get _personInBanner => _inBanner(find.text('Add person'));
 Finder _personInMenu([String label = _personAction]) => find.descendant(
   of: find.byWidgetPredicate((widget) => widget is PopupMenuItem<Object?>),
   matching: find.text(label),
@@ -96,6 +103,218 @@ Finder get _message => _editableNamed(
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('Field empty-state actions for adding and inviting people', () {
+    for (final (language, title, action) in [
+      ('ru', 'В «Поле» пока никого нет', 'Добавить человека'),
+      ('en', 'No one is on your Field yet', 'Add person'),
+    ]) {
+      testWidgets('a map with nobody on it offers only Add person in $language', (
+        tester,
+      ) async {
+        final locale = Locale(language);
+        await _withField(tester, (field) async {
+          final nav = _recordNavigation();
+          expect(_inBanner(find.text(title)), findsOneWidget);
+          expect(field.cubit.state.field!.phantoms, isEmpty);
+
+          // List and tag views use their own content in place of the map banner.
+          field.cubit.setViewMode(ConstellationViewMode.text);
+          await tester.pumpAndSettle();
+          expect(_banner.hitTestable(), findsNothing);
+          field.cubit.setViewMode(ConstellationViewMode.map);
+          await tester.pumpAndSettle();
+          expect(_banner.hitTestable(), findsOneWidget);
+          field.cubit.enterTagView(
+            filter: const ConstellationTagFilter(selectedOwn: {'Tneighbours'}),
+            ownTagIdsOf: (_) => const {},
+          );
+          await tester.pumpAndSettle();
+          expect(field.cubit.state.tagView, isNotNull);
+          expect(_banner.hitTestable(), findsNothing);
+          field.cubit.exitTagView();
+          await tester.pumpAndSettle();
+
+          final add = _inBanner(find.text(action));
+          expect(_inBanner(_enabledButtons), findsOneWidget);
+          expect(add.hitTestable(), findsOneWidget);
+          await tester.tap(add);
+          await tester.pumpAndSettle();
+          expect(
+            find.text(lookupL10n(locale).personCreateTitle),
+            findsOneWidget,
+          );
+          expect(nav.calls, isEmpty);
+        }, locale: locale);
+      });
+    }
+
+    for (final (language, title, addLabel, inviteLabel, storedInviteLabel) in [
+      (
+        'ru',
+        'В «Поле» пока нет контактов с аккаунтами',
+        'Добавить человека',
+        _ruInvitePlaceholders,
+        'Пригласить того, кому доверяете',
+      ),
+      (
+        'en',
+        'No contacts with accounts on your Field yet',
+        'Add person',
+        _enInvitePlaceholders,
+        'Invite someone you trust',
+      ),
+    ]) {
+      testWidgets(
+        'a map with only a saved person offers invites first in $language',
+        (
+          tester,
+        ) async {
+          final locale = Locale(language);
+          // Both account-peer cases are checked through the same map used below.
+          for (final hasPlaceholder in [false, true]) {
+            await _withField(
+              tester,
+              (field) async {
+                expect(
+                  field.cubit.state.field!.peers.map((peer) => peer.id),
+                  contains('Ufriend000001'),
+                );
+                expect(_banner, findsNothing);
+                await tester.pumpWidget(const SizedBox.shrink());
+              },
+              locale: locale,
+              contacts: const {'Ufriend000001': 'Alex'},
+              withPlaceholder: hasPlaceholder,
+            );
+          }
+          await _withField(
+            tester,
+            (field) async {
+              final nav = _recordNavigation();
+              final l10n = lookupL10n(locale);
+              expect(field.cubit.state.field!.phantoms, hasLength(1));
+              expect(_inBanner(find.text(title)), findsOneWidget);
+              expect(_inBanner(find.text(storedInviteLabel)), findsNothing);
+              final invite = _inBanner(find.textContaining(inviteLabel));
+              final add = _inBanner(find.text(addLabel));
+              final buttons = _inBanner(_enabledButtons);
+              expect(buttons, findsNWidgets(2));
+              expect(
+                find.descendant(
+                  of: buttons.first,
+                  matching: find.textContaining(inviteLabel),
+                ),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(
+                  of: buttons.last,
+                  matching: find.text(addLabel),
+                ),
+                findsOneWidget,
+              );
+
+              await tester.tap(invite.hitTestable());
+              await tester.pumpAndSettle();
+              expect(find.text(l10n.personCreateTitle), findsNothing);
+              expect(nav.calls, [#openPeopleWithoutAccounts]);
+
+              nav.calls.clear();
+              await tester.tap(add.hitTestable());
+              await tester.pumpAndSettle();
+              expect(find.text(l10n.personCreateTitle), findsOneWidget);
+              expect(nav.calls, isEmpty);
+            },
+            locale: locale,
+            withPlaceholder: true,
+          );
+        },
+      );
+    }
+
+    testWidgets('the empty Field list opens Add person directly', (
+      tester,
+    ) async {
+      await _withField(
+        tester,
+        (_) async {
+          final nav = _recordNavigation();
+          final empty = find.byKey(ConstellationNoContactsEmptyState.emptyKey);
+          final add = find.descendant(
+            of: empty,
+            matching: find.text('Добавить человека'),
+          );
+          expect(empty, findsOneWidget);
+          final action = find.descendant(of: empty, matching: _enabledButtons);
+          expect(action.hitTestable(), findsOneWidget);
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(
+            nav.calls,
+            isEmpty,
+            reason: 'Adding someone does not open Invitations',
+          );
+          expect(find.text('Новый человек'), findsOneWidget);
+          expect(add, findsOneWidget);
+        },
+        locale: const Locale('ru'),
+        listWithoutMap: true,
+      );
+    });
+
+    test(
+      'the Field uses the shared add flow and leaves trust-invite copy to forwarding',
+      () {
+        expectAddPersonOwnership();
+        final en = _catalog('en');
+        final ru = _catalog('ru');
+        for (final key in ['personCreateEntry', 'emptyInviteSomeoneAction']) {
+          expect(en[key], isA<String>());
+          expect(ru[key], isA<String>());
+        }
+        expect(en['emptyInviteSomeoneAction'], 'Invite someone you trust');
+        expect(
+          ru['emptyInviteSomeoneAction'],
+          'Пригласить того, кому доверяете',
+        );
+        final picker = File(
+          'lib/features/forward/ui/widget/forward_recipient_picker.dart',
+        ).readAsStringSync();
+        expect(picker, contains('emptyInviteSomeoneAction'));
+
+        final banner = File(
+          'lib/features/constellation/ui/widget/constellation_no_contacts.dart',
+        ).readAsStringSync();
+        final oldReferences = RegExp(
+          r'\bopenInvitations\b|\bemptyInviteSomeoneAction\b',
+        ).allMatches(banner).map((match) => match[0]);
+        expect(oldReferences, isEmpty);
+
+        final port = File(
+          'lib/ui/navigation/app_navigator.dart',
+        ).readAsStringSync();
+        final methods = RegExp(
+          r'Future<void>\s+(\w+)\(',
+        ).allMatches(port).map((match) => match[1]!).toList();
+        expect(methods, contains('openPeopleWithoutAccounts'));
+        expect(
+          (methods.indexOf('openPeopleWithoutAccounts') -
+                  methods.indexOf('openInvitations'))
+              .abs(),
+          1,
+          reason: 'People and Invitations are adjacent navigator intents.',
+        );
+
+        final inviteKey = ru.entries
+            .singleWhere(
+              (entry) => entry.value == _ruInvitePlaceholders,
+            )
+            .key;
+        expect(en[inviteKey], matches(_enInvitePlaceholders));
+      },
+    );
+  });
 
   group('Separate places for new people on the Field Map', () {
     testWidgets(
@@ -248,7 +467,9 @@ void main() {
         tester,
       ) async {
         await _withField(tester, (field) async {
-          final bannerAdd = _inBanner(find.text(_ruPersonAction)).hitTestable();
+          final bannerAdd = _inBanner(
+            find.text('Добавить человека'),
+          ).hitTestable();
           await _tap(tester, bannerAdd);
           await _savePrivatePerson(tester, field, 'Анна');
           expect(_savedPeople(field).keys, ['Анна']);
@@ -773,12 +994,12 @@ void main() {
   }, tags: const ['add-person-lifecycle']);
 
   testWidgets(
-    'the empty Field offers a visible add button next to its invite',
+    'the empty Field offers Add person and gains an invite after saving',
     (
       tester,
     ) async {
       await _withField(tester, (field) async {
-        _expectBannerInvite();
+        expect(_inBanner(_enabledButtons), findsOneWidget);
         final emptyFieldTitle = _inBanner(
           find.text('No one is on your Field yet'),
         );
@@ -808,7 +1029,8 @@ void main() {
     tester,
   ) async {
     await _withField(tester, (field) async {
-      _expectBannerInvite();
+      expect(_banner, findsOneWidget);
+      expect(_inBanner(_enabledButtons), findsNothing);
       expect(_personInBanner, findsNothing);
       await _openCanvasMenu(tester, _emptyPoint(tester));
       expect(find.text(_canvasAction), findsNothing);
@@ -1097,8 +1319,13 @@ void main() {
       expect(save, findsOneWidget);
       await _dismissOverlay(tester);
 
-      _expectBannerInvite();
-      await _choosePerson(tester, _inBanner(find.text(person)).hitTestable());
+      _expectBannerInvite(language: 'ru');
+      await _choosePerson(
+        tester,
+        _inBanner(
+          find.text(lookupL10n(const Locale('ru')).personCreateEntry),
+        ).hitTestable(),
+      );
       expect(save, findsOneWidget);
       expect(tester.takeException(), isNull);
     }, locale: const Locale('ru'));
@@ -1144,7 +1371,7 @@ Future<Offset> _openPlacementSheet(
   if (fromBanner) {
     await _choosePerson(
       tester,
-      _inBanner(find.text(l10n.personCreateAction)).hitTestable(),
+      _inBanner(find.text(l10n.personCreateEntry)).hitTestable(),
     );
   } else {
     final centre = _cameraCentre(field);
@@ -1363,14 +1590,12 @@ int _overlappingMarkers(List<Rect> markers) => [
       if (marker.overlaps(other)) (marker, other),
 ].length;
 
-void _expectBannerInvite() {
+void _expectBannerInvite({String language = 'en'}) {
   expect(_banner, findsOneWidget);
-  expect(
-    _inBanner(
-      find.byKey(ConstellationNoContactsBanner.inviteKey),
-    ).hitTestable(),
-    findsOneWidget,
-  );
+  final label = language == 'ru'
+      ? _ruInvitePlaceholders
+      : _enInvitePlaceholders;
+  expect(_inBanner(find.textContaining(label)).hitTestable(), findsOneWidget);
 }
 
 void _expectSheet() {
@@ -1552,10 +1777,14 @@ Future<void> _withField(
   bool listWithoutMap = false,
   Offset? initialCameraCentre,
   int peopleAtViewportCentre = 0,
+  bool withPlaceholder = false,
   Size desktopSize = const Size(1200, 900),
 }) async {
   final sent = <WireSent>[];
   final server = _FieldServer(contacts);
+  if (withPlaceholder) {
+    server._people[_newPerson] = {'name': 'Анна'};
+  }
   await withRemoteWire(
     {},
     sent,
@@ -1940,5 +2169,25 @@ class _FieldServer {
       ],
     };
     return snapshot;
+  }
+}
+
+Finder get _enabledButtons => find.byWidgetPredicate(
+  (widget) => widget is ButtonStyleButton && widget.onPressed != null,
+);
+
+_NavigationRecorder _recordNavigation() {
+  final nav = _NavigationRecorder();
+  GetIt.I.registerSingleton<AppNavigator>(nav);
+  return nav;
+}
+
+class _NavigationRecorder implements AppNavigator {
+  final calls = <Symbol>[];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    calls.add(invocation.memberName);
+    return Future<void>.value();
   }
 }

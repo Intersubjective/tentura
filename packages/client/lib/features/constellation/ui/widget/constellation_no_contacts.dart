@@ -20,19 +20,11 @@ bool constellationFieldHasNoContacts(
   String viewerId,
 ) => field.phantoms.isEmpty && field.peers.every((p) => p.id == viewerId);
 
-/// People › Invitations, where a new invite link is made.
-void _openInvitations() => unawaited(GetIt.I<AppNavigator>().openInvitations());
-
-/// Map-surface banner for a field with nobody on it but the viewer (#252):
-/// what is missing, why trust matters, and an invite.
+/// Map banner for a Field with no account peers.
 class ConstellationNoContactsBanner extends StatelessWidget {
-  const ConstellationNoContactsBanner({this.onInvite, super.key});
+  const ConstellationNoContactsBanner({super.key});
 
   static const bannerKey = Key('constellation.no_contacts');
-  static const inviteKey = Key('constellation.no_contacts.invite');
-
-  /// Defaults to opening People › Invitations.
-  final VoidCallback? onInvite;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +42,10 @@ class ConstellationNoContactsBanner extends StatelessWidget {
             field.peers.any((person) => person.id != cubit.viewerId)) {
           return const SizedBox.shrink();
         }
+        final hasPeopleWithoutAccounts = field.phantoms.isNotEmpty;
+        void addPerson() =>
+            unawaited(showConstellationAddPerson(context, cubit: cubit));
+
         final l10n = L10n.of(context)!;
         final tt = context.tt;
         final scheme = Theme.of(context).colorScheme;
@@ -66,9 +62,9 @@ class ConstellationNoContactsBanner extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  field.phantoms.isEmpty
-                      ? l10n.constellationNoContactsTitle
-                      : l10n.constellationNoAccountsTitle,
+                  hasPeopleWithoutAccounts
+                      ? l10n.constellationNoAccountsTitle
+                      : l10n.constellationNoContactsTitle,
                   style: TenturaText.titleSmall(scheme.onSurface),
                 ),
                 SizedBox(height: tt.tightGap),
@@ -80,19 +76,26 @@ class ConstellationNoContactsBanner extends StatelessWidget {
                 Wrap(
                   spacing: tt.rowGap,
                   children: [
-                    TextButton.icon(
-                      key: inviteKey,
-                      onPressed: onInvite ?? _openInvitations,
-                      icon: const Icon(Icons.person_add_alt_1_outlined),
-                      label: Text(l10n.emptyInviteSomeoneAction),
-                    ),
-                    if (cubit.phantomsEnabled)
-                      TextButton(
+                    if (hasPeopleWithoutAccounts)
+                      FilledButton.tonal(
                         onPressed: () => unawaited(
-                          showConstellationAddPerson(context, cubit: cubit),
+                          GetIt.I<AppNavigator>().openPeopleWithoutAccounts(),
                         ),
-                        child: Text(l10n.personCreateAction),
+                        child: Text(
+                          l10n.constellationInvitePeopleWithoutAccounts,
+                        ),
                       ),
+                    if (cubit.phantomsEnabled)
+                      if (hasPeopleWithoutAccounts)
+                        TextButton(
+                          onPressed: addPerson,
+                          child: Text(l10n.personCreateEntry),
+                        )
+                      else
+                        FilledButton.tonal(
+                          onPressed: addPerson,
+                          child: Text(l10n.personCreateEntry),
+                        ),
                   ],
                 ),
               ],
@@ -106,23 +109,23 @@ class ConstellationNoContactsBanner extends StatelessWidget {
 
 /// List-view empty state for a field with nobody on it but the viewer.
 class ConstellationNoContactsEmptyState extends StatelessWidget {
-  const ConstellationNoContactsEmptyState({this.onInvite, super.key});
+  const ConstellationNoContactsEmptyState({super.key});
 
   static const emptyKey = Key('constellation.text.no_contacts');
-
-  /// Defaults to opening People › Invitations.
-  final VoidCallback? onInvite;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final cubit = context.read<ConstellationCubit>();
     return TenturaEmptyState(
       key: emptyKey,
       icon: Icons.group_add_outlined,
       title: l10n.constellationNoContactsTitle,
       body: l10n.trustWidensReachHint,
-      actionLabel: l10n.emptyInviteSomeoneAction,
-      onAction: onInvite ?? _openInvitations,
+      actionLabel: l10n.personCreateEntry,
+      onAction: cubit.phantomsEnabled
+          ? () => unawaited(showConstellationAddPerson(context, cubit: cubit))
+          : null,
     );
   }
 }

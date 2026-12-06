@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/widgets.dart' show BuildContext;
+import 'package:flutter/widgets.dart' show BuildContext, UniqueKey;
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
@@ -793,7 +793,15 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   /// Cold-start (no mounted home tabs) builds
   /// `HomeRoute → NetworkTabShell → FriendsRoute(tab=invitations)`.
   @override
-  Future<void> openInvitations() async {
+  Future<void> openInvitations() =>
+      _openFriends(FriendsRoute(initialTab: kHomeTabInvitations));
+
+  @override
+  Future<void> openPeopleWithoutAccounts() => _openFriends(
+    FriendsRoute(initialTab: kHomeTabPeopleWithoutAccounts, key: UniqueKey()),
+  );
+
+  Future<void> _openFriends(FriendsRoute route) async {
     popUntilRouteWithName(HomeRoute.name);
     final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
     if (tabs != null) {
@@ -801,20 +809,14 @@ class RootRouter extends RootStackRouter implements AppNavigator {
       tabs.setActiveIndex(networkSpec.index);
       final branch = tabs.stackRouterOfIndex(networkSpec.index);
       if (branch != null) {
-        await branch.replaceAll([
-          FriendsRoute(initialTab: kHomeTabInvitations),
-        ]);
+        await branch.replaceAll([route]);
         return;
       }
     }
     await navigate(
       HomeRoute(
         children: [
-          networkTabShell(
-            children: [
-              FriendsRoute(initialTab: kHomeTabInvitations),
-            ],
-          ),
+          networkTabShell(children: [route]),
         ],
       ),
     );

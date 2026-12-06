@@ -105,6 +105,9 @@ abstract interface class AppNavigator {
   /// Opens Network's Invitations tab (see `RootRouter`).
   Future<void> openInvitations();
 
+  /// Opens People at the section for people without accounts.
+  Future<void> openPeopleWithoutAccounts();
+
   /// Opens Network's Blocked people (see `RootRouter`).
   Future<void> openBlockedUsers();
 

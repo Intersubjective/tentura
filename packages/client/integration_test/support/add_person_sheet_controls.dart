@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 Finder addPersonAction(String locale) => find.ancestor(
-  of: _action(locale, 'Добавить на карту', r'^Add\b'),
+  of: find.text(lookupL10n(Locale(locale)).personCreateAddToMap),
   matching: find.byType(FilledButton),
 );
 

@@ -70,6 +70,9 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   var _peopleSearchOpen = false;
   final _peopleSearchController = TextEditingController();
+  final _peopleWithoutAccountsKey = GlobalKey();
+  late bool _revealPeopleWithoutAccounts =
+      widget.initialTab == kHomeTabPeopleWithoutAccounts;
 
   @override
   void initState() {
@@ -107,6 +110,20 @@ class _FriendsScreenState extends State<FriendsScreen>
       ..dispose();
     unawaited(_invitationCubit.close());
     super.dispose();
+  }
+
+  void _schedulePeopleWithoutAccountsReveal() {
+    if (!_revealPeopleWithoutAccounts) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_revealPeopleWithoutAccounts) return;
+      final section = _peopleWithoutAccountsKey.currentContext;
+      if (section == null) return;
+      final target = section.findRenderObject();
+      final scroll = Scrollable.maybeOf(section, axis: Axis.vertical);
+      if (target is! RenderBox || !target.hasSize || scroll == null) return;
+      _revealPeopleWithoutAccounts = false;
+      scroll.position.ensureVisible(target);
+    });
   }
 
   Future<void> _loadPeopleTags() async {
@@ -263,9 +280,14 @@ class _FriendsScreenState extends State<FriendsScreen>
                       onClosePeopleSearch: _closePeopleSearch,
                       onCreateInvitation: () =>
                           unawaited(_addPerson(context, friendsCubit)),
+                      onAdditionalPeopleReady:
+                          widget.initialTab == kHomeTabPeopleWithoutAccounts
+                          ? _schedulePeopleWithoutAccountsReveal
+                          : null,
                       additionalPeople: people.isEmpty
                           ? null
                           : PeopleWithoutAccounts(
+                              key: _peopleWithoutAccountsKey,
                               people: people,
                               onInviteChanged: _refreshPeopleWithoutAccounts,
                               onOpenPerson: (person) => unawaited(
@@ -304,6 +326,7 @@ class FriendsListBody extends StatelessWidget {
     required this.friendsCubit,
     this.onCreateInvitation,
     this.additionalPeople,
+    this.onAdditionalPeopleReady,
     this.peopleSearchOpen = false,
     this.peopleSearchController,
     this.onClosePeopleSearch,
@@ -317,6 +340,7 @@ class FriendsListBody extends StatelessWidget {
   final FriendsCubit friendsCubit;
   final VoidCallback? onCreateInvitation;
   final Widget? additionalPeople;
+  final VoidCallback? onAdditionalPeopleReady;
   final bool peopleSearchOpen;
   final TextEditingController? peopleSearchController;
   final VoidCallback? onClosePeopleSearch;
@@ -346,6 +370,10 @@ class FriendsListBody extends StatelessWidget {
               !searchActive &&
               state.friends.length < _inviteFooterBelow;
           final listEmpty = filteredFriends.isEmpty && additionalPeople == null;
+          final extraPeople = searchActive ? null : additionalPeople;
+          if (state.firstLoadDone && extraPeople != null) {
+            onAdditionalPeopleReady?.call();
+          }
           return TenturaFirstLoadGate(
             ready: state.firstLoadDone,
             error: state.loadError,
@@ -370,81 +398,94 @@ class FriendsListBody extends StatelessWidget {
                         ),
                       ),
                     )
-                  : ListView(
+                  : CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      children: [
-                        if (showSearchField)
-                          Padding(
-                            padding: EdgeInsets.only(
-                              top: tt.rowGap,
-                              bottom: tt.tightGap,
-                            ),
-                            child: ListenableBuilder(
-                              listenable: searchController,
-                              builder: (context, _) {
-                                return SearchBar(
-                                  key: const Key('friends.people_search.field'),
-                                  controller: searchController,
-                                  hintText: l10n.friendsPeopleSearch,
-                                  leading: const Icon(Icons.search),
-                                  trailing: [
-                                    if (searchController.text.isNotEmpty)
-                                      IconButton(
-                                        key: const Key(
-                                          'friends.people_search.clear',
-                                        ),
-                                        tooltip: l10n.constellationSearchClear,
-                                        icon: const Icon(Icons.close),
-                                        onPressed: searchController.clear,
+                      slivers: [
+                        SliverList.list(
+                          children: [
+                            if (showSearchField)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: tt.rowGap,
+                                  bottom: tt.tightGap,
+                                ),
+                                child: ListenableBuilder(
+                                  listenable: searchController,
+                                  builder: (context, _) {
+                                    return SearchBar(
+                                      key: const Key(
+                                        'friends.people_search.field',
                                       ),
-                                  ],
-                                  onChanged: (_) {},
-                                );
-                              },
-                            ),
-                          ),
-                        if (searchActive &&
-                            filteredFriends.isEmpty &&
-                            state.friends.isNotEmpty)
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: tt.sectionGap,
-                              horizontal: tt.screenHPadding,
-                            ),
-                            child: Center(
-                              child: Text(
-                                l10n.friendsPeopleSearchNoMatch,
-                                key: const Key(
-                                  'friends.people_search.no_match',
+                                      controller: searchController,
+                                      hintText: l10n.friendsPeopleSearch,
+                                      leading: const Icon(Icons.search),
+                                      trailing: [
+                                        if (searchController.text.isNotEmpty)
+                                          IconButton(
+                                            key: const Key(
+                                              'friends.people_search.clear',
+                                            ),
+                                            tooltip:
+                                                l10n.constellationSearchClear,
+                                            icon: const Icon(Icons.close),
+                                            onPressed: searchController.clear,
+                                          ),
+                                      ],
+                                      onChanged: (_) {},
+                                    );
+                                  },
                                 ),
-                                style: TenturaText.body(
-                                  Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                ),
-                                textAlign: TextAlign.center,
                               ),
-                            ),
-                          )
-                        else if (filteredFriends.isNotEmpty)
-                          PeopleOrderedList(
-                            friends: filteredFriends,
-                            friendContexts: state.friendContexts,
-                            listMeta: state.listMeta,
-                            optimisticListMeta: state.optimisticListMeta,
-                          ),
-                        if (!searchActive) ?additionalPeople,
+                            if (searchActive &&
+                                filteredFriends.isEmpty &&
+                                state.friends.isNotEmpty)
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: tt.sectionGap,
+                                  horizontal: tt.screenHPadding,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    l10n.friendsPeopleSearchNoMatch,
+                                    key: const Key(
+                                      'friends.people_search.no_match',
+                                    ),
+                                    style: TenturaText.body(
+                                      Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              )
+                            else if (filteredFriends.isNotEmpty)
+                              PeopleOrderedList(
+                                friends: filteredFriends,
+                                friendContexts: state.friendContexts,
+                                listMeta: state.listMeta,
+                                optimisticListMeta: state.optimisticListMeta,
+                              ),
+                            if (onAdditionalPeopleReady == null) ?extraPeople,
+                          ],
+                        ),
+                        if (onAdditionalPeopleReady != null &&
+                            extraPeople != null)
+                          // An explicit reveal needs the section laid out below the viewport.
+                          SliverToBoxAdapter(child: extraPeople),
                         if (showInviteFooter)
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: tt.sectionGap,
-                            ),
-                            child: Center(
-                              child: FilledButton.tonalIcon(
-                                key: const Key('Friends.InviteFooter'),
-                                icon: const Icon(Icons.person_add_alt_1),
-                                label: Text(l10n.personCreateEntry),
-                                onPressed: onCreateInvitation,
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                vertical: tt.sectionGap,
+                              ),
+                              child: Center(
+                                child: FilledButton.tonalIcon(
+                                  key: const Key('Friends.InviteFooter'),
+                                  icon: const Icon(Icons.person_add_alt_1),
+                                  label: Text(l10n.personCreateEntry),
+                                  onPressed: onCreateInvitation,
+                                ),
                               ),
                             ),
                           ),

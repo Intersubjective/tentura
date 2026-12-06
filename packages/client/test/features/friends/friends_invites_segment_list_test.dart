@@ -1,6 +1,9 @@
 // #1153: Pending invites with only people rows must render list tiles (not
 // only the section caption). Covers FriendsScreen's real invites segment.
 
+@Tags(['repo-files'])
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -23,16 +26,19 @@ import 'package:tentura/features/invitation/data/repository/invitation_repositor
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../auth/auth_test_helpers.dart';
 import '../../support/fake_block_case.dart';
+import '../../support/person_sheet_test_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../contacts/contacts_case_test.dart';
+import 'people_without_accounts_test.dart' show withEmptyPendingInvitations;
 
 class _MockFriendsCubit extends Mock implements FriendsCubit {
   @override
@@ -319,34 +325,67 @@ void main() {
 
     for (final locale in [const Locale('en'), const Locale('ru')]) {
       testWidgets(
-        'Pending with no invites shows the empty state '
+        'Pending with no invites explains sent invitations and opens Add person '
         '(${locale.languageCode}, 375×667)',
         (tester) async {
-          await usePhoneSurface(tester);
           final l10n = lookupL10n(locale);
-          await _registerFriendsHarness(
-            _ConfigurableInvitationRepository(
-              pending: const [],
-              accepted: const [],
-              pendingCount: 0,
-            ),
-          );
-
-          await _pumpInvitesSegment(
+          final sentHere = locale.languageCode == 'ru'
+              ? RegExp(
+                  '^(?=.*приглашени)(?=.*отправ)(?=.*здесь).+',
+                  caseSensitive: false,
+                )
+              : RegExp(
+                  '^(?=.*invit(?:e|ation)s?)(?=.*(?:send|sent))(?=.*here).+',
+                  caseSensitive: false,
+                );
+          await withEmptyPendingInvitations(
             tester,
             locale: locale,
-            screenCubit: screenCubit,
-          );
+            exercise: (empty, sent) async {
+              Finder inside(Finder widget) =>
+                  find.descendant(of: empty, matching: widget);
+              expect(
+                inside(find.text(l10n.friendsInvitesPendingEmptyTitle)),
+                findsOneWidget,
+              );
+              final body = inside(find.textContaining(sentHere));
+              final bodyCount = body.evaluate().length;
+              final button = inside(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is ButtonStyleButton && widget.onPressed != null,
+                ),
+              ).hitTestable();
+              expect(button, findsOneWidget);
+              final addLabels = find
+                  .descendant(
+                    of: button,
+                    matching: find.text(l10n.personCreateEntry),
+                  )
+                  .evaluate()
+                  .length;
 
-          expect(
-            find.text(l10n.friendsInvitesPendingEmptyTitle),
-            findsOneWidget,
+              await tester.tap(button);
+              await settlePersonSheet(tester);
+
+              expect(
+                sent.map((call) => call.operationName),
+                isNot(contains('InvitationCreate')),
+              );
+              expect(find.byType(ShareCodeDialog), findsNothing);
+              expect(find.text(l10n.personCreateTitle), findsOneWidget);
+              expect(
+                find.widgetWithText(TextField, l10n.personCreateName),
+                findsOneWidget,
+              );
+              expect(
+                (bodyCount, addLabels),
+                (1, 1),
+                reason:
+                    'Pending explains where sent invitations appear and labels its action Add person.',
+              );
+            },
           );
-          expect(
-            find.text(l10n.friendsInvitesPendingEmptyBody),
-            findsOneWidget,
-          );
-          expect(tester.takeException(), isNull);
         },
       );
     }

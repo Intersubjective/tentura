@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart';
 import 'package:gql/language.dart';
 import 'package:http/http.dart' as http;
@@ -23,16 +22,21 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
+import 'package:tentura/features/friends/ui/widget/pending_invites_empty_state.dart';
+import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
@@ -48,10 +52,14 @@ import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
     show ProfileCubit, ProfileState;
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura_root/domain/enums.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/fake_app_navigator.dart';
@@ -107,6 +115,274 @@ final _notInvited = RegExp(
 );
 
 void main() {
+  group('Add person from People and the Field', () {
+    for (final (language, title, action, oldBody, body) in [
+      (
+        'en',
+        'No pending invitations',
+        'Add person',
+        'Create an invitation to bring in someone you trust.',
+        RegExp(
+          '^(?=.*invit(?:e|ation)s?)(?=.*(?:you send|you.ve sent|sent by you))(?=.*here).+',
+          caseSensitive: false,
+        ),
+      ),
+      (
+        'ru',
+        'Нет ожидающих приглашений',
+        'Добавить человека',
+        'Создайте приглашение, чтобы позвать человека, которому вы доверяете.',
+        RegExp(
+          '^(?=.*приглашени)(?=.*(?:вы отправ|отправленные вами|ваши отправленные))(?=.*здесь).+',
+          caseSensitive: false,
+        ),
+      ),
+    ]) {
+      testWidgets('Pending explains where sent invitations appear in $language', (
+        tester,
+      ) async {
+        final locale = Locale(language);
+        final l10n = lookupL10n(locale);
+        await _withPeopleScreen(tester, (screen) async {
+          final empty = await _pumpEmptyPendingInvitations(
+            tester,
+            screen,
+            locale,
+          );
+          Finder inside(Finder child) =>
+              find.descendant(of: empty, matching: child);
+          expect(inside(find.text(title)).hitTestable(), findsOneWidget);
+
+          // Exercise the sole action even before it receives its new label.
+          final button = inside(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is ButtonStyleButton && widget.onPressed != null,
+            ),
+          );
+          expect(button.hitTestable(), findsOneWidget);
+          final hasNewLabel = inside(find.text(action)).evaluate().isNotEmpty;
+          final newBody = tester
+              .widgetList<Text>(inside(find.textContaining(body)))
+              .map((text) => text.data)
+              .singleOrNull;
+          final hasOldBody = inside(
+            find.text(oldBody),
+          ).evaluate().isNotEmpty;
+          await tester.tap(button);
+          await settlePersonSheet(tester);
+
+          expect(find.text(l10n.personCreateTitle), findsOneWidget);
+          expect(
+            find.widgetWithText(TextField, l10n.personCreateName),
+            findsOneWidget,
+          );
+          expect(find.byType(ShareCodeDialog), findsNothing);
+          expect(screen.calls('InvitationCreate'), isEmpty);
+
+          await tester.enterText(
+            find.widgetWithText(TextField, l10n.personCreateName),
+            'Анна Новая',
+          );
+          await tester.pump();
+          await tester.tap(find.text(l10n.personCreateAddToMap).hitTestable());
+          await _pumpUntil(
+            tester,
+            () => screen.calls('PhantomCreate').isNotEmpty,
+          );
+          final created = screen.calls('PhantomCreate').single;
+          expect(created.variables['name'], 'Анна Новая');
+          expect(
+            created.variables['position'],
+            isNull,
+            reason: 'People leaves placement to the Field',
+          );
+          expect(screen.calls('InvitationCreate'), isEmpty);
+          expect(find.byType(ShareCodeDialog), findsNothing);
+
+          expect(
+            (hasNewLabel, newBody != null, hasOldBody),
+            (true, true, false),
+            reason:
+                'Pending offers "$action" and explains that sent invitations appear here.',
+          );
+          final currentCatalog = _catalogFor(language);
+          final otherCatalog = _catalogFor(language == 'ru' ? 'en' : 'ru');
+          final bodyKey = currentCatalog.entries
+              .singleWhere((entry) => entry.value == newBody)
+              .key;
+          expect(otherCatalog[bodyKey], isA<String>());
+        });
+      });
+    }
+
+    for (final (viaBanner, description) in [
+      (true, 'inviting from the Field scrolls People to saved placeholders'),
+      (false, 'openPeopleWithoutAccounts scrolls People to saved placeholders'),
+    ]) {
+      testWidgets(
+        description,
+        (
+          tester,
+        ) async {
+          await _withPeopleScreen(tester, (screen) async {
+            const locale = Locale('ru');
+            screen.people = [_anna(screen.now)];
+            await screen.refreshField();
+            final heading = find.text(_ruHeading);
+            final profile = _RequestProfileCubit(
+              Profile(id: screen.viewer, displayName: 'Viewer'),
+            );
+            addTearDown(profile.close);
+            final presence = _FieldPeoplePresence();
+            await screen.pump(
+              locale: locale,
+              child: MultiBlocProvider(
+                providers: [
+                  BlocProvider<ProfileCubit>.value(value: profile),
+                  BlocProvider<PresenceCubit>.value(value: presence),
+                ],
+                child: const FriendsScreen(),
+              ),
+            );
+            expect(tester.takeException(), isNull);
+            expect(find.byType(FriendsScreen), findsOneWidget);
+            expect(find.text('Знакомый 0').hitTestable(), findsOneWidget);
+            expect(
+              heading.hitTestable(),
+              findsNothing,
+              reason:
+                  'The section starts below the fold on a normal People visit',
+            );
+            await tester.pumpWidget(const SizedBox.shrink());
+
+            final field = ConstellationCubit(
+              case_: screen.field,
+              viewer: Profile(id: screen.viewer),
+            );
+            final join = PostJoinNavigationCubit();
+            final router = RootRouter(
+              Logger.detached('FieldPeopleNavigationTest'),
+              _RouteAuth(screen.viewer),
+              _RouteSettings(),
+              join,
+            );
+            final homePage = HomeRoute.page;
+            final fieldPage = ConstellationRoute.page;
+            HomeRoute.page = PageInfo(
+              HomeRoute.name,
+              builder: (_) => AutoTabsRouter(
+                routes: [for (final spec in HomeTabSpec.all) spec.shell()],
+                duration: Duration.zero,
+                builder: (_, child) => child,
+              ),
+            );
+            ConstellationRoute.page = PageInfo(
+              ConstellationRoute.name,
+              builder: (_) => BlocProvider.value(
+                value: field,
+                child: const Scaffold(body: ConstellationNoContactsBanner()),
+              ),
+            );
+            tester.binding.platformDispatcher.defaultRouteNameTestValue =
+                kPathConstellation;
+            final originalNavigator = GetIt.I<AppNavigator>();
+            GetIt.I.unregister<AppNavigator>();
+            GetIt.I.registerSingleton<AppNavigator>(router);
+            try {
+              await tester.pumpWidget(
+                MaterialApp.router(
+                  locale: locale,
+                  theme: TenturaTheme.light(),
+                  localizationsDelegates: L10n.localizationsDelegates,
+                  supportedLocales: L10n.supportedLocales,
+                  builder: (_, child) => TenturaResponsiveScope(
+                    child: MultiBlocProvider(
+                      providers: [
+                        BlocProvider<ScreenCubit>.value(
+                          value: screen.screenCubit,
+                        ),
+                        BlocProvider<ProfileCubit>.value(value: profile),
+                        BlocProvider<PresenceCubit>.value(value: presence),
+                      ],
+                      child: child!,
+                    ),
+                  ),
+                  routerConfig: router.config(
+                    deepLinkBuilder: router.deepLinkBuilder,
+                    deepLinkTransformer: router.deepLinkTransformer,
+                    includePrefixMatches: false,
+                  ),
+                ),
+              );
+              final banner = find.byType(ConstellationNoContactsBanner);
+              final buttons = find.descendant(
+                of: banner,
+                matching: find.byWidgetPredicate(
+                  (widget) => widget is ButtonStyleButton,
+                ),
+              );
+              await _pumpUntil(tester, () => buttons.evaluate().isNotEmpty);
+              expect(buttons, findsNWidgets(2));
+              if (viaBanner) {
+                await tester.tap(buttons.first.hitTestable());
+              } else {
+                await GetIt.I<AppNavigator>()
+                    .openPeopleWithoutAccounts()
+                    .timeout(const Duration(seconds: 5));
+              }
+              await settlePersonSheet(tester);
+
+              final l10n = lookupL10n(locale);
+              expect(
+                find.text(l10n.personCreateTitle, skipOffstage: false),
+                findsNothing,
+              );
+              expect(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is TextField &&
+                      widget.decoration?.labelText == l10n.personCreateName,
+                  skipOffstage: false,
+                ),
+                findsNothing,
+              );
+              expect(find.byType(FriendsScreen), findsOneWidget);
+              final viewport = find.ancestor(
+                of: heading,
+                matching: find.byType(Scrollable),
+              );
+              expect(
+                heading.hitTestable(),
+                findsOneWidget,
+                reason:
+                    'The Field invite opens People at the placeholder section',
+              );
+              final bounds = tester.getRect(viewport.first);
+              final header = tester.getRect(heading);
+              expect(header.top, greaterThanOrEqualTo(bounds.top));
+              expect(header.bottom, lessThanOrEqualTo(bounds.bottom));
+              expect(
+                tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+                0,
+              );
+            } finally {
+              await tester.pumpWidget(const SizedBox.shrink());
+              GetIt.I.unregister<AppNavigator>();
+              GetIt.I.registerSingleton<AppNavigator>(originalNavigator);
+              tester.binding.platformDispatcher
+                  .clearDefaultRouteNameTestValue();
+              HomeRoute.page = homePage;
+              ConstellationRoute.page = fieldPage;
+              router.dispose();
+              await field.close();
+            }
+          }, friendCount: 30);
+        },
+      );
+    }
+  });
+
   testWidgets(
     'a person in People can be opened from a fresh session by tap and by Enter',
     (
@@ -1251,6 +1527,39 @@ Future<void> _withInvites(
   await exercise(screen);
 });
 
+/// Mounts the real Invitations tab with an empty Pending response from Ferry.
+Future<void> withEmptyPendingInvitations(
+  WidgetTester tester, {
+  required Locale locale,
+  required Future<void> Function(Finder empty, List<WireSent> sent) exercise,
+}) => _withPeopleScreen(tester, (screen) async {
+  final empty = await _pumpEmptyPendingInvitations(tester, screen, locale);
+  await exercise(empty, screen.sent);
+});
+
+Future<Finder> _pumpEmptyPendingInvitations(
+  WidgetTester tester,
+  _PeopleScreen screen,
+  Locale locale,
+) async {
+  final profile = _RequestProfileCubit(
+    Profile(id: screen.viewer, displayName: 'Viewer'),
+  );
+  addTearDown(profile.close);
+  await screen.pump(
+    locale: locale,
+    child: BlocProvider<ProfileCubit>.value(
+      value: profile,
+      child: const FriendsScreen(initialTab: kHomeTabInvitations),
+    ),
+  );
+  final empty = find.byType(PendingInvitesEmptyState);
+  await _pumpUntil(tester, () => empty.evaluate().isNotEmpty);
+  expect(empty, findsOneWidget);
+  expect(screen.calls(_invitationsQuery), isNotEmpty);
+  return empty;
+}
+
 Future<void> _withPeopleScreen(
   WidgetTester tester,
   Future<void> Function(_PeopleScreen) exercise, {
@@ -1258,6 +1567,7 @@ Future<void> _withPeopleScreen(
   bool preloadField = true,
   http.Client Function()? liveTransport,
   String viewer = _viewer,
+  int friendCount = 0,
 }) async {
   await usePhoneSurface(tester);
   tester.view.devicePixelRatio = 1;
@@ -1308,7 +1618,9 @@ Future<void> _withPeopleScreen(
       registerFakeAppNavigator();
       GetIt.I
         ..registerSingleton<AuthCase>(auth)
-        ..registerSingleton<FriendsCubit>(_ReadyFriends())
+        ..registerSingleton<FriendsCubit>(
+          _ReadyFriends(friendCount: friendCount),
+        )
         ..registerSingleton<FriendsCase>(
           FriendsCase(
             _UnusedCapabilities(),
@@ -1518,6 +1830,8 @@ class _PeopleWire {
             final id => throw StateError('Unexpected person id: $id'),
           },
         };
+      case 'PhantomCreate':
+        return {'phantomCreate': _annaId};
       case 'PhantomDelete':
         people = [];
         return {'phantomDelete': true};
@@ -1630,9 +1944,20 @@ Object _value(ValueNode value) => switch (value) {
 };
 
 class _ReadyFriends extends Mock implements FriendsCubit {
+  _ReadyFriends({int friendCount = 0})
+    : state = FriendsState(
+        friends: {
+          for (var index = 0; index < friendCount; index++)
+            'Ufriend$index': Profile(
+              id: 'Ufriend$index',
+              displayName: 'Знакомый $index',
+            ),
+        },
+        firstLoadDone: true,
+      );
+
   @override
-  FriendsState get state =>
-      const FriendsState(friends: {}, firstLoadDone: true);
+  final FriendsState state;
 
   @override
   Stream<FriendsState> get stream => const Stream.empty();
@@ -1670,3 +1995,34 @@ class _UnusedLikes extends Fake implements LikeRemoteRepository {}
 class _UnusedFriendsRemote extends Fake implements FriendsRemoteRepository {}
 
 class _UnusedPresence extends Fake implements PresenceRepository {}
+
+class _RouteAuth extends Fake implements AuthCubit {
+  _RouteAuth(String viewer)
+    : state = AuthState(updatedAt: DateTime(2026), currentAccountId: viewer);
+
+  @override
+  final AuthState state;
+
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
+
+class _RouteSettings extends Fake implements SettingsCubit {
+  @override
+  SettingsState get state => const SettingsState(introEnabled: false);
+
+  @override
+  Stream<SettingsState> get stream => const Stream.empty();
+}
+
+class _FieldPeoplePresence extends Fake implements PresenceCubit {
+  @override
+  Map<String, UserPresenceStatus> get state => const {};
+
+  @override
+  Stream<Map<String, UserPresenceStatus>> get stream => const Stream.empty();
+}
+
+Map<String, dynamic> _catalogFor(String language) =>
+    jsonDecode(File('l10n/app_$language.arb').readAsStringSync())
+        as Map<String, dynamic>;

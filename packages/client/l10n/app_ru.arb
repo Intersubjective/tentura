@@ -418,7 +418,7 @@
   "@friendsInvitesPendingEmptyTitle": {
     "context": "FriendsScreen"
   },
-  "friendsInvitesPendingEmptyBody": "Создайте приглашение, чтобы позвать человека, которому вы доверяете.",
+  "friendsInvitesPendingEmptyBody": "Здесь появятся приглашения, которые вы отправите.",
   "@friendsInvitesPendingEmptyBody": {
     "context": "FriendsScreen"
   },
@@ -6746,6 +6746,7 @@
   "postBudInviteEmpty": "В посте больше некого позвать",
   "forwardScopeUnseenEmpty": "Все, кому вы можете отправить, уже участвуют.",
   "forwardScopeInvolvedEmpty": "Пока никто не участвует.",
+  "constellationInvitePeopleWithoutAccounts": "Пригласить тех, кто ещё не здесь",
   "constellationNoAccountsTitle": "В «Поле» пока нет контактов с аккаунтами",
   "constellationNoContactsTitle": "В «Поле» пока никого нет",
   "graphLegendConstellationDirectConnectionHint": "Один из этих двоих отметил другого как того, кому доверяет.",

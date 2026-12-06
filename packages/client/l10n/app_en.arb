@@ -418,7 +418,7 @@
   "@friendsInvitesPendingEmptyTitle": {
     "context": "FriendsScreen"
   },
-  "friendsInvitesPendingEmptyBody": "Create an invitation to bring in someone you trust.",
+  "friendsInvitesPendingEmptyBody": "Invitations you send will appear here.",
   "@friendsInvitesPendingEmptyBody": {
     "context": "FriendsScreen"
   },
@@ -10115,7 +10115,7 @@
   },
   "emptyInviteSomeoneAction": "Invite someone you trust",
   "@emptyInviteSomeoneAction": {
-    "description": "Invite CTA on the recipient picker / Field empty states (#252, #1050). Same verb as People → Invitations."
+    "description": "Invite action in the empty forward recipient picker."
   },
   "forwardSearchNoMatches": "No one found",
   "@forwardSearchNoMatches": {
@@ -10133,6 +10133,7 @@
   "@forwardScopeInvolvedEmpty": {
     "description": "Recipient picker, «Already involved» tab empty (#252)."
   },
+  "constellationInvitePeopleWithoutAccounts": "Invite those who aren't here yet",
   "constellationNoAccountsTitle": "No contacts with accounts on your Field yet",
   "constellationNoContactsTitle": "No one is on your Field yet",
   "@constellationNoContactsTitle": {
