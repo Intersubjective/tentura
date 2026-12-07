@@ -301,6 +301,22 @@ def tree_is_stale(root: pathlib.Path, cutoff: float) -> bool:
             pending.extend(path.iterdir())
     return True
 
+def idle_roots(roots):
+    for root in roots:
+        try:
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError:
+            continue
+        try:
+            # A wrapped run can be alive outside this sweeper's PID namespace.
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            continue
+        else:
+            yield root
+        finally:
+            os.close(fd)
+
 live = live_cmdlines()
 web_cutoff = time.time() - 12 * 60 * 60
 # TENTURA_TEST_CLEANUP_SYSTEM_TMP stands in for /tmp in sandboxed tests: their
@@ -311,7 +327,7 @@ roots = {pathlib.Path(os.environ.get("TMPDIR") or "/tmp")}
 if not os.environ.get("TENTURA_TEST_LANE"):
     roots.add(pathlib.Path(system_tmp))
 removed = []
-for root in roots:
+for root in idle_roots(roots):
   for pat in ("flutter_tools.*", "dart_test.kernel.*"):
     for d in root.glob(pat):
         if not d.exists():
@@ -587,6 +603,10 @@ sweep_client_build_cache() {
 sweep_run() {
   local run_id="$1"
   kill_tagged_tree "$run_id"
+  # The wrapper and reaper inherit the same workspace lease. Release it only
+  # after the command and its tagged descendants have been stopped.
+  flock -u 7 2>/dev/null || true
+  exec 7<&-
   sleep 0.4
   local leaked
   leaked="$(sweep_nested_tmpdirs || true)"
@@ -847,6 +867,8 @@ main() {
     esac
   done
 
+  # fd 7 is reserved for the workspace lease passed to the reaper.
+  exec 7<&-
   if (( ! sweep_only )) && (( ${#cmd[@]} == 0 )); then usage; fi
   # A nested wrapper with no requested lane reuses its caller's lock.
   if [[ -z "${TENTURA_TEST_LANE:-}" ]]; then
@@ -908,6 +930,12 @@ main() {
   # Pre-sweep leftovers from previous killed agents before we start more.
   sweep_run "pre-$run_id"
 
+  # Hold an inode lock visible even to cleanup processes with a different
+  # /proc view. A missing or unreadable TMPDIR still gets best-effort cleanup.
+  if { exec 7<"${TMPDIR:-/tmp}"; } 2>/dev/null; then
+    flock -s 7 || exec 7<&-
+  fi
+
   log "run $run_id timeout=$timeout cwd=$(pwd)"
   # Braces silence the shell's own "cannot open reaper.log" redirect error.
   { setsid -f -- "$SELF" --reaper --run-id "$run_id" --parent "$$" --launcher "$launcher" --deadline "$deadline" \
@@ -924,7 +952,7 @@ main() {
   # A trap can interrupt the wait builtin. Bash defers it while waiting for
   # a foreground command. Explicitly pass stdin to the asynchronous launcher.
   "${command_launcher[@]}" timeout --kill-after="$KILL_AFTER" -- "$timeout" \
-    env -u TENTURA_TEST_LANE TENTURA_TEST_CLEANUP_RUN="$run_id" "${cmd[@]}" <&0 8>&- 9>&- &
+    env -u TENTURA_TEST_LANE TENTURA_TEST_CLEANUP_RUN="$run_id" "${cmd[@]}" <&0 7>&- 8>&- 9>&- &
   wait "$!" || rc=$?
 
   # tentura-fy2: a concurrent sweep can reclaim this marker dir as stale

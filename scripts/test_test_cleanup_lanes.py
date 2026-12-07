@@ -139,6 +139,41 @@ class TestCleanupLanes(unittest.TestCase):
         self.assertIsNone(live.poll(), status.stderr)
         self.assertIsNotNone(stale.poll(), status.stderr)
 
+    def test_sweep_preserves_kernels_owned_outside_its_pid_view(self):
+        self.repo.hold("unit")
+        owner, owner_log = self.repo.start(
+            "kernel-owner", "bash", WRAPPER, "--no-lock", "--timeout", "15s",
+            "--", "dart", "test",
+        )
+        self.repo.wait_for(self.repo.event("unit", "start").is_file,
+                           reason="The wrapped test owner did not start.")
+        shared = self.repo.root / "tmp"
+        private = self.repo.root / "private"
+        private.mkdir()
+        kernel = shared / "dart_test.kernel.in-use"
+        kernel.mkdir()
+        output = kernel / "test.dart_26.dill"
+        output.write_bytes(b"compiled kernel")
+        abandoned = private / "dart_test.kernel.abandoned"
+        abandoned.mkdir()
+
+        sweep_env = {"TMPDIR": str(private),
+                     "TENTURA_TEST_CLEANUP_SYSTEM_TMP": str(shared)}
+        try:
+            sweep = self.repo.run("bash", WRAPPER, "--no-lock", "--sweep-only",
+                                  env=sweep_env, timeout=6)
+            self.assertEqual(sweep.returncode, 0, sweep.stderr)
+            self.assertIsNone(owner.poll(), owner_log.read_text())
+            self.assertFalse(abandoned.exists(), sweep.stderr)
+            self.assertTrue(output.exists(), sweep.stderr)
+            self.assertEqual(output.read_bytes(), b"compiled kernel")
+        finally:
+            self.repo.release("unit")
+
+        self.assertEqual(owner.wait(timeout=6), 0, owner_log.read_text())
+        self.repo.wait_for(lambda: not kernel.exists(),
+                           reason="The finished run's kernel was not collected.")
+
     @staticmethod
     def stop_sleeper(process):
         if process.poll() is None:
