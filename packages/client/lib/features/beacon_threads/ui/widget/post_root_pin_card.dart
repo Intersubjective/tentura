@@ -318,7 +318,6 @@ class _ExpandedBody extends StatelessWidget {
                             child: TenturaStatusText(
                               lifetime,
                               tone: lifetimeMetadata.tone,
-                              maxLines: 1,
                             ),
                           ),
                         ],

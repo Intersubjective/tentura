@@ -82,7 +82,7 @@ PostLifetimePlateMetadata postLifetimePlateMetadata(
   bool visible = false,
 }) {
   if (remaining.isNegative || remaining == Duration.zero) {
-    return PostLifetimePlateMetadata.empty();
+    return const PostLifetimePlateMetadata.empty();
   }
   final label = visible
       ? postRemainingVisibleLabel(l10n, remaining)

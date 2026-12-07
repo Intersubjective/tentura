@@ -625,7 +625,6 @@ class _MembersLine extends StatelessWidget {
         return TenturaStatusText(
           lifetime,
           tone: lifetimeMetadata.tone,
-          maxLines: 1,
         );
       }
       return Text(
@@ -651,7 +650,6 @@ class _MembersLine extends StatelessWidget {
           TenturaStatusText(
             lifetime,
             tone: lifetimeMetadata.tone,
-            maxLines: 1,
           ),
         ],
       );
@@ -672,7 +670,6 @@ class _MembersLine extends StatelessWidget {
           child: TenturaStatusText(
             lifetime,
             tone: lifetimeMetadata.tone,
-            maxLines: 1,
           ),
         ),
       ],
