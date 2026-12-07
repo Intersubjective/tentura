@@ -2,8 +2,8 @@
 #
 # Balanced local/agent test runs: one profile per kind of suite, a memory-aware
 # `-j`, tag runs that load only the files carrying the tag, and every run
-# through run_with_test_cleanup.sh (which also queues runs machine-wide, so two
-# suites never overlap). Use this instead of hand-written `dart test` lines.
+# through run_with_test_cleanup.sh. Multiple profiles run in order unless
+# explicitly allowed to overlap. Put a profile that takes test paths last.
 #
 # Profiles (run from the repo root):
 #   server-files <test paths...>  server suites you name (pg allowed)
@@ -30,7 +30,7 @@
 # The -files profiles expand directories recursively to sorted *_test.dart paths.
 #
 # Concurrency: -j = clamp(MemAvailable / per-suite budget, 1, profile cap),
-# read once at start. Budgets and caps come from the measurements in
+# read at profile start. Budgets and caps come from the measurements in
 # docs/testing-resource-profile.md: on an idle 16-core / 61 GB machine every
 # profile stays under ~7 GB, so the caps (CPU, Postgres, timing-sensitive
 # tests) bind long before memory does; the budgets only bite when something
@@ -51,6 +51,16 @@ declare -A BUDGET=(
   [client]="1500 8"
 )
 
+# Exact profile groups allowed to overlap. The optional third profile is
+# an operator opt-in after the server-unit interference checks. Its work
+# stays in the client lane, after the client profile.
+declare -A OVERLAP_ALLOW_MATRIX=(
+  [server-mr+client-all]=1
+  [server-mr+client-affected]=1
+  [server-mr+client-all+server-unit]=1
+  [server-mr+client-affected+server-unit]=1
+)
+
 dry_run=0
 force_j=""
 while [[ $# -gt 0 ]]; do
@@ -62,8 +72,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ $# -ge 1 ]] || { sed -n '2,29p' "$0" | sed 's/^# \?//'; exit 2; }
-profile="$1"; shift
-
 log() { printf '[run-tests] %s\n' "$*" >&2; }
 
 mem_available_mib() {
@@ -72,21 +80,30 @@ mem_available_mib() {
 
 concurrency() {
   local key="$1" budget cap avail j
-  if [[ -n "$force_j" ]]; then echo "$force_j"; return; fi
   read -r budget cap <<<"${BUDGET[$key]}"
-  if [[ "$budget" -eq 0 ]]; then echo "$cap"; return; fi
   avail="$(mem_available_mib)"
-  j=$(( avail / budget ))
-  (( j > cap )) && j=$cap
-  (( j < 1 )) && j=1
+  if (( budget == 0 )); then
+    j="$cap"
+  elif [[ -n "$force_j" ]]; then
+    j="$force_j"
+  else
+    j=$(( avail / budget ))
+    (( j > cap )) && j=$cap
+    (( j < 1 )) && j=1
+  fi
+  log "$profile ${test_lane:-exclusive} MemAvailable=$avail MiB -j $j"
   echo "$j"
 }
 
 run() {
-  local timeout="$1"; shift
+  local timeout="$1" rc=0; shift
   log "$* (timeout $timeout)"
   if [[ "$dry_run" -eq 1 ]]; then return 0; fi
-  "$WRAP" --timeout "$timeout" -- "$@"
+  TENTURA_TEST_LANE="${test_lane:-}" "$WRAP" --timeout "$timeout" -- "$@" || rc=$?
+  if [[ -n "${LANE_ACCEPTANCE_EVENTS:-}" ]]; then
+    "$LANE_ACCEPTANCE_PYTHON" "$LANE_ACCEPTANCE_SCRIPT" --observe "$profile" "$rc" "$@" || return 1
+  fi
+  return "$rc"
 }
 
 # `dart test` keeps every compiled kernel (~20-25 MB per test file) in TMPDIR
@@ -140,9 +157,9 @@ server_header_has_tag() {
 }
 
 # Match literal tags in annotations and group/test arguments, including multiline lists.
-server_declares_tag() {
+test_declares_tag() {
   grep -zEq "(@Tags\\(|\\btags[[:space:]]*:)[[:space:]]*(const[[:space:]]+)?(\\[[^]]*)?['\"]$1['\"]" \
-    "$ROOT/packages/server/$2"
+    "$2"
 }
 
 server_test_files() {
@@ -239,8 +256,8 @@ server_files() {
     if grep -qE "['\"]mr['\"]" "$ROOT/packages/server/$f" 2>/dev/null; then mr+=("$f")
     elif server_header_has_tag rss-isolated "$f"; then isolated+=("$f")
     elif [[ "$profile" == server-affected ]]; then
-      if server_declares_tag multi-connection "$f"; then multi_connection+=("$f")
-      elif server_declares_tag pg "$f" || server_header_has_tag toolchain "$f"; then rest+=("$f")
+      if test_declares_tag multi-connection "$ROOT/packages/server/$f"; then multi_connection+=("$f")
+      elif test_declares_tag pg "$ROOT/packages/server/$f" || server_header_has_tag toolchain "$f"; then rest+=("$f")
       else unit+=("$f"); fi
     else rest+=("$f"); fi
   done
@@ -253,20 +270,21 @@ server_files() {
     server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || rc=1
   fi
   if (( ${#multi_connection[@]} > 0 )); then
-    server_file_chunks 1 "${multi_connection[@]}" || rc=1
+    (test_lane=shared-instance; server_file_chunks 1 "${multi_connection[@]}") || rc=1
   fi
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${mr[@]}") || rc=1
+      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${mr[@]}") || rc=1
   fi
   for f in "${isolated[@]}"; do
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "$f") || rc=1
+      test_lane=shared-instance run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "$f") || rc=1
   done
   return "$rc"
 }
 
 server_unit() {
+  local test_lane=cpu
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
   local -a files; mapfile -t files < <(server_files_without_tags pg toolchain)
@@ -276,12 +294,12 @@ server_unit() {
 
 gates() {
   local pkg="$1"
-  (cd "$ROOT" && run 2m python3 scripts/check_cross_package_imports.py)
-  (cd "$ROOT" && run 10m bash scripts/check-analysis.sh "$pkg")
+  (cd "$ROOT" && run 2m python3 scripts/check_cross_package_imports.py) || return
+  (cd "$ROOT" && run 10m bash scripts/check-analysis.sh "$pkg") || return
   # #808: warns (never fails) when a Flutter upgrade should re-test
   # multi-threaded skwasm.
   if [[ "$pkg" == packages/client ]]; then
-    (cd "$ROOT" && bash scripts/check_skwasm_single_thread.sh)
+    (cd "$ROOT" && bash scripts/check_skwasm_single_thread.sh) || return
     # #746: warns (never fails) when a Flutter upgrade should re-check the
     # flutter#195316 patch in Dockerfile.builder.
     (cd "$ROOT" && bash scripts/check_flutter_semantics_patch.sh)
@@ -289,6 +307,7 @@ gates() {
 }
 
 server_pg() {
+  local test_lane=shared-instance
   local j; j="$(concurrency server-pg)"
   # A file whose library-level @Tags has mr is excluded whole by -x mr
   # (server_mr runs it); passing it anyway makes a chunk made only of such
@@ -317,43 +336,65 @@ server_pg() {
 }
 
 server_mr() {
+  local test_lane=shared-instance j
+  j="$(concurrency server-mr)"
   local -a files=() all f; mapfile -t all < <(server_test_files --tag mr)
   for f in "${all[@]}"; do
     server_manual_suite "$f" || files+=("$f")
   done
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 45m dart test -j 1 --tags mr -x perf -x load -- "${files[@]}")
+    run_chunked 45m dart test -j "$j" --tags mr -x perf -x load -- "${files[@]}")
+}
+
+client_flutter() {
+  local j; j="$(concurrency client)"
+  (cd "$ROOT/packages/client" && run 60m flutter test -j "$j" \
+    --no-pub --dart-define=ENV=test --dart-define-from-file=env/test.env \
+    "${test_options[@]}" "$@")
 }
 
 client_run() {
-  local j; j="$(concurrency client)"
+  local test_lane=cpu
   # This browser-only regression needs trusted CDP input, provided by its
   # runner. Keep it in the selection, but execute it outside the VM batch.
   local native_test="test/features/constellation/constellation_overlapping_dot_browser_touch_test.dart"
   local native_runner="test/support/browser/run_overlapping_dot_touch.mjs"
   local native=0 rc=0 f
-  local -a vm=()
-  for f in "$@"; do
+  local -a files=("$@") vm=() cpu=() exclusive=()
+  if (( $# == 0 )); then
+    (( ${#test_options[@]} > 0 )) || native=1
+    mapfile -d '' -t files < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
+  fi
+  for f in "${files[@]}"; do
     if [[ "$f" == "$native_test" ]]; then
-      native=1
+      (( $# == 0 )) || native=1
     else
       vm+=("$f")
+      # Generated CI bundles can import a pg suite without repeating its tag.
+      if [[ "$f" == test/_bundle/* ]] || test_declares_tag pg "$ROOT/packages/client/$f"; then exclusive+=("$f")
+      else cpu+=("$f")
+      fi
     fi
   done
-  # With no paths or filters, include the native regression in the full run.
-  (( $# > 0 || ${#test_options[@]} > 0 )) || native=1
-  if (( $# == 0 || ${#vm[@]} > 0 )); then
-    (cd "$ROOT/packages/client" && run 60m flutter test -j "$j" \
-      --dart-define=ENV=test --dart-define-from-file=env/test.env \
-      "${test_options[@]}" "${vm[@]}") || rc=1
+  if [[ "$profile" == client-files ]] && (( ${#exclusive[@]} )); then
+    # Keep explicit filters and shards within one Flutter invocation.
+    test_lane= client_flutter "${vm[@]}" || rc=1
+    exclusive=()
+  elif (( ${#cpu[@]} > 0 || ${#files[@]} == 0 )); then
+    client_flutter "${cpu[@]}" || rc=1
   fi
   if (( native )); then
     (cd "$ROOT/packages/client" && run 8m node "$native_runner") || rc=1
   fi
+  if (( ${#exclusive[@]} )); then
+    # This batch needs both Flutter tooling and the shared PostgreSQL instance.
+    # The stage barrier also applies when the recorder owns both outer locks.
+    if [[ -n "${shared_done:-}" ]]; then cat <&"$shared_done" || return; fi
+    test_lane= client_flutter "${exclusive[@]}" || rc=1
+  fi
   return "$rc"
 }
 
-test_paths=() test_options=() paths_requested=0
 parse_file_args() {
   local package_dir="$ROOT/packages/${profile%-files}" path resolved file fd find_pid
   while (( $# )); do
@@ -394,34 +435,99 @@ parse_file_args() {
   done
 }
 
-if [[ "$profile" == client-files || "$profile" == server-files ]]; then
-  parse_file_args "$@"
-fi
+run_profile() (
+  profile="$1"; shift
+  test_paths=() test_options=() paths_requested=0
+  if [[ "$profile" == client-files || "$profile" == server-files ]]; then
+    parse_file_args "$@"
+  fi
 
-case "$profile" in
-  server-files) server_files "${test_paths[@]}" ;;
-  server-affected) affected_tests t packages/server; server_files "${t[@]}"; affected_green ;;
-  server-unit) server_unit ;;
-  server-pg) server_pg ;;
-  server-mr) server_mr ;;
-  server-gates) gates packages/server ;;
-  client-gates) gates packages/client ;;
-  server-regression)
-    gates packages/server
-    server_unit
-    server_pg
-    if touches_mr_area; then server_mr; else log "server-mr skipped: no Field/visibility/trust change"; fi
-    ;;
-  client-files)
-    if (( ! paths_requested || ${#test_paths[@]} > 0 )); then
-      client_run "${test_paths[@]}"
+  case "$profile" in
+    server-files) server_files "${test_paths[@]}" ;;
+    server-affected) affected_tests t packages/server && server_files "${t[@]}" && affected_green ;;
+    server-unit) server_unit ;;
+    server-pg) server_pg ;;
+    server-mr) server_mr ;;
+    server-gates) gates packages/server ;;
+    client-gates) gates packages/client ;;
+    server-regression)
+      gates packages/server && server_unit && server_pg || exit "$?"
+      if touches_mr_area; then server_mr; else log "server-mr skipped: no Field/visibility/trust change"; fi
+      ;;
+    client-files)
+      if (( ! paths_requested || ${#test_paths[@]} > 0 )); then
+        client_run "${test_paths[@]}"
+      fi
+      ;;
+    client-affected)
+      affected_tests t packages/client || exit "$?"
+      if (( ${#t[@]} == 0 )); then log "no affected client tests"; else client_run "${t[@]}" || exit "$?"; fi
+      affected_green
+      ;;
+    client-all) client_run ;;
+    *) log "unknown profile: $profile"; exit 2 ;;
+  esac
+)
+
+# Isolate each profile's options and affected snapshot. Keep the child PID to
+# forward cancellation while waiting for its result.
+run_serial() {
+  run_profile "$@" <&0 &
+  local child="$!"
+  trap 'kill -TERM "$child" 2>/dev/null || true' INT TERM
+  local rc=0
+  wait "$child" || rc=$?
+  trap - INT TERM
+  return "$rc"
+}
+
+run_cpu_stage() {
+  local rc=0 cpu_profile
+  for cpu_profile in "$@"; do
+    run_serial "$cpu_profile" || rc=$?
+  done
+  return "$rc"
+}
+
+run_stages() {
+  local stage=0 rc=0 shared cpu pair count shared_done=""
+  while (( $# )); do
+    stage=$((stage + 1))
+    count=1
+    pair="$1+${2:-}"
+    if [[ "${OVERLAP_ALLOW_MATRIX[$pair]:-}" == 1 ]]; then
+      count=2
+      if [[ "${OVERLAP_ALLOW_MATRIX[$pair+${3:-}]:-}" == 1 ]]; then count=3; fi
     fi
-    ;;
-  client-affected)
-    affected_tests t packages/client
-    if (( ${#t[@]} == 0 )); then log "no affected client tests"; else client_run "${t[@]}"; fi
-    affected_green
-    ;;
-  client-all) client_run ;;
-  *) log "unknown profile: $profile"; exit 2 ;;
-esac
+    if (( count > 1 )); then
+      log "stage $stage concurrent: ${*:1:count}"
+      if (( dry_run )); then
+        # Keep the displayed commands deterministic without starting suites.
+        run_serial "$1" || rc=$?
+        run_cpu_stage "${@:2:count-1}" || rc=$?
+      else
+        # Only the shared profile owns the pipe's writer. Its output still
+        # goes to the normal stdout, so EOF marks the end of the profile.
+        { exec {shared_done}< <(run_profile "$1" >&3 3>&-); shared=$!; } 3>&1
+        run_cpu_stage "${@:2:count-1}" <&0 & cpu=$!
+        exec {shared_done}<&-
+        shared_done=""
+        trap 'kill -TERM "$shared" "$cpu" 2>/dev/null || true' INT TERM
+        wait "$shared" || rc=$?
+        wait "$cpu" || rc=$?
+        trap - INT TERM
+      fi
+    else
+      log "stage $stage serial: $1"
+      if [[ "$1" == client-files || "$1" == server-files ]]; then
+        run_serial "$@" || rc=$?
+        break
+      fi
+      run_serial "$1" || rc=$?
+    fi
+    shift "$count"
+  done
+  return "$rc"
+}
+
+run_stages "$@"

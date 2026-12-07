@@ -14,22 +14,29 @@ ISOLATED = "test/data/database/main_db_scope_admission_pg_test.dart"
 EXCLUSIONS = ["-x", "perf", "-x", "load"]
 
 
-def invoke_dry_run(*files, repo=ROOT, check=True):
+def run_profile_dry_run(*arguments, repo=ROOT, check=True):
     return subprocess.run(
-        ["bash", str(repo / "scripts/run_tests.sh"), "--dry-run", "-j", "2", "server-files", *files],
+        ["bash", str(repo / "scripts/run_tests.sh"), "--dry-run", "-j", "2", *arguments],
         capture_output=True, text=True, check=check, cwd=repo, timeout=15,
         env={**os.environ, "TENTURA_TEST_CHUNK": "2", "LC_ALL": "C"},
     )
 
 
-def dry_run(*files, repo=ROOT):
-    out = invoke_dry_run(*files, repo=repo).stderr
+def invoke_dry_run(*files, repo=ROOT, check=True):
+    return run_profile_dry_run("server-files", *files, repo=repo, check=check)
+
+
+def dart_commands(out):
     prefix = "[run-tests] dart test "
     return [
         line.removeprefix(prefix).split(" (timeout ", 1)[0].split()
         for line in out.splitlines()
         if line.startswith(prefix)
     ]
+
+
+def dry_run(*files, repo=ROOT):
+    return dart_commands(invoke_dry_run(*files, repo=repo).stderr)
 
 
 class ServerFilesDryRunTest(unittest.TestCase):
@@ -123,6 +130,23 @@ class ServerFilesDirectorySelectionTest(unittest.TestCase):
         target.parent.mkdir(parents=True, exist_ok=True)
         header = f"@Tags({list(tags)!r})\n" if tags else ""
         target.write_text(f"{header}library;\n")
+
+    def test_client_overlap_preserves_meritrank_file_chunks(self):
+        (self.repo / "packages/client").mkdir()
+        selector = "scripts/ci_select_tests.py"
+        shutil.copy2(ROOT / selector, self.repo / selector)
+        files = [f"test/selection_{index}_test.dart" for index in range(5)]
+        for path in files:
+            self.write_test_source(path, "pg", "mr")
+        flags = ["-j", "1", "--tags", "mr", *EXCLUSIONS]
+        serial = dart_commands(run_profile_dry_run("server-mr", repo=self.repo).stderr)
+        self.assertEqual(serial, [
+            [*flags, *files[:2]], [*flags, *files[2:4]], [*flags, files[4]],
+        ])
+        paired = run_profile_dry_run("server-mr", "client-all", repo=self.repo).stderr
+        self.assertEqual(dart_commands(paired), serial, paired)
+        self.assertIn("flutter test ", paired)
+        self.assertRegex(paired, r"(?m)\bstage\s+\d+\s+(?:parallel|concurrent)\s*:[^\n]*\bserver-mr\b[^\n]*\bclient-all\b")
 
     def test_directory_selection_requires_an_existing_path_and_expands_sorted_test_files(self):
         directory = "test/selected"

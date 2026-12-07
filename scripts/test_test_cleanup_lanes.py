@@ -1,0 +1,150 @@
+"""Exercise the real cleanup wrapper and its resource locks with tiny suites."""
+
+from pathlib import Path
+import subprocess
+import unittest
+
+from lane_test_fixture import CLEANUP_FIXTURE, LaneTestRepo, RUNNER, WRAPPER
+
+
+class TestCleanupLanes(unittest.TestCase):
+    def setUp(self):
+        self.repo = LaneTestRepo(self)
+
+    def start_meritrank_holder(self):
+        self.repo.hold("mr")
+        holder, log = self.repo.start("holder", "bash", RUNNER, "server-mr")
+        self.repo.wait_for(self.repo.event("mr", "start").is_file,
+                           reason="The MeritRank command did not start.")
+        return holder, log
+
+    def test_cpu_profiles_start_while_meritrank_holds_its_lock(self):
+        for profile, paths, suite in (
+            ("server-unit", [], "unit"),
+            ("client-all", [], "client"),
+            ("client-files", ["test/widget_test.dart"], "client"),
+        ):
+            with self.subTest(profile=profile):
+                repo = LaneTestRepo(self)
+                self.repo = repo
+                holder, holder_log = self.start_meritrank_holder()
+                try:
+                    worker, log = repo.start(profile, "bash", RUNNER, profile, *paths)
+                    repo.wait_for(
+                        repo.event(suite, "start").is_file,
+                        reason=f"{profile} did not start while the shared lock was held.",
+                    )
+                    code = worker.wait(timeout=12)
+                    self.assertEqual(code, 0, log.read_text())
+                    self.assertIsNone(holder.poll(), holder_log.read_text())
+                    self.assertNotRegex(
+                        log.read_text(), r"(?im)(?:queue|wait).*\b(?:mr|meritrank|shared.instance)\b"
+                    )
+                finally:
+                    repo.release("mr")
+
+    def assert_waits_for_meritrank(self, suite, *command, cwd=None, env=None):
+        holder, holder_log = self.start_meritrank_holder()
+        worker, log = self.repo.start(suite, *command, cwd=cwd, env=env)
+        try:
+            self.repo.wait_for_shared_lock_queue(log)
+            self.assertFalse(self.repo.event(suite, "start").exists(), log.read_text())
+            self.assertIsNone(holder.poll(), holder_log.read_text())
+        finally:
+            self.repo.release("mr")
+        self.assertEqual(holder.wait(timeout=6), 0, holder_log.read_text())
+        self.assertEqual(worker.wait(timeout=10), 0, log.read_text())
+        self.assertGreaterEqual(
+            int(self.repo.event(suite, "start").read_text()),
+            int(self.repo.event("mr", "end").read_text()),
+        )
+
+    def test_postgres_waits_for_the_meritrank_holder_to_exit(self):
+        # Select only the normal pg file in this fixture. RSS has its own check.
+        (self.repo.root / "packages/server/test/rss_test.dart").unlink()
+        self.assert_waits_for_meritrank("pg", "bash", RUNNER, "server-pg")
+
+    def test_multi_connection_perf_load_and_rss_runs_use_the_shared_lock(self):
+        for tag in ("multi-connection", "perf", "load", "rss"):
+            with self.subTest(tag=tag):
+                self.repo = LaneTestRepo(self)
+                if tag == "rss":
+                    self.assert_waits_for_meritrank(
+                        tag, "bash", RUNNER, "server-files", "test/rss_test.dart",
+                    )
+                else:
+                    self.assert_waits_for_meritrank(
+                        tag, "bash", str(self.repo.root / WRAPPER), "--timeout", "8s",
+                        "--", "dart", "test", "--tags", tag, "--exclude-tags", "mr", "-j", "1",
+                        cwd=self.repo.root / "packages/server",
+                    )
+
+    def test_cleanup_reaps_only_orphans_from_its_own_lane(self):
+        executable = self.repo.root / "process-fixture"
+        subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror",
+                        str(CLEANUP_FIXTURE), "-o", str(executable)],
+                       capture_output=True, text=True, timeout=10, check=True)
+        lanes = {}
+        for lane in ("shared-instance", "cpu"):
+            result = self.repo.run(
+                "bash", WRAPPER, "--timeout", "6s", "--", "bash", "-c",
+                'printf "%s\\n%s\\n" "$TMPDIR" "$TENTURA_TEST_CLEANUP_RUN"',
+                env={"TENTURA_TEST_LANE": lane},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            tmpdir, run_id = result.stdout.splitlines()
+            marker = Path(tmpdir) / "tentura-test-cleanup" / run_id
+            self.repo.wait_for(lambda: not marker.exists(),
+                               reason=f"The {lane} probe reaper did not finish.")
+            lanes[lane] = (tmpdir, run_id, marker)
+
+        sleepers = {}
+        for lane, (tmpdir, run_id, marker) in lanes.items():
+            ready = self.repo.root / f"{lane}.pid"
+            sleeper = subprocess.Popen(
+                [str(executable), "frontend_server_aot.dart.snapshot", "--standin-compiler", str(ready)],
+                env={**self.repo.env, "TMPDIR": tmpdir, "TENTURA_TEST_LANE": lane,
+                     "TENTURA_TEST_CLEANUP_RUN": run_id},
+                start_new_session=True,
+            )
+            self.addCleanup(self.stop_sleeper, sleeper)
+            self.repo.wait_for(ready.is_file, reason=f"The {lane} sleeper did not start.")
+            (self.repo.root / "proc" / str(sleeper.pid)).symlink_to(f"/proc/{sleeper.pid}")
+            marker.mkdir(parents=True, exist_ok=True)
+            # CPU marker represents an abandoned launcher. The other lane's
+            # marker still has an owner while the cleanup probe runs.
+            pid = str(sleeper.pid) if lane == "shared-instance" else "2147483647"
+            (marker / "wrapper.pid").write_text(f"{pid}\n")
+            sleepers[lane] = sleeper
+
+        for lane, sleeper in sleepers.items():
+            self.assertIsNone(sleeper.poll(), f"The {lane} sleeper must start alive.")
+            tag = f"TENTURA_TEST_CLEANUP_RUN={lanes[lane][1]}".encode()
+            self.assertIn(tag, Path(f"/proc/{sleeper.pid}/environ").read_bytes().split(b"\0"))
+
+        live, stale = sleepers["shared-instance"], sleepers["cpu"]
+        status = self.repo.run(
+            "bash", WRAPPER, "--timeout", "6s", "--", "bash", "-c",
+            'printf "%s\\n%s\\n" "$TMPDIR" "$TENTURA_TEST_CLEANUP_RUN"\n'
+            'awk \'{print $3}\' "/proc/$1/stat" 2>/dev/null || echo gone',
+            "stat-probe", str(live.pid),
+            env={"TENTURA_TEST_LANE": "cpu"},
+        )
+        self.assertEqual(status.returncode, 0, status.stderr)
+        tmpdir, run_id, live_at_start = status.stdout.splitlines()
+        marker = Path(tmpdir) / "tentura-test-cleanup" / run_id
+        self.repo.wait_for(lambda: not marker.exists(),
+                           reason="The CPU wrapper's exit reaper did not finish.")
+        self.assertNotIn(live_at_start, ("Z", "gone"), status.stderr)
+        self.assertIsNone(live.poll(), status.stderr)
+        self.assertIsNotNone(stale.poll(), status.stderr)
+
+    @staticmethod
+    def stop_sleeper(process):
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=3)
+
+
+if __name__ == "__main__":
+    unittest.main()

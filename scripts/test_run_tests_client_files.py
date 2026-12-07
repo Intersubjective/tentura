@@ -127,7 +127,8 @@ fi
         self.assertEqual(len(calls), 1, calls)
         flutter = calls[0]
         self.assertEqual(flutter[:2], ["flutter", "test"])
-        self.assertEqual(flutter[6:], [first, nested, last])
+        self.assertEqual(flutter[4], "--no-pub")
+        self.assertEqual(flutter[7:], [first, nested, last])
 
     def test_directory_selection_routes_vm_and_native_browser_files_separately(self):
         result, calls = self.invoke("client-files", "test/features/constellation")
@@ -137,7 +138,8 @@ fi
         self.assertEqual(len(calls), 2, calls)
         flutter = calls[0]
         self.assertEqual(flutter[:2], ["flutter", "test"])
-        self.assertEqual(flutter[6:], [VM])
+        self.assertEqual(flutter[4], "--no-pub")
+        self.assertEqual(flutter[7:], [VM])
 
 
 if __name__ == "__main__":

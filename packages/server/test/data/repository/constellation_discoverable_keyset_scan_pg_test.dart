@@ -239,13 +239,12 @@ $$
   });
 
   setUp(() async {
-    await writer.execute('DELETE FROM public.constellation_anchor');
-    await writer.execute('DELETE FROM public.constellation_anchor_cursor');
-    await writer.execute('DELETE FROM public.beacon_help_offer');
-    await writer.execute('DELETE FROM public.beacon');
-    await writer.execute('DELETE FROM public.user_block');
-    await writer.execute('DELETE FROM public.vote_user');
-    await writer.execute('DELETE FROM public."user"');
+    // Reset this disposable database without charging the next scan for
+    // thousands of row-by-row deletes and cascades from the previous case.
+    await writer.execute('''
+TRUNCATE public.constellation_anchor, public.constellation_anchor_cursor,
+         public.beacon, public."user" CASCADE
+''');
     await insertPeer(viewer, trusted: false);
     await resetReadabilityProbe();
   });
