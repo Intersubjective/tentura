@@ -30,6 +30,7 @@ abstract interface class AgentAuthRepositoryPort {
 
   Future<void> createGrant(AgentConsent consent);
   Future<List<AgentGrant>> listGrants(String userId, {bool includeRevoked});
+  Future<void> recordGrantUse(String grantId, DateTime at);
   Future<bool> revokeGrant({
     required String userId,
     required String grantId,

@@ -218,6 +218,20 @@ WHERE client.kind = 'dcr'
   }
 
   @override
+  Future<void> recordGrantUse(String grantId, DateTime at) async {
+    final usedAt = PgDateTime(at);
+    final update = _db.update(_db.agentGrants)
+      ..where(
+        (grant) =>
+            grant.id.equals(UuidValue.fromString(grantId)) &
+            grant.revokedAt.isNull() &
+            (grant.lastUsedAt.isNull() |
+                grant.lastUsedAt.isSmallerThanValue(usedAt)),
+      );
+    await update.write(AgentGrantsCompanion(lastUsedAt: Value(usedAt)));
+  }
+
+  @override
   Future<bool> revokeGrant({
     required String userId,
     required String grantId,

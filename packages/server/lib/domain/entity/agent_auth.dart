@@ -58,6 +58,15 @@ typedef AgentGrant = ({
   DateTime? revokedAt,
 });
 
+typedef AgentPrincipal = ({
+  String userId,
+  String grantId,
+  String familyId,
+  String clientId,
+  List<String> effectiveScopes,
+  AgentGrantPolicy policy,
+});
+
 typedef AgentTokenFamily = ({
   String id,
   String grantId,

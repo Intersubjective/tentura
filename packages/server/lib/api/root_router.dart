@@ -7,6 +7,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
@@ -27,6 +28,7 @@ import 'controllers/health_controller.dart';
 import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
+import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
 import 'controllers/oauth/oauth_authorize_page.dart';
 import 'controllers/oauth/oauth_discovery_controller.dart';
@@ -303,6 +305,14 @@ class RootRouter {
 
     if (_env.agentApiEnabled) {
       final issuer = Uri.parse(_env.serverUri.origin);
+      late final mcp = McpStubController(
+        resource: issuer.resolve(_mcpPath),
+        publicOrigin: _env.publicOrigin.isEmpty
+            ? issuer
+            : Uri.parse(_env.publicOrigin),
+        resources: resources,
+        bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
+      );
       late final discovery = OAuthDiscoveryController(issuer, resources);
       late final authorize = OAuthAuthorizeController(
         oauthAuthorize,
@@ -320,6 +330,8 @@ class RootRouter {
       );
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;
       router
+        ..get(_mcpPath, (Request request) => mcp.get(request))
+        ..post(_mcpPath, (Request request) => mcp.post(request))
         ..get(
           OAuthDiscoveryController.authorizationServerPath,
           (Request request) => discovery.authorizationServer(request),
