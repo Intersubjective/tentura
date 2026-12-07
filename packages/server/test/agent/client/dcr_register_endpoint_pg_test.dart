@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
 import 'agent_client_pg_fixture.dart';
@@ -35,6 +36,18 @@ Future<void> main() async {
   setUp(() async {
     await writer.execute("DELETE FROM public.agent_client WHERE kind = 'dcr'");
     await writer.execute('DELETE FROM public.oauth_rate_limit');
+  });
+
+  test('the agent fixture preserves the disposable target pool size', () {
+    final env = getIt<Env>();
+    expect(
+      env.pgPoolSettings.maxConnectionCount,
+      target.databaseEnv.pgPoolSettings.maxConnectionCount,
+    );
+    expect(
+      env.constellationDbMaxConcurrent,
+      target.databaseEnv.constellationDbMaxConcurrent,
+    );
   });
 
   Future<Response> register(

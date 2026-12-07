@@ -65,11 +65,30 @@ bool _isPoolOverrideSupport(String path) =>
     path.contains('disposable_pg_target') ||
     path.contains('single_connection_cross_handle_probe');
 
-/// True when the source sizes a pool by anything other than a literal 1:
-/// `maxConnectionCount:`, `pgMaxConnectionCount` or `POSTGRES_MAXCONN`.
-bool _sizesPoolAboveOne(String source) {
+/// True when the source can set a pool size above one. A fixture can forward
+/// the caller's optional size if its own default leaves the size unchanged or
+/// sets it to one. The test-source scan checks any explicit caller override.
+bool _sizesPoolAboveOne(String source, {bool fixture = false}) {
   final sizing = RegExp(r'maxConnectionCount:\s*([^,)\s]+)');
-  return sizing.allMatches(source).any((m) => m.group(1) != '1') ||
+  final parameters = RegExp(
+    r'\bint(\?)?\s+maxConnectionCount\s*(?:=\s*([^,}]+))?[,}]',
+  ).allMatches(source);
+  final forwardsOptionalSize =
+      fixture &&
+      parameters.isNotEmpty &&
+      parameters.every((m) {
+        final defaultValue = m[2]?.trim();
+        return defaultValue == '1' || (m[1] == '?' && defaultValue == null);
+      });
+  final forwardedSize = RegExp(
+    r'maxConnectionCount:\s*maxConnectionCount'
+    r'(?:\s*\?\?\s*testPoolSizeOverride\(\))?\s*[,)]',
+  );
+  return sizing.allMatches(source).any((m) {
+        return m.group(1) != '1' &&
+            !(forwardsOptionalSize &&
+                forwardedSize.matchAsPrefix(source, m.start) != null);
+      }) ||
       source.contains('pgMaxConnectionCount') ||
       source.contains('POSTGRES_MAXCONN');
 }
@@ -174,7 +193,7 @@ void main() {
         for (final file in _dartFilesUnderTest())
           if (!file.path.endsWith('_test.dart') &&
               !_isPoolOverrideSupport(file.path) &&
-              _sizesPoolAboveOne(file.readAsStringSync()))
+              _sizesPoolAboveOne(file.readAsStringSync(), fixture: true))
             file.path.split('/').last,
       ];
       expect(
