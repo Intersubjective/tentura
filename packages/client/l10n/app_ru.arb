@@ -6864,6 +6864,16 @@
   "bootLockHeldTitle": "Тентура открыта в другой вкладке",
   "bootLockHeldBody": "Другая вкладка Тентуры ещё открывает свои данные и не отпускает их. Закройте другие вкладки Тентуры и попробуйте снова.",
   "bootLockHeldReload": "Попробовать снова",
+  "webBootstrapLoadingStatus": "Загрузка…",
+  "@webBootstrapLoadingStatus": {
+    "description": "Оболочка до Flutter: короткий статус загрузки при reduced motion и для скринридеров (#1487)",
+    "context": "Web bootstrap splash"
+  },
+  "webBootstrapSlowConnectionHint": "Ещё загружаем — при медленном интернете это может занять пару минут.",
+  "@webBootstrapSlowConnectionHint": {
+    "description": "Оболочка до Flutter: подсказка через несколько секунд, пока качается бандл (#1487)",
+    "context": "Web bootstrap splash"
+  },
   "roomNextStepSetByActor": "{actor} задал(а) следующий шаг: «{text}»",
   "roomNextStepSetBySelf": "Вы задали следующий шаг: «{text}»",
   "roomNextStepSetByFormerMember": "Бывший участник задал следующий шаг: «{text}»",
