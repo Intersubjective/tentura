@@ -22,6 +22,19 @@ class GraphQLNoDataException implements Exception {
   String toString() => '$label: OperationResponse has no data';
 }
 
+/// A successful HTTP response whose body has zero bytes before GraphQL decode.
+///
+/// Thrown by [AbortableGraphqlHttpClient] so [mapRemoteFailure] can treat an
+/// interrupted fetch as connectivity loss rather than a malformed payload.
+final class HttpResponseEmptyException implements Exception {
+  const HttpResponseEmptyException(this.statusCode);
+
+  final int statusCode;
+
+  @override
+  String toString() => 'HttpResponseEmptyException(statusCode: $statusCode)';
+}
+
 sealed class AuthenticationException implements Exception {
   const AuthenticationException([this.description]);
 
