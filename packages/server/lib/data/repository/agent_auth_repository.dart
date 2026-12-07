@@ -9,6 +9,8 @@ import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import '../database/tentura_db.dart';
 import '../mapper/user_mapper.dart';
 
+enum _AuthorizationClaim { decision, switchAccount, profileSetup }
+
 @Singleton(
   as: AgentAuthRepositoryPort,
   env: [Environment.dev, Environment.prod],
@@ -385,6 +387,7 @@ WHERE client.kind = 'dcr'
         expiresAt: row.expiresAt.dateTime,
       ),
       createdAt: row.createdAt.dateTime,
+      profileSetupUserId: row.profileSetupUserId,
       binding: switch ((row.sessionId, row.userId, row.csrfHash)) {
         (final String sessionId, final String userId, final String csrfHash) =>
           (sessionId: sessionId, userId: userId, csrfHash: csrfHash),
@@ -395,7 +398,33 @@ WHERE client.kind = 'dcr'
   }
 
   @override
-  Future<bool> bindAuthorization(String id, OAuthSessionBinding binding) async {
+  Future<void> requireAuthorizationProfileSetup(
+    String id,
+    String accountId,
+  ) async {
+    await _db.customUpdate(
+      r'''
+UPDATE public.oauth_authorize_tx
+SET profile_setup_user_id = $2
+WHERE id = $1 AND expires_at > clock_timestamp()
+  AND (user_id IS NULL OR user_id = $2)
+  AND (profile_setup_user_id IS NULL OR profile_setup_user_id = $2)
+''',
+      variables: [
+        Variable(UuidValue.fromString(id), PgTypes.uuid),
+        Variable(accountId),
+      ],
+      updates: {_db.oAuthAuthorizeTransactions},
+      updateKind: UpdateKind.update,
+    );
+  }
+
+  @override
+  Future<bool> bindAuthorization(
+    String id,
+    OAuthSessionBinding binding, {
+    bool forProfileSetup = false,
+  }) async {
     // Take the session lock before updating the transaction, as decisions do.
     final updated = await _db.customUpdate(
       r'''
@@ -410,6 +439,7 @@ SET session_id = session.id, user_id = session.account_id, csrf_hash = $4
 FROM live_session AS session
 WHERE tx.id = $1 AND tx.expires_at > clock_timestamp()
   AND session.expires_at > clock_timestamp()
+  AND ($5 OR tx.profile_setup_user_id IS DISTINCT FROM session.account_id)
   AND (tx.session_id IS NULL OR
        (tx.session_id = session.id AND tx.user_id = session.account_id))
 ''',
@@ -418,6 +448,7 @@ WHERE tx.id = $1 AND tx.expires_at > clock_timestamp()
         Variable(binding.sessionId),
         Variable(binding.userId),
         Variable(binding.csrfHash),
+        Variable(forProfileSetup),
       ],
       updates: {_db.oAuthAuthorizeTransactions},
       updateKind: UpdateKind.update,
@@ -430,11 +461,25 @@ WHERE tx.id = $1 AND tx.expires_at > clock_timestamp()
     required String id,
     required String sessionTokenHash,
     required String csrfHash,
+    required String incompleteDisplayName,
   }) => _claimAuthorization(
     id: id,
     sessionTokenHash: sessionTokenHash,
     csrfHash: csrfHash,
-    switchAccount: false,
+    claim: _AuthorizationClaim.decision,
+    incompleteDisplayName: incompleteDisplayName,
+  );
+
+  @override
+  Future<bool> claimAuthorizationProfileSetup({
+    required String id,
+    required String sessionTokenHash,
+    required String csrfHash,
+  }) => _claimAuthorization(
+    id: id,
+    sessionTokenHash: sessionTokenHash,
+    csrfHash: csrfHash,
+    claim: _AuthorizationClaim.profileSetup,
   );
 
   @override
@@ -446,26 +491,45 @@ WHERE tx.id = $1 AND tx.expires_at > clock_timestamp()
     id: id,
     sessionTokenHash: sessionTokenHash,
     csrfHash: csrfHash,
-    switchAccount: true,
+    claim: _AuthorizationClaim.switchAccount,
   );
 
   Future<bool> _claimAuthorization({
     required String id,
     required String sessionTokenHash,
     required String csrfHash,
-    required bool switchAccount,
+    required _AuthorizationClaim claim,
+    String? incompleteDisplayName,
   }) async {
-    // Both actions lock the session before the transaction. A switch needs
-    // the exclusive lock up front because it also revokes the session.
-    final mutation = switchAccount
-        ? '''
+    // Lock the session first. Profile writes and account switches take the
+    // exclusive lock before touching the transaction or user.
+    final mutation = switch (claim) {
+      _AuthorizationClaim.switchAccount =>
+        '''
 , cleared AS (
 UPDATE public.oauth_authorize_tx AS tx
-SET session_id = NULL, user_id = NULL, csrf_hash = NULL
-FROM live_session AS session'''
-        : '''
+SET session_id = NULL, user_id = NULL, csrf_hash = NULL,
+    profile_setup_user_id = NULL
+FROM live_session AS session''',
+      _AuthorizationClaim.profileSetup =>
+        '''
+UPDATE public.oauth_authorize_tx AS tx
+SET profile_setup_user_id = NULL,
+    csrf_hash = encode(sha256(convert_to(tx.csrf_hash || ':used', 'UTF8')), 'hex')
+FROM live_session AS session''',
+      _AuthorizationClaim.decision =>
+        '''
 DELETE FROM public.oauth_authorize_tx AS tx
-USING live_session AS session''';
+USING live_session AS session''',
+    };
+    const profileComplete = r'''
+  AND tx.profile_setup_user_id IS DISTINCT FROM session.account_id
+  AND EXISTS (
+    SELECT 1 FROM public."user" AS account
+    WHERE account.id = session.account_id AND account.display_name <> $4
+    FOR SHARE
+  )
+''';
     const revokeClearedSession = '''
 RETURNING session.id
 )
@@ -480,7 +544,7 @@ WITH live_session AS (
   SELECT id, account_id, expires_at
   FROM public.account_session
   WHERE token_hash = \$2 AND revoked_at IS NULL
-  FOR ${switchAccount ? 'UPDATE' : 'SHARE'}
+  FOR ${claim == _AuthorizationClaim.decision ? 'SHARE' : 'UPDATE'}
 )
 $mutation
 '''
@@ -490,17 +554,21 @@ WHERE tx.id = $1 AND tx.csrf_hash = $3
   AND tx.expires_at > clock_timestamp()
   AND session.expires_at > clock_timestamp()
 '''
-      '${switchAccount ? revokeClearedSession : ''}',
+      '${claim == _AuthorizationClaim.decision ? profileComplete : ''}'
+      '${claim == _AuthorizationClaim.switchAccount ? revokeClearedSession : ''}',
       variables: [
         Variable(UuidValue.fromString(id), PgTypes.uuid),
         Variable(sessionTokenHash),
         Variable(csrfHash),
+        if (incompleteDisplayName != null) Variable(incompleteDisplayName),
       ],
       updates: {
         _db.oAuthAuthorizeTransactions,
-        if (switchAccount) _db.accountSessions,
+        if (claim == _AuthorizationClaim.switchAccount) _db.accountSessions,
       },
-      updateKind: switchAccount ? UpdateKind.update : UpdateKind.delete,
+      updateKind: claim == _AuthorizationClaim.decision
+          ? UpdateKind.delete
+          : UpdateKind.update,
     );
     return changed == 1;
   }

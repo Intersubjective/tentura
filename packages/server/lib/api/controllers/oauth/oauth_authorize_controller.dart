@@ -6,6 +6,8 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/email_auth_peek.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
+import 'package:tentura_server/domain/util/account_profile_util.dart';
+import 'package:tentura_server/domain/util/email_auth_util.dart';
 
 import '../../http/cookies.dart';
 import '../../http/oauth_return_uri.dart';
@@ -18,12 +20,14 @@ final class OAuthAuthorizeController {
     this._issuer,
     this._email, {
     required this._needInvite,
+    required this._googleEnabled,
   });
 
   final OAuthAuthorizeCase _authorize;
   final Uri _issuer;
   final AuthEmailController _email;
   final bool _needInvite;
+  final bool _googleEnabled;
   static final _s256Challenge = RegExp(r'^[A-Za-z0-9_-]{43}$');
   static final _emailAttemptId = RegExp(r'^E[0-9a-f]{12}$');
   static final _emailCode = RegExp(r'^[0-9]{6}$');
@@ -47,10 +51,15 @@ final class OAuthAuthorizeController {
     final session = readCookie(request, kCookieSessionName);
     final tx = fields['tx'];
     if (tx != null) {
-      if (fields.length != 1 || !Uuid.isValidUUID(fromString: tx)) {
+      final newAccount = fields['new'] == '1';
+      if (fields.length != (newAccount ? 2 : 1) ||
+          !Uuid.isValidUUID(fromString: tx)) {
         return _invalidRequest();
       }
-      return _page(request, await _authorize.resume(tx, session));
+      return _page(
+        request,
+        await _authorize.resume(tx, session, showProfileSetup: newAccount),
+      );
     }
 
     if (fields['response_type'] != 'code' ||
@@ -88,6 +97,7 @@ final class OAuthAuthorizeController {
     OAuthAuthorizePage? page, {
     String? attemptId,
     OAuthEmailFeedback? feedback,
+    OAuthProfileFeedback? profileFeedback,
   }) {
     if (page == null) return _invalidRequest();
     final language = request.headers['accept-language'];
@@ -98,25 +108,27 @@ final class OAuthAuthorizeController {
         page,
         ru: ru,
         needInvite: _needInvite,
+        googleEnabled: _googleEnabled,
         attemptId: attemptId,
         feedback: feedback,
+        profileFeedback: profileFeedback,
       ),
       headers: _pageHeaders,
     );
   }
 
-  bool _isSameOrigin(Request request, {bool emailForm = false}) {
+  bool _isSameOrigin(Request request, {bool browserForm = false}) {
     final origin = request.headers['origin'];
     // Referrer-Policy: no-referrer makes a browser form navigation send
-    // Origin: null. For email forms, use the browser's Fetch Metadata then.
-    if (origin != null && !(emailForm && origin == 'null')) {
+    // Origin: null. Use the browser's Fetch Metadata for those forms.
+    if (origin != null && !(browserForm && origin == 'null')) {
       return origin == _issuer.origin;
     }
     return request.headers['sec-fetch-site'] == 'same-origin';
   }
 
   Future<Response> startEmail(Request request) async {
-    if (!_isSameOrigin(request, emailForm: true)) return _refused();
+    if (!_isSameOrigin(request, browserForm: true)) return _refused();
     final fields = await _postedFields(request);
     final tx = fields?['tx'];
     if (fields == null || tx == null || !Uuid.isValidUUID(fromString: tx)) {
@@ -127,7 +139,7 @@ final class OAuthAuthorizeController {
       readCookie(request, kCookieSessionName),
     );
     if (page == null) return _invalidRequest();
-    if (page.consent != null) return _page(request, page);
+    if (page.step is! OAuthSignIn) return _page(request, page);
     final result = await _email.startForOAuth(
       request,
       tx: tx,
@@ -142,7 +154,7 @@ final class OAuthAuthorizeController {
   }
 
   Future<Response> confirmEmailCode(Request request) async {
-    if (!_isSameOrigin(request, emailForm: true)) return _refused();
+    if (!_isSameOrigin(request, browserForm: true)) return _refused();
     final fields = await _postedFields(request);
     final tx = fields?['tx'];
     final attemptId = fields?['attemptId'];
@@ -175,6 +187,52 @@ final class OAuthAuthorizeController {
       attemptId: attemptId,
       feedback: OAuthEmailFeedback.codeRefused,
     );
+  }
+
+  Future<Response> saveProfile(Request request) async {
+    final session = readCookie(request, kCookieSessionName);
+    if (!_isSameOrigin(request, browserForm: true) ||
+        session == null ||
+        session.isEmpty) {
+      return _refused();
+    }
+    final fields = await _postedFields(request);
+    final tx = fields?['tx'];
+    final csrf = fields?['csrf'];
+    if (fields == null || tx == null || !Uuid.isValidUUID(fromString: tx)) {
+      return _invalidRequest();
+    }
+    if (csrf == null || csrf.isEmpty) return _refused();
+
+    final name = normalizeAccountDisplayName(fields['displayName']);
+    final discoverability = switch (fields['discoverability']) {
+      'true' => true,
+      'false' => false,
+      _ => null,
+    };
+    if (name == null ||
+        name == kNewMemberDisplayName ||
+        discoverability == null) {
+      final page = await _authorize.resume(tx, session, showProfileSetup: true);
+      if (page?.step is! OAuthProfileSetup) return _refused();
+      return _page(
+        request,
+        page,
+        profileFeedback: name == null || name == kNewMemberDisplayName
+            ? OAuthProfileFeedback.invalidDisplayName
+            : OAuthProfileFeedback.missingDiscoverability,
+      );
+    }
+    final saved = await _authorize.saveProfile(
+      tx: tx,
+      sessionToken: session,
+      csrf: csrf,
+      displayName: name,
+      discoverability: discoverability,
+    );
+    return saved
+        ? Response.seeOther(oauthAuthorizeReturnTo(tx), headers: _headers)
+        : _refused();
   }
 
   static Future<Map<String, String>?> _postedFields(
@@ -312,6 +370,8 @@ final class OAuthAuthorizeController {
   static Response _invalidRequest() =>
       Response.badRequest(body: 'invalid_request', headers: _headers);
 
-  static Response _refused() =>
-      Response.forbidden('authorization refused', headers: _headers);
+  static Response _refused() => Response.forbidden(
+    'authorization refused',
+    headers: {..._headers, kHeaderContentType: 'text/plain; charset=utf-8'},
+  );
 }

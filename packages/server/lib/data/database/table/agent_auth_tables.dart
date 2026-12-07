@@ -158,6 +158,12 @@ class OAuthAuthorizeTransactions extends Table {
     onDelete: KeyAction.cascade,
   )();
   late final csrfHash = text().nullable()();
+  @ReferenceName('pendingOAuthProfileSetups')
+  late final profileSetupUserId = text().nullable().references(
+    Users,
+    #id,
+    onDelete: KeyAction.setNull,
+  )();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

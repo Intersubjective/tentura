@@ -1,3 +1,5 @@
+import 'oauth_google_sign_in.dart';
+
 /// Signed-out landing URL on the public host.
 String publicLandingUrl(String publicOrigin) {
   return publicOrigin.endsWith('/') ? publicOrigin : '$publicOrigin/';
@@ -19,9 +21,9 @@ String? invitePageUrlFromReturnTo({
   if (segments.length >= 2 &&
       segments[0] == 'invite' &&
       segments[1].isNotEmpty) {
-    return Uri.parse(publicOrigin)
-        .replace(path: '/invite/${segments[1]}')
-        .toString();
+    return Uri.parse(
+      publicOrigin,
+    ).replace(path: '/invite/${segments[1]}').toString();
   }
   return null;
 }
@@ -36,6 +38,7 @@ String _escapeHtmlAttr(String value) => value
 String renderAuthInviteRequiredPage({
   required String landingUrl,
   String? inviteUrl,
+  String? oauthReturnTo,
 }) {
   final safeLanding = _escapeHtmlAttr(landingUrl);
   final safeInvite = inviteUrl == null ? '' : _escapeHtmlAttr(inviteUrl);
@@ -43,6 +46,9 @@ String renderAuthInviteRequiredPage({
       ? ''
       : '''
       <a class="btn btn-secondary" href="$safeInvite">Return to your invite</a>''';
+  final inviteForm = oauthReturnTo == null
+      ? ''
+      : renderOAuthGoogleInviteForm(oauthReturnTo, ru: false);
 
   return '''
 <!DOCTYPE html>
@@ -137,6 +143,7 @@ String renderAuthInviteRequiredPage({
         New here? Ask someone who uses Tentura for a personal invite link.
         Already have an account? Try another sign-in method on the landing page.
       </p>
+      $inviteForm
       <a class="btn btn-primary" href="$safeLanding">Back to sign in</a>
       $inviteCta
       <p class="hint">

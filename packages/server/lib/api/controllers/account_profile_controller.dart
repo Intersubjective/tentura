@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
+import 'package:tentura_server/domain/util/account_profile_util.dart';
 
 final _log = Logger('AccountProfileController');
 
@@ -75,13 +76,11 @@ final class AccountProfileController {
         discoverability = null;
     }
     final displayName = switch (body['displayName']) {
-      final String s => s.trim(),
+      final String s => normalizeAccountDisplayName(s),
       _ => null,
     };
     if ((discoverability == null || body.containsKey('displayName')) &&
-        (displayName == null ||
-            displayName.length < kTitleMinLength ||
-            displayName.length > kTitleMaxLength)) {
+        displayName == null) {
       return _json(
         {
           'error':

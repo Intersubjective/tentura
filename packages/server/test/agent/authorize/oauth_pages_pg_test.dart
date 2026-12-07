@@ -4,9 +4,11 @@ library;
 // The HTML parser is resolved by the Flutter workspace for this test.
 // ignore: depend_on_referenced_packages
 import 'package:html/dom.dart';
+import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../auth/oauth_google_test_support.dart' show setUpGoogleDatabase;
 import 'oauth_authorize_pg_fixture.dart';
 import 'oauth_page_test_support.dart';
 
@@ -28,6 +30,7 @@ Future<void> main() async {
     fixture = await OAuthAuthorizeFixture.start(
       target,
       clientName: _clientName,
+      setUpDatabase: (target) => setUpGoogleDatabase(target, preload: false),
     );
   });
   setUp(() => fixture.reset());
@@ -150,34 +153,7 @@ Future<void> main() async {
   test('OAuth email login offers no device-key signup controls', () async {
     final login = await expectOAuthHtml(await fixture.authorize());
     expectLoginPage(login, await storedTransaction());
-    final deviceSignup = RegExp(
-      r'\b(?:device[\s_/-]*(?:seed|key)|mnemonic|'
-      r'(?:private|public)[\s_/-]*key|seed(?:[\s_/-]*phrase)?)\b',
-      caseSensitive: false,
-    );
-    final controls = login.querySelectorAll('form, a, button, input');
-    const attributes = [
-      'action',
-      'formaction',
-      'href',
-      'id',
-      'name',
-      'placeholder',
-      'aria-label',
-      'autocomplete',
-    ];
-    for (final control in controls) {
-      final markers = [
-        for (final attribute in attributes) ?control.attributes[attribute],
-        if (control.localName == 'button' || control.localName == 'a')
-          control.text,
-      ];
-      expect(
-        markers.where(deviceSignup.hasMatch),
-        isEmpty,
-        reason: control.outerHtml,
-      );
-    }
+    _expectNoDeviceSignup(login);
     expect(
       login.querySelector(
         'form input[type="email"], form input[autocomplete="email"]',
@@ -186,6 +162,33 @@ Future<void> main() async {
       reason: 'email is a usable sign-in option on the OAuth login page',
     );
   });
+
+  test(
+    'OAuth login offers Google with the same authorization transaction',
+    () async {
+      await expectOAuthHtml(await fixture.authorize());
+      final tx = await storedTransaction();
+      final resumePath = '/oauth/authorize?tx=$tx';
+      final resume = Uri.parse(fixture.origin).resolve(resumePath);
+      final login = await expectOAuthHtml(
+        await fixture.api(Request('GET', resume)),
+      );
+
+      expectLoginPage(login, tx);
+      _expectNoDeviceSignup(login);
+      final googleLinks = login
+          .querySelectorAll('a[href]')
+          .map((anchor) => resume.resolve(anchor.attributes['href']!))
+          .where((link) => link.path == '/api/auth/google/start');
+      expect(
+        googleLinks,
+        hasLength(1),
+        reason: 'a Google sign-in link on OAuth login',
+      );
+      expect(googleLinks.single.origin, fixture.origin);
+      expect(googleLinks.single.queryParametersAll['returnTo'], [resumePath]);
+    },
+  );
 
   test(
     'signed-in users see the full access heading and only requested scopes pre-ticked',
@@ -391,4 +394,35 @@ void _expectTerms(Document page, {required bool russian}) {
     ),
     reason: 'one assistant terms paragraph covers all five disclosures',
   );
+}
+
+void _expectNoDeviceSignup(Document login) {
+  final deviceSignup = RegExp(
+    r'\b(?:device[\s_/-]*(?:seed|key)|mnemonic|'
+    r'(?:private|public)[\s_/-]*key|seed(?:[\s_/-]*phrase)?)\b',
+    caseSensitive: false,
+  );
+  final controls = login.querySelectorAll('form, a, button, input');
+  const attributes = [
+    'action',
+    'formaction',
+    'href',
+    'id',
+    'name',
+    'placeholder',
+    'aria-label',
+    'autocomplete',
+  ];
+  for (final control in controls) {
+    final markers = [
+      for (final attribute in attributes) ?control.attributes[attribute],
+      if (control.localName == 'button' || control.localName == 'a')
+        control.text,
+    ];
+    expect(
+      markers.where(deviceSignup.hasMatch),
+      isEmpty,
+      reason: control.outerHtml,
+    );
+  }
 }

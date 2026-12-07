@@ -180,6 +180,7 @@ part 'm0365.dart';
 part 'm0366.dart';
 part 'm0367.dart';
 part 'm0368.dart';
+part 'm0369.dart';
 
 /// `m0193` is a squashed baseline, not an ordinary migration: it is a generated
 /// `pg_dump` of the schema that `m0001`…`m0192` (plus the out-of-band `0161a`
@@ -381,6 +382,7 @@ final _allMigrations = <Migration>[
   m0366,
   m0367,
   m0368,
+  m0369,
 ];
 
 /// Test inventory in the exact order passed to migrant.

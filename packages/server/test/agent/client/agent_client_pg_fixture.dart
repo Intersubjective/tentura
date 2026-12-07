@@ -16,6 +16,9 @@ Future<Connection> setUpAgentClientDatabase(
   bool? isNeedInvite,
   int? maxConnectionCount,
   bool captureOutgoingEmail = false,
+  String? googleClientId,
+  String? googleClientSecret,
+  bool? oauthPreloadEnabled,
 }) async {
   final session = await setUpDisposablePgWriter(target: target);
   final previousWarning = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
@@ -45,6 +48,9 @@ Future<Connection> setUpAgentClientDatabase(
       genealogyNodeKeySecret: 'agent-client-test',
       isNeedInvite: isNeedInvite,
       maxConnectionCount: maxConnectionCount,
+      googleClientId: googleClientId,
+      googleClientSecret: googleClientSecret,
+      oauthPreloadEnabled: oauthPreloadEnabled,
       resendApiKey: captureOutgoingEmail ? 'test-resend-key' : null,
       resendFromEmail: captureOutgoingEmail
           ? 'Tentura <auth@tentura.test>'

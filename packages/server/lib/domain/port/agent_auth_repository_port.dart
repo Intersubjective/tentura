@@ -50,11 +50,26 @@ abstract interface class AgentAuthRepositoryPort {
     OAuthSessionBinding? binding,
   });
   Future<OAuthAuthorizeTransaction?> readAuthorization(String id);
-  Future<bool> bindAuthorization(String id, OAuthSessionBinding binding);
+  Future<bool> bindAuthorization(
+    String id,
+    OAuthSessionBinding binding, {
+    bool forProfileSetup = false,
+  });
+
+  Future<void> requireAuthorizationProfileSetup(String id, String accountId);
 
   /// Within the decision transaction, consume only for the matching live
   /// session and CSRF proof, keeping session revocation ordered with the claim.
   Future<bool> consumeAuthorization({
+    required String id,
+    required String sessionTokenHash,
+    required String csrfHash,
+    required String incompleteDisplayName,
+  });
+
+  /// Claim the profile proof once, clearing the prerequisite in the same unit
+  /// of work as the account update.
+  Future<bool> claimAuthorizationProfileSetup({
     required String id,
     required String sessionTokenHash,
     required String csrfHash,

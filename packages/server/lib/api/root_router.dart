@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
+import 'package:tentura_server/domain/use_case/user_case.dart';
 
 import 'controllers/account_credentials_controller.dart';
 import 'controllers/account_profile_controller.dart';
@@ -35,6 +36,7 @@ import 'controllers/private_avatar_download_controller.dart';
 import 'controllers/push_action_controller.dart';
 import 'controllers/room_attachment_download_controller.dart';
 import 'controllers/session_controller.dart';
+import 'http/oauth_google_sign_in.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
 
@@ -112,6 +114,18 @@ class RootRouter {
   };
 
   Handler routeHandler() {
+    late final resources = AgentResourceRegistry(
+      GetIt.I<AgentAuthRepositoryPort>(),
+    );
+    late final oauthAuthorize = OAuthAuthorizeCase(
+      GetIt.I<AgentAuthRepositoryPort>(),
+      resources,
+      GetIt.I<CimdClientResolver>(),
+      GetIt.I<SessionCase>(),
+      GetIt.I<MutatingUnitOfWorkPort>(),
+      termsVersion: _env.agentTermsVersion,
+      users: GetIt.I<UserCase>(),
+    );
     final router = Router().plus
       ..use(
         logRequests(
@@ -164,7 +178,7 @@ class RootRouter {
         use: _authMiddleware.verifyBearerJwt,
       )
       ..get(
-        '/api/auth/google/start',
+        oauthGoogleStartPath,
         _authGoogleController.start,
       )
       ..post(
@@ -178,7 +192,12 @@ class RootRouter {
       )
       ..get(
         '/api/auth/google/callback',
-        _authGoogleController.callback,
+        (Request request) => _authGoogleController.callback(
+          request,
+          onNewOAuthAccount: _env.agentApiEnabled
+              ? oauthAuthorize.requireProfileSetup
+              : null,
+        ),
       )
       ..post(
         '/api/v2/auth/email/start',
@@ -282,21 +301,13 @@ class RootRouter {
 
     if (_env.agentApiEnabled) {
       final issuer = Uri.parse(_env.serverUri.origin);
-      late final repository = GetIt.I<AgentAuthRepositoryPort>();
-      late final resources = AgentResourceRegistry(repository);
       late final discovery = OAuthDiscoveryController(issuer, resources);
       late final authorize = OAuthAuthorizeController(
-        OAuthAuthorizeCase(
-          repository,
-          resources,
-          GetIt.I<CimdClientResolver>(),
-          GetIt.I<SessionCase>(),
-          GetIt.I<MutatingUnitOfWorkPort>(),
-          termsVersion: _env.agentTermsVersion,
-        ),
+        oauthAuthorize,
         issuer,
         _authEmailController,
         needInvite: _env.isNeedInvite,
+        googleEnabled: _authGoogleController.isConfigured,
       );
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;
       router
@@ -319,6 +330,10 @@ class RootRouter {
         ..post(
           oauthEmailCodePath,
           (Request request) => authorize.confirmEmailCode(request),
+        )
+        ..post(
+          oauthProfilePath,
+          (Request request) => authorize.saveProfile(request),
         )
         ..get(
           protectedResource,

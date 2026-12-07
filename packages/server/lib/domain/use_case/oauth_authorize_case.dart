@@ -7,18 +7,43 @@ import 'package:uuid/uuid.dart';
 import '../entity/agent_auth.dart';
 import '../port/agent_auth_repository_port.dart';
 import '../port/mutating_unit_of_work_port.dart';
+import '../util/email_auth_util.dart';
 import 'agent_resource_registry.dart';
 import 'cimd_client_resolver.dart';
 import 'session_case.dart';
+import 'user_case.dart';
 
 typedef OAuthApproval = ({List<String> scopes, AgentGrantPolicy policy});
-typedef OAuthAuthorizePage = ({String tx, OAuthConsentDetails? consent});
-typedef OAuthConsentDetails = ({
-  String csrf,
-  String clientName,
-  bool verified,
-  List<String> scopes,
-});
+typedef OAuthAuthorizePage = ({String tx, OAuthAuthorizeStep step});
+
+sealed class OAuthAuthorizeStep {
+  const OAuthAuthorizeStep();
+}
+
+final class OAuthSignIn extends OAuthAuthorizeStep {
+  const OAuthSignIn();
+}
+
+final class OAuthProfileSetup extends OAuthAuthorizeStep {
+  const OAuthProfileSetup({required this.csrf, required this.displayName});
+
+  final String csrf;
+  final String displayName;
+}
+
+final class OAuthConsentDetails extends OAuthAuthorizeStep {
+  const OAuthConsentDetails({
+    required this.csrf,
+    required this.clientName,
+    required this.verified,
+    required this.scopes,
+  });
+
+  final String csrf;
+  final String clientName;
+  final bool verified;
+  final List<String> scopes;
+}
 
 final class OAuthAuthorizeCase {
   const OAuthAuthorizeCase(
@@ -28,6 +53,7 @@ final class OAuthAuthorizeCase {
     this._sessions,
     this._unitOfWork, {
     required this._termsVersion,
+    required this._users,
   });
 
   final AgentAuthRepositoryPort _repository;
@@ -35,6 +61,7 @@ final class OAuthAuthorizeCase {
   final CimdClientResolver _cimd;
   final SessionCase _sessions;
   final MutatingUnitOfWorkPort _unitOfWork;
+  final UserCase _users;
   final String _termsVersion;
 
   Future<OAuthAuthorizePage?> begin({
@@ -71,39 +98,102 @@ final class OAuthAuthorizeCase {
     return _page(request, sessionToken);
   }
 
-  Future<OAuthAuthorizePage?> resume(String tx, String? sessionToken) async {
+  Future<OAuthAuthorizePage?> resume(
+    String tx,
+    String? sessionToken, {
+    bool showProfileSetup = false,
+  }) async {
     final transaction = await _repository.readAuthorization(tx);
-    final request = transaction?.request;
-    if (request == null || !request.expiresAt.isAfter(DateTime.timestamp())) {
+    if (transaction == null ||
+        !transaction.request.expiresAt.isAfter(DateTime.timestamp())) {
       return null;
     }
-    return _page(request, sessionToken);
+    return _page(
+      transaction.request,
+      sessionToken,
+      showProfileSetup: showProfileSetup,
+      profileSetupUserId: transaction.profileSetupUserId,
+    );
   }
+
+  Future<void> requireProfileSetup(String tx, String accountId) =>
+      _repository.requireAuthorizationProfileSetup(tx, accountId);
 
   Future<OAuthAuthorizePage?> _page(
     OAuthAuthorizeRequest request,
-    String? sessionToken,
-  ) async {
+    String? sessionToken, {
+    bool showProfileSetup = false,
+    String? profileSetupUserId,
+  }) async {
     final tx = request.id;
     final session = await _sessions.resolveSession(sessionToken);
-    if (session == null) return (tx: tx, consent: null);
+    if (session == null) return (tx: tx, step: const OAuthSignIn());
 
-    final client = await _repository.readClientPresentation(request.clientId);
-    if (client == null) return null;
+    final user = await _users.getProfile(id: session.accountId);
+    final hasNoName = user.displayName == kNewMemberDisplayName;
+    final needsProfile =
+        showProfileSetup ||
+        hasNoName ||
+        profileSetupUserId == session.accountId;
     final csrf = _newToken();
     final bound = await _repository.bindAuthorization(
       tx,
-      (sessionId: session.id, userId: session.accountId, csrfHash: _hash(csrf)),
+      (
+        sessionId: session.id,
+        userId: session.accountId,
+        csrfHash: needsProfile ? _profileHash(csrf) : _hash(csrf),
+      ),
+      forProfileSetup: needsProfile,
     );
     if (!bound) return null;
+    if (needsProfile) {
+      return (
+        tx: tx,
+        step: OAuthProfileSetup(
+          csrf: csrf,
+          displayName: hasNoName ? '' : user.displayName,
+        ),
+      );
+    }
+
+    final client = await _repository.readClientPresentation(request.clientId);
+    if (client == null) return null;
     return (
       tx: tx,
-      consent: (
+      step: OAuthConsentDetails(
         csrf: csrf,
         clientName: client.name ?? request.clientId,
         verified: client.verified,
         scopes: request.scopes,
       ),
+    );
+  }
+
+  Future<bool> saveProfile({
+    required String tx,
+    required String sessionToken,
+    required String csrf,
+    required String displayName,
+    required bool discoverability,
+  }) async {
+    final session = await _sessions.resolveSession(sessionToken);
+    if (session == null) return false;
+    return _unitOfWork.run(
+      actorUserId: session.accountId,
+      action: () async {
+        final claimed = await _repository.claimAuthorizationProfileSetup(
+          id: tx,
+          sessionTokenHash: SessionCase.hashToken(sessionToken),
+          csrfHash: _profileHash(csrf),
+        );
+        if (!claimed) return false;
+        await _users.updateProfile(
+          id: session.accountId,
+          displayName: displayName,
+          discoverability: discoverability,
+        );
+        return true;
+      },
     );
   }
 
@@ -126,6 +216,7 @@ final class OAuthAuthorizeCase {
         id: tx,
         sessionTokenHash: SessionCase.hashToken(sessionToken),
         csrfHash: _hash(csrf),
+        incompleteDisplayName: kNewMemberDisplayName,
       );
       if (!consumed) return null;
 
@@ -182,3 +273,5 @@ String _newToken() {
 }
 
 String _hash(String token) => sha256.convert(utf8.encode(token)).toString();
+
+String _profileHash(String token) => _hash('profile:$token');

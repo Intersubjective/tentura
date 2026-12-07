@@ -46,6 +46,71 @@ void expectLoginPage(Document document, String tx, {bool russian = false}) {
   );
 }
 
+void expectConsentDecision(Document document, Uri pageUri, String tx) {
+  for (final decision in ['approve', 'deny']) {
+    final control = document.querySelector(
+      'button[name="decision"][value="$decision"], '
+      'input[type="submit"][name="decision"][value="$decision"]',
+    );
+    expect(control, isNotNull, reason: 'consent offers $decision');
+    final form = RenderedOAuthForm.fromSubmit(document, control!, pageUri);
+    expect(form.action.path, '/oauth/authorize/decision');
+    expect(form.fields['tx'], [tx]);
+    expect(form.fields['csrf'], [isNotEmpty]);
+    expect(form.fields['decision'], [decision]);
+  }
+}
+
+const _nameInput =
+    'input[name="displayName"], input[name="display_name"], '
+    'input[autocomplete="name"]';
+const _discoverability =
+    '[name="discoverability"], [name="emailDiscoverability"], '
+    '[name="email_discoverability"]';
+const _decisions =
+    '[name="decision"][value="approve"], '
+    '[name="decision"][value="deny"]';
+
+({RenderedOAuthForm form, String nameField, List<Element> choices})
+expectProfileSetupForm(
+  Document page,
+  Uri uri,
+) {
+  expect(
+    page.querySelector(_decisions),
+    isNull,
+    reason: 'profile setup precedes consent',
+  );
+  final name = page.querySelector(_nameInput);
+  expect(name, isNotNull, reason: 'a display-name field on profile setup');
+  final nameField = name!.attributes['name'];
+  expect(nameField, isNotEmpty);
+  final profileForm = page
+      .querySelectorAll('form')
+      .singleWhere(
+        (form) => form.querySelector(_nameInput) == name,
+      );
+  final choices = profileForm
+      .querySelectorAll(_discoverability)
+      .where((control) => !control.attributes.containsKey('disabled'))
+      .where(
+        (control) =>
+            control.localName == 'select' ||
+            ['checkbox', 'radio'].contains(control.attributes['type']),
+      )
+      .toList();
+  expect(choices, isNotEmpty, reason: 'an email discoverability choice');
+  final submit = profileForm.querySelector(
+    'button:not([type]), button[type="submit"], input[type="submit"]',
+  );
+  expect(submit, isNotNull, reason: 'profile setup can be submitted');
+  return (
+    form: RenderedOAuthForm.fromSubmit(page, submit!, uri),
+    nameField: nameField!,
+    choices: choices,
+  );
+}
+
 List<Element> consentScopes(Document document) {
   final checkboxes = document.querySelectorAll('input[type="checkbox"]');
   final field = checkboxes

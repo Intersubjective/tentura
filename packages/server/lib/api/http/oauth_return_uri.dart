@@ -65,12 +65,21 @@ String destinationAfterOAuthCallback({
     }
     return publicOrigin.endsWith('/') ? publicOrigin : '$publicOrigin/';
   }
+  final uri = Uri.parse(returnTo);
+  if (uri.path == '/oauth/authorize' && isNewAccount) {
+    return uri
+        .replace(queryParameters: {...uri.queryParametersAll, 'new': '1'})
+        .toString();
+  }
   return appendSignedInIfInvite(
     returnTo,
     isNewAccount: isNewAccount,
     requestLapsed: requestLapsed,
   );
 }
+
+bool isOAuthReturnTo(String returnTo) =>
+    Uri.parse(returnTo).path.startsWith('/oauth/');
 
 String oauthAuthorizeReturnTo(String tx) =>
     Uri(path: '/oauth/authorize', queryParameters: {'tx': tx}).toString();

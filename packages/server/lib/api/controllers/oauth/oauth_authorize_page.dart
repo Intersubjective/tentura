@@ -2,14 +2,21 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
+
+import '../../http/oauth_google_sign_in.dart';
+import '../../http/oauth_return_uri.dart';
 
 const oauthDecisionPath = '/oauth/authorize/decision';
 const oauthEmailStartPath = '/oauth/authorize/email/start';
 const oauthEmailCodePath = '/oauth/authorize/email/code';
+const oauthProfilePath = '/oauth/authorize/profile';
 
 enum OAuthEmailFeedback { invalidEmail, codeRefused }
+
+enum OAuthProfileFeedback { invalidDisplayName, missingDiscoverability }
 
 final oauthAuthorizeStyleHash = base64Encode(
   sha256.convert(utf8.encode(_stylesheet)).bytes,
@@ -19,14 +26,33 @@ String renderOAuthAuthorizePage(
   OAuthAuthorizePage page, {
   required bool ru,
   required bool needInvite,
+  required bool googleEnabled,
   String? attemptId,
   OAuthEmailFeedback? feedback,
+  OAuthProfileFeedback? profileFeedback,
 }) {
-  final consent = page.consent;
-  final title = consent == null
-      ? (ru ? 'Вход в Tentura' : 'Sign in to Tentura')
-      : (ru ? 'Доступ помощника' : 'Assistant access');
   final tx = _hidden('tx', page.tx);
+  final (title, content) = switch (page.step) {
+    OAuthSignIn() => (
+      ru ? 'Вход в Tentura' : 'Sign in to Tentura',
+      _renderLogin(
+        tx,
+        ru: ru,
+        needInvite: needInvite,
+        googleReturnTo: googleEnabled ? oauthAuthorizeReturnTo(page.tx) : null,
+        attemptId: attemptId,
+        feedback: feedback,
+      ),
+    ),
+    final OAuthProfileSetup setup => (
+      ru ? 'Настройте профиль' : 'Set up your profile',
+      _renderProfileSetup(setup, tx, ru: ru, feedback: profileFeedback),
+    ),
+    final OAuthConsentDetails consent => (
+      ru ? 'Доступ помощника' : 'Assistant access',
+      _renderConsent(consent, tx, ru: ru),
+    ),
+  };
   return '''
 <!doctype html>
 <html lang="${ru ? 'ru' : 'en'}">
@@ -39,7 +65,7 @@ String renderOAuthAuthorizePage(
 <body>
   <main>
     <h1>$title</h1>
-    ${consent == null ? _renderLogin(tx, ru: ru, needInvite: needInvite, attemptId: attemptId, feedback: feedback) : _renderConsent(consent, tx, ru: ru)}
+    $content
   </main>
 </body>
 </html>
@@ -50,6 +76,7 @@ String _renderLogin(
   String tx, {
   required bool ru,
   required bool needInvite,
+  required String? googleReturnTo,
   required String? attemptId,
   required OAuthEmailFeedback? feedback,
 }) {
@@ -82,6 +109,11 @@ String _renderLogin(
     <input name="inviteCode">
   </label>'''
       : '';
+  final google = googleReturnTo == null
+      ? ''
+      : '''
+<p><a href="${_escape.convert(oauthGoogleStartUrl(googleReturnTo))}">${ru ? 'Войти через Google' : 'Sign in with Google'}</a></p>
+${needInvite ? renderOAuthGoogleInviteForm(googleReturnTo, ru: ru) : ''}''';
   return '''
 ${message == null ? '' : '<p role="alert">$message</p>'}
 $codeForm
@@ -92,6 +124,41 @@ $codeForm
   </label>
   $invite
   <button type="submit">${ru ? 'Отправить код' : 'Send email code'}</button>
+</form>
+$google''';
+}
+
+String _renderProfileSetup(
+  OAuthProfileSetup setup,
+  String tx, {
+  required bool ru,
+  required OAuthProfileFeedback? feedback,
+}) {
+  final error = switch (feedback) {
+    OAuthProfileFeedback.invalidDisplayName =>
+      ru
+          ? 'Укажите имя длиной от $kTitleMinLength до $kTitleMaxLength символов вместо имени по умолчанию.'
+          : 'Choose a display name between $kTitleMinLength and $kTitleMaxLength characters other than the default name.',
+    OAuthProfileFeedback.missingDiscoverability =>
+      ru
+          ? 'Выберите, могут ли вас найти по электронной почте.'
+          : 'Choose whether people can find you by email.',
+    null => null,
+  };
+  return '''
+${error == null ? '' : '<p role="alert">$error</p>'}
+<form method="post" action="$oauthProfilePath">
+  $tx
+  ${_hidden('csrf', setup.csrf)}
+  <label class="policy">${ru ? 'Имя' : 'Display name'}
+    <input name="displayName" autocomplete="name" maxlength="$kTitleMaxLength" value="${_escape.convert(setup.displayName)}" required>
+  </label>
+  <fieldset>
+    <legend>${ru ? 'Те, у кого есть мой адрес электронной почты, могут узнать, что я в Tentura' : "People who have my email can see I'm on Tentura"}</legend>
+    <label><input type="radio" name="discoverability" value="true" required> ${ru ? 'Да' : 'Yes'}</label>
+    <label><input type="radio" name="discoverability" value="false"> ${ru ? 'Нет' : 'No'}</label>
+  </fieldset>
+  <button class="primary" type="submit">${ru ? 'Продолжить' : 'Continue'}</button>
 </form>''';
 }
 

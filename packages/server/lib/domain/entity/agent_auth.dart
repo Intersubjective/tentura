@@ -110,4 +110,5 @@ typedef OAuthAuthorizeTransaction = ({
   OAuthAuthorizeRequest request,
   DateTime createdAt,
   OAuthSessionBinding? binding,
+  String? profileSetupUserId,
 });
