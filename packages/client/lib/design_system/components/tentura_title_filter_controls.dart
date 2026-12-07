@@ -12,6 +12,7 @@ import 'tentura_top_bar_control.dart';
 class TenturaTitleFilterControls extends StatelessWidget {
   const TenturaTitleFilterControls({
     required this.title,
+    this.showTitle = true,
     required this.filterLabel,
     required this.filterTooltip,
     required this.onFilterPressed,
@@ -20,6 +21,10 @@ class TenturaTitleFilterControls extends StatelessWidget {
   });
 
   final String title;
+
+  /// Hide the title while its page heading is visible. Keep the same width
+  /// budget for control labels across the title handoff.
+  final bool showTitle;
   final String filterLabel;
   final String filterTooltip;
   final VoidCallback onFilterPressed;
@@ -70,15 +75,17 @@ class TenturaTitleFilterControls extends StatelessWidget {
           Expanded(
             child: Row(
               children: [
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: titleStyle,
+                if (showTitle) ...[
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: titleStyle,
+                    ),
                   ),
-                ),
-                SizedBox(width: tt.iconTextGap),
+                  SizedBox(width: tt.iconTextGap),
+                ],
                 if (collapseFilter)
                   Flexible(child: filter)
                 else

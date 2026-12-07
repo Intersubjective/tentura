@@ -51,9 +51,10 @@ import 'for_you_empty_state.dart';
 
 /// Activity redesign body: pinned offers, then activity-surface stream (§5).
 class ActivityStreamView extends StatefulWidget {
-  const ActivityStreamView({this.scrollController, super.key});
+  const ActivityStreamView({this.scrollController, this.pageTitle, super.key});
 
   final ScrollController? scrollController;
+  final Widget? pageTitle;
 
   /// One bounded offer card height (UNIT 15); scroll past → held-back live arrivals.
   static const scrolledAwayThreshold = 180.0;
@@ -382,6 +383,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                   children: [
                     _ActivityStreamScrollBody(
                       scrollController: _scrollController,
+                      pageTitle: widget.pageTitle,
                       offersState: offersState,
                       streamState: streamState,
                       onRefresh: _refreshBoth,
@@ -465,6 +467,7 @@ class _ActivityNewItemsPill extends StatelessWidget {
 class _ActivityStreamScrollBody extends StatelessWidget {
   const _ActivityStreamScrollBody({
     required this.scrollController,
+    required this.pageTitle,
     required this.offersState,
     required this.streamState,
     required this.onRefresh,
@@ -476,6 +479,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   });
 
   final ScrollController scrollController;
+  final Widget? pageTitle;
   final ActivityOffersState offersState;
   final UpdatesFeedState streamState;
   final Future<void> Function() onRefresh;
@@ -528,6 +532,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     );
 
     final slivers = <Widget>[
+      ?pageTitle,
       if (pinnedZoneHasRows)
         SliverToBoxAdapter(
           child: Padding(

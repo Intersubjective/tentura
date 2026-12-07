@@ -13,6 +13,7 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
@@ -44,6 +45,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
 import '../../support/noop_attention_actor_profiles.dart';
+import '../../support/root_title_expectations.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
@@ -134,6 +137,10 @@ final class _ForwardRepo implements ForwardRepository {
 }
 
 class _AttentionRepo extends AttentionRepositoryFake {
+  _AttentionRepo(this.items);
+
+  final List<AttentionReceipt> items;
+
   @override
   Future<AttentionFeed> fetch({
     required AttentionView view,
@@ -141,9 +148,9 @@ class _AttentionRepo extends AttentionRepositoryFake {
     String? search,
     int limit = 50,
     AttentionSurface? surface,
-  }) async => const AttentionFeed(
-    summary: AttentionSummary(),
-    page: AttentionFeedPage(),
+  }) async => AttentionFeed(
+    summary: const AttentionSummary(),
+    page: AttentionFeedPage(items: items),
   );
 
   @override
@@ -195,6 +202,7 @@ late TestRealtimeSyncPort _syncPort;
 Future<void> _pumpInbox(
   WidgetTester tester, {
   List<PostSummary> posts = const [],
+  List<AttentionReceipt> activity = const [],
   Size logicalSize = const Size(800, 800),
   bool conversations = true,
 }) async {
@@ -207,7 +215,7 @@ Future<void> _pumpInbox(
   final sync = buildTestRealtimeSync();
   _syncPort = sync.port;
   final attention = buildAttentionCase(
-    repository: _AttentionRepo(),
+    repository: _AttentionRepo(activity),
     accounts: accounts,
     realtimeSyncCase: sync.case_,
     blockCase: noopBlockCase(),
@@ -293,7 +301,9 @@ Future<void> _pumpInbox(
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
-            data: MediaQueryData(size: logicalSize),
+            data: MediaQueryData.fromView(
+              tester.view,
+            ).copyWith(size: logicalSize),
             child: TenturaResponsiveScope(
               child: conversations
                   ? ConversationsScreen(
@@ -339,6 +349,62 @@ void _emitPostsChange() => _syncPort.emitChange(
 );
 
 void main() {
+  group('Home scroll-linked page title', () {
+    for (final (label, conversations) in [
+      ('Posts', true),
+      ('Activity', false),
+    ]) {
+      testWidgets(
+        '$label moves its title from the list to the toolbar in Russian',
+        (tester) async {
+          const size = Size(375, 667);
+          await tester.runAsync(loadBundledBodyFont);
+          useTitleTestViewport(tester, size, 1.3);
+          await _pumpInbox(
+            tester,
+            logicalSize: size,
+            conversations: conversations,
+            posts: [
+              if (conversations)
+                for (var i = 0; i < 24; i++) _unreadPost('post-$i'),
+            ],
+            activity: [
+              if (!conversations)
+                for (var i = 0; i < 24; i++)
+                  AttentionReceipt(
+                    id: 'help-$i',
+                    category: 'requestProgress',
+                    kind: 'helpOfferSubmitted',
+                    priority: 'normal',
+                    title: 'Предложена помощь',
+                    body: 'Уборка парка $i',
+                    actionUrl: '/#/view?id=beacon-$i',
+                    createdAt: DateTime.utc(2026, 6, 19, 16, i),
+                    collapsedCount: 1,
+                    presentationKey: 'help_offer_submitted',
+                    presentationPayloadJson: '{}',
+                    surface: AttentionSurface.activity,
+                    beaconId: 'beacon-$i',
+                    itemKind: AttentionItemKind.requestActivity,
+                  ),
+            ],
+          );
+          final screen = find.byType(
+            conversations ? ConversationsScreen : InboxScreen,
+          );
+          final l10n = L10n.of(tester.element(screen))!;
+          await expectRootTitleHandoff(
+            tester,
+            screen: screen,
+            scroll: verticalRootScroll(screen),
+            title: conversations ? l10n.activityTabConversations : l10n.inbox,
+            returnToTop: false,
+          );
+        },
+      );
+    }
+  });
+
   testWidgets('Activity shows «Для вас» alone, with no tabs', (tester) async {
     await _pumpInbox(tester, posts: [_unreadPost('Pa')], conversations: false);
 

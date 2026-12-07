@@ -3,7 +3,77 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
+import '../support/root_title_expectations.dart';
+import '../support/typography_expectations.dart';
+
 void main() {
+  testWidgets(
+    'a scaled toolbar fits its title and folds a wide action into an icon',
+    (tester) async {
+      const size = Size(375, 667);
+      const title = 'Запросы';
+      const label = 'Помощь предложена';
+      const tooltip = 'Фильтр списка';
+      const account = Key('account');
+      var filterTaps = 0;
+      var accountTaps = 0;
+      await tester.runAsync(loadBundledBodyFont);
+      useTitleTestViewport(tester, size, 2);
+      await tester.pumpWidget(
+        _TopBarHarness(
+          size: size,
+          textScaler: const TextScaler.linear(2),
+          builder: (context) => Scaffold(
+            appBar: TenturaTopBar.of(
+              context,
+              title: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TenturaText.titleLarge(
+                  Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              actions: [
+                TenturaTopBarControl(
+                  label: label,
+                  icon: Icons.filter_list,
+                  tooltip: tooltip,
+                  onPressed: () => filterTaps++,
+                ),
+              ],
+              account: IconButton(
+                key: account,
+                onPressed: () => accountTaps++,
+                icon: const Icon(Icons.person),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      final bar = tester.getRect(find.byType(AppBar));
+      final compactFilter = find.widgetWithIcon(IconButton, Icons.filter_list);
+      expect(compactFilter.hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(compactFilter).tooltip,
+        '$tooltip: $label',
+      );
+      expect(find.text(label), findsNothing);
+      expect(titleFits(tester, find.text(title), bar), isTrue);
+      for (final action in [compactFilter, find.byKey(account)]) {
+        final rect = tester.getRect(action);
+        expect(bar.inflate(0.5).contains(rect.topLeft), isTrue);
+        expect(bar.inflate(0.5).contains(rect.bottomRight), isTrue);
+        await tester.tap(action);
+        await tester.pump();
+      }
+      expect(filterTaps, 1);
+      expect(accountTaps, 1);
+    },
+  );
+
   testWidgets('the account entry sits at one spot with actions or a row', (
     tester,
   ) async {
@@ -375,10 +445,12 @@ class _TopBarHarness extends StatelessWidget {
   const _TopBarHarness({
     required this.size,
     required this.builder,
+    this.textScaler = TextScaler.noScaling,
   });
 
   final Size size;
   final WidgetBuilder builder;
+  final TextScaler textScaler;
 
   @override
   Widget build(BuildContext context) {
@@ -386,7 +458,7 @@ class _TopBarHarness extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: TenturaTheme.light(),
       home: MediaQuery(
-        data: MediaQueryData(size: size),
+        data: MediaQueryData(size: size, textScaler: textScaler),
         child: TenturaResponsiveScope(
           child: Builder(builder: builder),
         ),

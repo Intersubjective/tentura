@@ -43,6 +43,8 @@ class ConversationsScreen extends StatefulWidget {
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   final _scrollController = ScrollController();
+  final _pageTitleKey = GlobalKey();
+  var _titleScrolledOff = false;
 
   /// The Post open in the chat pane beside the list (wide windows only).
   ({String postId, ({String id, Object token})? messageLink})? _selection;
@@ -203,6 +205,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           selector: (state) => state.filter,
           builder: (context, filter) => TenturaTitleFilterControls(
             title: l10n.activityTabConversations,
+            showTitle: _titleScrolledOff,
             filterLabel: postsFilterLabel(l10n, filter),
             filterTooltip: l10n.myWorkFilterMenuTooltip,
             onFilterPressed: () => unawaited(_showFilterMenu(context, l10n)),
@@ -221,12 +224,25 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       body: SafeArea(
         minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
         child: TenturaContentColumn(
-          child: PostsTabView(
-            canCreatePost: canCreatePost,
-            onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),
-            onOpenPost: _openPost,
-            onOpenPostParticipants: _openPostParticipants,
-            scrollController: _scrollController,
+          child: TenturaPageTitle.watchScroll(
+            context,
+            titleKey: _pageTitleKey,
+            onScrolledOff: (scrolled) {
+              if (scrolled != _titleScrolledOff) {
+                setState(() => _titleScrolledOff = scrolled);
+              }
+            },
+            child: PostsTabView(
+              canCreatePost: canCreatePost,
+              onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),
+              onOpenPost: _openPost,
+              onOpenPostParticipants: _openPostParticipants,
+              scrollController: _scrollController,
+              pageTitle: TenturaPageTitle(
+                key: _pageTitleKey,
+                title: l10n.activityTabConversations,
+              ),
+            ),
           ),
         ),
       ),

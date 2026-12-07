@@ -35,6 +35,8 @@ class InboxScreen extends StatefulWidget {
 class _InboxScreenState extends State<InboxScreen> {
   var _lastHandledReceiptsOpenCount = 0;
   final ScrollController _activityScrollController = ScrollController();
+  final _pageTitleKey = GlobalKey();
+  var _titleScrolledOff = false;
 
   @override
   void initState() {
@@ -123,11 +125,9 @@ class _InboxScreenState extends State<InboxScreen> {
                       alignment: useExpandedPane
                           ? TenturaTopBarAlignment.fullWidth
                           : TenturaTopBarAlignment.content,
-                      title: Text(
-                        l10n.inbox,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TenturaText.titleLarge(scheme.onSurface),
+                      title: TenturaPageTitle.toolbarTitle(
+                        context,
+                        _titleScrolledOff ? l10n.inbox : null,
                       ),
                       actions: [
                         const _ActivityDismissAllButton(),
@@ -140,9 +140,22 @@ class _InboxScreenState extends State<InboxScreen> {
                         horizontal: tt.screenHPadding,
                       ),
                       child: TenturaContentColumn(
-                        child: _inboxActivityFeedBody(
+                        child: TenturaPageTitle.watchScroll(
                           context,
-                          scrollController: _activityScrollController,
+                          titleKey: _pageTitleKey,
+                          onScrolledOff: (scrolled) {
+                            if (scrolled != _titleScrolledOff) {
+                              setState(() => _titleScrolledOff = scrolled);
+                            }
+                          },
+                          child: _inboxActivityFeedBody(
+                            context,
+                            scrollController: _activityScrollController,
+                            pageTitle: TenturaPageTitle.sliver(
+                              key: _pageTitleKey,
+                              title: l10n.inbox,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -212,6 +225,7 @@ class _InboxMovedSnackBarDismisser extends StatelessWidget {
 Widget _inboxActivityFeedBody(
   BuildContext context, {
   required ScrollController scrollController,
+  required Widget pageTitle,
 }) {
   final userId = context.read<ProfileCubit>().state.profile.id;
   return MultiBlocProvider(
@@ -229,7 +243,10 @@ Widget _inboxActivityFeedBody(
         ),
       ),
     ],
-    child: ActivityStreamView(scrollController: scrollController),
+    child: ActivityStreamView(
+      scrollController: scrollController,
+      pageTitle: pageTitle,
+    ),
   );
 }
 

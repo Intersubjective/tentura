@@ -51,6 +51,8 @@ class MyWorkScreen extends StatefulWidget implements AutoRouteWrapper {
 
 class _MyWorkScreenState extends State<MyWorkScreen> {
   final ScrollController _listScrollController = ScrollController();
+  final _pageTitleKey = GlobalKey();
+  var _titleScrolledOff = false;
   final _cardKeys = <String, GlobalKey>{};
 
   GlobalKey _cardKey(String beaconId) =>
@@ -136,37 +138,12 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
         alignment: useExpandedPane
             ? TenturaTopBarAlignment.fullWidth
             : TenturaTopBarAlignment.content,
-        title: useCompactTopBar
-            ? const SizedBox.shrink()
-            : LayoutBuilder(
-                builder: (context, constraints) {
-                  // NavigationToolbar can leave the title slot narrower
-                  // than one control while its leading and actions are
-                  // being measured. Keep the compact custom row unchanged;
-                  // on this transient non-compact path, omit controls that
-                  // cannot retain their tap target instead of overflowing.
-                  if (constraints.maxWidth < tt.buttonHeight) {
-                    return const SizedBox.shrink();
-                  }
-                  return const _MyWorkTitleControls();
-                },
-              ),
-        actions: useCompactTopBar || HomeRailLayout.usesExtendedRail(context)
+        title: _MyWorkTitleControls(
+          showTitle: _titleScrolledOff,
+        ),
+        actions: HomeRailLayout.usesExtendedRail(context)
             ? null
             : [createButton],
-        // NavigationToolbar balances its middle against the full trailing
-        // action width. With filter + sort in the middle and two actions at
-        // 390px, that can leave only a few pixels for the middle Row. The
-        // compact bar is one explicit flex row so the filter owns the
-        // shrinkable remainder while sort and icon actions keep tap targets.
-        row: useCompactTopBar
-            ? Row(
-                children: [
-                  const Expanded(child: _MyWorkTitleControls()),
-                  createButton,
-                ],
-              )
-            : null,
         account: useCompactTopBar
             ? const HomeAccountAvatarButton()
             : homeTopBarAccount(context),
@@ -176,9 +153,22 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
       ),
       body: SafeArea(
         minimum: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-        child: _MyWorkBody(
-          listScrollController: _listScrollController,
-          cardKey: _cardKey,
+        child: TenturaPageTitle.watchScroll(
+          context,
+          titleKey: _pageTitleKey,
+          onScrolledOff: (scrolled) {
+            if (scrolled != _titleScrolledOff) {
+              setState(() => _titleScrolledOff = scrolled);
+            }
+          },
+          child: _MyWorkBody(
+            listScrollController: _listScrollController,
+            cardKey: _cardKey,
+            pageTitle: TenturaPageTitle.sliver(
+              key: _pageTitleKey,
+              title: l10n.myWork,
+            ),
+          ),
         ),
       ),
     );
@@ -252,7 +242,9 @@ Future<void> _showMyWorkFilterMenu(
 /// the current filter and sort; when the bar is too narrow for them, the sort
 /// and then the filter turn into icon buttons (labels move to tooltips).
 class _MyWorkTitleControls extends StatelessWidget {
-  const _MyWorkTitleControls();
+  const _MyWorkTitleControls({required this.showTitle});
+
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -265,6 +257,7 @@ class _MyWorkTitleControls extends StatelessWidget {
       selector: (s) => (filter: s.filter, sort: s.sort),
       builder: (context, view) => TenturaTitleFilterControls(
         title: l10n.myWork,
+        showTitle: showTitle,
         filterLabel: myWorkFilterDisplayLabel(
           l10n,
           view.filter,
@@ -348,10 +341,12 @@ class _MyWorkBody extends StatelessWidget {
   const _MyWorkBody({
     required this.listScrollController,
     required this.cardKey,
+    required this.pageTitle,
   });
 
   final ScrollController listScrollController;
   final GlobalKey Function(String beaconId) cardKey;
+  final Widget pageTitle;
 
   bool _shouldRebuild(MyWorkState p, MyWorkState c) {
     if (p.firstLoadDone != c.firstLoadDone ||
@@ -397,6 +392,7 @@ class _MyWorkBody extends StatelessWidget {
             tt: tt,
             scrollController: listScrollController,
             cardKey: cardKey,
+            pageTitle: pageTitle,
           );
           return TenturaFirstLoadGate(
             ready: state.firstLoadDone,
@@ -466,6 +462,7 @@ class _MyWorkListBody extends StatelessWidget {
     required this.tt,
     required this.scrollController,
     required this.cardKey,
+    required this.pageTitle,
   });
 
   final MyWorkState state;
@@ -474,6 +471,7 @@ class _MyWorkListBody extends StatelessWidget {
   final TenturaTokens tt;
   final ScrollController scrollController;
   final GlobalKey Function(String beaconId) cardKey;
+  final Widget pageTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -526,6 +524,7 @@ class _MyWorkListBody extends StatelessWidget {
                   controller: scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
+                    pageTitle,
                     explainer,
                     switch (decision) {
                       OrientationDecision.show => SliverToBoxAdapter(
@@ -603,6 +602,7 @@ class _MyWorkListBody extends StatelessWidget {
         controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          pageTitle,
           explainer,
           ..._myWorkRedesignSlivers(
             context: context,

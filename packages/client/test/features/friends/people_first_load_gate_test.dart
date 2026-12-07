@@ -39,6 +39,7 @@ import 'package:tentura/ui/widget/presence_avatar.dart';
 
 import '../../support/avatar_rating_paints.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../support/root_title_expectations.dart';
 import '../../support/profile_reach_wire.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import '../../support/fake_block_case.dart';
@@ -82,6 +83,64 @@ _Frame _frame() => (
 );
 
 void main() {
+  testWidgets(
+    'People moves its title from the list to the toolbar in Russian',
+    (tester) async {
+      await tester.runAsync(loadBundledBodyFont);
+      useTitleTestViewport(tester, kPhoneSurface, 1.3);
+      final harness = _FriendsHarness();
+      final screenCubit = ScreenCubit.local(harness.effects);
+      harness.friendsRepository.result = [
+        for (var i = 0; i < 24; i++)
+          _friend('person-$i').copyWith(displayName: 'Анна $i'),
+      ];
+      GetIt.I
+        ..registerSingleton<FriendsCubit>(harness.cubit)
+        ..registerSingleton<FriendsCase>(harness.friendsCase)
+        ..registerSingleton<AuthCase>(harness.authCase)
+        ..registerSingleton<InvitationRepository>(harness.invitations)
+        ..registerSingleton<UiEffectPort>(harness.effects);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await screenCubit.close();
+        await harness.dispose();
+        await GetIt.I.unregister<FriendsCubit>();
+        await GetIt.I.unregister<FriendsCase>();
+        await GetIt.I.unregister<AuthCase>();
+        await GetIt.I.unregister<InvitationRepository>();
+        await GetIt.I.unregister<UiEffectPort>();
+      });
+      harness.signIn();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TenturaResponsiveScope(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<ScreenCubit>.value(value: screenCubit),
+                BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
+                BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+              ],
+              child: const FriendsScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final screen = find.byType(FriendsScreen);
+      await expectRootTitleHandoff(
+        tester,
+        screen: screen,
+        scroll: verticalRootScroll(screen),
+        title: lookupL10n(const Locale('ru')).network,
+        returnToTop: false,
+      );
+    },
+  );
+
   testWidgets(
     'Roboto Flex typography fits the loaded People screen on a Russian phone',
     (tester) async {
