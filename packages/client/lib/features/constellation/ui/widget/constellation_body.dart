@@ -2439,7 +2439,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                       height: _tagViewDotRadius * 2,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Theme.of(context).colorScheme.outline,
+                        color: context.tt.divider,
                       ),
                     ),
                   ),

@@ -259,7 +259,7 @@ class _ComposerEmojiPickerState extends State<_ComposerEmojiPicker> {
             iconColor: cs.onSurfaceVariant,
             iconColorSelected: cs.primary,
             backspaceColor: cs.primary,
-            dividerColor: cs.outlineVariant,
+            dividerColor: context.tt.divider,
           ),
           bottomActionBarConfig: BottomActionBarConfig(
             backgroundColor: background,

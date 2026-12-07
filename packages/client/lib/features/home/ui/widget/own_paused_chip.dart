@@ -97,7 +97,7 @@ class OwnPausedChip extends StatelessWidget {
                     widthFactor: 1,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        border: Border.all(color: scheme.outlineVariant),
+                        border: Border.all(color: context.tt.outlineVariant),
                         borderRadius: radius,
                       ),
                       child: Padding(

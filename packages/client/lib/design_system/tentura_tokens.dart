@@ -12,9 +12,34 @@ import 'tentura_window_class.dart';
 class TenturaTokens extends ThemeExtension<TenturaTokens> {
   const TenturaTokens({
     required this.bg,
-    required this.surface,
-    required this.border,
-    required this.borderSubtle,
+    required this.card,
+    required this.inset,
+    required this.insetStrong,
+    required this.frame,
+    required this.navSurface,
+    required this.navDivider,
+    required this.paneBorder,
+    required this.divider,
+    required this.chipInCard,
+    required this.photoHairline,
+    required this.icon,
+    required this.outline,
+    required this.outlineVariant,
+    required this.addTagOutline,
+    required this.selection,
+    required this.onSelection,
+    required this.attention,
+    required this.onAttention,
+    required this.attentionContainer,
+    required this.onAttentionContainer,
+    required this.attentionInset,
+    required this.attentionInsetBorder,
+    required this.attentionCounter,
+    required this.onAttentionCounter,
+    required this.neutralCounter,
+    required this.onNeutralCounter,
+    required this.finishedTile,
+    required this.onFinishedTile,
     required this.text,
     required this.textMuted,
     required this.textFaint,
@@ -27,7 +52,6 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     required this.warn,
     required this.danger,
     required this.skyBorder,
-    required this.attentionHighlight,
     required this.cardRadius,
     required this.buttonRadius,
     required this.avatarSize,
@@ -81,9 +105,37 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   });
 
   final Color bg;
-  final Color surface;
-  final Color border;
-  final Color borderSubtle;
+  final Color card;
+  final Color inset;
+  final Color insetStrong;
+  final Color frame;
+  final Color navSurface;
+  final Color navDivider;
+  final Color paneBorder;
+  final Color divider;
+  final Color chipInCard;
+  final Color photoHairline;
+  final Color icon;
+  final Color outline;
+  final Color outlineVariant;
+  final Color addTagOutline;
+  final Color selection;
+  final Color onSelection;
+  final Color attention;
+  final Color onAttention;
+  final Color attentionContainer;
+  final Color onAttentionContainer;
+  final Color attentionInset;
+  final Color attentionInsetBorder;
+  final Color attentionCounter;
+  final Color onAttentionCounter;
+  final Color neutralCounter;
+  final Color onNeutralCounter;
+  final Color finishedTile;
+  final Color onFinishedTile;
+  Color get surface => card;
+  Color get border => divider;
+  Color get borderSubtle => divider;
 
   final Color text;
   final Color textMuted;
@@ -105,7 +157,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   final Color skyBorder;
 
   /// Border tone for transient attention and changed-field emphasis.
-  final Color attentionHighlight;
+  Color get attentionHighlight => attentionContainer;
 
   final double cardRadius;
   final double buttonRadius;
@@ -245,13 +297,38 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   /// Compact-density tokens whose colours come from [p].
   factory TenturaTokens.fromPalette(TenturaColorPalette p) => TenturaTokens(
     bg: p.bg,
-    surface: p.surface,
-    border: p.border,
-    borderSubtle: p.borderSubtle,
+    card: p.card,
+    inset: p.inset,
+    insetStrong: p.insetStrong,
+    frame: p.frame,
+    navSurface: p.navSurface,
+    navDivider: p.navDivider,
+    paneBorder: p.paneBorder,
+    divider: p.divider,
+    chipInCard: p.chipInCard,
+    photoHairline: p.photoHairline,
+    icon: p.icon,
+    outline: p.outline,
+    outlineVariant: p.outlineVariant,
+    addTagOutline: p.addTagOutline,
+    selection: p.selection,
+    onSelection: p.onSelection,
+    attention: p.attention,
+    onAttention: p.onAttention,
+    attentionContainer: p.attentionContainer,
+    onAttentionContainer: p.onAttentionContainer,
+    attentionInset: p.attentionInset,
+    attentionInsetBorder: p.attentionInsetBorder,
+    attentionCounter: p.attentionCounter,
+    onAttentionCounter: p.onAttentionCounter,
+    neutralCounter: p.neutralCounter,
+    onNeutralCounter: p.onNeutralCounter,
+    finishedTile: p.finishedTile,
+    onFinishedTile: p.onFinishedTile,
     text: p.text,
     textMuted: p.textMuted,
     textFaint: p.textFaint,
-    graphEdgePath: p.textMuted,
+    graphEdgePath: p.graphEdgePath,
     graphPhantomAccent: p.graphPhantomAccent,
     info: p.info,
     good: p.good,
@@ -260,7 +337,6 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     warn: p.warn,
     danger: p.danger,
     skyBorder: p.brandBorder,
-    attentionHighlight: p.brand,
     cardRadius: TenturaRadii.card,
     buttonRadius: TenturaRadii.button,
     avatarSize: 36,
@@ -436,6 +512,34 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   TenturaTokens copyWith({
     Color? bg,
     Color? surface,
+    Color? card,
+    Color? inset,
+    Color? insetStrong,
+    Color? frame,
+    Color? navSurface,
+    Color? navDivider,
+    Color? paneBorder,
+    Color? divider,
+    Color? chipInCard,
+    Color? photoHairline,
+    Color? icon,
+    Color? outline,
+    Color? outlineVariant,
+    Color? addTagOutline,
+    Color? selection,
+    Color? onSelection,
+    Color? attention,
+    Color? onAttention,
+    Color? attentionContainer,
+    Color? onAttentionContainer,
+    Color? attentionInset,
+    Color? attentionInsetBorder,
+    Color? attentionCounter,
+    Color? onAttentionCounter,
+    Color? neutralCounter,
+    Color? onNeutralCounter,
+    Color? finishedTile,
+    Color? onFinishedTile,
     Color? border,
     Color? borderSubtle,
     Color? text,
@@ -505,9 +609,35 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   }) {
     return TenturaTokens(
       bg: bg ?? this.bg,
-      surface: surface ?? this.surface,
-      border: border ?? this.border,
-      borderSubtle: borderSubtle ?? this.borderSubtle,
+      card: card ?? surface ?? this.card,
+      inset: inset ?? this.inset,
+      insetStrong: insetStrong ?? this.insetStrong,
+      frame: frame ?? this.frame,
+      navSurface: navSurface ?? this.navSurface,
+      navDivider: navDivider ?? this.navDivider,
+      paneBorder: paneBorder ?? this.paneBorder,
+      divider: divider ?? border ?? borderSubtle ?? this.divider,
+      chipInCard: chipInCard ?? this.chipInCard,
+      photoHairline: photoHairline ?? this.photoHairline,
+      icon: icon ?? this.icon,
+      outline: outline ?? this.outline,
+      outlineVariant: outlineVariant ?? this.outlineVariant,
+      addTagOutline: addTagOutline ?? this.addTagOutline,
+      selection: selection ?? this.selection,
+      onSelection: onSelection ?? this.onSelection,
+      attention: attention ?? this.attention,
+      onAttention: onAttention ?? this.onAttention,
+      attentionContainer:
+          attentionContainer ?? attentionHighlight ?? this.attentionContainer,
+      onAttentionContainer: onAttentionContainer ?? this.onAttentionContainer,
+      attentionInset: attentionInset ?? this.attentionInset,
+      attentionInsetBorder: attentionInsetBorder ?? this.attentionInsetBorder,
+      attentionCounter: attentionCounter ?? this.attentionCounter,
+      onAttentionCounter: onAttentionCounter ?? this.onAttentionCounter,
+      neutralCounter: neutralCounter ?? this.neutralCounter,
+      onNeutralCounter: onNeutralCounter ?? this.onNeutralCounter,
+      finishedTile: finishedTile ?? this.finishedTile,
+      onFinishedTile: onFinishedTile ?? this.onFinishedTile,
       text: text ?? this.text,
       textMuted: textMuted ?? this.textMuted,
       textFaint: textFaint ?? this.textFaint,
@@ -520,7 +650,6 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       warn: warn ?? this.warn,
       danger: danger ?? this.danger,
       skyBorder: skyBorder ?? this.skyBorder,
-      attentionHighlight: attentionHighlight ?? this.attentionHighlight,
       cardRadius: cardRadius ?? this.cardRadius,
       buttonRadius: buttonRadius ?? this.buttonRadius,
       avatarSize: avatarSize ?? this.avatarSize,
@@ -606,11 +735,43 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   @override
   TenturaTokens lerp(ThemeExtension<TenturaTokens>? other, double t) {
     if (other is! TenturaTokens) return this;
+    Color blend(Color from, Color to) => Color.lerp(from, to, t) ?? from;
     return TenturaTokens(
       bg: Color.lerp(bg, other.bg, t)!,
-      surface: Color.lerp(surface, other.surface, t)!,
-      border: Color.lerp(border, other.border, t)!,
-      borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t)!,
+      card: blend(card, other.card),
+      inset: blend(inset, other.inset),
+      insetStrong: blend(insetStrong, other.insetStrong),
+      frame: blend(frame, other.frame),
+      navSurface: blend(navSurface, other.navSurface),
+      navDivider: blend(navDivider, other.navDivider),
+      paneBorder: blend(paneBorder, other.paneBorder),
+      divider: blend(divider, other.divider),
+      chipInCard: blend(chipInCard, other.chipInCard),
+      photoHairline: blend(photoHairline, other.photoHairline),
+      icon: blend(icon, other.icon),
+      outline: blend(outline, other.outline),
+      outlineVariant: blend(outlineVariant, other.outlineVariant),
+      addTagOutline: blend(addTagOutline, other.addTagOutline),
+      selection: blend(selection, other.selection),
+      onSelection: blend(onSelection, other.onSelection),
+      attention: blend(attention, other.attention),
+      onAttention: blend(onAttention, other.onAttention),
+      attentionContainer: blend(attentionContainer, other.attentionContainer),
+      onAttentionContainer: blend(
+        onAttentionContainer,
+        other.onAttentionContainer,
+      ),
+      attentionInset: blend(attentionInset, other.attentionInset),
+      attentionInsetBorder: blend(
+        attentionInsetBorder,
+        other.attentionInsetBorder,
+      ),
+      attentionCounter: blend(attentionCounter, other.attentionCounter),
+      onAttentionCounter: blend(onAttentionCounter, other.onAttentionCounter),
+      neutralCounter: blend(neutralCounter, other.neutralCounter),
+      onNeutralCounter: blend(onNeutralCounter, other.onNeutralCounter),
+      finishedTile: blend(finishedTile, other.finishedTile),
+      onFinishedTile: blend(onFinishedTile, other.onFinishedTile),
       text: Color.lerp(text, other.text, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       textFaint: Color.lerp(textFaint, other.textFaint, t)!,
@@ -628,11 +789,6 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       warn: Color.lerp(warn, other.warn, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       skyBorder: Color.lerp(skyBorder, other.skyBorder, t)!,
-      attentionHighlight: Color.lerp(
-        attentionHighlight,
-        other.attentionHighlight,
-        t,
-      )!,
       cardRadius: lerpDouble(cardRadius, other.cardRadius, t)!,
       buttonRadius: lerpDouble(buttonRadius, other.buttonRadius, t)!,
       avatarSize: lerpDouble(avatarSize, other.avatarSize, t)!,

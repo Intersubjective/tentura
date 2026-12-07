@@ -6,12 +6,13 @@ import '../tentura_tone.dart';
 
 /// Resolves a semantic [TenturaTone] to a theme token color.
 Color tenturaToneColor(TenturaTokens tt, TenturaTone tone) => switch (tone) {
-      TenturaTone.neutral => tt.textMuted,
-      TenturaTone.info => tt.info,
-      TenturaTone.good => tt.good,
-      TenturaTone.warn => tt.warn,
-      TenturaTone.danger => tt.danger,
-    };
+  TenturaTone.neutral => tt.textMuted,
+  TenturaTone.info => tt.info,
+  TenturaTone.attention => tt.attention,
+  TenturaTone.good => tt.good,
+  TenturaTone.warn => tt.warn,
+  TenturaTone.danger => tt.danger,
+};
 
 /// Colored status line: compact sans (see [TenturaText.status]), no Container/Chip.
 class TenturaStatusText extends StatelessWidget {
@@ -31,6 +32,7 @@ class TenturaStatusText extends StatelessWidget {
   /// When null, the line wraps freely (list cards). App bars keep [maxLines] = 1.
   final int? maxLines;
   final TextAlign? textAlign;
+
   /// Defaults to [TextOverflow.clip] when [maxLines] is null (free
   /// wrapping: an ellipsis would still cut after the first line, #267) and
   /// to [TextOverflow.ellipsis] otherwise.
@@ -72,6 +74,7 @@ class TenturaStatusLine extends StatelessWidget {
   final TenturaTone slot1Tone;
   final TenturaTone? slot2Tone;
   final int? maxLines;
+
   /// Unlike [TenturaStatusText], the default stays [TextOverflow.ellipsis]
   /// even with a null [maxLines]: app bars and card headers rely on it to
   /// keep the status on one line.
@@ -101,7 +104,9 @@ class TenturaStatusLine extends StatelessWidget {
           TextSpan(text: slot1),
           TextSpan(
             text: ' · ',
-            style: TenturaText.status(tenturaToneColor(tt, TenturaTone.neutral)),
+            style: TenturaText.status(
+              tenturaToneColor(tt, TenturaTone.neutral),
+            ),
           ),
           TextSpan(
             text: s2,

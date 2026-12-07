@@ -2,6 +2,7 @@
 enum TenturaTone {
   neutral,
   info,
+  attention,
   good,
   warn,
   danger,

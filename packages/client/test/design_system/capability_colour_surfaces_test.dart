@@ -170,7 +170,7 @@ void main() {
       );
     });
 
-    test('coordination semantic colours are unchanged', () {
+    test('coordination colours follow their semantic roles', () {
       final scheme = TenturaTheme.light().colorScheme;
       final tt = TenturaTokens.light;
 
@@ -180,7 +180,7 @@ void main() {
       );
       expect(
         coordinationStatusOnSurfaceColor(scheme, BeaconStatus.enoughHelp),
-        scheme.tertiary,
+        tt.good,
       );
       expect(
         coordinationResponseInkColor(tt, CoordinationResponseType.useful),

@@ -47,8 +47,8 @@ void main() {
       expect(observed, const [
         Color(0xFF047857),
         Color(0xFF047857),
-        Color(0xFF34D399),
-        Color(0xFF34D399),
+        Color(0xFF7DDB9E),
+        Color(0xFF7DDB9E),
       ]);
       expectNoSemanticColorSentinel(find.byType(UnifiedForwardRow));
     });

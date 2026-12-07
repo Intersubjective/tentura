@@ -52,6 +52,67 @@ class AffectedTestsTest(unittest.TestCase):
             self.assertIn(f"test/{name}_test.dart", output, output)
         self.assertNotIn("other_test.dart", output)
 
+    def test_large_client_selection_runs_all_vm_files_and_native_test(self):
+        for name in ("gen_test_bundles.py", "ci_select_tests.py"):
+            shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        self.write("scripts/ci_test_durations.json", '{"client": {}}')
+        self.write("packages/client/pubspec.yaml", "dev_dependencies:\n  flutter_test:\n")
+        for number in range(80):
+            self.write(
+                f"packages/client/test/bulk_{number}_test.dart",
+                "import 'package:tentura/a.dart';\nvoid main() {}\n",
+            )
+        native = "test/features/constellation/constellation_overlapping_dot_browser_touch_test.dart"
+        self.write(
+            f"packages/client/{native}",
+            "import 'package:tentura/a.dart';\nvoid main() {}\n",
+        )
+        self.write(
+            "scripts/run_with_test_cleanup.sh",
+            '#!/bin/sh\nshift 3\nexec "$@"\n',
+        )
+        self.write(
+            "bin/flutter",
+            """#!/usr/bin/env python3
+import re
+import subprocess
+import sys
+from pathlib import Path
+discovered = set(subprocess.check_output(
+    [sys.executable, '../../scripts/ci_select_tests.py', 'test'], text=True,
+).splitlines())
+for arg in sys.argv[1:]:
+    if not arg.endswith('_test.dart'):
+        continue
+    names = re.findall(r"group\\('([^']+)'", Path(arg).read_text())
+    if names:
+        print('BUNDLE', arg)
+        if arg in discovered:
+            print('DISCOVERED', arg)
+    for name in names or [arg]:
+        print('VM', name)
+""",
+        )
+        self.write("bin/node", '#!/bin/sh\nprintf "BROWSER %s\\n" "$@"\n')
+        result = subprocess.run(
+            ["bash", "scripts/run_tests.sh", "-j", "2", "client-affected"],
+            cwd=self.repo, text=True, capture_output=True, timeout=30, check=True,
+            env={**os.environ, "PATH": f"{self.repo / 'bin'}:{os.environ['PATH']}"},
+        )
+        lines = result.stdout.splitlines()
+        self.assertTrue(any(line.startswith("BUNDLE ") for line in lines), result.stdout)
+        self.assertFalse(any(line.startswith("DISCOVERED ") for line in lines), result.stdout)
+        self.assertCountEqual(
+            [line.removeprefix("VM ") for line in lines if line.startswith("VM ")],
+            [f"test/{name}_test.dart" for name in ("a", "b", "c", "via")]
+            + [f"test/bulk_{number}_test.dart" for number in range(80)],
+        )
+        self.assertEqual(
+            [line for line in lines if line.startswith("BROWSER ")],
+            ["BROWSER test/support/browser/run_overlapping_dot_touch.mjs"],
+        )
+        self.assertFalse(any((self.repo / "packages/client/test/.dart_tool").glob("affected.*")))
+
 
 class ServerAffectedSchedulingTest(unittest.TestCase):
     def assert_batches(self, fixtures, expected):

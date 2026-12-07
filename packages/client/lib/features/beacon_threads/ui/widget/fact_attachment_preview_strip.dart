@@ -164,7 +164,7 @@ class _PendingThumb extends StatelessWidget {
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => Icon(
               Icons.broken_image_outlined,
-              color: scheme.outline,
+              color: tt.icon,
               size: tt.iconSize,
             ),
           ),

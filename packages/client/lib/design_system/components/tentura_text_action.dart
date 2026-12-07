@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import '../tentura_tone.dart';
+import 'tentura_status_text.dart';
 
 /// Inline text action with optional leading icon; expanded tap target.
 class TenturaTextAction extends StatelessWidget {
@@ -35,7 +36,7 @@ class TenturaTextAction extends StatelessWidget {
     final tt = context.tt;
     // A disabled action must look disabled (#258): the label's own style
     // fixes its colour, so TextButton's disabled foreground never reached it.
-    final color = onPressed == null ? tt.textFaint : _toneToColor(tt, tone);
+    final color = onPressed == null ? tt.textFaint : tenturaToneColor(tt, tone);
     final minSide = minInteractive ? kMinInteractiveDimension : 44.0;
     final button = TextButton(
       onPressed: onPressed,
@@ -86,15 +87,5 @@ class TenturaTextAction extends StatelessWidget {
             enabled: onPressed != null,
             child: button,
           );
-  }
-
-  static Color _toneToColor(TenturaTokens tt, TenturaTone tone) {
-    return switch (tone) {
-      TenturaTone.neutral => tt.textMuted,
-      TenturaTone.info => tt.info,
-      TenturaTone.good => tt.good,
-      TenturaTone.warn => tt.warn,
-      TenturaTone.danger => tt.danger,
-    };
   }
 }

@@ -39,7 +39,7 @@ abstract final class TenturaTheme {
 
     final expansionTileShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(TenturaRadii.button),
-      side: BorderSide(color: colorScheme.outline),
+      side: BorderSide(color: tokens.divider),
     );
 
     final onSurface = colorScheme.onSurface;
@@ -99,7 +99,7 @@ abstract final class TenturaTheme {
           minimumSize: buttonMinSize,
           textStyle: buttonText,
           foregroundColor: colorScheme.primary,
-          side: BorderSide(color: colorScheme.outlineVariant),
+          side: BorderSide(color: colorScheme.outline),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -135,7 +135,7 @@ abstract final class TenturaTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.cardRadius),
-          side: BorderSide(color: colorScheme.outline),
+          side: BorderSide(color: tokens.divider),
         ),
         labelTextStyle: WidgetStatePropertyAll(
           TenturaText.bodyMedium(colorScheme.onSurface),
@@ -172,9 +172,7 @@ abstract final class TenturaTheme {
         titleTextStyle: TenturaText.bodyMedium(colorScheme.onSurface),
         subtitleTextStyle: TenturaText.bodySmall(colorScheme.onSurfaceVariant),
       ),
-      // [ColorScheme.outline] is overridden with the light hairline border, and
-      // Material 3 draws unselected controls with it — off switches and empty
-      // checkboxes read as disabled. Unselected controls use onSurfaceVariant.
+      // Keep off switches and empty checkboxes distinct from disabled controls.
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {

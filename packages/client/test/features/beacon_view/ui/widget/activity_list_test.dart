@@ -36,8 +36,8 @@ void main() {
     );
 
     for (final (label, icon, lightColor, darkColor) in [
-      ('help offer', Icons.handshake, 0xFF047857, 0xFF34D399),
-      ('useful reply', Icons.reply_rounded, 0xFF0369A1, 0xFF38BDF8),
+      ('help offer', Icons.handshake, 0xFF047857, 0xFF7DDB9E),
+      ('useful reply', Icons.reply_rounded, 0xFF006493, 0xFF8DCDFF),
     ]) {
       testWidgets(
         'keep the timeline $label icon stable across scheme changes',

@@ -264,7 +264,7 @@ void main() {
           expect(doneIcon, findsOneWidget);
           final good = theme.brightness == Brightness.light
               ? const Color(0xFF047857)
-              : const Color(0xFF34D399);
+              : const Color(0xFF7DDB9E);
           expect(tester.widget<Text>(done).style?.color, good);
           expect(tester.widget<Icon>(doneIcon).color, good);
           expectNoSemanticColorSentinel(tile);
@@ -289,7 +289,7 @@ void main() {
       }
 
       const light = Color(0xFF047857);
-      const dark = Color(0xFF34D399);
+      const dark = Color(0xFF7DDB9E);
       expect(observed, const [
         (heading: light, accent: light),
         (heading: light, accent: light),

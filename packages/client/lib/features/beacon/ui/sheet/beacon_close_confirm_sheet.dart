@@ -318,7 +318,7 @@ Widget _evidenceRow(
       Icon(
         positive ? Icons.check_circle_outline : Icons.info_outline,
         size: 18,
-        color: positive ? scheme.primary : scheme.outline,
+        color: positive ? scheme.primary : scheme.onSurfaceVariant,
       ),
       SizedBox(width: bottomPadding),
       Expanded(
@@ -347,7 +347,7 @@ Widget _evidenceRowWithAction(
       Icon(
         positive ? Icons.check_circle_outline : Icons.info_outline,
         size: 18,
-        color: positive ? scheme.primary : scheme.outline,
+        color: positive ? scheme.primary : scheme.onSurfaceVariant,
       ),
       SizedBox(width: bottomPadding),
       Expanded(

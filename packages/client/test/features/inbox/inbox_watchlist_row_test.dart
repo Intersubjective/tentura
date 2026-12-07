@@ -109,7 +109,7 @@ void main() {
 
       for (final (theme, good) in [
         (TenturaTheme.light(), const Color(0xFF047857)),
-        (TenturaTheme.dark(), const Color(0xFF34D399)),
+        (TenturaTheme.dark(), const Color(0xFF7DDB9E)),
       ]) {
         for (final variant in [theme, withRemappedSemanticColors(theme)]) {
           await pumpSemanticColorSurface(tester, variant, row);

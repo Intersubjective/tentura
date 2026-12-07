@@ -35,7 +35,7 @@ void main() {
               ink: coordinationStatusOnSurfaceColor(scheme, enoughHelp),
             ),
             (fill: null, ink: const Color(0xFF047857)),
-            (fill: null, ink: const Color(0xFF34D399)),
+            (fill: null, ink: const Color(0xFF7DDB9E)),
           ),
           (
             'useful response on a neutral surface',
@@ -44,7 +44,7 @@ void main() {
               ink: coordinationResponseOnSurfaceColor(scheme, useful),
             ),
             (fill: null, ink: const Color(0xFF047857)),
-            (fill: null, ink: const Color(0xFF34D399)),
+            (fill: null, ink: const Color(0xFF7DDB9E)),
           ),
           (
             'useful response pill',
@@ -52,8 +52,8 @@ void main() {
               final (:bg, :fg) = coordinationResponseColor(scheme, useful);
               return (fill: bg, ink: fg);
             },
-            (fill: const Color(0xFFD1FAE5), ink: const Color(0xFF065F46)),
-            (fill: const Color(0xFF0F3D30), ink: const Color(0xFFA7F3D0)),
+            (fill: const Color(0xFFB7F1C4), ink: const Color(0xFF00210C)),
+            (fill: const Color(0xFF00522A), ink: const Color(0xFFB7F1C4)),
           ),
           (
             'overlapping response on a neutral surface',
@@ -61,8 +61,8 @@ void main() {
               fill: null,
               ink: coordinationResponseOnSurfaceColor(scheme, overlapping),
             ),
-            (fill: null, ink: const Color(0xFF0369A1)),
-            (fill: null, ink: const Color(0xFF38BDF8)),
+            (fill: null, ink: const Color(0xFF006493)),
+            (fill: null, ink: const Color(0xFF8DCDFF)),
           ),
           (
             'overlapping response pill',
@@ -70,11 +70,11 @@ void main() {
               final (:bg, :fg) = coordinationResponseColor(scheme, overlapping);
               return (fill: bg, ink: fg);
             },
-            (fill: const Color(0xFFE0F2FE), ink: const Color(0xFF075985)),
-            (fill: const Color(0xFF0C3550), ink: const Color(0xFFBAE6FD)),
+            (fill: const Color(0xFFC9E6FF), ink: const Color(0xFF001E30)),
+            (fill: const Color(0xFF004B70), ink: const Color(0xFFC9E6FF)),
           ),
         ]) {
-      test('keep the $description in its original colors across schemes', () {
+      test('keep the $description in its palette colors across schemes', () {
         final observed = [
           for (final theme in [TenturaTheme.light(), TenturaTheme.dark()])
             for (final variant in [theme, withRemappedSemanticColors(theme)])
@@ -124,10 +124,10 @@ void main() {
       }
 
       expect(observed, const [
-        Color(0xFF0369A1),
-        Color(0xFF0369A1),
-        Color(0xFF38BDF8),
-        Color(0xFF38BDF8),
+        Color(0xFF006493),
+        Color(0xFF006493),
+        Color(0xFF8DCDFF),
+        Color(0xFF8DCDFF),
       ]);
       expectNoSemanticColorSentinel(find.byType(BeaconActivityList));
     });

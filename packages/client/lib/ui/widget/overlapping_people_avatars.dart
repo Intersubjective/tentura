@@ -52,7 +52,7 @@ class OverlappingPeopleAvatars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ringColor = overflowRingColor ?? scheme.outlineVariant;
+    final ringColor = overflowRingColor ?? scheme.surfaceContainerLowest;
     final badgeFill = overflowBadgeFillColor ?? scheme.surfaceContainerHigh;
     final badgeFg = overflowBadgeTextColor ?? scheme.onSurfaceVariant;
     final avatarSize = size ?? TenturaAvatar.resolveSize(context, sizeBucket);

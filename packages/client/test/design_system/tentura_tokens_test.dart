@@ -46,8 +46,8 @@ void main() {
       },
     );
 
-    const lightContainers = [Color(0xFFD1FAE5), Color(0xFF065F46)];
-    const darkContainers = [Color(0xFF0F3D30), Color(0xFFA7F3D0)];
+    const lightContainers = [Color(0xFFB7F1C4), Color(0xFF00210C)];
+    const darkContainers = [Color(0xFF00522A), Color(0xFFB7F1C4)];
 
     test('expose the exact light and dark success colors from the palette', () {
       final light = TenturaTokens.fromPalette(TenturaColorPalette.light);
@@ -60,7 +60,7 @@ void main() {
         ],
         [
           [const Color(0xFF047857), ...lightContainers],
-          [const Color(0xFF34D399), ...darkContainers],
+          [const Color(0xFF7DDB9E), ...darkContainers],
         ],
       );
     });
@@ -121,18 +121,19 @@ void main() {
     });
 
     for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
-      test('keep the ${theme.brightness.name} scheme mapped to success', () {
+      test('keep success separate from ${theme.brightness.name} attention', () {
         final tokens = theme.extension<TenturaTokens>()!;
         final scheme = theme.colorScheme;
 
         expect(
           [tokens.good, ..._containers(tokens)],
-          [
-            scheme.tertiary,
-            scheme.tertiaryContainer,
-            scheme.onTertiaryContainer,
-          ],
+          theme.brightness == Brightness.light
+              ? [const Color(0xFF047857), ...lightContainers]
+              : [const Color(0xFF7DDB9E), ...darkContainers],
         );
+        expect(scheme.tertiary, isNot(tokens.good));
+        expect(scheme.tertiaryContainer, isNot(tokens.goodContainer));
+        expect(scheme.onTertiaryContainer, isNot(tokens.onGoodContainer));
       });
     }
   });

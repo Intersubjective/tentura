@@ -331,7 +331,7 @@ class _FactHistoryTimelineRow extends StatelessWidget {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
     final row = entry;
-    final railColor = scheme.outlineVariant;
+    final railColor = tt.outlineVariant;
     final nodeColor = scheme.primary;
     // Dot sits on the first content line (author / event), not mid-row.
     final nodeCenterY = tt.rowGap + _nodeSize / 2;

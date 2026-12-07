@@ -3114,7 +3114,7 @@ class _ReactorAvatarStrip extends StatelessWidget {
       buildWhen: (p, c) => p.profile.id != c.profile.id,
       builder: (context, state) {
         final theme = Theme.of(context);
-        final ringColor = scheme.outlineVariant;
+        final ringColor = scheme.surfaceContainerLowest;
 
         return SizedBox(
           width: width,

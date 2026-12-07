@@ -11,7 +11,6 @@ import 'package:tentura/features/constellation/ui/widget/constellation_field_unr
 /// QA on #256 samples 28–48 px from the node centre on an outside arc.
 const _nodeRadius = 20.0;
 const _sampleRadii = [32.0, 40.0, 48.0];
-Color _glowColorFor(TenturaTokens tt) => tt.attentionHighlight;
 
 void main() {
   tearDown(ConstellationFieldUnreadGlowAtlas.resetForTest);
@@ -38,7 +37,12 @@ void main() {
       final tt = isDark ? TenturaTokens.dark : TenturaTokens.light;
       final background = isDark ? tt.bg : tt.bg;
       final atlas = ConstellationFieldUnreadGlowAtlas.instance;
-      final glowColor = _glowColorFor(tt);
+      final glowColor = constellationFieldUnreadGlowColor(
+        tags: null,
+        authorId: 'author',
+        tt: tt,
+        tagColors: isDark ? TenturaTagColors.dark : TenturaTagColors.light,
+      );
       final glow = await _rasterGlow(
         background: background,
         isDark: isDark,

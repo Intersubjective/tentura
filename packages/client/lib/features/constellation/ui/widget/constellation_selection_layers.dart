@@ -1414,7 +1414,7 @@ class _SectorView extends StatelessWidget {
             geometry: geometry,
             ghosts: ghosts,
             color: scheme.primary,
-            guide: scheme.outline,
+            guide: tt.divider,
             error: scheme.error,
             stroke: tt.tightGap / 2,
           ),

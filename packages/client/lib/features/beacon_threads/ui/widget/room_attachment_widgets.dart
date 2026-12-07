@@ -244,7 +244,7 @@ class _RoomMessageInlineImageAlbumState
                           shape: BoxShape.circle,
                           color: _currentPage == index
                               ? theme.colorScheme.primary
-                              : theme.colorScheme.outlineVariant,
+                              : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -283,7 +283,8 @@ class _RoomInlineImageNavButton extends StatelessWidget {
         child: IconButton(
           tooltip: tooltip,
           icon: Icon(icon, size: 22),
-          color: enabled ? scheme.onSurfaceVariant : scheme.outlineVariant,
+          color: scheme.onSurfaceVariant,
+          disabledColor: scheme.outlineVariant,
           onPressed: enabled ? onPressed : null,
           visualDensity: VisualDensity.compact,
           constraints: const BoxConstraints(minWidth: 36, minHeight: 36),

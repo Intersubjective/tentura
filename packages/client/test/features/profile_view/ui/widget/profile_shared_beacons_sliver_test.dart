@@ -146,7 +146,7 @@ void main() {
       }
 
       const light = Color(0xFF047857);
-      const dark = Color(0xFF34D399);
+      const dark = Color(0xFF7DDB9E);
       expect(observed, const [
         (icon: light, text: light),
         (icon: light, text: light),

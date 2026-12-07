@@ -209,7 +209,7 @@ class _PlacementPlate extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(context.tt.buttonRadius),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: context.fieldColors.labelPlateHairline),
       ),
       child: child,
     );

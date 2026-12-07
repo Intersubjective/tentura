@@ -388,7 +388,7 @@ class ScreenLoadErrorPanel extends StatelessWidget {
               SizedBox(height: tt.sectionGap),
               Text(
                 l10n.screenLoadErrorSupportRef(details.supportRef),
-                style: TenturaText.bodySmall(scheme.outline),
+                style: TenturaText.bodySmall(tt.textFaint),
                 textAlign: TextAlign.center,
               ),
               SizedBox(height: tt.sectionGap),

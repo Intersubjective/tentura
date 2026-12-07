@@ -381,6 +381,31 @@ server_mr() {
     run_chunked 45m dart test -j 1 --tags mr -x perf -x load -- "${files[@]}")
 }
 
+client_vm_run() (
+  local j="$1"; shift
+  local -a entrypoints=("$@")
+  cd "$ROOT/packages/client" || return
+  # Large affected runs otherwise spend most of the landing budget compiling
+  # and starting one runner per file. Use the same bundles and isolation rules
+  # as CI without changing the selected files.
+  if [[ "$profile" == client-affected ]] && (( $# >= 80 )); then
+    log "bundling $# client VM test files"
+    if (( ! dry_run )); then
+      local run_dir bundle_dir paths
+      mkdir -p test/.dart_tool || return
+      run_dir="$(mktemp -d test/.dart_tool/affected.XXXXXX)" || return
+      bundle_dir="$run_dir/_bundle"
+      trap 'rm -f -- "$bundle_dir"/bundle_*_test.dart; rmdir -- "$bundle_dir" "$run_dir"' EXIT
+      mkdir "$bundle_dir" || return
+      paths="$(python3 "$ROOT/scripts/gen_test_bundles.py" . --chunks "$((j * 2))" \
+        --balance client --output-dir "$bundle_dir" "$@")" || return
+      mapfile -t entrypoints <<<"$paths"
+    fi
+  fi
+  run 60m flutter test -j "$j" \
+    --dart-define=ENV=test --dart-define-from-file=env/test.env "${entrypoints[@]}"
+)
+
 client_run() {
   local j; j="$(concurrency client)"
   # This browser-only regression needs trusted CDP input, provided by its
@@ -402,8 +427,7 @@ client_run() {
   # No paths is the complete client profile, including the native regression.
   (( $# > 0 )) || native=1
   if (( $# == 0 || ${#vm[@]} > 0 )); then
-    (cd "$ROOT/packages/client" && run 60m flutter test -j "$j" \
-      --dart-define=ENV=test --dart-define-from-file=env/test.env "${vm[@]}") || rc=1
+    client_vm_run "$j" "${vm[@]}" || rc=1
   fi
   if (( native )); then
     (cd "$ROOT/packages/client" && run 8m node "$native_runner") || rc=1

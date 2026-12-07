@@ -395,7 +395,7 @@ class _ConstellationNodeRingLayerState
           decoration: BoxDecoration(
             color: scheme.surface,
             borderRadius: BorderRadius.circular(tt.buttonRadius),
-            border: Border.all(color: scheme.outlineVariant),
+            border: Border.all(color: context.fieldColors.labelPlateHairline),
           ),
           child: Padding(
             padding: EdgeInsets.all(tt.tightGap),

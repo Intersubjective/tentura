@@ -682,14 +682,6 @@ class _Line2Content extends StatelessWidget {
   final TenturaTokens tt;
   final ThemeData theme;
 
-  Color _toneColor(TenturaTone tone) => switch (tone) {
-    TenturaTone.neutral => tt.textMuted,
-    TenturaTone.info => tt.info,
-    TenturaTone.good => tt.good,
-    TenturaTone.warn => tt.warn,
-    TenturaTone.danger => tt.danger,
-  };
-
   @override
   Widget build(BuildContext context) {
     if (line2.tierEvidenceLabel != null) {
@@ -725,7 +717,7 @@ class _Line2Content extends StatelessWidget {
             ShowMoreText(
               line2.relationLabel!,
               style: TenturaText.status(
-                _toneColor(line2.relationTone ?? TenturaTone.neutral),
+                tenturaToneColor(tt, line2.relationTone ?? TenturaTone.neutral),
               ),
               colorClickableText: theme.colorScheme.primary,
               trimLines: 1,

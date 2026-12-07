@@ -621,6 +621,7 @@ void main() {
     ]) {
       test('rim colours are muted yet keep 3:1 on the $name field', () {
         final scheme = theme.colorScheme;
+        final field = theme.extension<TenturaFieldColors>()!;
         double contrast(Color a, Color b) {
           final la = a.computeLuminance();
           final lb = b.computeLuminance();
@@ -628,7 +629,7 @@ void main() {
           return (hi + 0.05) / (lo + 0.05);
         }
 
-        for (final base in [scheme.primary, scheme.tertiary]) {
+        for (final base in [field.trust, field.viewer]) {
           final muted = constellationMutedRimColor(base, scheme.surface);
           expect(
             contrast(muted, scheme.surface),

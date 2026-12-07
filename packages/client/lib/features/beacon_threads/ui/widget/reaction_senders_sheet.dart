@@ -59,7 +59,7 @@ Future<void> showReactionSendersSheet(
                             width: tt.buttonHeight,
                             height: tt.tightGap * 2,
                             decoration: BoxDecoration(
-                              color: scheme.outlineVariant,
+                              color: tt.outlineVariant,
                               borderRadius: BorderRadius.circular(
                                 tt.cardRadius,
                               ),
@@ -106,9 +106,7 @@ Future<void> showReactionSendersSheet(
                               },
                               selectedColor: scheme.primaryContainer,
                               side: BorderSide(
-                                color: active
-                                    ? scheme.primary
-                                    : scheme.outlineVariant,
+                                color: active ? scheme.primary : scheme.outline,
                               ),
                             );
                           },

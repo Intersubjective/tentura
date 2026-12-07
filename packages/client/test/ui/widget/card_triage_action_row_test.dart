@@ -25,10 +25,10 @@ void main() {
       for (final (theme, background, foreground) in [
         (
           TenturaTheme.light(),
-          const Color(0xFF0369A1),
+          const Color(0xFF006493),
           const Color(0xFFFFFFFF),
         ),
-        (TenturaTheme.dark(), const Color(0xFF38BDF8), const Color(0xFF04263A)),
+        (TenturaTheme.dark(), const Color(0xFF8DCDFF), const Color(0xFF00344F)),
       ]) {
         for (final variant in [theme, withRemappedSemanticColors(theme)]) {
           await pumpSemanticColorSurface(tester, variant, actions);

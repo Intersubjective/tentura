@@ -290,7 +290,9 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerHigh,
-                        border: Border.all(color: scheme.outlineVariant),
+                        border: Border.all(
+                          color: context.fieldColors.labelPlateHairline,
+                        ),
                       ),
                       child: ClipRect(
                         child: _MinimapContent(

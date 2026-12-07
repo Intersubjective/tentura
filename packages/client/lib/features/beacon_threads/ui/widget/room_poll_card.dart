@@ -125,7 +125,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
             size: 20,
             color: _pendingMultiple.contains(v.id)
                 ? theme.colorScheme.primary
-                : theme.colorScheme.outline,
+                : context.tt.outline,
           ),
           SizedBox(width: context.tt.rowGap),
           Expanded(
@@ -381,7 +381,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: cs.surfaceContainerHigh,
-              border: Border.all(color: cs.outlineVariant),
+              border: Border.all(color: context.tt.outlineVariant),
             ),
             alignment: Alignment.center,
             child: Text(

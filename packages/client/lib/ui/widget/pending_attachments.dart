@@ -241,21 +241,21 @@ class PendingAttachmentPreview extends StatelessWidget {
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => Icon(
                   Icons.broken_image_outlined,
-                  color: theme.colorScheme.outline,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               SavedRoomUpload(:final imageUrl) =>
                 imageUrl == null
                     ? Icon(
                         Icons.broken_image_outlined,
-                        color: theme.colorScheme.outline,
+                        color: theme.colorScheme.onSurfaceVariant,
                       )
                     : Image.network(
                         imageUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Icon(
                           Icons.broken_image_outlined,
-                          color: theme.colorScheme.outline,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
             },

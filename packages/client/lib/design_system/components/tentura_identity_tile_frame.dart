@@ -29,7 +29,7 @@ class TenturaIdentityTileFrame extends StatelessWidget {
           color: backgroundColor,
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.35),
+            color: scheme.outline.withValues(alpha: 0.35),
           ),
         ),
         child: ClipRRect(
