@@ -13,6 +13,67 @@ import 'support/shipped_client_version.dart';
 const _coordinatedFloor = '7.83.0';
 
 void main() {
+  group('Package release versions', () {
+    const releases = {
+      'client': '7.86.1',
+      'server': '3.0.1',
+    };
+
+    for (final MapEntry(key: package, value: version) in releases.entries) {
+      test('the $package pubspec declares only version $version', () {
+        final versionKey = RegExp(r'^version\s*:');
+        final versions = File(
+          '../$package/pubspec.yaml',
+        ).readAsLinesSync().where(versionKey.hasMatch);
+        expect(versions, ['version: $version']);
+      });
+    }
+
+    final base = Platform.environment['TENTURA_RELEASE_BASE'];
+    test(
+      'the release changes both pubspecs and stays within the version files',
+      () async {
+        final pubspecs = releases.keys.map(
+          (name) => 'packages/$name/pubspec.yaml',
+        );
+        const versionTests = {
+          'packages/server/test/client_release_configuration_test.dart',
+        };
+        final allowedPaths = {...pubspecs, ...versionTests};
+        final changedPaths = {
+          ...await _gitPaths([
+            'diff',
+            '--name-only',
+            '--no-renames',
+            '-z',
+            '$base..HEAD',
+            '--',
+          ]),
+          ...await _gitPaths([
+            'diff',
+            '--name-only',
+            '--no-renames',
+            '-z',
+            'HEAD',
+            '--',
+          ]),
+          ...await _gitPaths([
+            'ls-files',
+            '--others',
+            '--exclude-standard',
+            '-z',
+          ]),
+        };
+
+        expect(changedPaths.difference(allowedPaths), isEmpty);
+        expect(changedPaths, containsAll(pubspecs));
+      },
+      skip: base == null
+          ? 'Set TENTURA_RELEASE_BASE to check a release diff.'
+          : null,
+    );
+  });
+
   test('the coordinated client ships one unsuffixed release version', () async {
     await expectClientReleaseTerminology(Directory('../client/l10n'));
     expect(
@@ -53,4 +114,16 @@ void main() {
       },
     );
   });
+}
+
+Future<Iterable<String>> _gitPaths(List<String> arguments) async {
+  final result = await Process.run('git', arguments, workingDirectory: '../..');
+  expect(
+    result.exitCode,
+    0,
+    reason: 'git ${arguments.join(' ')}: ${result.stderr}',
+  );
+  return (result.stdout as String)
+      .split('\x00')
+      .where((path) => path.isNotEmpty);
 }
