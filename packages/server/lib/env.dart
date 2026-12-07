@@ -130,6 +130,7 @@ class Env {
     String? googleClientSecret,
     String? googleIosClientId,
     bool? oauthPreloadEnabled,
+    bool? agentApiEnabled,
     String? resendApiKey,
     String? resendFromEmail,
     String? complaintEmail,
@@ -260,6 +261,7 @@ class Env {
            googleIosClientId ?? _env['GOOGLE_IOS_CLIENT_ID'] ?? '',
        oauthPreloadEnabled =
            oauthPreloadEnabled ?? _envIsTrue('OAUTH_PRELOAD_ENABLED'),
+       agentApiEnabled = agentApiEnabled ?? _envIsTrue('AGENT_API_ENABLED'),
        resendApiKey = resendApiKey ?? _env['RESEND_API_KEY'] ?? '',
        resendFromEmail = resendFromEmail ?? _env['RESEND_FROM_EMAIL'] ?? '',
        complaintEmail = complaintEmail ?? _env['COMPLAINT_EMAIL'] ?? '',
@@ -619,6 +621,7 @@ class Env {
 
   /// When true, Google OAuth start/callback return HTML that warms WASM assets.
   final bool oauthPreloadEnabled;
+  final bool agentApiEnabled;
 
   final String resendApiKey;
 

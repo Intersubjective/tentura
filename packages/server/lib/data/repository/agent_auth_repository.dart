@@ -1,7 +1,9 @@
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/agent_redirect_uris.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 
 import '../database/tentura_db.dart';
@@ -15,6 +17,7 @@ class AgentAuthRepository implements AgentAuthRepositoryPort {
   const AgentAuthRepository(this._db);
 
   final TenturaDb _db;
+  static const _dynamicClientCap = 10000;
 
   @override
   Future<void> createClient(AgentClient client) async {
@@ -37,6 +40,115 @@ class AgentAuthRepository implements AgentAuthRepositoryPort {
     return row == null
         ? null
         : (id: row.id, kind: row.kind, verified: row.verified);
+  }
+
+  @override
+  Future<CimdClient?> readCachedCimdClient(
+    String id, {
+    required DateTime at,
+  }) async {
+    final row =
+        await (_db.select(_db.agentClients)..where(
+              (client) =>
+                  client.id.equals(id) &
+                  client.kind.equals('cimd') &
+                  client.metadataExpiresAt.isBiggerThanValue(PgDateTime(at)),
+            ))
+            .getSingleOrNull();
+    if (row == null) return null;
+    final name = row.clientName;
+    final redirectUris = AgentRedirectUris.tryParse(row.redirectUris);
+    if (name == null || redirectUris == null) return null;
+    final logo = row.logoUri;
+    return (
+      id: row.id,
+      name: name,
+      redirectUris: redirectUris,
+      logoUri: logo == null ? null : Uri.parse(logo),
+      verified: row.verified,
+    );
+  }
+
+  @override
+  Future<bool> saveCimdClient(
+    CimdClient client, {
+    required DateTime expiresAt,
+  }) async {
+    final row = AgentClientsCompanion.insert(
+      id: client.id,
+      kind: 'cimd',
+      verified: Value(client.verified),
+      clientName: Value(client.name),
+      redirectUris: Value(client.redirectUris.values),
+      logoUri: Value(client.logoUri?.toString()),
+      metadataExpiresAt: Value(PgDateTime(expiresAt)),
+    );
+    return await _db
+            .into(_db.agentClients)
+            .insertReturningOrNull(
+              row,
+              onConflict: DoUpdate.withExcluded(
+                (_, fetched) => AgentClientsCompanion.custom(
+                  verified: fetched.verified,
+                  clientName: fetched.clientName,
+                  redirectUris: fetched.redirectUris,
+                  logoUri: fetched.logoUri,
+                  metadataExpiresAt: fetched.metadataExpiresAt,
+                ),
+                where: (stored, _) => stored.kind.equals('cimd'),
+              ),
+            ) !=
+        null;
+  }
+
+  @override
+  Future<String?> registerDynamicClient({
+    required AgentRedirectUris redirectUris,
+    String? clientName,
+  }) => _db.withTransaction(() async {
+    // Hold the registry write lock across the count and insert.
+    await _db.customStatement(
+      'LOCK TABLE public.agent_client IN SHARE ROW EXCLUSIVE MODE',
+    );
+    final count = await _db.agentClients
+        .count(where: (client) => client.kind.equals('dcr'))
+        .getSingle();
+    if (count >= _dynamicClientCap) return null;
+
+    final id = const Uuid().v4();
+    await _db
+        .into(_db.agentClients)
+        .insert(
+          AgentClientsCompanion.insert(
+            id: id,
+            kind: 'dcr',
+            clientName: Value(clientName),
+            redirectUris: Value(redirectUris.values),
+          ),
+        );
+    return id;
+  });
+
+  @override
+  Future<void> deleteUnusedDynamicClients({
+    required DateTime unusedSince,
+  }) async {
+    // Keep clients still referenced by authorizations or grant history.
+    await _db.customUpdate(
+      r'''
+DELETE FROM public.agent_client AS client
+WHERE client.kind = 'dcr'
+  AND coalesce(client.last_used_at, client.created_at) < $1
+  AND NOT EXISTS (SELECT FROM public.agent_grant WHERE client_id = client.id)
+  AND NOT EXISTS (SELECT FROM public.agent_auth_code WHERE client_id = client.id)
+  AND NOT EXISTS (SELECT FROM public.oauth_authorize_tx WHERE client_id = client.id)
+''',
+      variables: [
+        Variable(PgDateTime(unusedSince), PgTypes.timestampWithTimezone),
+      ],
+      updates: {_db.agentClients},
+      updateKind: UpdateKind.delete,
+    );
   }
 
   @override

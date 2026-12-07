@@ -8,6 +8,7 @@ import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 
 import 'controllers/account_credentials_controller.dart';
 import 'controllers/account_profile_controller.dart';
+import 'controllers/agent_client_registration_controller.dart';
 import 'controllers/auth_email_controller.dart';
 import 'controllers/unsubscribe_controller.dart';
 import 'controllers/auth_google_controller.dart';
@@ -272,6 +273,14 @@ class RootRouter {
           '/_qa/integration/expire-closure',
           _qaIntegrationController.expireClosure,
         );
+    }
+
+    if (_env.agentApiEnabled) {
+      router.post(
+        AgentClientRegistrationController.path,
+        (Request request) =>
+            GetIt.I<AgentClientRegistrationController>().post(request),
+      );
     }
 
     return router.call;

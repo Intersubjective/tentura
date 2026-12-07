@@ -1,4 +1,5 @@
 import '../entity/agent_auth.dart';
+import '../entity/agent_redirect_uris.dart';
 import '../entity/user_entity.dart';
 
 typedef AgentTokenLookup = ({
@@ -11,6 +12,17 @@ typedef AgentTokenLookup = ({
 abstract interface class AgentAuthRepositoryPort {
   Future<void> createClient(AgentClient client);
   Future<AgentClient?> readClient(String id);
+
+  Future<CimdClient?> readCachedCimdClient(String id, {required DateTime at});
+  Future<bool> saveCimdClient(CimdClient client, {required DateTime expiresAt});
+
+  /// Registers a new public client. Returns null when registration is full.
+  Future<String?> registerDynamicClient({
+    required AgentRedirectUris redirectUris,
+    String? clientName,
+  });
+
+  Future<void> deleteUnusedDynamicClients({required DateTime unusedSince});
   Future<OAuthResource?> readResource(String uri);
 
   Future<void> createGrant(AgentConsent consent);

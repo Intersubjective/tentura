@@ -345,7 +345,7 @@ void main() {
         expect(afterSweep, (
           kernel: true,
           workspace: true,
-        ), reason: sweep.stderr);
+        ), reason: '${sweep.stderr}');
         expect(stateDirsExist, isTrue);
         expect(ownerState.path, isNot(cpuState.path));
         expect(owner.tmpdir, isNot(cpu));
@@ -369,8 +369,8 @@ void main() {
       final owner = await harness.holdArtifacts();
       final sweep = await harness.sweepCpu();
       _expectLaneCommandSucceeded(sweep);
-      expect(stale.existsSync(), isFalse, reason: sweep.stderr);
-      expect(workspace.existsSync(), isFalse, reason: sweep.stderr);
+      expect(stale.existsSync(), isFalse, reason: '${sweep.stderr}');
+      expect(workspace.existsSync(), isFalse, reason: '${sweep.stderr}');
       _expectLaneCommandSucceeded(await owner.finish());
     });
   });
@@ -574,7 +574,7 @@ class _LaneSweepHarness {
     );
     _expectLaneCommandSucceeded(result);
     final path = (result.stdout as String).trim();
-    expect(Directory(path).existsSync(), isTrue, reason: result.stderr);
+    expect(Directory(path).existsSync(), isTrue, reason: '${result.stderr}');
     return path;
   }
 

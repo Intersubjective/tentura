@@ -1,5 +1,18 @@
+import 'agent_redirect_uris.dart';
+
 /// The protocol by which an OAuth client registered is stored as its kind.
 typedef AgentClient = ({String id, String kind, bool verified});
+
+typedef CimdClient = ({
+  String id,
+  String name,
+  AgentRedirectUris redirectUris,
+  Uri? logoUri,
+  bool verified,
+});
+
+bool isValidAgentClientName(String name) =>
+    name.isNotEmpty && name.length <= 100 && !name.contains('\u0000');
 
 typedef OAuthResource = ({String uri, List<String> scopes});
 

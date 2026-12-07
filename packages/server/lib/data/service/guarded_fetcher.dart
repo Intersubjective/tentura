@@ -22,6 +22,13 @@ typedef GuardedTcpDial =
       int port,
     );
 
+typedef GuardedFetchDocument = ({
+  Uint8List bytes,
+  Uri url,
+  List<String> cacheControl,
+  List<String> age,
+});
+
 /// Fetches untrusted HTTPS URLs. Default instances share one admission limit.
 final class GuardedFetcher {
   GuardedFetcher({
@@ -45,7 +52,13 @@ final class GuardedFetcher {
   final _FetchSlots _slots;
   final Duration _totalTimeout;
 
-  Future<Uint8List> fetch(Uri url, {required int byteCap}) async {
+  Future<Uint8List> fetch(Uri url, {required int byteCap}) async =>
+      (await fetchDocument(url, byteCap: byteCap)).bytes;
+
+  Future<GuardedFetchDocument> fetchDocument(
+    Uri url, {
+    required int byteCap,
+  }) async {
     RangeError.checkNotNegative(byteCap, 'byteCap');
     _validateUrl(url);
     final slot = _slots.acquire();
@@ -65,7 +78,7 @@ final class GuardedFetcher {
     }
   }
 
-  Future<Uint8List> _fetch(
+  Future<GuardedFetchDocument> _fetch(
     Uri url,
     int byteCap,
     _FetchOperation operation,
@@ -114,7 +127,17 @@ final class GuardedFetcher {
           }
           bytes.add(chunk);
         }
-        return bytes.takeBytes();
+        return (
+          bytes: bytes.takeBytes(),
+          url: target,
+          cacheControl: List<String>.unmodifiable(
+            response.headers[HttpHeaders.cacheControlHeader] ??
+                const <String>[],
+          ),
+          age: List<String>.unmodifiable(
+            response.headers[HttpHeaders.ageHeader] ?? const <String>[],
+          ),
+        );
       } finally {
         client.close(force: true);
         operation.client = null;

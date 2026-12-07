@@ -10,6 +10,18 @@ class AgentClients extends Table {
   late final id = text()();
   late final Column<String> kind = text().check(kind.isNotValue(''))();
   late final verified = boolean().withDefault(const Constant(false))();
+  late final clientName = text().nullable()();
+  late final redirectUris = customType(PgTypes.textArray).nullable()();
+  late final logoUri = text().nullable()();
+  late final metadataExpiresAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).nullable()();
+  late final createdAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).withDefault(const CustomExpression('now()'))();
+  late final lastUsedAt = customType(
+    PgTypes.timestampWithTimezone,
+  ).nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
