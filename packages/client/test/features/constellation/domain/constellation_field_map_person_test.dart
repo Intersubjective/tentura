@@ -38,7 +38,7 @@ void main() {
       hasPrivateAvatar: false,
       ownTagIds: tags,
       inviteState: PhantomInviteState.none,
-      createdAt: DateTime.utc(2026, 1, 1),
+      createdAt: DateTime.utc(2026),
     );
 
     test('phantom listed after peers in tag membership', () {

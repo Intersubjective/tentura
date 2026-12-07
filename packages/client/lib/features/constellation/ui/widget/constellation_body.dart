@@ -53,7 +53,6 @@ import '../../domain/layout/layout_geometry.dart';
 import '../../domain/constellation_trust_chain.dart';
 import '../../domain/constellation_field_map_person.dart';
 import '../../domain/constellation_field_unread_glow.dart';
-import '../../domain/constellation_tag_filter.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../../domain/radius_recipient_selection.dart';
 import '../bloc/constellation_composer_cubit.dart';
