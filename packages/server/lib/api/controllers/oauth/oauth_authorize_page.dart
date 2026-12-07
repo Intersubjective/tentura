@@ -1,0 +1,157 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
+
+const oauthDecisionPath = '/oauth/authorize/decision';
+
+final oauthAuthorizeStyleHash = base64Encode(
+  sha256.convert(utf8.encode(_stylesheet)).bytes,
+);
+
+String renderOAuthAuthorizePage(OAuthAuthorizePage page, {required bool ru}) {
+  final consent = page.consent;
+  final title = consent == null
+      ? (ru ? 'Вход в Tentura' : 'Sign in to Tentura')
+      : (ru ? 'Доступ помощника' : 'Assistant access');
+  final tx = _hidden('tx', page.tx);
+  return '''
+<!doctype html>
+<html lang="${ru ? 'ru' : 'en'}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$title</title>
+  <style>$_stylesheet</style>
+</head>
+<body>
+  <main>
+    <h1>$title</h1>
+    ${consent == null ? tx : _renderConsent(consent, tx, ru: ru)}
+  </main>
+</body>
+</html>
+''';
+}
+
+String _renderConsent(
+  OAuthConsentDetails consent,
+  String tx, {
+  required bool ru,
+}) {
+  final name = _escape.convert(consent.clientName);
+  final verification = consent.verified
+      ? (ru ? 'Проверенный клиент' : 'Verified client')
+      : (ru ? 'Непроверенный клиент' : 'Unverified client');
+  final proof = '$tx${_hidden('csrf', consent.csrf)}';
+  final checkboxes = consent.scopes
+      .map((scope) {
+        final escaped = _escape.convert(scope);
+        return '<label class="scope"><input type="checkbox" name="scope" '
+            'value="$escaped" checked> $escaped</label>';
+      })
+      .join('\n');
+  final receipts = consent.scopes.contains('tentura.read')
+      ? (ru
+            ? '<p><code>tentura.read</code> включает подтверждение получения '
+                  'уведомлений о внимании. Это действие изменяет данные.</p>'
+            : '<p><code>tentura.read</code> includes acknowledging attention '
+                  'receipts, which writes data.</p>')
+      : '';
+  final confirm = AgentConfirmMode.values.map(
+    (mode) => (
+      mode.value,
+      switch (mode) {
+        AgentConfirmMode.negativeOnly =>
+          ru ? 'Только негативные' : 'Negative actions only',
+        AgentConfirmMode.allOutward =>
+          ru ? 'Все внешние' : 'All outward actions',
+        AgentConfirmMode.none => ru ? 'Без подтверждения' : 'No confirmation',
+      },
+    ),
+  );
+  final admission = AgentAdmissionMode.values.map(
+    (mode) => (
+      mode.value,
+      switch (mode) {
+        AgentAdmissionMode.any => ru ? 'Любые' : 'Anyone',
+        AgentAdmissionMode.knownOnly =>
+          ru ? 'Только знакомые' : 'Known people only',
+        AgentAdmissionMode.off => ru ? 'Отключён' : 'Off',
+      },
+    ),
+  );
+  final terms = ru
+      ? 'Помощник действует от вашего имени и может делать всё, что вы можете. '
+            'Всё, что он читает, включая сообщения других участников в ваших '
+            'обсуждениях, передаётся вашему провайдеру ИИ. Текст от других '
+            'людей может попытаться манипулировать помощником. Вы отвечаете '
+            'за его действия. Вы можете ограничить или отозвать доступ в любое '
+            'время в разделе «Вход и доступ» в настройках.'
+      : 'The assistant acts as you and can do what you can. What it reads, '
+            'including other members’ messages in your discussions, goes to '
+            'your AI provider. Text from others can try to manipulate it. '
+            'You are responsible for what it does. You can narrow or revoke '
+            'access at any time in Settings → Sign-ins and access.';
+  return '''
+<p><strong>$name</strong> · $verification</p>
+<h2>${ru ? 'Полный доступ, как у вас' : 'Full access, same as you'}</h2>
+<form method="post" action="$oauthDecisionPath">
+  $proof
+  <details>
+    <summary>${ru ? 'Разрешения' : 'Permissions'}</summary>
+    $checkboxes
+    $receipts
+  </details>
+  ${_select('confirm_mode', ru ? 'Подтверждение действий' : 'Confirm actions', confirm, AgentConfirmMode.negativeOnly.value)}
+  ${_select('admission_mode', ru ? 'Приём участников' : 'Request admission', admission, AgentAdmissionMode.any.value)}
+  ${_select('daily_outward_budget', ru ? 'Лимит внешних действий в день' : 'Daily outward action budget', [('200', '200'), ('unlimited', ru ? 'Без ограничения' : 'Unlimited')], '200')}
+  <p>$terms</p>
+  <button class="primary" name="decision" value="approve">${ru ? 'Разрешить' : 'Allow'}</button>
+  <button name="decision" value="deny">${ru ? 'Отказать' : 'Deny'}</button>
+</form>
+<form method="post" action="$oauthDecisionPath">
+  $proof
+  <button name="decision" value="switch_account">${ru ? 'Это не вы? Сменить аккаунт' : 'Not you? Switch account'}</button>
+</form>
+''';
+}
+
+const _escape = HtmlEscape();
+
+String _hidden(String name, String value) =>
+    '<input type="hidden" name="${_escape.convert(name)}" '
+    'value="${_escape.convert(value)}">';
+
+String _select(
+  String name,
+  String label,
+  Iterable<(String, String)> choices,
+  String selected,
+) {
+  final options = choices
+      .map(
+        (choice) =>
+            '<option value="${_escape.convert(choice.$1)}"'
+            '${choice.$1 == selected ? ' selected' : ''}>'
+            '${_escape.convert(choice.$2)}</option>',
+      )
+      .join();
+  return '<label class="policy">${_escape.convert(label)}'
+      '<select name="${_escape.convert(name)}">$options</select></label>';
+}
+
+const _stylesheet = '''
+* { box-sizing: border-box }
+body { margin: 0; padding: 1.5rem; background: #f8fafc; color: #0f172a; font: 1rem/1.5 system-ui, sans-serif }
+main { margin: 0 auto; max-width: 34rem; padding: 1.5rem; background: #fff; border-radius: 14px; box-shadow: 0 10px 40px #0f172a14; overflow-wrap: anywhere }
+h1 { margin-top: 0 }
+.scope, .policy { display: block; margin-top: .5rem }
+summary { cursor: pointer }
+select { display: block; max-width: 100%; margin-top: .25rem }
+button { margin: .25rem 0; cursor: pointer }
+button, select { font: inherit; border: 1px solid #cbd5e1; border-radius: .5rem; padding: .375rem .625rem }
+.primary { background: #0369a1; color: white; border-color: #0369a1 }
+''';

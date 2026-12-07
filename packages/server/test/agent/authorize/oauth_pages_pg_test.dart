@@ -1,0 +1,354 @@
+@Tags(['pg'])
+library;
+
+// The HTML parser is resolved by the Flutter workspace for this test.
+// ignore: depend_on_referenced_packages
+import 'package:html/dom.dart';
+import 'package:test/test.dart';
+
+import '../../support/disposable_pg_target.dart';
+import 'oauth_authorize_pg_fixture.dart';
+import 'oauth_page_test_support.dart';
+
+const _clientName = '<script>alert(1)</script>';
+
+Future<void> main() async {
+  final target = DisposablePgTarget.fromNamedEnvironment(
+    envVarName: 'TENTURA_OAUTH_PAGES_TEST_DB',
+    defaultNamePrefix: 'tentura_test_oauth_pages',
+  );
+  final skip = await pgSkipReason(target);
+  if (skip != null) {
+    test('Postgres unavailable', () {}, skip: skip);
+    return;
+  }
+
+  late OAuthAuthorizeFixture fixture;
+  setUpAll(() async {
+    fixture = await OAuthAuthorizeFixture.start(
+      target,
+      clientName: _clientName,
+    );
+  });
+  setUp(() => fixture.reset());
+
+  Future<Document> consent({
+    String? resource,
+    String? scopes,
+    String? language,
+  }) async => expectOAuthHtml(
+    await fixture.authorize(
+      session: await fixture.session(),
+      acceptLanguage: language,
+      overrides: {'resource': resource ?? fixture.resource, 'scope': scopes},
+    ),
+  );
+
+  Future<String> storedTransaction() async {
+    final rows = await fixture.query(
+      'SELECT id::text FROM public.oauth_authorize_tx WHERE state = @state',
+      {'state': authorizeState},
+    );
+    expect(rows, hasLength(1));
+    return rows.single.single! as String;
+  }
+
+  test(
+    'OAuth pages, redirects and errors send all four security headers',
+    () async {
+      final login = await fixture.authorize();
+      expect(login.statusCode, 200);
+      expectOAuthHeaders(login, page: 'login');
+
+      final session = await fixture.session();
+      final authenticated = await fixture.authorize(
+        session: session,
+        state: 'headers',
+      );
+      expect(authenticated.statusCode, 200);
+      expectOAuthHeaders(authenticated, page: 'consent');
+
+      final bad = await fixture.authorize(overrides: {'code_challenge': null});
+      expect(bad.statusCode, 400);
+      expectOAuthHeaders(bad, page: 'invalid authorization request');
+
+      final transaction = await fixture.consent(
+        session,
+        state: 'decision headers',
+      );
+      final refused = await fixture.decide(
+        tx: transaction.tx,
+        session: session,
+        originHeader: fixture.origin,
+      );
+      expect(refused.statusCode, 403);
+      expectOAuthHeaders(refused, page: 'refused decision');
+
+      final approved = await fixture.decide(
+        tx: transaction.tx,
+        session: session,
+        csrf: transaction.csrf,
+        originHeader: fixture.origin,
+      );
+      expect(approved.statusCode, 302);
+      expectOAuthHeaders(approved, page: 'decision redirect');
+
+      final page = await expectOAuthHtml(authenticated);
+      final switchForm = switchAccountForm(
+        page,
+        Uri.parse(fixture.origin).resolve('/oauth/authorize'),
+      );
+      final switched = await switchForm.send(fixture, session);
+      expect(switched.statusCode, anyOf(200, 302, 303));
+      expectOAuthHeaders(switched, page: 'switch-account response');
+    },
+  );
+
+  test('consent displays a DCR client name as escaped text', () async {
+    final response = await fixture.authorize(session: await fixture.session());
+    final source = await response.readAsString();
+    expect(source, contains('&lt;script&gt;'));
+    expect(source, isNot(contains('<script>alert')));
+  });
+
+  test(
+    'consent uses the resource registry and explains attention receipts',
+    () async {
+      final mcp = await consent();
+      expect(
+        consentScopes(mcp).map((box) => box.attributes['value']),
+        unorderedEquals(authorizeScopes),
+      );
+      expect(
+        pageText(mcp.body?.text),
+        matches(
+          RegExp(r'acknowledg\w* attention receipts', caseSensitive: false),
+        ),
+      );
+      final calendar = await consent(resource: fixture.limitedResource);
+      expect(
+        consentScopes(calendar).map((box) => box.attributes['value']),
+        ['tentura.read'],
+      );
+      for (final scope in authorizeScopes.skip(1)) {
+        expect(calendar.body?.text, isNot(contains(scope)));
+      }
+    },
+  );
+
+  test(
+    'a visitor without a session gets an unbound HTML login continuation',
+    () async {
+      final response = await fixture.authorize();
+      expect(response.statusCode, 200);
+      final tx = await storedTransaction();
+      expect(await authorizeBinding(fixture, tx), [null, null, null]);
+      expectLoginPage(await expectOAuthHtml(response), tx);
+    },
+  );
+
+  test(
+    'signed-in users see the full access heading and only requested scopes pre-ticked',
+    () async {
+      for (final requested in [
+        authorizeScopes,
+        ['tentura.read'],
+      ]) {
+        final page = await consent(scopes: requested.join(' '));
+        expect(
+          page
+              .querySelectorAll('h1, h2, h3')
+              .map((heading) => pageText(heading.text)),
+          contains('Full access, same as you'),
+        );
+        final scopes = consentScopes(page);
+        expect(
+          scopes.map((box) => box.attributes['value']),
+          unorderedEquals(requested),
+        );
+        for (final box in scopes) {
+          expect(box.attributes, contains('checked'), reason: box.outerHtml);
+          expect(
+            box.attributes,
+            isNot(contains('disabled')),
+            reason: box.outerHtml,
+          );
+        }
+      }
+    },
+  );
+
+  test(
+    'consent offers the policy choices and submits their default values',
+    () async {
+      final page = await consent();
+      final defaults = formFields(page.body!);
+      for (final (name, choices, defaultValue) in [
+        (
+          'confirm_mode',
+          ['negative_only', 'all_outward', 'none'],
+          'negative_only',
+        ),
+        ('admission_mode', ['any', 'known_only', 'off'], 'any'),
+      ]) {
+        expect(
+          _policyChoices(page, name),
+          unorderedEquals(choices),
+          reason: name,
+        );
+        expect(defaults[name], [defaultValue], reason: name);
+      }
+      expect(
+        _policyChoices(page, 'daily_outward_budget'),
+        contains('unlimited'),
+      );
+      expect(defaults['daily_outward_budget'], ['200']);
+    },
+  );
+
+  test(
+    'the assistant terms explain authority, data sharing, manipulation, responsibility and revocation',
+    () async {
+      _expectTerms(await consent(), russian: false);
+    },
+  );
+
+  for (final language in [null, 'de', 'ru']) {
+    final russian = language == 'ru';
+    test(
+      'login and consent are ${russian ? 'Russian' : 'English'} for ${language ?? 'no language header'}',
+      () async {
+        final login = await expectOAuthHtml(
+          await fixture.authorize(acceptLanguage: language),
+        );
+        expectLoginPage(login, await storedTransaction(), russian: russian);
+        final page = await consent(language: language);
+        final headings = page
+            .querySelectorAll('h1, h2, h3')
+            .map((h) => pageText(h.text));
+        expect(
+          headings,
+          russian
+              ? contains(matches(RegExp('полный доступ', caseSensitive: false)))
+              : contains('Full access, same as you'),
+        );
+        _expectTerms(page, russian: russian);
+      },
+    );
+  }
+
+  test(
+    'the consent client badge reflects the current verification state',
+    () async {
+      final unverified = pageText((await consent()).body?.text);
+      expect(unverified, contains(_clientName));
+      expect(
+        unverified,
+        matches(RegExp(r'\bunverified\b', caseSensitive: false)),
+      );
+
+      await fixture.query(
+        'UPDATE public.agent_client SET verified = true WHERE id = @client',
+        {'client': fixture.clientId},
+      );
+      addTearDown(() async {
+        await fixture.query(
+          'UPDATE public.agent_client SET verified = false WHERE id = @client',
+          {'client': fixture.clientId},
+        );
+      });
+      final verified = pageText((await consent()).body?.text);
+      expect(verified, contains(_clientName));
+      expect(verified, matches(RegExp(r'\bverified\b', caseSensitive: false)));
+      expect(
+        verified,
+        isNot(matches(RegExp(r'\bunverified\b', caseSensitive: false))),
+      );
+    },
+  );
+
+  test(
+    'submitting the rendered approval creates one grant and returns code and state',
+    () async {
+      final session = await fixture.session();
+      final page = await expectOAuthHtml(
+        await fixture.authorize(session: session),
+      );
+      final approval = page
+          .querySelectorAll('button, input[type="submit"]')
+          .where(
+            (control) =>
+                control.attributes['value'] == 'approve' ||
+                RegExp(
+                  r'\b(allow|approve|authorize|connect)\b',
+                  caseSensitive: false,
+                ).hasMatch(pageText(control.text)),
+          );
+      expect(approval, hasLength(1), reason: 'the approval submit control');
+      final form = RenderedOAuthForm.fromSubmit(
+        page,
+        approval.single,
+        Uri.parse(fixture.origin).resolve('/oauth/authorize'),
+      );
+      expect(form.action.path, '/oauth/authorize/decision');
+      expect(form.fields['tx'], [await storedTransaction()]);
+      expect(form.fields['csrf'], [isNotEmpty]);
+      expect(form.fields['decision'], ['approve']);
+
+      final response = await form.send(fixture, session);
+      expect(response.statusCode, 302, reason: await response.readAsString());
+      final location = Uri.parse(response.headers['location']!);
+      final callbackQuery = Map.of(location.queryParameters);
+      expect(callbackQuery.remove('code'), isNotEmpty);
+      expect(callbackQuery.remove('state'), authorizeState);
+      callbackQuery.remove('iss');
+      expect(
+        location.replace(queryParameters: callbackQuery),
+        Uri.parse(authorizeRedirect),
+      );
+      await fixture.expectIssued(grants: 1, codes: 1);
+    },
+  );
+}
+
+Iterable<String?> _policyChoices(Document page, String name) => page
+    .querySelectorAll('select[name="$name"] option, input[name="$name"]')
+    .map((option) => option.attributes['value']);
+
+void _expectTerms(Document page, {required bool russian}) {
+  final phrases = russian
+      ? [
+          'от вашего имени|как вы',
+          'вс[её].*(можете|можно).*вы|то же,? что и вы|вс[её],? что вы можете',
+          'провайдер|поставщик',
+          'манипулиров|манипуляц',
+          'вы отвечаете|вы нес[её]те ответственность|ответственность.*на вас',
+          'ограничить|сузить',
+          'отозвать|отключить',
+          'настройк',
+          'вход.*доступ',
+        ]
+      : [
+          'acts (as you|on your behalf)',
+          'do (what|anything|everything)( that)? you can',
+          '(reads|read).*AI provider',
+          '(text|messages).*others.*manipulate',
+          "(you answer|you are responsible|you're responsible|you’re responsible)",
+          '(narrow|limit|restrict)',
+          'revoke',
+          'settings',
+          'sign-ins and access',
+        ];
+  final paragraphs = page.querySelectorAll('p').map((p) => pageText(p.text));
+  expect(
+    paragraphs,
+    contains(
+      allOf(
+        phrases
+            .map((phrase) => matches(RegExp(phrase, caseSensitive: false)))
+            .toList(),
+      ),
+    ),
+    reason: 'one assistant terms paragraph covers all five disclosures',
+  );
+}

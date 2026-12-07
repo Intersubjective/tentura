@@ -12,6 +12,7 @@ typedef AgentTokenLookup = ({
 abstract interface class AgentAuthRepositoryPort {
   Future<void> createClient(AgentClient client);
   Future<AgentClient?> readClient(String id);
+  Future<({String? name, bool verified})?> readClientPresentation(String id);
   Future<AgentRedirectUris?> readRegisteredRedirectUris(String id);
 
   Future<CimdClient?> readCachedCimdClient(String id, {required DateTime at});
@@ -54,6 +55,14 @@ abstract interface class AgentAuthRepositoryPort {
   /// Within the decision transaction, consume only for the matching live
   /// session and CSRF proof, keeping session revocation ordered with the claim.
   Future<bool> consumeAuthorization({
+    required String id,
+    required String sessionTokenHash,
+    required String csrfHash,
+  });
+
+  /// Atomically revoke the live session and clear its matching consent proof
+  /// without consuming the authorization request.
+  Future<bool> switchAuthorizationAccount({
     required String id,
     required String sessionTokenHash,
     required String csrfHash,

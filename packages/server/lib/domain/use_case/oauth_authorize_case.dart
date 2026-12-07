@@ -12,6 +12,13 @@ import 'cimd_client_resolver.dart';
 import 'session_case.dart';
 
 typedef OAuthApproval = ({List<String> scopes, AgentGrantPolicy policy});
+typedef OAuthAuthorizePage = ({String tx, OAuthConsentDetails? consent});
+typedef OAuthConsentDetails = ({
+  String csrf,
+  String clientName,
+  bool verified,
+  List<String> scopes,
+});
 
 final class OAuthAuthorizeCase {
   const OAuthAuthorizeCase(
@@ -30,7 +37,7 @@ final class OAuthAuthorizeCase {
   final MutatingUnitOfWorkPort _unitOfWork;
   final String _termsVersion;
 
-  Future<({String tx, String? csrf})?> begin({
+  Future<OAuthAuthorizePage?> begin({
     required String clientId,
     required String redirectUri,
     required String state,
@@ -49,31 +56,55 @@ final class OAuthAuthorizeCase {
         (await _cimd.resolve(clientId))?.redirectUris;
     if (redirects == null || !redirects.matches(redirectUri)) return null;
 
-    final session = await _sessions.resolveSession(sessionToken);
-    final csrf = session == null ? null : _newToken();
     final now = DateTime.timestamp();
-    final tx = const Uuid().v4();
-    await _repository.createAuthorization(
-      (
-        id: tx,
-        clientId: clientId,
-        redirectUri: redirectUri,
-        state: state,
-        codeChallenge: codeChallenge,
-        resource: registered.uri,
-        scopes: requested,
-        expiresAt: now.add(const Duration(minutes: 10)),
-      ),
-      createdAt: now,
-      binding: session == null || csrf == null
-          ? null
-          : (
-              sessionId: session.id,
-              userId: session.accountId,
-              csrfHash: _hash(csrf),
-            ),
+    final request = (
+      id: const Uuid().v4(),
+      clientId: clientId,
+      redirectUri: redirectUri,
+      state: state,
+      codeChallenge: codeChallenge,
+      resource: registered.uri,
+      scopes: requested,
+      expiresAt: now.add(const Duration(minutes: 10)),
     );
-    return (tx: tx, csrf: csrf);
+    await _repository.createAuthorization(request, createdAt: now);
+    return _page(request, sessionToken);
+  }
+
+  Future<OAuthAuthorizePage?> resume(String tx, String? sessionToken) async {
+    final transaction = await _repository.readAuthorization(tx);
+    final request = transaction?.request;
+    if (request == null || !request.expiresAt.isAfter(DateTime.timestamp())) {
+      return null;
+    }
+    return _page(request, sessionToken);
+  }
+
+  Future<OAuthAuthorizePage?> _page(
+    OAuthAuthorizeRequest request,
+    String? sessionToken,
+  ) async {
+    final tx = request.id;
+    final session = await _sessions.resolveSession(sessionToken);
+    if (session == null) return (tx: tx, consent: null);
+
+    final client = await _repository.readClientPresentation(request.clientId);
+    if (client == null) return null;
+    final csrf = _newToken();
+    final bound = await _repository.bindAuthorization(
+      tx,
+      (sessionId: session.id, userId: session.accountId, csrfHash: _hash(csrf)),
+    );
+    if (!bound) return null;
+    return (
+      tx: tx,
+      consent: (
+        csrf: csrf,
+        clientName: client.name ?? request.clientId,
+        verified: client.verified,
+        scopes: request.scopes,
+      ),
+    );
   }
 
   Future<({String redirectUri, String state, String? code})?> decide({
@@ -130,6 +161,16 @@ final class OAuthAuthorizeCase {
         code: code,
       );
     },
+  );
+
+  Future<bool> switchAccount({
+    required String tx,
+    required String sessionToken,
+    required String csrf,
+  }) => _repository.switchAuthorizationAccount(
+    id: tx,
+    sessionTokenHash: SessionCase.hashToken(sessionToken),
+    csrfHash: _hash(csrf),
   );
 }
 

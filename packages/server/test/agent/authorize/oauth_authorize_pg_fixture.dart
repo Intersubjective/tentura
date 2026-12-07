@@ -58,7 +58,10 @@ final class OAuthAuthorizeFixture {
   String get limitedResource =>
       agentClientTestOrigin.resolve('/calendar').toString();
 
-  static Future<OAuthAuthorizeFixture> start(DisposablePgTarget target) async {
+  static Future<OAuthAuthorizeFixture> start(
+    DisposablePgTarget target, {
+    String clientName = 'Garden',
+  }) async {
     final writer = await setUpAgentClientDatabase(target);
     final api = (await getIt.getAsync<RootRouter>()).routeHandler();
     final response = await api(
@@ -67,7 +70,7 @@ final class OAuthAuthorizeFixture {
         agentClientTestOrigin.resolve('/oauth/register'),
         headers: const {'content-type': 'application/json'},
         body: jsonEncode({
-          'client_name': 'Garden',
+          'client_name': clientName,
           'redirect_uris': [authorizeRedirect, registeredLoopbackRedirect],
           'token_endpoint_auth_method': 'none',
         }),
@@ -106,8 +109,7 @@ final class OAuthAuthorizeFixture {
     await query('DELETE FROM public.oauth_rate_limit');
   }
 
-  Future<BrowserSession> session() async {
-    const user = 'Uoauthbrowser';
+  Future<BrowserSession> session({String user = 'Uoauthbrowser'}) async {
     final sessions = getIt<SessionCase>();
     final token = await sessions.createSession(accountId: user);
     final row = await query(
@@ -124,6 +126,7 @@ final class OAuthAuthorizeFixture {
 
   Future<Response> authorize({
     BrowserSession? session,
+    String? acceptLanguage,
     String state = authorizeState,
     Map<String, String?> overrides = const {},
   }) async {
@@ -149,7 +152,10 @@ final class OAuthAuthorizeFixture {
                   if (entry.value != null) entry.key: entry.value,
               },
             ),
-        headers: {if (session != null) 'cookie': session.cookie},
+        headers: {
+          if (session != null) 'cookie': session.cookie,
+          'accept-language': ?acceptLanguage,
+        },
       ),
     );
   }

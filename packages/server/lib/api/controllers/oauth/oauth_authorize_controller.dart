@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:uuid/uuid.dart';
 
@@ -8,6 +6,7 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 
 import '../../http/cookies.dart';
+import 'oauth_authorize_page.dart';
 
 final class OAuthAuthorizeController {
   const OAuthAuthorizeController(this._authorize, this._issuer);
@@ -21,11 +20,27 @@ final class OAuthAuthorizeController {
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
   };
+  static final _pageHeaders = {
+    ..._headers,
+    'Content-Security-Policy':
+        "${_headers['Content-Security-Policy']}; "
+        "style-src 'sha256-$oauthAuthorizeStyleHash'",
+    kHeaderContentType: 'text/html; charset=utf-8',
+  };
 
   Future<Response> get(Request request) async {
     final fields = _fields(request.url);
-    if (fields == null ||
-        fields['response_type'] != 'code' ||
+    if (fields == null) return _invalidRequest();
+    final session = readCookie(request, kCookieSessionName);
+    final tx = fields['tx'];
+    if (tx != null) {
+      if (fields.length != 1 || !Uuid.isValidUUID(fromString: tx)) {
+        return _invalidRequest();
+      }
+      return _page(request, await _authorize.resume(tx, session));
+    }
+
+    if (fields['response_type'] != 'code' ||
         fields['code_challenge_method'] != 'S256') {
       return _invalidRequest();
     }
@@ -43,20 +58,26 @@ final class OAuthAuthorizeController {
       return _invalidRequest();
     }
 
-    final transaction = await _authorize.begin(
+    final page = await _authorize.begin(
       clientId: clientId,
       redirectUri: redirectUri,
       state: fields['state'] ?? '',
       codeChallenge: challenge,
       resource: resource,
       scopes: scope == null ? null : _scopes(scope),
-      sessionToken: readCookie(request, kCookieSessionName),
+      sessionToken: session,
     );
-    if (transaction == null) return _invalidRequest();
+    return _page(request, page);
+  }
 
+  static Response _page(Request request, OAuthAuthorizePage? page) {
+    if (page == null) return _invalidRequest();
+    final language = request.headers['accept-language'];
+    final preferred = language?.split(',').first.split(';').first.trim();
+    final ru = preferred?.toLowerCase().split('-').first == 'ru';
     return Response.ok(
-      jsonEncode({'tx': transaction.tx, 'csrf': ?transaction.csrf}),
-      headers: {..._headers, kHeaderContentType: kContentApplicationJson},
+      renderOAuthAuthorizePage(page, ru: ru),
+      headers: _pageHeaders,
     );
   }
 
@@ -75,7 +96,10 @@ final class OAuthAuthorizeController {
 
     final Map<String, String>? fields;
     try {
-      fields = _fields(Uri(query: await request.readAsString()));
+      fields = _fields(
+        Uri(query: await request.readAsString()),
+        allowRepeatedScope: true,
+      );
     } on FormatException {
       return _invalidRequest();
     }
@@ -95,6 +119,26 @@ final class OAuthAuthorizeController {
         approval = (scopes: _scopes(fields['scope'] ?? ''), policy: policy);
       case 'deny':
         break;
+      case 'switch_account':
+        final switched = await _authorize.switchAccount(
+          tx: tx,
+          sessionToken: session,
+          csrf: csrf,
+        );
+        if (!switched) return _refused();
+        return Response(
+          303,
+          headers: withSetCookie(
+            {
+              ..._headers,
+              'location': Uri(
+                path: '/oauth/authorize',
+                queryParameters: {'tx': tx},
+              ).toString(),
+            },
+            buildClearCookie(kCookieSessionName),
+          ),
+        );
       default:
         return _invalidRequest();
     }
@@ -147,19 +191,24 @@ final class OAuthAuthorizeController {
     );
   }
 
-  static Map<String, String>? _fields(Uri uri) {
+  static Map<String, String>? _fields(
+    Uri uri, {
+    bool allowRepeatedScope = false,
+  }) {
     final Map<String, List<String>> values;
     try {
       values = uri.queryParametersAll;
     } on FormatException {
       return null;
     }
-    if (values.values.any(
-      (value) => value.length != 1 || value.single.contains('\u0000'),
-    )) {
-      return null;
+    for (final entry in values.entries) {
+      if ((entry.value.length != 1 &&
+              !(allowRepeatedScope && entry.key == 'scope')) ||
+          entry.value.any((value) => value.contains('\u0000'))) {
+        return null;
+      }
     }
-    return values.map((name, value) => MapEntry(name, value.single));
+    return values.map((name, value) => MapEntry(name, value.join(' ')));
   }
 
   static List<String> _scopes(String value) =>

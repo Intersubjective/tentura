@@ -43,6 +43,16 @@ class AgentAuthRepository implements AgentAuthRepositoryPort {
   }
 
   @override
+  Future<({String? name, bool verified})?> readClientPresentation(
+    String id,
+  ) async {
+    final row = await (_db.select(
+      _db.agentClients,
+    )..where((client) => client.id.equals(id))).getSingleOrNull();
+    return row == null ? null : (name: row.clientName, verified: row.verified);
+  }
+
+  @override
   Future<AgentRedirectUris?> readRegisteredRedirectUris(String id) async {
     final clients = _db.agentClients;
     final query = _db.selectOnly(clients)
@@ -386,31 +396,33 @@ WHERE client.kind = 'dcr'
 
   @override
   Future<bool> bindAuthorization(String id, OAuthSessionBinding binding) async {
-    final sessions = _db.accountSessions;
-    final sessionOwnedByUser = _db.selectOnly(sessions)
-      ..addColumns([sessions.id])
-      ..where(
-        sessions.id.equals(binding.sessionId) &
-            sessions.accountId.equals(binding.userId),
-      );
-    final query = _db.update(_db.oAuthAuthorizeTransactions)
-      ..where(
-        (tx) =>
-            tx.id.equals(UuidValue.fromString(id)) &
-            existsQuery(sessionOwnedByUser) &
-            (tx.sessionId.isNull() |
-                (tx.sessionId.equals(binding.sessionId) &
-                    tx.userId.equals(binding.userId) &
-                    tx.csrfHash.equals(binding.csrfHash))),
-      );
-    return await query.write(
-          OAuthAuthorizeTransactionsCompanion(
-            sessionId: Value(binding.sessionId),
-            userId: Value(binding.userId),
-            csrfHash: Value(binding.csrfHash),
-          ),
-        ) ==
-        1;
+    // Take the session lock before updating the transaction, as decisions do.
+    final updated = await _db.customUpdate(
+      r'''
+WITH live_session AS (
+  SELECT id, account_id, expires_at
+  FROM public.account_session
+  WHERE id = $2 AND account_id = $3 AND revoked_at IS NULL
+  FOR SHARE
+)
+UPDATE public.oauth_authorize_tx AS tx
+SET session_id = session.id, user_id = session.account_id, csrf_hash = $4
+FROM live_session AS session
+WHERE tx.id = $1 AND tx.expires_at > clock_timestamp()
+  AND session.expires_at > clock_timestamp()
+  AND (tx.session_id IS NULL OR
+       (tx.session_id = session.id AND tx.user_id = session.account_id))
+''',
+      variables: [
+        Variable(UuidValue.fromString(id), PgTypes.uuid),
+        Variable(binding.sessionId),
+        Variable(binding.userId),
+        Variable(binding.csrfHash),
+      ],
+      updates: {_db.oAuthAuthorizeTransactions},
+      updateKind: UpdateKind.update,
+    );
+    return updated == 1;
   }
 
   @override
@@ -418,32 +430,79 @@ WHERE client.kind = 'dcr'
     required String id,
     required String sessionTokenHash,
     required String csrfHash,
+  }) => _claimAuthorization(
+    id: id,
+    sessionTokenHash: sessionTokenHash,
+    csrfHash: csrfHash,
+    switchAccount: false,
+  );
+
+  @override
+  Future<bool> switchAuthorizationAccount({
+    required String id,
+    required String sessionTokenHash,
+    required String csrfHash,
+  }) => _claimAuthorization(
+    id: id,
+    sessionTokenHash: sessionTokenHash,
+    csrfHash: csrfHash,
+    switchAccount: true,
+  );
+
+  Future<bool> _claimAuthorization({
+    required String id,
+    required String sessionTokenHash,
+    required String csrfHash,
+    required bool switchAccount,
   }) async {
-    // FOR SHARE blocks session revocation until this decision commits.
-    final deleted = await _db.customUpdate(
-      r'''
+    // Both actions lock the session before the transaction. A switch needs
+    // the exclusive lock up front because it also revokes the session.
+    final mutation = switchAccount
+        ? '''
+, cleared AS (
+UPDATE public.oauth_authorize_tx AS tx
+SET session_id = NULL, user_id = NULL, csrf_hash = NULL
+FROM live_session AS session'''
+        : '''
+DELETE FROM public.oauth_authorize_tx AS tx
+USING live_session AS session''';
+    const revokeClearedSession = '''
+RETURNING session.id
+)
+UPDATE public.account_session AS session
+SET revoked_at = clock_timestamp()
+FROM cleared
+WHERE session.id = cleared.id
+''';
+    final changed = await _db.customUpdate(
+      '''
 WITH live_session AS (
   SELECT id, account_id, expires_at
   FROM public.account_session
-  WHERE token_hash = $2 AND revoked_at IS NULL
-  FOR SHARE
+  WHERE token_hash = \$2 AND revoked_at IS NULL
+  FOR ${switchAccount ? 'UPDATE' : 'SHARE'}
 )
-DELETE FROM public.oauth_authorize_tx AS tx
-USING live_session AS session
+$mutation
+'''
+      r'''
 WHERE tx.id = $1 AND tx.csrf_hash = $3
   AND tx.session_id = session.id AND tx.user_id = session.account_id
   AND tx.expires_at > clock_timestamp()
   AND session.expires_at > clock_timestamp()
-''',
+'''
+      '${switchAccount ? revokeClearedSession : ''}',
       variables: [
         Variable(UuidValue.fromString(id), PgTypes.uuid),
         Variable(sessionTokenHash),
         Variable(csrfHash),
       ],
-      updates: {_db.oAuthAuthorizeTransactions},
-      updateKind: UpdateKind.delete,
+      updates: {
+        _db.oAuthAuthorizeTransactions,
+        if (switchAccount) _db.accountSessions,
+      },
+      updateKind: switchAccount ? UpdateKind.update : UpdateKind.delete,
     );
-    return deleted == 1;
+    return changed == 1;
   }
 }
 
