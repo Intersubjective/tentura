@@ -128,6 +128,31 @@ final class AuthEmailController extends BaseController {
     }
   }
 
+  Future<EmailAuthStartResult> startForOAuth(
+    Request request, {
+    required String tx,
+    required String email,
+    String? inviteCode,
+  }) => _runEmailStart(
+    request,
+    email: email,
+    inviteCode: inviteCode,
+    oauthTxId: tx,
+  );
+
+  Future<Response?> confirmOAuthCode({
+    required String tx,
+    required String attemptId,
+    required String code,
+  }) async {
+    final login = await _emailAuthCase.confirmCode(
+      oauthTxId: tx,
+      emailTransactionId: attemptId,
+      code: code,
+    );
+    return login == null ? null : _loginResponse(login);
+  }
+
   /// A used, expired or unknown invite on the page is an expected answer
   /// (409 + reason), not a 500 the landing reports to Sentry (#788).
   Response _testLoginInviteFailure(ExceptionBase e) {
@@ -228,26 +253,10 @@ final class AuthEmailController extends BaseController {
       inviteCodeForRecovery = peek.inviteCode;
       final outcome = await _emailAuthCase.confirm(token);
       return switch (outcome) {
-        EmailAuthLoginConfirmed(
-          :final sessionToken,
-          :final inviteCode,
-          :final requestLapsed,
-        ) =>
-          Response.found(
-            _redirectAfterVerify(
-              inviteCode,
-              requestLapsed: requestLapsed,
-              requestId: requestId,
-            ),
-            headers: withSetCookie(
-              {kHeaderCacheControl: kCacheControlNoStore},
-              buildSetCookie(
-                name: _sessionCase.sessionCookieName(),
-                value: sessionToken,
-                maxAgeSeconds: _sessionCase.sessionCookieMaxAge().inSeconds,
-              ),
-            ),
-          ),
+        final EmailAuthLoginConfirmed login => _loginResponse(
+          login,
+          requestId: requestId,
+        ),
         EmailAuthLinkConfirmed() => _html(
           200,
           renderEmailLinkedSuccessPage(),
@@ -406,6 +415,27 @@ final class AuthEmailController extends BaseController {
 
   String get _landingUrl => publicLandingUrl(env.publicOrigin);
 
+  Response _loginResponse(EmailAuthLoginConfirmed login, {String? requestId}) {
+    final oauthTxId = login.oauthTxId;
+    return Response.found(
+      oauthTxId == null
+          ? _redirectAfterVerify(
+              login.inviteCode,
+              requestLapsed: login.requestLapsed,
+              requestId: requestId,
+            )
+          : oauthAuthorizeReturnTo(oauthTxId),
+      headers: withSetCookie(
+        {kHeaderCacheControl: kCacheControlNoStore},
+        buildSetCookie(
+          name: _sessionCase.sessionCookieName(),
+          value: login.sessionToken,
+          maxAgeSeconds: _sessionCase.sessionCookieMaxAge().inSeconds,
+        ),
+      ),
+    );
+  }
+
   String _redirectAfterVerify(
     String? inviteCode, {
     required bool? requestLapsed,
@@ -430,6 +460,7 @@ final class AuthEmailController extends BaseController {
     String? inviteCode,
     String? linkAccountId,
     String? attemptId,
+    String? oauthTxId,
   }) async {
     final result = await _emailAuthCase.start(
       email: email,
@@ -439,6 +470,7 @@ final class AuthEmailController extends BaseController {
       ipFingerprint: _clientIp(request),
       userAgentFingerprint: request.headers['user-agent'] ?? '',
       attemptId: attemptId,
+      oauthTxId: oauthTxId,
     );
     await emitEmailStartOutcome(
       request: request,

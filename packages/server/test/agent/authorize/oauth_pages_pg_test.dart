@@ -147,6 +147,46 @@ Future<void> main() async {
     },
   );
 
+  test('OAuth email login offers no device-key signup controls', () async {
+    final login = await expectOAuthHtml(await fixture.authorize());
+    expectLoginPage(login, await storedTransaction());
+    final deviceSignup = RegExp(
+      r'\b(?:device[\s_/-]*(?:seed|key)|mnemonic|'
+      r'(?:private|public)[\s_/-]*key|seed(?:[\s_/-]*phrase)?)\b',
+      caseSensitive: false,
+    );
+    final controls = login.querySelectorAll('form, a, button, input');
+    const attributes = [
+      'action',
+      'formaction',
+      'href',
+      'id',
+      'name',
+      'placeholder',
+      'aria-label',
+      'autocomplete',
+    ];
+    for (final control in controls) {
+      final markers = [
+        for (final attribute in attributes) ?control.attributes[attribute],
+        if (control.localName == 'button' || control.localName == 'a')
+          control.text,
+      ];
+      expect(
+        markers.where(deviceSignup.hasMatch),
+        isEmpty,
+        reason: control.outerHtml,
+      );
+    }
+    expect(
+      login.querySelector(
+        'form input[type="email"], form input[autocomplete="email"]',
+      ),
+      isNotNull,
+      reason: 'email is a usable sign-in option on the OAuth login page',
+    );
+  });
+
   test(
     'signed-in users see the full access heading and only requested scopes pre-ticked',
     () async {

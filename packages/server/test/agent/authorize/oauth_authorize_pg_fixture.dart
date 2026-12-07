@@ -61,8 +61,10 @@ final class OAuthAuthorizeFixture {
   static Future<OAuthAuthorizeFixture> start(
     DisposablePgTarget target, {
     String clientName = 'Garden',
+    Future<Connection> Function(DisposablePgTarget) setUpDatabase =
+        setUpAgentClientDatabase,
   }) async {
-    final writer = await setUpAgentClientDatabase(target);
+    final writer = await setUpDatabase(target);
     final api = (await getIt.getAsync<RootRouter>()).routeHandler();
     final response = await api(
       Request(

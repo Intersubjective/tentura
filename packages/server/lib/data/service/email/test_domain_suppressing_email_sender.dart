@@ -8,7 +8,7 @@ import 'package:tentura_server/env.dart';
 /// `EMAIL_SUPPRESS_TEST_DOMAINS`: drops every email to a test-class address
 /// ([Env.isTestClassEmail]) and delegates the rest. QA magic links are still
 /// captured by `QaCapturingEmailSender`, which wraps this sender.
-class TestDomainSuppressingEmailSender implements EmailSenderPort {
+class TestDomainSuppressingEmailSender implements EmailCodeSenderPort {
   TestDomainSuppressingEmailSender(this._env, this._inner);
 
   static final _log = Logger('TestDomainSuppressingEmailSender');
@@ -27,12 +27,14 @@ class TestDomainSuppressingEmailSender implements EmailSenderPort {
     required String to,
     required String verifyUrl,
     String? inviterName,
+    String? code,
   }) async {
     if (_suppressed(to, 'magic link')) return;
-    return _inner.sendMagicLink(
+    return _inner.sendEmailSignIn(
       to: to,
       verifyUrl: verifyUrl,
       inviterName: inviterName,
+      code: code,
     );
   }
 

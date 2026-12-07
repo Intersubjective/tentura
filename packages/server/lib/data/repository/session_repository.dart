@@ -16,9 +16,13 @@ import '../database/tentura_db.dart';
   order: 1,
 )
 class SessionRepository implements SessionRepositoryPort {
-  const SessionRepository(@Named('auth') this._database);
+  const SessionRepository(
+    @Named('auth') this._database, {
+    this._mainDatabase,
+  });
 
   final TenturaDb _database;
+  final TenturaDb? _mainDatabase;
 
   static String hashToken(String token) =>
       sha256.convert(utf8.encode(token)).toString();
@@ -37,7 +41,13 @@ class SessionRepository implements SessionRepositoryPort {
     final token = generateToken();
     final tokenHash = hashToken(token);
     final expiresAt = DateTime.timestamp().add(expiresIn);
-    final row = await _database.managers.accountSessions.createReturning(
+    // Login that has already claimed a one-time credential must commit the
+    // session on the same connection. Standalone auth uses the reserved pool.
+    final main = _mainDatabase;
+    final database = main != null && main.isInAmbientMutatingTransaction
+        ? main
+        : _database;
+    final row = await database.managers.accountSessions.createReturning(
       (o) => o(
         accountId: accountId,
         tokenHash: tokenHash,

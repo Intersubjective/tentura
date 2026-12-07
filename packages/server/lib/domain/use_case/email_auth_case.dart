@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
@@ -9,6 +10,7 @@ import 'package:tentura_server/domain/entity/email_auth_peek.dart';
 import 'package:tentura_server/domain/entity/email_auth_transaction_entity.dart';
 import 'package:tentura_server/domain/port/email_auth_transaction_repository_port.dart';
 import 'package:tentura_server/domain/port/email_sender_port.dart';
+import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
@@ -26,6 +28,7 @@ final class EmailAuthCase extends UseCaseBase {
     this._sessionCase, {
     required super.env,
     required super.logger,
+    this._unitOfWork,
   });
 
   final EmailAuthTransactionRepositoryPort _transactionRepository;
@@ -33,6 +36,7 @@ final class EmailAuthCase extends UseCaseBase {
   final CredentialAuthCase _credentialAuthCase;
   final UserRepositoryPort _userRepository;
   final SessionCase _sessionCase;
+  final MutatingUnitOfWorkPort? _unitOfWork;
 
   static String hashFingerprint(String value) =>
       sha256.convert(utf8.encode(value)).toString();
@@ -47,9 +51,13 @@ final class EmailAuthCase extends UseCaseBase {
     String? requestId,
     String? linkAccountId,
     String? attemptId,
+    String? oauthTxId,
   }) async {
     final correlationId = attemptId ?? EmailAuthTransactionEntity.newId;
     final isLink = linkAccountId != null && linkAccountId.isNotEmpty;
+    if (oauthTxId != null && isLink) {
+      throw ArgumentError('An OAuth email must be for sign-in');
+    }
     final normalized = normalizeAuthEmail(email);
     if (!isValidAuthEmailFormat(normalized)) {
       return EmailAuthStartResult(
@@ -94,7 +102,7 @@ final class EmailAuthCase extends UseCaseBase {
     }
 
     try {
-      final token = await _transactionRepository.create(
+      Future<String> create() => _transactionRepository.create(
         normalizedEmail: normalized,
         inviteCode: inviteCode,
         linkAccountId: linkAccountId,
@@ -103,17 +111,44 @@ final class EmailAuthCase extends UseCaseBase {
         ipHash: hashFingerprint(ipFingerprint),
         transactionId: correlationId,
       );
+      final continuation = oauthTxId == null
+          ? null
+          : (
+              tx: oauthTxId,
+              code: Random.secure().nextInt(1000000).toString().padLeft(6, '0'),
+            );
+      final token = continuation == null
+          ? await create()
+          : await _inEmailTransaction(() async {
+              final repository = _oauthRepository;
+              final token = await create();
+              final bound = await repository.bindCode(
+                emailTransactionId: correlationId,
+                continuation: (
+                  tx: continuation.tx,
+                  hash: _hashCode(correlationId, continuation.code),
+                ),
+              );
+              if (!bound) throw const EmailAuthTokenMissingException();
+              return token;
+            });
       final verifyUrl = Uri.parse(env.publicOrigin).replace(
         path: '/auth/email/verify',
         queryParameters: {'t': requestId == null ? token : '$token.$requestId'},
       );
-      await _emailSender.sendMagicLink(
+      await _emailSender.sendEmailSignIn(
         to: normalized,
         verifyUrl: verifyUrl.toString(),
+        code: continuation?.code,
       );
       return EmailAuthStartResult(
         correlationId: correlationId,
         outcome: EmailAuthStartOutcome.sent,
+      );
+    } on EmailAuthTokenMissingException {
+      return EmailAuthStartResult(
+        correlationId: correlationId,
+        outcome: EmailAuthStartOutcome.unexpectedError,
       );
     } catch (e, st) {
       logger.severe('email auth start sender failed', e, st);
@@ -130,36 +165,83 @@ final class EmailAuthCase extends UseCaseBase {
     return EmailAuthPeek.fromTransaction(status: row.status, tx: row.tx);
   }
 
-  /// Confirms sign-in or email link after user action. Consumes the token LAST.
-  Future<EmailAuthConfirmOutcome> confirm(String plaintextToken) async {
-    final peekRow = await _transactionRepository.peekByToken(plaintextToken);
-    _throwForStatus(peekRow.status);
-    final tx = peekRow.tx!;
+  /// Locks the token through account resolution, session creation and
+  /// consumption so a concurrent confirmation cannot issue another session.
+  Future<EmailAuthConfirmOutcome> confirm(String plaintextToken) =>
+      _inEmailTransaction(() => _confirm(plaintextToken));
 
-    final emailContact = AssertedContact.email(
-      rawEmail: tx.normalizedEmail,
-      authoritative: true,
-    )!;
+  Future<EmailAuthConfirmOutcome> _confirm(String plaintextToken) async {
+    final repository = _transactionRepository;
+    final peekRow = await (repository is TransactionalEmailAuthRepositoryPort
+        ? repository.lockByToken(plaintextToken)
+        : repository.peekByToken(plaintextToken));
+    _throwForStatus(peekRow.status);
+    final tx = peekRow.tx;
+    if (tx == null) throw const EmailAuthTokenMissingException();
 
     final linkAccountId = tx.linkAccountId;
+    final EmailAuthConfirmOutcome outcome;
     if (linkAccountId != null && linkAccountId.isNotEmpty) {
+      final emailContact = AssertedContact.email(
+        rawEmail: tx.normalizedEmail,
+        authoritative: true,
+      )!;
       await _userRepository.linkCredentialToAccountStrict(
         accountId: linkAccountId,
         type: CredentialType.emailOtp,
         identifier: tx.normalizedEmail,
         contacts: [emailContact],
       );
-      await _consumeLast(plaintextToken);
-      return const EmailAuthLinkConfirmed();
+      outcome = const EmailAuthLinkConfirmed();
+    } else {
+      outcome = await _loginFromTransaction(tx);
     }
 
-    final resolved = await _mintLoginSession(
-      normalizedEmail: tx.normalizedEmail,
-      inviteCode: tx.inviteCode,
-    );
-    await _consumeLast(plaintextToken);
-    return resolved;
+    if (await repository.consumeByToken(plaintextToken) == null) {
+      _throwForStatus((await repository.peekByToken(plaintextToken)).status);
+      throw const EmailAuthTokenMissingException();
+    }
+    return outcome;
   }
+
+  Future<EmailAuthLoginConfirmed?> confirmCode({
+    required String oauthTxId,
+    required String emailTransactionId,
+    required String code,
+  }) => _inEmailTransaction(() async {
+    final claimed = await _oauthRepository.consumeByCode(
+      emailTransactionId: emailTransactionId,
+      continuation: (tx: oauthTxId, hash: _hashCode(emailTransactionId, code)),
+    );
+    return claimed == null ? null : _loginFromTransaction(claimed);
+  });
+
+  TransactionalEmailAuthRepositoryPort get _oauthRepository {
+    final repository = _transactionRepository;
+    if (repository is! TransactionalEmailAuthRepositoryPort) {
+      throw StateError('The email repository does not support OAuth sign-in');
+    }
+    return repository;
+  }
+
+  Future<T> _inEmailTransaction<T>(Future<T> Function() action) =>
+      _unitOfWork?.run(action: action) ??
+      (_transactionRepository is TransactionalEmailAuthRepositoryPort
+          ? throw StateError('Email authentication requires a unit of work')
+          : action());
+
+  String _hashCode(String id, String code) => Hmac(
+    sha256,
+    env.privateKey.seed,
+  ).convert(utf8.encode('oauth-email-code:$id:$code')).toString();
+
+  Future<EmailAuthLoginConfirmed> _loginFromTransaction(
+    EmailAuthTransactionEntity tx,
+  ) => _mintLoginSession(
+    normalizedEmail: tx.normalizedEmail,
+    inviteCode: tx.inviteCode,
+    oauthTxId: tx.oauthTxId,
+  );
 
   /// QA-only immediate sign-in (controller must gate env + domain).
   Future<EmailAuthLoginConfirmed> qaTestLogin({
@@ -174,6 +256,7 @@ final class EmailAuthCase extends UseCaseBase {
   Future<EmailAuthLoginConfirmed> _mintLoginSession({
     required String normalizedEmail,
     String? inviteCode,
+    String? oauthTxId,
     bool bypassInviteForNewAccount = false,
   }) async {
     final emailContact = AssertedContact.email(
@@ -202,20 +285,9 @@ final class EmailAuthCase extends UseCaseBase {
     return EmailAuthLoginConfirmed(
       sessionToken: sessionToken,
       inviteCode: inviteCode,
+      oauthTxId: oauthTxId,
       requestLapsed: resolved.isNewAccount ? requestLapsed : null,
     );
-  }
-
-  Future<void> _consumeLast(String plaintextToken) async {
-    final consumed = await _transactionRepository.consumeByToken(
-      plaintextToken,
-    );
-    if (consumed == null) {
-      logger.warning(
-        'email auth confirm: token consume failed after successful auth '
-        '(concurrent use or race)',
-      );
-    }
   }
 
   void _throwForStatus(EmailAuthTokenStatus status) {

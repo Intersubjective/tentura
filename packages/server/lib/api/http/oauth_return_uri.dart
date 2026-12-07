@@ -71,3 +71,6 @@ String destinationAfterOAuthCallback({
     requestLapsed: requestLapsed,
   );
 }
+
+String oauthAuthorizeReturnTo(String tx) =>
+    Uri(path: '/oauth/authorize', queryParameters: {'tx': tx}).toString();

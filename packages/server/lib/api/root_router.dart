@@ -26,6 +26,7 @@ import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
+import 'controllers/oauth/oauth_authorize_page.dart';
 import 'controllers/oauth/oauth_discovery_controller.dart';
 import 'controllers/qa_email_sink_controller.dart';
 import 'controllers/qa_integration_controller.dart';
@@ -294,6 +295,8 @@ class RootRouter {
           termsVersion: _env.agentTermsVersion,
         ),
         issuer,
+        _authEmailController,
+        needInvite: _env.isNeedInvite,
       );
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;
       router
@@ -308,6 +311,14 @@ class RootRouter {
         ..post(
           '${OAuthDiscoveryController.authorizePath}/decision',
           (Request request) => authorize.decision(request),
+        )
+        ..post(
+          oauthEmailStartPath,
+          (Request request) => authorize.startEmail(request),
+        )
+        ..post(
+          oauthEmailCodePath,
+          (Request request) => authorize.confirmEmailCode(request),
         )
         ..get(
           protectedResource,

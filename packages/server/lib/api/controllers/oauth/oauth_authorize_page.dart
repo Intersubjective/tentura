@@ -6,12 +6,22 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 
 const oauthDecisionPath = '/oauth/authorize/decision';
+const oauthEmailStartPath = '/oauth/authorize/email/start';
+const oauthEmailCodePath = '/oauth/authorize/email/code';
+
+enum OAuthEmailFeedback { invalidEmail, codeRefused }
 
 final oauthAuthorizeStyleHash = base64Encode(
   sha256.convert(utf8.encode(_stylesheet)).bytes,
 );
 
-String renderOAuthAuthorizePage(OAuthAuthorizePage page, {required bool ru}) {
+String renderOAuthAuthorizePage(
+  OAuthAuthorizePage page, {
+  required bool ru,
+  required bool needInvite,
+  String? attemptId,
+  OAuthEmailFeedback? feedback,
+}) {
   final consent = page.consent;
   final title = consent == null
       ? (ru ? 'Вход в Tentura' : 'Sign in to Tentura')
@@ -29,11 +39,60 @@ String renderOAuthAuthorizePage(OAuthAuthorizePage page, {required bool ru}) {
 <body>
   <main>
     <h1>$title</h1>
-    ${consent == null ? tx : _renderConsent(consent, tx, ru: ru)}
+    ${consent == null ? _renderLogin(tx, ru: ru, needInvite: needInvite, attemptId: attemptId, feedback: feedback) : _renderConsent(consent, tx, ru: ru)}
   </main>
 </body>
 </html>
 ''';
+}
+
+String _renderLogin(
+  String tx, {
+  required bool ru,
+  required bool needInvite,
+  required String? attemptId,
+  required OAuthEmailFeedback? feedback,
+}) {
+  final message = switch (feedback) {
+    OAuthEmailFeedback.invalidEmail =>
+      ru
+          ? 'Проверьте адрес электронной почты.'
+          : 'Enter a valid email address.',
+    OAuthEmailFeedback.codeRefused =>
+      ru
+          ? 'Код не принят. Проверьте код или запросите новый.'
+          : 'Code not accepted. Check the code or request a new one.',
+    null => null,
+  };
+  final codeForm = attemptId == null
+      ? ''
+      : '''
+<p>${ru ? 'Если вход по этому адресу доступен, мы отправили код.' : 'If you can sign in with that address, check your email for a code.'}</p>
+<form method="post" action="$oauthEmailCodePath">
+  $tx
+  ${_hidden('attemptId', attemptId)}
+  <label class="policy">${ru ? 'Код из письма' : 'Email code'}
+    <input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+  </label>
+  <button class="primary" type="submit">${ru ? 'Войти' : 'Sign in'}</button>
+</form>''';
+  final invite = needInvite
+      ? '''
+  <label class="policy">${ru ? 'Код приглашения для новых участников' : 'Invite code for new members'}
+    <input name="inviteCode">
+  </label>'''
+      : '';
+  return '''
+${message == null ? '' : '<p role="alert">$message</p>'}
+$codeForm
+<form method="post" action="$oauthEmailStartPath">
+  $tx
+  <label class="policy">${ru ? 'Электронная почта' : 'Email address'}
+    <input type="email" name="email" autocomplete="email" required>
+  </label>
+  $invite
+  <button type="submit">${ru ? 'Отправить код' : 'Send email code'}</button>
+</form>''';
 }
 
 String _renderConsent(
@@ -150,8 +209,8 @@ main { margin: 0 auto; max-width: 34rem; padding: 1.5rem; background: #fff; bord
 h1 { margin-top: 0 }
 .scope, .policy { display: block; margin-top: .5rem }
 summary { cursor: pointer }
-select { display: block; max-width: 100%; margin-top: .25rem }
+select, .policy input { display: block; max-width: 100%; margin-top: .25rem }
 button { margin: .25rem 0; cursor: pointer }
-button, select { font: inherit; border: 1px solid #cbd5e1; border-radius: .5rem; padding: .375rem .625rem }
+button, select, .policy input { font: inherit; border: 1px solid #cbd5e1; border-radius: .5rem; padding: .375rem .625rem }
 .primary { background: #0369a1; color: white; border-color: #0369a1 }
 ''';

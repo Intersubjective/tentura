@@ -13,6 +13,9 @@ final agentClientTestOrigin = Uri.parse('https://tentura.test');
 Future<Connection> setUpAgentClientDatabase(
   DisposablePgTarget target, {
   bool? agentApiEnabled = true,
+  bool? isNeedInvite,
+  int? maxConnectionCount,
+  bool captureOutgoingEmail = false,
 }) async {
   final session = await setUpDisposablePgWriter(target: target);
   final previousWarning = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
@@ -40,6 +43,15 @@ Future<Connection> setUpAgentClientDatabase(
       pgUsername: db.pgUsername,
       pgPassword: db.pgPassword,
       genealogyNodeKeySecret: 'agent-client-test',
+      isNeedInvite: isNeedInvite,
+      maxConnectionCount: maxConnectionCount,
+      resendApiKey: captureOutgoingEmail ? 'test-resend-key' : null,
+      resendFromEmail: captureOutgoingEmail
+          ? 'Tentura <auth@tentura.test>'
+          : null,
+      emailDebugSinkDir: captureOutgoingEmail ? '' : null,
+      suppressTestDomainEmails: captureOutgoingEmail ? false : null,
+      qaAuthEnabled: captureOutgoingEmail ? false : null,
       isDebugModeOn: false,
       printEnv: false,
       sentryDsn: '',

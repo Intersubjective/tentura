@@ -3,17 +3,30 @@ import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/email_auth_peek.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 
 import '../../http/cookies.dart';
+import '../../http/oauth_return_uri.dart';
+import '../auth_email_controller.dart';
 import 'oauth_authorize_page.dart';
 
 final class OAuthAuthorizeController {
-  const OAuthAuthorizeController(this._authorize, this._issuer);
+  const OAuthAuthorizeController(
+    this._authorize,
+    this._issuer,
+    this._email, {
+    required this._needInvite,
+  });
 
   final OAuthAuthorizeCase _authorize;
   final Uri _issuer;
+  final AuthEmailController _email;
+  final bool _needInvite;
   static final _s256Challenge = RegExp(r'^[A-Za-z0-9_-]{43}$');
+  static final _emailAttemptId = RegExp(r'^E[0-9a-f]{12}$');
+  static final _emailCode = RegExp(r'^[0-9]{6}$');
   static const _headers = {
     kHeaderCacheControl: kCacheControlNoStore,
     'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'",
@@ -70,39 +83,124 @@ final class OAuthAuthorizeController {
     return _page(request, page);
   }
 
-  static Response _page(Request request, OAuthAuthorizePage? page) {
+  Response _page(
+    Request request,
+    OAuthAuthorizePage? page, {
+    String? attemptId,
+    OAuthEmailFeedback? feedback,
+  }) {
     if (page == null) return _invalidRequest();
     final language = request.headers['accept-language'];
     final preferred = language?.split(',').first.split(';').first.trim();
     final ru = preferred?.toLowerCase().split('-').first == 'ru';
     return Response.ok(
-      renderOAuthAuthorizePage(page, ru: ru),
+      renderOAuthAuthorizePage(
+        page,
+        ru: ru,
+        needInvite: _needInvite,
+        attemptId: attemptId,
+        feedback: feedback,
+      ),
       headers: _pageHeaders,
     );
   }
 
-  Future<Response> decision(Request request) async {
+  bool _isSameOrigin(Request request, {bool emailForm = false}) {
     final origin = request.headers['origin'];
-    final sameOrigin = origin == null
-        ? request.headers['sec-fetch-site'] == 'same-origin'
-        : origin == _issuer.origin;
-    final session = readCookie(request, kCookieSessionName);
-    if (!sameOrigin || session == null || session.isEmpty) return _refused();
+    // Referrer-Policy: no-referrer makes a browser form navigation send
+    // Origin: null. For email forms, use the browser's Fetch Metadata then.
+    if (origin != null && !(emailForm && origin == 'null')) {
+      return origin == _issuer.origin;
+    }
+    return request.headers['sec-fetch-site'] == 'same-origin';
+  }
 
+  Future<Response> startEmail(Request request) async {
+    if (!_isSameOrigin(request, emailForm: true)) return _refused();
+    final fields = await _postedFields(request);
+    final tx = fields?['tx'];
+    if (fields == null || tx == null || !Uuid.isValidUUID(fromString: tx)) {
+      return _invalidRequest();
+    }
+    final page = await _authorize.resume(
+      tx,
+      readCookie(request, kCookieSessionName),
+    );
+    if (page == null) return _invalidRequest();
+    if (page.consent != null) return _page(request, page);
+    final result = await _email.startForOAuth(
+      request,
+      tx: tx,
+      email: fields['email'] ?? '',
+      inviteCode: fields['inviteCode']?.trim(),
+    );
+    // As on the app's start route, an accepted address gets the same response
+    // whether delivery is possible or the invite and rate gates suppress it.
+    return result.outcome == EmailAuthStartOutcome.invalidFormat
+        ? _page(request, page, feedback: OAuthEmailFeedback.invalidEmail)
+        : _page(request, page, attemptId: result.correlationId);
+  }
+
+  Future<Response> confirmEmailCode(Request request) async {
+    if (!_isSameOrigin(request, emailForm: true)) return _refused();
+    final fields = await _postedFields(request);
+    final tx = fields?['tx'];
+    final attemptId = fields?['attemptId'];
+    final code = fields?['code'];
+    if (tx == null ||
+        !Uuid.isValidUUID(fromString: tx) ||
+        attemptId == null ||
+        !_emailAttemptId.hasMatch(attemptId)) {
+      return _invalidRequest();
+    }
+    final page = await _authorize.resume(tx, null);
+    if (page == null) return _invalidRequest();
+    if (code != null && _emailCode.hasMatch(code)) {
+      try {
+        final response = await _email.confirmOAuthCode(
+          tx: tx,
+          attemptId: attemptId,
+          code: code,
+        );
+        if (response != null) return response;
+      } on InvitationWrongException {
+        // An invite can expire or be used while this email is in flight.
+      } on OidcInviteRequiredException {
+        // The email may no longer be registered when invites are required.
+      }
+    }
+    return _page(
+      request,
+      page,
+      attemptId: attemptId,
+      feedback: OAuthEmailFeedback.codeRefused,
+    );
+  }
+
+  static Future<Map<String, String>?> _postedFields(
+    Request request, {
+    bool allowRepeatedScope = false,
+  }) async {
     final mediaType = request.headers['content-type']?.split(';').first.trim();
     if (mediaType?.toLowerCase() != 'application/x-www-form-urlencoded') {
-      return _invalidRequest();
+      return null;
     }
-
-    final Map<String, String>? fields;
     try {
-      fields = _fields(
+      return _fields(
         Uri(query: await request.readAsString()),
-        allowRepeatedScope: true,
+        allowRepeatedScope: allowRepeatedScope,
       );
     } on FormatException {
-      return _invalidRequest();
+      return null;
     }
+  }
+
+  Future<Response> decision(Request request) async {
+    final session = readCookie(request, kCookieSessionName);
+    if (!_isSameOrigin(request) || session == null || session.isEmpty) {
+      return _refused();
+    }
+    final fields = await _postedFields(request, allowRepeatedScope: true);
     if (fields == null) return _invalidRequest();
     final tx = fields['tx'];
     final csrf = fields['csrf'];
@@ -131,10 +229,7 @@ final class OAuthAuthorizeController {
           headers: withSetCookie(
             {
               ..._headers,
-              'location': Uri(
-                path: '/oauth/authorize',
-                queryParameters: {'tx': tx},
-              ).toString(),
+              'location': oauthAuthorizeReturnTo(tx),
             },
             buildClearCookie(kCookieSessionName),
           ),

@@ -7,7 +7,7 @@ import 'package:tentura_server/env.dart';
 
 /// Remote dev/staging sender: captures magic links for [Env.qaEmailDomains] to
 /// [Env.qaEmailCaptureDir] and delegates all other delivery to Resend.
-class QaCapturingEmailSender implements EmailSenderPort {
+class QaCapturingEmailSender implements EmailCodeSenderPort {
   QaCapturingEmailSender(this._env, this._inner);
 
   final Env _env;
@@ -18,6 +18,7 @@ class QaCapturingEmailSender implements EmailSenderPort {
     required String to,
     required String verifyUrl,
     String? inviterName,
+    String? code,
   }) async {
     if (_env.isQaAuthEnabled && _env.isQaEmailDomain(to)) {
       EmailSinkWriter(
@@ -28,13 +29,15 @@ class QaCapturingEmailSender implements EmailSenderPort {
         'to': to,
         'verifyUrl': verifyUrl,
         'inviterName': inviterName,
+        'code': ?code,
       });
       return;
     }
-    return _inner.sendMagicLink(
+    return _inner.sendEmailSignIn(
       to: to,
       verifyUrl: verifyUrl,
       inviterName: inviterName,
+      code: code,
     );
   }
 
@@ -44,13 +47,12 @@ class QaCapturingEmailSender implements EmailSenderPort {
     required String locale,
     required EmailNotificationContent content,
     String? listUnsubscribeUrl,
-  }) =>
-      _inner.sendNotificationEmail(
-        to: to,
-        locale: locale,
-        content: content,
-        listUnsubscribeUrl: listUnsubscribeUrl,
-      );
+  }) => _inner.sendNotificationEmail(
+    to: to,
+    locale: locale,
+    content: content,
+    listUnsubscribeUrl: listUnsubscribeUrl,
+  );
 
   @override
   Future<void> sendDigestEmail({
@@ -58,28 +60,25 @@ class QaCapturingEmailSender implements EmailSenderPort {
     required String locale,
     required EmailDigestContent content,
     String? listUnsubscribeUrl,
-  }) =>
-      _inner.sendDigestEmail(
-        to: to,
-        locale: locale,
-        content: content,
-        listUnsubscribeUrl: listUnsubscribeUrl,
-      );
+  }) => _inner.sendDigestEmail(
+    to: to,
+    locale: locale,
+    content: content,
+    listUnsubscribeUrl: listUnsubscribeUrl,
+  );
 
   @override
   Future<void> sendAccountDeletionRequestAdminEmail({
     required String to,
     required AccountDeletionRequestEmailPayload payload,
-  }) =>
-      _inner.sendAccountDeletionRequestAdminEmail(to: to, payload: payload);
+  }) => _inner.sendAccountDeletionRequestAdminEmail(to: to, payload: payload);
 
   @override
   Future<void> sendAccountDeletionRequestUserConfirmation({
     required String to,
     required AccountDeletionRequestEmailPayload payload,
-  }) =>
-      _inner.sendAccountDeletionRequestUserConfirmation(
-        to: to,
-        payload: payload,
-      );
+  }) => _inner.sendAccountDeletionRequestUserConfirmation(
+    to: to,
+    payload: payload,
+  );
 }
