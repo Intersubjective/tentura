@@ -168,17 +168,14 @@ changed_in() {
 # selected the whole package goes to stderr). A selector failure aborts the
 # profile instead of running nothing.
 #
-# A green run stores "<HEAD> <snapshot tree>" (per package, in the worktree's
-# git dir); the next run on the same HEAD selects only what changed since
-# that snapshot: the tests outside it were green there and nothing they reach
-# changed. AFFECTED_FULL=1 ignores the stamp. Call affected_green after the
-# selected tests passed.
+# A green run stores "<HEAD> <snapshot tree>" per package in the worktree's
+# git dir or in the user cache when Git metadata is read-only. The next run
+# on the same HEAD selects only what changed since that snapshot.
+# AFFECTED_FULL=1 ignores the stamp. Call affected_green after the tests pass.
 affected_tests() {
   local -n selected="$1"
-  local pkg="$2" list head s_head s_tree
+  local pkg="$2" list head s_head s_tree cache_key
   local -a since=()
-  affected_stamp="$(git -C "$ROOT" rev-parse --git-path "tentura-affected-green-${pkg//\//-}" 2>/dev/null || true)"
-  [[ "$affected_stamp" == /* ]] || affected_stamp="$ROOT/$affected_stamp"
   head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
   affected_snapshot="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot)"
   # No HEAD or no snapshot (not a git checkout): no stamp, full selection.
@@ -186,6 +183,11 @@ affected_tests() {
     affected_snapshot=""
   else
     affected_snapshot="$head $affected_snapshot"
+    affected_stamp="$(git -C "$ROOT" rev-parse --path-format=absolute --git-path "tentura-affected-green-${pkg//\//-}")"
+    if [[ ! -w "${affected_stamp%/*}" ]]; then
+      cache_key="$(sha256sum <<< "${affected_stamp%/*}")"
+      affected_stamp="${XDG_CACHE_HOME:-$HOME/.cache}/tentura/affected-stamps/${cache_key%% *}/${affected_stamp##*/}"
+    fi
   fi
   if [[ -n "$affected_snapshot" && -z "${AFFECTED_FULL:-}" && -f "$affected_stamp" ]] &&
     read -r s_head s_tree < "$affected_stamp" && [[ "$s_head" == "$head" ]]; then
@@ -201,11 +203,16 @@ affected_tests() {
   mapfile -t selected < <(printf '%s' "$list" | sed '/^$/d')
 }
 
-affected_green() {
+affected_green() (
   (( dry_run )) && return 0
   [[ -n "$affected_snapshot" ]] || return 0
-  printf '%s\n' "$affected_snapshot" > "$affected_stamp"
-}
+  local staged_stamp
+  mkdir -p -- "${affected_stamp%/*}"
+  staged_stamp="$(mktemp -- "$affected_stamp.XXXXXX")"
+  trap 'rm -f -- "$staged_stamp"' EXIT
+  printf '%s\n' "$affected_snapshot" > "$staged_stamp"
+  mv -fT -- "$staged_stamp" "$affected_stamp"
+)
 
 # Green cache for whole profiles (see the header). The stamp holds
 # "<HEAD> <snapshot tree> <epoch>" per profile in the worktree's git dir; it
