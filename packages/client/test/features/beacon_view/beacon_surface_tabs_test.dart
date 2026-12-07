@@ -600,7 +600,6 @@ void main() {
   testWidgets('narrow Russian Request tabs keep full labels at 14 px', (
     tester,
   ) async {
-    await usePhoneSurface(tester);
     await tester.runAsync(loadBundledBodyFont);
     final realtime = buildTestRealtimeSync();
     addTearDown(realtime.port.dispose);
@@ -679,6 +678,7 @@ void main() {
     expect(cubit.state.isBeaconMine, isTrue);
 
     final weights = <FontWeight?>[];
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     for (final width in [360.0, kPhoneSurface.width]) {
       await tester.binding.setSurfaceSize(Size(width, kPhoneSurface.height));
       await tester.pumpWidget(
