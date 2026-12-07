@@ -9,8 +9,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 /// Overlapping mini-avatars with circular `+N` overflow (inbox forwarders style).
 ///
-/// Faces overlap from start to end. The first face paints above later faces,
-/// then the self slot, the `+N` badge, and the online dots paint above them.
+/// Faces overlap from start to end, with later faces above earlier ones.
+/// The overflow badge, author star and online dots paint above the faces.
 class OverlappingPeopleAvatars extends StatelessWidget {
   const OverlappingPeopleAvatars({
     required this.profiles,
@@ -77,37 +77,21 @@ class OverlappingPeopleAvatars extends StatelessWidget {
     // One lookup per pile, not per face; previews and tests may build the
     // pile without presence data.
     final presence = showPresence ? _presenceOf(context) : null;
-
-    final selfIndex = selfUserId == null
-        ? -1
-        : profiles.indexWhere((p) => p.id == selfUserId);
+    final selfIndex = profiles.indexWhere(
+      (profile) => profile.id == selfUserId,
+    );
 
     final stackChildren = <Widget>[
-      for (var i = profiles.length - 1; i >= 0; i--)
-        if (i != selfIndex)
-          PositionedDirectional(
-            start: i * step,
-            child: _PeopleAvatarSlot(
+      for (var i = 0; i < profiles.length; i++)
+        PositionedDirectional(
+          start: i * step,
+          child: TenturaAvatarStackRing(
+            child: TenturaAvatar(
               profile: profiles[i],
               sizeBucket: sizeBucket,
               size: size,
-              showStar:
-                  starredProfileId != null &&
-                  profiles[i].id == starredProfileId,
-              isSelf: false,
+              isSelf: i == selfIndex,
             ),
-          ),
-      if (selfIndex >= 0)
-        PositionedDirectional(
-          start: selfIndex * step,
-          child: _PeopleAvatarSlot(
-            profile: profiles[selfIndex],
-            sizeBucket: sizeBucket,
-            size: size,
-            showStar:
-                starredProfileId != null &&
-                profiles[selfIndex].id == starredProfileId,
-            isSelf: true,
           ),
         ),
       if (overflowCount > 0)
@@ -132,9 +116,14 @@ class OverlappingPeopleAvatars extends StatelessWidget {
             ),
           ),
         ),
-      // Online dots go on a top layer, after every face: inside a slot the
-      // face's own ring and the next slot painted over it, so the dot read
-      // as a slashed glyph (#533).
+      // Corner markers share the top layer so neighboring faces and rings
+      // cannot obscure them.
+      for (var i = 0; i < profiles.length; i++)
+        if (profiles[i].id == starredProfileId)
+          ProfileAuthorStarBadge(
+            avatarSize: avatarSize,
+            slotEnd: width - i * step - avatarSize,
+          ),
       if (presence != null)
         for (var i = 0; i < profiles.length; i++)
           PositionedDirectional(
@@ -200,33 +189,6 @@ class OverlappingPeopleAvatars extends StatelessWidget {
     }
     return '$people, $overflowCount more';
   }
-}
-
-class _PeopleAvatarSlot extends StatelessWidget {
-  const _PeopleAvatarSlot({
-    required this.profile,
-    required this.sizeBucket,
-    required this.size,
-    required this.showStar,
-    required this.isSelf,
-  });
-
-  final Profile profile;
-  final TenturaAvatarSize sizeBucket;
-  final double? size;
-  final bool showStar;
-  final bool isSelf;
-
-  @override
-  Widget build(BuildContext context) => TenturaAvatarStackRing(
-    child: TenturaAvatar(
-      profile: profile,
-      sizeBucket: sizeBucket,
-      size: size,
-      showAuthorStar: showStar,
-      isSelf: isSelf,
-    ),
-  );
 }
 
 class _PresenceDotSlot extends StatelessWidget {

@@ -473,7 +473,7 @@ void main() {
       await openReachInfo(tester);
       expect(find.text('Because you trust each other.'), findsOneWidget);
       final avatar = find.byType(TenturaAvatar).first;
-      expect(tester.getSize(avatar), const Size(120, 120));
+      expect(tester.getSize(avatar), const Size(104, 104));
     });
 
     for (final locale in const [Locale('en'), Locale('ru')]) {

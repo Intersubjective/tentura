@@ -145,11 +145,10 @@ void main() {
             onlineIds: {_nina.id},
             starredProfileId: _nina.id,
           );
-          final faceFinder = _faceFor(_nina);
-          final face = tester.getRect(faceFinder);
+          final face = tester.getRect(_faceFor(_nina));
           final star = tester.getRect(
             find.descendant(
-              of: faceFinder,
+              of: find.byType(OverlappingPeopleAvatars),
               matching: find.byType(ProfileAuthorStarBadge),
             ),
           );
@@ -158,6 +157,13 @@ void main() {
             [star.overlaps(dot), star.center.dy >= face.center.dy],
             [false, false],
             reason: 'The author star belongs above the online dot.',
+          );
+          expect(
+            direction == TextDirection.ltr ? star.right : star.left,
+            closeTo(
+              direction == TextDirection.ltr ? face.right + 2 : face.left - 2,
+              0.01,
+            ),
           );
           expect(
             _bottomEnd(face, direction).contains(dot.center),

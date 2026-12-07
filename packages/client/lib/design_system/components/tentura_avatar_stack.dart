@@ -7,8 +7,7 @@ import 'tentura_avatar.dart';
 /// Capped overlapping mini-avatar row (face pile) with no overflow badge.
 ///
 /// Renders at most [max] avatars from [profiles]; extra profiles are dropped
-/// silently. Facepile layout: overlap grows right (LTR). Stack paint order
-/// (back → front): rightmost face, …, leftmost face (primary slot foremost).
+/// silently. Faces overlap from left to right, with later faces above earlier ones.
 class TenturaAvatarStack extends StatelessWidget {
   const TenturaAvatarStack({
     required this.profiles,
@@ -42,7 +41,7 @@ class TenturaAvatarStack extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          for (var i = visible.length - 1; i >= 0; i--)
+          for (var i = 0; i < visible.length; i++)
             Positioned(
               left: i * step,
               child: TenturaAvatarStackRing(
