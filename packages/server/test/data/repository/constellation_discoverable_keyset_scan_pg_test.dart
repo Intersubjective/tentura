@@ -1,6 +1,9 @@
 @Tags(['pg', 'mr'])
 library;
 
+import 'dart:async';
+import 'dart:io';
+
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
@@ -20,6 +23,11 @@ import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import '../../support/constellation_anchor_batch_fixture.dart';
 import '../../support/constellation_profiles_from_public_records.dart';
 import '../../support/disposable_pg_target.dart';
+
+const constellationSparseFixturePauseEnvVar =
+    'TENTURA_TEST_PAUSE_SPARSE_CONSTELLATION_FIXTURE';
+const constellationSparseFixturePausedMessage =
+    'Paused sparse fixture before inserting its Requests';
 
 /// The discoverable-Request section of the constellation FULL snapshot: peers'
 /// published, discoverable Requests the viewer may read, in
@@ -43,6 +51,11 @@ Future<void> main() async {
   const viewer = 'Ucdkviewer001';
   const ctx = '';
   const cap = kConstellationRequestCap;
+  final pauseSparseFixture =
+      Platform.environment[constellationSparseFixturePauseEnvVar] == '1';
+  final nextFixtureReset = Completer<void>();
+  var sparseFixturePaused = false;
+  Future<void> Function()? stopSparseCase;
 
   late DisposablePgWriterSession session;
   late Connection writer;
@@ -87,6 +100,44 @@ SELECT 'B$tag' || lpad(i::text, 4, '0'), '$author', 'title',
        '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
 FROM generate_series(1, $count) AS i
 ''');
+
+  Future<void> insertSparsePeers(List<String> authors) async {
+    final params = {'authors': authors};
+    await writer.execute(
+      Sql.named('''
+INSERT INTO public."user" (id, display_name, public_key, created_at, updated_at)
+SELECT id, id, 'pk-' || id, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+FROM unnest(@authors::text[]) AS id
+ON CONFLICT (id) DO NOTHING
+'''),
+      parameters: params,
+    );
+    await writer.execute(
+      Sql.named('''
+INSERT INTO public.vote_user (subject, object, amount, created_at, updated_at)
+SELECT subject, object, 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+FROM unnest(@authors::text[]) AS id
+CROSS JOIN LATERAL (VALUES ('$viewer', id), (id, '$viewer')) AS v(subject, object)
+ON CONFLICT (subject, object) DO UPDATE SET amount = EXCLUDED.amount
+'''),
+      parameters: params,
+    );
+  }
+
+  Future<void> insertSparseRequests(List<String> authors) => writer.execute(
+    Sql.named('''
+INSERT INTO public.beacon (
+  id, user_id, title, description, status, is_discoverable,
+  published_at, created_at, updated_at
+)
+SELECT 'B' || author || lpad(i::text, 4, '0'), author, 'title',
+       CASE WHEN ordinal % 10 = 0 THEN 'desc' ELSE 'denied' END, 0, true,
+       '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+FROM unnest(@authors::text[]) WITH ORDINALITY AS authors(author, ordinal)
+CROSS JOIN generate_series(1, 100) AS i
+'''),
+    parameters: {'authors': authors},
+  );
 
   Future<void> authorBlocksViewer(String author) => writer.execute('''
 INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
@@ -235,10 +286,14 @@ $$
   });
 
   tearDownAll(() async {
+    await stopSparseCase?.call();
     await tearDownDisposablePgWriter(session: session, drift: db);
   });
 
   setUp(() async {
+    // A package:test timeout reports failure without cancelling the case.
+    // Stop it and drain in-flight work before resetting the shared rows.
+    await stopSparseCase?.call();
     await writer.execute('DELETE FROM public.constellation_anchor');
     await writer.execute('DELETE FROM public.constellation_anchor_cursor');
     await writer.execute('DELETE FROM public.beacon_help_offer');
@@ -246,6 +301,9 @@ $$
     await writer.execute('DELETE FROM public.user_block');
     await writer.execute('DELETE FROM public.vote_user');
     await writer.execute('DELETE FROM public."user"');
+    if (sparseFixturePaused && !nextFixtureReset.isCompleted) {
+      nextFixtureReset.complete();
+    }
     await insertPeer(viewer, trusted: false);
     await resetReadabilityProbe();
   });
@@ -523,33 +581,58 @@ $$
       );
     });
 
-    test('a sparse readable population is found with every candidate asked '
-        'about at most once', () async {
-      for (var i = 0; i < 30; i++) {
-        final author = 'Ucdksprs${i.toString().padLeft(2, '0')}';
-        await insertPeer(author);
-        await insertRequests(
-          author: author,
-          tag: author,
-          count: 100,
-          denied: i % 10 != 9,
-        );
-      }
-      await writer.execute('ANALYZE public.beacon');
-      await resetReadabilityProbe();
+    test(
+      'a sparse readable population is found with every candidate asked '
+      'about at most once',
+      () async {
+        final stop = Completer<void>();
+        final done = Completer<void>();
+        stopSparseCase = () {
+          if (!stop.isCompleted) stop.complete();
+          return done.future;
+        };
+        try {
+          final authors = [
+            for (var i = 0; i < 30; i++)
+              'Ucdksprs${i.toString().padLeft(2, '0')}',
+          ];
+          await insertSparsePeers(authors);
+          if (pauseSparseFixture && !stop.isCompleted) {
+            // Model a writer resuming at the point where the combined gate
+            // reported 23503. A cancelled fixture leaves the pause without
+            // starting another write.
+            sparseFixturePaused = true;
+            print(constellationSparseFixturePausedMessage);
+            await Future.any([nextFixtureReset.future, stop.future]).timeout(
+              const Duration(seconds: 10),
+              onTimeout: () {},
+            );
+          }
+          if (stop.isCompleted) return;
+          await insertSparseRequests(authors);
+          await writer.execute('ANALYZE public.beacon');
+          await resetReadabilityProbe();
 
-      final snapshot = await readField();
+          if (stop.isCompleted) return;
+          final snapshot = await readField();
 
-      final expected = await referenceIds();
-      expect(peerRequestIds(snapshot), expected.take(cap).toList());
-      expect(peerRequestIds(snapshot), hasLength(cap));
-      final asked = await readabilityVerdictsAsked();
-      expect(
-        asked,
-        lessThanOrEqualTo(3000),
-        reason: 'every candidate is examined at most once',
-      );
-    });
+          if (stop.isCompleted) return;
+          final expected = await referenceIds();
+          expect(peerRequestIds(snapshot), expected.take(cap).toList());
+          expect(peerRequestIds(snapshot), hasLength(cap));
+          final asked = await readabilityVerdictsAsked();
+          expect(
+            asked,
+            lessThanOrEqualTo(3000),
+            reason: 'every candidate is examined at most once',
+          );
+        } finally {
+          stopSparseCase = null;
+          done.complete();
+        }
+      },
+      timeout: pauseSparseFixture ? const Timeout(Duration(seconds: 5)) : null,
+    );
 
     test('rejected candidates behind the cap are never examined', () async {
       await insertPeer('Ucdkhead');
