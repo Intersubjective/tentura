@@ -22,10 +22,14 @@ Future<void> main() async {
     return;
   }
 
+  late Connection writer;
+  setUpAll(() async {
+    writer = await setUpAgentClientDatabase(target);
+  });
+
   test(
     'the worker removes only DCR clients unused for over seven days',
     () async {
-      final writer = await setUpAgentClientDatabase(target);
       final timestampColumns = await writer.execute('''
 SELECT column_name FROM information_schema.columns
 WHERE table_schema = 'public' AND table_name = 'agent_client'
