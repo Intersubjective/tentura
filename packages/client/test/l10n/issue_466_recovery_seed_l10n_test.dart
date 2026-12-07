@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-// #466: one name for the recovery secret ("recovery seed" /
-// "seed восстановления"), and a warning that ships with the seed dialog.
+// #466: one name for the recovery secret ("recovery seed" / EN;
+// "ключ восстановления" / RU), and a warning that ships with the seed dialog.
 
 Map<String, dynamic> _arb(String path) =>
     jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>;
@@ -45,9 +45,10 @@ void main() {
 
   test('RU warning uses the same name and warns about sign-in', () {
     final w = ruMsgs['seedDialogWarning']!.toLowerCase();
-    expect(w, contains('seed восстановления'));
+    expect(w, contains('ключ восстановления'));
     expect(w, contains('люб'));
     expect(w, anyOf(contains('вой'), contains('вход')));
+    expect(w, isNot(contains('seed')));
     expect(w, isNot(contains('seed-фраз')));
   });
 
@@ -60,7 +61,7 @@ void main() {
       );
       expect(
         ruMsgs[key]!.toLowerCase(),
-        contains('seed восстановления'),
+        contains('ключ восстановления'),
         reason: 'app_ru.arb $key',
       );
     }
@@ -75,9 +76,11 @@ void main() {
       );
     }
     for (final e in ruMsgs.entries) {
+      final v = e.value.toLowerCase();
+      expect(v, isNot(contains('seed-фраз')), reason: 'app_ru.arb ${e.key}');
       expect(
-        e.value.toLowerCase(),
-        isNot(contains('seed-фраз')),
+        RegExp(r'\bseed\b').hasMatch(v),
+        isFalse,
         reason: 'app_ru.arb ${e.key}',
       );
     }
