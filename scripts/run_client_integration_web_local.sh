@@ -5,6 +5,7 @@
 # Usage:
 #   ./scripts/run_client_integration_web_local.sh                 # all tests
 #   ./scripts/run_client_integration_web_local.sh integration_test/request_lifecycle_create_forward_inbox_test.dart
+#   ./scripts/run_client_integration_web_local.sh --browser-dimension WIDTHxHEIGHT integration_test/...
 #   TENTURA_WEB_E2E_WASM=1 ./scripts/run_client_integration_web_local.sh ...   # wasm build behind Caddy
 #
 # Two modes:
@@ -86,6 +87,20 @@ CADDY_PORT=9443
 
 log() { printf '\n[integration] %s\n' "$*"; }
 die() { echo "[integration] ERROR: $*" >&2; exit 1; }
+
+if [[ "${1:-}" == --browser-dimension || "${1:-}" == --browser-dimension=* ]]; then
+  dimension_arg="$1"
+  shift
+  if [[ "$dimension_arg" == --browser-dimension ]]; then
+    [[ $# -gt 0 ]] || die "--browser-dimension expects WIDTHxHEIGHT"
+    BROWSER_DIMENSION="$1"
+    shift
+  else
+    BROWSER_DIMENSION="${dimension_arg#*=}"
+  fi
+  [[ "$BROWSER_DIMENSION" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] ||
+    die "--browser-dimension expects WIDTHxHEIGHT"
+fi
 
 # An explicit wait lets Bash handle the deadline while a step is blocked.
 STEP_PID=""

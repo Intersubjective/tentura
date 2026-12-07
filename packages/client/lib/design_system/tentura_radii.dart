@@ -1,3 +1,5 @@
+import 'package:flutter/painting.dart';
+
 /// Border radii for the Tentura operational (dense list) UI.
 abstract final class TenturaRadii {
   static const double card = 24;
@@ -11,7 +13,9 @@ abstract final class TenturaRadii {
   static const double button = pill;
   static const double cardDense = inset;
 
-  /// Stadium search field (half of [TenturaSpacing.searchBar] height).
+  static const tabIndicator = BorderRadius.vertical(top: Radius.circular(1.5));
+
+  /// Half the height of the stadium search field.
   static const double searchBar = 24;
 
   /// Reply quote/banner accent bar corners (≤ 4dp per design-system rule).

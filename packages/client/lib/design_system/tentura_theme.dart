@@ -5,6 +5,7 @@ import 'tentura_capability_colors.dart';
 import 'tentura_colors.dart';
 import 'tentura_field_colors.dart';
 import 'tentura_radii.dart';
+import 'tentura_spacing.dart';
 import 'tentura_tag_colors.dart';
 import 'tentura_text.dart';
 import 'tentura_tokens.dart';
@@ -114,6 +115,25 @@ abstract final class TenturaTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(style: buttonStyle),
+      tabBarTheme: TabBarThemeData(
+        labelColor: colorScheme.primary,
+        unselectedLabelColor: colorScheme.onSurfaceVariant,
+        labelStyle: TenturaText.tabLabel(colorScheme.primary),
+        unselectedLabelStyle: TenturaText.tabLabel(
+          colorScheme.onSurfaceVariant,
+          selected: false,
+        ),
+        indicatorSize: TabBarIndicatorSize.label,
+        indicator: UnderlineTabIndicator(
+          borderSide: BorderSide(
+            color: colorScheme.primary,
+            width: TenturaSpacing.tabIndicatorHeight,
+          ),
+          borderRadius: TenturaRadii.tabIndicator,
+        ),
+        dividerColor: tokens.divider,
+        dividerHeight: 1,
+      ),
       chipTheme: ChipThemeData(
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(

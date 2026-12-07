@@ -52,8 +52,7 @@ abstract final class TenturaText {
   static TextStyle meta(Color color) =>
       _style(color, size: 14, lineHeight: 20, weight: 400);
 
-  static TextStyle command(Color color) =>
-      _style(color, size: 14, lineHeight: 20, weight: 600);
+  static TextStyle command(Color color) => labelLarge(color);
 
   static TextStyle eyebrow(Color color) =>
       _style(color, size: 12, lineHeight: 16, weight: 650, letterSpacing: 0.5);
@@ -72,7 +71,10 @@ abstract final class TenturaText {
   @Deprecated('Use eyebrow instead.')
   static TextStyle typeLabel(Color color) => eyebrow(color);
 
-  static TextStyle tabLabel(Color color) => command(color);
+  static TextStyle tabLabel(Color color, {bool selected = true}) => labelLarge(
+    color,
+    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+  );
 
   @Deprecated('Use labelMedium instead.')
   static TextStyle navLabel(Color color) => labelMedium(color);
@@ -113,7 +115,10 @@ abstract final class TenturaText {
 
   static TextStyle bodyMedium(Color color) => body(color);
 
-  static TextStyle labelLarge(Color color) => command(color);
+  static TextStyle labelLarge(
+    Color color, {
+    FontWeight fontWeight = FontWeight.w600,
+  }) => _style(color, size: 14, lineHeight: 20, weight: fontWeight.value);
 
   static TextStyle labelMedium(
     Color color, {

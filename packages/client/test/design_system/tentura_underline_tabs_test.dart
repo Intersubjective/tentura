@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,7 +32,169 @@ Widget _tabsHarness({
   );
 }
 
+Finder _tabCell(Finder label) =>
+    find.ancestor(of: label, matching: find.byType(InkWell));
+
+Finder _indicatorsBelow(WidgetTester tester, Finder label) {
+  final labelBottom = tester.getRect(label).bottom;
+  return find.descendant(
+    of: _tabCell(label),
+    matching: find.byElementPredicate((element) {
+      return switch (element.widget) {
+        DecoratedBox(decoration: BoxDecoration(:final Color color)) =>
+          color.a > 0 &&
+              (element.renderObject! as RenderBox)
+                      .localToGlobal(Offset.zero)
+                      .dy >=
+                  labelBottom,
+        _ => false,
+      };
+    }),
+  );
+}
+
 void main() {
+  group('Underline tab appearance', () {
+    for (final (mode, theme) in [
+      ('light', TenturaTheme.light()),
+      ('dark', TenturaTheme.dark()),
+    ]) {
+      testWidgets(
+        '$mode selection uses a primary underline as wide as its label',
+        (
+          tester,
+        ) async {
+          await usePhoneSurface(tester);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              locale: const Locale('ru'),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: Scaffold(
+                body: TenturaUnderlineTabs(
+                  tabs: const ['Люди', 'План'],
+                  selectedIndex: 1,
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          );
+
+          final label = find.text('План');
+          final labelRect = tester.getRect(label);
+          final cell = _tabCell(label);
+          final indicator = _indicatorsBelow(tester, label);
+          expect(indicator, findsOneWidget);
+          expect(
+            _indicatorsBelow(tester, find.text('Люди')),
+            findsNothing,
+          );
+
+          final rect = tester.getRect(indicator);
+          final decoration =
+              tester.widget<DecoratedBox>(indicator).decoration
+                  as BoxDecoration;
+          final radii = decoration.borderRadius!.resolve(TextDirection.ltr);
+          final style = tester.renderObject<RenderParagraph>(label).text.style!;
+          expect(
+            (
+              cellHeight: tester.getSize(cell).height,
+              size: style.fontSize,
+              lineHeight: style.fontSize! * style.height!,
+              weight: style.fontWeight,
+              labelColor: style.color,
+              indicatorColor: decoration.color,
+              indicatorHeight: rect.height,
+            ),
+            (
+              cellHeight: 48.0,
+              size: 14.0,
+              lineHeight: 20.0,
+              weight: FontWeight.w600,
+              labelColor: theme.colorScheme.primary,
+              indicatorColor: theme.colorScheme.primary,
+              indicatorHeight: 3.0,
+            ),
+          );
+          expect(rect.width, closeTo(labelRect.width, 2));
+          expect(rect.center.dx, closeTo(labelRect.center.dx, 1));
+          expect(rect.top, greaterThanOrEqualTo(labelRect.bottom));
+          expect(radii.topLeft.x, greaterThan(0));
+          expect(radii.topRight.x, greaterThan(0));
+          expect(radii.bottomLeft, Radius.zero);
+          expect(radii.bottomRight, Radius.zero);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'inactive labels use medium weight above a full-width divider',
+      (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _tabsHarness(
+            width: 360,
+            child: SizedBox(
+              width: 360,
+              child: TenturaUnderlineTabs(
+                tabs: const ['A', 'B'],
+                selectedIndex: 0,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        );
+
+        final label = find.text('B');
+        final context = tester.element(label);
+        final divider = find.descendant(
+          of: find.byType(TenturaUnderlineTabs),
+          matching: find.byWidgetPredicate(
+            (widget) => switch (widget) {
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(style: BorderStyle.solid)),
+                ),
+              ) =>
+                true,
+              _ => false,
+            },
+          ),
+        );
+        expect(divider, findsOneWidget);
+        final decoration =
+            tester.widget<DecoratedBox>(divider).decoration as BoxDecoration;
+        final border = decoration.border! as Border;
+        expect(border.bottom.width, 1.0);
+        expect(border.bottom.color, context.tt.divider);
+        expect(border.bottom.style, BorderStyle.solid);
+        expect(border.top, BorderSide.none);
+        expect(border.left, BorderSide.none);
+        expect(border.right, BorderSide.none);
+        expect(tester.getSize(divider).width, 360);
+
+        final style = tester.renderObject<RenderParagraph>(label).text.style!;
+        expect(
+          (
+            style.fontSize,
+            style.fontSize! * style.height!,
+            style.fontWeight,
+            style.color,
+          ),
+          (
+            14.0,
+            20.0,
+            FontWeight.w500,
+            Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        );
+      },
+    );
+  });
+
   group('Component styling', () {
     Future<void> pumpCount(WidgetTester tester, {double scale = 1}) =>
         tester.pumpWidget(
@@ -56,14 +220,19 @@ void main() {
           ),
         );
 
-    testWidgets('a tab count defaults to the neutral count badge', (
+    testWidgets('a 48 px tab shows its count in a neutral badge by default', (
       tester,
     ) async {
       await usePhoneSurface(tester);
       await pumpCount(tester);
 
-      final badge = countBadgeWithLabel('7');
-      final tokens = tester.element(badge).tt;
+      final peopleTab = _tabCell(find.text('Люди'));
+      final badge = find.descendant(
+        of: peopleTab,
+        matching: countBadgeWithLabel('7'),
+      );
+      expect(find.byType(TenturaCountBadge), findsOneWidget);
+      final tokens = tester.element(peopleTab).tt;
       expectCountBadge(
         tester,
         badge: badge,
@@ -71,6 +240,7 @@ void main() {
         background: tokens.neutralCounter,
         foreground: tokens.onNeutralCounter,
       );
+      expect(tester.getSize(peopleTab).height, 48);
     });
 
     testWidgets(
@@ -521,8 +691,11 @@ void main() {
         find.byIcon(Icons.people_outline),
       );
       expect(peopleSemantics.label, contains('People'));
-      expect(peopleSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
-      expect(peopleSemantics.hasFlag(SemanticsFlag.isSelected), isFalse);
+      expect(peopleSemantics.flagsCollection.isButton, isTrue);
+      expect(
+        peopleSemantics.flagsCollection.isSelected,
+        isNot(Tristate.isTrue),
+      );
     },
   );
 
@@ -550,7 +723,7 @@ void main() {
       final peopleSemantics = tester.getSemantics(
         find.byIcon(Icons.people_outline),
       );
-      expect(peopleSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
+      expect(peopleSemantics.flagsCollection.isSelected, Tristate.isTrue);
     },
   );
 
@@ -701,34 +874,68 @@ void main() {
     },
   );
 
-  testWidgets('active indicator spans its slot; counts sit by their label', (
+  testWidgets('counts sit by their label with a label-width underline', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _tabsHarness(
-        width: 390,
-        child: TenturaUnderlineTabs(
-          tabs: const ['All', 'Unread'],
-          selectedIndex: 0,
-          onChanged: (_) {},
-          badges: const [null, 2],
-          countStyle: TenturaTabCountStyle.plainText,
+    await usePhoneSurface(tester);
+    for (final attentionTabs in [
+      null,
+      const <int>{},
+      const {0},
+    ]) {
+      final plainText = attentionTabs == null;
+      await tester.pumpWidget(
+        _tabsHarness(
+          width: kPhoneSurface.width,
+          child: TenturaUnderlineTabs(
+            tabs: plainText ? const ['All', 'Unread'] : const ['Unread', 'All'],
+            selectedIndex: 0,
+            onChanged: (_) {},
+            badges: plainText ? const [null, 2] : const [7, null],
+            attentionBadgeTabs: attentionTabs ?? const {},
+            countStyle: plainText
+                ? TenturaTabCountStyle.plainText
+                : TenturaTabCountStyle.badge,
+          ),
         ),
-      ),
+      );
+      await tester.pumpAndSettle();
+
+      final label = find.text('Unread');
+      if (attentionTabs == null) {
+        expect(
+          tester.getRect(find.text('2')).left - tester.getRect(label).right,
+          lessThan(16),
+        );
+        continue;
+      }
+      final cell = _tabCell(label);
+      final tokens = tester.element(cell).tt;
+      final badge = countBadgeWithLabel('7');
+      expect(find.byType(TenturaCountBadge), findsOneWidget);
+      expect(find.descendant(of: cell, matching: badge), findsOneWidget);
+      expectCountBadge(
+        tester,
+        badge: badge,
+        count: '7',
+        background: attentionTabs.isEmpty
+            ? tokens.neutralCounter
+            : tokens.attentionCounter,
+        foreground: attentionTabs.isEmpty
+            ? tokens.onNeutralCounter
+            : tokens.onAttentionCounter,
+      );
+      final count = tester.getRect(countBadgePill(badge));
+      expect(count.left - tester.getRect(label).right, lessThan(16));
+    }
+
+    final label = find.text('Unread');
+    final indicator = _indicatorsBelow(tester, label);
+    expect(indicator, findsOneWidget);
+    expect(
+      tester.getSize(indicator).width,
+      closeTo(tester.getSize(label).width, 2),
     );
-    await tester.pumpAndSettle();
-
-    final indicators = tester
-        .widgetList<SizedBox>(find.byType(SizedBox))
-        .where((b) => b.height == 2)
-        .map((b) => b.width)
-        .toList();
-    expect(indicators, isNotEmpty);
-    expect(indicators.every((w) => w == double.infinity), isTrue);
-
-    final label = tester.getRect(find.text('Unread'));
-    final count = tester.getRect(find.text('2'));
-    expect(count.left - label.right, lessThan(16));
   });
 
   // #609: when icon+label does not fit an equal slot, the row keeps its

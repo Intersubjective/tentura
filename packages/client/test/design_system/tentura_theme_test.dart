@@ -21,6 +21,81 @@ Future<void> _pumpControl(WidgetTester tester, Widget control) async {
 }
 
 void main() {
+  group('Material tab theme', () {
+    for (final (mode, theme) in [
+      ('light', TenturaTheme.light()),
+      ('dark', TenturaTheme.dark()),
+    ]) {
+      test(
+        '$mode tabs style both labels and paint a rounded primary underline',
+        () {
+          final tabs = theme.tabBarTheme;
+          final scheme = theme.colorScheme;
+          final tokens = theme.extension<TenturaTokens>()!;
+
+          (double?, double?, FontWeight?) metrics(TextStyle? style) {
+            final size = style?.fontSize;
+            final height = style?.height;
+            return (
+              size,
+              size == null || height == null ? null : size * height,
+              style?.fontWeight,
+            );
+          }
+
+          expect(
+            (
+              selectedColor: tabs.labelColor,
+              unselectedColor: tabs.unselectedLabelColor,
+              selectedMetrics: metrics(tabs.labelStyle),
+              unselectedMetrics: metrics(tabs.unselectedLabelStyle),
+              indicatorSize: tabs.indicatorSize,
+              dividerColor: tabs.dividerColor,
+              dividerHeight: tabs.dividerHeight,
+            ),
+            (
+              selectedColor: scheme.primary,
+              unselectedColor: scheme.onSurfaceVariant,
+              selectedMetrics: (14.0, 20.0, FontWeight.w600),
+              unselectedMetrics: (14.0, 20.0, FontWeight.w500),
+              indicatorSize: TabBarIndicatorSize.label,
+              dividerColor: tokens.divider,
+              dividerHeight: 1.0,
+            ),
+          );
+
+          final indicator = tabs.indicator;
+          expect(indicator, isNotNull);
+          final painter = indicator!.createBoxPainter();
+          addTearDown(painter.dispose);
+          final canvas = TestRecordingCanvas();
+          painter.paint(
+            canvas,
+            Offset.zero,
+            const ImageConfiguration(
+              size: Size(60, 48),
+              textDirection: TextDirection.ltr,
+            ),
+          );
+          final shapes = canvas.invocations
+              .map((record) => record.invocation)
+              .where((call) => call.memberName == #drawRRect);
+          expect(shapes, hasLength(1));
+          final [shape as RRect, paint as Paint] =
+              shapes.single.positionalArguments;
+          expect(shape.height, 3);
+          expect(shape.tlRadiusX, greaterThan(0));
+          expect(shape.trRadiusX, greaterThan(0));
+          expect(shape.blRadius, Radius.zero);
+          expect(shape.brRadius, Radius.zero);
+          // Paint stores color channels as 32-bit floats.
+          expect(paint.color, isSameColorAs(scheme.primary, threshold: 1e-7));
+          expect(paint.style, PaintingStyle.fill);
+        },
+      );
+    }
+  });
+
   group('Component styling', () {
     for (final (kind, buildButton) in <(String, Widget Function())>[
       (

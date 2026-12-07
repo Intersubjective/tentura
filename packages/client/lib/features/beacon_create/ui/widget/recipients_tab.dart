@@ -24,7 +24,8 @@ class BeaconRecipientsTab extends StatelessWidget {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
 
-    return Column(
+    final header = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         BlocSelector<ForwardCubit, ForwardState, bool>(
@@ -133,43 +134,42 @@ class BeaconRecipientsTab extends StatelessWidget {
             );
           },
         ),
-        Expanded(
-          child:
-              BlocSelector<
-                BeaconCreateCubit,
-                BeaconCreateState,
-                ({bool canTryToPublish, bool isLoading, bool isLive})
-              >(
-                selector: (s) => (
-                  canTryToPublish: s.canTryToPublish,
-                  isLoading: s.isLoading,
-                  isLive: s.isLive,
-                ),
-                builder: (context, createState) {
-                  return BlocSelector<ForwardCubit, ForwardState, bool>(
-                    selector: (s) => s.selectedIds.isNotEmpty,
-                    builder: (context, hasRecipients) {
-                      final sendEnabled =
-                          createState.canTryToPublish &&
-                          hasRecipients &&
-                          !createState.isLoading;
-                      return ForwardRecipientPicker(
-                        key: ValueKey(beaconId),
-                        beaconId: beaconId,
-                        embedded: true,
-                        isLive: createState.isLive,
-                        onSendPressed: onSendRequest,
-                        sendEnabled: sendEnabled,
-                        externalActionLoading: createState.isLoading,
-                        sendLabel: l10n.beaconCreateSendToCount,
-                        recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
-                      );
-                    },
-                  );
-                },
-              ),
-        ),
       ],
+    );
+
+    return BlocSelector<
+      BeaconCreateCubit,
+      BeaconCreateState,
+      ({bool canTryToPublish, bool isLoading, bool isLive})
+    >(
+      selector: (s) => (
+        canTryToPublish: s.canTryToPublish,
+        isLoading: s.isLoading,
+        isLive: s.isLive,
+      ),
+      builder: (context, createState) {
+        return BlocSelector<ForwardCubit, ForwardState, bool>(
+          selector: (s) => s.selectedIds.isNotEmpty,
+          builder: (context, hasRecipients) {
+            final sendEnabled =
+                createState.canTryToPublish &&
+                hasRecipients &&
+                !createState.isLoading;
+            return ForwardRecipientPicker(
+              key: ValueKey(beaconId),
+              beaconId: beaconId,
+              embedded: true,
+              header: header,
+              isLive: createState.isLive,
+              onSendPressed: onSendRequest,
+              sendEnabled: sendEnabled,
+              externalActionLoading: createState.isLoading,
+              sendLabel: l10n.beaconCreateSendToCount,
+              recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
+            );
+          },
+        );
+      },
     );
   }
 }

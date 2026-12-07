@@ -22,7 +22,7 @@ abstract final class TenturaSpacing {
   static const double avatarText = avatarTextGap;
 
   /// Hairline nudge between tightly-related stacked lines (e.g. metadata rows).
-  /// Intentionally fixed — does not scale with [WindowClass].
+  /// Fixed across window classes.
   static const double tight = 2;
 
   /// Stroke width of a keyboard focus ring drawn around a focused control
@@ -67,8 +67,10 @@ abstract final class TenturaSpacing {
   /// Fixed width for icon-only compact tabs (e.g. People tab at row end).
   static const double tabCompact = 56;
 
-  /// [tabCompact] width on regular and expanded [WindowClass].
+  /// [tabCompact] width on regular and expanded windows.
   static const double tabCompactWide = 64;
+
+  static const double tabIndicatorHeight = 3;
 
   /// Compact Updates / record-list row: start screenH, vertical card, end row.
   static const EdgeInsets listRowPadding = EdgeInsets.fromLTRB(
