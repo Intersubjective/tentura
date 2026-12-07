@@ -77,6 +77,12 @@ void main() {
   late PageInfo profilePage;
   late PageInfo authLoginPage;
 
+  // Teardown callbacks run in reverse registration order. Check that the
+  // original Conversations builder is available to the next bundled suite.
+  tearDownAll(() {
+    expect(ConversationsRoute.page, same(conversationsPage));
+  });
+
   setUpAll(() {
     homePage = HomeRoute.page;
     workPage = MyWorkRoute.page;
