@@ -4,19 +4,41 @@ import 'package:tentura/domain/exception/server_exception.dart';
 import 'package:tentura/features/auth/domain/port/auth_local_repository_port.dart';
 
 import '../../data/repository/credentials_repository.dart';
+import '../entity/agent_grant.dart';
 import '../entity/credential_entity.dart';
+import '../port/agent_grant_repository_port.dart';
 
 @injectable
 final class CredentialsCase {
   CredentialsCase(
     this._repository,
-    this._authLocalRepository,
-  );
+    this._authLocalRepository, [
+    this._agentGrants,
+  ]);
+
+  @factoryMethod
+  CredentialsCase.withAgentGrants(
+    CredentialsRepository repository,
+    AuthLocalRepositoryPort authLocalRepository,
+    AgentGrantRepositoryPort agentGrants,
+  ) : this(repository, authLocalRepository, agentGrants);
 
   final CredentialsRepository _repository;
   final AuthLocalRepositoryPort _authLocalRepository;
+  final AgentGrantRepositoryPort? _agentGrants;
 
   Future<List<CredentialEntity>> fetch() => _repository.fetchCredentials();
+
+  Future<List<AgentGrant>> fetchAgentGrants() async =>
+      await _agentGrants?.fetch() ?? const [];
+
+  Future<void> updateAgentGrant(AgentGrant grant) =>
+      _grantRepository.update(grant);
+
+  Future<void> revokeAgentGrant(String id) => _grantRepository.revoke(id);
+
+  AgentGrantRepositoryPort get _grantRepository =>
+      _agentGrants ?? (throw StateError('Assistant access is unavailable'));
 
   Future<void> remove(String id) => _repository.removeCredential(id);
 

@@ -2209,10 +2209,43 @@
   "@settingsRecalculateCounters": {
     "context": "DebugSettingsScreen"
   },
-  "signInMethods": "Sign-in methods",
-  "@signInMethods": {
-    "context": "SettingsScreen, CredentialsScreen"
+  "signInsAndAccess": "Sign-ins and access",
+  "connectedAssistants": "Connected assistants",
+  "assistantGrantEmpty": "No active assistants",
+  "assistantGrantConnect": "To connect an assistant, use this connector URL in its settings: {url}",
+  "@assistantGrantConnect": {
+    "placeholders": {
+      "url": { "type": "String" }
+    }
   },
+  "assistantGrantUnnamed": "Unnamed assistant",
+  "assistantGrantVerified": "Verified",
+  "assistantGrantUnverified": "Unverified",
+  "assistantGrantRevoked": "Revoked",
+  "assistantGrantPermissions": "Permissions",
+  "assistantGrantConfirmation": "Confirmation",
+  "assistantGrantConfirmNegative": "Confirm negative actions (default)",
+  "assistantGrantConfirmAll": "Confirm all visible actions",
+  "assistantGrantConfirmNone": "Confirm nothing",
+  "assistantGrantAdmission": "Who can be admitted",
+  "assistantGrantAdmissionAny": "Anyone",
+  "assistantGrantAdmissionKnown": "Known people only",
+  "assistantGrantAdmissionOff": "No one",
+  "assistantGrantDailyBudget": "Daily limit on visible actions",
+  "assistantGrantBudgetHint": "Leave blank for no limit",
+  "assistantGrantBudgetInvalid": "Enter a whole number from 0 to 2147483647.",
+  "assistantGrantRevoke": "Revoke",
+  "assistantGrantRevokeTitle": "Revoke assistant access?",
+  "assistantGrantRevokeBody": "The assistant will lose access to your account.",
+  "assistantGrantScopeRead": "Read Tentura data",
+  "assistantGrantScopeProfile": "Edit profile",
+  "assistantGrantScopeDiscussionsRead": "Read discussions",
+  "assistantGrantScopeDiscussionsWrite": "Write in discussions",
+  "assistantGrantScopePeople": "Manage people",
+  "assistantGrantScopeField": "Organize the field",
+  "assistantGrantScopeRequests": "Manage requests",
+  "assistantGrantScopeAdmission": "Admit people",
+  "assistantGrantScopeTrust": "Manage trust",
   "signInMethodsEmpty": "No sign-in methods linked yet",
   "@signInMethodsEmpty": {
     "context": "CredentialsScreen"

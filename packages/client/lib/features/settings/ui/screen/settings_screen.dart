@@ -178,7 +178,7 @@ class _SettingsCommandList extends StatelessWidget {
                 ),
                 TenturaMenuTile(
                   icon: Icons.key_outlined,
-                  title: l10n.signInMethods,
+                  title: l10n.signInsAndAccess,
                   onTap: () => context.router.push(CredentialsRoute()),
                 ),
                 TenturaMenuTile(

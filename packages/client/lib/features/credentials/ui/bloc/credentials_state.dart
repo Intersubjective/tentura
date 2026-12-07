@@ -1,5 +1,6 @@
 import 'package:tentura/ui/bloc/state_base.dart';
 
+import '../../domain/entity/agent_grant.dart';
 import '../../domain/entity/credential_entity.dart';
 import '../../domain/entity/credential_link_policy.dart';
 import '../../domain/entity/credential_types.dart';
@@ -13,6 +14,8 @@ abstract class CredentialsState extends StateBase with _$CredentialsState {
   const factory CredentialsState({
     required DateTime updatedAt,
     @Default([]) List<CredentialEntity> credentials,
+    List<AgentGrant>? agentGrants,
+    @Default(false) bool isUpdatingGrant,
     @Default(StateIsSuccess()) StateStatus status,
   }) = _CredentialsState;
 
@@ -27,6 +30,5 @@ abstract class CredentialsState extends StateBase with _$CredentialsState {
   bool get canAddRecoverySeed =>
       CredentialLinkPolicy.canLink(CredentialTypes.ed25519Device, credentials);
 
-  bool get showAddSection =>
-      canAddGoogle || canAddEmail || canAddRecoverySeed;
+  bool get showAddSection => canAddGoogle || canAddEmail || canAddRecoverySeed;
 }
