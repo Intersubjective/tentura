@@ -55,16 +55,11 @@ abstract final class TenturaTheme {
       onSurfaceVariant: colorScheme.onSurfaceVariant,
     );
 
-    final isDark = colorScheme.brightness == Brightness.dark;
     // One selection language in both modes (UI review #196).
     final navIndicatorColor = colorScheme.secondaryContainer;
     final navSelectedIconColor = colorScheme.onSecondaryContainer;
-
-    // In dark M3, [ColorScheme.primary] is often a dark tone; default [Icon]s
-    // (no explicit color) would inherit [iconTheme] and disappear on dark surfaces.
-    final defaultIconColor = isDark
-        ? colorScheme.onSurfaceVariant
-        : colorScheme.primary;
+    const insetCorners = BorderRadius.all(Radius.circular(TenturaRadii.inset));
+    const paneCorner = Radius.circular(TenturaRadii.pane);
 
     return ThemeData(
       useMaterial3: true,
@@ -82,7 +77,23 @@ abstract final class TenturaTheme {
         TenturaFieldColors.fromScheme(colorScheme, good: tokens.good),
       ],
       dialogTheme: DialogThemeData(
-        backgroundColor: colorScheme.surfaceContainer,
+        backgroundColor: tokens.card,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(paneCorner),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationThemeData(
+        filled: true,
+        fillColor: tokens.inset,
+        // Keep Material's non-outline field insets in both focus states.
+        border: const UnderlineInputBorder(
+          borderSide: BorderSide.none,
+          borderRadius: insetCorners,
+        ),
+        focusedBorder: UnderlineInputBorder(
+          borderSide: BorderSide(color: colorScheme.primary, width: 2),
+          borderRadius: insetCorners,
+        ),
       ),
       dropdownMenuTheme: const DropdownMenuThemeData(
         inputDecorationTheme: InputDecorationTheme(
@@ -167,10 +178,10 @@ abstract final class TenturaTheme {
         textStyle: TenturaText.bodySmall(colorScheme.onInverseSurface),
       ),
       popupMenuTheme: PopupMenuThemeData(
-        color: colorScheme.surfaceContainer,
+        color: tokens.card,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.cardRadius),
+          borderRadius: insetCorners,
           side: BorderSide(color: tokens.divider),
         ),
         labelTextStyle: WidgetStatePropertyAll(
@@ -178,9 +189,20 @@ abstract final class TenturaTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: colorScheme.surfaceContainer,
+        backgroundColor: tokens.card,
         surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: colorScheme.surfaceContainer,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: paneCorner),
+        ),
+        showDragHandle: true,
+        dragHandleSize: const Size(32, 4),
+        dragHandleColor: colorScheme.outlineVariant,
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: colorScheme.primaryContainer,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(TenturaRadii.railFab)),
+        ),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: tokens.frame,
@@ -203,7 +225,7 @@ abstract final class TenturaTheme {
         collapsedShape: expansionTileShape,
         shape: expansionTileShape,
       ),
-      iconTheme: IconThemeData(color: defaultIconColor),
+      iconTheme: IconThemeData(color: tokens.icon, size: tokens.iconSize),
       // Plain ListTiles use the same body and metadata roles as Tentura rows.
       listTileTheme: ListTileThemeData(
         titleTextStyle: TenturaText.bodyMedium(colorScheme.onSurface),
@@ -211,6 +233,11 @@ abstract final class TenturaTheme {
       ),
       // Keep off switches and empty checkboxes distinct from disabled controls.
       switchTheme: SwitchThemeData(
+        thumbIcon: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? const Icon(Icons.check)
+              : null,
+        ),
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {
             return colorScheme.onSurface.withValues(alpha: 0.38);
@@ -225,7 +252,7 @@ abstract final class TenturaTheme {
           }
           return states.contains(WidgetState.selected)
               ? colorScheme.primary
-              : colorScheme.surfaceContainerHighest;
+              : tokens.insetStrong;
         }),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -272,17 +299,16 @@ abstract final class TenturaTheme {
             : DismissDirection.down,
       ),
       dividerTheme: DividerThemeData(
-        color: tokens.borderSubtle,
+        color: tokens.divider,
         thickness: 1,
         space: 1,
       ),
       cardTheme: CardThemeData(
-        color: tokens.surface,
+        color: tokens.card,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.cardRadius),
-          side: BorderSide(color: tokens.border),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(

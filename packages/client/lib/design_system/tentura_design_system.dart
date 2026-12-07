@@ -15,6 +15,7 @@ export 'components/tentura_empty_state.dart';
 export 'components/tentura_edge_faded_row.dart';
 export 'components/tentura_focus_ring.dart';
 export 'components/tentura_identity_tile_frame.dart';
+export 'components/tentura_inset_box.dart';
 export 'components/tentura_list_detail_layout.dart';
 export 'components/tentura_menu_group.dart';
 export 'components/tentura_page_title.dart';

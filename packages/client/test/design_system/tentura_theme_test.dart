@@ -21,6 +21,175 @@ Future<void> _pumpControl(WidgetTester tester, Widget control) async {
 }
 
 void main() {
+  group('Material surface and control themes', () {
+    for (final (mode, theme) in [
+      ('light', TenturaTheme.light()),
+      ('dark', TenturaTheme.dark()),
+    ]) {
+      final scheme = theme.colorScheme;
+      final tokens = theme.extension<TenturaTokens>()!;
+      final card = scheme.surfaceContainerLowest;
+
+      test('$mode Material cards have a borderless 24 px card surface', () {
+        final style = theme.cardTheme;
+        expect(
+          (color: style.color, elevation: style.elevation, shape: style.shape),
+          (
+            color: card,
+            elevation: 0.0,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(24)),
+            ),
+          ),
+        );
+      });
+
+      test('$mode inputs have an inset fill and a primary focus border', () {
+        final style = theme.inputDecorationTheme;
+        final enabled = style.enabledBorder ?? style.border;
+        expect(
+          (
+            filled: style.filled,
+            fill: style.fillColor,
+            enabledSide: enabled?.borderSide,
+            focusedSide: style.focusedBorder?.borderSide,
+          ),
+          (
+            filled: true,
+            fill: scheme.surfaceContainerHigh,
+            enabledSide: BorderSide.none,
+            focusedSide: BorderSide(color: scheme.primary, width: 2),
+          ),
+        );
+      });
+
+      test(
+        '$mode sheets use a rounded card surface and a visible drag handle',
+        () {
+          final sheet = theme.bottomSheetTheme;
+          final corners = _roundedCorners(sheet.shape);
+          expect(
+            (
+              color: sheet.backgroundColor,
+              modalColor: sheet.modalBackgroundColor ?? sheet.backgroundColor,
+              topLeft: corners?.topLeft,
+              topRight: corners?.topRight,
+              showHandle: sheet.showDragHandle,
+              handleSize: sheet.dragHandleSize,
+              handleColor: sheet.dragHandleColor,
+            ),
+            (
+              color: card,
+              modalColor: card,
+              topLeft: const Radius.circular(28),
+              topRight: const Radius.circular(28),
+              showHandle: true,
+              handleSize: const Size(32, 4),
+              handleColor: scheme.outlineVariant,
+            ),
+          );
+        },
+      );
+
+      test('$mode dialogs have a card surface with 28 px corners', () {
+        final dialog = theme.dialogTheme;
+        expect(
+          (
+            color: dialog.backgroundColor,
+            corners: _roundedCorners(dialog.shape),
+          ),
+          (color: card, corners: const BorderRadius.all(Radius.circular(28))),
+        );
+      });
+
+      test(
+        '$mode dividers, menus, FABs, icons and app bars use their tonal roles',
+        () {
+          final divider = theme.dividerTheme;
+          final menu = theme.popupMenuTheme;
+          final fab = theme.floatingActionButtonTheme;
+          final icon = theme.iconTheme;
+          final appBar = theme.appBarTheme;
+          const controlCorners = BorderRadius.all(Radius.circular(16));
+          expect(
+            (
+              divider: (divider.thickness, divider.color),
+              menu: (menu.color, _roundedCorners(menu.shape)),
+              fab: (fab.backgroundColor, _roundedCorners(fab.shape)),
+              icon: (icon.color, icon.size),
+              appBar: (
+                appBar.backgroundColor,
+                appBar.elevation,
+                appBar.scrolledUnderElevation,
+              ),
+            ),
+            (
+              divider: (1.0, tokens.divider),
+              menu: (card, controlCorners),
+              fab: (scheme.primaryContainer, controlCorners),
+              icon: (tokens.icon, 24.0),
+              appBar: (scheme.surface, 0.0, 0.0),
+            ),
+          );
+        },
+      );
+
+      test(
+        '$mode switches show a check on the primary track when selected',
+        () {
+          final style = theme.switchTheme;
+          const selected = {WidgetState.selected};
+          expect(
+            (
+              selectedIcon: style.thumbIcon?.resolve(selected)?.icon,
+              selectedTrack: style.trackColor?.resolve(selected),
+              restingTrack: style.trackColor?.resolve({}),
+            ),
+            (
+              selectedIcon: Icons.check,
+              selectedTrack: scheme.primary,
+              restingTrack: tokens.insetStrong,
+            ),
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'one- and two-line ListTiles render at 56 and 72 px with standard density',
+      (
+        tester,
+      ) async {
+        const single = ValueKey('single-line tile');
+        const twoLine = ValueKey('two-line tile');
+        await _pumpControl(
+          tester,
+          const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(key: single, title: Text('Рядом')),
+              ListTile(
+                key: twoLine,
+                title: Text('Запросы'),
+                subtitle: Text('Сегодня'),
+              ),
+            ],
+          ),
+        );
+
+        final theme = Theme.of(tester.element(find.byKey(single)));
+        expect(
+          (
+            oneLine: tester.getSize(find.byKey(single)).height,
+            twoLines: tester.getSize(find.byKey(twoLine)).height,
+            density: theme.visualDensity,
+          ),
+          (oneLine: 56.0, twoLines: 72.0, density: VisualDensity.standard),
+        );
+      },
+    );
+  });
+
   group('Material navigation themes', () {
     for (final (mode, theme) in [
       ('light', TenturaTheme.light()),
@@ -589,6 +758,11 @@ Finder _materialBadgePill(Key key) => find.descendant(
   of: find.byKey(key),
   matching: find.byType(DecoratedBox),
 );
+
+BorderRadius? _roundedCorners(ShapeBorder? shape) =>
+    shape is RoundedRectangleBorder
+    ? shape.borderRadius.resolve(TextDirection.ltr)
+    : null;
 
 // Material's check uses an open stroke that goes down to a corner, then up
 // again, with both legs pointing right. A chip outline or selection fill

@@ -133,38 +133,43 @@ class _NoteEditorState extends State<_NoteEditor> {
           Text('— «$name»', style: Theme.of(context).textTheme.titleSmall),
           SizedBox(height: tt.tightGap),
         ],
-        TextField(
-          controller: _controller,
-          focusNode: _focus,
-          readOnly: widget.busy,
-          minLines: 2,
-          maxLines: 4,
-          maxLength: kPersonNoteMaxLength,
-          decoration: InputDecoration(
-            isDense: true,
-            labelText: l10n.personNoteLabel,
-            hintText: l10n.personNoteAddHint,
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-            errorText: tooLong ? l10n.personNoteTooLong : null,
-          ),
-          onChanged: (_) {
-            setState(() {});
-            _revealWithKeyboard();
-          },
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TenturaTextAction(
-            label: l10n.buttonSave,
-            onPressed: widget.busy || tooLong || draft == widget.section.body
-                ? null
-                : () => unawaited(
-                    context.read<PersonNotesCubit>().save(
-                      widget.section,
-                      draft,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                focusNode: _focus,
+                readOnly: widget.busy,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: kPersonNoteMaxLength,
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: l10n.personNoteLabel,
+                  hintText: l10n.personNoteAddHint,
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  errorText: tooLong ? l10n.personNoteTooLong : null,
+                ),
+                onChanged: (_) {
+                  setState(() {});
+                  _revealWithKeyboard();
+                },
+              ),
+            ),
+            SizedBox(width: tt.rowGap),
+            TenturaTextAction(
+              label: l10n.buttonSave,
+              onPressed: widget.busy || tooLong || draft == widget.section.body
+                  ? null
+                  : () => unawaited(
+                      context.read<PersonNotesCubit>().save(
+                        widget.section,
+                        draft,
+                      ),
                     ),
-                  ),
-          ),
+            ),
+          ],
         ),
       ],
     );

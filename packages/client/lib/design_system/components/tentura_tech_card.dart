@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../tentura_tokens.dart';
 
-/// Flat record card: white surface, hairline border, no elevation by default.
+/// Tonal record card with no border or elevation by default.
 class TenturaTechCard extends StatelessWidget {
   const TenturaTechCard({
     required this.child,
@@ -14,18 +14,32 @@ class TenturaTechCard extends StatelessWidget {
     this.surfaceOverride,
     this.borderOverride,
     this.radius,
-  });
+  }) : _attention = false;
+
+  /// Highlights a decision awaiting the viewer.
+  const TenturaTechCard.attention({
+    required this.child,
+    super.key,
+    this.onTap,
+    this.padding,
+  }) : _attention = true,
+       isOwned = false,
+       showShadow = false,
+       surfaceOverride = null,
+       borderOverride = null,
+       radius = null;
 
   final Widget child;
   final bool isOwned;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry? padding;
   final bool showShadow;
+  final bool _attention;
 
-  /// When non-null, used instead of [TenturaTokens.surface] for the card fill.
+  /// When non-null, used instead of [TenturaTokens.card] for the card fill.
   final Color? surfaceOverride;
 
-  /// When non-null, used instead of the default hairline border color.
+  /// When non-null, draws a hairline in this color.
   final Color? borderOverride;
 
   /// When non-null, used instead of [TenturaTokens.cardRadius].
@@ -34,32 +48,27 @@ class TenturaTechCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final effectivePadding = padding ?? tt.cardPadding;
     final borderColor =
-        borderOverride ??
-        (isOwned ? tt.info.withValues(alpha: 0.3) : tt.border);
+        borderOverride ?? (isOwned ? tt.info.withValues(alpha: 0.3) : null);
+    final content = Padding(padding: padding ?? tt.cardPadding, child: child);
     return Material(
-      color: surfaceOverride ?? tt.surface,
+      color: surfaceOverride ?? (_attention ? tt.attentionContainer : tt.card),
+      textStyle: _attention
+          ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: tt.onAttentionContainer,
+            )
+          : null,
       shadowColor: showShadow
           ? Colors.black.withValues(alpha: 0.04)
           : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius ?? tt.cardRadius),
-        side: BorderSide(color: borderColor),
+        side: borderColor == null
+            ? BorderSide.none
+            : BorderSide(color: borderColor),
       ),
       clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? Padding(
-              padding: effectivePadding,
-              child: child,
-            )
-          : InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: effectivePadding,
-                child: child,
-              ),
-            ),
+      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
     );
   }
 }
@@ -82,10 +91,10 @@ class TenturaTechCardStatic extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final bool showShadow;
 
-  /// When non-null, used instead of [TenturaTokens.surface] for the card fill.
+  /// When non-null, used instead of [TenturaTokens.card] for the card fill.
   final Color? surfaceOverride;
 
-  /// When non-null, used instead of the default hairline border color.
+  /// When non-null, draws a hairline in this color.
   final Color? borderOverride;
 
   /// When non-null, used instead of [TenturaTokens.cardRadius].
@@ -96,13 +105,12 @@ class TenturaTechCardStatic extends StatelessWidget {
     final tt = context.tt;
     final effectivePadding = padding ?? tt.cardPadding;
     final borderColor =
-        borderOverride ??
-        (isOwned ? tt.info.withValues(alpha: 0.3) : tt.border);
+        borderOverride ?? (isOwned ? tt.info.withValues(alpha: 0.3) : null);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: surfaceOverride ?? tt.surface,
+        color: surfaceOverride ?? tt.card,
         borderRadius: BorderRadius.circular(radius ?? tt.cardRadius),
-        border: Border.all(color: borderColor),
+        border: borderColor == null ? null : Border.all(color: borderColor),
         boxShadow: showShadow
             ? const [
                 BoxShadow(

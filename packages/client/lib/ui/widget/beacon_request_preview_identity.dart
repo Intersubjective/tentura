@@ -383,6 +383,7 @@ class _PreviewIdentityTile extends StatelessWidget {
     return TenturaIdentityTileFrame(
       size: size,
       semanticsLabel: label,
+      showFrame: identity is! BeaconIdentitySymbol,
       child: _content(context, identity),
     );
   }
@@ -390,9 +391,10 @@ class _PreviewIdentityTile extends StatelessWidget {
   Widget _content(BuildContext context, BeaconIdentity identity) =>
       switch (identity) {
         BeaconIdentityPhoto(:final image) => _photo(context, image),
-        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph(
+        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph.category(
           tag: tag,
           size: size,
+          finished: data.status.isFinished,
         ),
         BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(size: size),
       };
