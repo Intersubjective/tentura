@@ -40,6 +40,7 @@ class TenturaUnderlineTabs extends StatefulWidget {
     this.attentionActive = false,
     this.countStyle = TenturaTabCountStyle.badge,
     this.compactIconTabs = const {},
+    this.wrapLabels = false,
     super.key,
   });
 
@@ -82,6 +83,9 @@ class TenturaUnderlineTabs extends StatefulWidget {
   /// Indices rendered at a fixed compact width, icon-only, outside the
   /// equal-width distribution — for a secondary tab at the row's end.
   final Set<int> compactIconTabs;
+
+  /// Allow scope labels in narrow sheets to use multiple lines.
+  final bool wrapLabels;
 
   @override
   State<TenturaUnderlineTabs> createState() => _TenturaUnderlineTabsState();
@@ -317,6 +321,9 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
               : _TabLabelMode.iconAndLabel;
           final flexes = _contentFlexes(context, constraints.maxWidth, mode);
           return Row(
+            crossAxisAlignment: widget.wrapLabels
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.center,
             children: [
               for (var i = 0; i < widget.tabs.length; i++)
                 if (widget.compactIconTabs.contains(i))
@@ -394,6 +401,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
       label: widget.tabs[index],
       icon: icon,
       showLabel: showLabel,
+      wrapLabel: widget.wrapLabels,
       badgeOverlay: badgeOverlay,
       semanticsIdentifier:
           widget.tabIds != null && index < widget.tabIds!.length
@@ -434,6 +442,7 @@ class _TabCell extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.showLabel,
+    required this.wrapLabel,
     this.badgeOverlay = false,
     this.icon,
     this.badge,
@@ -449,6 +458,7 @@ class _TabCell extends StatelessWidget {
   final String label;
   final IconData? icon;
   final bool showLabel;
+  final bool wrapLabel;
   final bool badgeOverlay;
   final String? semanticsIdentifier;
   final bool selected;
@@ -576,9 +586,11 @@ class _TabCell extends StatelessWidget {
                       Flexible(
                         child: Text(
                           label,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
+                          maxLines: wrapLabel ? null : 1,
+                          softWrap: wrapLabel,
+                          overflow: wrapLabel
+                              ? TextOverflow.clip
+                              : TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: TenturaText.tabLabel(color),
                         ),

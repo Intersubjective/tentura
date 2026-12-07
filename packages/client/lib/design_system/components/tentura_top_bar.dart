@@ -33,6 +33,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
     bool? trailingIsIcon,
     Widget? row,
     Widget? account,
+    double? minimumToolbarHeight,
     Key? key,
   }) {
     assert(
@@ -54,7 +55,10 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
       trailingIsIcon: trailingIsIcon ?? (actions?.isNotEmpty ?? false),
       row: row,
       account: account,
-      toolbarHeight: tt.appBarHeight,
+      toolbarHeight: (minimumToolbarHeight ?? tt.appBarHeight).clamp(
+        tt.appBarHeight,
+        double.infinity,
+      ),
       screenHPadding: tt.screenHPadding,
       contentMaxWidth: tt.contentMaxWidth,
       iconTextGap: tt.iconTextGap,

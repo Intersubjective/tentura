@@ -34,7 +34,8 @@ A file runs on its own (is not bundled) when it:
     takes no tags or timeout);
   * is tagged `pg` (server: per-suite tags drive the MeritRank suite lock);
   * compares goldens (golden paths resolve against the entrypoint's location);
-  * registers a real font with the engine (`FontLoader`, `loadFontFromList`):
+  * registers a real font with the engine (`FontLoader`, `loadFontFromList`,
+    or the shared `loadBundledBodyFont` fixture):
     fonts can't be unregistered, so every later file in the isolate would
     measure text with that font instead of the test font;
   * is listed in `<package-dir>/test/bundle_exclude.txt` (one path per line,
@@ -69,7 +70,7 @@ EXCLUDE_FILE = Path("test") / "bundle_exclude.txt"
 
 SYNC_MAIN = re.compile(r"^void main\(\)", re.MULTILINE)
 GOLDEN = re.compile(r"\bmatchesGoldenFile\b")
-FONT_LOADER = re.compile(r"\b(FontLoader|loadFontFromList)\b")
+FONT_LOADER = re.compile(r"\b(FontLoader|loadFontFromList|loadBundledBodyFont)\b")
 # File-level annotations sit before the first import/library/part directive.
 DIRECTIVE = re.compile(r"^(import|export|library|part)\b", re.MULTILINE)
 ANNOTATION = re.compile(r"^@(\w+)\s*\(", re.MULTILINE)

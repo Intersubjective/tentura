@@ -1,9 +1,6 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
@@ -34,6 +31,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
 import '../../support/phone_surface.dart';
@@ -360,18 +358,6 @@ Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
-}
-
-/// The app font (Inter), as in beacon_surface_tabs_360_labels_test: the test
-/// font's 1 em glyphs are far wider than any real label, so fit is measured
-/// with the font the app ships.
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
 }
 
 /// The text is laid out whole: one line, nothing ellipsised or clipped.
@@ -784,7 +770,7 @@ void main() {
   // Last in the file: the app font it loads stays registered for the rest of
   // the run, and the tests above were written against the test font.
   group('#258 For you bar fit (app font)', () {
-    setUpAll(_loadInter);
+    setUpAll(loadBundledBodyFont);
 
     // #258: «Dismiss all» is a text button at every width, and the For you bar
     // fits on a phone in both locales with the label whole.

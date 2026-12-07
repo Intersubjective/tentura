@@ -9,7 +9,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -35,6 +34,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/fact_picker_sheet.dart
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_view/beacon_view_case_test_support.dart';
 import 'fact_origin_test_support.dart';
@@ -118,17 +118,8 @@ void _registerLogger() {
   });
 }
 
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 /// The texts under [root] that are cut (ellipsis / line limit). Measured
-/// with the app font (Inter, loaded in `setUpAll`): the default test font's
+/// with the bundled app font loaded in `setUpAll`: the default test font's
 /// 1 em glyphs are far wider than any real label.
 List<String> _cutTexts(Finder root) => [
   for (final e
@@ -315,7 +306,7 @@ void main() {
   final enL10n = lookupL10n(const Locale('en'));
   final ruL10n = lookupL10n(const Locale('ru'));
 
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   testWidgets('the cut-label check sees an ellipsised label', (tester) async {
     await tester.pumpWidget(

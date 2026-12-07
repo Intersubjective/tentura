@@ -15,6 +15,8 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
+
 /// §9's "header + at most visibleCap mini-cards + footer + action row",
 /// measured on compact (visibleCap 1) at 360 dp / 1.3x text with the worst
 /// case this file builds: a two-line title, a near deadline, and a pinned
@@ -152,6 +154,7 @@ RequestAttentionCard _pinnedCard({
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets('a forward note renders on the primary surface (A7 guard)', (
     tester,
   ) async {

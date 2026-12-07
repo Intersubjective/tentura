@@ -19,8 +19,10 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets('a placeholder-only tag draws and selects its one member', (
     tester,
   ) async {

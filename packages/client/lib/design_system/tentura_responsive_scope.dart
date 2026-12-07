@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'tentura_theme.dart';
 import 'tentura_tokens.dart';
 import 'tentura_window_class.dart';
 
-/// Rebuilds `Theme` with `TenturaTokens` density for the current `WindowClass`.
-///
-/// `TextTheme` sizes are unchanged from `TenturaTheme`; [TenturaTokens.applyWindowClass]
-/// updates spacing, chrome sizes, avatar/icon metrics, and `contentMaxWidth`.
+/// Applies the current window class to theme density and title styles.
 class TenturaResponsiveScope extends StatelessWidget {
   const TenturaResponsiveScope({required this.child, super.key});
 
@@ -23,6 +21,13 @@ class TenturaResponsiveScope extends StatelessWidget {
     final tokens = base.applyWindowClass(wc);
     final themed = Theme(
       data: theme.copyWith(
+        textTheme: theme.textTheme.merge(
+          TenturaTheme.baseTextTheme(
+            onSurface: theme.colorScheme.onSurface,
+            onSurfaceVariant: theme.colorScheme.onSurfaceVariant,
+            windowClass: wc,
+          ),
+        ),
         extensions: [
           ...theme.extensions.values.where((e) => e is! TenturaTokens),
           tokens,
@@ -30,7 +35,7 @@ class TenturaResponsiveScope extends StatelessWidget {
       ),
       child: child,
     );
-    // Apply token density only. Do not cap layout width here: a centered
+    // Do not cap layout width here: a centered
     // ConstrainedBox clips full-bleed shells (home rail, graph canvas) on web.
     // Screens that need a centered column use [TenturaTokens.contentMaxWidth]
     // locally (see credentials_screen.dart).

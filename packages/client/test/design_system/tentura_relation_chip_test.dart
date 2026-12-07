@@ -73,10 +73,12 @@ void main() {
     );
   });
 
-  testWidgets('label honours the metadata type floor (>= 13)', (tester) async {
+  testWidgets('label uses the theme metadata size', (tester) async {
     await _pumpChip(tester, tone: TenturaRelationTone.following);
-    final text = tester.widget<Text>(find.text('Helping'));
-    expect(text.style!.fontSize, greaterThanOrEqualTo(13));
+    final label = find.text('Helping');
+    final metadata = Theme.of(tester.element(label)).textTheme.bodySmall;
+    expect(metadata, isNotNull);
+    expect(tester.widget<Text>(label).style?.fontSize, metadata?.fontSize);
   });
 
   testWidgets('exposes the label to semantics once', (tester) async {

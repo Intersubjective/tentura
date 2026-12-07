@@ -294,7 +294,7 @@ class _StepBody extends StatelessWidget {
           children: [
             TextSpan(
               text: '$label  ',
-              style: TenturaText.typeLabel(tt.textMuted),
+              style: TenturaText.eyebrow(tt.textMuted),
             ),
             TextSpan(
               text: state.title,
@@ -401,7 +401,7 @@ class _PendingBody extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$label  ',
-                style: TenturaText.typeLabel(tt.textMuted),
+                style: TenturaText.eyebrow(tt.textMuted),
               ),
               TextSpan(text: text(), style: TenturaText.hudBodySmall(tt.info)),
             ],
@@ -526,7 +526,7 @@ class _LabeledText extends StatelessWidget {
         children: [
           TextSpan(
             text: '$label  ',
-            style: TenturaText.typeLabel(tt.textMuted),
+            style: TenturaText.eyebrow(tt.textMuted),
           ),
           TextSpan(text: text, style: TenturaText.hudBodySmall(color)),
         ],

@@ -32,6 +32,7 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 
 const _id = 'PHanna0000001';
 const _viewerId = 'Uviewer000001';
@@ -86,6 +87,7 @@ Finder _tagRow(PersonTag tag) =>
 L10n _strings(WidgetTester tester) => L10n.of(tester.element(_panel))!;
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets('choosing a placeholder emoji saves it and refreshes the panel', (
     tester,
   ) async {
@@ -247,6 +249,19 @@ void main() {
       );
       expect(_panelText(_original), findsOneWidget);
       expect(_panelText(_renamed), findsNothing);
+      final snackBar = find.byType(SnackBar);
+      await _tap(
+        tester,
+        find.descendant(
+          of: snackBar,
+          matching: find.byTooltip(
+            MaterialLocalizations.of(
+              tester.element(snackBar),
+            ).closeButtonTooltip,
+          ),
+        ),
+        'dismiss the error snackbar',
+      );
       await _tap(
         tester,
         _panelText(l10n.personPanelLinkExisting),

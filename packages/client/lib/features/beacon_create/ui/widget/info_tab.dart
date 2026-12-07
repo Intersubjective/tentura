@@ -955,7 +955,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
       children: [
         Text(
           _l10n.beaconCreateDetailsLabel,
-          style: TenturaText.typeLabel(tt.textMuted),
+          style: TenturaText.eyebrow(tt.textMuted),
         ),
         SizedBox(height: tt.rowGap),
         DecoratedBox(

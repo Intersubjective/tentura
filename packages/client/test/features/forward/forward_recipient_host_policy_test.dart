@@ -635,7 +635,10 @@ void main() {
         const TextScaler.linear(1.5),
       );
       expect(atLarge, greaterThan(atDefault));
-      final line = 1.5 * 13 * 1.35;
+      final metadata = TenturaTheme.light().textTheme.bodySmall;
+      final fontSize = metadata?.fontSize ?? fail('Metadata needs a font size');
+      final height = metadata?.height ?? fail('Metadata needs a line height');
+      final line = 1.5 * fontSize * height;
       final need = 2 * tt.rowGap + line + tt.iconTextGap + 2;
       expect(atLarge, greaterThanOrEqualTo(need));
     });

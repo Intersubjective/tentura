@@ -2,11 +2,8 @@
 // bubble read «Закреплено · факт обсу…». It wraps to two lines instead; the
 // public and private marks share one layout. Measured with the app font.
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
@@ -23,6 +20,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/phone_surface.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
@@ -98,17 +96,8 @@ Widget _harness({
   );
 }
 
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   const sizes = {
     '375x667': kPhoneSurface,

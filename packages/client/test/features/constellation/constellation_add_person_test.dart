@@ -55,6 +55,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import '../../support/typography_expectations.dart';
 
 const _viewer = Profile(id: 'Uviewer000001', displayName: 'Viewer');
 const _newPerson = 'PH0123456789ab';
@@ -102,6 +103,7 @@ Finder get _message => _editableNamed(
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('Field empty-state actions for adding and inviting people', () {

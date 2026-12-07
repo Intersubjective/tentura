@@ -8,6 +8,7 @@ import 'tentura_radii.dart';
 import 'tentura_tag_colors.dart';
 import 'tentura_text.dart';
 import 'tentura_tokens.dart';
+import 'tentura_window_class.dart';
 
 /// Root [ThemeData] for Tentura: Material 3 + [TenturaTokens] extension.
 abstract final class TenturaTheme {
@@ -153,11 +154,12 @@ abstract final class TenturaTheme {
         unselectedIconTheme: IconThemeData(
           color: colorScheme.onSurfaceVariant,
         ),
-        selectedLabelTextStyle: TenturaText.bodySmall(
+        selectedLabelTextStyle: TenturaText.labelMedium(
           colorScheme.onSurface,
-        ).copyWith(fontWeight: FontWeight.w600),
-        unselectedLabelTextStyle: TenturaText.bodySmall(
+        ),
+        unselectedLabelTextStyle: TenturaText.labelMedium(
           colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w500,
         ),
       ),
       expansionTileTheme: ExpansionTileThemeData(
@@ -165,9 +167,7 @@ abstract final class TenturaTheme {
         shape: expansionTileShape,
       ),
       iconTheme: IconThemeData(color: defaultIconColor),
-      // List rows on the Tentura scale (15 / 13), not Material's 16 / 14-15:
-      // plain ListTiles (notification settings, pickers) stood a size above
-      // the design-system rows on the next screen.
+      // Plain ListTiles use the same body and metadata roles as Tentura rows.
       listTileTheme: ListTileThemeData(
         titleTextStyle: TenturaText.bodyMedium(colorScheme.onSurface),
         subtitleTextStyle: TenturaText.bodySmall(colorScheme.onSurfaceVariant),
@@ -281,7 +281,8 @@ abstract final class TenturaTheme {
               ? colorScheme.onSurface
               : colorScheme.onSurfaceVariant;
 
-          return TenturaText.navLabel(color).copyWith(
+          return TenturaText.labelMedium(
+            color,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           );
         }),
@@ -290,24 +291,31 @@ abstract final class TenturaTheme {
     );
   }
 
-  /// Base roles mapped to [TenturaText] for dense operational screens (Inter).
+  /// Base roles mapped to the [TenturaText] type scale.
   static TextTheme baseTextTheme({
     required Color onSurface,
     required Color onSurfaceVariant,
+    WindowClass windowClass = WindowClass.compact,
   }) {
     return TextTheme(
       displayLarge: TenturaText.displayLarge(onSurface),
       displayMedium: TenturaText.displayMedium(onSurface),
-      displaySmall: TenturaText.displaySmall(onSurface),
+      displaySmall: TenturaText.displaySmall(
+        onSurface,
+        windowClass: windowClass,
+      ),
       headlineLarge: TenturaText.headlineLarge(onSurface),
       headlineMedium: TenturaText.headlineMedium(onSurface),
-      headlineSmall: TenturaText.headlineSmall(onSurface),
-      titleLarge: TenturaText.titleLarge(onSurface),
-      titleMedium: TenturaText.title(onSurface),
+      headlineSmall: TenturaText.headlineSmall(
+        onSurface,
+        windowClass: windowClass,
+      ),
+      titleLarge: TenturaText.sectionTitle(onSurface),
+      titleMedium: TenturaText.cardTitle(onSurface),
       titleSmall: TenturaText.titleSmall(onSurface),
       bodyLarge: TenturaText.bodyLarge(onSurface),
       bodyMedium: TenturaText.bodyMedium(onSurface),
-      bodySmall: TenturaText.bodySmall(onSurface),
+      bodySmall: TenturaText.meta(onSurface),
       labelLarge: TenturaText.labelLarge(onSurface),
       labelMedium: TenturaText.labelMedium(onSurface),
       labelSmall: TenturaText.labelSmall(onSurfaceVariant),

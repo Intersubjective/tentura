@@ -339,11 +339,13 @@ class BeaconViewResizableMediaQuery extends StatefulWidget {
   const BeaconViewResizableMediaQuery({
     required this.child,
     required this.size,
+    this.textScaler = TextScaler.noScaling,
     super.key,
   });
 
   final Widget child;
   final Size size;
+  final TextScaler textScaler;
 
   @override
   State<BeaconViewResizableMediaQuery> createState() =>
@@ -365,7 +367,7 @@ class BeaconViewResizableMediaQueryState
   @override
   Widget build(BuildContext context) {
     return MediaQuery(
-      data: MediaQueryData(size: _size),
+      data: MediaQueryData(size: _size, textScaler: widget.textScaler),
       child: TenturaResponsiveScope(child: widget.child),
     );
   }
@@ -527,6 +529,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   BeaconViewCubit? beaconViewCubit,
   BeaconHierarchyCubit? hierarchyCubit,
   Locale locale = const Locale('en'),
+  TextScaler textScaler = TextScaler.noScaling,
   // Runs after the harness registered its GetIt fakes, before the pump: a
   // test swaps one of them for its own.
   FutureOr<void> Function()? afterGetItRegistered,
@@ -586,6 +589,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
         home: BeaconViewResizableMediaQuery(
           key: mediaKey,
           size: size,
+          textScaler: textScaler,
           child: MultiBlocProvider(
             providers: [
               BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),

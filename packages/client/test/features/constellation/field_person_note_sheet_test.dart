@@ -29,6 +29,7 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import '../../support/typography_expectations.dart';
 
 const _viewerId = 'Uviewer000001';
 const _personId = 'Ukira00000001';
@@ -170,6 +171,7 @@ Future<void> _withField(
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets(
     'a Field person sheet expands and saves a note with the phone keyboard open',
     (tester) async {

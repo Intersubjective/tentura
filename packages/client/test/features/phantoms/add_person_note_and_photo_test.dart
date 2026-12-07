@@ -35,6 +35,7 @@ import '../../support/add_person_ownership.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import 'fixtures/private_avatar_wire.dart';
+import '../../support/typography_expectations.dart';
 
 const _noteBody = 'met at climbing';
 const _openLabel = 'Open Add person';
@@ -55,6 +56,7 @@ Finder _warning(String subject) => find.textContaining(
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   group('New person form', () {
     testWidgets('one avatar button beside Name offers emoji and photo', (
       tester,

@@ -1094,7 +1094,7 @@ class _ActivityStreamCell extends StatelessWidget {
               l10n: l10n,
               locale: Localizations.localeOf(context),
             ).toUpperCase(),
-            style: TenturaText.typeLabel(context.tt.textFaint),
+            style: TenturaText.eyebrow(context.tt.textFaint),
           ),
         );
       case UpdatesFeedCellKind.loadMore:

@@ -277,7 +277,7 @@ class _LabeledLine extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$label  ',
-                style: TenturaText.typeLabel(tt.textMuted),
+                style: TenturaText.eyebrow(tt.textMuted),
               ),
               TextSpan(
                 text: text,

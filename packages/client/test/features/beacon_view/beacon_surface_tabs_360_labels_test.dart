@@ -1,29 +1,18 @@
 // #609: on a 360 dp phone the Request tab bar keeps all four words, in
-// English and in Russian, measured with the app font (Inter) rather than the
+// English and in Russian, measured with the bundled app font rather than the
 // test font, whose 1 em glyphs are far wider than any real label.
 
-import 'dart:io';
-
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import 'beacon_view_screen_harness.dart';
 
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   tearDown(unregisterBeaconViewHarnessGetIt);
 

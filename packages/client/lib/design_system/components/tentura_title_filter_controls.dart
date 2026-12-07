@@ -1,12 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_top_bar_control.dart';
 
-/// A title followed by a filter and an optional trailing control. When space
-/// runs out, the trailing control collapses first, then the filter; their
-/// labels remain available in tooltips.
+/// A title followed by a filter and an optional trailing control. The trailing
+/// control collapses first. The filter keeps its label if it fits beside the
+/// shortened title. Collapsed labels remain available in tooltips.
 class TenturaTitleFilterControls extends StatelessWidget {
   const TenturaTitleFilterControls({
     required this.title,
@@ -31,26 +33,38 @@ class TenturaTitleFilterControls extends StatelessWidget {
       final titleStyle = TenturaText.titleLarge(
         Theme.of(context).colorScheme.onSurface,
       );
-      final titleWidth =
-          TenturaTopBarControl.textWidth(context, title, titleStyle) +
-          tt.iconTextGap;
-      final filterWidth = TenturaTopBarControl.expandedWidth(
+      final titleWidth = TenturaTopBarControl.textWidth(
         context,
-        filterLabel,
+        title,
+        titleStyle,
+      );
+      final iconWidth = TenturaTopBarControl.collapsedWidth(context);
+      final filterWidth = math.max(
+        iconWidth,
+        TenturaTopBarControl.expandedWidth(context, filterLabel),
       );
       final trailing = trailingControl;
       final trailingWidth = trailing == null
           ? 0.0
           : TenturaTopBarControl.expandedWidth(context, trailing.label);
-      final iconWidth = TenturaTopBarControl.collapsedWidth(context);
+      final contentWidth = constraints.maxWidth - tt.iconTextGap;
       final collapseTrailing =
           trailing != null &&
-          titleWidth + filterWidth + trailingWidth > constraints.maxWidth;
+          titleWidth + filterWidth + trailingWidth > contentWidth;
+      // Allow the title to give up half its width to keep the filter readable.
       final collapseFilter =
-          titleWidth +
+          titleWidth / 2 +
               filterWidth +
               (collapseTrailing ? iconWidth : trailingWidth) >
-          constraints.maxWidth;
+          contentWidth;
+      final filter = TenturaTopBarControl(
+        label: filterLabel,
+        icon: Icons.filter_list,
+        trailingIcon: Icons.arrow_drop_down,
+        tooltip: filterTooltip,
+        collapsed: collapseFilter,
+        onPressed: onFilterPressed,
+      );
       return Row(
         children: [
           Expanded(
@@ -65,16 +79,10 @@ class TenturaTitleFilterControls extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: tt.iconTextGap),
-                Flexible(
-                  child: TenturaTopBarControl(
-                    label: filterLabel,
-                    icon: Icons.filter_list,
-                    trailingIcon: Icons.arrow_drop_down,
-                    tooltip: filterTooltip,
-                    collapsed: collapseFilter,
-                    onPressed: onFilterPressed,
-                  ),
-                ),
+                if (collapseFilter)
+                  Flexible(child: filter)
+                else
+                  SizedBox(width: filterWidth, child: filter),
               ],
             ),
           ),

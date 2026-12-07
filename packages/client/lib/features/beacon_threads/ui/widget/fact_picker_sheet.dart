@@ -438,6 +438,7 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
                   if (scopes.length > 1)
                     TenturaUnderlineTabs(
                       tabs: [for (final s in scopes) _scopeLabel(l10n, s)],
+                      wrapLabels: true,
                       selectedIndex: scopes.indexOf(state.scope),
                       onChanged: (i) => unawaited(_picker.setScope(scopes[i])),
                     ),

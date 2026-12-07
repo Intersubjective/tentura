@@ -326,7 +326,9 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
         ? TenturaText.bodyMedium(tt.text)
         : TenturaText.bodySmall(tt.textMuted);
     final content = Padding(
-      padding: EdgeInsets.only(top: tt.tightGap, bottom: tt.tightGap),
+      padding: hasQuote
+          ? EdgeInsets.zero
+          : EdgeInsets.symmetric(vertical: tt.tightGap),
       child: Row(
         crossAxisAlignment: hasQuote
             ? CrossAxisAlignment.start

@@ -12,6 +12,8 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
+
 /// Ceiling asserted at 360 dp / 1.3x text (spec §9, overseer addition 4).
 /// Measured worst case (forward + 3-line note + 3 capability chips): see the
 /// journal entry for U14a; the constant leaves one line of headroom.
@@ -101,6 +103,7 @@ class _DismissHostState extends State<_DismissHost> {
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets('forward kind renders event line, quoted note and chips', (
     tester,
   ) async {

@@ -56,30 +56,36 @@ Rules: feature code never writes hex values; it reads `Theme.of(context).colorSc
 
 ## Type scale (semantic)
 
-Primary font: **Inter** (bundled assets). Use `TenturaText.*` helpers and `ThemeData.textTheme` roles — **never** inline `fontSize:` in `features/**` or `ui/**` (enforced by `no_inline_font_size` where enabled).
+Primary font: **Roboto Flex**, bundled as a variable font. Text styles set the
+weight axis to the role weight and the width axis to 100. Use `TenturaText.*`
+helpers and `ThemeData.textTheme` roles. Feature and shared UI must use those
+roles for font sizes.
 
-| Role                          | TenturaText / TextTheme                                                | Size | Weight | Line height           |
-| ----------------------------- | ---------------------------------------------------------------------- | ---- | ------ | --------------------- |
-| Card / beacon title           | `titleMedium`                                                          | 18   | 700    | 1.22                  |
-| Large title                   | `titleLarge`                                                           | 20   | 700    | 1.22                  |
-| Section / small title         | `titleSmall`                                                           | 15   | 600    | 1.25                  |
-| Body                          | `bodyMedium`                                                           | 15   | 400    | 1.40                  |
-| Body large                    | `bodyLarge`                                                            | 16   | 400    | 1.40                  |
-| Metadata / status / secondary | `bodySmall`                                                            | 13   | 500    | 1.35                  |
-| Primary actions / buttons     | `labelLarge`                                                           | 15   | 700    | 1.20                  |
-| Chips / secondary labels      | `labelMedium`                                                          | 13   | 600    | 1.20                  |
-| Bottom nav labels             | `TenturaText.navLabel` (`NavigationBarTheme` in app theme)             | 12.5 | 600    | 1.20                  |
-| Type / offer labels           | `TenturaText.typeLabel` (Inter; letter-spaced, not a second font)         | 13   | 700    | 1.35 (letterSpacing 0.3) |
-| Tab labels                    | `TenturaText.tabLabel` (`TenturaUnderlineTabs`)                        | 13   | 600    | 1.20                  |
-| Command emphasis              | `TenturaText.command`                                                  | 15   | 700    | 1.20                  |
+| Role | TextTheme / TenturaText | Size / line height | Weight |
+| --- | --- | --- | --- |
+| Display | `displayLarge`, `displayMedium` | 57/64, 45/52 | 400 |
+| Page title | `displaySmall` / `pageTitle(context)` | 36/40 compact, 44/48 regular and expanded | 700 |
+| Sheet and onboarding titles | `headlineLarge`, `headlineMedium` | 32/40, 28/36 | 650 |
+| Detail title | `headlineSmall` / `detailTitle(context)` | 28/34 compact, 36/42 regular and expanded | 650 |
+| Section title | `titleLarge` / `sectionTitle` | 20/26 | 650 |
+| Card title | `titleMedium` / `cardTitle` | 18/24 | 600 |
+| Row title | `titleSmall` | 16/22 | 600 |
+| Lead paragraph | `bodyLarge` | 18/26 | 400 |
+| Body | `bodyMedium` / `body` | 16/24 | 400 |
+| Metadata and status | `bodySmall` / `meta`, `status` | 14/20 | 400 |
+| Actions and tabs | `labelLarge` / `command`, `tabLabel` | 14/20 | 600 |
+| Counters, tags and navigation | `labelMedium` | 12/16 | 600 |
+| Eyebrow | `labelSmall` / `eyebrow` | 12/16 with 0.5 tracking | 650 |
 
-`command`, `typeLabel`, `tabLabel`, and `navLabel` are **TenturaText** helpers only (not separate `TextTheme` slots). All other rows map to both `TenturaText.*` and `ThemeData.textTheme` via `TenturaTheme.baseTextTheme` in `tentura_theme.dart`.
+`typeLabel` and `navLabel` are deprecated aliases of `eyebrow` and `labelMedium`.
+The font subset can be regenerated with `scripts/subset_roboto_flex.sh` and the
+font and license from the [pinned Google Fonts revision](https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/robotoflex).
 
 For **tabular numerals** (timers, counts): `TenturaText.withTabular(style)`.
 
 ## Breakpoints & WindowClass
 
-Width drives layout density, **not** font size:
+Width drives layout density and the page and detail title sizes:
 
 
 | WindowClass | Width (logical px) | Behavior |
@@ -178,10 +184,11 @@ After changing `manifest.json` orientation, users may need to **re-install** the
 
 ## Hard floors
 
-- **Metadata / secondary readable text:** minimum **13** logical px (`bodySmall`).
-- **Body:** minimum **15** (`bodyMedium` / `body`).
-- **Action labels:** minimum **15** (`labelLarge`).
-- **Bottom nav labels:** **12.5** is the **only** allowed exception below 13.
+- **Metadata / secondary readable text:** minimum **14** logical px (`bodySmall`).
+- **Body:** minimum **16** (`bodyMedium` / `body`).
+- **Action labels:** minimum **14** (`labelLarge`).
+- **12** is allowed only through `labelMedium` and `labelSmall` for counters,
+  tags, navigation labels, and eyebrows.
 - **Banned** in `packages/client/lib/features/**` and `packages/client/lib/ui/**`: literal font sizes **8, 10, 11, 12** (use semantic roles instead).
 
 Do **not** scale the whole UI proportionally from screen width (no `fontSize: 14 * (width / 390)`).
@@ -196,15 +203,15 @@ On **Beacon view** (`features/beacon_view`), tabs are **Items**, **People**, **L
 |--------|------|
 | App bar title ([`BeaconViewScreen`](../packages/client/lib/features/beacon_view/ui/screen/beacon_view_screen.dart)) | `titleLarge` (20 / 700) |
 | Beacon title (header) | `titleMedium` (18 / 700) — pass `titleStyle` into [`BeaconCardHeaderRow`](../packages/client/lib/ui/widget/beacon_card_primitives.dart) from the detail screen only; **list cards** keep default `titleSmall`. |
-| Operational header ([`BeaconOperationalHeaderCard`](../packages/client/lib/features/beacon_view/ui/widget/beacon_operational_header_card.dart)) — STATUS / NOW / YOU / ACT | STATUS & NOW: `TenturaText.status` (13); YOU segment: `bodySmall`; ACT buttons: `labelLarge` (15 / 700) |
-| Items tab foldable section titles | `titleSmall` (15 / 600) |
-| Items tab coordination **collapsed** summary (accent line under section title) | `TenturaText.status` (13 / 500) |
-| Items tab coordination **expanded** diagnosis title | `TenturaText.typeLabel` (13 / 700) |
-| Items tab prose (need excerpt, pinned facts, coordination copy) | `bodyMedium` (15 / 400) |
-| Metadata (counts, timestamps) | `bodySmall` / `TenturaText.status` (13) |
+| Operational header ([`BeaconOperationalHeaderCard`](../packages/client/lib/features/beacon_view/ui/widget/beacon_operational_header_card.dart)) — STATUS / NOW / YOU / ACT | STATUS & NOW: `TenturaText.status` (14); YOU segment: `bodySmall`; ACT buttons: `labelLarge` (14 / 600) |
+| Items tab foldable section titles | `titleSmall` (16 / 600) |
+| Items tab coordination **collapsed** summary (accent line under section title) | `TenturaText.status` (14 / 400) |
+| Items tab coordination **expanded** diagnosis title | `TenturaText.eyebrow` (12 / 650) |
+| Items tab prose (need excerpt, pinned facts, coordination copy) | `bodyMedium` (16 / 400) |
+| Metadata (counts, timestamps) | `bodySmall` / `TenturaText.status` (14) |
 | People tab display name | `titleSmall` — below beacon title, above body message |
 | Log tab section headers | `titleSmall` — same weight as other section titles |
-| Primary / secondary Material buttons (incl. [`CardTriageActionRow`](../packages/client/lib/ui/widget/card_triage_action_row.dart), beacon detail CTAs) | `labelLarge` (15 / 700) via `theme.textTheme.labelLarge` |
+| Primary / secondary Material buttons (incl. [`CardTriageActionRow`](../packages/client/lib/ui/widget/card_triage_action_row.dart), beacon detail CTAs) | `labelLarge` (14 / 600) via `theme.textTheme.labelLarge` |
 
 ## Forward Beacon picker — type hierarchy
 
@@ -215,8 +222,8 @@ On **Forward Beacon** (`features/forward` — `ForwardBeaconPage`, `ForwardRecip
 | Screen title (top bar) | `TenturaText.title` / `titleMedium` (18 / 700) — same as other modal-style titles |
 | Subtitle (beacon title · lifecycle) | `bodySmall` muted |
 | Context strip (author · context · dates) | `bodySmall` + `metadataAvatarSize` / token gaps from `context.tt` |
-| Scope tabs (best / unseen / involved) | `TenturaText.tabLabel` (13) for label; `bodySmall` or tabular `bodySmall` for `/count`; **ellipsis** when tight — **no `FittedBox` scale-down** |
-| Recipient display name | `titleSmall` (15 / 600), not `title` — use `SelfUserHighlight.nameStyle` with `TenturaText.titleSmall` as base |
+| Scope tabs (best / unseen / involved) | `TenturaText.tabLabel` (14) for label; `bodySmall` or tabular `bodySmall` for `/count`; **ellipsis** when tight — **no `FittedBox` scale-down** |
+| Recipient display name | `titleSmall` (16 / 600), not `title` — use `SelfUserHighlight.nameStyle` with `TenturaText.titleSmall` as base |
 | Presence + involvement line | `bodySmall` for presence; `TenturaStatusText` + `TenturaTone` for forward-path status (plain text, not chips) |
 | Personalized note action (add/hide) | **Icon only** (`add_comment_outlined` / `expand_less`), **immediately left of** the row checkbox, with the same strings as **tooltip** when the row is selected |
 | Per-recipient + shared note fields | Same tokenized `InputDecoration` (surface, border, `TenturaRadii.cardDense`, `TenturaText.body` for input) |
@@ -233,7 +240,7 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
 2. **Statuses = plain colored text** — semantic color on **`bodySmall`**-scale type (see [`TenturaText.status`](../packages/client/lib/design_system/tentura_text.dart)); no `Chip` / pill backgrounds for state on operational surfaces.
 3. **Flat record cards** — white surface, 1px border, radius from tokens, padding/gap from `context.tt`, shadow minimal or off.
 4. **Hairlines** — use [`TenturaHairlineDivider`](../packages/client/lib/design_system/components/tentura_hairline_divider.dart), not nested cards. **Exception:** My Desk live-obligation sub-cards may nest one outlined [`TenturaTechCardStatic`](../packages/client/lib/design_system/components/tentura_tech_card.dart) (`tt.bg` / `tt.borderSubtle`, optional `radius: TenturaRadii.cardDense`, padding `tt.cardGap`) inside a Request card — no second elevation.
-5. **Tabs** — underline row with 2px active indicator ([`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart)), not `SegmentedButton` on beacon detail. Labels stay at **13px** logical size. Text-only tabs use **ellipsis** when width is tight. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot — badges are not part of that fit decision; icon-only tabs keep the label via Tooltip / Semantics. Vertical padding follows **`context.tt.rowGap`** (density), not a fixed px hack.
+5. **Tabs** — underline row with 2px active indicator ([`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart)), not `SegmentedButton` on beacon detail. Labels use the **14 px** action role. Text-only tabs use ellipsis when width is tight. Scope tabs in fact sheets wrap their labels. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot — badges are not part of that fit decision; icon-only tabs keep the label via Tooltip / Semantics. Vertical padding follows **`context.tt.rowGap`** (density), not a fixed px hack.
    - **`compactIconTabs`** — `Set<int>` of tab indices rendered at fixed width (`context.tt.tabCompactWidth`: **56** dp compact, **64** dp regular/expanded) with icon-only cells; badges overlay the icon. Request detail no longer uses it: Now, Chat and People are equal labeled slots (labels fall back to icon-only when they do not fit).
    - **Counts** — a *collection size* ("Unread 7", "Not yet seen 3") is a plain muted tabular number after the label (`TenturaTabCountStyle.plainText`); a filled `TenturaCountBadge` is reserved for *new / needs-attention* counts (e.g. unread chat). No parenthesised "(3)".
    - **Tab hit target** — every tab cell is wrapped in `ConstrainedBox(minHeight: kMinInteractiveDimension)` (**48** dp minimum interactive height), including icon-only compact cells.
@@ -311,7 +318,7 @@ When a theme or consolidation change adds, renames or retires a component, updat
 
 ## Top app bar
 
-Use [`TenturaTopBar`](../packages/client/lib/design_system/components/tentura_top_bar.dart) for every normal feature/shared UI top bar. It owns the Material 3 app-bar chrome, token-driven height (`tt.appBarHeight`: 56 compact, 60 regular/expanded), title spacing, surface tint, progress strip, and content-column alignment. Raw `AppBar` / `SliverAppBar` are reserved for immersive overlays that intentionally draw over camera, map, or media content.
+Use [`TenturaTopBar`](../packages/client/lib/design_system/components/tentura_top_bar.dart) for every normal feature/shared UI top bar. It owns the Material 3 app-bar chrome, token-driven height (`tt.appBarHeight`: 56 compact, 60 regular/expanded), title spacing, surface tint, progress strip, and content-column alignment. Multiline titles can provide a larger minimum toolbar height based on their text metrics. Raw `AppBar` / `SliverAppBar` are reserved for immersive overlays that intentionally draw over camera, map, or media content.
 
 Tone policy:
 

@@ -25,6 +25,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/typography_expectations.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -163,6 +164,7 @@ Widget _wrapPeople(Widget child) {
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   setUp(() {
     _state = _peopleState(
       helpOffers: [

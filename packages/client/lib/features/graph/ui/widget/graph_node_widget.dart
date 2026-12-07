@@ -188,8 +188,8 @@ class GraphNodeWidget extends StatelessWidget {
           final marker = markerLabel == null
               ? null
               : PositionedDirectional(
-                  // A scaled count can reach the centre of a small node.
-                  top: countBadge == null ? null : s - TenturaSpacing.tight,
+                  // Leave space for the glyph's fractional bounds at this edge.
+                  top: countBadge == null ? null : s + TenturaSpacing.tight,
                   bottom: countBadge == null ? -TenturaSpacing.tight : null,
                   start: 0,
                   end: 0,
@@ -198,6 +198,11 @@ class GraphNodeWidget extends StatelessWidget {
                     key: ValueKey<String>('forwards_graph.marker.$markerLabel'),
                     textAlign: TextAlign.center,
                     style: TenturaText.labelSmall(scheme.primary),
+                    textHeightBehavior: countBadge == null
+                        ? null
+                        : const TextHeightBehavior(
+                            applyHeightToFirstAscent: false,
+                          ),
                   ),
                 );
           final fwdOn = userNode.forwardsShowForwardedOn

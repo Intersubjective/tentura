@@ -9,12 +9,9 @@
 // HUD.
 // UI copy is asserted verbatim in Russian (docs/plans/post-ux-mockups.md).
 
-import 'dart:io';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -63,6 +60,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/graph_trust_write_fixture.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -746,14 +744,7 @@ void main() {
   group('Post header lifetime visibility', () {
     // Ahem's fixed-width glyphs make the Russian label wider than the entire
     // 320 px header slot; measure the real app font for these layout checks.
-    setUpAll(() async {
-      final loader = FontLoader('Inter');
-      for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-        final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-        loader.addFont(Future.value(ByteData.sublistView(bytes)));
-      }
-      await loader.load();
-    });
+    setUpAll(loadBundledBodyFont);
 
     const longAuthor = Profile(
       id: 'Uauthor',

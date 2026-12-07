@@ -127,58 +127,66 @@ class _PostViewScreenState extends State<PostViewScreen> {
     return BlocConsumer<PostViewCubit, PostViewState>(
       listenWhen: (p, c) => p.beacon.expiresAt != c.beacon.expiresAt,
       listener: (_, state) => _watchDeadline(state),
-      builder: (context, state) => Scaffold(
-        appBar: TenturaTopBar.of(
-          context,
-          title: _Title(
-            state: state,
-            now: cubit.now(),
-            onTap: () => unawaited(_run(context, PostAction.info)),
-          ),
-          leading: widget.inPane
-              ? null
-              : BackButton(
-                  onPressed: () => unawaited(
-                    leavePostDetailScreen(
-                      context,
-                      beaconId: widget.id,
-                      retargetOwnerHomeTab: widget.retargetOwnerHomeTabOnLeave,
+      builder: (context, state) {
+        final now = cubit.now();
+        final title = _Title(
+          state: state,
+          now: now,
+          onTap: () => unawaited(_run(context, PostAction.info)),
+        );
+        return Scaffold(
+          appBar: TenturaTopBar.of(
+            context,
+            title: title,
+            minimumToolbarHeight: title.heightFor(context),
+            leading: widget.inPane
+                ? null
+                : BackButton(
+                    onPressed: () => unawaited(
+                      leavePostDetailScreen(
+                        context,
+                        beaconId: widget.id,
+                        retargetOwnerHomeTab:
+                            widget.retargetOwnerHomeTabOnLeave,
+                      ),
                     ),
                   ),
+            actions: [
+              if (state.beacon.viewerCanForwardAt(now))
+                IconButton(
+                  icon: const Icon(Icons.north_east),
+                  tooltip: l10n.labelForward,
+                  onPressed: () => unawaited(_run(context, PostAction.forward)),
                 ),
-          actions: [
-            if (state.beacon.viewerCanForwardAt(cubit.now()))
-              IconButton(
-                icon: const Icon(Icons.north_east),
-                tooltip: l10n.labelForward,
-                onPressed: () => unawaited(_run(context, PostAction.forward)),
+              _Overflow(
+                state: state,
+                lifetimeNow: now,
+                postBuddingEnabled: widget.postBuddingEnabled,
+                onSelected: (action) => unawaited(_run(context, action)),
               ),
-            _Overflow(
-              state: state,
-              lifetimeNow: cubit.now(),
-              postBuddingEnabled: widget.postBuddingEnabled,
-              onSelected: (action) => unawaited(_run(context, action)),
-            ),
-          ],
-        ),
-        // The Chat's Add-fact hand-off (plan §6.6), over the room's cubit.
-        body: RepositoryProvider<RoomFactAuthoring>.value(
-          value: const PostRoomFactAuthoring(),
-          child: BeaconRoomSurface(
-            host: cubit,
-            roomLease: _roomLease,
-            // The Post identifies which message lives in the header.
-            messageId: state.isSuccess ? widget.messageId : null,
-            messageLinkToken: state.isSuccess ? widget.messageLinkToken : null,
-            postRoot: _postRoot(state),
-            postArchived: state.beacon.isPostArchivedAt(cubit.now()),
-            postExpiresAt: state.beacon.expiresAt,
-            postForwardPolicyOpen:
-                state.beacon.forwardPolicy == BeaconForwardPolicyValue.open,
-            postNow: cubit.now,
+            ],
           ),
-        ),
-      ),
+          // The Chat's Add-fact hand-off (plan §6.6), over the room's cubit.
+          body: RepositoryProvider<RoomFactAuthoring>.value(
+            value: const PostRoomFactAuthoring(),
+            child: BeaconRoomSurface(
+              host: cubit,
+              roomLease: _roomLease,
+              // The Post identifies which message lives in the header.
+              messageId: state.isSuccess ? widget.messageId : null,
+              messageLinkToken: state.isSuccess
+                  ? widget.messageLinkToken
+                  : null,
+              postRoot: _postRoot(state),
+              postArchived: state.beacon.isPostArchivedAt(now),
+              postExpiresAt: state.beacon.expiresAt,
+              postForwardPolicyOpen:
+                  state.beacon.forwardPolicy == BeaconForwardPolicyValue.open,
+              postNow: cubit.now,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -450,11 +458,43 @@ class _PostViewScreenState extends State<PostViewScreen> {
 /// «О посте». The excerpt is the subject, so it gets the title line alone
 /// (two lines beside a wide window) and the author moves under it (#667).
 class _Title extends StatelessWidget {
-  const _Title({required this.state, required this.now, required this.onTap});
+  _Title({required this.state, required this.now, required this.onTap})
+    : muted = state.summary?.isMutedAt(DateTime.now()) ?? false;
 
   final PostViewState state;
   final DateTime now;
   final VoidCallback onTap;
+  final bool muted;
+
+  bool get _pinned => state.summary?.isPinned ?? false;
+  bool get _hasLifetime =>
+      state.beacon.expiresAt != null || state.beacon.isPostArchivedAt(now);
+
+  TextStyle _titleStyle(BuildContext context) =>
+      TenturaText.titleSmall(context.tt.text);
+
+  TextStyle _metaStyle(BuildContext context) =>
+      TenturaText.meta(context.tt.textMuted);
+
+  double _lineHeight(BuildContext context, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final height = painter.preferredLineHeight.ceilToDouble();
+    painter.dispose();
+    return height;
+  }
+
+  double heightFor(BuildContext context) {
+    final compact = context.windowClass == WindowClass.compact;
+    final titleLines = compact ? 1 : 2;
+    final metaLines = 1 + (compact && _hasLifetime ? 1 : 0);
+    final iconRow = compact && (muted || _pinned) ? 1 : 0;
+    return titleLines * _lineHeight(context, _titleStyle(context)) +
+        (metaLines + iconRow) * _lineHeight(context, _metaStyle(context));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -464,11 +504,9 @@ class _Title extends StatelessWidget {
         ? state.beacon.author.shownName
         : state.summary?.authorName ?? '';
     final excerpt = state.summary?.rootExcerpt.trim() ?? '';
-    final muted = state.summary?.isMutedAt(DateTime.now()) ?? false;
     final title = excerpt.isEmpty ? author : excerpt;
-    final metaStyle = TenturaText.bodySmall(tt.textMuted);
-    // Status glyphs match the meta line so two title lines fit the bar.
-    final metaIconSize = metaStyle.fontSize! * (metaStyle.height ?? 1);
+    final metaStyle = _metaStyle(context);
+    final metaIconSize = _lineHeight(context, metaStyle);
     return Semantics(
       button: true,
       hint: l10n.postHeaderOpenInfo,
@@ -482,7 +520,7 @@ class _Title extends StatelessWidget {
               title,
               maxLines: context.windowClass == WindowClass.compact ? 1 : 2,
               overflow: TextOverflow.ellipsis,
-              style: TenturaText.titleSmall(tt.text),
+              style: _titleStyle(context),
             ),
             if (context.windowClass == WindowClass.compact) ...[
               _MembersLine(
@@ -492,7 +530,7 @@ class _Title extends StatelessWidget {
                 style: metaStyle,
                 wrapMemberAndLifetime: true,
               ),
-              if (muted || (state.summary?.isPinned ?? false))
+              if (muted || _pinned)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -503,9 +541,8 @@ class _Title extends StatelessWidget {
                         color: tt.textMuted,
                         semanticLabel: l10n.postConversationMuted,
                       ),
-                    if (muted && (state.summary?.isPinned ?? false))
-                      SizedBox(width: tt.tightGap),
-                    if (state.summary?.isPinned ?? false)
+                    if (muted && _pinned) SizedBox(width: tt.tightGap),
+                    if (_pinned)
                       Icon(
                         Icons.push_pin_outlined,
                         size: metaIconSize,
@@ -534,7 +571,7 @@ class _Title extends StatelessWidget {
                       semanticLabel: l10n.postConversationMuted,
                     ),
                   ],
-                  if (state.summary?.isPinned ?? false) ...[
+                  if (_pinned) ...[
                     SizedBox(width: tt.tightGap),
                     Icon(
                       Icons.push_pin_outlined,

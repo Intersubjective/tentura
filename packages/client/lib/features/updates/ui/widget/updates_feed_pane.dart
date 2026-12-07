@@ -343,7 +343,7 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
               l10n: l10n,
               locale: Localizations.localeOf(context),
             ).toUpperCase(),
-            style: TenturaText.typeLabel(context.tt.textFaint),
+            style: TenturaText.eyebrow(context.tt.textFaint),
           ),
         );
       case UpdatesFeedCellKind.loadMore:

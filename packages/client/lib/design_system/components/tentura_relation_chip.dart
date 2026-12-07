@@ -49,6 +49,7 @@ class TenturaRelationChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final foreground = tone.onContainer(tt);
+    final style = TenturaText.meta(foreground);
     final iconData = icon;
     return Semantics(
       label: semanticsLabel ?? label,
@@ -69,12 +70,12 @@ class TenturaRelationChip extends StatelessWidget {
               if (iconData != null) ...[
                 Icon(
                   iconData,
-                  size: TenturaText.bodySmall(foreground).fontSize,
+                  size: style.fontSize,
                   color: foreground,
                 ),
                 SizedBox(width: tt.tightGap),
               ],
-              Text(label, style: TenturaText.labelSmall(foreground)),
+              Text(label, style: style),
             ],
           ),
         ),

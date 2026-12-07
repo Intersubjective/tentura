@@ -6,6 +6,8 @@ import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/features/home/ui/widget/how_tentura_works_content.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
+
 const _title = 'Welcome to Tentura';
 const _intro =
     'Someone you know vouched for you. Tentura is where people get things done.';
@@ -53,6 +55,7 @@ Future<void> _pumpContent(
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   group('HowTenturaWorksContent', () {
     late L10n l10n;
 

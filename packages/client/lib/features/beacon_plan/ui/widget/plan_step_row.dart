@@ -208,7 +208,7 @@ class PlanDayHeader extends StatelessWidget {
       ),
       child: Text(
         planDayLabel(day, l10n.localeName).toUpperCase(),
-        style: TenturaText.typeLabel(tt.textMuted),
+        style: TenturaText.eyebrow(tt.textMuted),
       ),
     );
   }

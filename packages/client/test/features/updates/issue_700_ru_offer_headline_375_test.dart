@@ -10,12 +10,14 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
+
 // #700 QA re-check: on an iPhone SE (375 px), in Russian, the author's
 // Updates row for a help offer wrapped the headline but cut its second line
 // («Dave GQ2 / предложил(а) пом…»). The headline is a name and a short
 // event; it is shown whole, however many lines the name needs.
 
-const _longName = 'Dave GQ2 Konstantinopolsky';
+const _longName = 'Dave GQ2 Konstantinopolsky Aleksandrovsky Ivanov';
 
 AttentionReceipt _offerReceipt() => AttentionReceipt(
   id: 'r-offer',
@@ -78,6 +80,7 @@ RenderParagraph _headline(WidgetTester tester) =>
     );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   for (final activityRow in [false, true]) {
     testWidgets(
       'RU 375x667 (activityRow: $activityRow): a long name and '

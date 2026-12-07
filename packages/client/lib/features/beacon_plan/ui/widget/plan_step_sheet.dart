@@ -95,7 +95,7 @@ class PlanStepSheet extends StatelessWidget {
               children: [
                 Text(
                   l10n.planStepOf(step.index, plan.steps.length),
-                  style: TenturaText.typeLabel(tt.textMuted),
+                  style: TenturaText.eyebrow(tt.textMuted),
                 ),
                 SizedBox(height: tt.tightGap),
                 Text(step.title, style: TenturaText.titleSmall(tt.text)),

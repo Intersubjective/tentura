@@ -31,7 +31,7 @@ class TenturaSectionHeader extends StatelessWidget {
       children: [
         Text(
           labelText,
-          style: TenturaText.typeLabel(tt.textMuted),
+          style: TenturaText.eyebrow(tt.textMuted),
         ),
         if (helperText != null) ...[
           SizedBox(height: tt.tightGap),

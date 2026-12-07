@@ -43,6 +43,7 @@ import '../../support/profile_reach_wire.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import '../../support/fake_block_case.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
@@ -81,6 +82,71 @@ _Frame _frame() => (
 );
 
 void main() {
+  testWidgets(
+    'Roboto Flex typography fits the loaded People screen on a Russian phone',
+    (tester) async {
+      await tester.runAsync(loadBundledBodyFont);
+      final harness = _FriendsHarness();
+      final screen = ScreenCubit.local(harness.effects);
+      harness.friendsRepository.result = [
+        _friend('anna').copyWith(displayName: 'Анна'),
+      ];
+      GetIt.I
+        ..registerSingleton<FriendsCubit>(harness.cubit)
+        ..registerSingleton<FriendsCase>(harness.friendsCase)
+        ..registerSingleton<AuthCase>(harness.authCase)
+        ..registerSingleton<InvitationRepository>(harness.invitations)
+        ..registerSingleton<UiEffectPort>(harness.effects);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await screen.close();
+        await harness.dispose();
+        GetIt.I
+          ..unregister<FriendsCubit>()
+          ..unregister<FriendsCase>()
+          ..unregister<AuthCase>()
+          ..unregister<InvitationRepository>()
+          ..unregister<UiEffectPort>();
+      });
+
+      await usePhoneSurface(tester);
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = kPhoneSurface;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      harness.signIn();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TenturaResponsiveScope(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<ScreenCubit>.value(value: screen),
+                BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
+                BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+              ],
+              child: const FriendsScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 16),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 10),
+      );
+
+      expect(find.text('Анна'), findsOneWidget);
+      expect(find.text(lookupL10n(const Locale('ru')).network), findsOneWidget);
+      expectRussianPhoneTypography(tester, find.byType(FriendsScreen));
+    },
+  );
+
   testWidgets(
     'People renders a rated mutual contact without avatar rating marks',
     (

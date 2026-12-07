@@ -46,6 +46,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import '../phantoms/fixtures/private_avatar_wire.dart';
+import '../../support/typography_expectations.dart';
 
 const _entry = 'Import from contacts…';
 const _checklistTitle = 'Import from contacts';
@@ -82,6 +83,7 @@ final _internalContactTerms = RegExp(
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('Contact preview merges shared email addresses', () {

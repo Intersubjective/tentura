@@ -143,7 +143,8 @@ class _HomeNavTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final labelColor = selected ? scheme.onSurface : scheme.onSurfaceVariant;
-    final labelStyle = TenturaText.navLabel(labelColor).copyWith(
+    final labelStyle = TenturaText.labelMedium(
+      labelColor,
       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
     final tooltip = destination.tooltip ?? destination.label;

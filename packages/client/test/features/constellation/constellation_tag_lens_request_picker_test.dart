@@ -17,6 +17,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 
 const _longRuTitle =
     'Очень длинное название открытого запроса для пересылки из теговой линзы, '
@@ -79,6 +80,7 @@ ConstellationRequest _request({
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   group('tag lens forward-which-Request picker', () {
     testWidgets('RU 375×667: long titles with and without cover, no overflow', (
       tester,

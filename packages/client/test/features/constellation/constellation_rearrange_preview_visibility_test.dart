@@ -16,6 +16,7 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_arrange_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import '../../support/typography_expectations.dart';
 
 const _desktop = Size(1280, 800);
 const _toolbarKey = Key('constellation.arranging.toolbar');
@@ -246,6 +247,7 @@ Future<List<String>> _checkPreview(
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets(
     'Russian preview keeps its summary and actions visible without a notice',
     (tester) async {

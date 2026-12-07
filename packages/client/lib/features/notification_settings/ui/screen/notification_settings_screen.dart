@@ -212,7 +212,7 @@ class _SectionHeader extends StatelessWidget {
       ),
       child: Text(
         label.toUpperCase(),
-        style: TenturaText.typeLabel(context.tt.textMuted),
+        style: TenturaText.eyebrow(context.tt.textMuted),
       ),
     );
   }

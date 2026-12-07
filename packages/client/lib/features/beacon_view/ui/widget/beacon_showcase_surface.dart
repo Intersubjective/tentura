@@ -824,7 +824,7 @@ class BeaconShowcaseTeamStrip extends StatelessWidget {
                   finished
                       ? l10n.beaconShowcaseTeamLabelClosed
                       : l10n.beaconShowcaseTeamLabel,
-                  style: TenturaText.typeLabel(tt.textMuted),
+                  style: TenturaText.eyebrow(tt.textMuted),
                 ),
                 SizedBox(width: tt.rowGap),
                 if (faces.isNotEmpty)

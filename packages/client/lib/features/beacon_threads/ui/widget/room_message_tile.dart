@@ -2013,7 +2013,7 @@ class RoomMessageTile extends StatelessWidget {
               final markPainter = TextPainter(
                 text: TextSpan(
                   text: authorMark.toUpperCase(),
-                  style: TenturaText.typeLabel(tt.textMuted),
+                  style: TenturaText.eyebrow(tt.textMuted),
                 ),
                 textDirection: textDirection,
                 textScaler: textScaler,

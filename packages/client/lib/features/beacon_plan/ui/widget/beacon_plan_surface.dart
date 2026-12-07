@@ -410,7 +410,7 @@ class _PlanHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(title, style: TenturaText.typeLabel(tt.textMuted)),
+            child: Text(title, style: TenturaText.eyebrow(tt.textMuted)),
           ),
           if (overdue > 0)
             Semantics(
@@ -574,7 +574,7 @@ class _PlanPendingCard extends StatelessWidget {
           children: [
             Text(
               l10n.planPendingTitle,
-              style: TenturaText.typeLabel(tt.info),
+              style: TenturaText.eyebrow(tt.info),
             ),
             SizedBox(height: tt.tightGap),
             for (final line in lines)
