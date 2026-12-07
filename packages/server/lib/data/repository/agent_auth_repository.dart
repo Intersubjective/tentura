@@ -464,6 +464,12 @@ WITH owned_token AS (
   FROM owned_token
   WHERE family.id = owned_token.family_id AND owned_token.kind = 'refresh'
     AND family.revoked_at IS NULL
+  RETURNING owned_token.token_hash
+), cleared_grace AS (
+  UPDATE public.agent_token AS token
+  SET encrypted_grace_response = NULL
+  FROM revoked_family
+  WHERE token.token_hash = revoked_family.token_hash
 )
 DELETE FROM public.agent_token AS token
 USING owned_token

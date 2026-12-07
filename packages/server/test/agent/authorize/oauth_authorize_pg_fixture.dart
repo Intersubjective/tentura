@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
+import 'package:tentura_server/env.dart';
 
 import '../../support/disposable_pg_target.dart';
 import '../../support/pg_test_public_keys.dart';
@@ -98,6 +99,14 @@ final class OAuthAuthorizeFixture {
       {'id': 'Uoauthbrowser', 'key': pgTestPublicKey('oauthauthorize', 1)},
     );
     return fixture;
+  }
+
+  Future<OAuthAuthorizeFixture> restartApi() async {
+    final env = getIt<Env>();
+    await getIt.reset();
+    await configureDependencies(env);
+    final restartedApi = (await getIt.getAsync<RootRouter>()).routeHandler();
+    return OAuthAuthorizeFixture._(writer, restartedApi, clientId);
   }
 
   Future<Result> query(
