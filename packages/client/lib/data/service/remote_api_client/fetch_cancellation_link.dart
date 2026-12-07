@@ -4,6 +4,8 @@ import 'package:ferry/ferry.dart' show Link, NextLink;
 import 'package:gql_exec/gql_exec.dart';
 import 'package:http/http.dart' as http;
 
+import 'exception.dart';
+
 /// A shared fetch owns its abort trigger, rather than any single consumer.
 class FetchCancellation extends ContextEntry {
   static final _zoneKey = Object();
@@ -139,7 +141,27 @@ class AbortableGraphqlHttpClient extends http.BaseClient {
       ..followRedirects = request.followRedirects
       ..maxRedirects = request.maxRedirects
       ..persistentConnection = request.persistentConnection;
-    return _client.send(abortable);
+    return _client.send(abortable).then(_guardEmptyGraphqlBody);
+  }
+
+  Future<http.StreamedResponse> _guardEmptyGraphqlBody(
+    http.StreamedResponse streamed,
+  ) async {
+    final response = await http.Response.fromStream(streamed);
+    final code = response.statusCode;
+    if (code >= 200 && code < 300 && response.bodyBytes.isEmpty) {
+      throw HttpResponseEmptyException(code);
+    }
+    return http.StreamedResponse(
+      Stream.value(response.bodyBytes),
+      response.statusCode,
+      contentLength: response.bodyBytes.length,
+      request: response.request,
+      headers: response.headers,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: response.reasonPhrase,
+    );
   }
 
   @override

@@ -84,6 +84,10 @@ class _Network {
 
   final GraphqlRoundTripServer server;
   bool up;
+
+  /// When true, every GraphQL answer is a zero-byte 200 (issue #1495).
+  bool serveEmptyGraphqlBody = false;
+
   final attempts = <String, int>{};
 
   int attemptsOf(String operation) => attempts[operation] ?? 0;
@@ -107,6 +111,13 @@ class _Network {
           attempts[name] = attemptsOf(name) + 1;
         }
         if (!up) throw http.ClientException('Failed to fetch');
+        if (serveEmptyGraphqlBody) {
+          return http.Response(
+            '',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
       }
       final forwarded = http.Request(request.method, request.url)
         ..headers.addAll(request.headers)
@@ -345,6 +356,61 @@ Future<void> _expectReloadsOnceWhenOnline(
 }
 
 void main() {
+  group('A Request whose first load got a zero-byte GraphQL body (#1495)', () {
+    testWidgets('reloads on its own on a 375×667 phone in Russian', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final network = _Network(up: true)..serveEmptyGraphqlBody = true;
+      await _withRequestRoute(
+        tester,
+        network,
+        (reachability) async {
+          await _pumpUntil(
+            tester,
+            () => find.byType(BeaconViewScreen).evaluate().isNotEmpty,
+            reason: 'the Request screen mounts',
+          );
+          await _pumpUntil(
+            tester,
+            () => _requestCubit(tester).state.hasError,
+            reason: 'the interrupted fetch fails (${network.describe()})',
+          );
+          await _pumpFor(tester, const Duration(seconds: 1));
+          expect(tester.takeException(), isNull);
+          expect(reachability.isOnline, isFalse);
+
+          final l10n = L10n.of(tester.element(find.byType(BeaconViewScreen)))!;
+          final title = find.text(l10n.screenLoadErrorNetworkTitle);
+          final retry = find.text(l10n.myWorkRetry);
+          expect(find.byType(ScreenLoadErrorPanel), findsOneWidget);
+          expect(title, findsOneWidget);
+          expect(retry, findsOneWidget);
+          for (final finder in [title, retry]) {
+            final rect = tester.getRect(finder);
+            expect(rect.left, greaterThanOrEqualTo(0));
+            expect(rect.right, lessThanOrEqualTo(kPhoneSurface.width));
+          }
+          expect(_requestTitle(), findsNothing);
+
+          final before = network.attemptsOf(_requestRead);
+          network.serveEmptyGraphqlBody = false;
+          reachability.reportSuccess();
+          await _serve(tester, network);
+          expect(tester.takeException(), isNull);
+          expect(_requestTitle(), findsWidgets);
+          expect(find.byType(ScreenLoadErrorPanel), findsNothing);
+          expect(
+            network.attemptsOf(_requestRead) - before,
+            1,
+            reason: '$_requestRead is sent again exactly once after recovery',
+          );
+        },
+        locale: const Locale('ru'),
+      );
+    });
+  });
+
   group('A Request whose first load failed while offline', () {
     testWidgets('reloads on its own once the network is back', (
       tester,

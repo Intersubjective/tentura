@@ -15,7 +15,8 @@ import 'package:http/testing.dart' show MockClient;
 
 import 'package:tentura/data/service/remote_api_client/auth_loss_classifier.dart';
 import 'package:tentura/data/service/remote_api_client/build_client.dart';
-import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/domain/exception/generic_exception.dart'
+    show ConnectionUplinkException, RequestTimeoutException;
 
 void main() {
   const requestTimeout = Duration(milliseconds: 200);
@@ -265,6 +266,102 @@ void main() {
         }
 
         expect(outerFailure, isA<RequestTimeoutException>());
+      },
+    );
+  });
+
+  group('buildClient empty GraphQL HTTP body (#1495)', () {
+    test(
+      'a zero-byte 200 response through the link chain is connectivity loss',
+      () async {
+        final client = await buildClient(
+          params: (
+            apiEndpointUrl: 'https://example.test/api/v1/graphql',
+            apiEndpointUrlV2: 'https://example.test/api/v2/graphql',
+            userAgent: 'test',
+            requestTimeout: requestTimeout,
+          ),
+          getToken: () async => 'test-token',
+          httpClient: MockClient(
+            (_) async => http.Response(
+              '',
+              200,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        );
+        addTearDown(client.dispose);
+        final request = operationRequest(
+          operationName: 'Ping',
+          document: 'query Ping { __typename }',
+        );
+
+        final linkEvents = <Object?>[];
+        final subscription = client
+            .request(request)
+            .where((event) => event.dataSource == DataSource.Link)
+            .listen(
+              linkEvents.add,
+              onError: linkEvents.add,
+            );
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        await subscription.cancel();
+
+        expect(linkEvents, isNotEmpty);
+        final failure = linkEvents.single;
+        if (failure is OperationResponse) {
+          expect(failure.hasErrors, isTrue);
+          expect(
+            mapRemoteFailure(failure.linkException),
+            isA<ConnectionUplinkException>(),
+          );
+        } else {
+          expect(mapRemoteFailure(failure), isA<ConnectionUplinkException>());
+        }
+      },
+    );
+
+    test(
+      'a mutation with an empty body is sent once, not retried (#513)',
+      () async {
+        var sends = 0;
+        final client = await buildClient(
+          params: (
+            apiEndpointUrl: 'https://example.test/api/v1/graphql',
+            apiEndpointUrlV2: 'https://example.test/api/v2/graphql',
+            userAgent: 'test',
+            requestTimeout: requestTimeout,
+          ),
+          getToken: () async => 'test-token',
+          httpClient: MockClient((_) async {
+            sends++;
+            return http.Response(
+              '',
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        );
+        addTearDown(client.dispose);
+        final request = operationRequest(
+          operationName: 'RoomMessageCreate',
+          document: 'mutation RoomMessageCreate { __typename }',
+        );
+
+        Object? failure;
+        try {
+          final response = await client
+              .request(request)
+              .where((event) => event.dataSource == DataSource.Link)
+              .first
+              .timeout(const Duration(milliseconds: 500));
+          failure = mapRemoteFailure(response.linkException);
+        } on Object catch (e) {
+          failure = mapRemoteFailure(e);
+        }
+
+        expect(failure, isA<ConnectionUplinkException>());
+        expect(sends, 1);
       },
     );
   });
