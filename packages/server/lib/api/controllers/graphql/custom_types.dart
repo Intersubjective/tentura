@@ -5,6 +5,7 @@ import 'package:tentura_server/domain/entity/forward_tree_edge.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 
+import 'agent_grant_fields.dart';
 import 'input/_input_types.dart';
 
 final gqlTypeConstellationTrustChainPerson =
@@ -32,6 +33,7 @@ final gqlInputPhantomImportContact = GraphQLInputObjectType(
 );
 
 List<GraphQLType<dynamic, dynamic>> get customTypes => [
+  gqlInputAgentGrantPolicy,
   gqlInputPhantomImportContact,
   gqlTypePersonListMeta,
   gqlTypeFieldHiddenItem,

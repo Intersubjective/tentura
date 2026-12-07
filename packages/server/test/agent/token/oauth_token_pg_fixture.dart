@@ -44,8 +44,9 @@ extension OAuthTokenFixture on OAuthAuthorizeFixture {
   Future<String> approveCode({
     String? audience,
     List<String> scopes = tokenScopes,
+    BrowserSession? browserSession,
   }) async {
-    final browser = await session();
+    final browser = browserSession ?? await session();
     final page = await authorize(
       session: browser,
       overrides: {'resource': audience ?? resource, 'scope': scopes.join(' ')},

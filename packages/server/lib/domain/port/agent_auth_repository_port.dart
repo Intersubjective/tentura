@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../entity/agent_auth.dart';
 import '../entity/agent_redirect_uris.dart';
 import '../entity/user_entity.dart';
@@ -8,6 +10,12 @@ typedef AgentTokenLookup = ({
   AgentGrant grant,
   UserEntity user,
   List<String> effectiveScopes,
+});
+
+typedef LockedAgentRefresh = ({
+  AgentToken token,
+  List<String> effectiveScopes,
+  Uint8List? encryptedGraceResponse,
 });
 
 abstract interface class AgentAuthRepositoryPort {
@@ -30,6 +38,12 @@ abstract interface class AgentAuthRepositoryPort {
 
   Future<void> createGrant(AgentConsent consent);
   Future<List<AgentGrant>> listGrants(String userId, {bool includeRevoked});
+  Future<bool> narrowGrant({
+    required String userId,
+    required String grantId,
+    required List<String> scopes,
+    required AgentGrantPolicy policy,
+  });
   Future<void> recordGrantUse(String grantId, DateTime at);
   Future<bool> revokeGrant({
     required String userId,
@@ -42,6 +56,20 @@ abstract interface class AgentAuthRepositoryPort {
   Future<void> createToken(AgentToken token);
   Future<AgentToken?> readToken(String hash);
   Future<AgentTokenLookup?> lookupByHash(String hash);
+
+  /// Locks the live grant and family until the enclosing exchange commits.
+  Future<LockedAgentRefresh?> lockRefresh({
+    required String hash,
+    required String clientId,
+    required String resource,
+  });
+  Future<void> spendRefresh({
+    required String hash,
+    required String successorHash,
+    required DateTime at,
+    required DateTime graceUntil,
+    required Uint8List encryptedResponse,
+  });
   Future<void> revokeToken({required String hash, required String clientId});
 
   Future<void> createCode(AgentAuthCode code);

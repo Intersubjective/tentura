@@ -194,11 +194,7 @@ WHERE client.kind = 'dcr'
             clientId: consent.clientId,
             resource: consent.resource,
             scopes: List.of(consent.scopes),
-            policy: {
-              'confirm_mode': consent.policy.confirmMode.value,
-              'admission_mode': consent.policy.admissionMode.value,
-              'daily_outward_budget': consent.policy.dailyOutwardBudget,
-            },
+            policy: _policyJson(consent.policy),
             label: consent.label,
             termsVersion: consent.termsVersion,
           ),
@@ -215,6 +211,30 @@ WHERE client.kind = 'dcr'
       ..orderBy([(grant) => OrderingTerm.desc(grant.createdAt)]);
     if (!includeRevoked) query.where((grant) => grant.revokedAt.isNull());
     return (await query.get()).map(_grant).toList();
+  }
+
+  @override
+  Future<bool> narrowGrant({
+    required String userId,
+    required String grantId,
+    required List<String> scopes,
+    required AgentGrantPolicy policy,
+  }) async {
+    final changed = await _db.customUpdate(
+      r'''
+UPDATE public.agent_grant
+SET scopes = $3, policy = $4
+WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND $3 <@ scopes
+''',
+      variables: [
+        Variable(UuidValue.fromString(grantId), PgTypes.uuid),
+        Variable(userId),
+        Variable(scopes, PgTypes.textArray),
+        Variable(_policyJson(policy), PgTypes.jsonb),
+      ],
+      updates: {_db.agentGrants},
+    );
+    return changed == 1;
   }
 
   @override
@@ -236,19 +256,38 @@ WHERE client.kind = 'dcr'
     required String userId,
     required String grantId,
     required DateTime at,
-  }) async {
-    final query = _db.update(_db.agentGrants)
-      ..where(
-        (grant) =>
-            grant.userId.equals(userId) &
-            grant.id.equals(UuidValue.fromString(grantId)) &
-            grant.revokedAt.isNull(),
-      );
-    return await query.write(
-          AgentGrantsCompanion(revokedAt: Value(PgDateTime(at))),
-        ) ==
-        1;
-  }
+  }) => _db.withMutatingUser(userId, () async {
+    final id = UuidValue.fromString(grantId);
+    final matched = await _db.customUpdate(
+      r'''
+UPDATE public.agent_grant
+SET revoked_at = COALESCE(revoked_at, $3)
+WHERE id = $1 AND user_id = $2
+''',
+      variables: [
+        Variable(id, PgTypes.uuid),
+        Variable(userId),
+        Variable(PgDateTime(at), PgTypes.timestampWithTimezone),
+      ],
+      updates: {_db.agentGrants},
+    );
+    if (matched == 0) return false;
+
+    // Take a fresh statement snapshot after locking the grant so any family
+    // created by a code exchange that already held the grant lock is visible.
+    await _db.customUpdate(
+      r'''
+UPDATE public.agent_token_family AS family
+SET revoked_at = grant_row.revoked_at
+FROM public.agent_grant AS grant_row
+WHERE grant_row.id = $1 AND family.grant_id = grant_row.id
+  AND family.revoked_at IS NULL
+''',
+      variables: [Variable(id, PgTypes.uuid)],
+      updates: {_db.agentTokenFamilies},
+    );
+    return true;
+  });
 
   @override
   Future<void> createFamily(AgentTokenFamily family) async {
@@ -322,14 +361,86 @@ WHERE client.kind = 'dcr'
     if (row == null) return null;
     final family = _family(row.readTable(families));
     final grant = _grant(row.readTable(grants));
-    final currentScopes = grant.consent.scopes.toSet();
     return (
       token: _token(row.readTable(tokens)),
       family: family,
       grant: grant,
       user: userModelToEntity(row.readTable(users)),
-      effectiveScopes: List<String>.unmodifiable(
-        family.scopes.where(currentScopes.contains),
+      effectiveScopes: _effectiveScopes(family.scopes, grant.consent.scopes),
+    );
+  }
+
+  @override
+  Future<LockedAgentRefresh?> lockRefresh({
+    required String hash,
+    required String clientId,
+    required String resource,
+  }) async {
+    // Grant writes lock the grant first. Serialize exchanges and token
+    // revocations on the family before reading the current token state.
+    final grant = await _db
+        .customSelect(
+          r'''
+SELECT g.scopes
+FROM public.agent_grant AS g
+JOIN public.agent_token_family AS f ON f.grant_id = g.id
+JOIN public.agent_token AS t ON t.family_id = f.id
+WHERE t.token_hash = $1 AND t.kind = 'refresh'
+  AND g.client_id = $2 AND f.resource = $3 AND g.revoked_at IS NULL
+FOR SHARE OF g
+''',
+          variables: [Variable(hash), Variable(clientId), Variable(resource)],
+        )
+        .getSingleOrNull();
+    if (grant == null) return null;
+
+    final family = await _db
+        .customSelect(
+          r'''
+SELECT f.scopes
+FROM public.agent_token_family AS f
+JOIN public.agent_token AS t ON t.family_id = f.id
+WHERE t.token_hash = $1 AND f.revoked_at IS NULL
+FOR UPDATE OF f
+''',
+          variables: [Variable(hash)],
+        )
+        .getSingleOrNull();
+    if (family == null) return null;
+
+    final row = await (_db.select(
+      _db.agentTokens,
+    )..where((token) => token.tokenHash.equals(hash))).getSingleOrNull();
+    if (row == null) return null;
+    return (
+      token: _token(row),
+      effectiveScopes: _effectiveScopes(
+        family.readWithType(PgTypes.textArray, 'scopes'),
+        grant.readWithType(PgTypes.textArray, 'scopes'),
+      ),
+      encryptedGraceResponse: row.encryptedGraceResponse,
+    );
+  }
+
+  @override
+  Future<void> spendRefresh({
+    required String hash,
+    required String successorHash,
+    required DateTime at,
+    required DateTime graceUntil,
+    required Uint8List encryptedResponse,
+  }) async {
+    final tokens = _db.agentTokens;
+    await (_db.update(tokens)..where((token) => token.rotatedTo.equals(hash)))
+        .write(const AgentTokensCompanion(encryptedGraceResponse: Value(null)));
+    await (_db.update(
+      tokens,
+    )..where((token) => token.tokenHash.equals(hash))).write(
+      AgentTokensCompanion(
+        rotatedTo: Value(successorHash),
+        spentAt: Value(PgDateTime(at)),
+        graceUntil: Value(PgDateTime(graceUntil)),
+        encryptedGraceResponse: Value(encryptedResponse),
       ),
     );
   }
@@ -405,12 +516,19 @@ WHERE token.token_hash = owned_token.token_hash AND owned_token.kind = 'access'
   Future<bool> claimCode(String hash) async {
     final claimed = await _db.customUpdate(
       r'''
+WITH live_grant AS (
+  SELECT grant_row.id
+  FROM public.agent_grant AS grant_row
+  JOIN public.agent_auth_code AS code ON code.grant_id = grant_row.id
+  WHERE code.code_hash = $1 AND grant_row.revoked_at IS NULL
+  FOR SHARE OF grant_row
+)
 UPDATE public.agent_auth_code AS code
 SET used_at = clock_timestamp()
-FROM public.agent_grant AS grant_row
+FROM live_grant AS grant_row
 WHERE code.code_hash = $1 AND code.used_at IS NULL
   AND code.expires_at > clock_timestamp()
-  AND grant_row.id = code.grant_id AND grant_row.revoked_at IS NULL
+  AND grant_row.id = code.grant_id
 ''',
       variables: [Variable(hash)],
       updates: {_db.agentAuthCodes},
@@ -676,6 +794,20 @@ WHERE tx.id = $1 AND tx.csrf_hash = $3
 }
 
 PgDateTime? _pgDate(DateTime? date) => date == null ? null : PgDateTime(date);
+
+List<String> _effectiveScopes(
+  List<String> familyScopes,
+  List<String> grantScopes,
+) {
+  final allowed = grantScopes.toSet();
+  return List<String>.unmodifiable(familyScopes.where(allowed.contains));
+}
+
+Map<String, Object?> _policyJson(AgentGrantPolicy policy) => {
+  'confirm_mode': policy.confirmMode.value,
+  'admission_mode': policy.admissionMode.value,
+  'daily_outward_budget': policy.dailyOutwardBudget,
+};
 
 AgentGrant _grant(AgentGrantRow row) => (
   consent: (

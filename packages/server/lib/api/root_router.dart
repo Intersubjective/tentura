@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
+import 'package:tentura_server/domain/util/oauth_refresh_grace.dart';
 
 import 'controllers/account_credentials_controller.dart';
 import 'controllers/account_profile_controller.dart';
@@ -326,6 +327,7 @@ class RootRouter {
           GetIt.I<AgentAuthRepositoryPort>(),
           resources,
           GetIt.I<MutatingUnitOfWorkPort>(),
+          OAuthRefreshGrace(_env.privateKey.seed),
         ),
       );
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;

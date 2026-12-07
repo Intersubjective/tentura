@@ -1,5 +1,6 @@
 import 'package:graphql_schema2/graphql_schema2.dart';
 
+import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../person_note_fields.dart';
 import '../phantom_link_proposal_fields.dart';
@@ -54,6 +55,7 @@ import 'query_post_bud.dart';
 import 'query_offer_accepted_dismissal.dart';
 
 List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
+  const AgentGrantFields().list,
   ...QueryAttention().all,
   ...QueryAuthorInvite().all,
   ...QueryBeaconDisplay().all,

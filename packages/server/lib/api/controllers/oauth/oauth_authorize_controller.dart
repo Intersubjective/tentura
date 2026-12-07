@@ -307,22 +307,12 @@ final class OAuthAuthorizeController {
   }
 
   static AgentGrantPolicy? _policy(Map<String, String> fields) {
-    final confirm = AgentConfirmMode.values
-        .where((mode) => mode.value == fields['confirm_mode'])
-        .firstOrNull;
-    final admission = AgentAdmissionMode.values
-        .where((mode) => mode.value == fields['admission_mode'])
-        .firstOrNull;
     final rawBudget = fields['daily_outward_budget'];
     final budget = int.tryParse(rawBudget ?? '', radix: 10);
-    if (confirm == null ||
-        admission == null ||
-        (budget == null ? rawBudget != 'unlimited' : budget < 0)) {
-      return null;
-    }
-    return (
-      confirmMode: confirm,
-      admissionMode: admission,
+    if (budget == null && rawBudget != 'unlimited') return null;
+    return parseAgentGrantPolicy(
+      confirmMode: fields['confirm_mode'] ?? '',
+      admissionMode: fields['admission_mode'] ?? '',
       dailyOutwardBudget: budget,
     );
   }

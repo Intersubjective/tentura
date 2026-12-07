@@ -25,39 +25,59 @@ final class OAuthTokenController {
     if (fields == null || grantType == null || grantType.isEmpty) {
       return _error('invalid_request');
     }
-    if (grantType != 'authorization_code') {
+    if (grantType != 'authorization_code' && grantType != 'refresh_token') {
       return _error('unsupported_grant_type');
     }
-
-    final code = fields['code'];
     final clientId = fields['client_id'];
-    final redirectUri = fields['redirect_uri'];
-    final verifier = fields['code_verifier'];
     final resource = fields['resource'];
-    if (code == null ||
-        code.isEmpty ||
-        clientId == null ||
-        clientId.isEmpty ||
-        redirectUri == null ||
-        redirectUri.isEmpty ||
-        verifier == null ||
-        resource == null) {
+    if (clientId == null || clientId.isEmpty || resource == null) {
       return _error('invalid_request');
     }
     final resourceUri = Uri.tryParse(resource);
     if (resourceUri == null) return _error('invalid_target');
-    if (!_pkceVerifier.hasMatch(verifier)) return _error('invalid_grant');
 
-    final result = await _tokens.exchangeCode(
-      code: code,
-      clientId: clientId,
-      redirectUri: redirectUri,
-      verifier: verifier,
-      resource: resourceUri,
+    if (grantType == 'refresh_token') {
+      final token = fields['refresh_token'];
+      if (token == null || token.isEmpty) return _error('invalid_request');
+      return _response(
+        await _tokens.exchangeRefresh(
+          refreshToken: token,
+          clientId: clientId,
+          resource: resourceUri,
+          requestedScopes: fields['scope']
+              ?.split(' ')
+              .where((s) => s.isNotEmpty)
+              .toSet(),
+        ),
+      );
+    }
+
+    final code = fields['code'];
+    final redirectUri = fields['redirect_uri'];
+    final verifier = fields['code_verifier'];
+    if (code == null ||
+        code.isEmpty ||
+        redirectUri == null ||
+        redirectUri.isEmpty ||
+        verifier == null) {
+      return _error('invalid_request');
+    }
+    if (!_pkceVerifier.hasMatch(verifier)) return _error('invalid_grant');
+    return _response(
+      await _tokens.exchangeCode(
+        code: code,
+        clientId: clientId,
+        redirectUri: redirectUri,
+        verifier: verifier,
+        resource: resourceUri,
+      ),
     );
+  }
+
+  static Response _response(OAuthTokenExchange result) {
     return switch (result) {
-      OAuthCodeFailure.invalidGrant => _error('invalid_grant'),
-      OAuthCodeFailure.invalidTarget => _error('invalid_target'),
+      OAuthTokenFailure.invalidGrant => _error('invalid_grant'),
+      OAuthTokenFailure.invalidTarget => _error('invalid_target'),
       OAuthIssuedTokens() => Response.ok(
         jsonEncode({
           'access_token': result.accessToken,

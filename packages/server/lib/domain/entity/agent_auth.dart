@@ -40,6 +40,29 @@ typedef AgentGrantPolicy = ({
   int? dailyOutwardBudget,
 });
 
+AgentGrantPolicy? parseAgentGrantPolicy({
+  required String confirmMode,
+  required String admissionMode,
+  required int? dailyOutwardBudget,
+}) {
+  final confirm = AgentConfirmMode.values
+      .where((mode) => mode.value == confirmMode)
+      .firstOrNull;
+  final admission = AgentAdmissionMode.values
+      .where((mode) => mode.value == admissionMode)
+      .firstOrNull;
+  if (confirm == null ||
+      admission == null ||
+      (dailyOutwardBudget != null && dailyOutwardBudget < 0)) {
+    return null;
+  }
+  return (
+    confirmMode: confirm,
+    admissionMode: admission,
+    dailyOutwardBudget: dailyOutwardBudget,
+  );
+}
+
 typedef AgentConsent = ({
   String id,
   String userId,
