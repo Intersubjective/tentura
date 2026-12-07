@@ -1,13 +1,10 @@
-import 'dart:convert';
-import 'dart:math';
-
-import 'package:crypto/crypto.dart';
 import 'package:uuid/uuid.dart';
 
 import '../entity/agent_auth.dart';
 import '../port/agent_auth_repository_port.dart';
 import '../port/mutating_unit_of_work_port.dart';
 import '../util/email_auth_util.dart';
+import '../util/oauth_secret.dart';
 import 'agent_resource_registry.dart';
 import 'cimd_client_resolver.dart';
 import 'session_case.dart';
@@ -135,13 +132,13 @@ final class OAuthAuthorizeCase {
         showProfileSetup ||
         hasNoName ||
         profileSetupUserId == session.accountId;
-    final csrf = _newToken();
+    final csrf = newOAuthSecret();
     final bound = await _repository.bindAuthorization(
       tx,
       (
         sessionId: session.id,
         userId: session.accountId,
-        csrfHash: needsProfile ? _profileHash(csrf) : _hash(csrf),
+        csrfHash: needsProfile ? _profileHash(csrf) : hashOAuthSecret(csrf),
       ),
       forProfileSetup: needsProfile,
     );
@@ -215,14 +212,14 @@ final class OAuthAuthorizeCase {
       final consumed = await _repository.consumeAuthorization(
         id: tx,
         sessionTokenHash: SessionCase.hashToken(sessionToken),
-        csrfHash: _hash(csrf),
+        csrfHash: hashOAuthSecret(csrf),
         incompleteDisplayName: kNewMemberDisplayName,
       );
       if (!consumed) return null;
 
       String? code;
       if (approval != null) {
-        code = _newToken();
+        code = newOAuthSecret();
         final grantId = const Uuid().v4();
         await _repository.createGrant((
           id: grantId,
@@ -235,7 +232,7 @@ final class OAuthAuthorizeCase {
           policy: approval.policy,
         ));
         await _repository.createCode((
-          hash: _hash(code),
+          hash: hashOAuthSecret(code),
           grantId: grantId,
           clientId: request.clientId,
           redirectUri: request.redirectUri,
@@ -261,17 +258,8 @@ final class OAuthAuthorizeCase {
   }) => _repository.switchAuthorizationAccount(
     id: tx,
     sessionTokenHash: SessionCase.hashToken(sessionToken),
-    csrfHash: _hash(csrf),
+    csrfHash: hashOAuthSecret(csrf),
   );
 }
 
-String _newToken() {
-  final random = Random.secure();
-  return base64UrlEncode(
-    List<int>.generate(32, (_) => random.nextInt(256)),
-  ).replaceAll('=', '');
-}
-
-String _hash(String token) => sha256.convert(utf8.encode(token)).toString();
-
-String _profileHash(String token) => _hash('profile:$token');
+String _profileHash(String token) => hashOAuthSecret('profile:$token');

@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/util/account_profile_util.dart';
 import 'package:tentura_server/domain/util/email_auth_util.dart';
 
 import '../../http/cookies.dart';
+import '../../http/oauth_form.dart';
 import '../../http/oauth_return_uri.dart';
 import '../auth_email_controller.dart';
 import 'oauth_authorize_page.dart';
@@ -46,7 +47,7 @@ final class OAuthAuthorizeController {
   };
 
   Future<Response> get(Request request) async {
-    final fields = _fields(request.url);
+    final fields = oauthRequestFields(request.url);
     if (fields == null) return _invalidRequest();
     final session = readCookie(request, kCookieSessionName);
     final tx = fields['tx'];
@@ -129,7 +130,7 @@ final class OAuthAuthorizeController {
 
   Future<Response> startEmail(Request request) async {
     if (!_isSameOrigin(request, browserForm: true)) return _refused();
-    final fields = await _postedFields(request);
+    final fields = await readOAuthForm(request);
     final tx = fields?['tx'];
     if (fields == null || tx == null || !Uuid.isValidUUID(fromString: tx)) {
       return _invalidRequest();
@@ -155,7 +156,7 @@ final class OAuthAuthorizeController {
 
   Future<Response> confirmEmailCode(Request request) async {
     if (!_isSameOrigin(request, browserForm: true)) return _refused();
-    final fields = await _postedFields(request);
+    final fields = await readOAuthForm(request);
     final tx = fields?['tx'];
     final attemptId = fields?['attemptId'];
     final code = fields?['code'];
@@ -196,7 +197,7 @@ final class OAuthAuthorizeController {
         session.isEmpty) {
       return _refused();
     }
-    final fields = await _postedFields(request);
+    final fields = await readOAuthForm(request);
     final tx = fields?['tx'];
     final csrf = fields?['csrf'];
     if (fields == null || tx == null || !Uuid.isValidUUID(fromString: tx)) {
@@ -235,30 +236,12 @@ final class OAuthAuthorizeController {
         : _refused();
   }
 
-  static Future<Map<String, String>?> _postedFields(
-    Request request, {
-    bool allowRepeatedScope = false,
-  }) async {
-    final mediaType = request.headers['content-type']?.split(';').first.trim();
-    if (mediaType?.toLowerCase() != 'application/x-www-form-urlencoded') {
-      return null;
-    }
-    try {
-      return _fields(
-        Uri(query: await request.readAsString()),
-        allowRepeatedScope: allowRepeatedScope,
-      );
-    } on FormatException {
-      return null;
-    }
-  }
-
   Future<Response> decision(Request request) async {
     final session = readCookie(request, kCookieSessionName);
     if (!_isSameOrigin(request) || session == null || session.isEmpty) {
       return _refused();
     }
-    final fields = await _postedFields(request, allowRepeatedScope: true);
+    final fields = await readOAuthForm(request, allowRepeatedScope: true);
     if (fields == null) return _invalidRequest();
     final tx = fields['tx'];
     final csrf = fields['csrf'];
@@ -342,26 +325,6 @@ final class OAuthAuthorizeController {
       admissionMode: admission,
       dailyOutwardBudget: budget,
     );
-  }
-
-  static Map<String, String>? _fields(
-    Uri uri, {
-    bool allowRepeatedScope = false,
-  }) {
-    final Map<String, List<String>> values;
-    try {
-      values = uri.queryParametersAll;
-    } on FormatException {
-      return null;
-    }
-    for (final entry in values.entries) {
-      if ((entry.value.length != 1 &&
-              !(allowRepeatedScope && entry.key == 'scope')) ||
-          entry.value.any((value) => value.contains('\u0000'))) {
-        return null;
-      }
-    }
-    return values.map((name, value) => MapEntry(name, value.join(' ')));
   }
 
   static List<String> _scopes(String value) =>

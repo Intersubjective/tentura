@@ -7,6 +7,7 @@ typedef AgentTokenLookup = ({
   AgentTokenFamily family,
   AgentGrant grant,
   UserEntity user,
+  List<String> effectiveScopes,
 });
 
 abstract interface class AgentAuthRepositoryPort {
@@ -40,9 +41,13 @@ abstract interface class AgentAuthRepositoryPort {
   Future<void> createToken(AgentToken token);
   Future<AgentToken?> readToken(String hash);
   Future<AgentTokenLookup?> lookupByHash(String hash);
+  Future<void> revokeToken({required String hash, required String clientId});
 
   Future<void> createCode(AgentAuthCode code);
   Future<AgentAuthCode?> readCode(String hash);
+  Future<bool> claimCode(String hash);
+  Future<void> linkIssuedFamily(String codeHash, String familyId);
+  Future<void> revokeIssuedFamily(String codeHash);
 
   Future<void> createAuthorization(
     OAuthAuthorizeRequest request, {

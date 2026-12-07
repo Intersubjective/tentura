@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
+import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
 
@@ -29,6 +30,7 @@ import 'controllers/invite_preview_controller.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
 import 'controllers/oauth/oauth_authorize_page.dart';
 import 'controllers/oauth/oauth_discovery_controller.dart';
+import 'controllers/oauth/oauth_token_controller.dart';
 import 'controllers/qa_email_sink_controller.dart';
 import 'controllers/qa_integration_controller.dart';
 import 'controllers/qa_send_fcm_controller.dart';
@@ -309,6 +311,13 @@ class RootRouter {
         needInvite: _env.isNeedInvite,
         googleEnabled: _authGoogleController.isConfigured,
       );
+      late final tokens = OAuthTokenController(
+        OAuthTokenCase(
+          GetIt.I<AgentAuthRepositoryPort>(),
+          resources,
+          GetIt.I<MutatingUnitOfWorkPort>(),
+        ),
+      );
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;
       router
         ..get(
@@ -322,6 +331,14 @@ class RootRouter {
         ..post(
           '${OAuthDiscoveryController.authorizePath}/decision',
           (Request request) => authorize.decision(request),
+        )
+        ..post(
+          OAuthDiscoveryController.tokenPath,
+          (Request request) => tokens.token(request),
+        )
+        ..post(
+          OAuthDiscoveryController.revokePath,
+          (Request request) => tokens.revoke(request),
         )
         ..post(
           oauthEmailStartPath,

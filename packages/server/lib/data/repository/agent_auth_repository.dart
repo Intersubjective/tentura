@@ -290,18 +290,62 @@ WHERE client.kind = 'dcr'
     final families = _db.agentTokenFamilies;
     final grants = _db.agentGrants;
     final users = _db.users;
-    final query = _db.select(tokens).join([
-      innerJoin(families, families.id.equalsExp(tokens.familyId)),
-      innerJoin(grants, grants.id.equalsExp(families.grantId)),
-      innerJoin(users, users.id.equalsExp(grants.userId)),
-    ])..where(tokens.tokenHash.equals(hash) & grants.revokedAt.isNull());
+    final query =
+        _db.select(tokens).join([
+          innerJoin(families, families.id.equalsExp(tokens.familyId)),
+          innerJoin(grants, grants.id.equalsExp(families.grantId)),
+          innerJoin(users, users.id.equalsExp(grants.userId)),
+        ])..where(
+          tokens.tokenHash.equals(hash) &
+              tokens.kind.equalsValue(AgentTokenKind.access) &
+              tokens.expiresAt.isBiggerThan(
+                const CustomExpression<PgDateTime>('clock_timestamp()'),
+              ) &
+              families.revokedAt.isNull() &
+              grants.revokedAt.isNull(),
+        );
     final row = await query.getSingleOrNull();
     if (row == null) return null;
+    final family = _family(row.readTable(families));
+    final grant = _grant(row.readTable(grants));
+    final currentScopes = grant.consent.scopes.toSet();
     return (
       token: _token(row.readTable(tokens)),
-      family: _family(row.readTable(families)),
-      grant: _grant(row.readTable(grants)),
+      family: family,
+      grant: grant,
       user: userModelToEntity(row.readTable(users)),
+      effectiveScopes: List<String>.unmodifiable(
+        family.scopes.where(currentScopes.contains),
+      ),
+    );
+  }
+
+  @override
+  Future<void> revokeToken({
+    required String hash,
+    required String clientId,
+  }) async {
+    await _db.customUpdate(
+      r'''
+WITH owned_token AS (
+  SELECT token.token_hash, token.kind, token.family_id
+  FROM public.agent_token AS token
+  JOIN public.agent_token_family AS family ON family.id = token.family_id
+  JOIN public.agent_grant AS grant_row ON grant_row.id = family.grant_id
+  WHERE token.token_hash = $1 AND grant_row.client_id = $2
+), revoked_family AS (
+  UPDATE public.agent_token_family AS family
+  SET revoked_at = clock_timestamp()
+  FROM owned_token
+  WHERE family.id = owned_token.family_id AND owned_token.kind = 'refresh'
+    AND family.revoked_at IS NULL
+)
+DELETE FROM public.agent_token AS token
+USING owned_token
+WHERE token.token_hash = owned_token.token_hash AND owned_token.kind = 'access'
+''',
+      variables: [Variable(hash), Variable(clientId)],
+      updates: {_db.agentTokenFamilies, _db.agentTokens},
     );
   }
 
@@ -340,6 +384,49 @@ WHERE client.kind = 'dcr'
       scopes: List<String>.unmodifiable(row.scopes),
       expiresAt: row.expiresAt.dateTime,
       usedAt: row.usedAt?.dateTime,
+    );
+  }
+
+  @override
+  Future<bool> claimCode(String hash) async {
+    final claimed = await _db.customUpdate(
+      r'''
+UPDATE public.agent_auth_code AS code
+SET used_at = clock_timestamp()
+FROM public.agent_grant AS grant_row
+WHERE code.code_hash = $1 AND code.used_at IS NULL
+  AND code.expires_at > clock_timestamp()
+  AND grant_row.id = code.grant_id AND grant_row.revoked_at IS NULL
+''',
+      variables: [Variable(hash)],
+      updates: {_db.agentAuthCodes},
+    );
+    return claimed == 1;
+  }
+
+  @override
+  Future<void> linkIssuedFamily(String codeHash, String familyId) async {
+    await (_db.update(
+      _db.agentAuthCodes,
+    )..where((code) => code.codeHash.equals(codeHash))).write(
+      AgentAuthCodesCompanion(
+        issuedFamilyId: Value(UuidValue.fromString(familyId)),
+      ),
+    );
+  }
+
+  @override
+  Future<void> revokeIssuedFamily(String codeHash) async {
+    await _db.customUpdate(
+      r'''
+UPDATE public.agent_token_family AS family
+SET revoked_at = clock_timestamp()
+FROM public.agent_auth_code AS code
+WHERE code.code_hash = $1 AND family.id = code.issued_family_id
+  AND family.revoked_at IS NULL
+''',
+      variables: [Variable(codeHash)],
+      updates: {_db.agentTokenFamilies},
     );
   }
 

@@ -79,6 +79,7 @@ class AgentTokenFamilies extends Table {
   ).references(AgentGrants, #id, onDelete: KeyAction.cascade)();
   late final resource = text().references(OAuthResources, #uri)();
   late final scopes = customType(PgTypes.textArray)();
+  late final revokedAt = customType(PgTypes.timestampWithTimezone).nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -126,6 +127,14 @@ class AgentAuthCodes extends Table {
   late final scopes = customType(PgTypes.textArray)();
   late final expiresAt = customType(PgTypes.timestampWithTimezone)();
   late final usedAt = customType(PgTypes.timestampWithTimezone).nullable()();
+  late final issuedFamilyId = customType(PgTypes.uuid)
+      .nullable()
+      .unique()
+      .references(
+        AgentTokenFamilies,
+        #id,
+        onDelete: KeyAction.setNull,
+      )();
 
   @override
   Set<Column<Object>> get primaryKey => {codeHash};
