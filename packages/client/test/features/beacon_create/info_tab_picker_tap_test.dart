@@ -467,7 +467,10 @@ void main() {
     await _scrollToGroupInSheet(tester, 'Resources');
     await tester.tap(find.text('Resources'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Money'));
+    final money = find.widgetWithText(FilterChip, 'Money');
+    await tester.ensureVisible(money);
+    await tester.pumpAndSettle();
+    await tester.tap(money);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();

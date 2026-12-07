@@ -1227,7 +1227,14 @@ void main() {
       // Widen the band first, then pull it all the way in.
       var from = tester.getCenter(handle('outer'));
       var outward = (from - centre) / (from - centre).distance;
-      await _drag(tester, from, from + outward * 150);
+      final initialOuterRadius =
+          h.selection.state.sector?.outerRadius ?? fail('Sector did not open');
+      // Keep the widened grip below the toolbar so it can be grabbed again.
+      await _drag(tester, from, from + outward * 12);
+      expect(
+        h.selection.state.sector?.outerRadius,
+        greaterThan(initialOuterRadius),
+      );
       from = tester.getCenter(handle('outer'));
       outward = (from - centre) / (from - centre).distance;
       await _drag(tester, from, from - outward * 400);

@@ -125,7 +125,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   static double _iconEdgeCompensation(TenturaTokens tt) =>
-      (tt.buttonHeight - tt.iconSize) / 2;
+      (kMinInteractiveDimension - tt.iconSize) / 2;
 
   @override
   Widget build(BuildContext context) {

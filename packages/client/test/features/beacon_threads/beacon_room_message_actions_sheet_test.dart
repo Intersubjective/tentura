@@ -240,7 +240,7 @@ void main() {
   ) async {
     await pumpRoom(tester, width: 700);
 
-    expect(await openMessageActionsSheetWidth(tester), 560);
+    expect(await openMessageActionsSheetWidth(tester), 640);
   });
 
   testWidgets('message actions sheet shows Reply for server messages', (

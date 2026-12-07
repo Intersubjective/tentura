@@ -120,7 +120,9 @@ Widget _harness(Widget child) => MultiBlocProvider(
       data: const MediaQueryData(size: _logicalSize),
       child: TenturaResponsiveScope(
         child: Scaffold(
-          body: SizedBox(width: _logicalSize.width, child: child),
+          body: SingleChildScrollView(
+            child: SizedBox(width: _logicalSize.width, child: child),
+          ),
         ),
       ),
     ),

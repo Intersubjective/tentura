@@ -208,117 +208,131 @@ class _BeaconFactComposerBodyState extends State<_BeaconFactComposerBody>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.beaconFactsComposerTitle,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            SizedBox(height: tt.tightGap),
-            Text(
-              l10n.beaconFactsComposerPostsToDiscussion,
-              style: TenturaText.bodySmall(tt.textMuted),
-            ),
-            SizedBox(height: tt.rowGap),
-            TextField(
-              controller: _text,
-              focusNode: _focusNode,
-              enabled: webSafeTextFieldEnabled(
-                targetEnabled: !_submitting,
-                hasFocus: _focusNode.hasFocus,
-              ),
-              minLines: 2,
-              maxLines: 6,
-              onChanged: (_) => setState(() => _showEmptyError = false),
-              decoration: InputDecoration(
-                hintText: l10n.beaconRoomFactCardEditHint,
-                errorText: _showEmptyError && !_hasContent
-                    ? l10n.beaconFactsComposerEmptyError
-                    : null,
-              ),
-            ),
-            if (pendingUploads.isNotEmpty) ...[
-              SizedBox(height: tt.rowGap),
-              FactAttachmentPreviewStrip(
-                existing: const [],
-                pending: [
-                  for (final u in pendingUploads)
-                    if (u.bytes case final bytes?)
-                      (
-                        bytes: bytes,
-                        fileName: u.fileName,
-                        mimeType: u.mimeType,
-                      ),
-                ],
-                onRemoveExisting: (_) {},
-                onRemovePending: (i) {
-                  if (_submitting) return;
-                  removePendingUpload(i);
-                },
-                enabled: !_submitting,
-              ),
-            ],
-            SizedBox(height: tt.rowGap),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    key: const ValueKey('paste'),
-                    tooltip: l10n.beaconRoomAttachPasteImage,
-                    icon: Icon(
-                      Icons.content_paste_rounded,
-                      size: tt.iconSize,
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      l10n.beaconFactsComposerTitle,
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    onPressed: !_submitting && remainingAttachmentSlots > 0
-                        ? () => unawaited(pasteImageAttachment())
-                        : null,
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: l10n.beaconRoomAttachMenuTooltip,
-                    enabled: !_submitting && remainingAttachmentSlots > 0,
-                    icon: Icon(Icons.attach_file_rounded, size: tt.iconSize),
-                    onSelected: (v) async {
-                      if (_submitting) return;
-                      if (v == 'img') {
-                        await pickImageAttachments();
-                      } else if (v == 'file') {
-                        await pickFileAttachments();
-                      }
-                    },
-                    itemBuilder: (ctx) => [
-                      PopupMenuItem(
-                        value: 'img',
-                        child: Text(l10n.beaconRoomAttachPickImages),
+                    SizedBox(height: tt.tightGap),
+                    Text(
+                      l10n.beaconFactsComposerPostsToDiscussion,
+                      style: TenturaText.bodySmall(tt.textMuted),
+                    ),
+                    SizedBox(height: tt.rowGap),
+                    TextField(
+                      controller: _text,
+                      focusNode: _focusNode,
+                      enabled: webSafeTextFieldEnabled(
+                        targetEnabled: !_submitting,
+                        hasFocus: _focusNode.hasFocus,
                       ),
-                      PopupMenuItem(
-                        value: 'file',
-                        child: Text(l10n.beaconRoomAttachPickFiles),
+                      minLines: 2,
+                      maxLines: 6,
+                      onChanged: (_) => setState(() => _showEmptyError = false),
+                      decoration: InputDecoration(
+                        hintText: l10n.beaconRoomFactCardEditHint,
+                        errorText: _showEmptyError && !_hasContent
+                            ? l10n.beaconFactsComposerEmptyError
+                            : null,
+                      ),
+                    ),
+                    if (pendingUploads.isNotEmpty) ...[
+                      SizedBox(height: tt.rowGap),
+                      FactAttachmentPreviewStrip(
+                        existing: const [],
+                        pending: [
+                          for (final u in pendingUploads)
+                            if (u.bytes case final bytes?)
+                              (
+                                bytes: bytes,
+                                fileName: u.fileName,
+                                mimeType: u.mimeType,
+                              ),
+                        ],
+                        onRemoveExisting: (_) {},
+                        onRemovePending: (i) {
+                          if (_submitting) return;
+                          removePendingUpload(i);
+                        },
+                        enabled: !_submitting,
                       ),
                     ],
-                  ),
-                ],
-              ),
-            ),
-            if (widget.fixedVisibility == null)
-              RadioGroup<int>(
-                groupValue: _visibility,
-                onChanged: (v) {
-                  if (_submitting || v == null) return;
-                  setState(() => _visibility = v);
-                },
-                child: Column(
-                  children: [
-                    RadioListTile<int>(
-                      title: Text(l10n.beaconRoomPinFactPublic),
-                      value: BeaconFactCardVisibilityBits.public,
+                    SizedBox(height: tt.rowGap),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            key: const ValueKey('paste'),
+                            tooltip: l10n.beaconRoomAttachPasteImage,
+                            icon: Icon(
+                              Icons.content_paste_rounded,
+                              size: tt.iconSize,
+                            ),
+                            onPressed:
+                                !_submitting && remainingAttachmentSlots > 0
+                                ? () => unawaited(pasteImageAttachment())
+                                : null,
+                          ),
+                          PopupMenuButton<String>(
+                            tooltip: l10n.beaconRoomAttachMenuTooltip,
+                            enabled:
+                                !_submitting && remainingAttachmentSlots > 0,
+                            icon: Icon(
+                              Icons.attach_file_rounded,
+                              size: tt.iconSize,
+                            ),
+                            onSelected: (v) async {
+                              if (_submitting) return;
+                              if (v == 'img') {
+                                await pickImageAttachments();
+                              } else if (v == 'file') {
+                                await pickFileAttachments();
+                              }
+                            },
+                            itemBuilder: (ctx) => [
+                              PopupMenuItem(
+                                value: 'img',
+                                child: Text(l10n.beaconRoomAttachPickImages),
+                              ),
+                              PopupMenuItem(
+                                value: 'file',
+                                child: Text(l10n.beaconRoomAttachPickFiles),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                    RadioListTile<int>(
-                      title: Text(l10n.beaconRoomPinFactRoomOnly),
-                      value: BeaconFactCardVisibilityBits.room,
-                    ),
+                    if (widget.fixedVisibility == null)
+                      RadioGroup<int>(
+                        groupValue: _visibility,
+                        onChanged: (v) {
+                          if (_submitting || v == null) return;
+                          setState(() => _visibility = v);
+                        },
+                        child: Column(
+                          children: [
+                            RadioListTile<int>(
+                              title: Text(l10n.beaconRoomPinFactPublic),
+                              value: BeaconFactCardVisibilityBits.public,
+                            ),
+                            RadioListTile<int>(
+                              title: Text(l10n.beaconRoomPinFactRoomOnly),
+                              value: BeaconFactCardVisibilityBits.room,
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
+            ),
             SizedBox(height: tt.rowGap),
             Row(
               children: [

@@ -354,7 +354,7 @@ class ScreenLoadErrorPanel extends StatelessWidget {
         constraints: BoxConstraints(
           maxWidth: tt.contentMaxWidth ?? 560,
         ),
-        child: Padding(
+        child: SingleChildScrollView(
           padding: tt.cardPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,

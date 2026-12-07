@@ -1031,6 +1031,19 @@ void main() {
         await tester.pump();
         expect(await _waitForHighlight(tester, _firstReply), _firstReply);
         await tester.pump(_frame);
+        expect(
+          tester
+              .widget<PostRootPinCard>(find.byType(PostRootPinCard))
+              .highlighted,
+          isFalse,
+        );
+        final collapsedOpening = find.byKey(
+          const Key('PostRootPinCard.collapsed'),
+        );
+        if (collapsedOpening.evaluate().isNotEmpty) {
+          await tester.tap(collapsedOpening);
+          await tester.pumpAndSettle();
+        }
         expect(_openingAppearance(), equals(resting));
         await _remainingFlash(tester, _firstReply);
 

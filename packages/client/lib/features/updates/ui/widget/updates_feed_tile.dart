@@ -326,6 +326,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
         Row(
           children: [
             Expanded(
+              flex: 2,
               child: Text.rich(
                 TextSpan(
                   style: TenturaText.titleSmall(tt.text).copyWith(
@@ -351,15 +352,18 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
               ),
             ),
             SizedBox(width: tt.iconTextGap),
-            Tooltip(
-              message: absoluteTime,
-              child: RelativeTimestampTicker(
-                builder: (_) => Text(
-                  ageLabel(),
-                  style: TenturaText.withTabular(
-                    TenturaText.bodySmall(tt.textMuted),
+            Flexible(
+              child: Tooltip(
+                message: absoluteTime,
+                child: RelativeTimestampTicker(
+                  builder: (_) => Text(
+                    ageLabel(),
+                    style: TenturaText.withTabular(
+                      TenturaText.bodySmall(tt.textMuted),
+                    ),
+                    textAlign: TextAlign.end,
+                    semanticsLabel: ageSpoken(),
                   ),
-                  semanticsLabel: ageSpoken(),
                 ),
               ),
             ),

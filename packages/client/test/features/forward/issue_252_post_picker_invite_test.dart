@@ -333,6 +333,7 @@ void main() {
           expect(create.state.draftId, isNotEmpty);
 
           await tester.ensureVisible(_invite(l10n));
+          await tester.pump();
           await tester.tap(_invite(l10n));
           await _settle(tester);
 

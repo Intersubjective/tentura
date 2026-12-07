@@ -145,7 +145,7 @@ void main() {
       ),
     );
 
-    expect(bar.preferredSize, const Size.fromHeight(64));
+    expect(bar.preferredSize, const Size.fromHeight(68));
   });
 
   testWidgets('TenturaTopBar aligns content to expanded content column', (

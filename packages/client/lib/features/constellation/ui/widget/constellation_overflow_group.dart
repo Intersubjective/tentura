@@ -22,7 +22,6 @@ Size constellationOverflowChipSize(BuildContext context, String label) {
     tt.screenHPadding,
     tt.iconSize,
     tt.iconTextGap,
-    tt.buttonHeight,
     tt.tightGap,
   );
   return _chipSizeCache.putIfAbsent(key, () {
@@ -53,7 +52,10 @@ Size _measureChip(
   final textHeight = textPainter.height;
   final width =
       2 * tt.screenHPadding + tt.iconSize + tt.iconTextGap + textWidth;
-  final height = math.max(tt.buttonHeight, textHeight + 2 * tt.tightGap);
+  final height = math.max(
+    kMinInteractiveDimension,
+    textHeight + 2 * tt.tightGap,
+  );
   return Size(width, height);
 }
 

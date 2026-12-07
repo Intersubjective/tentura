@@ -126,9 +126,12 @@ class PostConversationRow extends StatelessWidget {
                           ),
                           if (lifetime != null) ...[
                             SizedBox(width: tt.iconTextGap),
-                            TenturaStatusText(
-                              lifetime,
-                              key: const Key('PostConversation.Lifetime'),
+                            Flexible(
+                              child: TenturaStatusText(
+                                lifetime,
+                                key: const Key('PostConversation.Lifetime'),
+                                maxLines: null,
+                              ),
                             ),
                           ],
                           if (muted) ...[

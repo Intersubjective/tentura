@@ -103,7 +103,10 @@ class _NoteEditorState extends State<_NoteEditor> {
     // once the keyboard has changed the sheet's available height.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _keyboardInset > 0 && _focus.hasFocus) {
-        Scrollable.ensureVisible(context);
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
       }
     });
   }
@@ -138,12 +141,16 @@ class _NoteEditorState extends State<_NoteEditor> {
           maxLines: 4,
           maxLength: kPersonNoteMaxLength,
           decoration: InputDecoration(
+            isDense: true,
             labelText: l10n.personNoteLabel,
             hintText: l10n.personNoteAddHint,
             floatingLabelBehavior: FloatingLabelBehavior.always,
             errorText: tooLong ? l10n.personNoteTooLong : null,
           ),
-          onChanged: (_) => setState(() {}),
+          onChanged: (_) {
+            setState(() {});
+            _revealWithKeyboard();
+          },
         ),
         Align(
           alignment: AlignmentDirectional.centerEnd,

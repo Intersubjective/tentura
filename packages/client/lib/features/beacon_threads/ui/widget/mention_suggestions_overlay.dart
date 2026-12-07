@@ -252,7 +252,6 @@ class _MentionSuggestionRow extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: TenturaSpacing.cardPadding,
-                vertical: TenturaSpacing.row,
               ),
               child: Row(
                 children: [
@@ -264,6 +263,7 @@ class _MentionSuggestionRow extends StatelessWidget {
                   SizedBox(width: tt.avatarTextGap),
                   Expanded(
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(

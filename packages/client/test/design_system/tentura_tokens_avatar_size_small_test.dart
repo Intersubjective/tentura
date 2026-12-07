@@ -29,13 +29,13 @@ void main() {
     test('regular window class uses small metadata avatar diameter', () {
       final tokens = TenturaTokens.light.applyWindowClass(WindowClass.regular);
       expect(tokens.avatarSizeSmall, tokens.metadataAvatarSize);
-      expect(tokens.avatarSizeSmall, 26);
+      expect(tokens.avatarSizeSmall, 24);
     });
 
     test('expanded window class uses small metadata avatar diameter', () {
       final tokens = TenturaTokens.light.applyWindowClass(WindowClass.expanded);
       expect(tokens.avatarSizeSmall, tokens.metadataAvatarSize);
-      expect(tokens.avatarSizeSmall, 28);
+      expect(tokens.avatarSizeSmall, 24);
     });
 
     test('avatarSizeSmall is distinct from medium and tiny avatar tokens', () {
@@ -57,7 +57,7 @@ void main() {
                 builder: (context) {
                   final tt = context.tt;
                   expect(tt.avatarSizeSmall, tt.metadataAvatarSize);
-                  expect(tt.avatarSizeSmall, 26);
+                  expect(tt.avatarSizeSmall, 24);
                   return const SizedBox.shrink();
                 },
               ),

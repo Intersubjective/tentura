@@ -637,6 +637,16 @@ void main() {
             );
             if (selectedWithBand) {
               expect(cubit.state.selectedIds, hasLength(5));
+              final scrollable = find
+                  .descendant(
+                    of: find.byType(ForwardRecipientPicker),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first;
+              final position = tester
+                  .state<ScrollableState>(scrollable)
+                  .position;
+              final startingOffset = position.pixels;
               for (final id in cubit.state.selectedIds) {
                 final entry = find.byWidgetPredicate(
                   (widget) =>
@@ -644,6 +654,13 @@ void main() {
                       widget.candidate.id == id,
                   skipOffstage: false,
                 );
+                if (entry.evaluate().isEmpty) {
+                  await tester.scrollUntilVisible(
+                    entry,
+                    96,
+                    scrollable: scrollable,
+                  );
+                }
                 expect(
                   entry,
                   findsOneWidget,
@@ -675,6 +692,8 @@ void main() {
                 expect(row.showsPersonalNoteSlot, isTrue);
                 expect(row.onOpenPersonalNote, isNotNull);
               }
+              position.jumpTo(startingOffset);
+              await tester.pumpAndSettle();
               expect(find.byType(ForwardBandStrip), findsOneWidget);
               expect(
                 find.descendant(

@@ -276,10 +276,12 @@ void main() {
 
     await tester.pumpPeopleTagsWidget(
       _wrapPeople(
-        BeaconPeopleTabBody(
-          state: _state,
-          beaconViewCubit: cubit,
-          l10n: lookupL10n(const Locale('en')),
+        SingleChildScrollView(
+          child: BeaconPeopleTabBody(
+            state: _state,
+            beaconViewCubit: cubit,
+            l10n: lookupL10n(const Locale('en')),
+          ),
         ),
       ),
     );

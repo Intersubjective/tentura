@@ -277,10 +277,14 @@ class AutoTagChip extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: tt.iconTextGap),
-                Text(
-                  name,
-                  style: TenturaText.labelSmall(
-                    selected ? scheme.primary : foreground,
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TenturaText.labelSmall(
+                      selected ? scheme.primary : foreground,
+                    ),
                   ),
                 ),
               ],

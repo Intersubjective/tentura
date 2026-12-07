@@ -443,6 +443,7 @@ Future<void> _invite(
       : find.byKey(TestIds.key(TestIds.forwardInviteNewPerson));
   expect(action, findsOneWidget);
   await tester.ensureVisible(action);
+  await tester.pump();
   await tester.tap(action);
   await _frames(tester);
   _expectPublishPrompt(subject: request ? 'Request draft' : 'Post draft');
@@ -740,8 +741,11 @@ void main() {
             find.byKey(PostCreateScreen.textFieldKey),
             'Hello friends',
           );
+          FocusManager.instance.primaryFocus?.unfocus();
+          await _frames(tester);
           final lifetime = find.text(l10n.postCreateLifetime24h);
           await tester.ensureVisible(lifetime);
+          await tester.pump();
           await tester.tap(lifetime);
           await _frames(tester);
           // The chosen lifetime is shown before anything is published.

@@ -164,6 +164,8 @@ void main() {
           );
         }
         await _tap(tester, _noteToggle);
+        await tester.ensureVisible(_draftNote('Имя'));
+        await tester.pumpAndSettle();
         expect(_draftNote('Имя').hitTestable(), findsOneWidget);
       }, locale: _ru);
     });

@@ -1080,6 +1080,7 @@ class _PeopleOpenFlow {
   Future<void> tap(Finder finder) => refreshes.observe(() async {
     expect(finder, findsOneWidget);
     await tester.ensureVisible(finder);
+    await tester.pump();
     await tester.tap(finder);
     await tester.pumpAndSettle();
   });

@@ -102,6 +102,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     required this.fieldUnreadGlowAlphaDark,
     required this.fieldUnreadGlowAlphaLight,
     required this.fieldTagHullLiftElevation,
+    this.avatarBigSize = _compactAvatarBigSize,
   });
 
   final Color bg;
@@ -162,7 +163,10 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   final double cardRadius;
   final double buttonRadius;
   final double avatarSize;
+  final double avatarBigSize;
   final double iconSize;
+
+  /// Minimum visual height. Components provide their own interactive target.
   final double buttonHeight;
   final double metadataAvatarSize;
 
@@ -172,6 +176,35 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   final double avatarTinySize;
   final double appBarHeight;
   final double bottomNavHeight;
+
+  // Minimum visual sizes shared by all window classes.
+  double get buttonHPadding => 24;
+  double get buttonHPaddingCompact => 16;
+  double get filterChipHeight => 32;
+  double get tagHeight => 24;
+  double get statusPillHeight => 24;
+  double get counterPillHeight => 20;
+  double get counterPillMinWidth => 20;
+  double get tabHeight => 48;
+  double get railWidth => 88;
+  double get activityActorAvatarSize => 32;
+  double get thumbnailSize => 64;
+  double get categoryTileSize => 44;
+  double get controlIconSize => 20;
+  double get inlineMetaIconSize => 18;
+  double get listRowHeight => 72;
+  double get settingRowHeight => 56;
+  double get discussionPaneWidth => 400;
+
+  double get listPaneWidth => TenturaSpacing.listPaneWidth;
+
+  static const double _rowAvatarSize = 40;
+  static const double _compactAvatarBigSize = 104;
+  static const double _navigationIconSize = 24;
+  static const double _buttonVisualHeight = 40;
+  static const double _stackAvatarSize = 24;
+  static const double _compactAppBarHeight = 56;
+  static const double _bottomNavigationHeight = 80;
 
   /// When non-null, root content is constrained (desktop / tablet). `null` = full width.
   final double? contentMaxWidth;
@@ -339,13 +372,13 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     skyBorder: p.brandBorder,
     cardRadius: TenturaRadii.card,
     buttonRadius: TenturaRadii.button,
-    avatarSize: 36,
-    iconSize: 22,
-    buttonHeight: 44,
-    metadataAvatarSize: 24,
+    avatarSize: _rowAvatarSize,
+    iconSize: _navigationIconSize,
+    buttonHeight: _buttonVisualHeight,
+    metadataAvatarSize: _stackAvatarSize,
     avatarTinySize: 18,
-    appBarHeight: 56,
-    bottomNavHeight: 64,
+    appBarHeight: _compactAppBarHeight,
+    bottomNavHeight: _bottomNavigationHeight,
     contentMaxWidth: null,
     chatWideWidth: 840,
     chatColumnMaxWidth: 720,
@@ -360,10 +393,10 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     cardGap: TenturaSpacing.cardGap,
     screenHPadding: TenturaSpacing.screenH,
     bubbleRowTop: 6,
-    rowGap: TenturaSpacing.row,
-    sectionGap: TenturaSpacing.section,
-    iconTextGap: TenturaSpacing.iconText,
-    avatarTextGap: TenturaSpacing.avatarText,
+    rowGap: TenturaSpacing.rowGap,
+    sectionGap: TenturaSpacing.sectionGap,
+    iconTextGap: TenturaSpacing.iconTextGap,
+    avatarTextGap: TenturaSpacing.avatarTextGap,
     tightGap: TenturaSpacing.tight,
     listRowPadding: TenturaSpacing.listRowPadding,
     searchBarHeight: TenturaSpacing.searchBar,
@@ -392,120 +425,52 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   /// Mine / secondary info on cards (sky-tinted border emphasis).
   Color get borderMine => skyBorder;
 
-  /// Density for [windowClass]. Colors, radii, and [TextTheme] sizes are unchanged.
-  ///
-  /// Varies: avatar/icon/button metrics, app bar / bottom nav chrome, [contentMaxWidth],
-  /// and spacing tokens ([cardPadding], [cardGap], [screenHPadding], [rowGap],
-  /// [sectionGap], [iconTextGap], [avatarTextGap]).
+  /// Layout metrics for [windowClass], preserving the base colors and radii.
   TenturaTokens applyWindowClass(WindowClass windowClass) {
-    switch (windowClass) {
-      case WindowClass.compact:
-        return copyWith(
-          avatarSize: 36,
-          iconSize: 22,
-          buttonHeight: 44,
-          metadataAvatarSize: 24,
-          avatarTinySize: 18,
-          appBarHeight: 56,
-          bottomNavHeight: 64,
-          chatWideWidth: 840,
-          chatColumnMaxWidth: 720,
-          bubbleMinWidth: 160,
-          bubbleRadiusLarge: 16,
-          bubbleRadiusSmall: 6,
-          avatarGutter: 40,
-          // Match near-side padding so outgoing bubbles sit on the right edge
-          // (desktop Telegram's 56 far gutter reads as centered on phones).
-          bubbleFarGutter: TenturaSpacing.screenH,
-          mediaMaxWidth: 520,
-          albumGridGap: 4,
-          cardPadding: TenturaSpacing.cardPaddingAll,
-          cardGap: TenturaSpacing.cardGap,
-          screenHPadding: TenturaSpacing.screenH,
-          bubbleRowTop: 6,
-          rowGap: TenturaSpacing.row,
-          sectionGap: TenturaSpacing.section,
-          iconTextGap: TenturaSpacing.iconText,
-          avatarTextGap: TenturaSpacing.avatarText,
-          tightGap: TenturaSpacing.tight,
-          listRowPadding: TenturaSpacing.listRowPadding,
-          searchBarHeight: TenturaSpacing.searchBar,
-          searchBarRadius: TenturaRadii.searchBar,
-          unreadDotSize: TenturaSpacing.unreadDot,
-          tabCompactWidth: TenturaSpacing.tabCompact,
-          refreshContentMaxWidth: true,
-        );
-      case WindowClass.regular:
-        return copyWith(
-          avatarSize: 40,
-          iconSize: 24,
-          buttonHeight: 46,
-          metadataAvatarSize: 26,
-          avatarTinySize: 18,
-          appBarHeight: 60,
-          bottomNavHeight: 72,
-          contentMaxWidth: 560,
-          chatWideWidth: 840,
-          chatColumnMaxWidth: 720,
-          bubbleMinWidth: 160,
-          bubbleRadiusLarge: 16,
-          bubbleRadiusSmall: 6,
-          avatarGutter: 40,
-          bubbleFarGutter: 56,
-          mediaMaxWidth: 520,
-          albumGridGap: 4,
-          cardPadding: const EdgeInsets.all(14),
-          cardGap: 11,
-          screenHPadding: 20,
-          bubbleRowTop: 6,
-          rowGap: 9,
-          sectionGap: 14,
-          iconTextGap: 7,
-          avatarTextGap: 13,
-          tightGap: TenturaSpacing.tight,
-          listRowPadding: const EdgeInsets.fromLTRB(20, 14, 9, 14),
-          searchBarHeight: TenturaSpacing.searchBar,
-          searchBarRadius: TenturaRadii.searchBar,
-          unreadDotSize: TenturaSpacing.unreadDot,
-          tabCompactWidth: TenturaSpacing.tabCompactWide,
-          refreshContentMaxWidth: true,
-        );
-      case WindowClass.expanded:
-        return copyWith(
-          avatarSize: 44,
-          iconSize: 26,
-          buttonHeight: 48,
-          metadataAvatarSize: 28,
-          avatarTinySize: 20,
-          appBarHeight: 60,
-          bottomNavHeight: 72,
-          contentMaxWidth: 720,
-          chatWideWidth: 840,
-          chatColumnMaxWidth: 720,
-          bubbleMinWidth: 160,
-          bubbleRadiusLarge: 16,
-          bubbleRadiusSmall: 6,
-          avatarGutter: 40,
-          bubbleFarGutter: 56,
-          mediaMaxWidth: 640,
-          albumGridGap: 4,
-          cardPadding: const EdgeInsets.all(16),
-          cardGap: 12,
-          screenHPadding: 24,
-          bubbleRowTop: 6,
-          rowGap: 10,
-          sectionGap: 16,
-          iconTextGap: 8,
-          avatarTextGap: 14,
-          tightGap: TenturaSpacing.tight,
-          listRowPadding: const EdgeInsets.fromLTRB(24, 16, 10, 16),
-          searchBarHeight: TenturaSpacing.searchBar,
-          searchBarRadius: TenturaRadii.searchBar,
-          unreadDotSize: TenturaSpacing.unreadDot,
-          tabCompactWidth: TenturaSpacing.tabCompactWide,
-          refreshContentMaxWidth: true,
-        );
-    }
+    final compact = windowClass == WindowClass.compact;
+    final expanded = windowClass == WindowClass.expanded;
+    return copyWith(
+      avatarSize: _rowAvatarSize,
+      avatarBigSize: compact ? _compactAvatarBigSize : 120,
+      iconSize: _navigationIconSize,
+      buttonHeight: _buttonVisualHeight,
+      metadataAvatarSize: _stackAvatarSize,
+      avatarTinySize: expanded ? 20 : 18,
+      appBarHeight: compact ? _compactAppBarHeight : 64,
+      bottomNavHeight: _bottomNavigationHeight,
+      contentMaxWidth: compact ? null : 720,
+      refreshContentMaxWidth: true,
+      chatWideWidth: 840,
+      chatColumnMaxWidth: 720,
+      bubbleMinWidth: 160,
+      bubbleRadiusLarge: 16,
+      bubbleRadiusSmall: 6,
+      avatarGutter: 40,
+      // In compact layouts the outgoing bubble aligns to the page gutter.
+      bubbleFarGutter: compact ? TenturaSpacing.screenH : 56,
+      mediaMaxWidth: expanded ? 640 : 520,
+      albumGridGap: 4,
+      cardPadding: TenturaSpacing.cardPaddingAll,
+      cardGap: TenturaSpacing.cardGap,
+      screenHPadding: switch (windowClass) {
+        WindowClass.compact => TenturaSpacing.screenH,
+        WindowClass.regular => 24,
+        WindowClass.expanded => 32,
+      },
+      bubbleRowTop: 6,
+      rowGap: TenturaSpacing.rowGap,
+      sectionGap: TenturaSpacing.sectionGap,
+      iconTextGap: TenturaSpacing.iconTextGap,
+      avatarTextGap: TenturaSpacing.avatarTextGap,
+      tightGap: TenturaSpacing.tight,
+      listRowPadding: TenturaSpacing.listRowPadding,
+      searchBarHeight: TenturaSpacing.searchBar,
+      searchBarRadius: TenturaRadii.searchBar,
+      unreadDotSize: TenturaSpacing.unreadDot,
+      tabCompactWidth: compact
+          ? TenturaSpacing.tabCompact
+          : TenturaSpacing.tabCompactWide,
+    );
   }
 
   @override
@@ -558,6 +523,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     double? cardRadius,
     double? buttonRadius,
     double? avatarSize,
+    double? avatarBigSize,
     double? iconSize,
     double? buttonHeight,
     double? metadataAvatarSize,
@@ -653,6 +619,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       cardRadius: cardRadius ?? this.cardRadius,
       buttonRadius: buttonRadius ?? this.buttonRadius,
       avatarSize: avatarSize ?? this.avatarSize,
+      avatarBigSize: avatarBigSize ?? this.avatarBigSize,
       iconSize: iconSize ?? this.iconSize,
       buttonHeight: buttonHeight ?? this.buttonHeight,
       metadataAvatarSize: metadataAvatarSize ?? this.metadataAvatarSize,
@@ -792,6 +759,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       cardRadius: lerpDouble(cardRadius, other.cardRadius, t)!,
       buttonRadius: lerpDouble(buttonRadius, other.buttonRadius, t)!,
       avatarSize: lerpDouble(avatarSize, other.avatarSize, t)!,
+      avatarBigSize:
+          lerpDouble(avatarBigSize, other.avatarBigSize, t) ?? avatarBigSize,
       iconSize: lerpDouble(iconSize, other.iconSize, t)!,
       buttonHeight: lerpDouble(buttonHeight, other.buttonHeight, t)!,
       metadataAvatarSize: lerpDouble(

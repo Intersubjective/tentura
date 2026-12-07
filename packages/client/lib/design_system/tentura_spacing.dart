@@ -1,16 +1,25 @@
 import 'package:flutter/material.dart';
 
-/// Spacing and padding tokens for 360px-first operational density.
+/// Spacing and padding tokens for Tentura layouts.
 abstract final class TenturaSpacing {
   static const double screenH = 16;
   static const double listTop = 8;
   static const double listBottom = 24;
-  static const double cardPadding = 12;
-  static const double cardGap = 10;
-  static const double row = 8;
-  static const double section = 12;
-  static const double iconText = 6;
-  static const double avatarText = 12;
+  static const double cardPadding = 16;
+  static const double cardGap = 12;
+  static const double sectionGap = 24;
+  static const double headingGap = 12;
+  static const double rowGap = 12;
+  static const double iconTextGap = 8;
+  static const double metaItemGap = 12;
+  static const double avatarTextGap = 12;
+  static const double photoGap = 4;
+  static const double topBarToTitle = 4;
+
+  static const double row = rowGap;
+  static const double section = sectionGap;
+  static const double iconText = iconTextGap;
+  static const double avatarText = avatarTextGap;
 
   /// Hairline nudge between tightly-related stacked lines (e.g. metadata rows).
   /// Intentionally fixed — does not scale with [WindowClass].
@@ -35,9 +44,8 @@ abstract final class TenturaSpacing {
   /// Material 3 fixed pane width for list and supporting panes (360 dp).
   static const double supportingPaneWidth = 360;
 
-  /// List pane beside a detail (list-detail). Wider than a supporting pane:
-  /// at 360 dp a people row's name, handle and context lines felt cramped.
-  static const double listPaneWidth = 440;
+  /// Width of the list pane beside a detail.
+  static const double listPaneWidth = 360;
 
   /// Narrowest primary pane beside a supporting pane; below it the two
   /// stack into one column.
@@ -60,7 +68,7 @@ abstract final class TenturaSpacing {
   static const EdgeInsets listRowPadding = EdgeInsets.fromLTRB(
     screenH,
     cardPadding,
-    row,
+    rowGap,
     cardPadding,
   );
 

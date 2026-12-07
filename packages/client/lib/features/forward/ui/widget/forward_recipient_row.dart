@@ -234,7 +234,7 @@ class ForwardRecipientRow extends StatelessWidget {
         identifier: TestIds.forwardRecipient(candidate.id),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            vertical: tt.rowGap,
+            vertical: tt.rowGap / 2,
             horizontal: tt.screenHPadding,
           ),
           child: Row(
@@ -436,7 +436,6 @@ class ForwardRecipientRow extends StatelessWidget {
   }) {
     final compactPhone = context.windowClass == WindowClass.compact;
     final leadingCheckbox = compactPhone;
-
     Widget nameLine(ProfileState profileState) {
       final displayProfile = profileWithContactOverlay(candidate.profile);
       return Text(
@@ -552,17 +551,30 @@ class ForwardRecipientRow extends StatelessWidget {
       child: InkWell(
         key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
         onTap: checkboxEnabled ? onToggle : null,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final avatar = InkWell(
               onTap: onOpenDetails,
               customBorder: const CircleBorder(),
               child: SelfAwareAvatar.medium(profile: candidate.profile),
-            ),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(child: metaColumn()),
-          ],
+            );
+            final metadata = metaColumn();
+            if (constraints.maxWidth < tt.avatarSize * 2 + tt.avatarTextGap) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: tt.tightGap,
+                children: [avatar, metadata],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                avatar,
+                SizedBox(width: tt.avatarTextGap),
+                Expanded(child: metadata),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -572,7 +584,7 @@ class ForwardRecipientRow extends StatelessWidget {
         identifier: TestIds.forwardRecipient(candidate.id),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            vertical: tt.rowGap,
+            vertical: tt.rowGap / 2,
             horizontal: tt.screenHPadding,
           ),
           child: Row(

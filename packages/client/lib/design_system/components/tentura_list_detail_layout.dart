@@ -7,7 +7,7 @@ import 'tentura_vertical_hairline.dart';
 ///
 /// The detail stays a real route (its URL, browser Back and deep links are
 /// unchanged); when the body is wide enough, the list it was opened from sits
-/// beside it in a fixed 440 dp pane, so choosing another item does not mean
+/// beside it in a fixed-width pane, so choosing another item does not mean
 /// going back first. Narrower, only the detail shows — the compact behaviour.
 ///
 /// The detail gets whatever width is left and lays itself out for it (a

@@ -24,7 +24,7 @@ void main() {
     expect(find.text('AL'), findsOneWidget);
     expect(
       tester.getSize(find.byType(TenturaAvatar)).width,
-      36,
+      40,
     );
   });
 }
