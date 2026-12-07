@@ -69,9 +69,15 @@ Future<SwitchListTile> _emailRow(
   final emailHeading = find.text(
     l10n.notificationSettingsEmail.toUpperCase(),
   );
+  // The navigation rail can have its own Scrollable beside the settings list.
+  final settingsScrollable = find.descendant(
+    of: find.byType(ListView),
+    matching: find.byType(Scrollable),
+  );
   await tester.scrollUntilVisible(
     emailHeading,
     200,
+    scrollable: settingsScrollable,
     maxScrolls: 10,
   );
   await Scrollable.ensureVisible(
