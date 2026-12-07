@@ -54,7 +54,7 @@ final class CredentialLinkedMessage extends LocalizableMessage {
   String get toRu => switch (method) {
     'google' => 'Google привязан',
     'email' => 'Почта привязана',
-    'seed' => 'Seed восстановления привязан',
+    'seed' => 'Ключ восстановления привязан',
     _ => 'Способ входа привязан',
   };
 }

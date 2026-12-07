@@ -158,7 +158,7 @@ void main() {
     test('Russian has no developer prefix either', () {
       const e = AuthSeedIsWrongException();
       expect(e.toRu, isNot(contains('Ошибка авторизации')));
-      expect(e.toRu, contains('seed'));
+      expect(e.toRu.toLowerCase(), contains('ключ восстановления'));
     });
   });
 }

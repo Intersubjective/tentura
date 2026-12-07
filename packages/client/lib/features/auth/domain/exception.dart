@@ -30,7 +30,7 @@ class AuthSeedExistsException extends AuthException {
   String get toEn => '${super.toEn} seed already exists!';
 
   @override
-  String get toRu => '${super.toRu} seed-фраза уже существует!';
+  String get toRu => '${super.toRu} ключ восстановления уже существует!';
 }
 
 ///
@@ -43,7 +43,7 @@ class AuthSeedIsWrongException extends AuthException {
 
   @override
   String get toRu =>
-      'Этот seed не подходит ни к одному аккаунту. '
+      'Этот ключ восстановления не подходит ни к одному аккаунту. '
       'Проверьте, не пропущены ли символы.';
 }
 
@@ -81,8 +81,8 @@ final class AuthSeedUnreadableException extends AuthException {
 
   @override
   String get toRu =>
-      'Seed восстановления этого аккаунта не читается на этом устройстве. '
-      'Войдите снова или восстановите аккаунт из seed восстановления.';
+      'Ключ восстановления этого аккаунта не читается на этом устройстве. '
+      'Войдите снова или восстановите аккаунт из сохранённого ключа восстановления.';
 }
 
 ///
