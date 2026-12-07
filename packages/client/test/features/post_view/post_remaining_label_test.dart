@@ -80,8 +80,8 @@ void main() {
       final l10n = L10nEn();
       final metadata = postLifetimePlateMetadataForDeadline(
         l10n,
-        now: DateTime.utc(2026, 1, 1),
-        expiresAt: DateTime.utc(2026, 1, 1).subtract(const Duration(hours: 1)),
+        now: DateTime.utc(2026),
+        expiresAt: DateTime.utc(2026).subtract(const Duration(hours: 1)),
         archived: true,
         visible: true,
       );
