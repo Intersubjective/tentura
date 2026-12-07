@@ -34,7 +34,6 @@ class RequestAttentionIndicators extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
     final showDot = requestHasDot(facts);
     final count = showCount ? requestCount(facts) : 0;
@@ -52,7 +51,7 @@ class RequestAttentionIndicators extends StatelessWidget {
               height: dotDiameter,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: scheme.primary,
+                  color: tt.neutralCounter,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -65,10 +64,7 @@ class RequestAttentionIndicators extends StatelessWidget {
             label: l10n.myWorkNavBadgeObligations(count),
             excludeSemantics: true,
             container: true,
-            child: TenturaCountBadge(
-              count: count,
-              backgroundColor: scheme.primary,
-            ),
+            child: TenturaCountBadge.attention(count: count),
           ),
       ],
     );

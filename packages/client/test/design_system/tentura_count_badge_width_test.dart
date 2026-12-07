@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/components/tentura_count_badge.dart';
+import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_tokens.dart';
 
 void main() {
   for (final (count, label) in const [
@@ -22,6 +24,7 @@ void main() {
       late double measured;
       await tester.pumpWidget(
         MaterialApp(
+          theme: TenturaTheme.light(),
           home: Scaffold(
             body: Center(
               child: Builder(
@@ -31,10 +34,7 @@ void main() {
                   return Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      TenturaCountBadge(
-                        count: count,
-                        backgroundColor: Colors.blue,
-                      ),
+                      TenturaCountBadge.neutral(count: count),
                     ],
                   );
                 },
@@ -47,7 +47,10 @@ void main() {
       expect(TenturaCountBadge.label(count), label);
       final rendered = tester.getSize(find.byType(TenturaCountBadge)).width;
       expect(measured, moreOrLessEquals(rendered, epsilon: 0.01));
-      expect(measured, greaterThanOrEqualTo(TenturaCountBadge.minSize));
+      expect(
+        measured,
+        greaterThanOrEqualTo(TenturaTokens.light.counterPillMinWidth),
+      );
     });
   }
 }

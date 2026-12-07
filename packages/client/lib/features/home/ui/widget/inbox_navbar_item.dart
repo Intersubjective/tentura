@@ -18,13 +18,16 @@ class InboxNavbarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    return BlocSelector<HomeAttentionCubit, HomeAttentionState, _InboxNavBadgeView>(
+    return BlocSelector<
+      HomeAttentionCubit,
+      HomeAttentionState,
+      _InboxNavBadgeView
+    >(
       selector: (state) => (
         showUnreadDot: state.showRedesignActivityUnreadDot,
         unreadMarkerCount: state.inboxMarkerIds.length,
       ),
       builder: (context, view) {
-        final scheme = Theme.of(context).colorScheme;
         final icon = Icon(
           selected ? Icons.notifications : Icons.notifications_outlined,
         );
@@ -34,8 +37,6 @@ class InboxNavbarItem extends StatelessWidget {
             label: l10n.activityNavBadgeNewActivity,
             identifier: 'activity-surface-unread-dot',
             child: Badge(
-              isLabelVisible: true,
-              backgroundColor: scheme.primary,
               child: icon,
             ),
           );

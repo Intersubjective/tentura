@@ -744,7 +744,7 @@ class _LeadingGlyph extends StatelessWidget {
               child: DecoratedBox(
                 key: UpdatesFeedTile.unreadDotKey,
                 decoration: BoxDecoration(
-                  color: tt.info,
+                  color: tt.onNeutralCounter,
                   shape: BoxShape.circle,
                   border: Border.all(color: tt.bg, width: tt.tightGap),
                 ),
@@ -782,7 +782,7 @@ class _LeadingAvatar extends StatelessWidget {
               child: DecoratedBox(
                 key: UpdatesFeedTile.unreadDotKey,
                 decoration: BoxDecoration(
-                  color: tt.info,
+                  color: tt.onNeutralCounter,
                   shape: BoxShape.circle,
                   border: Border.all(color: tt.bg, width: tt.tightGap),
                 ),

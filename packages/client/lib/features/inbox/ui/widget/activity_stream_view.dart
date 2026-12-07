@@ -420,7 +420,6 @@ class _ActivityNewItemsPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
 
     return Positioned(
       top: tt.tightGap,
@@ -428,7 +427,7 @@ class _ActivityNewItemsPill extends StatelessWidget {
       right: tt.listRowPadding.right,
       child: Center(
         child: Material(
-          color: scheme.primaryContainer,
+          color: tt.neutralCounter,
           elevation: 2,
           borderRadius: BorderRadius.circular(tt.cardRadius),
           child: InkWell(
@@ -438,14 +437,21 @@ class _ActivityNewItemsPill extends StatelessWidget {
               identifier: TestIds.activityNewItemsPill,
               button: true,
               label: l10n.activityNewItemsPill(count),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.rowGap,
-                  vertical: tt.tightGap,
-                ),
-                child: Text(
-                  l10n.activityNewItemsPill(count),
-                  style: TenturaText.labelLarge(scheme.onPrimaryContainer),
+              child: ConstrainedBox(
+                constraints: TenturaSpacing.interactiveMinConstraints,
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tt.rowGap,
+                      vertical: tt.tightGap,
+                    ),
+                    child: Text(
+                      l10n.activityNewItemsPill(count),
+                      style: TenturaText.labelLarge(tt.onNeutralCounter),
+                    ),
+                  ),
                 ),
               ),
             ),

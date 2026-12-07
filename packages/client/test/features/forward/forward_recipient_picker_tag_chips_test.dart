@@ -226,6 +226,32 @@ void main() {
     await realtimePort.dispose();
   });
 
+  group('Component styling', () {
+    testWidgets('forwarding own and automatic tag filters have 48 px targets', (
+      tester,
+    ) async {
+      final cubit = await _pump(tester, embedded: false);
+      final regions = <String, Size>{};
+      for (final (key, name, recipients) in [
+        (_chip('Tn'), 'own tag', {'alex'}),
+        (_autoChip(3), 'automatic tag', {'alex', 'lena'}),
+      ]) {
+        final filter = find.byKey(key);
+        expect(filter, findsOneWidget);
+        final region = tester.getRect(filter);
+        regions[name] = region.size;
+        await tester.tapAt(region.topCenter + const Offset(0, 1));
+        await tester.pumpAndSettle();
+        expect(cubit.state.selectedIds, recipients);
+      }
+      expect(
+        regions.entries.where((entry) => entry.value.shortestSide < 48),
+        isEmpty,
+        reason: 'Tags with a tappable region smaller than 48 × 48',
+      );
+    });
+  });
+
   for (final embedded in [false, true]) {
     final where = embedded ? 'composer recipients step' : 'forward screen';
 

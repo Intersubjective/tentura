@@ -141,12 +141,11 @@ class GraphNodeWidget extends StatelessWidget {
         : PositionedDirectional(
             bottom: 0,
             start: 0,
-            child: TenturaCountBadge(
+            child: TenturaCountBadge.neutral(
               key: anonForwardCount == null
                   ? null
                   : ValueKey<String>('forwards_graph.anon.$count'),
               count: count,
-              backgroundColor: Theme.of(context).colorScheme.primary,
             ),
           );
     final node = switch (nodeDetails) {

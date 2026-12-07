@@ -137,7 +137,6 @@ class OwnPausedChip extends StatelessWidget {
           key: chipKey,
           avatar: const Icon(Icons.pause_circle_outline),
           label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-          visualDensity: VisualDensity.compact,
           onPressed: onPressed,
         );
       },

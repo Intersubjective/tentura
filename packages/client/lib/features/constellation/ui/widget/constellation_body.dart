@@ -4092,7 +4092,6 @@ class _ConstellationPhantomMarkerState
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -4100,7 +4099,6 @@ class _ConstellationPhantomMarkerState
         opacity: widget.selected || _hovered ? 1 : 0.65,
         child: Badge(
           key: const Key('constellation.phantom.ghost_badge'),
-          backgroundColor: scheme.surfaceContainerHighest,
           // The marker's accessible label also includes its localized status.
           label: const Text('👻'),
           child: DecoratedBox(

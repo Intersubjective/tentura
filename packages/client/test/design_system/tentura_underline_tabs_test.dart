@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../support/count_badge_expectations.dart';
+import '../support/phone_surface.dart';
 
 Widget _tabsHarness({
   required Widget child,
@@ -27,6 +31,93 @@ Widget _tabsHarness({
 }
 
 void main() {
+  group('Component styling', () {
+    Future<void> pumpCount(WidgetTester tester, {double scale = 1}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            theme: TenturaTheme.light(),
+            locale: const Locale('ru'),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: TenturaUnderlineTabs(
+                tabs: const ['Люди', 'План'],
+                selectedIndex: 1,
+                onChanged: (_) {},
+                badges: const [7, null],
+              ),
+            ),
+          ),
+        );
+
+    testWidgets('a tab count defaults to the neutral count badge', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      await pumpCount(tester);
+
+      final badge = countBadgeWithLabel('7');
+      final tokens = tester.element(badge).tt;
+      expectCountBadge(
+        tester,
+        badge: badge,
+        count: '7',
+        background: tokens.neutralCounter,
+        foreground: tokens.onNeutralCounter,
+      );
+    });
+
+    testWidgets(
+      'a count badge keeps a 20 px minimum and grows to fit 2× text',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        await pumpCount(tester);
+        final badge = countBadgeWithLabel('7');
+        final pill = countBadgePill(badge);
+        final naturalHeight = tester.getSize(pill).height;
+
+        await pumpCount(tester, scale: 0.5);
+        final smallTextWidth = tester.getSize(pill).width;
+
+        await pumpCount(tester, scale: 2);
+        final label = find.descendant(of: badge, matching: find.text('7'));
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        final style = paragraph.text.style!;
+        final badgeRect = tester.getRect(pill);
+        final labelRect = tester.getRect(label);
+        final painter = TextPainter(
+          text: paragraph.text,
+          textDirection: TextDirection.ltr,
+          textScaler: const TextScaler.linear(2),
+        )..layout();
+        addTearDown(painter.dispose);
+
+        expect(
+          paragraph.textScaler.scale(style.fontSize!),
+          style.fontSize! * 2,
+        );
+        expect(badgeRect.height, greaterThan(naturalHeight));
+        expect(labelRect.height, greaterThanOrEqualTo(painter.height));
+        expect(labelRect.width, greaterThanOrEqualTo(painter.width));
+        expect(badgeRect.top, lessThanOrEqualTo(labelRect.top));
+        expect(badgeRect.bottom, greaterThanOrEqualTo(labelRect.bottom));
+        expect(badgeRect.left, lessThanOrEqualTo(labelRect.left));
+        expect(badgeRect.right, greaterThanOrEqualTo(labelRect.right));
+        expect(naturalHeight, greaterThanOrEqualTo(20));
+        expect(smallTextWidth, greaterThanOrEqualTo(20));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
   testWidgets(
     'TenturaUnderlineTabs attention uses AnimatedBuilder when motion enabled',
     (tester) async {
@@ -122,7 +213,7 @@ void main() {
   );
 
   testWidgets(
-    'TenturaUnderlineTabs primary badge uses custom background color',
+    'TenturaUnderlineTabs primary badge can opt into attention',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -133,21 +224,22 @@ void main() {
               selectedIndex: 1,
               onChanged: (_) {},
               badges: const [null, 2, null],
-              badgeBackgroundColors: [
-                null,
-                TenturaTokens.light.danger,
-                null,
-              ],
+              attentionBadgeTabs: const {1},
             ),
           ),
         ),
       );
       await tester.pump();
 
-      final badge = tester.widget<TenturaCountBadge>(
-        find.byType(TenturaCountBadge),
+      final badge = countBadgePill(countBadgeWithLabel('2'));
+      expect(
+        tester.widget<DecoratedBox>(badge).decoration,
+        isA<BoxDecoration>().having(
+          (decoration) => decoration.color,
+          'color',
+          TenturaTokens.light.attentionCounter,
+        ),
       );
-      expect(badge.backgroundColor, TenturaTokens.light.danger);
     },
   );
 
@@ -511,22 +603,22 @@ void main() {
             onChanged: (_) {},
             badges: const [null, null, 2],
             secondaryBadges: const [null, null, 3],
-            badgeBackgroundColors: [
-              null,
-              null,
-              TenturaTokens.light.danger,
-            ],
+            attentionBadgeTabs: const {2},
           ),
         ),
       );
       await tester.pump();
 
       expect(find.byType(TenturaCountBadge), findsOneWidget);
-      final badge = tester.widget<TenturaCountBadge>(
-        find.byType(TenturaCountBadge),
+      final badge = countBadgePill(countBadgeWithLabel('2'));
+      expect(
+        tester.widget<DecoratedBox>(badge).decoration,
+        isA<BoxDecoration>().having(
+          (decoration) => decoration.color,
+          'color',
+          TenturaTokens.light.attentionCounter,
+        ),
       );
-      expect(badge.count, 2);
-      expect(badge.backgroundColor, TenturaTokens.light.danger);
       expect(find.text('3'), findsNothing);
     },
   );
@@ -554,11 +646,15 @@ void main() {
       await tester.pump();
 
       expect(find.byType(TenturaCountBadge), findsOneWidget);
-      final badge = tester.widget<TenturaCountBadge>(
-        find.byType(TenturaCountBadge),
+      final badge = countBadgePill(countBadgeWithLabel('3'));
+      expect(
+        tester.widget<DecoratedBox>(badge).decoration,
+        isA<BoxDecoration>().having(
+          (decoration) => decoration.color,
+          'color',
+          TenturaTokens.light.neutralCounter,
+        ),
       );
-      expect(badge.count, 3);
-      expect(badge.backgroundColor, TenturaTokens.light.warn);
     },
   );
 

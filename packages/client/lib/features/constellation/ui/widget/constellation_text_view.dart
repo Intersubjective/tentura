@@ -673,7 +673,7 @@ class _ConstellationFieldListUnreadDot extends StatelessWidget {
     return DecoratedBox(
       key: dotKey(beaconId),
       decoration: BoxDecoration(
-        color: tt.info,
+        color: tt.onNeutralCounter,
         shape: BoxShape.circle,
         border: Border.all(color: tt.bg, width: tt.tightGap),
       ),

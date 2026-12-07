@@ -18,6 +18,11 @@ import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/count_badge_expectations.dart';
+import '../../support/phone_surface.dart';
+import 'help_offer_author_seen_test_support.dart'
+    show AuthorSeenHarness, kAuthor, pendingOfferRow;
+
 class _StaticThreadsCubit extends Cubit<ThreadsState> implements ThreadsCubit {
   _StaticThreadsCubit(ThreadsState state) : super(state);
 
@@ -113,6 +118,8 @@ Widget _harness({
   required Widget child,
   required double width,
   BeaconViewState? beaconState,
+  BeaconViewCubit? beaconCubit,
+  Locale locale = const Locale('en'),
   ThreadsState? threadsState,
   PlanState? planState,
 }) {
@@ -129,16 +136,19 @@ Widget _harness({
     ),
     localizationsDelegates: L10n.localizationsDelegates,
     supportedLocales: L10n.supportedLocales,
-    locale: const Locale('en'),
+    locale: locale,
     home: MediaQuery(
       data: MediaQueryData(size: Size(width, 800)),
       child: Scaffold(
         body: MultiBlocProvider(
           providers: [
             BlocProvider<BeaconViewCubit>.value(
-              value: _StaticBeaconViewCubit(
-                beaconState ?? _beaconState(unanswered: 2, needCoordination: 3),
-              ),
+              value:
+                  beaconCubit ??
+                  _StaticBeaconViewCubit(
+                    beaconState ??
+                        _beaconState(unanswered: 2, needCoordination: 3),
+                  ),
             ),
             BlocProvider<ThreadsCubit>.value(
               value: _StaticThreadsCubit(
@@ -157,6 +167,64 @@ Widget _harness({
 }
 
 void main() {
+  group('Component styling', () {
+    testWidgets(
+      'pending offers on my Request use the attention count badge on People',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        final harness = (await tester.runAsync(() async {
+          final harness = AuthorSeenHarness(
+            viewer: kAuthor,
+            rows: [
+              for (var index = 0; index < 7; index++)
+                pendingOfferRow(
+                  offerer: Profile(
+                    id: 'Uhelper00000${index + 1}',
+                    displayName: 'Помощник',
+                  ),
+                ),
+            ],
+          );
+          addTearDown(harness.dispose);
+          await harness.load();
+          return harness;
+        }))!;
+        await tester.pumpWidget(
+          _harness(
+            width: kPhoneSurface.width,
+            locale: const Locale('ru'),
+            beaconCubit: harness.cubit,
+            threadsState: _threadsState(),
+            planState: _planState(null),
+            child: BeaconSurfaceTabs(
+              isSplit: false,
+              selectedSurface: BeaconSurface.now,
+              onSurfaceSelected: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final peopleTab = find.byKey(TestIds.key(TestIds.beaconTabPeople));
+        final badge = find.descendant(
+          of: peopleTab,
+          matching: countBadgeWithLabel('7'),
+        );
+        final tokens = tester.element(peopleTab).tt;
+        expectCountBadge(
+          tester,
+          badge: badge,
+          count: '7',
+          background: tokens.attentionCounter,
+          foreground: tokens.onAttentionCounter,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
   // The labelled tests use 720 px: in the test font «Discussion» (#609)
   // no longer fits a 140 px slot, and the bar then shows icons only.
   testWidgets('People is labeled at index 3 when not split', (tester) async {

@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/components/person_tag_chip.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../support/phone_surface.dart';
 
 const _modeToggle = ValueKey('constellation-tag-mode-toggle');
 
@@ -53,6 +56,64 @@ Future<void> _pump(
 );
 
 void main() {
+  group('Component styling', () {
+    for (final layout in ConstellationTagRowLayout.values) {
+      testWidgets(
+        'Field tag toggles have 48 px targets in the ${layout.name} row',
+        (
+          tester,
+        ) async {
+          await usePhoneSurface(tester);
+          final activated = <Object>[];
+          final autoTag = ConstellationAutoTagKind.values.first;
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: const Locale('ru'),
+              theme: TenturaTheme.light(),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: Scaffold(
+                body: ConstellationTagRow(
+                  ownTags: const [_neighbour],
+                  autoTags: [autoTag],
+                  filter: const ConstellationTagFilter(),
+                  onToggleOwn: activated.add,
+                  onToggleAuto: activated.add,
+                  onModeChanged: (_) {},
+                  onAddTag: () {},
+                  layout: layout,
+                ),
+              ),
+            ),
+          );
+
+          final regions = <String, Size>{};
+          for (final (type, name) in [
+            (PersonTagChip, 'own tag'),
+            (AutoTagChip, 'automatic tag'),
+          ]) {
+            final action = find.ancestor(
+              of: find.byType(type),
+              matching: find.byType(InkWell),
+            );
+            expect(action, findsOneWidget);
+            await tester.ensureVisible(action);
+            final region = tester.getRect(action);
+            regions[name] = region.size;
+            await tester.tapAt(region.topCenter + const Offset(0, 1));
+            await tester.pump();
+          }
+          expect(activated, [_neighbour.id, autoTag]);
+          expect(
+            regions.entries.where((entry) => entry.value.shortestSide < 48),
+            isEmpty,
+            reason: 'Tags with a tappable region smaller than 48 × 48',
+          );
+        },
+      );
+    }
+  });
+
   group('ConstellationTagRow', () {
     testWidgets('without own tags row 1 is a single "+ Tag"', (tester) async {
       var added = 0;

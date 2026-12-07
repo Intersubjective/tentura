@@ -136,9 +136,8 @@ class GraphLegendContent extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(bottom: tt.tightGap),
               child: _LegendRow(
-                swatch: TenturaCountBadge(
+                swatch: const TenturaCountBadge.neutral(
                   count: 1,
-                  backgroundColor: scheme.primary,
                 ),
                 label: l10n.graphLegendForwardAnonymous,
               ),
@@ -287,7 +286,7 @@ class GraphLegendContent extends StatelessWidget {
       case GraphLegendMode.trust:
         rows.addAll([
           row(
-            TenturaCountBadge(count: 3, backgroundColor: scheme.primary),
+            const TenturaCountBadge.neutral(count: 3),
             l10n.graphLegendHiddenNeighbors,
           ),
           row(
@@ -319,7 +318,7 @@ class GraphLegendContent extends StatelessWidget {
       case GraphLegendMode.genealogy:
         rows.addAll([
           row(
-            TenturaCountBadge(count: 3, backgroundColor: scheme.primary),
+            const TenturaCountBadge.neutral(count: 3),
             l10n.graphLegendHiddenChildren,
           ),
           row(

@@ -185,6 +185,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get statusPillHeight => 24;
   double get counterPillHeight => 20;
   double get counterPillMinWidth => 20;
+  double get counterPillHPadding => 6;
   double get tabHeight => 48;
   double get railWidth => 88;
   double get activityActorAvatarSize => 32;

@@ -38,6 +38,12 @@ abstract final class TenturaSpacing {
   /// M3 search-field height on Updates and similar list screens.
   static const double searchBar = 48;
 
+  /// Minimum hit region for compact controls with their own gesture handler.
+  static const BoxConstraints interactiveMinConstraints = BoxConstraints(
+    minWidth: kMinInteractiveDimension,
+    minHeight: kMinInteractiveDimension,
+  );
+
   /// Readable measure for an empty-state explanation (≈ 45 characters).
   static const double emptyStateMaxWidth = 360;
 

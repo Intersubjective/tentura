@@ -133,7 +133,7 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
                 .whereType<BeaconFactHistoryEntry>()
                 .firstOrNull
                 ?.seq;
-            return CustomScrollView(
+            final history = CustomScrollView(
               // Fit short histories under the adaptive sheet's height cap.
               shrinkWrap: true,
               scrollBehavior: scrollBehavior.copyWith(
@@ -211,8 +211,13 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
                       factCardId: widget.factCardId,
                     ),
                   ),
-                if (_undoBanner case final banner?)
-                  SliverToBoxAdapter(child: banner),
+              ],
+            );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: history),
+                ?_undoBanner,
               ],
             );
           },

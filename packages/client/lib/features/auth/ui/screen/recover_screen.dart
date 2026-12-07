@@ -232,7 +232,11 @@ class _RecoverScreenState extends State<RecoverScreen> {
                       style: theme.textTheme.bodySmall,
                     ),
                     SizedBox(height: tt.sectionGap),
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: tt.iconTextGap,
+                      runSpacing: tt.tightGap,
                       children: [
                         TextButton.icon(
                           onPressed: () async {
@@ -247,21 +251,15 @@ class _RecoverScreenState extends State<RecoverScreen> {
                           icon: const Icon(Icons.paste_rounded),
                           label: Text(l10n.buttonPaste),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _seedController,
-                              builder: (context, seed, _) => FilledButton(
-                                onPressed: isLoading || seed.text.trim().isEmpty
-                                    ? null
-                                    : () => _recover(_seedController.text),
-                                child: Text(
-                                  l10n.recoverFromSeedAction,
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _seedController,
+                          builder: (context, seed, _) => FilledButton(
+                            onPressed: isLoading || seed.text.trim().isEmpty
+                                ? null
+                                : () => _recover(_seedController.text),
+                            child: Text(
+                              l10n.recoverFromSeedAction,
+                              textAlign: TextAlign.center,
                             ),
                           ),
                         ),

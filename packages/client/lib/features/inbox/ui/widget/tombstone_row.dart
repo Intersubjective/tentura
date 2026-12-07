@@ -166,7 +166,7 @@ class TombstoneRow extends StatelessWidget {
                                 child: DecoratedBox(
                                   key: TombstoneRow.unreadDotKey,
                                   decoration: BoxDecoration(
-                                    color: tt.info,
+                                    color: tt.onNeutralCounter,
                                     shape: BoxShape.circle,
                                   ),
                                   child: SizedBox.square(

@@ -235,9 +235,8 @@ class PostConversationRow extends StatelessWidget {
                 if (!post.isDraft && post.unreadCount > 0) ...[
                   SizedBox(width: tt.iconTextGap),
                   // Neutral, not accent: a conversation list is not a feed.
-                  TenturaCountBadge(
+                  TenturaCountBadge.neutral(
                     count: post.unreadCount,
-                    backgroundColor: tt.textMuted,
                   ),
                 ],
               ],

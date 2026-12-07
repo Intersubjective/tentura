@@ -31,7 +31,7 @@ class TenturaUnderlineTabs extends StatefulWidget {
     required this.onChanged,
     this.icons,
     this.badges,
-    this.badgeBackgroundColors,
+    this.attentionBadgeTabs = const {},
     this.secondaryBadges,
     this.dots,
     this.dotSemanticsLabel,
@@ -53,12 +53,11 @@ class TenturaUnderlineTabs extends StatefulWidget {
 
   final List<int?>? badges;
 
-  /// Optional per-tab primary badge fill. Same length as [tabs] when non-null;
-  /// null entry uses [TenturaTokens.info].
-  final List<Color?>? badgeBackgroundColors;
+  /// Tabs whose primary badge counts decisions awaiting the viewer.
+  final Set<int> attentionBadgeTabs;
 
-  /// Optional per-tab second count (e.g. warn-styled chip). Same length as
-  /// [tabs] when non-null; entries null or <=0 are hidden.
+  /// Optional per-tab second count. Same length as [tabs] when non-null;
+  /// entries null or <=0 are hidden.
   final List<int?>? secondaryBadges;
 
   /// Optional per-tab attention dot (something to look at, no count). Same
@@ -375,11 +374,6 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
         widget.secondaryBadges != null && index < widget.secondaryBadges!.length
         ? widget.secondaryBadges![index]
         : null;
-    final badgeBackground =
-        widget.badgeBackgroundColors != null &&
-            index < widget.badgeBackgroundColors!.length
-        ? widget.badgeBackgroundColors![index]
-        : null;
     final icon =
         showIcon && widget.icons != null && index < widget.icons!.length
         ? widget.icons![index]
@@ -410,7 +404,7 @@ class _TenturaUnderlineTabsState extends State<TenturaUnderlineTabs>
       selected: index == widget.selectedIndex,
       onTap: () => widget.onChanged(index),
       badge: badge,
-      badgeBackgroundColor: badgeBackground,
+      attentionBadge: widget.attentionBadgeTabs.contains(index),
       secondaryBadge: secondaryBadge,
       dot: dot,
       dotSemanticsLabel: widget.dotSemanticsLabel,
@@ -446,7 +440,7 @@ class _TabCell extends StatelessWidget {
     this.badgeOverlay = false,
     this.icon,
     this.badge,
-    this.badgeBackgroundColor,
+    this.attentionBadge = false,
     this.secondaryBadge,
     this.dot = false,
     this.dotSemanticsLabel,
@@ -464,7 +458,7 @@ class _TabCell extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final int? badge;
-  final Color? badgeBackgroundColor;
+  final bool attentionBadge;
   final int? secondaryBadge;
   final bool dot;
   final String? dotSemanticsLabel;
@@ -489,9 +483,9 @@ class _TabCell extends StatelessWidget {
       iconWidget = Icon(icon, size: _kTabIconSize, color: color);
       if (badgeOverlay && (hasPrimaryBadge || hasSecondaryBadge)) {
         final overlayCount = hasPrimaryBadge ? badge! : secondaryBadge!;
-        final overlayColor = hasPrimaryBadge
-            ? (badgeBackgroundColor ?? tt.info)
-            : tt.warn;
+        final countPill = hasPrimaryBadge && attentionBadge
+            ? TenturaCountBadge.attention(count: overlayCount)
+            : TenturaCountBadge.neutral(count: overlayCount);
         iconWidget = Stack(
           clipBehavior: Clip.none,
           children: [
@@ -499,10 +493,7 @@ class _TabCell extends StatelessWidget {
             Positioned(
               top: -6,
               right: -10,
-              child: TenturaCountBadge(
-                count: overlayCount,
-                backgroundColor: overlayColor,
-              ),
+              child: countPill,
             ),
           ],
         );
@@ -519,7 +510,7 @@ class _TabCell extends StatelessWidget {
                 dimension: tt.unreadDotSize,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: tt.info,
+                    color: tt.neutralCounter,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -537,31 +528,29 @@ class _TabCell extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (hasPrimaryBadge)
-                  countStyle == TenturaTabCountStyle.plainText
-                      ? Text(
-                          '${badge!}',
-                          style: TenturaText.withTabular(
-                            TenturaText.bodySmall(color),
-                          ),
-                        )
-                      : TenturaCountBadge(
-                          count: badge!,
-                          backgroundColor: badgeBackgroundColor ?? tt.info,
-                        ),
+                  if (countStyle == TenturaTabCountStyle.plainText)
+                    Text(
+                      '${badge!}',
+                      style: TenturaText.withTabular(
+                        TenturaText.bodySmall(color),
+                      ),
+                    )
+                  else if (attentionBadge)
+                    TenturaCountBadge.attention(count: badge!)
+                  else
+                    TenturaCountBadge.neutral(count: badge!),
                 if (hasPrimaryBadge && hasSecondaryBadge)
                   SizedBox(width: tt.tightGap),
                 if (hasSecondaryBadge)
-                  countStyle == TenturaTabCountStyle.plainText
-                      ? Text(
-                          '${secondaryBadge!}',
-                          style: TenturaText.withTabular(
-                            TenturaText.bodySmall(tt.warn),
-                          ),
-                        )
-                      : TenturaCountBadge(
-                          count: secondaryBadge!,
-                          backgroundColor: tt.warn,
-                        ),
+                  if (countStyle == TenturaTabCountStyle.plainText)
+                    Text(
+                      '${secondaryBadge!}',
+                      style: TenturaText.withTabular(
+                        TenturaText.bodySmall(tt.textMuted),
+                      ),
+                    )
+                  else
+                    TenturaCountBadge.neutral(count: secondaryBadge!),
               ],
             ),
           )

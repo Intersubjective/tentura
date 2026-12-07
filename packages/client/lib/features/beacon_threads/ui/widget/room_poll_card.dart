@@ -192,8 +192,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
                   onSelected: (_) => setState(
                     () => _pendingRange[v.id] = value,
                   ),
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
             ],
           ),

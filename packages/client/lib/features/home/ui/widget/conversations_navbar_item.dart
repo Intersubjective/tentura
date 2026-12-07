@@ -27,10 +27,7 @@ class ConversationsNavbarItem extends StatelessWidget {
         return Semantics(
           label: L10n.of(context)!.activityNavBadgeNewActivity,
           identifier: 'conversations-unread-dot',
-          child: Badge(
-            backgroundColor: Theme.of(context).colorScheme.primary,
-            child: icon,
-          ),
+          child: Badge(child: icon),
         );
       },
     );

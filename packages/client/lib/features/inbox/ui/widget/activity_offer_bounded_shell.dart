@@ -116,7 +116,7 @@ class ActivityOfferBoundedShell extends StatelessWidget {
                                   SizedBox(width: tt.iconTextGap),
                                   DecoratedBox(
                                     decoration: BoxDecoration(
-                                      color: tt.info,
+                                      color: tt.onNeutralCounter,
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: scheme.surfaceContainerLow,

@@ -717,8 +717,8 @@ void main() {
       attentionInsetBorder: TenturaColorPalette.light.attentionInsetBorder,
       attentionCounter: TenturaColorPalette.light.attentionCounter,
       onAttentionCounter: TenturaColorPalette.light.onAttentionCounter,
-      neutralCounter: TenturaColorPalette.light.neutralCounter,
-      onNeutralCounter: TenturaColorPalette.light.onNeutralCounter,
+      neutralCounter: const Color(0xFFE6E2ED),
+      onNeutralCounter: const Color(0xFF342F3A),
       finishedTile: TenturaColorPalette.light.finishedTile,
       onFinishedTile: TenturaColorPalette.light.onFinishedTile,
       text: TenturaColorPalette.light.text,
@@ -742,7 +742,8 @@ void main() {
     expect(theme.colorScheme.primary, brand);
     expect(theme.extension<TenturaTokens>()!.info, brand);
     expect(theme.navigationBarTheme.indicatorColor, custom.brandContainer);
-    expect(theme.badgeTheme.backgroundColor, brand);
+    expect(theme.badgeTheme.backgroundColor, custom.neutralCounter);
+    expect(theme.badgeTheme.textColor, custom.onNeutralCounter);
   });
 
   group('avatarHueFor', () {

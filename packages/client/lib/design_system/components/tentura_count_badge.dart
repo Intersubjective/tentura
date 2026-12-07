@@ -1,23 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../tentura_radii.dart';
 import '../tentura_text.dart';
+import '../tentura_tokens.dart';
 
-/// Small circular count chip (tab badges, item discussion totals).
+/// Tabular count for a collection or for decisions awaiting the viewer.
 class TenturaCountBadge extends StatelessWidget {
-  const TenturaCountBadge({
-    required this.count,
-    required this.backgroundColor,
-    super.key,
-  });
+  const TenturaCountBadge.neutral({required this.count, super.key})
+    : _attention = false;
+
+  const TenturaCountBadge.attention({required this.count, super.key})
+    : _attention = true;
 
   final int count;
-  final Color backgroundColor;
-
-  /// The chip's diameter: its minimum width and height.
-  static const double minSize = 18;
-
-  /// Horizontal padding on each side of the count.
-  static const double horizontalPadding = 5;
+  final bool _attention;
 
   /// Counts above this read as `99+`.
   static const int maxShown = 99;
@@ -25,38 +21,50 @@ class TenturaCountBadge extends StatelessWidget {
   /// The text the chip shows for [count].
   static String label(int count) => count > maxShown ? '$maxShown+' : '$count';
 
+  static TextStyle _labelStyle(Color color) =>
+      TenturaText.withTabular(TenturaText.labelMedium(color));
+
   /// The width the chip takes for [count] in [context] (text scale and
   /// direction included), for layouts that size around it before building.
   static double widthFor(BuildContext context, int count) {
+    final tt = context.tt;
     final painter = TextPainter(
       text: TextSpan(
         text: label(count),
-        style: TenturaText.labelSmall(Colors.white),
+        style: _labelStyle(tt.onNeutralCounter),
       ),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final width = painter.width + 2 * horizontalPadding;
+    final width = painter.width + 2 * tt.counterPillHPadding;
     painter.dispose();
-    return width < minSize ? minSize : width;
+    return width < tt.counterPillMinWidth ? tt.counterPillMinWidth : width;
   }
 
   @override
   Widget build(BuildContext context) {
+    final tt = context.tt;
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: minSize, minHeight: minSize),
+      constraints: BoxConstraints(
+        minWidth: tt.counterPillMinWidth,
+        minHeight: tt.counterPillHeight,
+      ),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: BorderRadius.circular(minSize / 2),
+          color: _attention ? tt.attentionCounter : tt.neutralCounter,
+          borderRadius: BorderRadius.circular(TenturaRadii.pill),
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: horizontalPadding),
+          padding: EdgeInsets.symmetric(horizontal: tt.counterPillHPadding),
           child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
             child: Text(
               label(count),
-              style: TenturaText.labelSmall(Colors.white),
+              style: _labelStyle(
+                _attention ? tt.onAttentionCounter : tt.onNeutralCounter,
+              ),
             ),
           ),
         ),

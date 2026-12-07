@@ -32,11 +32,16 @@ abstract final class TenturaTheme {
     required TenturaCapabilityColors capabilityColors,
     required TenturaTagColors tagColors,
   }) {
-    final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(tokens.buttonRadius),
-    );
-    final buttonMinSize = Size(0, tokens.buttonHeight);
     final buttonText = TenturaText.labelLarge(colorScheme.primary);
+    final buttonStyle = ButtonStyle(
+      shape: const WidgetStatePropertyAll(StadiumBorder()),
+      minimumSize: WidgetStatePropertyAll(Size(0, tokens.buttonHeight)),
+      textStyle: WidgetStatePropertyAll(buttonText),
+      padding: WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: tokens.buttonHPadding),
+      ),
+      iconSize: WidgetStatePropertyAll(tokens.controlIconSize),
+    );
 
     final expansionTileShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(TenturaRadii.button),
@@ -62,6 +67,8 @@ abstract final class TenturaTheme {
 
     return ThemeData(
       useMaterial3: true,
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      visualDensity: VisualDensity.standard,
       colorScheme: colorScheme,
       brightness: colorScheme.brightness,
       canvasColor: colorScheme.surface,
@@ -81,13 +88,12 @@ abstract final class TenturaTheme {
           border: OutlineInputBorder(),
         ),
       ),
-      // Button hierarchy (UI review #197): Filled = the one primary action,
-      // Filled.tonal = secondary (brand container), Text = tertiary.
-      // Outlined is neutral-framed. All share radius, height and type.
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          shape: buttonShape,
-          minimumSize: buttonMinSize,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(tokens.buttonRadius),
+          ),
+          minimumSize: Size(0, tokens.buttonHeight),
           textStyle: buttonText,
           elevation: 0,
           backgroundColor: colorScheme.secondaryContainer,
@@ -95,34 +101,43 @@ abstract final class TenturaTheme {
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          shape: buttonShape,
-          minimumSize: buttonMinSize,
-          textStyle: buttonText,
-          foregroundColor: colorScheme.primary,
-          side: BorderSide(color: colorScheme.outline),
+        style: buttonStyle.copyWith(
+          side: WidgetStatePropertyAll(BorderSide(color: colorScheme.outline)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          shape: buttonShape,
-          minimumSize: buttonMinSize,
-          textStyle: buttonText,
-          disabledBackgroundColor: colorScheme.surfaceContainerHighest,
-          disabledForegroundColor: colorScheme.onSurfaceVariant,
+        style: buttonStyle.merge(
+          FilledButton.styleFrom(
+            disabledBackgroundColor: colorScheme.surfaceContainerHighest,
+            disabledForegroundColor: colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          shape: buttonShape,
-          textStyle: buttonText,
-          foregroundColor: colorScheme.primary,
+      textButtonTheme: TextButtonThemeData(style: buttonStyle),
+      chipTheme: ChipThemeData(
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(
+            Radius.circular(TenturaRadii.filterChip),
+          ),
         ),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? BorderSide.none
+              : BorderSide(color: colorScheme.outline),
+        ),
+        backgroundColor: Colors.transparent,
+        selectedColor: colorScheme.secondaryContainer,
+        checkmarkColor: colorScheme.onSecondaryContainer,
+        labelStyle: TenturaText.labelLarge(colorScheme.onSurface),
       ),
       badgeTheme: BadgeThemeData(
-        // Counts are news, not errors (UI review #199).
-        backgroundColor: colorScheme.primary,
-        textColor: colorScheme.onPrimary,
+        smallSize: 8,
+        largeSize: 18,
+        backgroundColor: tokens.neutralCounter,
+        textColor: tokens.onNeutralCounter,
+        textStyle: TenturaText.withTabular(
+          TenturaText.labelMedium(tokens.onNeutralCounter),
+        ),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
@@ -322,6 +337,28 @@ abstract final class TenturaTheme {
     ).apply(
       bodyColor: onSurface,
       displayColor: onSurface,
+    );
+  }
+}
+
+/// Opt-in button styles for actions that require the viewer's decision.
+extension TenturaButtonStyles on BuildContext {
+  static ButtonStyle attention(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FilledButton.styleFrom(
+      backgroundColor: scheme.tertiary,
+      foregroundColor: scheme.onTertiary,
+    );
+  }
+}
+
+/// Opt-in Material badge styles for counts of the viewer's pending decisions.
+extension TenturaBadgeStyles on BuildContext {
+  static BadgeThemeData attention(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return BadgeTheme.of(context).copyWith(
+      backgroundColor: scheme.tertiary,
+      textColor: scheme.onTertiary,
     );
   }
 }

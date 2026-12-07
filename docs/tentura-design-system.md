@@ -242,19 +242,23 @@ Do **not** wrap the app in `MediaQuery.copyWith(textScaler: TextScaler.noScaling
 4. **Hairlines** — use [`TenturaHairlineDivider`](../packages/client/lib/design_system/components/tentura_hairline_divider.dart), not nested cards. **Exception:** My Desk live-obligation sub-cards may nest one outlined [`TenturaTechCardStatic`](../packages/client/lib/design_system/components/tentura_tech_card.dart) (`tt.bg` / `tt.borderSubtle`, optional `radius: TenturaRadii.cardDense`, padding `tt.cardGap`) inside a Request card — no second elevation.
 5. **Tabs** — underline row with 2px active indicator ([`TenturaUnderlineTabs`](../packages/client/lib/design_system/components/tentura_underline_tabs.dart)), not `SegmentedButton` on beacon detail. Labels use the **14 px** action role. Text-only tabs use ellipsis when width is tight. Scope tabs in fact sheets wrap their labels. When optional **icons** are passed (request detail), labels hide together if icon+text does not fit each equal slot — badges are not part of that fit decision; icon-only tabs keep the label via Tooltip / Semantics. Vertical padding follows **`context.tt.rowGap`** (density), not a fixed px hack.
    - **`compactIconTabs`** — `Set<int>` of tab indices rendered at fixed width (`context.tt.tabCompactWidth`: **56** dp compact, **64** dp regular/expanded) with icon-only cells; badges overlay the icon. Request detail no longer uses it: Now, Chat and People are equal labeled slots (labels fall back to icon-only when they do not fit).
-   - **Counts** — a *collection size* ("Unread 7", "Not yet seen 3") is a plain muted tabular number after the label (`TenturaTabCountStyle.plainText`); a filled `TenturaCountBadge` is reserved for *new / needs-attention* counts (e.g. unread chat). No parenthesised "(3)".
+   - **Counts** — a *collection size* ("Unread 7", "Not yet seen 3") is a plain muted tabular number after the label (`TenturaTabCountStyle.plainText`); a filled `TenturaCountBadge.neutral` can carry unread or collection counts, and `TenturaCountBadge.attention` marks a decision. No parenthesised "(3)".
    - **Tab hit target** — every tab cell is wrapped in `ConstrainedBox(minHeight: kMinInteractiveDimension)` (**48** dp minimum interactive height), including icon-only compact cells.
-6. **Button hierarchy** (themed once in `TenturaTheme`): **Filled** = the one primary action on a screen; **Filled.tonal** = secondary actions (brand container); **Text** = tertiary; **Outlined** = neutral frame (`outlineVariant`), brand ink. All share `tt.buttonRadius`, `tt.buttonHeight` and `labelLarge`. Disabled filled buttons are neutral grey, never a washed-out brand. Count badges are brand (`BadgeTheme`), not error red.
+6. **Button hierarchy** (themed once in `TenturaTheme`): **Filled** = the one primary action on a screen; **Filled.tonal** = secondary actions (selection container); **Text** = low-emphasis actions; **Outlined** = neutral frame (`outline`), brand ink. All use a stadium shape, `tt.buttonHeight` and `labelLarge`. Disabled filled buttons use neutral grey.
 7. **Actions** — [`TenturaTextAction`](../packages/client/lib/design_system/components/tentura_text_action.dart) / [`TenturaCommandButton`](../packages/client/lib/design_system/components/tentura_command_button.dart); avoid filled buttons inside dense cards unless truly primary.
 8. **Avatars** — unified [`TenturaAvatar`](../packages/client/lib/design_system/components/tentura_avatar.dart) with four buckets via `TenturaAvatarSize`: **big** (`avatarBigSize`, 104 on compact and 120 on wider windows), **medium** (`avatarSize`, list rows / people tab), **small** (`metadataAvatarSize`, facepiles / coordination footer), **tiny** (`avatarTinySize`, inline log/timeline). The constructor takes `profile`, `sizeBucket`, and an optional `size` override. Use `showAuthorStar` for the author star, `isSelf` for the viewer halo, and `isOnline` for the presence dot. Set `meritDebugChrome` only on the rating screen to show MeritRank arcs and the eye or mutual-trust mark. Viewer identity is resolved only in [`SelfAwareAvatar`](../packages/client/lib/ui/widget/self_aware_profile_avatar.dart) (never in the DS widget). Facepiles use [`OverlappingPeopleAvatars`](../packages/client/lib/ui/widget/overlapping_people_avatars.dart) with `selfUserId` + `starredProfileId`. Photo-less avatars draw initials on a per-person hue (`TenturaColorPalette.avatarHueFor(userId)`), so a list of people is scannable by colour.
 9. **A11y** — min tap targets (e.g. button height from tokens); respect system text scaling.
+
+### Badges and counters
+
+Badges, dots and counters default to **neutral** for collection sizes, new activity and unread messages. Use **attention** only for decisions awaiting the viewer, such as Needs you, offers to review, pending offers on the People tab of the viewer’s own Request, and the decision count on the Requests navigation item. Material badges opt in with `TenturaBadgeStyles.attention(context)`. Count badges opt in with `TenturaCountBadge.attention`. Error red is reserved for errors and destructive actions and is never used for badges.
 
 ### Badge slots
 
 | Slot | Avatars | Field nodes | Graph nodes |
 |---|---|---|---|
 | top-start | — | Object state (blocked, unavailable, deleted account, or Request status) if present, else trust disc | — |
-| top-end | Author star | Unread attention dot | Forwarded on |
+| top-end | Author star | Neutral unread dot | Forwarded on |
 | bottom-end | Presence dot | Forward-tree outcome marks | — |
 | bottom-start | — | +N count | +N count (anonymous-forwarder count wins over hidden-neighbour count) |
 | bottom-centre | — | — | Recipient marker label |
@@ -263,7 +267,7 @@ All overlays use `PositionedDirectional` or start/end geometry. Never anchor the
 
 ### Updates feed (home tab)
 
-Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPadding`. Headline is the Request title (`titleSmall`); event copy is line 2 (`bodySmall`); relative time sits on line 1 (`bodySmall` + tabular, `textFaint`). Unread leading glyph is `tt.surface` with a `tt.info` dot (`unreadDotSize`); separators are `TenturaHairlineDivider`. Search uses `searchBarHeight` / `searchBarRadius`. Tab counts on this screen use `TenturaTabCountStyle.plainText`. Top bar stays `TenturaTopBarTone.surface` so the `--info` “Read all” action keeps contrast.
+Dense list rows, not cards. Scaffold uses `tt.bg`. Row padding is `tt.listRowPadding`. Headline is the Request title (`titleSmall`); event copy is line 2 (`bodySmall`); relative time sits on line 1 (`bodySmall` + tabular, `textFaint`). Unread leading glyph is `tt.surface` with a `tt.onNeutralCounter` dot (`unreadDotSize`); separators are `TenturaHairlineDivider`. Search uses `searchBarHeight` / `searchBarRadius`. Tab counts on this screen use `TenturaTabCountStyle.plainText`. Top bar stays `TenturaTopBarTone.surface` so the `--info` “Read all” action keeps contrast.
 
 ## Token summary (light)
 

@@ -142,6 +142,42 @@ Future<_Outline> _classifyOutline(WidgetTester tester) async {
 }
 
 void main() {
+  group('Component styling', () {
+    for (final (label, action) in [('Оставить', 'keep'), ('×', 'remove')]) {
+      testWidgets('a person tag’s $action action has a 48 px target', (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        final activated = <String>[];
+        await _pump(
+          tester,
+          PersonTagChip(
+            glyph: 'С',
+            name: 'Соседи',
+            colorIndex: 2,
+            keepLabel: 'Оставить',
+            onKeep: () => activated.add('keep'),
+            onRemove: () => activated.add('remove'),
+          ),
+          locale: const Locale('ru'),
+        );
+        final content = label == '×' ? _removeControl : find.text(label);
+        final control = find
+            .ancestor(
+              of: content,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is InkResponse && widget.onTap != null,
+              ),
+            )
+            .first;
+        final region = tester.getRect(control);
+        await tester.tapAt(region.topCenter + const Offset(0, 1));
+        expect(activated, [action]);
+        expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+      });
+    }
+  });
+
   group('PersonTagChip', () {
     testWidgets('shows the glyph circle and the tag name', (tester) async {
       await _pump(

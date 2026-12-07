@@ -2836,35 +2836,45 @@ class _MessageLifecycleFooter extends StatelessWidget {
                             borderRadius: BorderRadius.circular(
                               TenturaRadii.avatar,
                             ),
-                            child: Padding(
-                              padding: kPaddingSmallH.add(
-                                EdgeInsets.symmetric(
-                                  vertical: tokens.iconTextGap,
-                                ),
-                              ),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: viewerReactions.contains(entry.key)
-                                      ? scheme.primaryContainer
-                                      : scheme.surfaceContainerHighest
-                                            .withValues(alpha: 0.75),
-                                  borderRadius: BorderRadius.circular(
-                                    TenturaRadii.avatar,
-                                  ),
-                                  border: viewerReactions.contains(entry.key)
-                                      ? Border.all(color: scheme.primary)
-                                      : null,
-                                ),
+                            child: ConstrainedBox(
+                              constraints:
+                                  TenturaSpacing.interactiveMinConstraints,
+                              child: Center(
+                                widthFactor: 1,
+                                heightFactor: 1,
                                 child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: kSpacingSmall,
-                                    vertical: tokens.tightGap,
+                                  padding: kPaddingSmallH.add(
+                                    EdgeInsets.symmetric(
+                                      vertical: tokens.iconTextGap,
+                                    ),
                                   ),
-                                  child: _RoomReactionChipPill(
-                                    emoji: entry.key,
-                                    count: entry.value,
-                                    reactors:
-                                        message.reactors[entry.key] ?? const [],
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: viewerReactions.contains(entry.key)
+                                          ? scheme.primaryContainer
+                                          : scheme.surfaceContainerHighest
+                                                .withValues(alpha: 0.75),
+                                      borderRadius: BorderRadius.circular(
+                                        TenturaRadii.avatar,
+                                      ),
+                                      border:
+                                          viewerReactions.contains(entry.key)
+                                          ? Border.all(color: scheme.primary)
+                                          : null,
+                                    ),
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: kSpacingSmall,
+                                        vertical: tokens.tightGap,
+                                      ),
+                                      child: _RoomReactionChipPill(
+                                        emoji: entry.key,
+                                        count: entry.value,
+                                        reactors:
+                                            message.reactors[entry.key] ??
+                                            const [],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
