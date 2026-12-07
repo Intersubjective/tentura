@@ -43,7 +43,7 @@ const _recoveryRuArbKeys = [
   'authRecoveryResetSeedWarning',
 ];
 
-final _noSeedInRuValue = RegExp(r'seed|Seed|сид', caseSensitive: false);
+final _noSeedInRuValue = RegExp('seed|Seed|сид', caseSensitive: false);
 
 class _FakeCredentialsRepository extends Fake implements CredentialsRepository {
   @override
