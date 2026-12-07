@@ -188,6 +188,9 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get counterPillHPadding => 6;
   double get tabHeight => 48;
   double get railWidth => 88;
+  double get extendedRailWidth => 220;
+  Size get navIndicatorSize => const Size(56, 32);
+  double get railFabSize => 56;
   double get activityActorAvatarSize => 32;
   double get thumbnailSize => 64;
   double get categoryTileSize => 44;

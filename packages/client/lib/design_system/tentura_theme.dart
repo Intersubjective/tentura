@@ -57,8 +57,8 @@ abstract final class TenturaTheme {
 
     final isDark = colorScheme.brightness == Brightness.dark;
     // One selection language in both modes (UI review #196).
-    final navIndicatorColor = colorScheme.primaryContainer;
-    final navSelectedIconColor = colorScheme.onPrimaryContainer;
+    final navIndicatorColor = colorScheme.secondaryContainer;
+    final navSelectedIconColor = colorScheme.onSecondaryContainer;
 
     // In dark M3, [ColorScheme.primary] is often a dark tone; default [Icon]s
     // (no explicit color) would inherit [iconTheme] and disappear on dark surfaces.
@@ -183,7 +183,9 @@ abstract final class TenturaTheme {
         modalBackgroundColor: colorScheme.surfaceContainer,
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: colorScheme.surface,
+        backgroundColor: tokens.frame,
+        minWidth: tokens.railWidth,
+        minExtendedWidth: tokens.extendedRailWidth,
         indicatorColor: navIndicatorColor,
         selectedIconTheme: IconThemeData(color: navSelectedIconColor),
         unselectedIconTheme: IconThemeData(
@@ -285,7 +287,9 @@ abstract final class TenturaTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: tokens.bottomNavHeight,
-        backgroundColor: colorScheme.surfaceContainer,
+        backgroundColor: tokens.navSurface,
+        elevation: 0,
+        shadowColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         indicatorColor: navIndicatorColor,
         iconTheme: WidgetStateProperty.resolveWith((states) {

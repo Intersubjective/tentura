@@ -686,6 +686,7 @@ void main() {
 
   test('a re-themed palette flows through the whole theme', () {
     const brand = Color(0xFF7C3AED);
+    const selection = Color(0xFFCCFBF1);
     final custom = TenturaColorPalette(
       brightness: Brightness.light,
       brand: brand,
@@ -707,7 +708,7 @@ void main() {
       outline: TenturaColorPalette.light.outline,
       outlineVariant: TenturaColorPalette.light.outlineVariant,
       addTagOutline: TenturaColorPalette.light.addTagOutline,
-      selection: TenturaColorPalette.light.selection,
+      selection: selection,
       onSelection: TenturaColorPalette.light.onSelection,
       attention: TenturaColorPalette.light.attention,
       onAttention: TenturaColorPalette.light.onAttention,
@@ -741,7 +742,9 @@ void main() {
     final theme = TenturaTheme.fromPalette(custom);
     expect(theme.colorScheme.primary, brand);
     expect(theme.extension<TenturaTokens>()!.info, brand);
-    expect(theme.navigationBarTheme.indicatorColor, custom.brandContainer);
+    expect(theme.colorScheme.secondaryContainer, selection);
+    expect(theme.navigationBarTheme.indicatorColor, selection);
+    expect(theme.navigationRailTheme.indicatorColor, selection);
     expect(theme.badgeTheme.backgroundColor, custom.neutralCounter);
     expect(theme.badgeTheme.textColor, custom.onNeutralCounter);
   });

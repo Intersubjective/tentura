@@ -21,6 +21,73 @@ Future<void> _pumpControl(WidgetTester tester, Widget control) async {
 }
 
 void main() {
+  group('Material navigation themes', () {
+    for (final (mode, theme) in [
+      ('light', TenturaTheme.light()),
+      ('dark', TenturaTheme.dark()),
+    ]) {
+      final tokens = theme.extension<TenturaTokens>()!;
+      final scheme = theme.colorScheme;
+      final label = theme.textTheme.labelMedium!;
+
+      (double?, double?) metrics(TextStyle? style) =>
+          (style?.fontSize, style?.height);
+
+      test(
+        '$mode bottom navigation theme styles the surface, indicator and labels',
+        () {
+          final bar = theme.navigationBarTheme;
+          expect(
+            (
+              bar.backgroundColor,
+              bar.elevation,
+              bar.surfaceTintColor,
+              bar.height,
+              bar.indicatorColor,
+              metrics(bar.labelTextStyle?.resolve({WidgetState.selected})),
+              metrics(bar.labelTextStyle?.resolve({})),
+            ),
+            (
+              tokens.navSurface,
+              0.0,
+              Colors.transparent,
+              80.0,
+              scheme.secondaryContainer,
+              metrics(label),
+              metrics(label),
+            ),
+          );
+          expect(bar.height, tokens.bottomNavHeight);
+        },
+      );
+
+      test(
+        '$mode rail theme styles the surface, widths, indicator and labels',
+        () {
+          final rail = theme.navigationRailTheme;
+          expect(
+            (
+              rail.backgroundColor,
+              rail.minWidth,
+              rail.minExtendedWidth,
+              rail.indicatorColor,
+              metrics(rail.selectedLabelTextStyle),
+              metrics(rail.unselectedLabelTextStyle),
+            ),
+            (
+              tokens.frame,
+              88.0,
+              220.0,
+              scheme.secondaryContainer,
+              metrics(label),
+              metrics(label),
+            ),
+          );
+        },
+      );
+    }
+  });
+
   group('Material tab theme', () {
     for (final (mode, theme) in [
       ('light', TenturaTheme.light()),
@@ -461,7 +528,7 @@ void main() {
       find.descendant(of: barFinder, matching: find.byIcon(Icons.inbox)),
     );
     // Same tonal indicator in both modes (UI review #196).
-    expect(IconTheme.of(selectedIconCtx).color, scheme.onPrimaryContainer);
+    expect(IconTheme.of(selectedIconCtx).color, scheme.onSecondaryContainer);
   });
 
   testWidgets('NavigationBar selected label uses onSurface (dark)', (
@@ -513,7 +580,7 @@ void main() {
     );
     expect(
       IconTheme.of(selectedIconCtx).color,
-      scheme.onPrimaryContainer,
+      scheme.onSecondaryContainer,
     );
   });
 }

@@ -5,6 +5,7 @@ abstract final class TenturaRadii {
   static const double card = 24;
   static const double pane = 28;
   static const double inset = 16;
+  static const double railFab = 16;
   static const double thumbnail = 12;
   static const double photoInner = 4;
   static const double filterChip = 8;

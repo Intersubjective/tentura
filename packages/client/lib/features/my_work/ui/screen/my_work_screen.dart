@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
@@ -150,7 +151,9 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
                   return const _MyWorkTitleControls();
                 },
               ),
-        actions: useCompactTopBar ? null : [createButton],
+        actions: useCompactTopBar || HomeRailLayout.usesExtendedRail(context)
+            ? null
+            : [createButton],
         // NavigationToolbar balances its middle against the full trailing
         // action width. With filter + sort in the middle and two actions at
         // 390px, that can leave only a few pixels for the middle Row. The

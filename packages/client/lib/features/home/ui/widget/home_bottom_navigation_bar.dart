@@ -23,10 +23,6 @@ class HomeBottomNavigationBar extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final List<HomeNavDestination> destinations;
 
-  /// Matches Material 3 [NavigationIndicator] defaults.
-  static const double _indicatorWidth = 64;
-  static const double _indicatorHeight = 32;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -35,12 +31,12 @@ class HomeBottomNavigationBar extends StatelessWidget {
     final tokens = context.tt;
     final height = navTheme.height ?? tokens.bottomNavHeight;
 
-    final indicatorColor = navTheme.indicatorColor ?? scheme.primaryContainer;
+    final indicatorColor = navTheme.indicatorColor ?? scheme.secondaryContainer;
     final selectedIconTheme =
         navTheme.iconTheme?.resolve(const {WidgetState.selected}) ??
         IconThemeData(
           size: 24,
-          color: scheme.onPrimaryContainer,
+          color: scheme.onSecondaryContainer,
         );
     final unselectedIconTheme =
         navTheme.iconTheme?.resolve(const {}) ??
@@ -50,14 +46,14 @@ class HomeBottomNavigationBar extends StatelessWidget {
         );
 
     return Material(
-      color: navTheme.backgroundColor ?? scheme.surfaceContainer,
+      color: navTheme.backgroundColor ?? tokens.navSurface,
       elevation: navTheme.elevation ?? 0,
       shadowColor: navTheme.shadowColor,
       surfaceTintColor: navTheme.surfaceTintColor ?? Colors.transparent,
       child: DecoratedBox(
         // Hairline separates the bar from content in both modes (#196).
         decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: tokens.border)),
+          border: Border(top: BorderSide(color: tokens.navDivider)),
         ),
         child: SafeArea(
           top: false,
@@ -148,6 +144,7 @@ class _HomeNavTile extends StatelessWidget {
       fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
     );
     final tooltip = destination.tooltip ?? destination.label;
+    final indicatorSize = context.tt.navIndicatorSize;
 
     final name = destination.label.isEmpty
         ? (destination.tooltip ?? '')
@@ -162,9 +159,8 @@ class _HomeNavTile extends StatelessWidget {
             inactiveColor: unselectedIconTheme.color ?? scheme.onSurfaceVariant,
             child: icon,
           )
-        : SizedBox(
-            width: HomeBottomNavigationBar._indicatorWidth,
-            height: HomeBottomNavigationBar._indicatorHeight,
+        : SizedBox.fromSize(
+            size: indicatorSize,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -176,10 +172,7 @@ class _HomeNavTile extends StatelessWidget {
                       color: indicatorColor,
                       shape: const StadiumBorder(),
                     ),
-                    child: const SizedBox(
-                      width: HomeBottomNavigationBar._indicatorWidth,
-                      height: HomeBottomNavigationBar._indicatorHeight,
-                    ),
+                    child: SizedBox.fromSize(size: indicatorSize),
                   ),
                 ),
                 IconTheme(
