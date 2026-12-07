@@ -24,8 +24,9 @@ class GraphQLNoDataException implements Exception {
 
 /// A successful HTTP response whose body has zero bytes before GraphQL decode.
 ///
-/// Thrown by [AbortableGraphqlHttpClient] so [mapRemoteFailure] can treat an
-/// interrupted fetch as connectivity loss rather than a malformed payload.
+/// Thrown by the GraphQL HTTP client wrapper so the remote failure classifier
+/// can treat an interrupted fetch as connectivity loss rather than a malformed
+/// payload.
 final class HttpResponseEmptyException implements Exception {
   const HttpResponseEmptyException(this.statusCode);
 
