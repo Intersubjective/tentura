@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura_server/api/http/client_ip_resolver.dart';
 import 'package:tentura_server/api/http/cookies.dart';
 import 'package:tentura_server/api/http/auth_invite_required_page.dart';
 import 'package:tentura_server/api/http/email_auth_failure_page.dart';
@@ -467,7 +468,7 @@ final class AuthEmailController extends BaseController {
       inviteCode: inviteCode,
       requestId: _inviteRequestId(request, inviteCode),
       linkAccountId: linkAccountId,
-      ipFingerprint: _clientIp(request),
+      ipFingerprint: ClientIpResolver.resolve(request, env.trustedProxyCidrs),
       userAgentFingerprint: request.headers['user-agent'] ?? '',
       attemptId: attemptId,
       oauthTxId: oauthTxId,
@@ -511,25 +512,6 @@ final class AuthEmailController extends BaseController {
     final requestId = _parseRequestId(value.substring(separator + 1));
     if (requestId == null) return (token: value, requestId: null);
     return (token: value.substring(0, separator), requestId: requestId);
-  }
-
-  // Used only as a rate-limit fingerprint for email-OTP start.
-  //
-  // SECURITY / DEPLOYMENT ASSUMPTION: `X-Forwarded-For` is client-controllable
-  // unless a trusted reverse proxy normalizes it. Taking the LAST entry is the
-  // defensive choice only when the immediate upstream is a trusted proxy that
-  // appends the real client IP (and clients cannot reach this app directly).
-  // The app cannot validate this itself — the deployment MUST terminate at a
-  // proxy that strips/overwrites inbound XFF; otherwise an attacker can rotate
-  // a forged header to bypass the per-IP throttle. If a deployment exposes the
-  // app without such a proxy, gate this behind a trusted-proxy config and fall
-  // back to the connection IP. Tracked as a deployment hardening item.
-  static String _clientIp(Request request) {
-    final forwarded = request.headers['x-forwarded-for'];
-    if (forwarded != null && forwarded.isNotEmpty) {
-      return forwarded.split(',').last.trim();
-    }
-    return 'unknown';
   }
 
   @override

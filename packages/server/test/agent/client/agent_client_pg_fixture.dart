@@ -31,7 +31,29 @@ Future<Connection> setUpAgentClientDatabase(
       await tearDownDisposablePgWriter(session: session);
     }
   });
-  final db = target.databaseEnv;
+  await configureAgentClientTestDependencies(
+    target.databaseEnv,
+    agentApiEnabled: agentApiEnabled,
+    isNeedInvite: isNeedInvite,
+    maxConnectionCount: maxConnectionCount,
+    captureOutgoingEmail: captureOutgoingEmail,
+    googleClientId: googleClientId,
+    googleClientSecret: googleClientSecret,
+    oauthPreloadEnabled: oauthPreloadEnabled,
+  );
+  return session.writer;
+}
+
+Future<void> configureAgentClientTestDependencies(
+  Env db, {
+  bool? agentApiEnabled = true,
+  bool? isNeedInvite,
+  int? maxConnectionCount,
+  bool captureOutgoingEmail = false,
+  String? googleClientId,
+  String? googleClientSecret,
+  bool? oauthPreloadEnabled,
+}) async {
   await configureDependencies(
     Env(
       environment: Environment.dev,
@@ -63,5 +85,4 @@ Future<Connection> setUpAgentClientDatabase(
       sentryDsn: '',
     ),
   );
-  return session.writer;
 }

@@ -46,7 +46,7 @@ final class OAuthAuthorizeController {
     kHeaderContentType: 'text/html; charset=utf-8',
   };
 
-  Future<Response> get(Request request) async {
+  Future<Response> get(Request request, {required String clientIp}) async {
     final fields = oauthRequestFields(request.url);
     if (fields == null) return _invalidRequest();
     final session = readCookie(request, kCookieSessionName);
@@ -83,6 +83,7 @@ final class OAuthAuthorizeController {
 
     final page = await _authorize.begin(
       clientId: clientId,
+      clientIp: clientIp,
       redirectUri: redirectUri,
       state: fields['state'] ?? '',
       codeChallenge: challenge,

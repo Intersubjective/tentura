@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
 import 'package:shelf_plus/shelf_plus.dart';
@@ -7,6 +9,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
@@ -41,6 +44,7 @@ import 'controllers/private_avatar_download_controller.dart';
 import 'controllers/push_action_controller.dart';
 import 'controllers/room_attachment_download_controller.dart';
 import 'controllers/session_controller.dart';
+import 'http/client_ip_resolver.dart';
 import 'http/oauth_google_sign_in.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
@@ -330,6 +334,30 @@ class RootRouter {
           OAuthRefreshGrace(_env.privateKey.seed),
         ),
       );
+      late final limits = GetIt.I<OAuthRateLimiterPort>();
+      Future<Response> limited(
+        Request request,
+        OAuthRateBucket bucket,
+        FutureOr<Response> Function(String ip) next,
+      ) async {
+        final ip = ClientIpResolver.resolve(request, _env.trustedProxyCidrs);
+        try {
+          await limits.check(bucket, ip);
+          return await next(ip);
+        } on OAuthRateLimitExceeded catch (limit) {
+          final seconds =
+              (limit.retryAfter.inMicroseconds / Duration.microsecondsPerSecond)
+                  .ceil();
+          return Response(
+            429,
+            headers: {
+              'retry-after': seconds.toString(),
+              'cache-control': 'no-store',
+            },
+          );
+        }
+      }
+
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;
       router
         ..get(_mcpPath, (Request request) => mcp.get(request))
@@ -340,7 +368,11 @@ class RootRouter {
         )
         ..get(
           OAuthDiscoveryController.authorizePath,
-          (Request request) => authorize.get(request),
+          (Request request) => limited(
+            request,
+            OAuthRateBucket.authorize,
+            (ip) => authorize.get(request, clientIp: ip),
+          ),
         )
         ..post(
           '${OAuthDiscoveryController.authorizePath}/decision',
@@ -348,7 +380,11 @@ class RootRouter {
         )
         ..post(
           OAuthDiscoveryController.tokenPath,
-          (Request request) => tokens.token(request),
+          (Request request) => limited(
+            request,
+            OAuthRateBucket.token,
+            (_) => tokens.token(request),
+          ),
         )
         ..post(
           OAuthDiscoveryController.revokePath,
@@ -377,8 +413,11 @@ class RootRouter {
         )
         ..post(
           AgentClientRegistrationController.path,
-          (Request request) =>
-              GetIt.I<AgentClientRegistrationController>().post(request),
+          (Request request) => limited(
+            request,
+            OAuthRateBucket.register,
+            (_) => GetIt.I<AgentClientRegistrationController>().post(request),
+          ),
         );
     }
 

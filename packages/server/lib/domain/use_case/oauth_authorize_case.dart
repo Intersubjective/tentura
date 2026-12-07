@@ -63,6 +63,7 @@ final class OAuthAuthorizeCase {
 
   Future<OAuthAuthorizePage?> begin({
     required String clientId,
+    required String clientIp,
     required String redirectUri,
     required String state,
     required String codeChallenge,
@@ -77,7 +78,7 @@ final class OAuthAuthorizeCase {
 
     final redirects =
         await _repository.readRegisteredRedirectUris(clientId) ??
-        (await _cimd.resolve(clientId))?.redirectUris;
+        (await _cimd.resolve(clientId, clientIp: clientIp))?.redirectUris;
     if (redirects == null || !redirects.matches(redirectUri)) return null;
 
     final now = DateTime.timestamp();

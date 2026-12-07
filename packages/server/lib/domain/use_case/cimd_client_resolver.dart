@@ -7,17 +7,23 @@ import '../entity/agent_auth.dart';
 import '../entity/agent_redirect_uris.dart';
 import '../port/agent_auth_repository_port.dart';
 import '../port/cimd_document_fetcher.dart';
+import '../port/oauth_rate_limiter_port.dart';
 
 @Injectable(env: [Environment.dev, Environment.prod])
 final class CimdClientResolver {
-  CimdClientResolver(this._clients, this._fetcher, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.timestamp;
+  CimdClientResolver(
+    this._clients,
+    this._fetcher, {
+    DateTime Function()? clock,
+    this._rateLimiter,
+  }) : _clock = clock ?? DateTime.timestamp;
 
   @FactoryMethod()
   CimdClientResolver.create(
     AgentAuthRepositoryPort clients,
     CimdDocumentFetcher fetcher,
-  ) : this(clients, fetcher);
+    OAuthRateLimiterPort rateLimiter,
+  ) : this(clients, fetcher, rateLimiter: rateLimiter);
 
   static const _byteCap = 64 * 1024;
   static const _maxFreshness = Duration(days: 1);
@@ -27,9 +33,13 @@ final class CimdClientResolver {
 
   final AgentAuthRepositoryPort _clients;
   final CimdDocumentFetcher _fetcher;
+  final OAuthRateLimiterPort? _rateLimiter;
   final DateTime Function() _clock;
 
-  Future<CimdClient?> resolve(String clientId) async {
+  Future<CimdClient?> resolve(
+    String clientId, {
+    String clientIp = 'unknown',
+  }) async {
     final url = _httpsUrl(clientId);
     if (url == null) return null;
 
@@ -37,7 +47,11 @@ final class CimdClientResolver {
     final cached = await _clients.readCachedCimdClient(clientId, at: now);
     if (cached != null) return cached;
 
-    final document = await _fetcher.fetch(url, byteCap: _byteCap);
+    Future<CimdDocument?> fetch() => _fetcher.fetch(url, byteCap: _byteCap);
+    final limits = _rateLimiter;
+    final document = await (limits == null
+        ? fetch()
+        : limits.withCimdFetch(clientIp, fetch));
     if (document == null) return null;
     final client = _parseClient(clientId, url, document);
     if (client == null) return null;

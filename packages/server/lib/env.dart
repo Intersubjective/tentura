@@ -8,6 +8,7 @@ import 'package:postgres/postgres.dart'
 
 import 'consts.dart';
 import 'domain/util/contact_match_key_ring.dart';
+import 'utils/ip_network.dart';
 
 export 'consts.dart';
 
@@ -116,6 +117,7 @@ class Env {
     bool? isDebugModeOn,
     int? workersCount,
     Uri? serverUri,
+    String? trustedProxyCidrs,
     bool? printEnv,
 
     // Auth
@@ -240,6 +242,9 @@ class Env {
        isDebugModeOn = isDebugModeOn ?? _envIsTrue('DEBUG_MODE'),
        environment = environment ?? _env['ENVIRONMENT'] ?? Environment.prod,
        serverUri = serverUri ?? Uri.parse(kServerName),
+       trustedProxyCidrs = IpNetwork.parseList(
+         trustedProxyCidrs ?? _env['TRUSTED_PROXY_CIDRS'] ?? '',
+       ),
        workersCount =
            workersCount ??
            _envInt('WORKERS_COUNT') ??
@@ -594,6 +599,8 @@ class Env {
   final bool printEnv;
 
   final Uri serverUri;
+
+  final List<IpNetwork> trustedProxyCidrs;
 
   final int workersCount;
 
