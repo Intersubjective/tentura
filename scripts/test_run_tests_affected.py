@@ -1,6 +1,7 @@
 """Affected profiles select changed tests and schedule them in batches."""
 
 import os
+from itertools import takewhile
 from pathlib import Path
 import shlex
 import shutil
@@ -143,6 +144,238 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
                 unit: self.group_test(),
             },
             [("1", (contention,)), ("2", (ORDINARY_PG_TEST,)), ("2", (unit,))],
+        )
+
+
+class GateBaseTest(unittest.TestCase):
+    SCRIPTS = ("run_tests.sh", "affected_tests.py", "ci_select_tests.py")
+
+    @staticmethod
+    def legacy_revision():
+        # Header comments do not mark the introduction of support. Follow
+        # first parents so the baseline for a merge is its prior mainline.
+        commits = subprocess.run(
+            [
+                "git", "log", "--first-parent", "--diff-merges=first-parent", "--reverse",
+                "--format=%H", "-G",
+                r"^[[:blank:]]*([^#[:blank:]].*)?ALLOY_GATE_BASE([^[:alnum:]_]|$)",
+                "HEAD", "--", "scripts/run_tests.sh", "scripts/affected_tests.py",
+            ],
+            cwd=ROOT, check=True, text=True, capture_output=True, timeout=30,
+        ).stdout.splitlines()
+        # While the feature is still uncommitted, HEAD is the legacy version.
+        return f"{commits[0]}^1" if commits else "HEAD"
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="tentura-affected-range-")
+        self.addCleanup(temporary.cleanup)
+        self.repo = Path(temporary.name)
+        self.env = os.environ.copy()
+        for name in ("ALLOY_GATE_BASE", "AFFECTED_FULL"):
+            self.env.pop(name, None)
+        self.env.update(
+            GIT_CONFIG_GLOBAL=os.devnull,
+            GIT_CONFIG_SYSTEM=os.devnull,
+            GIT_AUTHOR_NAME="Affected Test",
+            GIT_AUTHOR_EMAIL="affected@example.invalid",
+            GIT_COMMITTER_NAME="Affected Test",
+            GIT_COMMITTER_EMAIL="affected@example.invalid",
+            XDG_CACHE_HOME=str(self.repo / ".cache"),
+        )
+        self.git("init", "--quiet", "--initial-branch=main")
+        # The fixture has the same tracked inputs whichever script version runs.
+        self.write(".gitignore", "/scripts/\n/.cache/\n")
+        (self.repo / "scripts").mkdir()
+        for name in self.SCRIPTS:
+            shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        for package, import_prefix in (("client", "tentura"), ("server", "tentura_server")):
+            for name in ("a", "b", "c", "d", "other"):
+                self.write(f"packages/{package}/lib/{name}.dart", "const value = 0;\n")
+                self.write(
+                    f"packages/{package}/test/{name}_test.dart",
+                    f"import 'package:{import_prefix}/{name}.dart';\n",
+                )
+        self.write("packages/client/lib/via.dart", "export 'a.dart';\n")
+        self.write("packages/client/test/via_test.dart", "import 'package:tentura/via.dart';\n")
+        self.commit("Add independent test importers")
+        self.base = self.git("rev-parse", "HEAD")
+
+    def write(self, path, source):
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source)
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, env=self.env, check=True,
+            text=True, capture_output=True, timeout=30,
+        ).stdout.strip()
+
+    def commit(self, message):
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", message)
+
+    def change_lib(self, package, name):
+        self.write(f"packages/{package}/lib/{name}.dart", "const value = 1;\n")
+
+    def commit_range(self, package):
+        for name in "abc":
+            self.change_lib(package, name)
+            self.commit(f"Change {name}.dart")
+
+    def command(self, args, base=None):
+        env = self.env.copy()
+        if base is not None:
+            env["ALLOY_GATE_BASE"] = base
+        return subprocess.run(
+            args, cwd=self.repo, env=env, capture_output=True, timeout=30,
+        )
+
+    def dry_run(self, package, base=None):
+        return self.command(
+            ["bash", "scripts/run_tests.sh", "--dry-run", f"{package}-affected"], base,
+        )
+
+    def selected_tests(self, result, runner):
+        stderr = result.stderr.decode()
+        self.assertEqual(result.returncode, 0, stderr)
+        prefix = f"[run-tests] {runner} test "
+        return {
+            arg
+            for line in stderr.splitlines()
+            if line.startswith(prefix)
+            for arg in shlex.split(line.removeprefix(prefix))
+            if arg.endswith("_test.dart")
+        }
+
+    def assert_selected(self, result, runner, *names):
+        self.assertEqual(
+            self.selected_tests(result, runner),
+            {f"test/{name}_test.dart" for name in names},
+            result.stderr.decode(),
+        )
+
+    def assert_same_output(self, actual, expected):
+        self.assertEqual(
+            (actual.returncode, actual.stdout, actual.stderr),
+            (expected.returncode, expected.stdout, expected.stderr),
+        )
+
+    def test_client_selects_commit_range_only_with_configured_base(self):
+        self.commit_range("client")
+        current = self.dry_run("client")
+        selector_command = ["python3", "scripts/affected_tests.py", "packages/client"]
+        current_selector = self.command(selector_command)
+        with self.subTest(base="commit sha"):
+            self.assert_selected(
+                self.dry_run("client", self.base), "flutter", "a", "b", "c", "via",
+            )
+        with self.subTest(base="empty"):
+            self.assert_same_output(self.dry_run("client", ""), current)
+            self.assert_same_output(self.command(selector_command, ""), current_selector)
+        with self.subTest(base="unset"):
+            self.assert_selected(current, "flutter")
+            self.assertEqual(current_selector.returncode, 0, current_selector.stderr)
+            self.assertEqual(current_selector.stdout, b"")
+            legacy = self.legacy_revision()
+            for name in ("run_tests.sh", "affected_tests.py"):
+                source = subprocess.run(
+                    ["git", "show", f"{legacy}:scripts/{name}"],
+                    cwd=ROOT, check=True, capture_output=True, timeout=30,
+                ).stdout
+                (self.repo / "scripts" / name).write_bytes(source)
+            self.assert_same_output(self.dry_run("client"), current)
+            self.assert_same_output(self.command(selector_command), current_selector)
+
+    def test_server_selects_commit_range_only_with_configured_base(self):
+        self.commit_range("server")
+        with self.subTest(base="commit sha"):
+            self.assert_selected(self.dry_run("server", self.base), "dart", "a", "b", "c")
+        with self.subTest(base="empty"):
+            unset = self.dry_run("server")
+            self.assert_selected(unset, "dart")
+            self.assert_same_output(self.dry_run("server", ""), unset)
+
+            self.change_lib("server", "d")
+            self.assert_selected(self.dry_run("server", ""), "dart", "d")
+            selector_command = ["python3", "scripts/affected_tests.py", "packages/server"]
+            unset_selector = self.command(selector_command)
+            self.assertEqual(unset_selector.returncode, 0, unset_selector.stderr)
+            self.assertEqual(unset_selector.stdout, b"test/d_test.dart\n")
+            self.assert_same_output(self.command(selector_command, ""), unset_selector)
+
+    def test_named_ref_selects_the_same_tests_as_its_commit_sha(self):
+        self.commit_range("client")
+        ref = "refs/alloy/gate-green"
+        self.git("update-ref", ref, self.base)
+        by_ref = self.dry_run("client", ref)
+        self.assertEqual(
+            self.selected_tests(by_ref, "flutter"),
+            self.selected_tests(self.dry_run("client", self.base), "flutter"),
+        )
+        self.assert_selected(by_ref, "flutter", "a", "b", "c", "via")
+
+    def test_range_selection_includes_uncommitted_edits_and_untracked_tests(self):
+        self.commit_range("client")
+        self.change_lib("client", "d")
+        self.write("packages/client/test/new_test.dart", "void main() {}\n")
+        self.assert_selected(self.dry_run("client"), "flutter", "d", "new")
+        self.assert_selected(
+            self.dry_run("client", self.base), "flutter", "a", "b", "c", "via", "d", "new",
+        )
+
+    def test_invalid_base_reports_its_value_before_scheduling_tests(self):
+        self.commit_range("client")
+        self.change_lib("server", "d")
+        self.change_lib("client", "d")
+        for package in ("client", "server"):
+            for base in ("refs/alloy/does-not-exist", "deadbeef"):
+                with self.subTest(package=package, base=base):
+                    result = self.dry_run(package, base)
+                    self.assertNotEqual(result.returncode, 0, result.stderr.decode())
+                    self.assertIn(b"ALLOY_GATE_BASE", result.stderr)
+                    self.assertIn(base.encode(), result.stderr)
+                    self.assertNotRegex(
+                        result.stdout + result.stderr, rb"\b(?:flutter|dart) test\b",
+                    )
+
+    def test_merge_range_selects_importers_from_both_parents(self):
+        self.git("switch", "--quiet", "--create", "side")
+        self.change_lib("client", "b")
+        self.commit("Change b.dart on the side branch")
+        self.git("switch", "--quiet", "main")
+        self.change_lib("client", "a")
+        self.commit("Change a.dart on the main branch")
+        self.git("merge", "--quiet", "--no-ff", "-m", "Merge side branch", "side")
+        self.assert_selected(self.dry_run("client", self.base), "flutter", "a", "b", "via")
+
+    def test_batch_range_selects_tests_after_a_green_run_on_the_same_head(self):
+        self.commit_range("client")
+        snapshot = self.command(["python3", "scripts/affected_tests.py", "--snapshot"])
+        self.assertEqual(snapshot.returncode, 0, snapshot.stderr)
+        tree = snapshot.stdout.decode().strip()
+        self.assertEqual(tree, self.git("rev-parse", "HEAD^{tree}"))
+        path = self.git("rev-parse", "--git-path", "tentura-affected-green-packages-client")
+        self.write(path, f"{self.git('rev-parse', 'HEAD')} {tree}\n")
+
+        message = b"nothing changed since the last green affected run"
+        self.assertIn(message, self.dry_run("client").stderr)
+        result = self.dry_run("client", self.base)
+        self.assertNotIn(message, result.stderr)
+        self.assert_selected(result, "flutter", "a", "b", "c", "via")
+
+
+class AffectedProfileDocumentationTest(unittest.TestCase):
+    def test_gate_base_is_listed_in_operator_documentation(self):
+        guide = (ROOT / "docs/testing-resource-profile.md").read_text()
+        script = (ROOT / "scripts/run_tests.sh").read_text()
+        header = "\n".join(takewhile(
+            lambda line: not line.strip() or line.lstrip().startswith("#"),
+            script.splitlines(),
+        ))
+        self.assertTrue(
+            "ALLOY_GATE_BASE" in guide or "ALLOY_GATE_BASE" in header,
+            "Describe ALLOY_GATE_BASE in the testing resource profile or runner header",
         )
 
 

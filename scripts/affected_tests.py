@@ -78,9 +78,11 @@ config); these rules cover those:
     scripts/ci_changes.py).
 
 Usage (from anywhere):
-  scripts/affected_tests.py <package-dir> [--base REV | --since TREE]
+  scripts/affected_tests.py <package-dir> [--base REV | --range-base SHA | --since TREE]
       Changed files = working tree + untracked vs REV (default HEAD), or vs a
-      tree from --snapshot. Prints the selected `*_test.dart` paths relative
+      tree from --snapshot. --range-base adds the committed changes from
+      SHA..HEAD to the default selection of changed files.
+      Prints the selected `*_test.dart` paths relative
       to the package, one per line; the reason for a whole-package fallback
       goes to stderr.
   scripts/affected_tests.py --snapshot
@@ -1167,8 +1169,10 @@ def _reason_key(reason: str) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("package", nargs="?", help="packages/client or packages/server")
-    ap.add_argument("--base", default="HEAD")
-    ap.add_argument("--since", metavar="TREE")
+    comparison = ap.add_mutually_exclusive_group()
+    comparison.add_argument("--base", default="HEAD")
+    comparison.add_argument("--range-base", metavar="SHA")
+    comparison.add_argument("--since", metavar="TREE")
     ap.add_argument("--snapshot", action="store_true")
     ap.add_argument("--replay", nargs="?", type=int, const=300)
     ap.add_argument("--repo", default=str(REPO))
@@ -1183,13 +1187,16 @@ def main() -> int:
     pkg = (args.package or "").rstrip("/")
     if pkg not in SELECTABLE:
         ap.error(f"package must be one of {', '.join(SELECTABLE)}")
-    base = args.since or args.base
+    base = args.since or args.range_base or args.base
     snapshot_env = _snapshot_env(root) if args.since else None
     changed = (
         _tree_changes(root, args.since, _snapshot_tree(root, snapshot_env), snapshot_env)
         if args.since
         else _working_tree_changes(root, args.base)
     )
+    if args.range_base:
+        committed = _tree_changes(root, args.range_base, "HEAD", None)
+        changed = sorted(set(changed).union(committed))
     graph = Graph(root)
     sel = select(
         graph, pkg, changed,

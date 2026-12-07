@@ -29,6 +29,11 @@
 # manual measurements on an idle machine.
 # The -files profiles expand directories recursively to sorted *_test.dart paths.
 #
+# ALLOY_GATE_BASE sets the base commit SHA or ref for both affected profiles.
+# They select changes in base..HEAD plus working-tree changes (including
+# untracked files), without using the local green-run stamp. Unset or empty
+# uses the usual comparison against HEAD and its stamp. An invalid ref fails.
+#
 # Concurrency: -j = clamp(MemAvailable / per-suite budget, 1, profile cap),
 # read at profile start. Budgets and caps come from the measurements in
 # docs/testing-resource-profile.md: on an idle 16-core / 61 GB machine every
@@ -186,29 +191,38 @@ changed_in() {
 # selected tests passed.
 affected_tests() {
   local -n selected="$1"
-  local pkg="$2" list head s_head s_tree
-  local -a since=()
-  affected_stamp="$(git -C "$ROOT" rev-parse --git-path "tentura-affected-green-${pkg//\//-}" 2>/dev/null || true)"
-  [[ "$affected_stamp" == /* ]] || affected_stamp="$ROOT/$affected_stamp"
-  head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
-  affected_snapshot="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot)"
-  # No HEAD or no snapshot (not a git checkout): no stamp, full selection.
-  if [[ -z "$head" || -z "$affected_snapshot" ]]; then
+  local pkg="$2" list head s_head s_tree base
+  local -a comparison=()
+  if [[ -n "${ALLOY_GATE_BASE:-}" ]]; then
+    if ! base="$(git -C "$ROOT" rev-parse --verify --quiet --end-of-options "${ALLOY_GATE_BASE}^{commit}")"; then
+      log "ALLOY_GATE_BASE does not resolve to a commit: $ALLOY_GATE_BASE"
+      return 1
+    fi
+    comparison=(--range-base "$base")
     affected_snapshot=""
   else
-    affected_snapshot="$head $affected_snapshot"
-  fi
-  if [[ -n "$affected_snapshot" && -z "${AFFECTED_FULL:-}" && -f "$affected_stamp" ]] &&
-    read -r s_head s_tree < "$affected_stamp" && [[ "$s_head" == "$head" ]]; then
-    if [[ "$affected_snapshot" == "$s_head $s_tree" ]]; then
-      log "$pkg: nothing changed since the last green affected run (AFFECTED_FULL=1 reruns)"
-      selected=()
-      return 0
+    affected_stamp="$(git -C "$ROOT" rev-parse --git-path "tentura-affected-green-${pkg//\//-}" 2>/dev/null || true)"
+    [[ "$affected_stamp" == /* ]] || affected_stamp="$ROOT/$affected_stamp"
+    head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
+    affected_snapshot="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot)"
+    # No HEAD or no snapshot (not a git checkout): no stamp, full selection.
+    if [[ -z "$head" || -z "$affected_snapshot" ]]; then
+      affected_snapshot=""
+    else
+      affected_snapshot="$head $affected_snapshot"
     fi
-    since=(--since "$s_tree")
-    log "$pkg: selecting only what changed since the last green affected run on this HEAD (AFFECTED_FULL=1 for all)"
+    if [[ -n "$affected_snapshot" && -z "${AFFECTED_FULL:-}" && -f "$affected_stamp" ]] &&
+      read -r s_head s_tree < "$affected_stamp" && [[ "$s_head" == "$head" ]]; then
+      if [[ "$affected_snapshot" == "$s_head $s_tree" ]]; then
+        log "$pkg: nothing changed since the last green affected run (AFFECTED_FULL=1 reruns)"
+        selected=()
+        return 0
+      fi
+      comparison=(--since "$s_tree")
+      log "$pkg: selecting only what changed since the last green affected run on this HEAD (AFFECTED_FULL=1 for all)"
+    fi
   fi
-  list="$(python3 "$ROOT/scripts/affected_tests.py" "$pkg" "${since[@]}")"
+  list="$(python3 "$ROOT/scripts/affected_tests.py" "$pkg" "${comparison[@]}")" || return "$?"
   mapfile -t selected < <(printf '%s' "$list" | sed '/^$/d')
 }
 

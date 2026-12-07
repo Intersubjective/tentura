@@ -13,7 +13,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from affected_tests import Graph, _schema_changes, _sdl_definitions, _sdl_members, select
+if __package__:
+    from .affected_tests import Graph, _schema_changes, _sdl_definitions, _sdl_members, select
+else:
+    from affected_tests import Graph, _schema_changes, _sdl_definitions, _sdl_members, select
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "affected_tests.py"
