@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/consts.dart';
+import 'package:tentura_server/domain/entity/account_session_entity.dart';
 import 'package:tentura_server/domain/port/session_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 
@@ -38,14 +39,16 @@ final class SessionCase extends UseCaseBase {
   }
 
   /// Resolves the session cookie token to an account id, or null.
-  Future<String?> resolveAccountId(String? sessionToken) async {
+  Future<String?> resolveAccountId(String? sessionToken) async =>
+      (await resolveSession(sessionToken))?.accountId;
+
+  Future<AccountSessionEntity?> resolveSession(String? sessionToken) async {
     if (sessionToken == null || sessionToken.isEmpty) {
       return null;
     }
-    final session = await _sessionRepository.findActiveByTokenHash(
+    return _sessionRepository.findActiveByTokenHash(
       hashToken(sessionToken),
     );
-    return session?.accountId;
   }
 
   Future<void> revokeSession(String? sessionToken) async {

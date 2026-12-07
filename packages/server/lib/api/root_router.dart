@@ -6,7 +6,11 @@ import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
+import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
+import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
+import 'package:tentura_server/domain/use_case/session_case.dart';
 
 import 'controllers/account_credentials_controller.dart';
 import 'controllers/account_profile_controller.dart';
@@ -21,6 +25,7 @@ import 'controllers/health_controller.dart';
 import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
+import 'controllers/oauth/oauth_authorize_controller.dart';
 import 'controllers/oauth/oauth_discovery_controller.dart';
 import 'controllers/qa_email_sink_controller.dart';
 import 'controllers/qa_integration_controller.dart';
@@ -275,15 +280,34 @@ class RootRouter {
     }
 
     if (_env.agentApiEnabled) {
-      late final discovery = OAuthDiscoveryController(
-        Uri.parse(_env.serverUri.origin),
-        AgentResourceRegistry(GetIt.I<AgentAuthRepositoryPort>()),
+      final issuer = Uri.parse(_env.serverUri.origin);
+      late final repository = GetIt.I<AgentAuthRepositoryPort>();
+      late final resources = AgentResourceRegistry(repository);
+      late final discovery = OAuthDiscoveryController(issuer, resources);
+      late final authorize = OAuthAuthorizeController(
+        OAuthAuthorizeCase(
+          repository,
+          resources,
+          GetIt.I<CimdClientResolver>(),
+          GetIt.I<SessionCase>(),
+          GetIt.I<MutatingUnitOfWorkPort>(),
+          termsVersion: _env.agentTermsVersion,
+        ),
+        issuer,
       );
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;
       router
         ..get(
           OAuthDiscoveryController.authorizationServerPath,
           (Request request) => discovery.authorizationServer(request),
+        )
+        ..get(
+          OAuthDiscoveryController.authorizePath,
+          (Request request) => authorize.get(request),
+        )
+        ..post(
+          '${OAuthDiscoveryController.authorizePath}/decision',
+          (Request request) => authorize.decision(request),
         )
         ..get(
           protectedResource,

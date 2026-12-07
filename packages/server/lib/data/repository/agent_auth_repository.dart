@@ -43,6 +43,16 @@ class AgentAuthRepository implements AgentAuthRepositoryPort {
   }
 
   @override
+  Future<AgentRedirectUris?> readRegisteredRedirectUris(String id) async {
+    final clients = _db.agentClients;
+    final query = _db.selectOnly(clients)
+      ..addColumns([clients.redirectUris])
+      ..where(clients.id.equals(id) & clients.kind.equals('cimd').not());
+    final row = await query.getSingleOrNull();
+    return AgentRedirectUris.tryParse(row?.read(clients.redirectUris));
+  }
+
+  @override
   Future<CimdClient?> readCachedCimdClient(
     String id, {
     required DateTime at,
@@ -322,7 +332,11 @@ WHERE client.kind = 'dcr'
   }
 
   @override
-  Future<void> createAuthorization(OAuthAuthorizeRequest request) async {
+  Future<void> createAuthorization(
+    OAuthAuthorizeRequest request, {
+    DateTime? createdAt,
+    OAuthSessionBinding? binding,
+  }) async {
     await _db
         .into(_db.oAuthAuthorizeTransactions)
         .insert(
@@ -334,7 +348,11 @@ WHERE client.kind = 'dcr'
             codeChallenge: request.codeChallenge,
             resource: request.resource,
             scopes: List.of(request.scopes),
+            createdAt: Value.absentIfNull(_pgDate(createdAt)),
             expiresAt: PgDateTime(request.expiresAt),
+            sessionId: Value(binding?.sessionId),
+            userId: Value(binding?.userId),
+            csrfHash: Value(binding?.csrfHash),
           ),
         );
   }
@@ -393,6 +411,39 @@ WHERE client.kind = 'dcr'
           ),
         ) ==
         1;
+  }
+
+  @override
+  Future<bool> consumeAuthorization({
+    required String id,
+    required String sessionTokenHash,
+    required String csrfHash,
+  }) async {
+    // FOR SHARE blocks session revocation until this decision commits.
+    final deleted = await _db.customUpdate(
+      r'''
+WITH live_session AS (
+  SELECT id, account_id, expires_at
+  FROM public.account_session
+  WHERE token_hash = $2 AND revoked_at IS NULL
+  FOR SHARE
+)
+DELETE FROM public.oauth_authorize_tx AS tx
+USING live_session AS session
+WHERE tx.id = $1 AND tx.csrf_hash = $3
+  AND tx.session_id = session.id AND tx.user_id = session.account_id
+  AND tx.expires_at > clock_timestamp()
+  AND session.expires_at > clock_timestamp()
+''',
+      variables: [
+        Variable(UuidValue.fromString(id), PgTypes.uuid),
+        Variable(sessionTokenHash),
+        Variable(csrfHash),
+      ],
+      updates: {_db.oAuthAuthorizeTransactions},
+      updateKind: UpdateKind.delete,
+    );
+    return deleted == 1;
   }
 }
 
