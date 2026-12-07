@@ -5,6 +5,8 @@ import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
+import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 
 import 'controllers/account_credentials_controller.dart';
 import 'controllers/account_profile_controller.dart';
@@ -19,6 +21,7 @@ import 'controllers/health_controller.dart';
 import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
+import 'controllers/oauth/oauth_discovery_controller.dart';
 import 'controllers/qa_email_sink_controller.dart';
 import 'controllers/qa_integration_controller.dart';
 import 'controllers/qa_send_fcm_controller.dart';
@@ -94,24 +97,20 @@ class RootRouter {
 
   final PushActionController _pushActionController;
 
+  static const _mcpPath = '/mcp';
+  static const _agentCorsPaths = {
+    _mcpPath,
+    OAuthDiscoveryController.tokenPath,
+    AgentClientRegistrationController.path,
+    OAuthDiscoveryController.revokePath,
+  };
+
   Handler routeHandler() {
     final router = Router().plus
       ..use(
         logRequests(
           logger: (message, isError) =>
               sanitizedRequestLogger(message, isError: isError),
-        ),
-      )
-      ..use(
-        corsHeaders(
-          headers: {
-            ACCESS_CONTROL_ALLOW_CREDENTIALS: 'false',
-            // Browsers match Origin against scheme://host[:port], not a bare host.
-            ACCESS_CONTROL_ALLOW_ORIGIN: _env.serverUri.origin,
-            ACCESS_CONTROL_ALLOW_HEADERS:
-                'sentry-trace, baggage, content-type, authorization, '
-                '$kHeaderQueryContext, accept, user-agent',
-          },
         ),
       )
       ..use(sentryRequestTracing(env: _env))
@@ -276,13 +275,61 @@ class RootRouter {
     }
 
     if (_env.agentApiEnabled) {
-      router.post(
-        AgentClientRegistrationController.path,
-        (Request request) =>
-            GetIt.I<AgentClientRegistrationController>().post(request),
+      late final discovery = OAuthDiscoveryController(
+        Uri.parse(_env.serverUri.origin),
+        AgentResourceRegistry(GetIt.I<AgentAuthRepositoryPort>()),
       );
+      const protectedResource = OAuthDiscoveryController.protectedResourcePath;
+      router
+        ..get(
+          OAuthDiscoveryController.authorizationServerPath,
+          (Request request) => discovery.authorizationServer(request),
+        )
+        ..get(
+          protectedResource,
+          (Request request) => discovery.protectedResource(_mcpPath),
+        )
+        ..get(
+          '$protectedResource/<resourcePath|.+>',
+          (Request request, String resourcePath) =>
+              discovery.protectedResource('/$resourcePath'),
+        )
+        ..post(
+          AgentClientRegistrationController.path,
+          (Request request) =>
+              GetIt.I<AgentClientRegistrationController>().post(request),
+        );
     }
 
-    return router.call;
+    final apiHandler = corsHeaders(
+      headers: {
+        ACCESS_CONTROL_ALLOW_CREDENTIALS: 'false',
+        ACCESS_CONTROL_ALLOW_ORIGIN: _env.serverUri.origin,
+        ACCESS_CONTROL_ALLOW_HEADERS:
+            'sentry-trace, baggage, content-type, authorization, '
+            '$kHeaderQueryContext, accept, user-agent',
+      },
+    )(router.call);
+    final agentHandler = corsHeaders(
+      headers: const {
+        ACCESS_CONTROL_ALLOW_CREDENTIALS: 'false',
+        ACCESS_CONTROL_ALLOW_ORIGIN: '*',
+        ACCESS_CONTROL_ALLOW_HEADERS:
+            'Authorization, Content-Type, Mcp-Protocol-Version, '
+            'Mcp-Method, Mcp-Name, Mcp-Session-Id',
+        ACCESS_CONTROL_EXPOSE_HEADERS: 'WWW-Authenticate',
+      },
+    )(router.call);
+
+    return (request) {
+      final path = '/${request.url.path}';
+      if (path.startsWith('/api/')) return apiHandler(request);
+      if (_env.agentApiEnabled &&
+          (_agentCorsPaths.contains(path) ||
+              path.startsWith('/.well-known/oauth-'))) {
+        return agentHandler(request);
+      }
+      return router.call(request);
+    };
   }
 }

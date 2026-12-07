@@ -10,7 +10,10 @@ import '../../support/disposable_pg_target.dart';
 
 final agentClientTestOrigin = Uri.parse('https://tentura.test');
 
-Future<Connection> setUpAgentClientDatabase(DisposablePgTarget target) async {
+Future<Connection> setUpAgentClientDatabase(
+  DisposablePgTarget target, {
+  bool? agentApiEnabled = true,
+}) async {
   final session = await setUpDisposablePgWriter(target: target);
   final previousWarning = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -26,7 +29,7 @@ Future<Connection> setUpAgentClientDatabase(DisposablePgTarget target) async {
   await configureDependencies(
     Env(
       environment: Environment.dev,
-      agentApiEnabled: true,
+      agentApiEnabled: agentApiEnabled,
       serverUri: agentClientTestOrigin,
       publicOrigin: agentClientTestOrigin.origin,
       publicKey: Env.kJwtPublicKey,

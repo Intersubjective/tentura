@@ -142,6 +142,11 @@
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
 	}
 
+	@agent_api path /mcp /oauth/* /.well-known/oauth-*
+	handle @agent_api {
+		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
+	}
+
 	handle_path /api/* {
 		reverse_proxy {$HASURA_UPSTREAM:hasura:8080}
 	}
