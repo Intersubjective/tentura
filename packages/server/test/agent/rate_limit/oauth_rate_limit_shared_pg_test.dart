@@ -4,6 +4,7 @@ library;
 import 'dart:isolate';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/root_router.dart';
@@ -26,10 +27,14 @@ Future<void> main() async {
     return;
   }
 
+  late Connection writer;
+  setUpAll(() async {
+    writer = await setUpAgentClientDatabase(target);
+  });
+
   test(
     'two server instances share the same registration allowance in Postgres',
     () async {
-      final writer = await setUpAgentClientDatabase(target);
       final first = (await getIt.getAsync<RootRouter>()).routeHandler();
       for (var i = 0; i < 5; i++) {
         await expectOAuthJson(await registerClient(first), 201);

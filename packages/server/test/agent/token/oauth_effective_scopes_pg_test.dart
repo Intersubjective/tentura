@@ -5,6 +5,7 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../authorize/oauth_authorize_pg_fixture.dart';
 import 'oauth_token_pg_fixture.dart';
 
 Future<void> main() async {
@@ -18,10 +19,14 @@ Future<void> main() async {
     return;
   }
 
+  late OAuthAuthorizeFixture fixture;
+  setUpAll(() async {
+    fixture = await startTokenFixture(target);
+  });
+
   test(
     'an existing access token follows grant narrowing within its issued scopes',
     () async {
-      final fixture = await startTokenFixture(target);
       final code = await fixture.approveCode();
       final issued = await fixture.seedFamilyForCode(code);
       final active = await fixture.lookupAccess(issued.access);
