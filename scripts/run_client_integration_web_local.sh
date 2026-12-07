@@ -393,6 +393,9 @@ for target in "${TARGETS[@]}"; do
       integration_test/constellation_placeholder_tag_focus_phone_test.dart | \
       integration_test/constellation_trust_chain_edges_phone_test.dart)
         browser_dimension="375x806" ;;
+      # Exercise the recipient picker and Inbox delivery at a 375x667 viewport.
+      integration_test/request_lifecycle_create_forward_inbox_test.dart)
+        browser_dimension="375x806" ;;
       # Asserts a 375x667 app viewport for Russian fact history.
       integration_test/fact_history_phone_web_test.dart)
         browser_dimension="375x806" ;;
