@@ -1,12 +1,10 @@
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/disposable_pg_target.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
+import 'mcp_transport_fixture.dart';
 
 /// Declares a test method through server-side Shelf context. HTTP clients
 /// cannot supply this context.
@@ -38,29 +36,15 @@ final class McpTestMethod {
 }
 
 final class McpPgFixture {
-  McpPgFixture(this.oauth, {required Map<String, Object> requestContext}) {
-    final client = MockClient((request) async {
-      final response = await oauth.api(
-        Request(
-          request.method,
-          request.url,
-          headers: request.headers,
-          body: request.bodyBytes,
-          context: requestContext,
-        ),
+  McpPgFixture(this.oauth, {required Map<String, Object> requestContext})
+    : probe = createMcpProbe(
+        oauth.api,
+        Uri.parse(oauth.origin),
+        requestContext: requestContext,
       );
-      return http.Response.bytes(
-        await response.read().expand((chunk) => chunk).toList(),
-        response.statusCode,
-        headers: response.headers,
-      );
-    });
-    addTearDown(client.close);
-    probe = McpProbe(client, Uri.parse(oauth.origin));
-  }
 
   final OAuthAuthorizeFixture oauth;
-  late final McpProbe probe;
+  final McpProbe probe;
 
   static Future<void> register(
     String name,

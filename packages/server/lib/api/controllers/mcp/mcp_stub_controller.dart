@@ -7,24 +7,31 @@ import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 
 import '../oauth/oauth_discovery_controller.dart';
+import 'mcp_registry.dart';
 
 typedef _ScopedMethod = ({
   List<String> requiredScopes,
   Map<String, Object?> Function() invoke,
 });
 
-/// Stateless HTTP entry point for the MCP handshake and ping.
+/// Stateless HTTP entry point for MCP.
 final class McpStubController {
   const McpStubController({
     required this._resource,
     required this._publicOrigin,
     required this._resources,
     required this._bearer,
+    this._registry = const McpRegistry.empty(),
   });
 
   static const _legacyVersion = '2025-11-25';
   static const _currentVersion = '2026-07-28';
   static const _serverInfo = {'name': 'Tentura', 'version': '1.0.0'};
+  static const _capabilities = {
+    'tools': <String, Object?>{},
+    'resources': <String, Object?>{},
+    'prompts': <String, Object?>{},
+  };
   static final _bearerHeader = RegExp(
     r'^Bearer +([A-Za-z0-9_-]{43})$',
     caseSensitive: false,
@@ -34,6 +41,7 @@ final class McpStubController {
   final Uri _publicOrigin;
   final AgentResourceRegistry _resources;
   final AgentBearerCase _bearer;
+  final McpRegistry _registry;
 
   Response get(Request request) => Response(405, headers: {'allow': 'POST'});
 
@@ -67,6 +75,11 @@ final class McpStubController {
       );
     }
 
+    final revision = request.headers['mcp-protocol-version'] ?? _legacyVersion;
+    if (revision != _legacyVersion && revision != _currentVersion) {
+      return Response.badRequest();
+    }
+
     final Object? body;
     try {
       body = jsonDecode(await request.readAsString());
@@ -85,46 +98,143 @@ final class McpStubController {
       return _error(id, -32600, 'Invalid Request');
     }
 
-    final hasId = body.containsKey('id');
-    final builtin = switch (method) {
-      'initialize' => const <String, Object?>{
-        'protocolVersion': _legacyVersion,
-        'capabilities': <String, Object?>{},
-        'serverInfo': _serverInfo,
-      },
-      'server/discover' => const <String, Object?>{
-        'resultType': 'complete',
-        'supportedVersions': [_currentVersion, _legacyVersion],
-        'capabilities': <String, Object?>{},
-        '_meta': {'io.modelcontextprotocol/serverInfo': _serverInfo},
-      },
-      'ping' => const <String, Object?>{},
-      'notifications/initialized' when !hasId => const <String, Object?>{},
+    final params = body['params'] ?? const <String, Object?>{};
+    if (params is! Map<String, Object?>) {
+      return _error(id, -32602, 'Invalid params');
+    }
+    final targetField = switch (method) {
+      'tools/call' || 'prompts/get' => 'name',
+      'resources/read' => 'uri',
       _ => null,
     };
-
-    Map<String, Object?> result;
-    if (builtin != null) {
-      result = builtin;
-    } else {
-      // Only a test harness supplies this context. It has no HTTP input.
-      final registrations = request.context['tentura.test.mcpMethods'];
-      final handler = registrations is Map<String, _ScopedMethod>
-          ? registrations[method]
-          : null;
-      if (handler == null) return _error(id, -32601, 'Method not found');
-
-      if (!handler.requiredScopes.every(principal.effectiveScopes.contains)) {
-        final scopes = handler.requiredScopes.join(' ');
-        return Response.forbidden(
-          null,
-          headers: {
-            'www-authenticate':
-                'Bearer error="insufficient_scope", scope="$scopes"',
-          },
-        );
+    final target = params[targetField];
+    if (revision == _currentVersion) {
+      if (request.headers['mcp-method'] != method) {
+        return _error(id, -32020, 'Mcp-Method mismatch', statusCode: 400);
       }
-      result = handler.invoke();
+      if (targetField != null) {
+        final name = _decodeNameHeader(request.headers['mcp-name']);
+        if (name == null || name != target) {
+          return _error(id, -32020, 'Mcp-Name mismatch', statusCode: 400);
+        }
+      }
+    }
+    if (targetField != null && (target is! String || target.isEmpty)) {
+      return _error(id, -32602, 'Invalid params');
+    }
+
+    final hasId = body.containsKey('id');
+    final registry = _registryFor(request);
+    final effectiveScopes = principal.effectiveScopes;
+    bool permits(List<String> required) =>
+        required.every(effectiveScopes.contains);
+
+    final Map<String, Object?> result;
+    switch (method) {
+      case 'initialize':
+        result = const {
+          'protocolVersion': _legacyVersion,
+          'capabilities': _capabilities,
+          'serverInfo': _serverInfo,
+        };
+      case 'server/discover':
+        result = const {
+          'resultType': 'complete',
+          'supportedVersions': [_currentVersion, _legacyVersion],
+          'capabilities': _capabilities,
+          '_meta': {'io.modelcontextprotocol/serverInfo': _serverInfo},
+        };
+      case 'ping':
+      case 'notifications/initialized' when !hasId:
+        result = const {};
+      case 'tools/list':
+        result = {
+          'tools': [
+            for (final MapEntry(key: name, value: tool)
+                in registry.tools.entries)
+              if (permits(tool.requiredScopes))
+                {
+                  'name': name,
+                  'title': tool.title,
+                  'inputSchema': tool.inputSchema,
+                  'outputSchema': tool.outputSchema,
+                  'annotations': {
+                    'readOnlyHint': tool.readOnlyHint,
+                    'openWorldHint': tool.openWorldHint,
+                    'destructiveHint': tool.destructiveHint,
+                  },
+                },
+          ],
+        };
+      case 'tools/call':
+        final tool = registry.tools[target];
+        if (tool == null) return _error(id, -32602, 'Unknown tool');
+        if (!permits(tool.requiredScopes)) {
+          return _insufficientScope(tool.requiredScopes);
+        }
+        final arguments = params['arguments'] ?? const <String, Object?>{};
+        if (arguments is! Map<String, Object?>) {
+          return _error(id, -32602, 'Invalid params');
+        }
+        final output = await tool.invoke(arguments);
+        result = {
+          'structuredContent': output,
+          'content': [
+            {'type': 'text', 'text': jsonEncode(output)},
+          ],
+        };
+      case 'resources/list':
+        result = {
+          'resources': [
+            for (final resource in registry.resources.values)
+              {
+                'uri': resource.uri,
+                'name': resource.name,
+                'mimeType': resource.mimeType,
+              },
+          ],
+        };
+      case 'resources/read':
+        final resource = registry.resources[target];
+        if (resource == null) return _error(id, -32002, 'Resource not found');
+        result = {
+          'contents': [
+            {
+              'uri': resource.uri,
+              'mimeType': resource.mimeType,
+              'text': resource.text,
+            },
+          ],
+        };
+      case 'prompts/list':
+        result = {
+          'prompts': [
+            for (final prompt in registry.prompts.values)
+              {'name': prompt.name, 'title': prompt.title},
+          ],
+        };
+      case 'prompts/get':
+        final prompt = registry.prompts[target];
+        if (prompt == null) return _error(id, -32602, 'Unknown prompt');
+        result = {
+          'messages': [
+            {
+              'role': 'user',
+              'content': {'type': 'text', 'text': prompt.text},
+            },
+          ],
+        };
+      default:
+        // Only a test harness supplies this context. It has no HTTP input.
+        final registrations = request.context['tentura.test.mcpMethods'];
+        final handler = registrations is Map<String, _ScopedMethod>
+            ? registrations[method]
+            : null;
+        if (handler == null) return _error(id, -32601, 'Method not found');
+        if (!permits(handler.requiredScopes)) {
+          return _insufficientScope(handler.requiredScopes);
+        }
+        result = handler.invoke();
     }
 
     final response = hasId ? _json(id, 'result', result) : Response(202);
@@ -132,15 +242,63 @@ final class McpStubController {
     return response;
   }
 
-  static Response _error(Object? id, int code, String message) =>
-      _json(id, 'error', {'code': code, 'message': message});
+  // Shelf context is set by the server or an in-process fixture.
+  McpRegistry _registryFor(Request request) => switch (request.context) {
+    {
+      'tentura.test.mcpTools': final Map<String, McpTool> tools,
+      'tentura.test.mcpResources': final Map<String, McpResource> resources,
+      'tentura.test.mcpPrompts': final Map<String, McpPrompt> prompts,
+    } =>
+      McpRegistry(tools: tools, resources: resources, prompts: prompts),
+    _ => _registry,
+  };
+
+  static Response _insufficientScope(
+    List<String> requiredScopes,
+  ) => Response.forbidden(
+    null,
+    headers: {
+      'www-authenticate':
+          'Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"',
+    },
+  );
+
+  static String? _decodeNameHeader(String? value) {
+    const prefix = '=?base64?';
+    const suffix = '?=';
+    if (value == null || !value.startsWith(prefix) || !value.endsWith(suffix)) {
+      return value;
+    }
+    if (value.length < prefix.length + suffix.length) return null;
+    try {
+      return utf8.decode(
+        base64.decode(
+          value.substring(prefix.length, value.length - suffix.length),
+        ),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static Response _error(
+    Object? id,
+    int code,
+    String message, {
+    int statusCode = 200,
+  }) => _json(id, 'error', {
+    'code': code,
+    'message': message,
+  }, statusCode: statusCode);
 
   static Response _json(
     Object? id,
     String field,
-    Map<String, Object?> value,
-  ) => Response.ok(
-    jsonEncode({'jsonrpc': '2.0', 'id': id, field: value}),
+    Map<String, Object?> value, {
+    int statusCode = 200,
+  }) => Response(
+    statusCode,
+    body: jsonEncode({'jsonrpc': '2.0', 'id': id, field: value}),
     headers: const {kHeaderContentType: kContentApplicationJson},
   );
 }

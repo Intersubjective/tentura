@@ -44,13 +44,13 @@ Future<void> main() => McpPgFixture.register('methods', (fixture) {
       await harness.probe.ping((await harness.issue()).access);
     });
 
-    for (final (method, id) in [('tools/list', 42), ('foo/bar', 'unknown')]) {
+    for (final id in <Object>[42, 'unknown']) {
       test(
-        'returns method not found with the request id for $method',
+        'returns method not found with the request id $id',
         () async {
           final harness = fixture();
           final response = await harness.probe.post(
-            method,
+            'foo/bar',
             token: (await harness.issue()).access,
             revision: '2025-11-25',
             id: id,
