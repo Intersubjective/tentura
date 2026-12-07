@@ -210,6 +210,41 @@ void main() {
         contains('Malformed server response'),
       );
     });
+
+    test('typed empty HTTP body on 200 maps to connectivity loss', () {
+      final mapped = mapRemoteFailure(const HttpResponseEmptyException(200));
+      expect(mapped, isA<ConnectionUplinkException>());
+      expect(isTransientRemoteFailure(mapped), isTrue);
+    });
+
+    test('typed empty HTTP body on 401 still maps to auth loss', () {
+      expect(
+        mapRemoteFailure(const HttpResponseEmptyException(401)),
+        isA<AuthSessionLostException>(),
+      );
+    });
+
+    test('typed empty HTTP body on 502 preserves the HTTP status', () {
+      final mapped = mapRemoteFailure(const HttpResponseEmptyException(502));
+      expect(mapped, isA<ServerStatusException>());
+      expect((mapped as ServerStatusException).statusCode, 502);
+    });
+
+    test(
+      'zero-byte JSON decode failure maps to connectivity, not malformed text',
+      () {
+        final mapped = mapRemoteFailure(
+          const ResponseFormatException(
+            originalException: FormatException(
+              'Unexpected end of input (at character 1)',
+              '',
+              0,
+            ),
+          ),
+        );
+        expect(mapped, isA<ConnectionUplinkException>());
+      },
+    );
   });
 
   group('mapRemoteFailure — auth-loss shapes', () {
