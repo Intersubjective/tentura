@@ -444,7 +444,7 @@ void main() {
         _start,
       );
 
-      expect(_lifetime('осталось 5 ч'), findsOneWidget);
+      expect(_lifetime('осталось 6 ч'), findsOneWidget);
       expect(find.text('в архиве'), findsNothing);
     });
 

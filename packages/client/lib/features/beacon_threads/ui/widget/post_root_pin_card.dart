@@ -267,12 +267,14 @@ class _ExpandedBody extends StatelessWidget {
     final body = (message?.body ?? pin.excerpt).trim();
     final attachments = message?.attachments ?? const [];
     final metaStyle = TenturaText.bodySmall(tt.textMuted);
-    final lifetime = postLifetimeLineForDeadline(
+    final lifetimeMetadata = postLifetimePlateMetadataForDeadline(
       l10n,
       now: now,
       expiresAt: expiresAt,
       archived: archived,
+      visible: true,
     );
+    final lifetime = lifetimeMetadata.label;
     final metrics = computeTrailingMetaMetrics(
       dateLine: '',
       metaStyle: metaStyle,
@@ -313,11 +315,10 @@ class _ExpandedBody extends StatelessWidget {
                         if (lifetime.isNotEmpty) ...[
                           SizedBox(width: tt.tightGap),
                           Flexible(
-                            child: Text(
+                            child: TenturaStatusText(
                               lifetime,
+                              tone: lifetimeMetadata.tone,
                               maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: metaStyle,
                             ),
                           ),
                         ],
