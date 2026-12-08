@@ -14,6 +14,7 @@ Color tenturaToneColor(TenturaTokens tt, TenturaTone tone) => switch (tone) {
   TenturaTone.good => tt.good,
   TenturaTone.warn => tt.warn,
   TenturaTone.danger => tt.danger,
+  TenturaTone.emphasis => tt.text,
 };
 
 /// Colored status line: compact sans (see [TenturaText.status]), no Container/Chip.

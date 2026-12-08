@@ -6,4 +6,5 @@ enum TenturaTone {
   good,
   warn,
   danger,
+  emphasis,
 }

@@ -67,7 +67,9 @@ void _expectPrimaryFocusOnScope() {
 
 Finder _requirementsInkWell() => find.ancestor(
   of: find.text('Requirements'),
-  matching: find.byType(InkWell),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is InkWell && widget.onTap != null,
+  ),
 );
 
 Finder _timingFieldInkWell() => find.ancestor(

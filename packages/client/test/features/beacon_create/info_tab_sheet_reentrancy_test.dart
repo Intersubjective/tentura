@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:mockito/mockito.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
@@ -98,8 +98,13 @@ void main() {
   /// Fires the row's tap handler directly. A real tap would hit the modal
   /// barrier while an overlay is up, but a second handler call can still
   /// arrive from a queued tap, a keyboard activation or a double-click.
-  void activateRow(WidgetTester tester, Key rowKey) =>
-      tester.widget<InkWell>(find.byKey(rowKey)).onTap!();
+  void activateRow(WidgetTester tester, Key rowKey) {
+    final onTap = switch (tester.widget(find.byKey(rowKey))) {
+      TenturaMenuTile(:final onTap) || InkWell(:final onTap) => onTap,
+      final widget => fail('Expected a tappable Details row, found $widget'),
+    };
+    onTap!();
+  }
 
   BeaconCreateCubit buildCubit({FakeBeaconWritePort? write}) =>
       cubit = BeaconCreateCubit(
