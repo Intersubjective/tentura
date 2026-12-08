@@ -84,13 +84,17 @@ bool _sizesPoolAboveOne(String source, {bool fixture = false}) {
     r'maxConnectionCount:\s*maxConnectionCount'
     r'(?:\s*\?\?\s*testPoolSizeOverride\(\))?\s*[,)]',
   );
+  // Like a literal maxConnectionCount of 1, this map entry caps the pool.
+  final environmentSizing = RegExp(
+    r'''POSTGRES_MAXCONN(?!['"]\s*:\s*(?:'1'|"1")\s*[,}])''',
+  );
   return sizing.allMatches(source).any((m) {
         return m.group(1) != '1' &&
             !(forwardsOptionalSize &&
                 forwardedSize.matchAsPrefix(source, m.start) != null);
       }) ||
       source.contains('pgMaxConnectionCount') ||
-      source.contains('POSTGRES_MAXCONN');
+      environmentSizing.hasMatch(source);
 }
 
 final _tagDeclarations = [
