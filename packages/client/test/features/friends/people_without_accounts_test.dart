@@ -35,7 +35,6 @@ import 'package:tentura/features/friends/data/repository/friends_remote_reposito
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
-import 'package:tentura/features/friends/ui/widget/pending_invites_empty_state.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -1559,11 +1558,11 @@ Future<Finder> _pumpEmptyPendingInvitations(
       child: const FriendsScreen(initialTab: kHomeTabInvitations),
     ),
   );
-  final empty = find.byType(PendingInvitesEmptyState);
-  await _pumpUntil(tester, () => empty.evaluate().isNotEmpty);
-  expect(empty, findsOneWidget);
+  final title = find.text(lookupL10n(locale).friendsInvitesPendingEmptyTitle);
+  await _pumpUntil(tester, () => title.evaluate().isNotEmpty);
+  expect(title, findsOneWidget);
   expect(screen.calls(_invitationsQuery), isNotEmpty);
-  return empty;
+  return find.byType(TenturaEmptyState);
 }
 
 Future<void> _withPeopleScreen(

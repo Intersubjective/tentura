@@ -18,6 +18,7 @@ import 'package:tentura/features/beacon_threads/ui/room_fact_authoring.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_fact_composer_sheet.dart';
 import 'package:tentura/ui/beacon/beacon_room_lease.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_unavailable_body.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_focus_request.dart';
 import 'package:tentura/features/forward/ui/widget/beacon_invite_flow.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
@@ -89,9 +90,7 @@ class PostViewScreen extends StatefulWidget {
 }
 
 class _PostViewScreenState extends State<PostViewScreen> {
-  late final BeaconRoomLease _roomLease = BeaconRoomLease(
-    host: context.read<ThreadHostCubit>(),
-  );
+  late final BeaconRoomLease _roomLease;
 
   // Re-evaluates the countdown and the author's lifetime actions at the
   // deadline and during the last hour, with no network event.
@@ -105,6 +104,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
   @override
   void initState() {
     super.initState();
+    _roomLease = BeaconRoomLease(host: context.read<ThreadHostCubit>());
     _watchDeadline(context.read<PostViewCubit>().state);
   }
 
@@ -120,6 +120,14 @@ class _PostViewScreenState extends State<PostViewScreen> {
     super.dispose();
   }
 
+  void _leave() => unawaited(
+    leavePostDetailScreen(
+      context,
+      beaconId: widget.id,
+      retargetOwnerHomeTab: widget.retargetOwnerHomeTabOnLeave,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<PostViewCubit>();
@@ -128,6 +136,15 @@ class _PostViewScreenState extends State<PostViewScreen> {
       listenWhen: (p, c) => p.beacon.expiresAt != c.beacon.expiresAt,
       listener: (_, state) => _watchDeadline(state),
       builder: (context, state) {
+        if (state is PostViewUnavailable) {
+          return Scaffold(
+            body: BeaconUnavailableBody.post(
+              authorName: state.authorName,
+              onRetry: () => unawaited(cubit.fetch()),
+              onGoBack: cubit.onClose ?? _leave,
+            ),
+          );
+        }
         final now = cubit.now();
         final title = _Title(
           state: state,
@@ -142,14 +159,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
             leading: widget.inPane
                 ? null
                 : BackButton(
-                    onPressed: () => unawaited(
-                      leavePostDetailScreen(
-                        context,
-                        beaconId: widget.id,
-                        retargetOwnerHomeTab:
-                            widget.retargetOwnerHomeTabOnLeave,
-                      ),
-                    ),
+                    onPressed: _leave,
                   ),
             actions: [
               if (state.beacon.viewerCanForwardAt(now))

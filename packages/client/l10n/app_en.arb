@@ -3821,6 +3821,8 @@
   "@beaconViewUnavailableBody": {
     "context": "BeaconViewScreen"
   },
+  "postViewUnavailableTitle": "Post unavailable",
+  "postViewUnavailableBody": "We couldn't load this post. It may have been removed, or your account may not have access.",
   "beaconViewLoadErrorBody": "Something went wrong while loading this request. Check your connection and try again.",
   "@beaconViewLoadErrorBody": {
     "context": "BeaconViewScreen"

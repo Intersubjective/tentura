@@ -9,6 +9,7 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon/domain/exception.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/favorites/data/repository/favorites_remote_repository.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -59,6 +60,17 @@ class PostViewState extends StateBase {
     forwardEdges: forwardEdges ?? this.forwardEdges,
     status: status ?? this.status,
   );
+}
+
+/// The Post read returned no content. Keep the last known author for attribution.
+final class PostViewUnavailable extends PostViewState {
+  const PostViewUnavailable({required super.beacon})
+    : super(status: const StateIsSuccess());
+
+  String? get authorName {
+    final name = beacon.author.shownName;
+    return name.isEmpty ? null : name;
+  }
 }
 
 /// Hosts a Post's room: loads the beacon itself and nothing Request-only.
@@ -155,10 +167,21 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
       final beacon = await _beaconRepository.fetchBeaconById(beaconId);
       if (isClosed) return;
       emit(state.copyWith(beacon: beacon, status: const StateIsSuccess()));
+    } on BeaconFetchException {
+      if (!isClosed) {
+        emit(
+          PostViewUnavailable(
+            beacon: _emptyBeacon.copyWith(id: beaconId, author: author),
+          ),
+        );
+      }
+      return;
     } on Object catch (e) {
       if (isClosed) return;
       _effects.emit(ShowError(e));
-      emit(state.copyWith(status: const StateIsSuccess()));
+      if (state is! PostViewUnavailable) {
+        emit(state.copyWith(status: const StateIsSuccess()));
+      }
       return;
     }
     await _fetchExtras();
@@ -290,7 +313,7 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
     } on Object catch (_) {
       // Keep whatever was already loaded.
     }
-    if (isClosed) return;
+    if (isClosed || state is PostViewUnavailable) return;
     final isAuthor = state.beacon.author.id == myProfile.id;
     emit(
       PostViewState(

@@ -3471,6 +3471,8 @@
   "@beaconViewUnavailableBody": {
     "context": "BeaconViewScreen"
   },
+  "postViewUnavailableTitle": "Пост недоступен",
+  "postViewUnavailableBody": "Не удалось загрузить этот пост. Возможно, он удалён или у вашего аккаунта нет доступа.",
   "beaconViewLoadErrorBody": "При загрузке запроса произошла ошибка. Проверьте подключение и повторите попытку.",
   "@beaconViewLoadErrorBody": {
     "context": "BeaconViewScreen"

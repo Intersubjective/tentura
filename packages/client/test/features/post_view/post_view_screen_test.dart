@@ -25,6 +25,7 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
@@ -60,6 +61,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
 
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/graph_trust_write_fixture.dart';
@@ -334,6 +338,8 @@ Future<_Harness> _pumpPost(
   PostSummary? summary,
   Size surface = const Size(700, 900),
   double textScale = 1,
+  BeaconRepository? wireRepository,
+  bool expectRoom = true,
   Locale locale = const Locale('ru'),
 }) async {
   final getIt = GetIt.I;
@@ -360,7 +366,7 @@ Future<_Harness> _pumpPost(
   final cubit = PostViewCubit(
     id: _postId,
     myProfile: viewer,
-    beaconRepository: repository,
+    beaconRepository: wireRepository ?? repository,
     effects: effects,
   );
   addTearDown(cubit.close);
@@ -463,12 +469,16 @@ Future<_Harness> _pumpPost(
       ),
     ),
   );
-  for (var i = 0; i < 60; i++) {
-    await tester.pump(const Duration(milliseconds: 16));
-    if (find.byType(BeaconRoomBody).evaluate().isNotEmpty) break;
+  if (expectRoom) {
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (find.byType(BeaconRoomBody).evaluate().isNotEmpty) break;
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(BeaconRoomBody), findsOneWidget);
+  } else {
+    await tester.pump(const Duration(milliseconds: 100));
   }
-  await tester.pump(const Duration(milliseconds: 100));
-  expect(find.byType(BeaconRoomBody), findsOneWidget);
 
   return _Harness(
     repository: repository,
@@ -563,8 +573,193 @@ Finder _rootBubbleText() => find.descendant(
   ),
 );
 
+Map<String, dynamic> _readablePostWire(String author) {
+  const emptyOffers = {
+    '__typename': 'beacon_help_offer_aggregate',
+    'aggregate': null,
+  };
+  return {
+    '__typename': 'beacon',
+    'id': _postId,
+    'title': '',
+    'description': _rootText,
+    'needs': '',
+    'tags': '',
+    'kind': 1,
+    'status': BeaconStatus.open.smallintValue,
+    'forward_policy': 1,
+    'cover_source': 0,
+    'created_at': _createdAt.toIso8601String(),
+    'updated_at': _createdAt.toIso8601String(),
+    'post_root_message_id': _rootId,
+    'is_discoverable': false,
+    'author': {
+      '__typename': 'user',
+      'id': _author.id,
+      'display_name': author,
+      'description': '',
+      'scores': <Object>[],
+    },
+    'beacon_images': <Object>[],
+    'post_draft_attachments': <Object>[],
+    'active_help_offers': <Object>[],
+    'participant_help_offers': <Object>[],
+    'admitted_helpers': <Object>[],
+    'help_offers_aggregate': emptyOffers,
+    'unanswered_help_offers': emptyOffers,
+    'admitted_helpers_aggregate': emptyOffers,
+  };
+}
+
+// Resolve the Post translations once the unavailable surface exists.
+(String, String) _unavailablePostCopy(dynamic l10n) {
+  try {
+    return (
+      l10n.postViewUnavailableTitle as String,
+      l10n.postViewUnavailableBody as String,
+    );
+  } on NoSuchMethodError {
+    fail('Post unavailable title and body are missing from the locale.');
+  }
+}
+
 void main() {
   final l10n = lookupL10n(const Locale('ru'));
+
+  for (final language in ['en', 'ru']) {
+    for (final author in ['Ann', null]) {
+      testWidgets(
+        'Unavailable Post uses distinct localized copy and recovery actions '
+        '($language, ${author == null ? 'unknown' : 'known'} author)',
+        (tester) async {
+          final locale = Locale(language);
+          final translations = lookupL10n(locale);
+          final sent = <WireSent>[];
+          const readOperation = 'BeaconFetchById';
+          Iterable<Object?> requestedPosts() => sent
+              .where((call) => call.operationName == readOperation)
+              .map((call) => call.variables['id']);
+          var readable = author != null;
+
+          Future<void> waitForReads(int count) async {
+            for (var i = 0; i < 50 && requestedPosts().length < count; i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+              await tester.pump(const Duration(milliseconds: 20));
+            }
+            await tester.pumpAndSettle();
+            expect(requestedPosts(), List.filled(count, _postId));
+          }
+
+          await tester.runAsync(() async {
+            await withRemoteWire(
+              const {},
+              sent,
+              (remote) async {
+                final realtime = TestRealtimeSyncPort();
+                final repository = BeaconRepository(remote, realtime);
+                addTearDown(realtime.dispose);
+                addTearDown(repository.dispose);
+                final post = await _pumpPost(
+                  tester,
+                  beacon: _post(),
+                  viewer: _reader,
+                  surface: kPhoneSurface,
+                  locale: locale,
+                  wireRepository: repository,
+                  expectRoom: readable,
+                );
+                expect(requestedPosts(), [_postId]);
+                var reads = 1;
+                if (author != null) {
+                  expect(post.cubit.state.beacon.author.shownName, author);
+                  // The author is known from the earlier successful load.
+                  // The missing Post response contains no author data.
+                  readable = false;
+                  realtime.emitChange(
+                    const RealtimeEntityChange(
+                      kind: RealtimeEntityKind.beacon,
+                      aggregateId: _postId,
+                      operation: RealtimeOperation.update,
+                      source: RealtimeChangeSource.serverInvalidation,
+                    ),
+                  );
+                  await waitForReads(++reads);
+                }
+                expect(tester.takeException(), isNull);
+
+                final empty = find.byType(TenturaEmptyState);
+                expect(empty, findsOneWidget);
+                Finder inside(Finder matching) =>
+                    find.descendant(of: empty, matching: matching);
+                final (title, body) = _unavailablePostCopy(translations);
+                expect(title, isNot(translations.beaconHudBeaconUnavailable));
+                expect(body, isNot(translations.beaconViewUnavailableBody));
+                expect(inside(find.text(title)), findsOneWidget);
+                expect(inside(find.text(body)), findsOneWidget);
+                final authorLine = find.descendant(
+                  of: find.byType(PostViewScreen),
+                  matching: find.byType(TenturaMetaText),
+                );
+                expect(
+                  authorLine,
+                  author == null ? findsNothing : findsOneWidget,
+                );
+                if (author != null) {
+                  expect(
+                    find.descendant(
+                      of: authorLine,
+                      matching: find.text(
+                        translations.beaconViewAuthorLine(author),
+                      ),
+                    ),
+                    findsOneWidget,
+                  );
+                }
+                final glyph = inside(find.byIcon(Icons.error_outline));
+                expect(glyph, findsOneWidget);
+                expect(
+                  tester.widget<Icon>(glyph).color,
+                  tester.element(glyph).tt.danger,
+                );
+
+                final retry = inside(find.byKey(TenturaEmptyState.actionKey));
+                expect(
+                  find.descendant(
+                    of: retry,
+                    matching: find.text(translations.myWorkRetry),
+                  ),
+                  findsOneWidget,
+                );
+                await tester.tap(retry);
+                await waitForReads(++reads);
+                expect(post.navigator.named('leavePostDetail'), isEmpty);
+
+                final back = inside(
+                  find.widgetWithText(
+                    TenturaTextAction,
+                    translations.beaconViewErrorGoBack,
+                  ),
+                );
+                expect(back, findsOneWidget);
+                await tester.tap(back);
+                await tester.pumpAndSettle();
+                expect(post.navigator.named('leavePostDetail'), hasLength(1));
+                expect(requestedPosts(), List.filled(reads, _postId));
+              },
+              responseFor: (call) async {
+                expect(call.operationName, readOperation);
+                return {
+                  '__typename': 'query_root',
+                  'beacon_by_pk': readable ? _readablePostWire(author!) : null,
+                  'blocked_request_author': <Object>[],
+                };
+              },
+            ).timeout(const Duration(seconds: 15));
+          });
+        },
+      );
+    }
+  }
 
   group('Post app bar', () {
     testWidgets('title is the root excerpt, without the author', (

@@ -38,7 +38,6 @@ import '../invite_pending_subtitle.dart';
 import '../invite_pending_title.dart';
 import '../widget/accepted_invite_list_tile.dart';
 import '../widget/friends_app_bar_actions.dart';
-import '../widget/pending_invites_empty_state.dart';
 import '../widget/people_ordered_list.dart';
 import '../widget/people_without_accounts.dart';
 
@@ -746,24 +745,23 @@ class _InvitesSegmentList extends StatelessWidget {
         if (segmentInvites.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Padding(
-              padding: tt.cardPadding,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: tt.contentMaxWidth ?? 320,
+            child: isAccepted
+                ? TenturaEmptyState(
+                    icon: Icons.check_circle_outline,
+                    title: l10n.friendsInvitesAcceptedEmptyTitle,
+                    body: l10n.friendsInvitesAcceptedEmptyBody,
+                    secondaryActionLabel:
+                        l10n.friendsInvitesAcceptedEmptyBackToPending,
+                    onSecondaryAction: onSwitchToPending,
+                  )
+                : TenturaEmptyState(
+                    icon: Icons.person_add_alt_1_outlined,
+                    title: l10n.friendsInvitesPendingEmptyTitle,
+                    body: l10n.friendsInvitesPendingEmptyBody,
+                    actionLabel: l10n.personCreateEntry,
+                    actionIcon: Icons.person_add_alt_1,
+                    onAction: onCreateInvitation,
                   ),
-                  child: isAccepted
-                      ? _AcceptedEmptyState(
-                          l10n: l10n,
-                          onSwitchToPending: onSwitchToPending,
-                        )
-                      : PendingInvitesEmptyState(
-                          onCreateInvitation: onCreateInvitation,
-                        ),
-                ),
-              ),
-            ),
           )
         else ...[
           if (peopleInvites.isNotEmpty &&
@@ -937,55 +935,6 @@ class _InvitesSegmentList extends StatelessWidget {
         link: inviteShareUri(invitation.id),
         caption: forBeacon ? null : l10n.invitationDualPurposeBody,
       ),
-    );
-  }
-}
-
-class _AcceptedEmptyState extends StatelessWidget {
-  const _AcceptedEmptyState({
-    required this.l10n,
-    required this.onSwitchToPending,
-  });
-
-  final L10n l10n;
-  final VoidCallback onSwitchToPending;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tt = context.tt;
-    final onSurfaceVariant = theme.colorScheme.onSurfaceVariant;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.check_circle_outline,
-          size: tt.iconSize * 3,
-          color: onSurfaceVariant,
-        ),
-        SizedBox(height: tt.sectionGap),
-        Text(
-          l10n.friendsInvitesAcceptedEmptyTitle,
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: onSurfaceVariant,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        SizedBox(height: tt.rowGap),
-        Text(
-          l10n.friendsInvitesAcceptedEmptyBody,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: onSurfaceVariant,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        SizedBox(height: tt.sectionGap),
-        TenturaTextAction(
-          label: l10n.friendsInvitesAcceptedEmptyBackToPending,
-          onPressed: onSwitchToPending,
-        ),
-      ],
     );
   }
 }

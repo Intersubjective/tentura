@@ -235,10 +235,19 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
           );
         }
         if (plan.isEmpty) {
-          return _PlanEmpty(
-            plan: plan,
-            onCreate: plan.editable ? () => _openEditor(plan) : null,
-            onHistory: () => _openHistory(plan),
+          return TenturaEmptyState(
+            key: BeaconPlanView.emptyKey,
+            icon: Icons.checklist_outlined,
+            title: l10n.planEmptyTitle,
+            body: l10n.planEmptyBody,
+            actionLabel: plan.editable ? l10n.planEmptyCta : null,
+            onAction: plan.editable ? () => _openEditor(plan) : null,
+            secondaryActionLabel: plan.hasHistory
+                ? l10n.planEmptyHistoryLink
+                : null,
+            onSecondaryAction: plan.hasHistory
+                ? () => _openHistory(plan)
+                : null,
           );
         }
         final people = _people(plan);
@@ -596,43 +605,6 @@ class _PlanPendingCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _PlanEmpty extends StatelessWidget {
-  const _PlanEmpty({
-    required this.plan,
-    required this.onHistory,
-    this.onCreate,
-  });
-
-  final BeaconPlan plan;
-  final VoidCallback? onCreate;
-  final VoidCallback onHistory;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    return Column(
-      key: BeaconPlanView.emptyKey,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Flexible(
-          child: TenturaEmptyState(
-            icon: Icons.checklist_outlined,
-            title: l10n.planEmptyTitle,
-            body: l10n.planEmptyBody,
-            actionLabel: onCreate == null ? null : l10n.planEmptyCta,
-            onAction: onCreate,
-          ),
-        ),
-        if (plan.hasHistory)
-          TenturaTextAction(
-            label: l10n.planEmptyHistoryLink,
-            onPressed: onHistory,
-          ),
-      ],
     );
   }
 }
