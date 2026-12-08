@@ -199,6 +199,34 @@ class _UnreadDotLegend extends Widget {}
     ]);
   }
 
+  Future<void>
+  test_feature_list_rows_recommend_the_design_system_list_row() async {
+    const duplicate =
+        '$_flutterImport'
+        'class _FooListRow extends StatelessWidget {}';
+    final canonical = newFile(
+      '$testPackageLibPath/design_system/components/tentura_list_row.dart',
+      '$_flutterImport'
+          'class TenturaListRow extends StatelessWidget {}',
+    );
+    final feature = newFile(
+      '$testPackageLibPath/features/people/ui/person_list_row.dart',
+      duplicate,
+    );
+    await assertNoDiagnosticsInFile(canonical.path);
+    await assertDiagnosticsInFile(feature.path, [
+      lint(
+        duplicate.indexOf('_FooListRow'),
+        '_FooListRow'.length,
+        messageContainsAll: [
+          '`_FooListRow` looks like a second `TenturaListRow`: '
+              'extend `TenturaListRow` (a parameter, a slot or a named '
+              'constructor) instead.',
+        ],
+      ),
+    ]);
+  }
+
   Future<void> test_exempt_widgets_can_move_without_exempting_the_file() async {
     final exemptDeclarations = [
       _flutterImport,

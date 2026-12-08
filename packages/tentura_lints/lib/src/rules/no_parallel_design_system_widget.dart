@@ -46,6 +46,7 @@ const _canonicalBySuffix = {
   'SheetActions': 'TenturaSheetActions',
   'MenuGroup': 'TenturaMenuGroup',
   'MenuTile': 'TenturaMenuTile',
+  'ListRow': 'TenturaListRow',
   'MetaText': 'TenturaMetaText',
   'StatusText': 'TenturaStatusText',
   'HairlineDivider': 'TenturaHairlineDivider',

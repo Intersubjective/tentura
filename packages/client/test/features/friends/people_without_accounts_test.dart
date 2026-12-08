@@ -1381,13 +1381,19 @@ void main() {
         matching: find.byType(ListView),
       );
       expect(memberList, findsOneWidget);
-      Finder memberRow(String name) => find.descendant(
+      Finder memberRow(Type type, String name) => find.descendant(
         of: memberList,
-        matching: find.widgetWithText(ListTile, name),
+        matching: find.widgetWithText(type, name),
       );
-      expect(memberRow('Leo'), findsOneWidget);
-      expect(memberRow('Boris'), findsNothing);
-      expect(memberRow('Anna K.'), findsOneWidget);
+      expect(
+        memberRow(TenturaListRow, _realMember.displayName),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: memberList, matching: find.text('Boris')),
+        findsNothing,
+      );
+      expect(memberRow(ListTile, 'Anna K.'), findsOneWidget);
       expect(find.textContaining(_internalWord), findsNothing);
       expect(tester.takeException(), isNull);
     });

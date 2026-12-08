@@ -22,10 +22,15 @@ class BlockedUserTile extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
 
-    return ListTile(
+    return TenturaListRow(
+      inset: TenturaListRowInset.material,
       onTap: onTap,
       leading: TenturaAvatar.medium(profile: intent.blocked),
-      title: Text(intent.blocked.shownName),
+      title: Text(
+        intent.blocked.shownName,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
       subtitle: intent.inheritedCount > 0
           ? Text(
               l10n.blockedHiddenViaInvites(intent.inheritedCount),

@@ -61,8 +61,6 @@ Future<void> showRoomReadersSheet(
                   entry: readers[i],
                   l10n: l10n,
                   now: now,
-                  tt: tt,
-                  theme: theme,
                 ),
               ],
             ],
@@ -78,55 +76,36 @@ class _ReaderRow extends StatelessWidget {
     required this.entry,
     required this.l10n,
     required this.now,
-    required this.tt,
-    required this.theme,
   });
 
   final RoomReaderEntry entry;
   final L10n l10n;
   final DateTime now;
-  final TenturaTokens tt;
-  final ThemeData theme;
 
   @override
   Widget build(BuildContext context) {
+    final tt = context.tt;
+    final theme = Theme.of(context);
     final whenLabel = compactRelativeTimeAgo(
       when: entry.readAt,
       now: now,
       l10n: l10n,
     );
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: tt.screenHPadding,
-        vertical: tt.rowGap,
+    return TenturaListRow(
+      verticalPadding: tt.rowGap,
+      leading: TenturaAvatar.medium(
+        profile: entry.profile,
+        size: tt.avatarSize,
       ),
-      child: Row(
-        children: [
-          TenturaAvatar.medium(
-            profile: entry.profile,
-            size: tt.avatarSize,
-          ),
-          SizedBox(width: tt.avatarTextGap),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entry.profile.shownName,
-                  style: theme.textTheme.bodyMedium,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  l10n.beaconRoomReadAtRelative(whenLabel),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: tt.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      title: Text(
+        entry.profile.shownName,
+        style: theme.textTheme.bodyMedium,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        l10n.beaconRoomReadAtRelative(whenLabel),
+        style: theme.textTheme.bodySmall?.copyWith(color: tt.textMuted),
       ),
     );
   }

@@ -7,21 +7,26 @@
 // UI copy is asserted verbatim in Russian (docs/plans/post-ux-mockups.md, M5).
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
+import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/post_view/ui/widget/post_participants_list.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
+import '../../support/person_list_row_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _postId = 'Bpostparticipants01';
@@ -161,7 +166,9 @@ Future<_Harness> _pump(
   List<BeaconParticipant>? participants,
   List<ForwardEdge>? forwardEdges,
   bool canInvite = true,
+  bool peopleTagsEnabled = kPeopleTagsEnabled,
   Size surface = const Size(420, 1000),
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   final router = _RecordingRouter();
   final effects = FakeUiEffectPort();
@@ -185,7 +192,7 @@ Future<_Harness> _pump(
         supportedLocales: L10n.supportedLocales,
         locale: locale,
         home: MediaQuery(
-          data: MediaQueryData(size: surface),
+          data: MediaQueryData(size: surface, textScaler: textScaler),
           child: TenturaResponsiveScope(
             child: BlocProvider<ScreenCubit>(
               create: (_) => ScreenCubit(effects),
@@ -197,6 +204,7 @@ Future<_Harness> _pump(
                     forwardEdges: forwardEdges ?? _edges(),
                     onForwardsGraph: () => harness.graphTaps++,
                     onInvite: canInvite ? () => harness.inviteTaps++ : null,
+                    peopleTagsEnabled: peopleTagsEnabled,
                   ),
                 ),
               ),
@@ -211,6 +219,83 @@ Future<_Harness> _pump(
 }
 
 void main() {
+  testWidgets('person list row fits a scaled compact Post and keeps its menu', (
+    tester,
+  ) async {
+    await tester.runAsync(loadBundledBodyFont);
+    final h = await _pump(
+      tester,
+      surface: personRowPhone,
+      textScaler: personRowTextScaler,
+      canInvite: false,
+      peopleTagsEnabled: true,
+      participants: [
+        _participant(
+          'Umaria',
+          longRussianPersonName,
+          lastSeenRoomAt: _seenAt,
+          broughtByName: 'Владимир Александрович',
+          broughtHow: BeaconParticipantBroughtHow.invite,
+        ),
+      ],
+    );
+
+    final title = find.text(longRussianPersonName);
+    final row = find.ancestor(of: title, matching: personRowType('_PersonRow'));
+    expect(row, findsOneWidget);
+    final avatar = find.descendant(
+      of: row,
+      matching: find.byType(TenturaAvatar),
+    );
+    final tt = tester.element(title).tt;
+    expect(
+      tester.getTopLeft(avatar).dx - tester.getTopLeft(row).dx,
+      tt.screenHPadding,
+    );
+    expect(
+      tester.getTopLeft(title).dx - tester.getTopRight(avatar).dx,
+      tt.avatarTextGap,
+    );
+    expect(tester.takeException(), isNull);
+
+    final menuItem = find.text(
+      lookupL10n(const Locale('ru')).peopleTagsAddToTag,
+    );
+    final menuButton = find.descendant(
+      of: row,
+      matching: find.byType(PersonMenuButton),
+    );
+    for (final open in <Future<void> Function()>[
+      () => tester.longPress(title),
+      () => tester.tap(
+        title,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      ),
+      () => tester.tap(menuButton),
+    ]) {
+      await open();
+      await tester.pumpAndSettle();
+      expect(menuItem, findsOneWidget);
+      Navigator.of(tester.element(menuItem)).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(title);
+    expect(h.navigator.intents, [
+      const NavIntent('openProfile', {'id': 'Umaria'}),
+    ]);
+    final sharedRow = sharedPersonRow(row);
+    expect(sharedRow, findsExactly(1));
+    expect(
+      find.descendant(
+        of: sharedRow,
+        matching: find.ancestor(of: title, matching: find.byType(InkWell)),
+      ),
+      findsExactly(1),
+    );
+  });
+
   group('Post participants screen', () {
     testWidgets('titles the screen with everyone who is in or invited', (
       tester,
