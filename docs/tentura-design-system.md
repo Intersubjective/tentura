@@ -349,6 +349,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer`, `TenturaFullscreenImageViewer` (ui) | Use the media adapters for Request loading and gallery navigation |
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | |
+| Collapsible capability groups | `CapabilityGroupSection` (capability) | Shared by the capability picker and routing mute screen. |
 | Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node |
 | Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring |
