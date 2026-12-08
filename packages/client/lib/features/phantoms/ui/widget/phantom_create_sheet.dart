@@ -305,6 +305,8 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         children: [
           PopupMenuButton<_DraftAvatarAction>(
             enabled: canEdit,
+            padding: EdgeInsets.zero,
+            iconSize: kMinInteractiveDimension,
             tooltip: l10n.personCreateAvatar,
             onSelected: _editAvatar,
             itemBuilder: (_) => [
@@ -324,7 +326,7 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   child: Text(l10n.personCreateAvatarRemove),
                 ),
             ],
-            child: CircleAvatar(
+            icon: CircleAvatar(
               radius: kMinInteractiveDimension / 2,
               child: switch ((photo, emoji)) {
                 (final image?, _) => ClipOval(

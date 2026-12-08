@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
@@ -36,6 +37,49 @@ String _mathematicalBoldName(int codePoints) => List.generate(
 const _launchLabel = 'Open add-person sheet';
 
 void main() {
+  testWidgets('the avatar menu applies an emoji to the add-person draft', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await _withOpenSheet(tester, 'ru', (copy) async {
+      final avatar = find.byTooltip(copy.personCreateAvatar);
+      final save = addPersonAction(copy.localeName);
+      expect(avatar, findsOneWidget);
+      expect(save, findsOneWidget);
+      await tester.tap(avatar);
+      await _settle(tester);
+
+      final emojiAction = find.text(copy.composerEmojiButtonTooltip);
+      expect(emojiAction, findsOneWidget);
+      expect(find.text(copy.personPhotoAdd), findsOneWidget);
+      expect(find.text(copy.personCreateAvatarRemove), findsNothing);
+      await tester.tap(emojiAction);
+      await _settle(tester);
+      const emoji = '😀';
+      final choice = find.text(emoji).hitTestable();
+      expect(choice, findsWidgets);
+      await tester.tap(choice.first);
+      await _settle(tester);
+      await tester.pump(kTenturaSheetCloseTapShield);
+      expect(
+        find.descendant(of: avatar, matching: find.text(emoji)),
+        findsOneWidget,
+      );
+      expect(save, findsOneWidget);
+
+      await tester.tap(avatar);
+      await _settle(tester);
+      final remove = find.text(copy.personCreateAvatarRemove);
+      expect(remove, findsOneWidget);
+      await tester.tap(remove);
+      await _settle(tester);
+      expect(
+        find.descendant(of: avatar, matching: find.text(emoji)),
+        findsNothing,
+      );
+    });
+  });
+
   testWidgets('The add action fits above the phone navigation bar', (
     tester,
   ) async {

@@ -32,6 +32,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
 
@@ -242,6 +243,37 @@ void main() {
     await secondaryTapAt(tester, canvas(tester).topLeft + emptyLocal(tester));
     await tester.tap(find.byKey(_kindMenuRequest));
     await tester.pump();
+  }
+
+  for (final longPress in [false, true]) {
+    final gesture = longPress ? 'long-press' : 'right-click';
+    testWidgets('a canvas $gesture opens the create menu at the pointer', (
+      tester,
+    ) async {
+      await pump(tester);
+      final bounds = canvas(tester);
+      final global = Offset(bounds.center.dx + 100, bounds.top + 180);
+      final scene = cubit.graphController.viewportLocalToScene(
+        global - bounds.topLeft,
+      );
+      if (longPress) {
+        await tester.longPressAt(global);
+        await tester.pump();
+      } else {
+        await secondaryTapAt(tester, global);
+      }
+
+      final request = find.byKey(_kindMenuRequest);
+      final menu = popupMenuRect(tester, request);
+      expect(find.byKey(_kindMenuPost), findsOneWidget);
+      expect(composer.createCubit, isNull);
+      await tester.tap(request);
+      await tester.pump();
+      expect(composer.createCubit, isNotNull);
+      expect(composer.kind.name, 'request');
+      expect((composer.selection.center.offset - scene).distance, lessThan(1));
+      expectPopupAtPointer(menu, global);
+    });
   }
 
   group('canvas entry gestures', () {

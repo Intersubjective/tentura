@@ -22,6 +22,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_case_builders.dart';
 
@@ -197,6 +198,7 @@ Future<void> _pumpMapChrome(
   required String beaconId,
   TargetPlatform platform = TargetPlatform.android,
   Locale locale = const Locale('en'),
+  Alignment alignment = Alignment.center,
 }) async {
   await tester.pumpPeopleTagsWidget(
     _themedApp(
@@ -204,7 +206,8 @@ Future<void> _pumpMapChrome(
       locale: locale,
       child: BlocProvider<ConstellationCubit>.value(
         value: cubit,
-        child: Center(
+        child: Align(
+          alignment: alignment,
           child: ConstellationFieldBeaconMapChrome(
             targetKind: ConstellationFieldTargetKind.request,
             beaconId: beaconId,
@@ -378,6 +381,48 @@ void main() {
       await _secondaryTapAt(tester, find.byKey(_mapNodeKey));
 
       expect(find.text('Hide from Field'), findsOneWidget);
+    });
+
+    testWidgets('a map item right-click opens its actions at the pointer', (
+      tester,
+    ) async {
+      const id = 'request-on-field';
+      final port = _RecordingHidePort();
+      final cubit = await _cubitWithHide(
+        field: _singleRequestField(requestId: id),
+        port: port,
+      );
+      addTearDown(cubit.close);
+      await _pumpMapChrome(
+        tester,
+        cubit,
+        platform: TargetPlatform.macOS,
+        beaconId: id,
+        alignment: const Alignment(0.2, 0),
+      );
+
+      final node = find.byKey(_mapNodeKey);
+      final pointer = tester.getCenter(node);
+      await tester.tapAt(
+        pointer,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      final hide = find.text('Hide from Field');
+      final menu = popupMenuRect(tester, hide);
+      final l10n = L10n.of(tester.element(node))!;
+      expect(find.text(l10n.constellationPinTarget), findsOneWidget);
+      await tester.tap(hide);
+      await tester.pumpAndSettle();
+      expect(port.hideCalls, [
+        (
+          targetKind: ConstellationFieldTargetKind.request.wireValue,
+          targetId: id,
+        ),
+      ]);
+      expect(hide, findsNothing);
+      expectPopupAtPointer(menu, pointer);
     });
 
     testWidgets('list row overflow menu includes Hide', (tester) async {

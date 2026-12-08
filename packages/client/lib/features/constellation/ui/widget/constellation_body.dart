@@ -43,6 +43,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/browser_context_menu_hold.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -353,15 +354,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final global = box.localToGlobal(
       cubit.graphController.sceneToViewportLocal(scene),
     );
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final local = overlay.globalToLocal(global);
-    final chosen = await showMenu<bool>(
+    final chosen = await showPointerPopupMenu<bool>(
       context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(local.dx, local.dy, 0, 0),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: global,
       items: [
         PopupMenuItem<bool>(
           value: true,

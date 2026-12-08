@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../../domain/use_case/beacon_plan_case.dart';
 import '../bloc/plan_cubit.dart';
@@ -469,6 +470,30 @@ class _PlanControls extends StatelessWidget {
       PlanFilterKind.unassigned => l10n.planFilterUnassigned,
       _ => l10n.planFilterAll,
     };
+
+    Future<void> showPersonFilter(BuildContext anchorContext) async {
+      final selected = await showAnchoredPopupMenu<PlanFilter>(
+        anchorContext: anchorContext,
+        items: [
+          PopupMenuItem(
+            value: const PlanFilter.all(),
+            child: Text(l10n.planFilterAll),
+          ),
+          for (final id in assigneeIds)
+            PopupMenuItem(
+              value: PlanFilter.person(id),
+              child: Text(people.nameOf(id, l10n)),
+            ),
+          if (hasUnassigned)
+            PopupMenuItem(
+              value: const PlanFilter.unassigned(),
+              child: Text(l10n.planFilterUnassigned),
+            ),
+        ],
+      );
+      if (selected != null && anchorContext.mounted) cubit.setFilter(selected);
+    }
+
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
       // #448: the filter buttons give way (their labels wrap) at narrow
@@ -479,33 +504,16 @@ class _PlanControls extends StatelessWidget {
             child: Row(
               children: [
                 Flexible(
-                  child: PopupMenuButton<PlanFilter>(
-                    key: BeaconPlanView.personFilterKey,
-                    tooltip: l10n.planFilterAll,
-                    onSelected: cubit.setFilter,
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: const PlanFilter.all(),
-                        child: Text(l10n.planFilterAll),
-                      ),
-                      for (final id in assigneeIds)
-                        PopupMenuItem(
-                          value: PlanFilter.person(id),
-                          child: Text(people.nameOf(id, l10n)),
-                        ),
-                      if (hasUnassigned)
-                        PopupMenuItem(
-                          value: const PlanFilter.unassigned(),
-                          child: Text(l10n.planFilterUnassigned),
-                        ),
-                    ],
-                    child: IgnorePointer(
+                  child: Builder(
+                    builder: (anchorContext) => Tooltip(
+                      message: l10n.planFilterAll,
                       child: TenturaCommandButton(
+                        key: BeaconPlanView.personFilterKey,
                         label: '$personLabel ▾',
                         selected:
                             filter.kind == PlanFilterKind.person ||
                             filter.kind == PlanFilterKind.unassigned,
-                        onPressed: () {},
+                        onPressed: () => showPersonFilter(anchorContext),
                       ),
                     ),
                   ),

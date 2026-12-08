@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
@@ -253,16 +254,10 @@ class _ConstellationFieldBeaconMapChromeState
     final cubit = context.read<ConstellationCubit>();
     final target = ConstellationAnchorTarget.beacon(widget.beaconId);
     final anchored = cubit.isAnchored(target);
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final local = overlay.globalToLocal(globalPosition);
     unawaited(
-      showMenu<void>(
+      showPointerPopupMenu<void>(
         context: context,
-        position: RelativeRect.fromRect(
-          Rect.fromLTWH(local.dx, local.dy, 0, 0),
-          Offset.zero & overlay.size,
-        ),
+        globalPosition: globalPosition,
         items: [
           PopupMenuItem<void>(
             onTap: () => unawaited(cubit.pinFromText(target: target)),

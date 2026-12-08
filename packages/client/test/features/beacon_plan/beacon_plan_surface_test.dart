@@ -68,6 +68,45 @@ Future<PlanCubit> _pump(
 }
 
 void main() {
+  testWidgets('the keyed plan filter offers assignees and filters steps', (
+    tester,
+  ) async {
+    final repo = FakeBeaconPlanRepository(
+      BeaconPlan.decode(planJson()).withSteps([
+        ...BeaconPlan.decode(planJson()).steps,
+        const PlanStep(id: 'PS000000000005', title: 'Lunch', assigneeId: 'U2'),
+        const PlanStep(id: 'PS000000000006', title: 'Photos', assigneeId: 'U2'),
+      ]),
+    );
+    final cubit = await _pump(tester, repo);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(cubit.close);
+    });
+    final trigger = find.byKey(BeaconPlanView.personFilterKey);
+    final copy = L10n.of(tester.element(trigger))!;
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    Finder entry(String label) => find.descendant(
+      of: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      matching: find.text(label),
+    );
+    for (final label in [
+      copy.planFilterAll,
+      'Ivan',
+      'Olga',
+      copy.planFilterUnassigned,
+    ]) {
+      expect(entry(label), findsOneWidget);
+    }
+    await tester.tap(entry('Ivan'));
+    await tester.pumpAndSettle();
+    expect(cubit.state.filter, const PlanFilter.person('ME'));
+    expect(find.text('Photos'), findsNothing);
+    expect(find.text('Bring boards'), findsOneWidget);
+    expect(trigger, findsOneWidget);
+  });
+
   testWidgets('renders steps, now line, assignees and markers', (tester) async {
     final repo = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
     final cubit = await _pump(tester, repo);

@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/popup_menu_geometry.dart';
 import '../../support/shared_activity_controls.dart';
 
 const _actor = Profile(id: 'u1', displayName: 'Anna Lee');
@@ -16,6 +17,8 @@ Future<void> _pumpTile(
   WidgetTester tester, {
   Profile? actor,
   VoidCallback? onDismiss,
+  VoidCallback? onMarkSeen,
+  bool inset = false,
 }) => tester.pumpWidget(
   MaterialApp(
     theme: TenturaTheme.light(),
@@ -23,27 +26,32 @@ Future<void> _pumpTile(
     supportedLocales: L10n.supportedLocales,
     home: TenturaResponsiveScope(
       child: Scaffold(
-        body: UpdatesFeedTile(
-          receipt: AttentionReceipt(
-            id: 'update',
-            category: 'requestProgress',
-            kind: 'roomMessagePosted',
-            priority: 'normal',
-            title: 'Garden cleanup',
-            body: 'A new message',
-            actionUrl: '/#/',
-            createdAt: DateTime.utc(2026, 6, 19),
-            collapsedCount: 1,
-            presentationPayloadJson: '{}',
-            actorUserId: actor?.id,
-            surface: AttentionSurface.activity,
+        body: Padding(
+          padding: inset
+              ? const EdgeInsets.fromLTRB(260, 4, 32, 0)
+              : EdgeInsets.zero,
+          child: UpdatesFeedTile(
+            receipt: AttentionReceipt(
+              id: 'update',
+              category: 'requestProgress',
+              kind: 'roomMessagePosted',
+              priority: 'normal',
+              title: 'Garden cleanup',
+              body: 'A new message',
+              actionUrl: '/#/',
+              createdAt: DateTime.utc(2026, 6, 19),
+              collapsedCount: 1,
+              presentationPayloadJson: '{}',
+              actorUserId: actor?.id,
+              surface: AttentionSurface.activity,
+            ),
+            actor: actor,
+            activityRow: onDismiss != null,
+            onDismiss: onDismiss,
+            onTap: () {},
+            onMarkSeen: onMarkSeen ?? () {},
+            onMarkUnseen: () {},
           ),
-          actor: actor,
-          activityRow: onDismiss != null,
-          onDismiss: onDismiss,
-          onTap: () {},
-          onMarkSeen: () {},
-          onMarkUnseen: () {},
         ),
       ),
     ),
@@ -51,6 +59,34 @@ Future<void> _pumpTile(
 );
 
 void main() {
+  testWidgets(
+    'holding an unread update opens actions at the tile and marks it read',
+    (
+      tester,
+    ) async {
+      var marked = 0;
+      await _pumpTile(tester, inset: true, onMarkSeen: () => marked++);
+      final tile = find.byType(UpdatesFeedTile);
+      final copy = L10n.of(tester.element(tile))!;
+      final markRead = find.text(copy.updatesMarkSeen);
+      final anchor = tester.getRect(tile);
+      final overlay = tester.getRect(find.byType(Overlay).first);
+      final press = tester.getCenter(find.text('Garden cleanup'));
+      await tester.longPressAt(press);
+      await tester.pumpAndSettle();
+      final menu = popupMenuRect(tester, markRead);
+      expectPopupAtAnchor(menu, anchor, overlay);
+      expect(menu.right, closeTo(anchor.right, 1));
+      expect((menu.topLeft - press).distance, greaterThan(8));
+      expect(find.text(copy.updatesMarkUnseen), findsNothing);
+      expect(marked, 0);
+      await tester.tap(markRead);
+      await tester.pumpAndSettle();
+      expect(marked, 1);
+      expect(markRead, findsNothing);
+    },
+  );
+
   testWidgets(
     'the feed offers overflow or shared dismiss according to row actions',
     (

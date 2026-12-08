@@ -17,6 +17,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 class UpdatesFeedGlyph {
   const UpdatesFeedGlyph({required this.icon, required this.color});
@@ -184,21 +185,9 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
 
   void _showMarkMenu() {
     final l10n = L10n.of(context)!;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final position = RelativeRect.fromLTRB(
-      origin.dx,
-      origin.dy,
-      overlay.size.width - origin.dx - box.size.width,
-      overlay.size.height - origin.dy - box.size.height,
-    );
     unawaited(
-      showMenu<void>(
-        context: context,
-        position: position,
+      showAnchoredPopupMenu<void>(
+        anchorContext: context,
         items: [
           if (_isUnread)
             PopupMenuItem<void>(
