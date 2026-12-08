@@ -60,6 +60,7 @@ const _canonicalBySuffix = {
   'DismissButton': 'TenturaDismissButton',
   'DismissControl': 'TenturaDismissButton',
   'UnreadDot': 'TenturaUnreadDot',
+  'ToneChip': 'TenturaToneChip',
 };
 
 const _allowList = {

@@ -140,6 +140,7 @@ class StatelessWidget extends Widget {}
       'PhotoCollage': 'TenturaPhotoCollage',
       'SetupChip': 'TenturaSetupChip',
       'FilterChipRow': 'TenturaFilterChipRow',
+      'ToneChip': 'TenturaToneChip',
     };
     final source = [
       _flutterImport,

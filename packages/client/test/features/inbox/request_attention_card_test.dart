@@ -468,7 +468,7 @@ void main() {
     expect(find.byKey(RequestAttentionCard.forwardKey), findsOneWidget);
     expect(find.byKey(RequestAttentionCard.followKey), findsOneWidget);
     // Pinned means no relation yet, so no relation chip (§6.1).
-    expect(find.byType(TenturaRelationChip), findsNothing);
+    expect(find.byType(TenturaToneChip), findsNothing);
 
     await tester.tap(find.byKey(RequestAttentionCard.offerHelpKey));
     await tester.pumpAndSettle();
@@ -500,7 +500,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // #189: the relation is a word on the sub-line, never a chip.
-    expect(find.byType(TenturaRelationChip), findsNothing);
+    expect(find.byType(TenturaToneChip), findsNothing);
     expect(
       find.textContaining('Помогаю · Автор', findRichText: true),
       findsOneWidget,

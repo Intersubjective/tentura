@@ -335,7 +335,8 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |
 | Count badge | `TenturaCountBadge` (DS) | |
 | Inline notice | `TenturaNotice` (DS) | Optional icon, title, action and child. Use plain, `.card`, `.inset` or `.bar` for the surrounding surface. |
-| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS); `BeaconCardPill` (ui) | Use the status pill variant in detail headers. `BeaconCardPill` is retiring (Profile redesign). `TenturaRelationChip` is unused and becomes `TenturaToneChip`. |
+| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS); `BeaconCardPill` (ui) | Use the status pill variant in detail headers. `BeaconCardPill` is retiring (Profile redesign). |
+| Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with an optional icon and outline. Use the plain variant for an unfilled category label. |
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
 | Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |

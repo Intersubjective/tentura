@@ -182,7 +182,7 @@ void main() {
 
     expect(find.textContaining('Anna'), findsWidgets);
     expect(find.text('Ты же с этим возился, глянь'), findsOneWidget);
-    expect(find.byType(TenturaRelationChip), findsNothing);
+    expect(find.byType(TenturaToneChip), findsNothing);
     // Capability chips live inside the mini-card, under the note.
     final noteY = tester
         .getTopLeft(

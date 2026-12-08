@@ -2209,7 +2209,13 @@ Future<Map<String, dynamic>> _applyConstellationAnchorOp(
 Future<String> createPublishedBeacon({
   required String title,
   String? description,
-}) => _createBeacon(title: title, description: description, draft: false);
+  String? needSlug,
+}) => _createBeacon(
+  title: title,
+  description: description,
+  needSlug: needSlug,
+  draft: false,
+);
 
 Future<String> createDraftRequest({required String title}) =>
     _createBeacon(title: title, draft: true);
@@ -2218,6 +2224,7 @@ Future<String> _createBeacon({
   required String title,
   required bool draft,
   String? description,
+  String? needSlug,
 }) async {
   final body = description ?? title;
   final response = await _postGraphQlRequest(
@@ -2225,6 +2232,8 @@ Future<String> _createBeacon({
       (b) => b.vars
         ..title = title
         ..description = body
+        ..needs = needSlug
+        ..primaryNeedSlug = needSlug
         ..draft = draft,
     ),
   );
