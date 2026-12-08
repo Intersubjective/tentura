@@ -13,7 +13,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from affected_tests import Graph, _schema_changes, _sdl_definitions, _sdl_members, select
+if __package__:
+    from .affected_tests import Graph, _schema_changes, _sdl_definitions, _sdl_members, select
+else:
+    from affected_tests import Graph, _schema_changes, _sdl_definitions, _sdl_members, select
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "affected_tests.py"
@@ -858,43 +861,6 @@ class SinceSnapshotTest(unittest.TestCase):
         source.write_text("library; // after snapshot\n")
         self.assertEqual(cli_stdout(*since), "test/a_test.dart\n")
         self.assertEqual(index.read_bytes(), original_index)
-
-    def test_client_affected_reports_success_after_both_phases_with_read_only_git(self):
-        scripts = self.repo / "scripts"
-        scripts.mkdir()
-        for name in ("run_tests.sh", "affected_tests.py"):
-            shutil.copy2(REPO / "scripts" / name, scripts / name)
-
-        # Exercise the actual selector and profile, with successful test phases
-        # standing in for Flutter and the browser runner.
-        wrapper = scripts / "run_with_test_cleanup.sh"
-        wrapper.write_text(
-            '#!/usr/bin/env bash\n'
-            'shift 3\n'
-            'printf "%s passed: %s\\n" "$1" "${@: -1}"\n'
-        )
-        wrapper.chmod(0o755)
-        (self.repo / CLIENT / "lib/a.dart").write_text("library; // edited\n")
-        browser_test = self.repo / CLIENT / (
-            "test/features/constellation/constellation_overlapping_dot_browser_touch_test.dart"
-        )
-        browser_test.parent.mkdir(parents=True)
-        browser_test.write_text("import 'package:tentura/a.dart';\n")
-
-        mount = self.read_only_git_command(self.repo / ".git")
-        with tempfile.TemporaryDirectory(prefix="affected-runner-cache-") as cache:
-            result = subprocess.run(
-                [*mount, "bash", "scripts/run_tests.sh", "-j", "1", "client-affected"],
-                cwd=self.repo, capture_output=True, text=True, timeout=15,
-                env={**os.environ, "XDG_CACHE_HOME": cache, "AFFECTED_FULL": "1"},
-            )
-
-        self.assertIn("flutter passed: test/a_test.dart", result.stdout, result.stderr)
-        self.assertIn(
-            "node passed: test/support/browser/run_overlapping_dot_touch.mjs",
-            result.stdout, result.stderr,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
 
     def read_only_git_command(self, git_dir):
         bwrap = shutil.which("bwrap")

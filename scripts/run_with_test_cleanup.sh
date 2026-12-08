@@ -26,15 +26,12 @@
 # keeps server runs within that by running big file lists in chunks. The
 # wrapper batches direct pool-size-one PostgreSQL runs with explicit files and
 # uses CI's file selector for the serial multi-connection PostgreSQL check.
-# Explicit TMPDIR values (including sandbox-provided ones) are preserved.
-# The leftover sweep covers both /tmp and the effective TMPDIR.
+# Scoped runs use a subdirectory of the selected TMPDIR, even when it was
+# supplied by the caller. Their sweeps stay within that lane.
 #
-# Machine-wide queue: a run waits for $TENTURA_TEST_LOCK (default
-# ~/.cache/tentura-tests.lock) before it sweeps or starts, so two suites never
-# overlap: overlapping runs oversubscribed RAM (pg suites keep their disposable
-# databases on tmpfs) and swept each other's kernels (tentura-23h). Nested
-# wrapped runs inherit the held lock. TENTURA_TEST_LOCK=off or --no-lock skips
-# it (only for a run you know is alone); --lock-wait caps the wait (default 3h).
+# TENTURA_TEST_LANE selects the cpu or shared-instance queue. Unclassified
+# commands take both locks. TENTURA_TEST_LOCK overrides the queue path;
+# TENTURA_TEST_LOCK=off or --no-lock skips it. Nested runs inherit the lock.
 #
 # Usage:
 #   scripts/run_with_test_cleanup.sh [--timeout 45m] [--no-lock] -- flutter test ...
@@ -67,21 +64,31 @@ pick_ram_tmpdir() {
   return 1
 }
 
-if [[ -z "${TMPDIR+x}" && -n "${CI:-}" ]]; then
-  # Ephemeral CI runners: their /tmp is fine, whatever backs it.
-  export TMPDIR=/tmp/tentura-test-tmp
-  mkdir -p "$TMPDIR"
-elif [[ -z "${TMPDIR+x}" ]]; then
-  if ! TMPDIR="$(pick_ram_tmpdir)"; then
-    echo "[test-cleanup] no tmpfs with ${TENTURA_TEST_TMP_MIN_MB:-3072} MB free" \
-      "(\$XDG_RUNTIME_DIR, /tmp); refusing to put test kernels on disk." \
-      "Free RAM-backed space or set TMPDIR explicitly." >&2
-    exit 75
+configure_workspace() {
+  case "${TENTURA_TEST_LANE:-}" in
+    ""|cpu|shared-instance) ;;
+    *) log "unknown test lane: $TENTURA_TEST_LANE"; exit 2 ;;
+  esac
+  if [[ -z "${TMPDIR+x}" && -n "${CI:-}" ]]; then
+    # Ephemeral CI runners: their /tmp is fine, whatever backs it.
+    export TMPDIR=/tmp/tentura-test-tmp
+    mkdir -p "$TMPDIR"
+  elif [[ -z "${TMPDIR+x}" ]]; then
+    if ! TMPDIR="$(pick_ram_tmpdir)"; then
+      log "no tmpfs with ${TENTURA_TEST_TMP_MIN_MB:-3072} MB free (\$XDG_RUNTIME_DIR, /tmp); refusing to put test kernels on disk. Free RAM-backed space or set TMPDIR explicitly."
+      exit 75
+    fi
+    export TMPDIR
+    mkdir -p "$TMPDIR"
   fi
-  export TMPDIR
-  mkdir -p "$TMPDIR"
-fi
-STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"
+  if [[ -n "${TENTURA_TEST_LANE:-}" ]]; then
+    local directory="tentura-test-$TENTURA_TEST_LANE"
+    if [[ "${TMPDIR%/}" != */"$directory" ]]; then
+      export TMPDIR="${TMPDIR%/}/$directory"
+    fi
+  fi
+  STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"
+}
 
 # Postgres under test: the RAM-backed `postgres-test` container
 # (compose.dev.yaml, 127.0.0.1:5433) whenever it runs. pg suites clone and
@@ -90,11 +97,13 @@ STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"
 # target: perf scripts that set POSTGRES_HOST/PORT/DBNAME (tentura_perfsynth
 # and its copies live in `postgres`) keep theirs. TENTURA_TEST_PG=shared
 # opts out. Nested wrapped runs inherit the choice through the environment.
-if [[ "${TENTURA_TEST_PG:-}" != shared &&
+select_postgres_target() {
+  if [[ "${TENTURA_TEST_LANE:-}" != cpu && "${TENTURA_TEST_PG:-}" != shared &&
       -z "${POSTGRES_HOST:-}${POSTGRES_PORT:-}${POSTGRES_DBNAME:-}" ]] &&
-   [[ "$(docker inspect -f '{{.State.Running}}' postgres-test 2>/dev/null)" == true ]]; then
-  export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5433
-fi
+     [[ "$(docker inspect -f '{{.State.Running}}' postgres-test 2>/dev/null)" == true ]]; then
+    export POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=5433
+  fi
+}
 DEFAULT_TIMEOUT="45m"
 KILL_AFTER="15s"
 
@@ -109,8 +118,9 @@ usage() {
 list_tagged_pids() {
   local run_id="$1"
   python3 - "$run_id" <<'PY'
-import pathlib, sys
+import os, pathlib, sys
 needle = f"TENTURA_TEST_CLEANUP_RUN={sys.argv[1]}".encode()
+lane_tmp = os.fsencode("TMPDIR=" + os.environ["TMPDIR"]) if os.environ.get("TENTURA_TEST_LANE") else None
 for p in pathlib.Path("/proc").iterdir():
     if not p.name.isdigit():
         continue
@@ -118,7 +128,8 @@ for p in pathlib.Path("/proc").iterdir():
         env = (p / "environ").read_bytes()
     except (FileNotFoundError, PermissionError, ProcessLookupError):
         continue
-    if needle in env.split(b"\0"):
+    entries = env.split(b"\0")
+    if needle in entries and (lane_tmp is None or lane_tmp in entries):
         print(p.name)
 PY
 }
@@ -222,10 +233,18 @@ def is_shell_launcher(blob: bytes) -> bool:
     return argv0 in (b"bash", b"sh", b"dash", b"zsh")
 
 victims = []
+lane_tmp = os.fsencode("TMPDIR=" + os.environ["TMPDIR"]) if os.environ.get("TENTURA_TEST_LANE") else None
 for p in pathlib.Path("/proc").iterdir():
     if not p.name.isdigit():
         continue
     pid = p.name
+    if lane_tmp is not None:
+        try:
+            entries = (p / "environ").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if lane_tmp not in entries or not any(e.startswith(b"TENTURA_TEST_CLEANUP_RUN=") for e in entries):
+            continue
     blob = cmd(pid)
     if is_wrapper(blob) or is_shell_launcher(blob):
         continue
@@ -282,15 +301,33 @@ def tree_is_stale(root: pathlib.Path, cutoff: float) -> bool:
             pending.extend(path.iterdir())
     return True
 
+def idle_roots(roots):
+    for root in roots:
+        try:
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+        except OSError:
+            continue
+        try:
+            # A wrapped run can be alive outside this sweeper's PID namespace.
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            continue
+        else:
+            yield root
+        finally:
+            os.close(fd)
+
 live = live_cmdlines()
 web_cutoff = time.time() - 12 * 60 * 60
 # TENTURA_TEST_CLEANUP_SYSTEM_TMP stands in for /tmp in sandboxed tests: their
 # restricted /proc view hides the real test runner, whose kernels sit in /tmp
 # on CI (no TMPDIR there), so sweeping the real /tmp would delete them.
 system_tmp = os.environ.get("TENTURA_TEST_CLEANUP_SYSTEM_TMP") or "/tmp"
-roots = {pathlib.Path(system_tmp), pathlib.Path(os.environ.get("TMPDIR") or "/tmp")}
+roots = {pathlib.Path(os.environ.get("TMPDIR") or "/tmp")}
+if not os.environ.get("TENTURA_TEST_LANE"):
+    roots.add(pathlib.Path(system_tmp))
 removed = []
-for root in roots:
+for root in idle_roots(roots):
   for pat in ("flutter_tools.*", "dart_test.kernel.*"):
     for d in root.glob(pat):
         if not d.exists():
@@ -371,7 +408,9 @@ def nested_signature(d: pathlib.Path) -> bool:
     return any(d.glob("dart_test.*"))
 
 
-roots = [tmp] + sorted(repo.glob("packages/*/.dart_tool"))
+roots = [tmp]
+if not os.environ.get("TENTURA_TEST_LANE"):
+    roots += sorted(repo.glob("packages/*/.dart_tool"))
 now = time.time()
 removed = []
 for root in roots:
@@ -496,6 +535,9 @@ other_active_markers() {
       fi
     done
   fi
+  # Scoped runs publish the marker before launching the command and keep the
+  # lane lock through reaping. A tag without a live marker can be an orphan.
+  [[ -z "${TENTURA_TEST_LANE:-}" ]] || return 0
   python3 - "$self_marker" "$our_tmp" <<'PY'
 import pathlib, sys
 
@@ -561,6 +603,10 @@ sweep_client_build_cache() {
 sweep_run() {
   local run_id="$1"
   kill_tagged_tree "$run_id"
+  # The wrapper and reaper inherit the same workspace lease. Release it only
+  # after the command and its tagged descendants have been stopped.
+  flock -u 7 2>/dev/null || true
+  exec 7<&-
   sleep 0.4
   local leaked
   leaked="$(sweep_nested_tmpdirs || true)"
@@ -575,7 +621,9 @@ sweep_run() {
   local orphans
   orphans="$(kill_orphan_testers || true)"
   [[ -n "${orphans:-}" ]] && log "killed orphan test leftovers: $orphans"
-  sweep_client_build_cache
+  if [[ "${TENTURA_TEST_LANE:-}" != shared-instance ]]; then
+    sweep_client_build_cache
+  fi
   local gone
   gone="$(sweep_tmpfs || true)"
   if [[ -n "${gone:-}" ]]; then
@@ -651,33 +699,68 @@ run_reaper() {
   rm -rf "$marker"
 }
 
-# Holds the machine-wide test lock on fd 9 in the wrapper and detached reaper,
+# Holds the test locks on fds 8/9 in the wrapper and detached reaper,
 # so a SIGKILLed wrapper's suite keeps the queue blocked until the reaper ends it.
 # Wrapped commands must not inherit it: long-lived analyzer daemons can retain
 # the descriptor after a completed lint run and block the queue indefinitely.
 acquire_test_lock() {
-  local wait_secs="$1"
-  local lock="${TENTURA_TEST_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/tentura-tests.lock}"
-  if [[ "$lock" == "off" || -n "${TENTURA_TEST_LOCK_HELD:-}" ]]; then
-    return 0
+  local wait_secs="$1" lane="$2" fd="$3"
+  local lock="${TENTURA_TEST_LOCK:-${XDG_CACHE_HOME:-$HOME/.cache}/tentura-tests-$lane.lock}"
+  mkdir -p "$(dirname "$lock")" || return 1
+  if [[ "$fd" == 8 ]]; then
+    exec 8>>"$lock" || return 1
+  else
+    exec 9>>"$lock" || return 1
   fi
-  mkdir -p "$(dirname "$lock")" 2>/dev/null || true
-  exec 9>>"$lock" || { log "warning: cannot open $lock; running without the queue"; return 0; }
-  local waited=0 next_note=0
-  until flock -n 9; do
+  local waited=0 next_note=0 label="$lane lock"
+  until flock -n "$fd"; do
     if (( waited >= next_note )); then
-      log "queued behind another test run ($(cat "$lock.holder" 2>/dev/null || echo unknown)); waited ${waited}s"
+      log "queued behind another test run on $label ($(cat "$lock.holder" 2>/dev/null || echo unknown)); waited ${waited}s"
       next_note=$(( next_note + 60 ))
     fi
     if (( waited >= wait_secs )); then
       log "gave up waiting for the test lock after ${wait_secs}s"
       return 1
     fi
-    sleep 5
-    waited=$(( waited + 5 ))
+    sleep 1
+    waited=$(( waited + 1 ))
   done
   printf 'pid %s since %s: %s\n' "$$" "$(date +%H:%M:%S)" "${CMD_SUMMARY:-?}" >"$lock.holder" 2>/dev/null || true
-  export TENTURA_TEST_LOCK_HELD=1
+}
+
+acquire_run_locks() {
+  local wait_secs="$1" lane="${TENTURA_TEST_LANE:-}"
+  local held="${TENTURA_TEST_LOCK_HELD:-}"
+  [[ "${TENTURA_TEST_LOCK:-}" != off ]] || return 0
+  if [[ -n "$held" ]]; then
+    [[ "$held" == "${lane:-both}" || "$held" == both || "$held" == 1 ]] && return 0
+    log "nested run cannot switch from the $held lock to ${lane:-both locks}"
+    return 1
+  fi
+  if [[ -n "$lane" || -n "${TENTURA_TEST_LOCK:-}" ]]; then
+    acquire_test_lock "$wait_secs" "${lane:-shared-instance}" 9 || return
+  else
+    acquire_test_lock "$wait_secs" shared-instance 9 || return
+    acquire_test_lock "$wait_secs" cpu 8 || return
+  fi
+  export TENTURA_TEST_LOCK_HELD="${lane:-both}"
+}
+
+select_test_lane() {
+  [[ -z "${TENTURA_TEST_LANE:-}" && "$#" -ge 2 && "${1##*/}" == dart && "$2" == test ]] || return 0
+  shift 2
+  while (( $# )); do
+    local tags=""
+    case "$1" in
+      -t|--tags) if (( $# > 1 )); then tags="$2"; shift; fi ;;
+      --tags=*) tags="${1#*=}" ;;
+    esac
+    if [[ "$tags" =~ (^|[^a-zA-Z0-9_-])(pg|mr|multi-connection|perf|load|rss-isolated)([^a-zA-Z0-9_-]|$) ]]; then
+      export TENTURA_TEST_LANE=shared-instance
+      return
+    fi
+    shift
+  done
 }
 
 parse_duration_seconds() {
@@ -768,7 +851,7 @@ main() {
   local -a cmd=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --reaper) shift; run_reaper "$@"; exit 0 ;;
+      --reaper) shift; configure_workspace; run_reaper "$@"; exit 0 ;;
       --run-pg-batches) shift; run_pg_batches "$@"; exit 0 ;;
       --sweep-only) sweep_only=1; shift ;;
       --timeout)
@@ -784,6 +867,25 @@ main() {
     esac
   done
 
+  # fd 7 is reserved for the workspace lease passed to the reaper.
+  exec 7<&-
+  if (( ! sweep_only )) && (( ${#cmd[@]} == 0 )); then usage; fi
+  # A nested wrapper with no requested lane reuses its caller's lock.
+  if [[ -z "${TENTURA_TEST_LANE:-}" ]]; then
+    case "${TENTURA_TEST_LOCK_HELD:-}" in
+      cpu|shared-instance) export TENTURA_TEST_LANE="$TENTURA_TEST_LOCK_HELD" ;;
+    esac
+  fi
+  select_test_lane "${cmd[@]}"
+  configure_workspace
+  select_postgres_target
+
+  if [[ "$use_lock" -eq 1 ]]; then
+    local wait_secs
+    wait_secs="$(parse_duration_seconds "$lock_wait")" || { log "invalid --lock-wait '$lock_wait'"; exit 2; }
+    CMD_SUMMARY="$(pwd | sed "s|$HOME|~|"): ${cmd[*]:0:6}" acquire_run_locks "$wait_secs" || exit 75
+  fi
+
   # Best-effort (tentura-ah4): a full or unwritable TMPDIR (e.g. tmpfs out of
   # inodes) must not stop the wrapped command from running.
   mkdir -p "$STATE_ROOT" 2>/dev/null || true
@@ -792,14 +894,10 @@ main() {
     sweep_run "sweep-only-$$"
     # Cleanup self-tests use this mode for their process and file fixtures.
     # Reserve database maintenance for standalone sweeps.
-    if [[ -z "${SELFTEST_ISOLATED:-}" ]]; then
+    if [[ -z "${SELFTEST_ISOLATED:-}" && "${TENTURA_TEST_LANE:-}" != cpu ]]; then
       sweep_pg_databases || true
     fi
     exit 0
-  fi
-
-  if [[ ${#cmd[@]} -eq 0 ]]; then
-    usage
   fi
 
   local secs
@@ -819,21 +917,8 @@ main() {
       "$inactivity_secs" "$inactivity" "$(parse_duration_seconds "$KILL_AFTER")")
   fi
 
-  if [[ "$use_lock" -eq 1 ]]; then
-    local wait_secs
-    wait_secs="$(parse_duration_seconds "$lock_wait")" || { log "invalid --lock-wait '$lock_wait'"; exit 2; }
-    CMD_SUMMARY="$(pwd | sed "s|$HOME|~|"): ${cmd[*]:0:6}" acquire_test_lock "$wait_secs" || exit 75
-  fi
-
   select_multi_connection_pg_tests cmd
   batch_pool_one_pg_tests cmd
-
-  # The compiler can create its listener before the scratch path appears in
-  # /proc, and a sweep in another PID namespace never sees it there. Use the
-  # same locked scratch workspace as the web launchers.
-  if [[ "${cmd[0]##*/}" == flutter && "${cmd[1]:-}" == test ]]; then
-    cmd=(bash "${SELF%/*}/with_web_compiler_tmp.sh" "${cmd[@]}")
-  fi
 
   local run_id
   run_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
@@ -844,6 +929,12 @@ main() {
 
   # Pre-sweep leftovers from previous killed agents before we start more.
   sweep_run "pre-$run_id"
+
+  # Hold an inode lock visible even to cleanup processes with a different
+  # /proc view. A missing or unreadable TMPDIR still gets best-effort cleanup.
+  if { exec 7<"${TMPDIR:-/tmp}"; } 2>/dev/null; then
+    flock -s 7 || exec 7<&-
+  fi
 
   log "run $run_id timeout=$timeout cwd=$(pwd)"
   # Braces silence the shell's own "cannot open reaper.log" redirect error.
@@ -861,7 +952,7 @@ main() {
   # A trap can interrupt the wait builtin. Bash defers it while waiting for
   # a foreground command. Explicitly pass stdin to the asynchronous launcher.
   "${command_launcher[@]}" timeout --kill-after="$KILL_AFTER" -- "$timeout" \
-    env TENTURA_TEST_CLEANUP_RUN="$run_id" "${cmd[@]}" <&0 9>&- &
+    env -u TENTURA_TEST_LANE TENTURA_TEST_CLEANUP_RUN="$run_id" "${cmd[@]}" <&0 7>&- 8>&- 9>&- &
   wait "$!" || rc=$?
 
   # tentura-fy2: a concurrent sweep can reclaim this marker dir as stale
