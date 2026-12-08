@@ -8,6 +8,7 @@ import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 
 import '../oauth/oauth_discovery_controller.dart';
 import 'mcp_registry.dart';
+import 'mcp_tool_call.dart';
 
 typedef _ScopedMethod = ({
   List<String> requiredScopes,
@@ -21,6 +22,7 @@ final class McpStubController {
     required this._publicOrigin,
     required this._resources,
     required this._bearer,
+    this._toolCall,
     this._registry = const McpRegistry.empty(),
   });
 
@@ -41,6 +43,7 @@ final class McpStubController {
   final Uri _publicOrigin;
   final AgentResourceRegistry _resources;
   final AgentBearerCase _bearer;
+  final McpToolCall? _toolCall;
   final McpRegistry _registry;
 
   Response get(Request request) => Response(405, headers: {'allow': 'POST'});
@@ -167,6 +170,7 @@ final class McpStubController {
           ],
         };
       case 'tools/call':
+        if (target is! String) return _error(id, -32602, 'Invalid params');
         final tool = registry.tools[target];
         if (tool == null) return _error(id, -32602, 'Unknown tool');
         if (!permits(tool.requiredScopes)) {
@@ -176,13 +180,22 @@ final class McpStubController {
         if (arguments is! Map<String, Object?>) {
           return _error(id, -32602, 'Invalid params');
         }
-        final output = await tool.invoke(arguments);
-        result = {
-          'structuredContent': output,
-          'content': [
-            {'type': 'text', 'text': jsonEncode(output)},
-          ],
-        };
+        final toolCall = _toolCall;
+        if (toolCall == null) {
+          return _error(id, -32603, 'Tool calls unavailable');
+        }
+        try {
+          result = await toolCall.call(
+            principal: principal,
+            name: target,
+            tool: tool,
+            arguments: arguments,
+            params: params,
+            modern: revision == _currentVersion,
+          );
+        } on FormatException {
+          return _error(id, -32602, 'Invalid params');
+        }
       case 'resources/list':
         result = {
           'resources': [

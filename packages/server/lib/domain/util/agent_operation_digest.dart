@@ -4,8 +4,16 @@ import 'package:crypto/crypto.dart';
 
 /// SHA-256 of JSON canonicalized with UTF-16 property ordering and the
 /// ECMAScript number representation.
-String agentOperationArgumentHash(Map<String, Object?> arguments) =>
-    sha256.convert(utf8.encode(_canonicalJson(arguments))).toString();
+String agentOperationArgumentHash(Map<String, Object?> arguments) => sha256
+    .convert(utf8.encode(_canonicalJson(agentBusinessArguments(arguments))))
+    .toString();
+
+const _operationControls = {'operation_id', 'confirm', 'requestState', '_meta'};
+
+Map<String, Object?> agentBusinessArguments(Map<String, Object?> arguments) => {
+  for (final MapEntry(:key, :value) in arguments.entries)
+    if (!_operationControls.contains(key)) key: value,
+};
 
 String _canonicalJson(Object? value) => switch (value) {
   null => 'null',

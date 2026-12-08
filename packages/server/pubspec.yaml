@@ -26,6 +26,7 @@ dependencies:
   freezed_annotation:
 
   minio: ^3.5.8
+  clock: ^1.1.2
   crypto: ^3.0.7
   shelf: ^1.4.2
   migrant: ^0.3.0

@@ -52,8 +52,55 @@ final class AgentOperationIdReused extends AgentOperationClaim {
 }
 
 final class AgentOperationAwaitingConfirmation extends AgentOperationClaim {
-  const AgentOperationAwaitingConfirmation();
+  const AgentOperationAwaitingConfirmation([this.challenge]);
+
+  final AgentConfirmationChallenge? challenge;
 }
+
+enum AgentConfirmationPath {
+  form('form'),
+  confirmId('confirm_id');
+
+  const AgentConfirmationPath(this.value);
+  final String value;
+}
+
+typedef AgentConfirmationChallenge = ({
+  AgentConfirmationPath path,
+  DateTime expiresAt,
+});
+
+sealed class AgentConfirmationProof {
+  const AgentConfirmationProof();
+
+  bool accepts(AgentConfirmationChallenge challenge);
+}
+
+final class AgentConfirmIdProof extends AgentConfirmationProof {
+  const AgentConfirmIdProof();
+
+  @override
+  bool accepts(AgentConfirmationChallenge challenge) =>
+      challenge.path == AgentConfirmationPath.confirmId;
+}
+
+final class AgentFormProof extends AgentConfirmationProof {
+  const AgentFormProof(this._verify);
+
+  final bool Function(DateTime expiresAt) _verify;
+
+  @override
+  bool accepts(AgentConfirmationChallenge challenge) =>
+      challenge.path == AgentConfirmationPath.form &&
+      _verify(challenge.expiresAt);
+}
+
+typedef AgentConfirmationRequest = ({
+  DateTime Function() now,
+  AgentConfirmationPath? requiredPath,
+  bool canPromptForm,
+  AgentConfirmationProof? proof,
+});
 
 final class AgentOperationStaleFence implements Exception {
   const AgentOperationStaleFence();
@@ -118,7 +165,18 @@ final class AgentOperationResult {
 
   final Map<String, Object> fields;
 
-  static Object _validateField(String field, Object? value) {
+  /// Tool responses may include data the durable audit must never store.
+  factory AgentOperationResult.fromToolOutput(Map<String, Object?> output) =>
+      AgentOperationResult({
+        for (final MapEntry(key: field, :value) in output.entries)
+          field: ?_auditField(field, value),
+      });
+
+  static Object _validateField(String field, Object? value) =>
+      _auditField(field, value) ??
+      (throw const FormatException('Invalid agent audit result field'));
+
+  static Object? _auditField(String field, Object? value) {
     final fieldKind = _resultField.stringMatch(field)?.split('_').last;
     return switch ((fieldKind, value)) {
       ('id', final String id) when _isEntityId(id) => id,
@@ -126,7 +184,7 @@ final class AgentOperationResult {
           when ids.every((id) => id is String && _isEntityId(id)) =>
         List<Object?>.unmodifiable(ids),
       ('count', final int count) when count >= 0 => count,
-      _ => throw const FormatException('Invalid agent audit result field'),
+      _ => null,
     };
   }
 }
@@ -139,8 +197,9 @@ typedef AgentChunkTransaction =
 abstract interface class AgentOperationPort {
   Future<AgentOperationClaim> claim(
     AgentOperationKey key,
-    Map<String, Object?> arguments,
-  );
+    Map<String, Object?> arguments, {
+    AgentConfirmationRequest? confirmation,
+  });
 
   /// [transact] starts and commits a top-level domain transaction. It can
   /// acquire the tool's domain locks before invoking the body. Mutation and

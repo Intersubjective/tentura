@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:drift_postgres/drift_postgres.dart';
+
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
@@ -19,23 +21,51 @@ final class AgentOperationRepository implements AgentOperationPort {
   @override
   Future<AgentOperationClaim> claim(
     AgentOperationKey key,
-    Map<String, Object?> arguments,
-  ) {
+    Map<String, Object?> arguments, {
+    AgentConfirmationRequest? confirmation,
+  }) {
     final hash = agentOperationArgumentHash(arguments);
     return _database.withTransaction(() async {
-      final inserted = await _database.customUpdate(
-        r'''
+      final now = confirmation?.now();
+      final challenge = switch (confirmation?.requiredPath) {
+        final path? when now != null => (
+          path: path,
+          expiresAt: now.add(_confirmationTtl),
+        ),
+        _ => null,
+      };
+      if (confirmation?.proof == null) {
+        final inserted = await _database.customUpdate(
+          '''
 INSERT INTO public.agent_operation
-  (grant_id, tool, operation_id, args_hash, state, fence, lease_until)
-VALUES ($1::text::uuid, $2, $3, $4, 'running', 1, '''
-        '$_lease) ON CONFLICT (grant_id, tool, operation_id) DO NOTHING',
-        variables: [..._keyVariables(key), Variable.withString(hash)],
-      );
-      if (inserted == 1) return AgentOperationAcquired(1, const []);
+  (grant_id, tool, operation_id, args_hash, state, fence, lease_until,
+   confirmation_path, created_at, expires_at)
+VALUES (\$1::text::uuid, \$2, \$3, \$4,
+        CASE WHEN \$5::text IS NULL THEN 'running' ELSE 'awaiting_confirmation' END,
+        CASE WHEN \$5::text IS NULL THEN 1 ELSE 0 END,
+        CASE WHEN \$5::text IS NULL THEN $_lease END,
+        \$5, coalesce(\$6::timestamptz, clock_timestamp()), \$7)
+ON CONFLICT (grant_id, tool, operation_id) DO NOTHING
+''',
+          variables: [
+            ..._keyVariables(key),
+            Variable.withString(hash),
+            Variable<String>(challenge?.path.value),
+            _timestamp(now),
+            _timestamp(challenge?.expiresAt),
+          ],
+        );
+        if (inserted == 1) {
+          return challenge == null
+              ? AgentOperationAcquired(1, const [])
+              : AgentOperationAwaitingConfirmation(challenge);
+        }
+      }
 
       final current = await _database.customSelect(
         '''
 SELECT args_hash::text AS args_hash, state, result::text AS result,
+       confirmation_path, expires_at,
        CASE WHEN lease_until > clock_timestamp() THEN
          greatest(1, least(60, ceil(extract(epoch FROM lease_until - clock_timestamp()))))::integer
        END AS retry_after
@@ -44,46 +74,131 @@ WHERE $_keyWhere
 FOR UPDATE
 ''',
         variables: _keyVariables(key),
-      ).getSingle();
+      ).getSingleOrNull();
+      if (current == null) return const AgentOperationAwaitingConfirmation();
       if (current.read<String>('args_hash') != hash) {
         return const AgentOperationIdReused();
       }
+      final storedPath = current.readNullable<String>('confirmation_path');
       switch (current.read<String>('state')) {
         case 'done':
+          if (confirmation?.proof != null) {
+            return const AgentOperationAwaitingConfirmation();
+          }
           final result = jsonDecode(current.read<String>('result'));
           if (result is! Map<String, Object?>) {
             throw StateError('Invalid stored agent operation result');
           }
           return AgentOperationDone(AgentOperationResult(result));
         case 'awaiting_confirmation':
-          return const AgentOperationAwaitingConfirmation();
+          return _resumeConfirmation(key, hash, current, confirmation);
+      }
+      if (confirmation?.proof != null) {
+        return const AgentOperationAwaitingConfirmation();
       }
       final retryAfter = current.readNullable<int>('retry_after');
       if (retryAfter != null) return AgentOperationInProgress(retryAfter);
+      // A dispatch that already consumed a challenge may have committed its
+      // effect before losing the response. Never dispatch it a second time.
+      if (storedPath != null) return const AgentOperationAwaitingConfirmation();
+      if (challenge != null) {
+        await _database.customUpdate(
+          '''
+UPDATE public.agent_operation
+SET state = 'awaiting_confirmation', lease_until = NULL,
+    confirmation_path = \$4, expires_at = \$5, updated_at = clock_timestamp()
+WHERE $_keyWhere
+''',
+          variables: [
+            ..._keyVariables(key),
+            Variable.withString(challenge.path.value),
+            _timestamp(challenge.expiresAt),
+          ],
+        );
+        return AgentOperationAwaitingConfirmation(challenge);
+      }
+      return _acquire(key);
+    });
+  }
 
-      final reclaimed = await _database.customWriteReturning(
-        '''
+  Future<AgentOperationClaim> _resumeConfirmation(
+    AgentOperationKey key,
+    String hash,
+    QueryRow current,
+    AgentConfirmationRequest? request,
+  ) async {
+    const refused = AgentOperationAwaitingConfirmation();
+    if (request == null) return refused;
+    final path = switch (current.readNullable<String>('confirmation_path')) {
+      'form' => AgentConfirmationPath.form,
+      'confirm_id' => AgentConfirmationPath.confirmId,
+      _ => null,
+    };
+    final expiresAt = current
+        .readNullableWithType(PgTypes.timestampWithTimezone, 'expires_at')
+        ?.dateTime;
+    final now = request.now();
+    if (path == null || expiresAt == null || !expiresAt.isAfter(now)) {
+      return refused;
+    }
+    final challenge = (path: path, expiresAt: expiresAt);
+    final proof = request.proof;
+    if (proof == null) {
+      return path == AgentConfirmationPath.form && !request.canPromptForm
+          ? refused
+          : AgentOperationAwaitingConfirmation(challenge);
+    }
+    if (!proof.accepts(challenge)) return refused;
+
+    return _acquire(
+      key,
+      condition: r'''
+AND state = 'awaiting_confirmation' AND args_hash = $4
+AND confirmation_path = $5 AND expires_at > $6
+''',
+      variables: [
+        Variable.withString(hash),
+        Variable.withString(path.value),
+        _timestamp(now),
+      ],
+    );
+  }
+
+  Future<AgentOperationClaim> _acquire(
+    AgentOperationKey key, {
+    String condition = '',
+    List<Variable<Object>> variables = const [],
+  }) async {
+    final row = await _database.customWriteReturning(
+      '''
 UPDATE public.agent_operation
 SET state = 'running', fence = fence + 1, lease_until = $_lease,
     updated_at = clock_timestamp()
-WHERE $_keyWhere
+WHERE $_keyWhere $condition
 RETURNING fence
 ''',
-        variables: _keyVariables(key),
-      );
-      final chunks = await _database.customSelect(
-        '''
+      variables: [..._keyVariables(key), ...variables],
+    );
+    if (row.isEmpty) return const AgentOperationAwaitingConfirmation();
+    final chunks = await _database.customSelect(
+      '''
 SELECT DISTINCT chunk_index FROM public.agent_operation_effect
 WHERE $_keyWhere
 ''',
-        variables: _keyVariables(key),
-      ).get();
-      return AgentOperationAcquired(
-        reclaimed.single.read<int>('fence'),
-        chunks.map((row) => row.read<int>('chunk_index')),
-      );
-    });
+      variables: _keyVariables(key),
+    ).get();
+    return AgentOperationAcquired(
+      row.single.read<int>('fence'),
+      chunks.map((row) => row.read<int>('chunk_index')),
+    );
   }
+
+  static const _confirmationTtl = Duration(minutes: 10);
+
+  static Variable<PgDateTime> _timestamp(DateTime? date) => Variable(
+    date == null ? null : PgDateTime(date),
+    PgTypes.timestampWithTimezone,
+  );
 
   @override
   Future<void> commitChunk(

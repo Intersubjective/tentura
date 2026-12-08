@@ -1,0 +1,214 @@
+import 'dart:convert';
+
+import 'package:clock/clock.dart';
+import 'package:crypto/crypto.dart';
+import 'package:uuid/uuid.dart';
+
+import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
+import 'package:tentura_server/domain/util/agent_operation_digest.dart';
+
+import 'mcp_registry.dart';
+
+/// Adapts the two wire confirmation formats to the same operation claim.
+final class McpToolCall {
+  McpToolCall(this._openOperations, List<int> secret)
+    : _mac = Hmac(
+        sha256,
+        Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
+      );
+
+  final AgentOperationPort Function() _openOperations;
+  final Hmac _mac;
+
+  static final _statePattern = RegExp(
+    r'^([A-Za-z0-9_-]{1,128})\.([0-9a-f]{64})$',
+  );
+
+  Future<Map<String, Object?>> call({
+    required AgentPrincipal principal,
+    required String name,
+    required McpTool tool,
+    required Map<String, Object?> arguments,
+    required Map<String, Object?> params,
+    required bool modern,
+  }) async {
+    if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
+      return _result(await tool.invoke(arguments));
+    }
+
+    final id = arguments['operation_id'];
+    final confirm = arguments['confirm'];
+    if ((id != null && id is! String) ||
+        (confirm != null && confirm is! bool)) {
+      throw const FormatException('Invalid operation controls');
+    }
+    final canPromptForm = modern && _supportsForm(params['_meta']);
+    final requiresConfirmation = switch (principal.policy.confirmMode) {
+      AgentConfirmMode.negativeOnly => tool.destructiveHint,
+      AgentConfirmMode.allOutward => true,
+      AgentConfirmMode.none => false,
+    };
+    final formAttempt =
+        params.containsKey('inputResponses') ||
+        (confirm != true && params.containsKey('requestState'));
+    final token = params['requestState'];
+    final state =
+        formAttempt && modern && token is String && token.length <= 193
+        ? _statePattern.firstMatch(token)
+        : null;
+    final echoedId = state?.group(1);
+    final operationId = switch (id) {
+      final String explicit => explicit,
+      _ => echoedId ?? const Uuid().v4(),
+    };
+
+    final key = AgentOperationKey(
+      grantId: principal.grantId,
+      tool: name,
+      operationId: operationId,
+    );
+    final business = agentBusinessArguments(arguments);
+    final AgentConfirmationProof? proof;
+    if (formAttempt) {
+      final signature = state?.group(2);
+      if (echoedId != operationId ||
+          signature == null ||
+          !_acceptedForm(params['inputResponses'], operationId)) {
+        return _refused;
+      }
+      final hash = agentOperationArgumentHash(business);
+      proof = AgentFormProof(
+        (expiry) => _matchesSignature(signature, _sign(key, hash, expiry)),
+      );
+    } else {
+      proof = confirm == true ? const AgentConfirmIdProof() : null;
+    }
+
+    final operations = _openOperations();
+    final claim = await operations.claim(
+      key,
+      business,
+      confirmation: (
+        now: clock.now,
+        requiredPath: requiresConfirmation
+            ? (canPromptForm
+                  ? AgentConfirmationPath.form
+                  : AgentConfirmationPath.confirmId)
+            : null,
+        canPromptForm: canPromptForm,
+        proof: proof,
+      ),
+    );
+    switch (claim) {
+      case AgentOperationAcquired(:final fence):
+        final output = await tool.invoke(business);
+        await operations.complete(
+          key,
+          fence,
+          AgentOperationResult.fromToolOutput(output),
+        );
+        return _result(output);
+      case AgentOperationDone(:final result):
+        return _result(result.fields);
+      case AgentOperationAwaitingConfirmation(:final challenge):
+        if (challenge == null) return _refused;
+        final summary = 'Confirm the action “${tool.title}”.';
+        if (challenge.path == AgentConfirmationPath.confirmId) {
+          return _result({
+            'code': 'confirmation_required',
+            'operation_id': operationId,
+            'summary': summary,
+          }, error: true);
+        }
+        final signature = _sign(
+          key,
+          agentOperationArgumentHash(business),
+          challenge.expiresAt,
+        );
+        return {
+          'resultType': 'input_required',
+          'requestState': '$operationId.$signature',
+          'inputRequests': {
+            operationId: {
+              'method': 'elicitation/create',
+              'params': {
+                'mode': 'form',
+                'message': summary,
+                'requestedSchema': {
+                  'type': 'object',
+                  'properties': {
+                    'confirm': {'type': 'boolean', 'title': 'Confirm'},
+                  },
+                  'required': ['confirm'],
+                },
+              },
+            },
+          },
+        };
+      case AgentOperationInProgress(:final retryAfterSeconds):
+        return _result({
+          'code': 'operation_in_progress',
+          'retry_after_seconds': retryAfterSeconds,
+        }, error: true);
+      case AgentOperationIdReused():
+        return _result({'code': 'operation_id_reused'}, error: true);
+    }
+  }
+
+  static bool _supportsForm(Object? meta) => switch (meta) {
+    {
+      'io.modelcontextprotocol/clientCapabilities': {
+        'elicitation': {'form': final Map<String, Object?> _},
+      },
+    } =>
+      true,
+    _ => false,
+  };
+
+  static bool _acceptedForm(Object? input, String challenge) =>
+      input is Map<String, Object?> &&
+      switch (input[challenge]) {
+        {'action': 'accept', 'content': {'confirm': true}} => true,
+        _ => false,
+      };
+
+  String _sign(AgentOperationKey key, String hash, DateTime expiry) => _mac
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            key.grantId,
+            key.tool,
+            key.operationId,
+            hash,
+            expiry.microsecondsSinceEpoch,
+            key.operationId, // Challenge ID in inputRequests.
+            AgentConfirmationPath.form.value,
+          ]),
+        ),
+      )
+      .toString();
+
+  static bool _matchesSignature(String provided, String expected) {
+    var mismatch = 0;
+    for (var index = 0; index < expected.length; index++) {
+      mismatch |= provided.codeUnitAt(index) ^ expected.codeUnitAt(index);
+    }
+    return mismatch == 0;
+  }
+
+  static final _refused = _result({
+    'code': 'confirmation_refused',
+  }, error: true);
+
+  static Map<String, Object?> _result(
+    Map<String, Object?> output, {
+    bool error = false,
+  }) => {
+    if (error) 'isError': true,
+    'structuredContent': output,
+    'content': [
+      {'type': 'text', 'text': jsonEncode(output)},
+    ],
+  };
+}

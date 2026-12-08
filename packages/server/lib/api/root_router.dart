@@ -7,6 +7,8 @@ import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
+import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
@@ -33,6 +35,7 @@ import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
+import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
 import 'controllers/oauth/oauth_authorize_page.dart';
 import 'controllers/oauth/oauth_discovery_controller.dart';
@@ -317,6 +320,10 @@ class RootRouter {
             : Uri.parse(_env.publicOrigin),
         resources: resources,
         bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
+        toolCall: McpToolCall(
+          () => AgentOperationRepository(GetIt.I<TenturaDb>()),
+          _env.privateKey.seed,
+        ),
       );
       late final discovery = OAuthDiscoveryController(issuer, resources);
       late final authorize = OAuthAuthorizeController(
