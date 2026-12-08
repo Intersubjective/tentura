@@ -5,6 +5,7 @@ FROM scratch
 COPY --from=build /runtime/ /
 
 COPY bin/*.exe /
+COPY assets/agent_guide /assets/agent_guide
 
 EXPOSE 2080/tcp
 

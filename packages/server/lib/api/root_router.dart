@@ -37,6 +37,7 @@ import 'controllers/health_controller.dart';
 import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
+import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
@@ -323,6 +324,7 @@ class RootRouter {
             : Uri.parse(_env.publicOrigin),
         resources: resources,
         bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
+        registry: loadMcpAgentGuide(),
         toolCall: McpToolCall(
           () => AgentOperationRepository(GetIt.I<TenturaDb>()),
           AgentBudgetRepository(GetIt.I<TenturaDb>()),

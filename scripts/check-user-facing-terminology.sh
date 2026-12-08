@@ -86,6 +86,13 @@ for f in "${SERVER_COPY[@]}"; do
   fi
 done
 
+# Agent guides are Markdown served directly to assistants.
+GUIDES=packages/server/assets/agent_guide
+if [[ -d "$GUIDES" ]] && rg -in --glob '*.md' \
+  'beacon|meritrank|маяк|комнат|\brooms?\b' "$GUIDES"; then
+  warn_or_fail "agent guide Markdown contains internal terms"
+fi
+
 # Landing user-facing quoted strings (exclude CSS class names)
 if rg -n "(title|body):\s*'[^']*\b[Bb]eacon\b|'\s*\+\s*\"[^\"]*\b[Bb]eacon\b|'a beacon'" \
   packages/landing/onboarding.js 2>/dev/null; then

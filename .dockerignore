@@ -1,10 +1,21 @@
-# Docker context for Dockerfile.server (COPY . .): keep tooling state and build output out.
-# Without this the context included .alloy (logs + 8 GB workflows DB) and filled /home.
-.alloy/
-.git/
-.beads/
-.dolt/
-**/.dart_tool/
-**/build/
-**/node_modules/
-*.sql.gz
+# Root-context images build the Dart workspace or the Flutter builder.
+*
+!pubspec.yaml
+!pubspec.lock
+!pubspec_overrides.yaml
+!lib/
+!packages/
+!scripts/flutter_patches/flutter-195316-flush-semantics.patch
+
+# Exclude local state and generated outputs from the workspace packages.
+**/.alloy
+**/.dart_tool
+**/.git
+**/.gradle
+**/.local
+**/.pub-cache
+**/.env
+**/node_modules
+packages/*/build
+packages/*/coverage
+packages/server/bin/cli-build

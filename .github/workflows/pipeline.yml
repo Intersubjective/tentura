@@ -914,6 +914,8 @@ jobs:
               bash scripts/ci_codegen.sh server
               cd packages/server
               dart build cli -t bin/tentura.dart -o bin/cli-build
+              mkdir -p bin/cli-build/bundle/bin/assets
+              cp -R assets/agent_guide bin/cli-build/bundle/bin/assets/
             '
 
       - name: Log in to GHCR

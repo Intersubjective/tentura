@@ -48,6 +48,11 @@ final class McpToolCall {
   }) async {
     if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
       final output = await tool.invoke(arguments);
+      if (output case {
+        'markdown': McpMarkdown(:final text),
+      } when tool.readOnlyHint) {
+        return _result({'markdown': text}, text: text);
+      }
       return _result(
         tool.readOnlyHint ? encodeMcpReadOutput(output, principal) : output,
       );
@@ -316,11 +321,12 @@ final class McpToolCall {
   static Map<String, Object?> _result(
     Map<String, Object?> output, {
     bool error = false,
+    String? text,
   }) => {
     if (error) 'isError': true,
     'structuredContent': output,
     'content': [
-      {'type': 'text', 'text': jsonEncode(output)},
+      {'type': 'text', 'text': text ?? jsonEncode(output)},
     ],
   };
 }

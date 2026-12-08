@@ -1,0 +1,165 @@
+@Tags(['repo-files'])
+library;
+
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+const _guidePath = 'packages/server/assets/agent_guide';
+const _scriptPath = 'scripts/check-user-facing-terminology.sh';
+
+void main() {
+  final repoRoot = Directory.current.parent.parent;
+  final languages = ['en', 'ru'];
+
+  test(
+    'the terminology checker accepts the shipped English and Russian guides',
+    () async {
+      final result = await _checkTerminology(repoRoot);
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      for (final lang in languages) {
+        expect(
+          _guideFiles(lang),
+          isNotEmpty,
+          reason: 'Ship the $lang Markdown guide',
+        );
+      }
+    },
+  );
+
+  test(
+    'the terminology checker reads each shipped guide in both languages',
+    () async {
+      final checkout = await Directory.systemTemp.createTemp(
+        'guide-terminology-',
+      );
+      addTearDown(() => checkout.delete(recursive: true));
+      for (final path in [
+        _scriptPath,
+        'AGENTS.md',
+        'CONTEXT.md',
+        'packages/client/l10n/app_en.arb',
+        'packages/client/l10n/app_ru.arb',
+      ]) {
+        final target = File('${checkout.path}/$path');
+        await target.parent.create(recursive: true);
+        await File('${repoRoot.path}/$path').copy(target.path);
+      }
+
+      final guides = <({String path, File copy, String bannedTerm})>[];
+      for (final lang in languages) {
+        final shipped = _guideFiles(lang).toList();
+        final paths = shipped.isEmpty
+            // Exercise the language directory even before its assets ship.
+            ? ['$_guidePath/$lang/overview.md']
+            : shipped.map((file) => 'packages/server/${file.path}');
+        for (final path in paths) {
+          final copy = File('${checkout.path}/$path');
+          await copy.parent.create(recursive: true);
+          if (shipped.isEmpty) {
+            await copy.writeAsString('# Tentura\n');
+          } else {
+            await File('${repoRoot.path}/$path').copy(copy.path);
+          }
+          guides.add((
+            path: path,
+            copy: copy,
+            bannedTerm: lang == 'en' ? 'Beacon' : 'маяк',
+          ));
+        }
+      }
+
+      final clean = await _checkTerminology(checkout);
+      expect(clean.exitCode, 0, reason: '${clean.stdout}\n${clean.stderr}');
+
+      for (final guide in guides) {
+        final original = await guide.copy.readAsBytes();
+        await guide.copy.writeAsString(
+          '\n${guide.bannedTerm}\n',
+          mode: FileMode.append,
+        );
+        final rejected = await _checkTerminology(checkout);
+        final output = '${rejected.stdout}\n${rejected.stderr}';
+        expect(rejected.exitCode, 1, reason: '${guide.path}\n$output');
+        expect(output, contains(guide.path));
+        await guide.copy.writeAsBytes(original);
+      }
+    },
+  );
+
+  for (final lang in languages) {
+    test(
+      '$lang guide Markdown uses public vocabulary without fixed hop counts',
+      () {
+        final guides = _guideFiles(lang);
+        expect(guides, isNotEmpty, reason: 'Ship the $lang Markdown guide');
+        for (final guide in guides) {
+          final text = guide.readAsStringSync();
+          expect(
+            text,
+            isNot(
+              matches(
+                RegExp(
+                  'MeritRank|beacon',
+                  caseSensitive: false,
+                ),
+              ),
+            ),
+            reason: guide.path,
+          );
+          expect(
+            text,
+            isNot(
+              matches(
+                RegExp(
+                  r'\d+\s*(hops?|handshakes?|рукопожат|шаг)',
+                  caseSensitive: false,
+                ),
+              ),
+            ),
+            reason: guide.path,
+          );
+        }
+      },
+    );
+
+    test(
+      '$lang playbook names each familiarity level and the scheduled check-in prompt',
+      () {
+        final file = File(
+          'assets/agent_guide/$lang/superconnector-playbook.md',
+        );
+        expect(
+          file.existsSync(),
+          isTrue,
+          reason: 'Missing shipped playbook ${file.path}',
+        );
+        expect(
+          file.readAsStringSync(),
+          allOf(
+            matches(r'\bknown\b'),
+            matches(r'\blikely_known\b'),
+            matches(r'\bunknown\b'),
+            matches(r'\btentura_check_in\b'),
+          ),
+        );
+      },
+    );
+  }
+}
+
+Iterable<File> _guideFiles(String lang) {
+  final directory = Directory('assets/agent_guide/$lang');
+  return directory.existsSync()
+      ? directory.listSync().whereType<File>().where(
+          (file) => file.path.endsWith('.md'),
+        )
+      : const [];
+}
+
+Future<ProcessResult> _checkTerminology(Directory root) => Process.run(
+  'bash',
+  [_scriptPath],
+  workingDirectory: root.path,
+  environment: {'TERMINOLOGY_STRICT': '1'},
+);

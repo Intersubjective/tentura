@@ -40,6 +40,7 @@ ARG SERVER_VERSION=0.0.0
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/packages/server/bin/cli-build/bundle/bin/tentura /tentura
+COPY --from=build /app/packages/server/assets/agent_guide /assets/agent_guide
 COPY --from=build /app/packages/server/bin/cli-build/bundle/lib/libsqlite3.so /lib/libsqlite3.so
 
 ENV SENTRY_RELEASE=tentura-server@${SERVER_VERSION}

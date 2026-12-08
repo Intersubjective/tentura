@@ -136,10 +136,11 @@ final class McpStubController {
     Map<String, Object?> result;
     switch (method) {
       case 'initialize':
-        result = const {
+        result = {
           'protocolVersion': _legacyVersion,
           'capabilities': _capabilities,
           'serverInfo': _serverInfo,
+          'instructions': ?_registry.instructions,
         };
       case 'server/discover':
         result = const {
