@@ -28,9 +28,32 @@ const _samplePath = '.env.example';
 void main() {
   final repo = Directory.current.absolute.parent.parent;
   final sourcePackages = repo.uri.resolve('packages/');
+  final sourceConfig = File.fromUri(
+    repo.uri.resolve('.dart_tool/package_config.json'),
+  );
   late Directory release;
   late File packageConfig;
   late Uri testRunner;
+  Directory? runnerCache;
+
+  Future<String> compileTestRunner() async {
+    final cache = Directory.systemTemp.createTempSync('tentura_test_runner_');
+    runnerCache = cache;
+    final kernel = cache.uri.resolve('test.dill').toFilePath();
+    final result = await Process.run(Platform.resolvedExecutable, [
+      '--packages=${sourceConfig.path}',
+      '--snapshot-kind=kernel',
+      '--snapshot=$kernel',
+      testRunner.toFilePath(),
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    return kernel;
+  }
+
+  // Compile the runner once, outside the per-child deadline. Each child still
+  // loads the actual test suite using its staged package configuration.
+  late final runnerKernel = compileTestRunner();
+  tearDownAll(() => runnerCache?.deleteSync(recursive: true));
 
   File stagedFile(String path) => File.fromUri(release.uri.resolve(path));
 
@@ -50,9 +73,6 @@ void main() {
     release = Directory.systemTemp.createTempSync('tentura_client_release_');
     addTearDown(() => release.deleteSync(recursive: true));
 
-    final sourceConfig = File.fromUri(
-      repo.uri.resolve('.dart_tool/package_config.json'),
-    );
     final config = jsonDecode(sourceConfig.readAsStringSync());
     final packages = switch (config) {
       {'packages': final List<Object?> packages} => packages,
@@ -142,6 +162,7 @@ void main() {
 
     // Both the test entry point and its working directory are in the fixture.
     // Relative reads such as ../client/pubspec.yaml use the staged release.
+    final runner = boundProcess ? await runnerKernel : testRunner.toFilePath();
     final result = await Process.run(
       boundProcess ? 'timeout' : Platform.resolvedExecutable,
       [
@@ -151,7 +172,7 @@ void main() {
           Platform.resolvedExecutable,
         ],
         '--packages=${packageConfig.path}',
-        File.fromUri(testRunner).path,
+        runner,
         testFile,
         '--reporter=expanded',
         if (testName != null) '--plain-name=$testName',
