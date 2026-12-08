@@ -21,7 +21,7 @@ TenturaFieldColors _expectFieldRegistration(ThemeData theme) {
   expect(
     theme.extensions.keys.map((type) => type.toString()),
     isNot(contains('TenturaFieldBackdropColors')),
-    reason: 'The deprecated getter must not have a separate theme extension',
+    reason: 'Field colors should have one registered theme extension',
   );
   return _fieldExtension(theme);
 }
@@ -109,6 +109,30 @@ class _PaletteWithLegacyOverrides extends TenturaColorPalette {
 }
 
 void main() {
+  testWidgets(
+    'field colors resolve to the active light and dark theme extension',
+    (
+      tester,
+    ) async {
+      final probe = Builder(builder: (_) => const SizedBox.shrink());
+      for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: probe,
+            themeAnimationDuration: Duration.zero,
+          ),
+        );
+
+        final context = tester.element(find.byWidget(probe));
+        final activeTheme = Theme.of(context);
+        final extension = _expectFieldRegistration(activeTheme);
+        expect(activeTheme.brightness, theme.brightness);
+        expect(context.fieldColors, same(extension));
+      }
+    },
+  );
+
   group('Field contour colours', () {
     for (final (name, theme) in [
       ('light', TenturaTheme.light()),
@@ -207,31 +231,5 @@ void main() {
         expect(field.line.a, 1.0);
       });
     }
-
-    testWidgets(
-      'Field colour roles are shared by the deprecated backdrop getter',
-      (
-        tester,
-      ) async {
-        late Object colors;
-        late ThemeData activeTheme;
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: TenturaTheme.dark(),
-            home: Builder(
-              builder: (context) {
-                activeTheme = Theme.of(context);
-                // Exercise the compatibility getter until it is removed.
-                // ignore: deprecated_member_use_from_same_package
-                colors = context.fieldBackdropColors;
-                return const SizedBox.shrink();
-              },
-            ),
-          ),
-        );
-        final field = _expectFieldRegistration(activeTheme);
-        expect(colors, field);
-      },
-    );
   });
 }

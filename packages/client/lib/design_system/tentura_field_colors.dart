@@ -158,7 +158,4 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
 extension TenturaFieldColorsX on BuildContext {
   TenturaFieldColors get fieldColors =>
       Theme.of(this).extension<TenturaFieldColors>()!;
-
-  @Deprecated('Use fieldColors instead.')
-  TenturaFieldColors get fieldBackdropColors => fieldColors;
 }

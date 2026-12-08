@@ -109,20 +109,11 @@ class TenturaColorPalette {
   /// Cards, sheets, dialogs, bars.
   final Color card;
 
-  @Deprecated('Use card instead.')
-  Color get surface => card;
-
   /// Recessed fills for incoming bubbles, inputs, and hover.
   final Color inset;
 
   /// Stronger recessed fill for tracks, skeletons, and avatar fallback.
   final Color insetStrong;
-
-  @Deprecated('Use inset instead.')
-  Color get surfaceSunken => inset;
-
-  @Deprecated('Use insetStrong instead.')
-  Color get surfaceSunkenStrong => insetStrong;
 
   final Color frame;
   final Color navSurface;

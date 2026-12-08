@@ -47,7 +47,6 @@ The photo stroke uses eight-digit ARGB.
 | `warn` / `warnContainer` / `onWarnContainer` | `#B45309` / `#FEF3C7` / `#92400E` | `#FBBF24` / `#43300C` / `#FDE68A` | Risks and deadlines |
 | `danger` / `onDanger` / `dangerContainer` / `onDangerContainer` | `#BA1A1A` / `#FFFFFF` / `#FFDAD6` / `#410002` | `#FFB4AB` / `#690005` / `#93000A` / `#FFDAD6` | Errors and destructive actions (Material error family) |
 | `brandBorder` | 40% brand over card | 40% brand over card | “Mine” outlines via `tt.skyBorder` |
-| `surface` / `surfaceSunken` / `surfaceSunkenStrong` | Aliases | Aliases | Compatibility accessors for `card`, `inset` and `insetStrong` |
 | `border` / `borderSubtle` / `borderStrong` | Aliases | Aliases | Compatibility accessors for `divider`, `divider` and `outline` |
 | `info` | `brand` | `brand` | Informational tone |
 | `graphEdgePath` / `graphPhantomAccent` | `#52637A` / `#6D28D9` | `#94A3B8` / `#C4B5FD` | Field person-path ink and private-entry outline |
@@ -97,7 +96,6 @@ roles for font sizes.
 | Counters, tags and navigation | `labelMedium` | 12/16 | 600 |
 | Eyebrow | `labelSmall` / `eyebrow` | 12/16 with 0.5 tracking | 650 |
 
-`typeLabel` and `navLabel` are deprecated aliases of `eyebrow` and `labelMedium`.
 The font subset can be regenerated with `scripts/subset_roboto_flex.sh` and the
 font and license from the [pinned Google Fonts revision](https://github.com/google/fonts/tree/ea38d571f5afd617cab890d5e86377c75ced3e99/ofl/robotoflex).
 

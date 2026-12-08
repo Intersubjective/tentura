@@ -1,7 +1,3 @@
-import 'dart:io';
-
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -11,47 +7,33 @@ import '../support/typography_expectations.dart';
 void main() {
   const color = Color(0xff426389);
 
-  test(
-    'Roboto Flex typography marks the legacy label aliases deprecated',
-    () async {
-      final path = File('lib/design_system/tentura_text.dart').absolute.path;
-      final flutterRoot = Platform.environment['FLUTTER_ROOT'];
-      final contexts = AnalysisContextCollection(
-        includedPaths: [path],
-        sdkPath: flutterRoot == null ? null : '$flutterRoot/bin/cache/dart-sdk',
-      );
-      addTearDown(contexts.dispose);
-      final result = await contexts
-          .contextFor(path)
-          .currentSession
-          .getLibraryByUri(
-            'package:tentura/design_system/tentura_text.dart',
-          );
-      expect(result, isA<LibraryElementResult>());
-      final text = (result as LibraryElementResult).element.getClass(
-        'TenturaText',
-      );
-      expect(text, isNotNull);
-      expect(
-        {
-          for (final alias in ['typeLabel', 'navLabel'])
-            alias: text!.getMethod(alias)?.metadata.hasDeprecated,
-        },
-        {'typeLabel': true, 'navLabel': true},
-      );
-    },
-  );
+  test('eyebrow and medium label keep their metrics and supplied color', () {
+    final eyebrow = TenturaText.eyebrow(color);
+    final label = TenturaText.labelMedium(color);
 
-  for (final (name, style, size, lineHeight, weight, tracking) in [
-    ('body', TenturaText.body, 16.0, 24.0, 400, null),
-    ('command', TenturaText.command, 14.0, 20.0, 600, null),
-    ('status', TenturaText.status, 14.0, 20.0, 400, null),
-    // The compatibility aliases must keep their role metrics.
-    // ignore: deprecated_member_use_from_same_package
-    ('typeLabel', TenturaText.typeLabel, 12.0, 16.0, 650, 0.5),
-    // The compatibility aliases must keep their role metrics.
-    // ignore: deprecated_member_use_from_same_package
-    ('navLabel', TenturaText.navLabel, 12.0, 16.0, 600, null),
+    expectRobotoFlexStyle(
+      eyebrow,
+      size: 12,
+      lineHeight: 16,
+      weight: 650,
+      letterSpacing: 0.5,
+      color: color,
+    );
+    expect(eyebrow.fontWeight, const FontWeight(650));
+    expectRobotoFlexStyle(
+      label,
+      size: 12,
+      lineHeight: 16,
+      weight: 600,
+      color: color,
+    );
+    expect(label.fontWeight, FontWeight.w600);
+  });
+
+  for (final (name, style, size, lineHeight, weight) in [
+    ('body', TenturaText.body, 16.0, 24.0, 400),
+    ('command', TenturaText.command, 14.0, 20.0, 600),
+    ('status', TenturaText.status, 14.0, 20.0, 400),
   ]) {
     test(
       'Roboto Flex typography gives $name its role metrics and supplied color',
@@ -61,7 +43,6 @@ void main() {
           size: size,
           lineHeight: lineHeight,
           weight: weight,
-          letterSpacing: tracking,
           color: color,
         );
       },
@@ -114,11 +95,4 @@ void main() {
       expect(style.fontFeatures, contains(const FontFeature.tabularFigures()));
     },
   );
-
-  test('Roboto Flex typography keeps navLabel equivalent to labelMedium', () {
-    // Exercise the compatibility alias while existing callers may still use it.
-    // ignore: deprecated_member_use_from_same_package
-    final navLabel = TenturaText.navLabel(color);
-    expect(navLabel, TenturaText.labelMedium(color));
-  });
 }

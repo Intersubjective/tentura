@@ -1,13 +1,8 @@
 // Runtime access lets the tests report missing getters as assertion failures.
-// The compatibility tests also exercise the surface aliases before and after
-// their deprecation annotations are added.
-// ignore_for_file: avoid_dynamic_calls, deprecated_member_use_from_same_package, unnecessary_ignore
+// ignore_for_file: avoid_dynamic_calls
 
-import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -232,6 +227,28 @@ const _darkAvatarHues = [
 ];
 
 void main() {
+  test('card and inset colors keep their light and dark values', () {
+    const light = TenturaColorPalette.light;
+    const dark = TenturaColorPalette.dark;
+
+    expect(
+      (light.card, light.inset, light.insetStrong),
+      (
+        const Color(0xFFFFFFFF),
+        const Color(0xFFE3E9F0),
+        const Color(0xFFD3DCE5),
+      ),
+    );
+    expect(
+      (dark.card, dark.inset, dark.insetStrong),
+      (
+        const Color(0xFF1F262D),
+        const Color(0xFF27313A),
+        const Color(0xFF394650),
+      ),
+    );
+  });
+
   for (final (name, p) in [
     ('light', TenturaColorPalette.light),
     ('dark', TenturaColorPalette.dark),
@@ -239,8 +256,8 @@ void main() {
     group('TenturaColorPalette.$name', () {
       // These floors are the re-theming contract documented on the class: a
       // palette edit that breaks readability fails here, not in review.
-      test('text tiers are readable on bg and surface', () {
-        for (final bg in [p.bg, p.surface]) {
+      test('text tiers are readable on page and card backgrounds', () {
+        for (final bg in [p.bg, p.card]) {
           expect(_contrast(p.text, bg), greaterThanOrEqualTo(4.5));
           expect(_contrast(p.textMuted, bg), greaterThanOrEqualTo(4.5));
           // textFaint carries timestamps, day headers and card meta, so it
@@ -249,24 +266,24 @@ void main() {
         }
       });
 
-      test('secondary text stays readable on sunken surfaces', () {
-        // The composer, hovered rows and inset fields sit on surfaceSunken.
+      test('secondary text stays readable on inset surfaces', () {
+        // The composer, hovered rows and inset fields use the inset color.
         expect(
-          _contrast(p.textMuted, p.surfaceSunken),
+          _contrast(p.textMuted, p.inset),
           greaterThanOrEqualTo(4.5),
         );
         // Activity timestamps and day headers (textFaint) sit there too.
         expect(
-          _contrast(p.textFaint, p.surfaceSunken),
+          _contrast(p.textFaint, p.inset),
           greaterThanOrEqualTo(4.5),
         );
       });
 
       test('secondary text stays readable on a hovered row', () {
-        // Material's hover state layer: onSurface (text) at 8% over surface.
+        // Material's hover state layer: onSurface (text) at 8% over the card.
         final hovered = Color.alphaBlend(
           p.text.withValues(alpha: 0.08),
-          p.surface,
+          p.card,
         );
         expect(_contrast(p.textMuted, hovered), greaterThanOrEqualTo(4.5));
         expect(_contrast(p.textFaint, hovered), greaterThanOrEqualTo(4.5));
@@ -274,8 +291,8 @@ void main() {
 
       test('faint text stays lighter than muted text', () {
         expect(
-          _contrast(p.textFaint, p.surface),
-          lessThan(_contrast(p.textMuted, p.surface)),
+          _contrast(p.textFaint, p.card),
+          lessThan(_contrast(p.textMuted, p.card)),
         );
       });
 
@@ -287,12 +304,12 @@ void main() {
         );
         // Brand doubles as link / info ink on page and card backgrounds.
         expect(_contrast(p.brand, p.bg), greaterThanOrEqualTo(4.5));
-        expect(_contrast(p.brand, p.surface), greaterThanOrEqualTo(4.5));
+        expect(_contrast(p.brand, p.card), greaterThanOrEqualTo(4.5));
       });
 
       test('semantic tones are readable', () {
         for (final tone in [p.good, p.warn, p.danger]) {
-          expect(_contrast(tone, p.surface), greaterThanOrEqualTo(4.5));
+          expect(_contrast(tone, p.card), greaterThanOrEqualTo(4.5));
         }
         expect(
           _contrast(p.onGoodContainer, p.goodContainer),
@@ -339,7 +356,7 @@ void main() {
         final tokens = theme.extension<TenturaTokens>()!;
         expect(theme.colorScheme.primary, p.brand);
         expect(tokens.bg, p.bg);
-        expect(tokens.surface, p.surface);
+        expect(tokens.surface, p.card);
         expect(tokens.text, p.text);
         expect(tokens.info, p.brand);
         expect(tokens.good, p.good);
@@ -399,17 +416,6 @@ void main() {
             Color.alphaBlend(p.brand.withValues(alpha: 0.4), roles['card']!),
           );
         });
-
-        test(
-          'keeps the previous surface names as aliases of the tonal roles',
-          () {
-            final roles = _roleColours(p);
-            expect(
-              [roles['card'], roles['inset'], roles['insetStrong']],
-              [p.surface, p.surfaceSunken, p.surfaceSunkenStrong],
-            );
-          },
-        );
 
         test('keeps text and control outlines readable on their fills', () {
           _expectContrasts(
@@ -627,38 +633,6 @@ void main() {
   }
 
   group('semantic colour contract', () {
-    test('marks all legacy palette surface getters as deprecated', () async {
-      final path = File('lib/design_system/tentura_colors.dart').absolute.path;
-      final flutterRoot = Platform.environment['FLUTTER_ROOT'];
-      final contexts = AnalysisContextCollection(
-        includedPaths: [path],
-        sdkPath: flutterRoot == null ? null : '$flutterRoot/bin/cache/dart-sdk',
-      );
-      addTearDown(contexts.dispose);
-      final result = await contexts
-          .contextFor(path)
-          .currentSession
-          .getLibraryByUri(
-            'package:tentura/design_system/tentura_colors.dart',
-          );
-      expect(result, isA<LibraryElementResult>());
-      final palette = (result as LibraryElementResult).element.getClass(
-        'TenturaColorPalette',
-      );
-      expect(palette, isNotNull);
-      expect(
-        {
-          for (final alias in [
-            'surface',
-            'surfaceSunken',
-            'surfaceSunkenStrong',
-          ])
-            alias: palette!.getGetter(alias)?.metadata.hasDeprecated,
-        },
-        {'surface': true, 'surfaceSunken': true, 'surfaceSunkenStrong': true},
-      );
-    });
-
     test('interpolates each role and preserves both palette endpoints', () {
       final light = TenturaTokens.light;
       final dark = TenturaTokens.dark;

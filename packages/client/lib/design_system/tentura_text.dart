@@ -68,16 +68,10 @@ abstract final class TenturaText {
   /// Status line on cards. Prefer TenturaStatusText for semantic color.
   static TextStyle status(Color color) => meta(color);
 
-  @Deprecated('Use eyebrow instead.')
-  static TextStyle typeLabel(Color color) => eyebrow(color);
-
   static TextStyle tabLabel(Color color, {bool selected = true}) => labelLarge(
     color,
     fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
   );
-
-  @Deprecated('Use labelMedium instead.')
-  static TextStyle navLabel(Color color) => labelMedium(color);
 
   static TextStyle displayLarge(Color color) =>
       _style(color, size: 57, lineHeight: 64, weight: 400);

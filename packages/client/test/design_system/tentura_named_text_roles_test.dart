@@ -79,11 +79,4 @@ void main() {
       },
     );
   }
-
-  test('Roboto Flex typography keeps typeLabel equivalent to eyebrow', () {
-    // Exercise the compatibility alias while existing callers may still use it.
-    // ignore: deprecated_member_use_from_same_package
-    final typeLabel = TenturaText.typeLabel(color);
-    expect(typeLabel, TenturaText.eyebrow(color));
-  });
 }

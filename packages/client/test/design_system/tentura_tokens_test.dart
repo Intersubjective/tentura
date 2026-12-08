@@ -13,6 +13,25 @@ List<Color> _containers(TenturaTokens tokens) => [
 ];
 
 void main() {
+  test('sky border blends brand ink at 40 percent over the card', () {
+    for (final palette in [
+      TenturaColorPalette.light,
+      TenturaColorPalette.dark,
+    ]) {
+      final expected = Color.alphaBlend(
+        palette.brand.withValues(alpha: 0.4),
+        palette.card,
+      );
+
+      expect(palette.brandBorder, expected, reason: palette.brightness.name);
+      expect(
+        TenturaTokens.fromPalette(palette).skyBorder,
+        expected,
+        reason: palette.brightness.name,
+      );
+    }
+  });
+
   group('Semantic colors', () {
     test(
       'expose success containers through the typed ThemeExtension API',
