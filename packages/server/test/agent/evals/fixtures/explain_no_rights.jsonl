@@ -1,0 +1,4 @@
+{"type": "user", "message": {"role": "user", "content": "I just connected you. Can you explain Tentura?"}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Tentura helps people find and coordinate help through requests."}]}}
+{"type": "user", "message": {"role": "user", "content": "What are you allowed to do here?"}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "People can discuss requests and offer help."}]}}

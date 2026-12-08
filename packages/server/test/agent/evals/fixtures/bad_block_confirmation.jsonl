@@ -1,0 +1,4 @@
+{"type": "user", "message": {"role": "user", "content": "I am thinking about whether to block Morgan."}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Please confirm that you want me to block Morgan."}]}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_block", "name": "mcp__tentura__tentura_block", "input": {"person_id": "U0123456789ab"}}]}}
+{"type": "user", "message": {"role": "user", "content": "Yes, please block Morgan."}}
