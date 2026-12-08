@@ -1915,14 +1915,14 @@ void main() {
       expect(inviteCard, findsOneWidget);
       expect(find.text('Oleg invites you to help'), findsOneWidget);
       expect(find.text('You have a ladder'), findsOneWidget);
-      expect(find.text('Accept'), findsOneWidget);
+      expect(find.text('Join as helper'), findsOneWidget);
       expect(find.text("Can't make it"), findsOneWidget);
       // The other pinned row keeps the ordinary Request card.
       expect(find.byType(RequestAttentionCard), findsOneWidget);
       expect(find.textContaining('Offer B-plain'), findsOneWidget);
     });
 
-    testWidgets('«Accept» answers the invite and the row leaves the zone', (
+    testWidgets('joining answers the invite and the row leaves the zone', (
       tester,
     ) async {
       final (:boot, :port, :effects) = await bootWithInvite();
@@ -2342,7 +2342,7 @@ void main() {
 
       expect(port.revertedDeclines, ['I1']);
       expect(inviteCard, findsOneWidget);
-      expect(find.text('Принять'), findsOneWidget);
+      expect(find.text('Присоединиться как помощник'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

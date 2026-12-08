@@ -6290,6 +6290,7 @@
     }
   },
   "inviteAccept": "Принять",
+  "inviteJoinAsHelper": "Присоединиться как помощник",
   "inviteDecline": "Не смогу",
   "beaconGrewFromPost": "Вырос из поста",
   "inviteAction": "Позвать",

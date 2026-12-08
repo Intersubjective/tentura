@@ -8529,7 +8529,11 @@
   },
   "inviteAccept": "Accept",
   "@inviteAccept": {
-    "description": "Activity invite card: accept the author invite."
+    "description": "Accept an invitation in the invitation dialog."
+  },
+  "inviteJoinAsHelper": "Join as helper",
+  "@inviteJoinAsHelper": {
+    "description": "Accept an author's invitation to help from Activity or Request detail."
   },
   "inviteDecline": "Can't make it",
   "@inviteDecline": {
