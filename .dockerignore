@@ -1,0 +1,10 @@
+# Docker context for Dockerfile.server (COPY . .): keep tooling state and build output out.
+# Without this the context included .alloy (logs + 8 GB workflows DB) and filled /home.
+.alloy/
+.git/
+.beads/
+.dolt/
+**/.dart_tool/
+**/build/
+**/node_modules/
+*.sql.gz
