@@ -70,6 +70,7 @@ const _allowList = {
       'Canonical shared rendering of overlapping avatars.',
   'ClosedRequestBanner': 'Selects the notice for a closed Request.',
   'RequestAccessReasonBanner': 'Explains access through a related Request.',
+  'DeclinedOfferNotice': 'Selects the decline reason and re-offer hint.',
 };
 
 final _inScope = RegExp(

@@ -18,6 +18,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.d
 import 'package:tentura/features/beacon_view/ui/widget/request_access_reason_banner.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/typography_expectations.dart';
 import '../../support/remote_wire_harness.dart';
@@ -176,7 +177,7 @@ Future<(BeaconViewCubit, List<WireSent>)> _loadRequest(
 
 void main() {
   testWidgets(
-    'Roboto Flex typography fits Request Overview on a Russian phone',
+    'the Request response renders a neutral access card notice on a Russian phone',
     (tester) async {
       await tester.runAsync(loadBundledBodyFont);
       final (cubit, sent) = await _loadRequest(tester);
@@ -207,6 +208,13 @@ void main() {
       expect(find.text(_requestTitle), findsWidgets);
       expect(find.text(_relatedText), findsOneWidget);
       expectRussianPhoneTypography(tester, find.byType(BeaconViewScreen));
+      expectWrappedNotice(
+        tester,
+        message: find.text(_relatedText),
+        wrapper: TenturaTechCard,
+        tone: TenturaTone.neutral,
+        icon: Icons.info_outline,
+      );
     },
   );
 

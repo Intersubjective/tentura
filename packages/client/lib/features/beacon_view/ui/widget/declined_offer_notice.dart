@@ -24,46 +24,33 @@ class DeclinedOfferNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     final note = reason?.trim() ?? '';
-    return TenturaTechCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.do_not_disturb_on_outlined,
-            size: tt.iconSize,
-            color: tenturaToneColor(tt, TenturaTone.danger),
-          ),
-          SizedBox(width: tt.iconTextGap),
-          Expanded(
-            child: Column(
+    return TenturaNotice.card(
+      icon: Icons.do_not_disturb_on_outlined,
+      tone: TenturaTone.danger,
+      title: l10n.helpOfferDeclinedNoticeTitle,
+      child: note.isEmpty && !canOfferAgain
+          ? null
+          : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  l10n.helpOfferDeclinedNoticeTitle,
-                  style: TenturaText.titleSmall(scheme.onSurface),
-                ),
                 if (note.isNotEmpty) ...[
-                  SizedBox(height: tt.tightGap),
                   Text(
                     l10n.helpOfferDeclinedNoticeReasonLabel,
-                    style: TenturaText.status(scheme.onSurfaceVariant),
+                    style: TenturaText.status(tt.textMuted),
                   ),
-                  Text(note, style: TenturaText.body(scheme.onSurface)),
+                  Text(note, style: TenturaText.body(tt.text)),
                 ],
                 if (canOfferAgain) ...[
-                  SizedBox(height: tt.tightGap),
+                  if (note.isNotEmpty) SizedBox(height: tt.tightGap),
                   Text(
                     l10n.helpOfferDeclinedNoticeHint,
-                    style: TenturaText.bodySmall(scheme.onSurfaceVariant),
+                    style: TenturaText.bodySmall(tt.textMuted),
                   ),
                 ],
               ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }

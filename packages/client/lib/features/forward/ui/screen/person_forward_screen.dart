@@ -123,14 +123,21 @@ class _PersonForwardBody extends StatelessWidget {
       ),
       children: [
         if (!state.isPersonReachable) ...[
-          _UnreachableBanner(personName: person.shownName, personId: person.id),
+          TenturaNotice.inset(
+            message: l10n.beaconForwardPersonUnreachable(person.shownName),
+            child: MutualFriendsButton(userId: person.id),
+          ),
           SizedBox(height: tt.sectionGap),
         ],
-        if (isPaused && state.isPersonReachable) ...[
-          _AvailabilityPausedBanner(
-            personName: person.shownName,
-            resumeOn: availability.resumeOn!,
-            todayUtc: todayUtc,
+        if (availability.resumeOn case final resumeOn?
+            when isPaused && state.isPersonReachable) ...[
+          TenturaNotice.inset(
+            message: personForwardPausedBanner(
+              l10n,
+              name: person.shownName,
+              resumeOn: resumeOn,
+              todayUtc: todayUtc,
+            ),
           ),
           SizedBox(height: tt.sectionGap),
         ],
@@ -191,74 +198,6 @@ class _PersonForwardBody extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _UnreachableBanner extends StatelessWidget {
-  const _UnreachableBanner({
-    required this.personName,
-    required this.personId,
-  });
-
-  final String personName;
-  final String personId;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(tt.cardRadius),
-      child: Padding(
-        padding: tt.cardPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.beaconForwardPersonUnreachable(personName),
-              style: TenturaText.bodySmall(tt.textMuted),
-            ),
-            SizedBox(height: tt.tightGap),
-            MutualFriendsButton(userId: personId),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AvailabilityPausedBanner extends StatelessWidget {
-  const _AvailabilityPausedBanner({
-    required this.personName,
-    required this.resumeOn,
-    required this.todayUtc,
-  });
-
-  final String personName;
-  final DateTime resumeOn;
-  final DateTime todayUtc;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(tt.cardRadius),
-      child: Padding(
-        padding: tt.cardPadding,
-        child: Text(
-          personForwardPausedBanner(
-            l10n,
-            name: personName,
-            resumeOn: resumeOn,
-            todayUtc: todayUtc,
-          ),
-          style: TenturaText.bodySmall(tt.textMuted),
-        ),
-      ),
     );
   }
 }

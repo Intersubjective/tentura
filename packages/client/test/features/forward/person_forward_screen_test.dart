@@ -9,9 +9,13 @@ import 'package:tentura/features/forward/domain/entity/candidate_involvement.dar
 import 'package:tentura/features/forward/domain/entity/person_forward_row.dart';
 import 'package:tentura/features/forward/ui/bloc/person_forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/person_forward_screen.dart';
+import 'package:tentura/features/profile_view/ui/widget/mutual_friends_button.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/availability_line.dart';
 
+import '../../support/notice_expectations.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 class _RecordingScreenCubit extends ScreenCubit {
@@ -30,16 +34,18 @@ Future<void> _pumpPersonForwardPage(
   required PersonForwardCubit cubit,
   ScreenCubit? screenCubit,
   Size size = const Size(400, 900),
+  Locale locale = const Locale('en'),
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   final screen = screenCubit ?? _RecordingScreenCubit();
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: MediaQuery(
-        data: MediaQueryData(size: size),
+        data: MediaQueryData(size: size, textScaler: textScaler),
         child: TenturaResponsiveScope(
           child: MultiBlocProvider(
             providers: [
@@ -83,6 +89,104 @@ PersonForwardRow _eligibleRow() => PersonForwardRow(
 );
 
 void main() {
+  const locale = Locale('ru');
+  final l10n = lookupL10n(locale);
+  const personId = 'U-target';
+  final resumeOn = DateTime.utc(2026, 8, 20);
+  final beforeResume = DateTime.utc(2026, 8, 14);
+
+  Future<void> pumpPhone(
+    WidgetTester tester, {
+    required Profile person,
+    required DateTime today,
+  }) async {
+    final cubit = PersonForwardCubit(
+      personId: personId,
+      debugSkipInitialLoad: true,
+      effects: FakeUiEffectPort(),
+      clock: () => today,
+    );
+    addTearDown(cubit.close);
+    cubit.emit(
+      PersonForwardState(
+        personId: personId,
+        person: person,
+        rows: [_eligibleRow()],
+        selectedBeaconId: 'B-open',
+        status: const StateIsSuccess(),
+      ),
+    );
+    await _pumpPersonForwardPage(
+      tester,
+      cubit: cubit,
+      locale: locale,
+      size: kPhoneSurface,
+      textScaler: const TextScaler.linear(1.3),
+    );
+  }
+
+  testWidgets(
+    'an unreachable person shows a neutral inset notice with mutual friends',
+    (
+      tester,
+    ) async {
+      await useRussianNoticePhone(tester);
+      await pumpPhone(
+        tester,
+        person: const Profile(id: personId, displayName: 'Ада', myVote: 1),
+        today: beforeResume,
+      );
+      final message = find.text(l10n.beaconForwardPersonUnreachable('Ада'));
+      expect(message, findsOneWidget);
+      expectNoticeCopyFits(tester, find.byType(Scaffold));
+      final notice = expectWrappedNotice(
+        tester,
+        message: message,
+        wrapper: TenturaInsetBox,
+        tone: TenturaTone.neutral,
+      );
+      final button = find.descendant(
+        of: notice,
+        matching: find.byType(MutualFriendsButton),
+      );
+      expect(button, findsOneWidget);
+      expect(tester.widget<MutualFriendsButton>(button).userId, personId);
+    },
+  );
+
+  testWidgets(
+    'a paused person shows a neutral inset notice until the resume day',
+    (
+      tester,
+    ) async {
+      await useRussianNoticePhone(tester);
+      final person = _reachablePerson(
+        availability: Availability(resumeOn: resumeOn),
+      );
+      final message = find.text(
+        personForwardPausedBanner(
+          l10n,
+          name: person.shownName,
+          resumeOn: resumeOn,
+          todayUtc: beforeResume,
+        ),
+      );
+      await pumpPhone(tester, person: person, today: resumeOn);
+      expect(findNotice(), findsNothing);
+      expect(message, findsNothing);
+
+      await pumpPhone(tester, person: person, today: beforeResume);
+      expect(message, findsOneWidget);
+      expectNoticeCopyFits(tester, find.byType(Scaffold));
+      expectWrappedNotice(
+        tester,
+        message: message,
+        wrapper: TenturaInsetBox,
+        tone: TenturaTone.neutral,
+      );
+    },
+  );
+
   group('PersonForwardScreen availability gate', () {
     testWidgets('direct deep link shows paused banner and disables actions',
         (tester) async {
