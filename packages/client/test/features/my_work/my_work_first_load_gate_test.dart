@@ -37,6 +37,7 @@ import 'package:tentura/ui/widget/first_load_progress.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/count_badge_expectations.dart';
 import '../../support/burst_coalescer_test_timing.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
@@ -376,7 +377,8 @@ _startMyWork(
 }
 
 void _expectLoadedSections(WidgetTester tester) {
-  final needsYou = find.textContaining('NEEDS YOU · 1');
+  final needsYou = find.text('NEEDS YOU');
+  expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
   final review = find.text('Review request');
   final inProgress = find.textContaining('IN PROGRESS');
   final active = find.text('Active request');
@@ -520,7 +522,7 @@ void main() {
       attentionRepo.response.complete(attentionRepo.myWorkAttentionResult);
       await _flush(tester);
       expect(_visibleFrame(), _loaded);
-      expect(find.textContaining('NEEDS YOU · 1'), findsOneWidget);
+      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
       _expectLoadedSections(tester);
 
       // A background signal starts another real read. Both source waits must
@@ -573,7 +575,7 @@ void main() {
       expect(find.text('Updated active request'), findsOneWidget);
       expect(find.text('Active request'), findsNothing);
       expect(find.text('Review request'), findsOneWidget);
-      expect(find.textContaining('NEEDS YOU · 1'), findsOneWidget);
+      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
       expect(find.textContaining('IN PROGRESS'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
 
@@ -634,7 +636,7 @@ void main() {
       attentionRepo.response.complete(attentionRepo.myWorkAttentionResult);
       await _flush(tester);
       expect(_visibleFrame(), _loaded);
-      expect(find.textContaining('NEEDS YOU · 1'), findsOneWidget);
+      expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
       _expectLoadedSections(tester);
 
       expect(

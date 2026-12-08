@@ -38,6 +38,7 @@ import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/count_badge_expectations.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
@@ -287,7 +288,7 @@ void main() {
 
     await _pumpMyWork(tester, cubit: cubit, homeAttention: homeAttention);
 
-    expect(find.textContaining('NEEDS YOU · 3'), findsOneWidget);
+    expect(sectionHeaderCountBadge('NEEDS YOU', '3'), findsOneWidget);
     expect(find.textContaining('IN PROGRESS'), findsOneWidget);
     unawaited(cubit.close());
     unawaited(homeAttention.close());
@@ -424,7 +425,7 @@ void main() {
 
     final l10n = L10nEn();
     // The positive first: this screen really did render.
-    expect(find.textContaining('NEEDS YOU · 1'), findsOneWidget);
+    expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
     expect(find.text(l10n.myWorkCaughtUp), findsNothing);
 
     unawaited(cubit.close());

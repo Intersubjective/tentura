@@ -295,9 +295,11 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Inset content inside a card | `TenturaInsetBox` (DS) | `.attention` for content inside an attention surface |
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | |
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus |
-| Section header (+ count, helper) | `TenturaSectionHeader` (DS) | |
+| Section header (+ count, subtitle) | `TenturaSectionHeader` (DS) | Uses the neutral count badge by default, with attention as an opt-in |
 | Count badge | `TenturaCountBadge` (DS) | |
-| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine` (DS); `BeaconCardPill` (ui) | `BeaconCardPill` is retiring (Profile redesign); `TenturaRelationChip` is unused and becomes `TenturaToneChip` |
+| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS); `BeaconCardPill` (ui) | Use the status pill variant in detail headers. `BeaconCardPill` is retiring (Profile redesign). `TenturaRelationChip` is unused and becomes `TenturaToneChip`. |
+| Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
+| Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
 | Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |
 | "Open the full list" summary row | `TenturaAttentionSummaryRow` (DS) | |
@@ -307,7 +309,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; people without an account use `PrivatePersonAvatar` |
 | Face pile | `TenturaAvatarStack` (DS, no +N); `OverlappingPeopleAvatars` (ui, +N); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | |
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
-| Images | `BeaconImage`, `BeaconImageGallery`; full screen `BeaconGalleryViewer`, `TenturaFullscreenImageViewer` (ui) | Never `Image.network` / `ClipRRect` in features |
+| Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer`, `TenturaFullscreenImageViewer` (ui) | Use the media adapters for Request loading and gallery navigation |
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | |
 | Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
 | Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |

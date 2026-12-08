@@ -1826,6 +1826,13 @@
   "@tooltipNextImage": {
     "context": "Tooltip"
   },
+  "photoCollageMore": "{count, plural, one{1 more photo} other{{count} more photos}}",
+  "@photoCollageMore": {
+    "description": "Accessibility label for the additional photos tile in a collage",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "tooltipClearLocation": "Clear location",
   "@tooltipClearLocation": {
     "context": "Tooltip"

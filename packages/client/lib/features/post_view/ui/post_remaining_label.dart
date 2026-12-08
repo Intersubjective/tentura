@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 
+import 'package:tentura/design_system/components/tentura_lifetime.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
@@ -35,11 +37,14 @@ int _defaultCeilDays(Duration d) {
 
 /// Stable 3 d / 2 d boundary for tests and golden-less regression checks.
 @visibleForTesting
-int postRemainingCeilDaysForTests(Duration remaining) => _defaultCeilDays(remaining);
+int postRemainingCeilDaysForTests(Duration remaining) =>
+    _defaultCeilDays(remaining);
+
+const _hourglass = '⏳ ';
 
 /// Same duration math as [postRemainingLabel], with the hourglass shown on Post surfaces (#248).
 String postRemainingVisibleLabel(L10n l10n, Duration remaining) =>
-    '⏳ ${postRemainingLabel(l10n, remaining)}';
+    '$_hourglass${postRemainingLabel(l10n, remaining)}';
 
 /// Lifetime line for a Post deadline at [now] (Field, list rows, map labels).
 String postLifetimeLineForDeadline(
@@ -47,13 +52,28 @@ String postLifetimeLineForDeadline(
   required DateTime now,
   required DateTime? expiresAt,
   required bool archived,
-}) {
-  if (archived) return l10n.postArchivedMarker;
-  final end = expiresAt;
-  if (end == null) return '';
-  final remaining = end.difference(now);
-  if (remaining.isNegative) return l10n.postArchivedMarker;
-  return postRemainingVisibleLabel(l10n, remaining);
+}) => _lifetimeLabel(_lifetimeAt(l10n, now, expiresAt, archived));
+
+String _lifetimeLabel(PostLifetimeState state) =>
+    state.remaining == null ? state.label : '$_hourglass${state.label}';
+
+PostLifetimeState _lifetimeAt(
+  L10n l10n,
+  DateTime now,
+  DateTime? expiresAt,
+  bool archived,
+) {
+  final remaining = expiresAt?.difference(now);
+  if (archived || (remaining?.isNegative ?? false)) {
+    return PostLifetimeState.inactive(label: l10n.postArchivedMarker);
+  }
+  if (remaining == null) return const PostLifetimeState.inactive(label: '');
+  return PostLifetimeState(
+    remaining: remaining,
+    label: postRemainingLabel(l10n, remaining),
+    warn:
+        remaining > Duration.zero && remaining < BeaconPostLifetime.warnBefore,
+  );
 }
 
 /// Rebuilds while visible so an open Post's lifetime keeps counting down.
@@ -69,26 +89,29 @@ class PostLifetimeTicker extends StatelessWidget {
   final bool archived;
   final Widget Function(BuildContext context, String label) builder;
 
+  /// Builds both lifetime indicators from one snapshot on every tick.
+  static Widget state({
+    required DateTime? expiresAt,
+    required bool archived,
+    required Widget Function(BuildContext, PostLifetimeState) builder,
+    Key? key,
+  }) => RelativeTimestampTicker(
+    key: key,
+    builder: (context) => builder(
+      context,
+      _lifetimeAt(
+        L10n.of(context)!,
+        RelativeTimestampTicker.now(),
+        expiresAt,
+        archived,
+      ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) {
-    return RelativeTimestampTicker(
-      builder: (context) {
-        final l10n = L10n.of(context)!;
-        final now = RelativeTimestampTicker.now();
-        if (archived) {
-          return builder(context, l10n.postArchivedMarker);
-        }
-        final end = expiresAt;
-        if (end == null) return builder(context, '');
-        final remaining = end.difference(now);
-        if (remaining.isNegative) {
-          return builder(context, l10n.postArchivedMarker);
-        }
-        return builder(
-          context,
-          postRemainingVisibleLabel(l10n, remaining),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => state(
+    expiresAt: expiresAt,
+    archived: archived,
+    builder: (context, snapshot) => builder(context, _lifetimeLabel(snapshot)),
+  );
 }

@@ -54,6 +54,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/count_badge_expectations.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/phone_surface.dart';
@@ -968,7 +969,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('375×667 RU: one pinned offer — For you · 1, then Today', (
+    testWidgets('375×667 RU: one pinned offer with a count badge, then Today', (
       tester,
     ) async {
       await usePhoneSurface(tester);
@@ -1000,8 +1001,9 @@ void main() {
       expect(
         find.descendant(
           of: header,
-          matching: find.text(
-            '${l10n.activityForYouTitle.toUpperCase()} · 1',
+          matching: sectionHeaderCountBadge(
+            l10n.activityForYouTitle.toUpperCase(),
+            '1',
           ),
         ),
         findsOneWidget,

@@ -826,15 +826,28 @@ void main() {
         await _usePhone(tester);
         await _withHome(tester, () async {
           await tester.pumpAndSettle();
-          expect(
-            find.byKey(const ValueKey('request-attention-dot')),
-            findsOneWidget,
-            reason: 'precondition: the wire dot reached its card',
-          );
           _expectDeskCopyInFull(
             tester,
             l10n,
             sectionHeader: l10n.myWorkSectionNeedsYou,
+          );
+          final dot = find.byKey(const ValueKey('request-attention-dot'));
+          // The tall two-section desk builds the dot's card on scroll.
+          await tester.scrollUntilVisible(
+            dot,
+            160,
+            scrollable: find
+                .descendant(
+                  of: find.byType(MyWorkScreen),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+            maxScrolls: 10,
+          );
+          expect(
+            dot.hitTestable(),
+            findsOneWidget,
+            reason: 'precondition: the wire dot reached its card',
           );
           await _scrollDeskToEnd(tester);
           expect(

@@ -51,3 +51,11 @@ Finder countBadgeWithLabel(String count) => find.ancestor(
   of: find.text(count),
   matching: find.byType(TenturaCountBadge),
 );
+
+Finder sectionHeaderCountBadge(String title, String count) => find.descendant(
+  of: find.ancestor(
+    of: find.text(title),
+    matching: find.byType(TenturaSectionHeader),
+  ),
+  matching: countBadgeWithLabel(count),
+);

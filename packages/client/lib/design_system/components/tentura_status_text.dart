@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../tentura_radii.dart';
+import '../tentura_spacing.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import '../tentura_tone.dart';
@@ -52,6 +54,54 @@ class TenturaStatusText extends StatelessWidget {
       softWrap: softWrap,
       textAlign: textAlign,
       style: TenturaText.status(tenturaToneColor(tt, tone)),
+    );
+  }
+}
+
+/// The detail-header variant of [TenturaStatusText], with an inset surface
+/// and a dot in the same tone as the label.
+class TenturaStatusPill extends StatelessWidget {
+  const TenturaStatusPill(
+    this.text, {
+    this.tone = TenturaTone.neutral,
+    super.key,
+  });
+
+  final String text;
+  final TenturaTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: TenturaSpacing.statusPillHeight,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tt.inset,
+          borderRadius: BorderRadius.circular(TenturaRadii.pill),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                dimension: TenturaSpacing.statusPillDot,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tenturaToneColor(tt, tone),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              SizedBox(width: tt.iconTextGap),
+              Flexible(child: TenturaStatusText(text, tone: tone)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

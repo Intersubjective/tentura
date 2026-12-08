@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a web compiler with scratch space that test cleanup can identify as live
+# Run Flutter with scratch space that test cleanup can identify as live
 # even when it cannot see the compiler's PID.
 set -euo pipefail
 

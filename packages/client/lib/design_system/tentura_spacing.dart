@@ -14,6 +14,10 @@ abstract final class TenturaSpacing {
   static const double metaItemGap = 12;
   static const double avatarTextGap = 12;
   static const double photoGap = 4;
+  static const double statusPillHeight = 24;
+  static const double statusPillDot = 6;
+  static const double setupChipHeight = 28;
+  static const double lifetimeBarHeight = 4;
   static const double topBarToTitle = 4;
 
   static const double row = rowGap;

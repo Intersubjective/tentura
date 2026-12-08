@@ -828,6 +828,13 @@ main() {
   select_multi_connection_pg_tests cmd
   batch_pool_one_pg_tests cmd
 
+  # The compiler can create its listener before the scratch path appears in
+  # /proc, and a sweep in another PID namespace never sees it there. Use the
+  # same locked scratch workspace as the web launchers.
+  if [[ "${cmd[0]##*/}" == flutter && "${cmd[1]:-}" == test ]]; then
+    cmd=(bash "${SELF%/*}/with_web_compiler_tmp.sh" "${cmd[@]}")
+  fi
+
   local run_id
   run_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
   local marker="$STATE_ROOT/$run_id"
