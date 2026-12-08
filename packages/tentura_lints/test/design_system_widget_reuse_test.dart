@@ -1,0 +1,259 @@
+import 'package:analysis_server_plugin/registry.dart';
+import 'package:analyzer/src/lint/registry.dart' show Registry;
+import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:tentura_lints/main.dart';
+import 'package:test/test.dart' show contains, expect, test;
+import 'package:test_reflective_loader/test_reflective_loader.dart';
+
+const _ruleName = 'no_parallel_design_system_widget';
+const _flutterImport = "import 'package:flutter/widgets.dart';\n";
+const _sectionHeader =
+    '$_flutterImport'
+    'class _MySectionHeader extends StatelessWidget {}\n';
+const _exemptWidgetNames = [
+  'RoomSystemLine',
+  'BeaconInvolvedPeopleFacePile',
+  'OverlappingPeopleAvatars',
+  'ClosedRequestBanner',
+  'RequestAccessReasonBanner',
+];
+
+_RecordingPluginRegistry _registerPlugin() {
+  final registry = _RecordingPluginRegistry();
+  TenturaLintsPlugin().register(registry);
+  return registry;
+}
+
+class _RecordingPluginRegistry extends Registry implements PluginRegistry {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+@reflectiveTest
+class DesignSystemWidgetReuseTest extends AnalysisRuleTest {
+  @override
+  String get testPackageRootPath => '$workspaceRootPath/packages/client';
+
+  @override
+  String get testFileName => 'features/foo/ui/widget/foo.dart';
+
+  @override
+  bool get dumpAstOnFailures => false;
+
+  // Keep the fixture analyzable before the plugin registers the rule so the
+  // baseline failure shows the missing diagnostic at its expected source span.
+  @override
+  String get analysisRule => _ruleName;
+
+  @override
+  void setUp() {
+    rule = _registerPlugin().lintRules[_ruleName] ?? rule;
+    newPackage('flutter').addFile('lib/widgets.dart', '''
+class Key {}
+
+abstract class Widget {
+  const Widget({Key? key});
+}
+
+class StatelessWidget extends Widget {
+  const StatelessWidget({super.key});
+}
+
+class StatefulWidget extends Widget {
+  const StatefulWidget({super.key});
+}
+''');
+    newPackage('other_widgets').addFile('lib/widgets.dart', '''
+class Widget {}
+class StatelessWidget extends Widget {}
+''');
+    super.setUp();
+  }
+
+  Future<void> test_reports_feature_class_name_with_reuse_guidance() async {
+    const name = '_MySectionHeader';
+    await assertDiagnostics(_sectionHeader, [
+      lint(
+        _sectionHeader.indexOf(name),
+        name.length,
+        messageContainsAll: [
+          RegExp(
+            r'_MySectionHeader.*looks like a second.*TenturaSectionHeader'
+            r'.*extend.*\(a parameter, a slot or a named constructor\) instead',
+          ),
+        ],
+      ),
+    ]);
+  }
+
+  Future<void> test_reports_shared_ui_but_allows_other_client_paths() async {
+    final sharedUiFile = newFile(
+      '$testPackageLibPath/ui/widget/foo.dart',
+      _sectionHeader,
+    );
+    final allowedFiles = [
+      for (final path in [
+        'lib/design_system/foo.dart',
+        'lib/design_system/ui/foo.dart',
+        'lib/app/foo.dart',
+        'test/features/foo/foo_test.dart',
+      ])
+        newFile('$testPackageRootPath/$path', _sectionHeader),
+    ];
+
+    for (final file in allowedFiles) {
+      await assertNoDiagnosticsInFile(file.path);
+    }
+
+    const name = '_MySectionHeader';
+    await assertDiagnosticsInFile(sharedUiFile.path, [
+      lint(
+        _sectionHeader.indexOf(name),
+        name.length,
+        messageContainsAll: ['TenturaSectionHeader'],
+      ),
+    ]);
+  }
+
+  Future<void>
+  test_recommends_canonical_widgets_for_every_design_system_role() async {
+    const roles = {
+      'SectionHeader': 'TenturaSectionHeader',
+      'CountBadge': 'TenturaCountBadge',
+      'Badge': 'TenturaCountBadge',
+      'EmptyState': 'TenturaEmptyState',
+      'ConfirmDialog': 'TenturaConfirmDialog',
+      'AvatarStack': 'TenturaAvatarStack',
+      'FacePile': 'TenturaAvatarStack',
+      'TopBar': 'TenturaTopBar',
+      'AppBar': 'TenturaTopBar',
+      'SheetActions': 'TenturaSheetActions',
+      'MenuGroup': 'TenturaMenuGroup',
+      'MenuTile': 'TenturaMenuTile',
+      'MetaText': 'TenturaMetaText',
+      'StatusText': 'TenturaStatusText',
+      'HairlineDivider': 'TenturaHairlineDivider',
+      'PageTitle': 'TenturaPageTitle',
+      'InsetBox': 'TenturaInsetBox',
+      'StatusPill': 'TenturaStatusPill',
+      'LifetimePill': 'TenturaLifetimePill',
+      'PhotoCollage': 'TenturaPhotoCollage',
+      'SetupChip': 'TenturaSetupChip',
+      'FilterChipRow': 'TenturaFilterChipRow',
+    };
+    final source = [
+      _flutterImport,
+      for (final suffix in roles.keys)
+        'class _Foo$suffix extends StatelessWidget {}',
+      'class _FooBanner extends StatelessWidget {}',
+      'class _FooNotice extends StatefulWidget {}',
+      'class FooSectionHeader {}',
+      'class FooEmptyState extends Object {}',
+    ].join('\n');
+
+    await assertDiagnostics(source, [
+      for (final role in roles.entries)
+        lint(
+          source.indexOf('_Foo${role.key} '),
+          '_Foo${role.key}'.length,
+          messageContainsAll: [role.value],
+        ),
+    ]);
+  }
+
+  Future<void> test_exempt_widgets_can_move_without_exempting_the_file() async {
+    final exemptDeclarations = [
+      _flutterImport,
+      for (final name in _exemptWidgetNames)
+        'class $name extends StatelessWidget {}',
+    ].join('\n');
+    final featureFile = newFile(
+      '$testPackageLibPath/features/foo/ui/exempt_widgets.dart',
+      exemptDeclarations,
+    );
+    const name = '_OtherFacePile';
+    final source =
+        '$exemptDeclarations\nclass $name extends StatelessWidget {}';
+    final mixedFiles = [
+      for (final path in [
+        'features/foo/ui/face_piles.dart',
+        'features/other/ui/x.dart',
+      ])
+        newFile('$testPackageLibPath/$path', source),
+    ];
+
+    await assertNoDiagnosticsInFile(featureFile.path);
+    for (final file in mixedFiles) {
+      await assertDiagnosticsInFile(file.path, [
+        lint(
+          source.indexOf(name),
+          name.length,
+          messageContainsAll: ['TenturaAvatarStack'],
+        ),
+      ]);
+    }
+  }
+
+  Future<void>
+  test_resolves_prefixed_and_indirect_flutter_widget_types() async {
+    const source = '''
+import 'package:flutter/widgets.dart' as w;
+import 'package:other_widgets/widgets.dart' as other;
+
+class StatelessWidget {}
+class _LocalSectionHeader extends StatelessWidget {}
+class _ExternalSectionHeader extends other.StatelessWidget {}
+class _ExternalCountBadge implements other.Widget {}
+
+abstract class _Base extends w.StatelessWidget {}
+class _FooEmptyState extends _Base {}
+class _FooConfirmDialog extends w.StatefulWidget {}
+class _FooTopBar extends w.StatelessWidget {}
+''';
+
+    await assertDiagnostics(source, [
+      for (final (name, canonical) in [
+        ('_FooEmptyState', 'TenturaEmptyState'),
+        ('_FooConfirmDialog', 'TenturaConfirmDialog'),
+        ('_FooTopBar', 'TenturaTopBar'),
+      ])
+        lint(
+          source.indexOf(name),
+          name.length,
+          messageContainsAll: [canonical],
+        ),
+    ]);
+  }
+
+  Future<void>
+  test_reports_class_once_when_it_has_only_named_constructors() async {
+    const source =
+        '''
+$_flutterImport
+class _FooSectionHeader extends StatelessWidget {
+  const _FooSectionHeader.compact({super.key});
+  _FooSectionHeader.large();
+}
+
+Widget sectionHeader(Key key) => _FooSectionHeader.compact(key: key);
+''';
+    const name = '_FooSectionHeader';
+
+    await assertDiagnostics(source, [
+      lint(
+        source.indexOf(name),
+        name.length,
+        messageContainsAll: ['TenturaSectionHeader'],
+      ),
+    ]);
+  }
+}
+
+void main() {
+  defineReflectiveSuite(() {
+    defineReflectiveTests(DesignSystemWidgetReuseTest);
+  });
+  test('plugin registers the design-system widget reuse lint', () {
+    expect(_registerPlugin().lintRules.keys, contains(_ruleName));
+  });
+}
