@@ -23,9 +23,9 @@ Future<void> main() {
   return McpPgFixture.register(
     'tools_list',
     (fixture) {
-      group('People tool discovery', () {
+      group('People and Field tool discovery', () {
         test(
-          'advertises all four tools as private read-only operations',
+          'advertises People and Field tools as private read-only operations',
           () async {
             final harness = fixture();
             final token = (await harness.issue(

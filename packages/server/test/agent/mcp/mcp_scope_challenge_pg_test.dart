@@ -14,7 +14,7 @@ Future<void> main() {
   return McpPgFixture.register(
     'scope',
     (fixture) {
-      group('People tool scope challenges', () {
+      group('People and Field tool scope challenges', () {
         for (final tool in peopleReadTools) {
           test('$tool challenges a grant without tentura.read', () async {
             final harness = fixture();

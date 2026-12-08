@@ -15,12 +15,14 @@ const overviewTool = 'tentura_overview';
 const peopleListTool = 'tentura_people_list';
 const personGetTool = 'tentura_person_get';
 const tagsListTool = 'tentura_tags_list';
+const fieldGetTool = 'tentura_field_get';
 
 const peopleReadTools = [
   overviewTool,
   peopleListTool,
   personGetTool,
   tagsListTool,
+  fieldGetTool,
 ];
 
 typedef JsonObject = Map<String, Object?>;

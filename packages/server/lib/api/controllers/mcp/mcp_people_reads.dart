@@ -4,11 +4,13 @@ import 'dart:math' show max;
 
 import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
@@ -25,6 +27,12 @@ import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'mcp_registry.dart';
 
 typedef _Json = Map<String, Object?>;
+typedef _PageRequest = ({
+  int limit,
+  String? after,
+  String grantId,
+  String cursorDomain,
+});
 
 final class McpPeopleReads {
   McpPeopleReads({
@@ -54,6 +62,10 @@ final class McpPeopleReads {
   final Hmac _cursorMac;
 
   static const _maxLimit = 100;
+  static const _pageProperties = {
+    'cursor': {'type': 'string'},
+    'limit': {'type': 'integer', 'minimum': 1, 'maximum': _maxLimit},
+  };
   static const _statuses = ['none', 'live', 'merged'];
 
   Map<String, McpAgentTool> get tools => {
@@ -80,8 +92,7 @@ final class McpPeopleReads {
         },
         'status': {'enum': _statuses},
         'query': {'type': 'string'},
-        'cursor': {'type': 'string'},
-        'limit': {'type': 'integer', 'minimum': 1, 'maximum': _maxLimit},
+        ..._pageProperties,
       },
     ),
     'tentura_person_get': (agent) => _readTool(
@@ -97,6 +108,12 @@ final class McpPeopleReads {
       'List my people tags and their members',
       (_) => _tagList(agent.user),
       outputFields: const ['tags'],
+    ),
+    'tentura_field_get': (agent) => _readTool(
+      'Read my Field',
+      (arguments) => _fieldSnapshot(agent, arguments),
+      outputFields: const ['nodes', 'revision', 'nextCursor'],
+      properties: _pageProperties,
     ),
   };
 
@@ -148,10 +165,7 @@ final class McpPeopleReads {
   }
 
   Future<_Json> _people(AuthenticatedAgent agent, _Json arguments) async {
-    final limit = arguments['limit'] ?? 50;
-    if (limit is! int || limit < 1 || limit > _maxLimit) {
-      throw const FormatException('Invalid limit');
-    }
+    final request = _pageRequest(agent, arguments, 'mcp-people-list');
     final kind = _stringArgument(arguments, 'kind');
     final status = _stringArgument(arguments, 'status');
     if ((kind != null && kind != 'user' && kind != 'phantom') ||
@@ -160,9 +174,6 @@ final class McpPeopleReads {
     }
     final tag = _stringArgument(arguments, 'tag');
     final query = _stringArgument(arguments, 'query')?.trim().toLowerCase();
-    final cursor = _stringArgument(arguments, 'cursor');
-    final grantId = agent.principal.grantId;
-    final after = cursor == null ? null : _cursorId(grantId, cursor);
     final user = agent.user;
     final snapshot = await _map(user.id);
     final contacts = {
@@ -192,19 +203,18 @@ final class McpPeopleReads {
           authorId: user.id,
           author: user.displayName,
         ),
-    ]..sort((a, b) => a.id.compareTo(b.id));
-    final matches = people
-        .where(
-          (person) =>
-              (after == null || person.id.compareTo(after) > 0) &&
-              (kind == null || kind == person.kind) &&
-              (status == null || status == person.status) &&
-              (tag == null || person.tagIds.contains(tag)) &&
-              (query == null || person.name.toLowerCase().contains(query)),
-        )
-        .take(limit + 1)
-        .toList();
-    final page = matches.take(limit).toList();
+    ];
+    final (items: page, :nextCursor) = _page(
+      request,
+      people.where(
+        (person) =>
+            (kind == null || kind == person.kind) &&
+            (status == null || status == person.status) &&
+            (tag == null || person.tagIds.contains(tag)) &&
+            (query == null || person.name.toLowerCase().contains(query)),
+      ),
+      (person) => person.id,
+    );
     return {
       'people': [
         for (final person in page)
@@ -220,9 +230,79 @@ final class McpPeopleReads {
             'status': person.status,
           },
       ],
-      'nextCursor': matches.length > limit
-          ? _cursor(grantId, page.last.id)
-          : null,
+      'nextCursor': nextCursor,
+    };
+  }
+
+  Future<_Json> _fieldSnapshot(
+    AuthenticatedAgent agent,
+    _Json arguments,
+  ) async {
+    final pageRequest = _pageRequest(agent, arguments, 'mcp-field-get');
+    final owner = agent.user;
+    final snapshot = await _map(owner.id);
+    final projection = snapshot.anchorProjection;
+    final tombstones = <ConstellationAnchorTarget>{
+      for (final peer in projection.pinnedPeers)
+        if (peer.pinState == kConstellationPinStateTombstone)
+          ConstellationAnchorTarget.person(peer.id),
+      for (final request in projection.pinnedRequests)
+        if (request.pinState == kConstellationPinStateTombstone)
+          ConstellationAnchorTarget.beacon(request.id),
+    };
+    final positions = {
+      for (final anchor in projection.anchors)
+        if (!tombstones.contains(anchor.target)) anchor.target: anchor.position,
+    };
+    final names = {
+      for (final peer in snapshot.peers) peer.id: peer.displayName,
+      owner.id: owner.displayName,
+    };
+    final requests = {
+      for (final request in [
+        ...snapshot.requests,
+        ...projection.pinnedRequests,
+      ])
+        if (request.kind == BeaconKind.request.value && !request.isPlaceholder)
+          request.id: request,
+    };
+
+    final nodes = [
+      for (final peer in _mapUsers(snapshot, owner.id))
+        (
+          target: ConstellationAnchorTarget.person(peer.id),
+          label: _authored(peer.displayName ?? '', peer.id, peer.displayName),
+          tagIds: peer.ownTagIds,
+        ),
+      for (final phantom in snapshot.phantoms)
+        (
+          target: ConstellationAnchorPhantomTarget(phantom.id),
+          label: _authored(phantom.displayName, owner.id, owner.displayName),
+          tagIds: phantom.ownTagIds,
+        ),
+      for (final request in requests.values)
+        (
+          target: ConstellationAnchorTarget.beacon(request.id),
+          label: _authored(
+            request.title,
+            request.authorId,
+            names[request.authorId],
+          ),
+          tagIds: const <String>[],
+        ),
+    ];
+    final (:items, :nextCursor) = _page(
+      pageRequest,
+      nodes,
+      (node) => node.target.id,
+    );
+    return {
+      'nodes': [
+        for (final (:target, :label, :tagIds) in items)
+          _fieldNode(target, label, tagIds, positions[target]),
+      ],
+      'revision': projection.revision.toDecimalString(),
+      'nextCursor': nextCursor,
     };
   }
 
@@ -332,25 +412,82 @@ final class McpPeopleReads {
     };
   }
 
-  String _cursor(String grantId, String id) {
+  _PageRequest _pageRequest(
+    AuthenticatedAgent agent,
+    _Json arguments,
+    String cursorDomain,
+  ) {
+    final limit = arguments['limit'] ?? 50;
+    if (limit is! int || limit < 1 || limit > _maxLimit) {
+      throw const FormatException('Invalid limit');
+    }
+    final cursor = _stringArgument(arguments, 'cursor');
+    final grantId = agent.principal.grantId;
+    return (
+      limit: limit,
+      after: cursor == null ? null : _cursorId(cursorDomain, grantId, cursor),
+      grantId: grantId,
+      cursorDomain: cursorDomain,
+    );
+  }
+
+  ({List<T> items, String? nextCursor}) _page<T>(
+    _PageRequest request,
+    Iterable<T> entries,
+    String Function(T) idOf,
+  ) {
+    final (:limit, :after, :grantId, :cursorDomain) = request;
+    final sorted = [
+      for (final entry in entries)
+        if (after == null || idOf(entry).compareTo(after) > 0) entry,
+    ]..sort((a, b) => idOf(a).compareTo(idOf(b)));
+    final items = sorted.take(limit).toList();
+    return (
+      items: items,
+      nextCursor: sorted.length > limit
+          ? _cursor(cursorDomain, grantId, idOf(items.last))
+          : null,
+    );
+  }
+
+  String _cursor(String cursorDomain, String grantId, String id) {
     final payload = base64Url.encode(utf8.encode(id));
     final signature = _cursorMac.convert(
-      utf8.encode(jsonEncode(['mcp-people-list', grantId, payload])),
+      utf8.encode(jsonEncode([cursorDomain, grantId, payload])),
     );
     return '$payload.$signature';
   }
 
-  String _cursorId(String grantId, String value) {
+  String _cursorId(String cursorDomain, String grantId, String value) {
     if (value.length > 512) throw const FormatException('Invalid cursor');
     final parts = value.split('.');
     if (parts.length != 2) throw const FormatException('Invalid cursor');
     final id = utf8.decode(base64Url.decode(parts.first));
-    if (id.isEmpty || _cursor(grantId, id) != value) {
+    if (id.isEmpty || _cursor(cursorDomain, grantId, id) != value) {
       throw const FormatException('Invalid cursor');
     }
     return id;
   }
 }
+
+_Json _fieldNode(
+  ConstellationAnchorTarget target,
+  _Json label,
+  List<String> tagIds,
+  ConstellationAnchorPosition? position,
+) => {
+  'id': target.id,
+  'kind': switch (target.kind) {
+    ConstellationAnchorTargetKind.person => 'user',
+    ConstellationAnchorTargetKind.phantom => 'phantom',
+    ConstellationAnchorTargetKind.beacon => 'request',
+  },
+  'label': label,
+  'tagIds': tagIds,
+  'xUnits': position?.xUnits,
+  'yUnits': position?.yUnits,
+  'pinned': position != null,
+};
 
 Iterable<ConstellationPeerRecord> _mapUsers(
   ConstellationFieldSnapshot snapshot,
