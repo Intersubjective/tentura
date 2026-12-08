@@ -18,6 +18,7 @@ import 'package:tentura/data/service/remote_api_client/remote_request_client.dar
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/destination_map.dart';
+import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
@@ -40,6 +41,8 @@ import '../../support/attention_case_factory.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/noop_attention_actor_profiles.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/shared_activity_controls.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
@@ -62,6 +65,58 @@ void _expectNoLiteralMarkupOnScreen(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'a Post from Activity can be removed with its shared dismiss button',
+    (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final wireItems = [
+          _groupWire(
+            beaconId: _postId,
+            beaconKind: 1,
+            postRootExcerpt: 'Кто в субботу на велопрогулку?',
+            events: [_replyEvent('Eevent000025')],
+          ),
+        ];
+        final harness = await _pumpFeed(
+          tester,
+          wireItems,
+          logicalSize: kPhoneSurface,
+          useHttpTransport: true,
+        );
+        final row = find.byType(PostAttentionRow);
+        expect(row, findsOneWidget);
+        expect(
+          find.textContaining('Кто в субботу на велопрогулку?'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        final target = find.byKey(PostAttentionRow.dismissKey);
+        expectDismissTarget(tester, target);
+        expectDismissSemantics(
+          tester,
+          lookupL10n(const Locale('ru')).attentionEventDismiss,
+        );
+        final sharedTargets = sharedDismiss.evaluate().length;
+        await tester.tap(target);
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(harness.repository.clearedBeacons, [_postId]);
+        expect(row, findsNothing);
+        expect(
+          sharedTargets,
+          1,
+          reason: 'One TenturaDismissButton in the Post row',
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
   group('attention receipt wire mapping of Post fields', () {
     final remote = _FixtureRemoteClient();
     final repository = AttentionRepository(remote);
@@ -696,6 +751,36 @@ class _MappedFeedRepo extends ConfigurableActivityOffersAttentionRepo {
   _MappedFeedRepo(this.items);
 
   final List<AttentionReceipt> items;
+  final clearedBeacons = <String>[];
+  List<String> _snapshot = const [];
+  final _clearedEvents = <String>{};
+
+  @override
+  Future<AttentionClearSnapshot> clearSnapshot({
+    required AttentionClearCaptureKind kind,
+    String? beaconId,
+    String? receiptId,
+  }) async {
+    clearedBeacons.add(beaconId!);
+    _snapshot = [
+      for (final item in items.where((item) => item.beaconId == beaconId))
+        for (final event in item.eventsPreview) event.id,
+    ];
+    return AttentionClearSnapshot(snapshotToken: 'post', receiptIds: _snapshot);
+  }
+
+  @override
+  Future<AttentionClearResult> clear({
+    required String snapshotToken,
+    required String operationId,
+  }) async {
+    _clearedEvents.addAll(_snapshot);
+    return AttentionClearResult(
+      operationId: operationId,
+      status: AttentionOperationStatus.complete,
+      appliedReceiptIds: _snapshot,
+    );
+  }
 
   @override
   Future<AttentionFeed> fetch({
@@ -707,7 +792,16 @@ class _MappedFeedRepo extends ConfigurableActivityOffersAttentionRepo {
   }) async => AttentionFeed(
     summary: const AttentionSummary(),
     page: AttentionFeedPage(
-      items: cursor == null || cursor.isEmpty ? items : const [],
+      items: cursor == null || cursor.isEmpty
+          ? [
+              for (final item in items)
+                if (item.eventsPreview.isEmpty ||
+                    !item.eventsPreview.every(
+                      (event) => _clearedEvents.contains(event.id),
+                    ))
+                  item,
+            ]
+          : const [],
     ),
   );
 
@@ -776,6 +870,7 @@ final class _ForwardRepo implements ForwardRepository {
 
 class _Harness {
   _Harness({
+    required this.repository,
     required this.offers,
     required this.stream,
     required this.attention,
@@ -783,6 +878,7 @@ class _Harness {
     required this.navigator,
   });
 
+  final _MappedFeedRepo repository;
   final ActivityOffersCubit offers;
   final UpdatesFeedCubit stream;
   final AttentionCase attention;
@@ -806,11 +902,26 @@ Future<_Harness> _pumpFeed(
   WidgetTester tester,
   List<Map<String, dynamic>> wireItems, {
   Size logicalSize = const Size(360, 800),
+  bool useHttpTransport = false,
 }) async {
-  final remote = _FixtureRemoteClient()..feedData = _feedData(wireItems);
-  final fetched = await AttentionRepository(
-    remote,
-  ).fetch(view: AttentionView.all);
+  final feedData = _feedData(wireItems);
+  late AttentionFeed fetched;
+  if (useHttpTransport) {
+    await tester.runAsync(
+      () => withRemoteWire(
+        {'AttentionFeed': feedData.toJson()},
+        <WireSent>[],
+        (remote) async {
+          fetched = await AttentionRepository(
+            remote,
+          ).fetch(view: AttentionView.all);
+        },
+      ),
+    );
+  } else {
+    final remote = _FixtureRemoteClient()..feedData = feedData;
+    fetched = await AttentionRepository(remote).fetch(view: AttentionView.all);
+  }
   final attentionRepo = _MappedFeedRepo(fetched.page.items);
 
   final inboxRepo = FakeInboxRepository();
@@ -897,6 +1008,7 @@ Future<_Harness> _pumpFeed(
   }
 
   final harness = _Harness(
+    repository: attentionRepo,
     offers: offers,
     stream: stream,
     attention: attention,

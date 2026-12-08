@@ -443,10 +443,10 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
                   child: bodyColumn,
                 ),
               ),
-              if (widget.onDismiss != null)
-                _ActivityDismissControl(
+              if (widget.onDismiss case final dismiss?)
+                TenturaDismissButton(
                   label: l10n.attentionEventDismiss,
-                  onPressed: widget.onDismiss!,
+                  onPressed: dismiss,
                 )
               else if (!widget.activityRow)
                 _UpdatesFeedRowOverflow(
@@ -679,36 +679,6 @@ class _UpdatesFeedRowOverflow extends StatelessWidget {
   }
 }
 
-/// #476: the same × the Activity tombstones and cards wear (48 dp target).
-class _ActivityDismissControl extends StatelessWidget {
-  const _ActivityDismissControl({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return SizedBox(
-      width: kMinInteractiveDimension,
-      height: kMinInteractiveDimension,
-      // #416: the icon label is the one announcement; the tooltip is for
-      // the mouse only.
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: IconButton(
-          onPressed: onPressed,
-          iconSize: tt.iconSize,
-          padding: EdgeInsets.zero,
-          color: tt.textFaint,
-          icon: Icon(Icons.close, semanticLabel: label),
-        ),
-      ),
-    );
-  }
-}
-
 class _LeadingGlyph extends StatelessWidget {
   const _LeadingGlyph({
     required this.glyph,
@@ -741,14 +711,9 @@ class _LeadingGlyph extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: DecoratedBox(
+              child: TenturaUnreadDot(
                 key: UpdatesFeedTile.unreadDotKey,
-                decoration: BoxDecoration(
-                  color: tt.onNeutralCounter,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tt.bg, width: tt.tightGap),
-                ),
-                child: SizedBox.square(dimension: tt.unreadDotSize),
+                ringColor: tt.bg,
               ),
             ),
         ],
@@ -779,14 +744,9 @@ class _LeadingAvatar extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: DecoratedBox(
+              child: TenturaUnreadDot(
                 key: UpdatesFeedTile.unreadDotKey,
-                decoration: BoxDecoration(
-                  color: tt.onNeutralCounter,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tt.bg, width: tt.tightGap),
-                ),
-                child: SizedBox.square(dimension: tt.unreadDotSize),
+                ringColor: tt.bg,
               ),
             ),
         ],

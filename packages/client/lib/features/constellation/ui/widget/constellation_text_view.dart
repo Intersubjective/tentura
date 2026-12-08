@@ -658,30 +658,6 @@ class _PersonRow extends StatelessWidget {
   }
 }
 
-/// Trailing unread marker for Field list beacon rows (#256 xdle.5, #258).
-class _ConstellationFieldListUnreadDot extends StatelessWidget {
-  const _ConstellationFieldListUnreadDot({required this.beaconId});
-
-  final String beaconId;
-
-  static Key dotKey(String beaconId) =>
-      Key('constellation.text.unreadDot.$beaconId');
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return DecoratedBox(
-      key: dotKey(beaconId),
-      decoration: BoxDecoration(
-        color: tt.onNeutralCounter,
-        shape: BoxShape.circle,
-        border: Border.all(color: tt.bg, width: tt.tightGap),
-      ),
-      child: SizedBox.square(dimension: tt.unreadDotSize),
-    );
-  }
-}
-
 TextStyle _constellationFieldListBeaconTitleStyle(
   ThemeData theme, {
   required bool hasUnread,
@@ -727,7 +703,10 @@ class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
         ...trailingBeforeDot,
         if (hasUnread) ...[
           SizedBox(width: tt.iconTextGap),
-          _ConstellationFieldListUnreadDot(beaconId: beaconId),
+          TenturaUnreadDot(
+            key: Key('constellation.text.unreadDot.$beaconId'),
+            ringColor: tt.bg,
+          ),
         ],
       ],
     );

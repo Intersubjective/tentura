@@ -9,6 +9,8 @@ import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/shared_activity_controls.dart';
+
 const _bai = Profile(id: 'u1', displayName: 'Bai Yue');
 
 AttentionReceipt _event({String id = 'ev1'}) => AttentionReceipt(
@@ -80,6 +82,62 @@ Widget _host(
 );
 
 void main() {
+  testWidgets('a tombstone dismisses through its keyed shared dismiss button', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      var dismissals = 0;
+      await tester.pumpWidget(
+        _host(
+          TombstoneRow(
+            receipt: _tombstone(),
+            forwarder: _bai,
+            onOpenBeacon: () {},
+            onDismiss: () => dismissals++,
+          ),
+        ),
+      );
+      final target = find.byKey(TombstoneRow.dismissKey);
+      expectDismissTarget(tester, target);
+      expectDismissSemantics(
+        tester,
+        lookupL10n(const Locale('ru')).attentionEventDismiss,
+      );
+      await tester.tap(target);
+      expect(dismissals, 1);
+      expectDismissTarget(tester, sharedDismiss);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets(
+    'an unread tombstone uses a keyed shared unread dot without a ring',
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          TombstoneRow(
+            receipt: _tombstone(seen: false).copyWith(
+              itemKind: AttentionItemKind.forward,
+            ),
+            forwarder: _bai,
+            onOpenBeacon: () {},
+            onDismiss: () {},
+          ),
+        ),
+      );
+      final dot = find.byKey(TombstoneRow.unreadDotKey);
+      expectUnreadDot(tester, dot);
+      expect(
+        find.descendant(of: dot, matching: sharedUnreadDot, matchRoot: true),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('header is the bare title, attributed to the last forwarder', (
     tester,
   ) async {

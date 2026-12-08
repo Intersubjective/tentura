@@ -161,6 +161,44 @@ class StatelessWidget extends Widget {}
     ]);
   }
 
+  Future<void> test_reports_duplicate_dismiss_and_unread_widgets() async {
+    const roles = {
+      '_FooDismissButton': 'TenturaDismissButton',
+      '_FooDismissControl': 'TenturaDismissButton',
+      '_FooUnreadDot': 'TenturaUnreadDot',
+    };
+    const source =
+        '''
+$_flutterImport
+import 'package:other_widgets/widgets.dart' as other;
+
+abstract class _ActivityWidget extends StatelessWidget {}
+class _FooDismissButton extends StatelessWidget {}
+class _FooDismissControl extends _ActivityWidget {}
+class _FooUnreadDot extends StatefulWidget {}
+
+class _DismissButton {}
+class _DismissControl extends Object {}
+class _UnreadDot extends other.StatelessWidget {}
+class _DismissButtonLabel extends StatelessWidget {}
+class _UnreadDotLegend extends Widget {}
+''';
+
+    final designSystemFile = newFile(
+      '$testPackageLibPath/design_system/components/activity_controls.dart',
+      source,
+    );
+    await assertNoDiagnosticsInFile(designSystemFile.path);
+    await assertDiagnostics(source, [
+      for (final MapEntry(key: name, value: canonical) in roles.entries)
+        lint(
+          source.indexOf(name),
+          name.length,
+          messageContainsAll: [canonical],
+        ),
+    ]);
+  }
+
   Future<void> test_exempt_widgets_can_move_without_exempting_the_file() async {
     final exemptDeclarations = [
       _flutterImport,

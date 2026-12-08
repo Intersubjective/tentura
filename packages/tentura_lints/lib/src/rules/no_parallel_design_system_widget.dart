@@ -56,6 +56,9 @@ const _canonicalBySuffix = {
   'PhotoCollage': 'TenturaPhotoCollage',
   'SetupChip': 'TenturaSetupChip',
   'FilterChipRow': 'TenturaFilterChipRow',
+  'DismissButton': 'TenturaDismissButton',
+  'DismissControl': 'TenturaDismissButton',
+  'UnreadDot': 'TenturaUnreadDot',
 };
 
 const _allowList = {
