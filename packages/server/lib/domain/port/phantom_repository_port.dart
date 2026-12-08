@@ -1,7 +1,6 @@
 import 'dart:math' show max;
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
-import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
@@ -68,6 +67,8 @@ abstract interface class PhantomRepositoryPort {
   });
 
   Future<int> countActive(OwnerGraphScope scope, String ownerId);
+
+  Future<int> activePhantomCap(OwnerGraphScope scope, String ownerId);
 
   Future<void> insert(
     OwnerGraphScope scope, {
@@ -161,15 +162,16 @@ abstract interface class PhantomRepositoryPort {
 extension PhantomActivation on PhantomRepositoryPort {
   Future<int> remainingActiveCapacity(
     OwnerGraphScope scope,
-    String ownerId,
-  ) async =>
-      max(0, kMaxActivePhantomsPerOwner - await countActive(scope, ownerId));
+    String ownerId, {
+    required int cap,
+  }) async => max(0, cap - await countActive(scope, ownerId));
 
   Future<void> requireActiveCapacity(
     OwnerGraphScope scope,
     String ownerId,
   ) async {
-    if (await remainingActiveCapacity(scope, ownerId) == 0) {
+    final cap = await activePhantomCap(scope, ownerId);
+    if (await remainingActiveCapacity(scope, ownerId, cap: cap) == 0) {
       throw const PhantomCapReachedException();
     }
   }

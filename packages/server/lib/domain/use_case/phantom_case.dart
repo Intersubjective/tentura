@@ -11,6 +11,7 @@ import 'package:tentura_root/domain/contact_import_limits.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
+import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
@@ -66,7 +67,8 @@ final class PhantomCase {
     this._forwardCase,
     this._pendingForwards,
     this._peopleTags,
-    this._contactChecks, {
+    this._contactChecks,
+    this._limits, {
     this._lockStepHook,
   });
 
@@ -77,6 +79,7 @@ final class PhantomCase {
   final PhantomPendingForwardRepositoryPort _pendingForwards;
   final ScopedPeopleTagsRepositoryPort _peopleTags;
   final ContactCheckCase _contactChecks;
+  final EffectiveLimitsService _limits;
   final LockStepHook? _lockStepHook;
 
   Future<String> create({
@@ -385,9 +388,11 @@ final class PhantomCase {
         }
       }
 
+      final limits = await _limits.forOwner(ownerId);
       final remaining = await _repository.remainingActiveCapacity(
         scope,
         ownerId,
+        cap: limits.activePhantomCap,
       );
       final created = <PhantomImportedContact>[];
       var reachedDailyLimit = false;

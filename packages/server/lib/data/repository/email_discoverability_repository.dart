@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
 import 'package:tentura_server/env.dart';
@@ -9,12 +10,11 @@ import '../database/tentura_db.dart';
 
 @Injectable(as: EmailDiscoverabilityPort)
 class EmailDiscoverabilityRepository implements EmailDiscoverabilityPort {
-  EmailDiscoverabilityRepository(this._database, Env env)
+  EmailDiscoverabilityRepository(this._database, Env env, this._limits)
     : _keys = env.contactMatchKeyRing;
 
-  static const _dailyLimit = 200;
-
   final TenturaDb _database;
+  final EffectiveLimitsService _limits;
   final ContactMatchKeyRing _keys;
 
   static String _enabledFor(String accountIdSql) =>
@@ -58,6 +58,8 @@ RETURNING enabled
     String callerId,
     String normalizedEmail,
   ) => _database.withMutatingUser(callerId, () async {
+    final dailyLimit = (await _limits.forOwner(callerId)).contactCheckDaily;
+    if (dailyLimit == 0) return null;
     final usage = await _database.customWriteReturning(
       r'''
 INSERT INTO public.contact_check_usage AS usage (user_id, day, count)
@@ -68,14 +70,14 @@ RETURNING count
 ''',
       variables: [
         Variable.withString(callerId),
-        Variable.withInt(_dailyLimit),
+        Variable.withInt(dailyLimit),
       ],
     );
     if (usage.isEmpty) return null;
 
     return (
       alreadyOnTentura: await hasVisibleEmailMatch(callerId, [normalizedEmail]),
-      reachedDailyLimit: usage.single.read<int>('count') == _dailyLimit,
+      reachedDailyLimit: usage.single.read<int>('count') == dailyLimit,
     );
   });
 

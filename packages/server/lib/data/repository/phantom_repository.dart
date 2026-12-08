@@ -15,6 +15,7 @@ import '../database/contact_match_storage.dart';
 import '../database/tentura_db.dart';
 import 'constellation_viewer_tx.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'postgres_effective_limits_service.dart';
 import 'shared_phantom_sql.dart';
 
 @LazySingleton(as: PhantomRepositoryPort)
@@ -217,6 +218,15 @@ FROM public.phantom WHERE owner_id = $1 AND merged_at IS NULL
         )
         .getSingle();
     return row.read<int>('total');
+  }
+
+  @override
+  Future<int> activePhantomCap(OwnerGraphScope scope, String ownerId) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final limits = await PostgresEffectiveLimitsService(
+      _database,
+    ).forOwner(ownerId);
+    return limits.activePhantomCap;
   }
 
   @override

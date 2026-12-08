@@ -39,6 +39,7 @@ abstract class ContactImportState with _$ContactImportState {
     @Default(true) bool usePhoto,
     @Default(false) bool keepContacts,
     @Default('') String query,
+    int? activePhantomCap,
   }) = _ContactImportState;
 
   const ContactImportState._();
@@ -67,6 +68,15 @@ final class ContactImportCubit extends Cubit<ContactImportState> {
       );
 
   final ContactImportCase _import;
+
+  Future<void> loadLimits() async {
+    try {
+      final cap = await _import.activePhantomCap();
+      if (!isClosed) emit(state.copyWith(activePhantomCap: cap));
+    } on Exception {
+      // The server still enforces the cap when submitting an import.
+    }
+  }
 
   void search(String query) =>
       emit(state.copyWith(query: ContactImportRow.foldName(query)));

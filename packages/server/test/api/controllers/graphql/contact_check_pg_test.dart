@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/pg_wait.dart';
 import '../../../support/session_database_di_harness.dart';
@@ -141,10 +142,10 @@ WHERE user_id = @caller AND day = $_today - @daysAgo::int
       return rows.map((row) => row.single).toList();
     }
 
-    Future<void> spendChecks(int count) async {
+    Future<void> spendChecks(int count, {String caller = _caller}) async {
       for (var check = 1; check <= count; check++) {
         _expectMatch(
-          await api.check(_unknownEmail),
+          await api.check(_unknownEmail, caller: caller),
           false,
           reason: 'Check $check',
         );
@@ -212,6 +213,33 @@ SELECT enabled FROM public.user_privacy_setting WHERE user_id = '$_carol'
         _expectRateLimited(await api.check(_aliceEmail));
 
         expect(await usage(), [200]);
+      },
+    );
+
+    test(
+      'a raised daily contact quota answers checks 201 through 250 only for its owner',
+      () async {
+        await spendChecks(200, caller: _otherCaller);
+        _expectRateLimited(await api.check(_aliceEmail, caller: _otherCaller));
+        expect(await usage(caller: _otherCaller), [200]);
+
+        await insertAccountLimitOverride(
+          writer,
+          _caller,
+          contactCheckDaily: 250,
+        );
+        await spendChecks(200);
+        expect(await usage(), [200]);
+        _expectMatch(await api.check(_aliceEmail), true, reason: 'Check 201');
+        expect(await usage(), [201]);
+
+        await spendChecks(48);
+        _expectMatch(await api.check(_aliceEmail), true, reason: 'Check 250');
+        expect(await usage(), [250]);
+        _expectRateLimited(await api.check(_aliceEmail));
+        expect(await usage(), [250]);
+        _expectRateLimited(await api.check(_aliceEmail, caller: _otherCaller));
+        expect(await usage(caller: _otherCaller), [200]);
       },
     );
 

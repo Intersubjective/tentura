@@ -4848,6 +4848,7 @@ input polling_variant_stream_cursor_value_input {
 }
 
 type query_root {
+  myEffectiveLimits: v2_EffectiveLimits!
   joinerReview: v2_JoinerReview!
   personFieldItems(personId: String!, bucket: String!, query: String, cursor: String): v2_PersonFieldItemsPage!
   personNote(subjectUserId: String, subjectPhantomId: String): [v2_PersonNoteSection!]
@@ -8494,6 +8495,11 @@ input v2_PhantomImportContactInput {
   name: String!
   emails: [String!]
   phones: [String!]
+}
+
+type v2_EffectiveLimits {
+  activePhantomCap: Int!
+  contactCheckDaily: Int!
 }
 
 type v2_PhantomImportResult {

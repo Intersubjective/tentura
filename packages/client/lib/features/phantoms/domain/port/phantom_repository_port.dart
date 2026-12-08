@@ -1,4 +1,5 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/effective_limits.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import '../entity/joiner_review.dart';
@@ -17,6 +18,8 @@ abstract interface class PhantomRepositoryPort {
     required bool keepContacts,
     required String clientOpId,
   });
+
+  Future<EffectiveLimits> myEffectiveLimits();
 
   Future<void> update({
     required String id,

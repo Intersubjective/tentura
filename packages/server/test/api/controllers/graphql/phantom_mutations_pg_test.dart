@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:injectable/injectable.dart' show Environment;
@@ -19,6 +20,7 @@ import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/env.dart' show Env;
 import 'package:tentura_server/utils/id.dart';
 
+import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -361,6 +363,153 @@ Future<void> main() async {
       }
     });
 
+    group('Account limit overrides', () {
+      test(
+        'allows a 250th private entry for an owner with a 300-place override',
+        () async {
+          await fixtures.seedActive(_other, 200);
+          _expectCapError(await api.create('One too many', as: _other));
+          expect(await fixtures.activeCount(_other), 200);
+
+          await fixtures.overrideLimits(_owner, phantomActiveCap: 300);
+          await fixtures.seedActive(_owner, 249);
+
+          final id = _createdId(await api.create('Another person'));
+          expect(await fixtures.phantom(id), containsPair('merged_at', null));
+          expect(await fixtures.activeCount(_owner), 250);
+        },
+      );
+
+      test(
+        'clearing a raised cap keeps existing entries and refuses another add',
+        () async {
+          await fixtures.overrideLimits(_owner, phantomActiveCap: 300);
+          await fixtures.seedActive(_owner, 249);
+          _createdId(await api.create('Another person'));
+          final before = await fixtures.phantomStatuses(_owner);
+          expect(before, hasLength(250));
+          expect(before.values, everyElement(isNull));
+
+          expect(await fixtures.clearLimitOverride(_owner), 1);
+          expect(await fixtures.phantomStatuses(_owner), before);
+          _expectCapError(await api.create('One too many'));
+          expect(await fixtures.phantomStatuses(_owner), before);
+        },
+      );
+
+      test('PostgreSQL accepts a cap of 350 and rejects 351', () async {
+        await fixtures.overrideLimits(_owner, phantomActiveCap: 350);
+        expect(await fixtures.limitOverrides(_owner), [
+          [350, null],
+        ]);
+        await expectLater(
+          fixtures.overrideLimits(_other, phantomActiveCap: 351),
+          throwsA(
+            isA<ServerException>().having(
+              (error) => error.code,
+              'SQLSTATE',
+              '23514',
+            ),
+          ),
+        );
+        expect(await fixtures.limitOverrides(_other), isEmpty);
+      });
+
+      test(
+        'myEffectiveLimits returns each signed-in account its own limits',
+        () async {
+          await api.expectLimits(_other, phantomActiveCap: 200, daily: 200);
+          await fixtures.overrideLimits(
+            _owner,
+            phantomActiveCap: 300,
+            contactCheckDaily: 250,
+          );
+          await api.expectLimits(_owner, phantomActiveCap: 300, daily: 250);
+          await api.expectLimits(_other, phantomActiveCap: 200, daily: 200);
+        },
+      );
+
+      test(
+        'myEffectiveLimits falls back independently for each unset limit',
+        () async {
+          await api.expectLimits(_owner, phantomActiveCap: 200, daily: 200);
+          await fixtures.overrideLimits(_owner, contactCheckDaily: 250);
+          await fixtures.overrideLimits(_other, phantomActiveCap: 300);
+
+          await api.expectLimits(_owner, phantomActiveCap: 200, daily: 250);
+          await api.expectLimits(_other, phantomActiveCap: 300, daily: 200);
+        },
+      );
+
+      test(
+        'the operator can set a map cap and an out-of-range cap is refused',
+        () async {
+          final accepted = await _runLimitCommand(env, [
+            'set',
+            '--user-id',
+            _owner,
+            '--phantom-active-cap',
+            '300',
+          ]);
+          expect(accepted.exitCode, 0, reason: accepted.output);
+          expect(await fixtures.limitOverrides(_owner), [
+            [300, null],
+          ]);
+          await fixtures.seedActive(_owner, 249);
+          _createdId(await api.create('Another person'));
+          expect(await fixtures.activeCount(_owner), 250);
+
+          final rejected = await _runLimitCommand(env, [
+            'set',
+            '--user-id',
+            _other,
+            '--phantom-active-cap',
+            '351',
+          ]);
+          expect(rejected.exitCode, isNot(0), reason: rejected.output);
+          expect(await fixtures.limitOverrides(_other), isEmpty);
+          expect(await fixtures.limitOverrides(_owner), [
+            [300, null],
+          ]);
+        },
+      );
+
+      test(
+        'the operator can clear limits and keep every existing private entry',
+        () async {
+          final configured = await _runLimitCommand(env, [
+            'set',
+            '--user-id',
+            _owner,
+            '--phantom-active-cap',
+            '300',
+            '--contact-check-daily',
+            '250',
+          ]);
+          expect(configured.exitCode, 0, reason: configured.output);
+          expect(await fixtures.limitOverrides(_owner), [
+            [300, 250],
+          ]);
+          await api.expectLimits(_owner, phantomActiveCap: 300, daily: 250);
+          await fixtures.seedActive(_owner, 249);
+          _createdId(await api.create('Another person'));
+          final before = await fixtures.phantomStatuses(_owner);
+          expect(before, hasLength(250));
+          expect(before.values, everyElement(isNull));
+
+          final cleared = await _runLimitCommand(env, [
+            'clear',
+            '--user-id',
+            _owner,
+          ]);
+          expect(cleared.exitCode, 0, reason: cleared.output);
+          expect(await fixtures.limitOverrides(_owner), isEmpty);
+          await api.expectLimits(_owner, phantomActiveCap: 200, daily: 200);
+          expect(await fixtures.phantomStatuses(_owner), before);
+        },
+      );
+    });
+
     group('active places available to each owner', () {
       test('an owner with 200 active people cannot add a 201st', () async {
         await fixtures.seedActive(_owner, 200);
@@ -565,6 +714,43 @@ final _throwsDisplayNameCheck = throwsA(
       .having((error) => error.constraintName, 'constraint', _displayNameCheck),
 );
 
+Future<({int exitCode, String output})> _runLimitCommand(
+  Env env,
+  List<String> args,
+) async {
+  const command = 'tool/account_limit_override.dart';
+  expect(
+    File(command).existsSync(),
+    isTrue,
+    reason: 'Operators need an account limit override command at $command.',
+  );
+  final process = await Process.start(
+    Platform.resolvedExecutable,
+    [command, ...args],
+    includeParentEnvironment: false,
+    environment: {
+      'POSTGRES_HOST': env.pgHost,
+      'POSTGRES_PORT': '${env.pgPort}',
+      'POSTGRES_DBNAME': env.pgDatabase,
+      'POSTGRES_USERNAME': env.pgUsername,
+      'POSTGRES_PASSWORD': env.pgPassword,
+    },
+  );
+  final output = Future.wait([
+    process.stdout.transform(utf8.decoder).join(),
+    process.stderr.transform(utf8.decoder).join(),
+  ]);
+  try {
+    final exitCode = await process.exitCode.timeout(
+      const Duration(seconds: 20),
+    );
+    return (exitCode: exitCode, output: (await output).join('\n'));
+  } finally {
+    process.kill(ProcessSignal.sigkill);
+    await process.exitCode.timeout(const Duration(seconds: 5));
+  }
+}
+
 Object? _dataField(Map<String, Object?> body, String mutation) =>
     (body['data'] as Map<String, dynamic>?)?[mutation];
 
@@ -650,6 +836,7 @@ final class _PhantomApi {
     String name, {
     String? emoji,
     bool withPosition = false,
+    String as = _owner,
   }) {
     final emojiVariable = emoji == null ? '' : r', $emoji: String!';
     final emojiArgument = emoji == null ? '' : r', emoji: $emoji';
@@ -662,7 +849,25 @@ final class _PhantomApi {
       '$emojiArgument${withPosition ? position : ''})'
       '${_selection('phantomCreate')} }',
       {'name': name, 'emoji': ?emoji},
+      as: as,
     );
+  }
+
+  Future<void> expectLimits(
+    String actor, {
+    required int phantomActiveCap,
+    required int daily,
+  }) async {
+    final body = await _post(
+      '{ myEffectiveLimits { activePhantomCap contactCheckDaily } }',
+      const {},
+      as: actor,
+    );
+    expect(body['errors'], isNull, reason: jsonEncode(body));
+    expect(_dataField(body, 'myEffectiveLimits'), {
+      'activePhantomCap': phantomActiveCap,
+      'contactCheckDaily': daily,
+    });
   }
 
   Future<Map<String, Object?>> update(
@@ -707,6 +912,48 @@ final class _PhantomFixtures {
   const _PhantomFixtures(this._writer);
 
   final Connection _writer;
+
+  Future<Result> overrideLimits(
+    String owner, {
+    int? phantomActiveCap,
+    int? contactCheckDaily,
+  }) => insertAccountLimitOverride(
+    _writer,
+    owner,
+    phantomActiveCap: phantomActiveCap,
+    contactCheckDaily: contactCheckDaily,
+  );
+
+  Future<List<List<Object?>>> limitOverrides(String owner) async {
+    final rows = await _writer.execute(
+      Sql.named('''
+SELECT phantom_active_cap, contact_check_daily
+FROM public.account_limit_override WHERE user_id = @owner
+'''),
+      parameters: {'owner': owner},
+    );
+    return [for (final row in rows) row.toList()];
+  }
+
+  Future<int> clearLimitOverride(String owner) async {
+    final result = await _writer.execute(
+      Sql.named(
+        'DELETE FROM public.account_limit_override WHERE user_id = @owner',
+      ),
+      parameters: {'owner': owner},
+    );
+    return result.affectedRows;
+  }
+
+  Future<Map<Object?, Object?>> phantomStatuses(String owner) async {
+    final rows = await _writer.execute(
+      Sql.named(
+        'SELECT id, merged_at FROM public.phantom WHERE owner_id = @owner',
+      ),
+      parameters: {'owner': owner},
+    );
+    return {for (final row in rows) row[0]: row[1]};
+  }
 
   Future<Result> insertDisplayName(String name, {String id = _phantom}) =>
       _writer.executeWithOwnerScopes(

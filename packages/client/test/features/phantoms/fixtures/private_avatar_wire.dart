@@ -19,6 +19,7 @@ import 'package:mime/mime.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import '../../../support/constellation_field_wire_fixture.dart';
 
@@ -293,6 +294,12 @@ class PrivateAvatarWire {
   Object _payload(AvatarWireCall call, FieldNode root, DocumentNode document) {
     final variables = call.variables;
     switch (call.field) {
+      case 'myEffectiveLimits':
+        return {
+          '__typename': 'EffectiveLimits',
+          'activePhantomCap': kMaxActivePhantomsPerOwner,
+          'contactCheckDaily': 200,
+        };
       case 'constellationField':
         return _snapshot(root, document);
       case 'personNote':

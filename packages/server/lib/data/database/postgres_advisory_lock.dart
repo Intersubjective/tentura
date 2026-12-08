@@ -1,6 +1,12 @@
 import 'package:drift/drift.dart';
 
-const _advisoryKey = r'hashtextextended($1, 4242)';
+import 'postgres_advisory_lock_sql.dart';
+
+export 'postgres_advisory_lock_sql.dart'
+    show
+        lockAdvisorySessionScopeSql,
+        ownerGraphScopeName,
+        unlockAdvisorySessionScopeSql;
 
 /// Calls [onWait] if the lock is held, before blocking on its release.
 Future<void> lockAdvisoryScope(
@@ -12,14 +18,8 @@ Future<void> lockAdvisoryScope(
     if (await tryLockAdvisoryScope(db, name)) return;
     onWait();
   }
-  await db.customStatement('SELECT pg_advisory_xact_lock($_advisoryKey)', [
-    name,
-  ]);
+  await db.customStatement(lockAdvisoryScopeSql, [name]);
 }
-
-const lockAdvisorySessionScopeSql = 'SELECT pg_advisory_lock($_advisoryKey)';
-const unlockAdvisorySessionScopeSql =
-    'SELECT pg_advisory_unlock($_advisoryKey)';
 
 Future<bool> tryLockAdvisorySessionScope(
   DatabaseConnectionUser db,
@@ -36,7 +36,7 @@ Future<bool> _tryLock(
 ) async {
   final row = await db
       .customSelect(
-        'SELECT $function($_advisoryKey) AS acquired',
+        'SELECT $function($advisoryScopeKeySql) AS acquired',
         variables: [Variable<String>(name)],
       )
       .getSingle();

@@ -405,6 +405,7 @@ class _V2RoutingLink extends Link {
     'PersonPrivateAvatarDelete',
     'PhantomCreate',
     'PhantomCreateBatch',
+    'MyEffectiveLimits',
     'PhantomUpdate',
     'PhantomDelete',
     'PhantomAddToMyMap',

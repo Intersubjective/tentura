@@ -32,6 +32,7 @@ import 'package:tentura_server/domain/use_case/task_worker_case.dart'
     as task_worker;
 import 'package:tentura_server/env.dart' show Env;
 
+import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -1372,6 +1373,55 @@ JOIN public.invitation AS i ON i.phantom_id = p.id
           ], reason: jsonEncode(fullReply));
         }
         expect(await db.people(), after);
+      },
+    );
+
+    test(
+      'batch import fills the last five places at the default and raised caps',
+      () async {
+        final contacts = _numberedContacts(10);
+        for (final cap in [200, 300]) {
+          if (cap == 300) {
+            await db.reset();
+            await insertAccountLimitOverride(
+              db.connection,
+              _owner,
+              phantomActiveCap: cap,
+            );
+          }
+          await db.seedActivePeople(cap - 5);
+
+          final result = _expectImported(
+            await api.importContacts(contacts, selection: _outcome),
+          );
+
+          expect(
+            result['created'],
+            unorderedEquals([
+              for (var index = 0; index < 5; index++)
+                containsPair('rowIndex', index),
+            ]),
+            reason: 'Places filled at the cap of $cap',
+          );
+          expect(
+            result['refused'],
+            unorderedEquals([
+              for (var index = 5; index < 10; index++)
+                containsPair('rowIndex', index),
+            ]),
+            reason: 'Rows refused at the cap of $cap',
+          );
+          final active = (await db.people()).where(
+            (row) => row['merged_at'] == null,
+          );
+          expect(active, hasLength(cap));
+          expect(
+            active
+                .map((row) => row['display_name'])
+                .where((name) => name != 'Existing'),
+            unorderedEquals(contacts.take(5).map((contact) => contact.name)),
+          );
+        }
       },
     );
 

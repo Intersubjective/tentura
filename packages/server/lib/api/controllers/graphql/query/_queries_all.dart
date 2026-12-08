@@ -42,6 +42,7 @@ import 'query_forward_reasons.dart';
 import 'query_invite_genealogy.dart';
 import 'query_invitation.dart';
 import 'query_mutual_friends.dart';
+import 'query_my_effective_limits.dart';
 import 'query_lineage_suggestions.dart';
 import 'query_person_shared_contexts.dart';
 import 'query_notification_preferences.dart';
@@ -98,6 +99,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryForwardInbound().all,
   ...QueryForwardReasons().all,
   ...QueryMutualFriends().all,
+  const QueryMyEffectiveLimits().fieldForViewer,
   ...QueryLineageSuggestions().all,
   ...QueryNotificationPreferences().all,
   const EmailDiscoverabilityFields().read,
