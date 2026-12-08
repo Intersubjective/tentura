@@ -27,11 +27,15 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/task_worker_case.dart'
     as task_worker;
 import 'package:tentura_server/env.dart' show Env;
 
+import '../../../../tool/mcp_conformance/probe.dart';
+import '../../../agent/mcp/mcp_transport_fixture.dart';
+import '../../../agent/token/oauth_token_pg_fixture.dart';
 import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/session_database_di_harness.dart';
@@ -50,6 +54,107 @@ Future<void> main() async {
     defaultNamePrefix: 'tentura_test_contact_batch_import',
   );
   final skip = await pgSkipReason(target);
+
+  test(
+    'a fresh GraphQL import reuses ten checked email answers without another debit',
+    () async {
+      const owner = 'U0123456789ab';
+      final oauth = await startTokenFixture(
+        target,
+        contactMatchHmacKeys: '$_newestKeyVersion:$_newestKey',
+      );
+      final db = _ImportDatabase(oauth.writer);
+      await db.addAccount(owner);
+      await db.addAccount(_other);
+      await db.verifyOtherEmail(_normalizedEmail);
+      final contacts = [
+        _contact('Verified contact', email: _normalizedEmail),
+        ..._numberedContacts(9),
+      ];
+      final emails = contacts.map((contact) => contact.emails.single).toList();
+      final probe = createMcpProbe(
+        oauth.api,
+        Uri.parse(oauth.origin),
+        requestContext: const {},
+      );
+      final code = await oauth.approveCode(
+        browserSession: await oauth.session(user: owner),
+        scopes: ['tentura.read'],
+      );
+      final agentToken = (await expectIssuedTokens(
+        await oauth.redeem(code),
+      )).access;
+      expect(await db.contactCheckUsage(owner: owner), isEmpty);
+      final checked = requireResult(
+        await probe.post(
+          'tools/call',
+          token: agentToken,
+          revision: '2025-11-25',
+          params: {
+            'name': 'tentura_contacts_check',
+            'arguments': {'emails': emails},
+          },
+        ),
+      );
+      final expectedResults = [
+        for (final (index, email) in emails.indexed)
+          {'email': email, 'result': index == 0 ? 'on_tentura' : 'not_found'},
+      ];
+      expect(checked['isError'], isNot(true));
+      expect(
+        checked['structuredContent'],
+        containsPair('results', expectedResults),
+      );
+      expect(await db.contactCheckUsage(owner: owner), [10]);
+      expect(await db.ownerPhantomCount(owner: owner), 0);
+
+      final appToken = getIt<AuthCase>().issueAccessToken(owner).rawToken;
+      final response = await oauth.api(
+        Request(
+          'POST',
+          Uri.parse(oauth.origin).resolve('/api/v2/graphql'),
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Bearer $appToken',
+          },
+          body: jsonEncode({
+            'query':
+                '''
+mutation ImportCheckedContacts(\$rows: [v2_PhantomImportContactInput!]!) {
+  phantomCreateBatch(rows: \$rows, keepContacts: true) { $_outcome }
+}
+''',
+            'variables': {
+              'rows': [
+                for (final contact in contacts)
+                  {'name': contact.name, 'emails': contact.emails},
+              ],
+            },
+          }),
+        ),
+      );
+      final body = await response.readAsString();
+      expect(response.statusCode, 200, reason: body);
+      final imported = _expectImported(
+        jsonDecode(body) as Map<String, Object?>,
+      );
+      expect(imported['refused'], isEmpty);
+      expect(
+        imported['created'],
+        unorderedEquals([
+          for (final (index, checked) in expectedResults.indexed)
+            {
+              'rowIndex': index,
+              'id': isA<String>(),
+              'alreadyOnTentura': checked['result'] == 'on_tentura',
+            },
+        ]),
+      );
+      expect(await db.ownerPhantomCount(owner: owner), 10);
+      expect(await db.contactCheckUsage(owner: owner), [10]);
+    },
+    skip: skip,
+  );
 
   group('Importing people not on Tentura yet', () {
     late _ImportDatabase db;
@@ -1824,13 +1929,13 @@ VALUES (@owner, public.utc_today(), @count)
     );
   }
 
-  Future<List<Object?>> contactCheckUsage() async {
+  Future<List<Object?>> contactCheckUsage({String owner = _owner}) async {
     final rows = await connection.execute(
       Sql.named('''
 SELECT count FROM public.contact_check_usage
 WHERE user_id = @owner AND day = public.utc_today()
 '''),
-      parameters: {'owner': _owner},
+      parameters: {'owner': owner},
     );
     return rows.map((row) => row.single).toList();
   }
@@ -1929,10 +2034,10 @@ WHERE id = @id
     );
   }
 
-  Future<int> ownerPhantomCount() async {
+  Future<int> ownerPhantomCount({String owner = _owner}) async {
     final result = await connection.execute(
       Sql.named('SELECT count(*) FROM public.phantom WHERE owner_id = @owner'),
-      parameters: {'owner': _owner},
+      parameters: {'owner': owner},
     );
     return result.single.single! as int;
   }

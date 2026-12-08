@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
@@ -38,6 +39,7 @@ import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/mcp/mcp_agent_guide.dart';
+import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
@@ -324,7 +326,12 @@ class RootRouter {
             : Uri.parse(_env.publicOrigin),
         resources: resources,
         bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
-        registry: loadMcpAgentGuide(),
+        registry: loadMcpAgentGuide(
+          ownerTools: {
+            mcpContactsCheckName: (ownerId) =>
+                mcpContactsCheck(GetIt.I<ContactCheckCase>(), ownerId),
+          },
+        ),
         toolCall: McpToolCall(
           () => AgentOperationRepository(GetIt.I<TenturaDb>()),
           AgentBudgetRepository(GetIt.I<TenturaDb>()),

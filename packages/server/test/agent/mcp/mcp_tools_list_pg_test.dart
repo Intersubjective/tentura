@@ -66,6 +66,50 @@ Future<void> main() {
       });
 
       test(
+        'advertises batch contact checking as a read-only email tool',
+        () async {
+          final harness = fixture();
+          final token = (await harness.issue(scopes: ['tentura.read'])).access;
+          final probe = createMcpProbe(
+            harness.oauth.api,
+            Uri.parse(harness.oauth.origin),
+            requestContext: const {},
+          );
+          final tools = listedMcpTools(await listMcpTools(probe, token));
+          expect(
+            tools.where((tool) => tool['name'] == 'tentura_contacts_check'),
+            [
+              allOf(
+                containsPair(
+                  'annotations',
+                  allOf(
+                    containsPair('readOnlyHint', true),
+                    containsPair('destructiveHint', false),
+                  ),
+                ),
+                containsPair(
+                  'inputSchema',
+                  allOf(
+                    containsPair('type', 'object'),
+                    containsPair(
+                      'properties',
+                      containsPair(
+                        'emails',
+                        allOf(
+                          containsPair('type', 'array'),
+                          containsPair('items', containsPair('type', 'string')),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+
+      test(
         'serves the same JSON tool list on both revisions without a session',
         () async {
           final harness = fixture();

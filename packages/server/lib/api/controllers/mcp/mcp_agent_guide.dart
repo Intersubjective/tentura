@@ -78,7 +78,9 @@ const _prompts = <McpPrompt>[
 ];
 
 /// Loads the shipped guides once for the MCP controller.
-McpRegistry loadMcpAgentGuide() {
+McpRegistry loadMcpAgentGuide({
+  Map<String, McpTool Function(String)> ownerTools = const {},
+}) {
   final assets = _guideDirectory();
   Map<String, ({String title, String text})> readLanguage(String lang) => {
     for (final MapEntry(key: topic, value: title) in _topics.entries)
@@ -108,6 +110,7 @@ McpRegistry loadMcpAgentGuide() {
 
   return McpRegistry(
     instructions: _instructions,
+    ownerTools: ownerTools,
     resources: resources,
     prompts: {for (final prompt in _prompts) prompt.name: prompt},
     tools: {

@@ -9,6 +9,7 @@ typedef PhantomImportedContact = ({
   String id,
   bool? alreadyOnTentura,
   int? checkedEmailCount,
+  int? checkedEmailMask,
 });
 typedef PhantomImportKey = ({String id, String digest});
 typedef PhantomImportProgress = ({

@@ -156,7 +156,7 @@ final class McpStubController {
         result = {
           'tools': [
             for (final MapEntry(key: name, value: tool)
-                in registry.tools.entries)
+                in registry.toolsFor(principal.userId).entries)
               if (permits(tool.requiredScopes))
                 {
                   'name': name,
@@ -179,7 +179,7 @@ final class McpStubController {
         try {
           await toolCall.checkBurst(principal.grantId);
           if (target is! String) return _error(id, -32602, 'Invalid params');
-          final tool = registry.tools[target];
+          final tool = registry.toolsFor(principal.userId)[target];
           if (tool == null) return _error(id, -32602, 'Unknown tool');
           if (!permits(tool.requiredScopes)) {
             return _insufficientScope(tool.requiredScopes);
