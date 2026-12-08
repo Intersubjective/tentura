@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
+import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 
 /// Adapts the two wire confirmation formats to the same operation claim.
@@ -40,7 +41,10 @@ final class McpToolCall {
     required bool modern,
   }) async {
     if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
-      return _result(await tool.invoke(arguments));
+      final output = await tool.invoke(arguments);
+      return _result(
+        tool.readOnlyHint ? encodeMcpReadOutput(output, principal) : output,
+      );
     }
 
     final id = arguments['operation_id'];
