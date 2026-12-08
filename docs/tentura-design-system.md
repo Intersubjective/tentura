@@ -329,6 +329,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Inset content inside a card | `TenturaInsetBox` (DS) | `.attention` for content inside an attention surface |
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | |
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus |
+| Parent reference | `BeaconParentLinkRow` (ui) | Linked lineage and hierarchy references, and a compact unavailable state |
 | Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection |
 | Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Gives optional peer-support controls room for their full label. `ClosureMemberRow` shares the localized bookmark toggle. |
 | Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive screen gutter. Count badges use neutral by default with attention as an opt-in. |

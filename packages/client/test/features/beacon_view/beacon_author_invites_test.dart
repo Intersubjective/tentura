@@ -15,6 +15,7 @@ import 'package:tentura/domain/entity/post_bud_invite_outcome.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/author_invite_port.dart';
 import 'package:tentura/domain/use_case/author_invite_case.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_lineage_parent_link.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_hierarchy_parent_link.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_author_invites_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
@@ -24,7 +25,10 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/fake_app_navigator.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../inbox/author_invite_test_support.dart' show buildActorProfiles;
 import '../../support/people_tags_widget_harness.dart';
@@ -244,6 +248,8 @@ void main() {
     });
 
     testWidgets('a Request parent keeps its plain title link', (tester) async {
+      await usePhoneSurface(tester);
+      final navigator = registerFakeAppNavigator();
       await tester.pumpPeopleTagsWidget(
         _app(
           const BeaconHierarchyParentLink(
@@ -259,11 +265,34 @@ void main() {
 
       expect(find.text('Parent title'), findsOneWidget);
       expect(find.text('Вырос из поста'), findsNothing);
+      final link = find.byKey(TestIds.key(TestIds.childRequestParentLink));
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      await tester.tap(link);
+      expect(navigator.named('openBeacon'), [
+        const NavIntent('openBeacon', {'id': 'Bparent'}),
+      ]);
+    });
+
+    testWidgets('the lineage link opens its parent', (tester) async {
+      await usePhoneSurface(tester);
+      final navigator = registerFakeAppNavigator();
+      await tester.pumpWidget(
+        _app(const BeaconLineageParentLink(parentBeaconId: 'Blineage')),
+      );
+      final l10n = await L10n.delegate.load(const Locale('ru'));
+      expect(find.text(l10n.beaconLineageParentLinkLabel), findsOneWidget);
+      final link = find.byType(InkWell);
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      await tester.tap(link);
+      expect(navigator.named('openBeacon'), [
+        const NavIntent('openBeacon', {'id': 'Blineage'}),
+      ]);
     });
 
     testWidgets('an unreadable parent shows the generic reference', (
       tester,
     ) async {
+      await usePhoneSurface(tester);
       await tester.pumpPeopleTagsWidget(
         _app(
           const BeaconHierarchyParentLink(
@@ -276,6 +305,7 @@ void main() {
 
       expect(find.text(l10n.beaconParentUnavailable), findsOneWidget);
       expect(find.text('Вырос из поста'), findsNothing);
+      expect(find.byType(InkWell), findsNothing);
     });
   });
 
