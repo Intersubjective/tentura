@@ -9,7 +9,9 @@ enum ResourceKind {
   phantom('phantom'),
   job('job'),
   user('user'),
-  anchorCursor('anchor cursor');
+  anchorCursor('anchor cursor'),
+  agentOperation('agent_operation'),
+  agentOperationEffect('agent_operation_effect');
 
   const ResourceKind(this.wireName);
 
