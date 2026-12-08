@@ -256,6 +256,22 @@ final class McpStubController {
         result = handler.invoke();
     }
 
+    if (revision == _currentVersion) {
+      result = switch (method) {
+        'server/discover' ||
+        'tools/list' ||
+        'resources/list' ||
+        'resources/read' ||
+        'prompts/list' => {
+          'resultType': 'complete',
+          'ttlMs': 0,
+          'cacheScope': 'private',
+          ...result,
+        },
+        'tools/call' || 'prompts/get' => {'resultType': 'complete', ...result},
+        _ => result,
+      };
+    }
     final response = hasId ? _json(id, 'result', result) : Response(202);
     await _bearer.recordUse(principal, startedAt);
     return response;

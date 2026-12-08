@@ -1,0 +1,51 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dart_mcp/client.dart';
+import 'package:dart_mcp/streamable_http.dart';
+
+Future<void> main(List<String> args) async {
+  final [endpoint, toolName, mode] = args;
+  final client = MCPClient(
+    Implementation(name: 'Tentura conformance peer', version: '1.0'),
+  );
+  const revision = ProtocolVersion.v2026_07_28;
+  final server = client.connectServer(
+    streamableHttpClientChannel(
+      Uri.parse(endpoint),
+      protocolVersion: revision,
+      clientCapabilities: client.capabilities,
+      clientInfo: client.implementation,
+      headers: {
+        'Authorization':
+            'Bearer ${Platform.environment['MCP_PEER_ACCESS_TOKEN']!}',
+      },
+    ),
+  )..protocolVersion = revision;
+  try {
+    final tools = (await server.listTools()).tools;
+    final output = <String, Object?>{
+      'listed': [for (final tool in tools) tool.name],
+    };
+    final target = mode == 'allow'
+        ? tools.singleWhere((tool) => tool.name == toolName).name
+        : toolName;
+    CallToolResult? result;
+    try {
+      result = await server.callTool(CallToolRequest(name: target));
+    } on Exception catch (error) {
+      if (mode == 'allow') rethrow;
+      output['error'] = error.toString();
+    }
+    if (result != null) {
+      if (result.isError == true)
+        throw StateError('Tool returned an RPC result marked as an error');
+      final content = result.content.single;
+      if (!content.isText) throw StateError('Expected text tool content');
+      output['content'] = jsonDecode((content as TextContent).text);
+    }
+    stdout.writeln(jsonEncode(output));
+  } finally {
+    await client.shutdown();
+  }
+}

@@ -4,7 +4,10 @@ from pathlib import Path
 import subprocess
 import unittest
 
-from lane_test_fixture import CLEANUP_FIXTURE, LaneTestRepo, RUNNER, WRAPPER
+if __package__:
+    from .lane_test_fixture import CLEANUP_FIXTURE, LaneTestRepo, RUNNER, WRAPPER
+else:
+    from lane_test_fixture import CLEANUP_FIXTURE, LaneTestRepo, RUNNER, WRAPPER
 
 
 class TestCleanupLanes(unittest.TestCase):
@@ -173,6 +176,53 @@ class TestCleanupLanes(unittest.TestCase):
         self.assertEqual(owner.wait(timeout=6), 0, owner_log.read_text())
         self.repo.wait_for(lambda: not kernel.exists(),
                            reason="The finished run's kernel was not collected.")
+
+    def test_default_dart_run_keeps_its_kernel_outside_the_flat_sweep(self):
+        runtime = self.repo.root / "tmp"
+        shared = runtime / "tentura-test-tmp"
+        ready = self.repo.root / "kernel.ready"
+        self.repo.write_command("stat", "#!/bin/sh\nprintf 'tmpfs\\n'\n")
+        self.repo.write_command("dart", """#!/bin/sh
+set -eu
+kernel="$TMPDIR/dart_test.kernel.repro"
+mkdir "$kernel"
+printf 'compiled kernel' >"$kernel/test.dart_4.dill"
+printf '%s' "$TMPDIR" >"$LANE_TEST_FIXTURES/kernel.ready"
+while [ ! -e "$LANE_TEST_FIXTURES/unit.release" ]; do sleep 0.05; done
+test -s "$kernel/test.dart_4.dill"
+""")
+        owner, log = self.repo.start(
+            "private-dart", "env", "-u", "TMPDIR", "-u", "CI", "bash", WRAPPER,
+            "--timeout", "8s", "--", "dart", "test",
+            env={
+                "XDG_RUNTIME_DIR": str(runtime),
+                "TENTURA_TEST_TMP_MIN_MB": "1",
+            },
+        )
+        self.repo.wait_for(ready.is_file, reason="The compiler fixture did not start.")
+        workspace = Path(ready.read_text())
+        kernel = workspace / "dart_test.kernel.repro"
+        self.assertTrue((kernel / "test.dart_4.dill").is_file())
+        # Older checkouts sweep flat kernel directories without taking the lease.
+        flat_kernel = shared / kernel.name
+        if flat_kernel.exists():
+            (flat_kernel / "test.dart_4.dill").unlink()
+            flat_kernel.rmdir()
+
+        abandoned = workspace.parent / "tentura-dart-test.abandoned"
+        (abandoned / "dart_test.kernel.abandoned").mkdir(parents=True)
+        sweep = self.repo.run(
+            "bash", WRAPPER, "--no-lock", "--sweep-only",
+            env={"TMPDIR": str(shared), "NESTED_TMP_MIN_AGE_MIN": "0"},
+            timeout=6,
+        )
+        self.assertEqual(sweep.returncode, 0, sweep.stderr)
+        self.assertFalse(abandoned.exists(), sweep.stderr)
+        self.assertTrue((kernel / "test.dart_4.dill").is_file(), sweep.stderr)
+        (self.repo.root / "unit.release").touch()
+        self.assertEqual(owner.wait(timeout=8), 0, log.read_text())
+        self.repo.wait_for(lambda: not workspace.exists(),
+                           reason="The Dart workspace was not reclaimed.")
 
     @staticmethod
     def stop_sleeper(process):
