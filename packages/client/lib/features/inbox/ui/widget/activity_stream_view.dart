@@ -23,6 +23,7 @@ import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
 import 'package:tentura/features/updates/ui/widget/prompt_batch_sheet.dart';
 import 'package:tentura/features/updates/ui/widget/updates_day_groups.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_day_header.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -1088,26 +1089,9 @@ class _ActivityStreamCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
     switch (cell.kind) {
       case UpdatesFeedCellKind.header:
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.tt.listRowPadding.left,
-            context.tt.rowGap,
-            context.tt.listRowPadding.right,
-            context.tt.tightGap,
-          ),
-          child: Text(
-            updatesDayHeaderLabel(
-              day: cell.day!,
-              now: DateTime.now(),
-              l10n: l10n,
-              locale: Localizations.localeOf(context),
-            ).toUpperCase(),
-            style: TenturaText.eyebrow(context.tt.textFaint),
-          ),
-        );
+        return UpdatesFeedDayHeader(day: cell.day!);
       case UpdatesFeedCellKind.loadMore:
         return const UpdatesLoadMoreIndicator();
       case UpdatesFeedCellKind.row:

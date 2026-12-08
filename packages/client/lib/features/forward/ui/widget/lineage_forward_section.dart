@@ -3,71 +3,64 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-typedef LineageClearCallback = void Function();
-
-class LineageForwardSectionHeader extends StatelessWidget {
-  const LineageForwardSectionHeader({
-    required this.onClear,
-    super.key,
-  });
-
-  final LineageClearCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(tt.screenHPadding, tt.rowGap, tt.screenHPadding, tt.rowGap * 0.5),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.history, size: tt.iconSize, color: tt.textMuted),
-              SizedBox(width: tt.rowGap * 0.5),
-              Expanded(
-                child: Text(
-                  l10n.beaconLineageForwardSectionTitle,
-                  style: theme.textTheme.titleSmall,
+Widget buildLineageForwardSection(
+  BuildContext context, {
+  required VoidCallback onClear,
+}) {
+  final l10n = L10n.of(context)!;
+  final tt = context.tt;
+  return Padding(
+    padding: EdgeInsetsDirectional.only(
+      start: tt.screenHPadding,
+      end: tt.screenHPadding,
+      bottom: tt.tightGap,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.history, size: tt.iconSize, color: tt.textMuted),
+            SizedBox(width: tt.iconTextGap),
+            Expanded(
+              child: TenturaSectionHeader(
+                label: l10n.beaconLineageForwardSectionTitle,
+                trailing: IconButton(
+                  tooltip: l10n.beaconLineageForwardSectionHelp,
+                  onPressed: () async {
+                    await showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        content: Text(l10n.beaconLineageForwardSectionHelp),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(ctx).pop(),
+                            child: Text(l10n.buttonDismiss),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                  icon: Icon(Icons.info_outline, color: tt.textMuted),
                 ),
               ),
-              IconButton(
-                tooltip: l10n.beaconLineageForwardSectionHelp,
-                onPressed: () {
-                  showDialog<void>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      content: Text(l10n.beaconLineageForwardSectionHelp),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(ctx).pop(),
-                          child: Text(l10n.buttonDismiss),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-                icon: Icon(Icons.info_outline, color: tt.textMuted),
-              ),
-            ],
-          ),
-          Text(
-            l10n.beaconLineageAutoSelectHint,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: onClear,
-              child: Text(l10n.beaconLineageClearSuggestions),
             ),
+          ],
+        ),
+        Text(
+          l10n.beaconLineageAutoSelectHint,
+          style: TenturaText.bodySmall(tt.textMuted),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: onClear,
+            child: Text(l10n.beaconLineageClearSuggestions),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+      ],
+    ),
+  );
 }
 
 String lineageReasonLabel(L10n l10n, String code, {String? arg}) =>

@@ -1325,7 +1325,8 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     required Beacon? beacon,
   }) {
     final children = <Widget>[
-      LineageForwardSectionHeader(
+      buildLineageForwardSection(
+        context,
         onClear: cubit.clearLineageSuggestions,
       ),
       for (var i = 0; i < lineage.length; i++) ...[

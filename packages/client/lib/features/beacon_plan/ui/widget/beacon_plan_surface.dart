@@ -315,7 +315,10 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
         ),
       for (final item in items)
         switch (item) {
-          PlanListDay(:final day) => PlanDayHeader(day: day),
+          PlanListDay(:final day) => TenturaSectionHeader(
+            label: planDayLabel(day, l10n.localeName),
+            inset: true,
+          ),
           PlanListNow(:final now) => PlanNowLine(now: now),
           PlanListStep(:final step, :final dimmed) => PlanStepRow(
             step: step,

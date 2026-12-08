@@ -5,7 +5,7 @@ import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_count_badge.dart';
 
-/// Section title with an optional count badge and muted subtitle.
+/// Section title with an optional count badge, subtitle, and trailing widget.
 class TenturaSectionHeader extends StatelessWidget {
   const TenturaSectionHeader({
     required this.label,
@@ -14,6 +14,8 @@ class TenturaSectionHeader extends StatelessWidget {
     this.attentionCount = false,
     String? subtitle,
     String? helperText,
+    this.trailing,
+    this.inset = false,
     this.semanticsIdentifier,
   }) : subtitle = subtitle ?? helperText;
 
@@ -21,6 +23,11 @@ class TenturaSectionHeader extends StatelessWidget {
   final int? count;
   final bool attentionCount;
   final String? subtitle;
+  final Widget? trailing;
+
+  /// Applies the responsive screen gutter on both sides.
+  final bool inset;
+
   final String? semanticsIdentifier;
 
   String? get helperText => subtitle;
@@ -29,7 +36,7 @@ class TenturaSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
 
-    final header = Column(
+    final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -61,17 +68,29 @@ class TenturaSectionHeader extends StatelessWidget {
       ],
     );
 
-    final identifier = semanticsIdentifier;
+    final header = Semantics(
+      container: true,
+      header: true,
+      identifier: semanticsIdentifier,
+      child: title,
+    );
+    final action = trailing;
     return Padding(
-      padding: EdgeInsets.only(
+      padding: EdgeInsetsDirectional.only(
+        start: inset ? tt.screenHPadding : 0,
+        end: inset ? tt.screenHPadding : 0,
         top: tt.sectionGap,
         bottom: TenturaSpacing.headingGap,
       ),
-      child: Semantics(
-        header: true,
-        identifier: identifier,
-        child: header,
-      ),
+      child: action == null
+          ? header
+          : Row(
+              children: [
+                Expanded(child: header),
+                SizedBox(width: tt.iconTextGap),
+                action,
+              ],
+            ),
     );
   }
 }

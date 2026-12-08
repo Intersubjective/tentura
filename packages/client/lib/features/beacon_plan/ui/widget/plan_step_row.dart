@@ -188,28 +188,3 @@ class PlanNowLine extends StatelessWidget {
     );
   }
 }
-
-/// Day header of the Plan list (viewer's zone).
-class PlanDayHeader extends StatelessWidget {
-  const PlanDayHeader({required this.day, super.key});
-
-  final DateTime day;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        tt.sectionGap,
-        tt.screenHPadding,
-        tt.tightGap,
-      ),
-      child: Text(
-        planDayLabel(day, l10n.localeName).toUpperCase(),
-        style: TenturaText.eyebrow(tt.textMuted),
-      ),
-    );
-  }
-}

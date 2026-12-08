@@ -1,5 +1,4 @@
 import 'dart:async';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,6 +48,9 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_day_header.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -466,6 +468,7 @@ Future<void> _pumpStreamView(
   _TestInboxCubit? inbox,
   Size logicalSize = const Size(360, 640),
   double textScale = 1,
+  Widget body = const ActivityStreamView(),
   Locale locale = const Locale('en'),
 
   /// When set, the effects cubits emit on it reach the person as they do in
@@ -517,10 +520,10 @@ Future<void> _pumpStreamView(
             ),
             child: TenturaResponsiveScope(
               child: shownEffects == null
-                  ? const Scaffold(body: ActivityStreamView())
+                  ? Scaffold(body: body)
                   : UiEffectHandler(
                       effects: shownEffects,
-                      child: const Scaffold(body: ActivityStreamView()),
+                      child: Scaffold(body: body),
                     ),
             ),
           ),
@@ -541,6 +544,127 @@ double _top(Finder finder, WidgetTester tester) {
 bool _isCopy(String line) => RegExp(r'\p{L}', unicode: true).hasMatch(line);
 
 void main() {
+  for (final language in ['en', 'ru']) {
+    for (final olderOnly in [false, true]) {
+      final period = olderOnly ? 'an older day' : 'today and yesterday';
+      testWidgets(
+        'Activity and Updates share accessible day headings for $period in $language',
+        (
+          tester,
+        ) async {
+          final locale = Locale(language);
+          final l10n = lookupL10n(locale);
+          final now = DateTime.now();
+          DateTime day(int offset) =>
+              DateTime(now.year, now.month, now.day + offset);
+          final cases = olderOnly
+              ? [
+                  (
+                    day(-8),
+                    formatScheduleDate(day(-8), localeName: language, now: now),
+                  ),
+                ]
+              : [
+                  (day(0), l10n.beaconRoomDateToday),
+                  (day(-1), l10n.beaconRoomDateYesterday),
+                ];
+          final receipts = [
+            for (final (index, (date, _)) in cases.indexed)
+              _streamReceipt(id: 'day-$index', createdAt: date),
+          ];
+          final boot = await _boot(
+            inboxRepo: FakeInboxRepository(),
+            attentionRepo: _FeedAttentionRepo(firstPage: receipts),
+          );
+          addTearDown(boot.dispose);
+
+          Future<List<({Type widgetType, DateTime day, String label})>>
+          readHeadings(
+            Widget body,
+          ) async {
+            await _pumpStreamView(
+              tester,
+              boot: boot,
+              locale: locale,
+              logicalSize: const Size(375, 667),
+              body: body,
+            );
+            final headers = find.byType(UpdatesFeedDayHeader);
+            final rows = [
+              for (final receipt in receipts)
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is UpdatesFeedTile &&
+                      widget.receipt.id == receipt.id,
+                ),
+            ];
+            for (final (index, (_, label)) in cases.indexed) {
+              expect(rows[index], findsOneWidget);
+              expect(find.text(label.toUpperCase()), findsOneWidget);
+            }
+            final found = <({Type widgetType, DateTime day, String label})>[];
+            for (final header in headers.evaluate()) {
+              final index = found.length;
+              expect(
+                index,
+                lessThan(cases.length),
+                reason: 'one heading per day',
+              );
+              final (date, label) = cases[index];
+              final headerFinder = find.byWidget(header.widget);
+              final title = find.descendant(
+                of: find.descendant(
+                  of: headerFinder,
+                  matching: find.byType(TenturaSectionHeader),
+                ),
+                matching: find.text(label.toUpperCase()),
+              );
+              expect(title, findsOneWidget);
+              expect(
+                tester
+                    .getSemantics(title)
+                    .getSemanticsData()
+                    .flagsCollection
+                    .isHeader,
+                isTrue,
+              );
+              expect(
+                tester.getBottomLeft(headerFinder).dy,
+                lessThanOrEqualTo(tester.getTopLeft(rows[index]).dy),
+              );
+              if (index > 0) {
+                expect(
+                  tester.getBottomLeft(rows[index - 1]).dy,
+                  lessThanOrEqualTo(tester.getTopLeft(headerFinder).dy),
+                );
+              }
+              final actualDay = tester
+                  .widget<UpdatesFeedDayHeader>(headerFinder)
+                  .day;
+              expect(DateUtils.isSameDay(actualDay, date), isTrue);
+              found.add((
+                widgetType: header.widget.runtimeType,
+                day: actualDay,
+                label: tester.widget<Text>(title).data!,
+              ));
+            }
+            return found;
+          }
+
+          final updates = await readHeadings(const UpdatesFeedPane());
+          final activity = await readHeadings(const ActivityStreamView());
+          expect(
+            {'Updates': updates.length, 'Activity': activity.length},
+            {'Updates': cases.length, 'Activity': cases.length},
+            reason: 'both surfaces use one shared heading widget per day',
+          );
+          expect(activity, updates);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   // U17b — the Timeline entry is one API. Both For You cards used to answer
   // "show me what happened here" differently: the pinned card pushed the
   // Request detail, and the stream card went through `openFromUpdate`, whose

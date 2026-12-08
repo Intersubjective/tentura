@@ -1,13 +1,15 @@
 @Tags(['repo-files'])
 library;
 
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_state.dart';
 import 'package:tentura/features/notification_settings/data/repository/notification_settings_repository.dart';
 import 'package:tentura/features/notification_settings/ui/bloc/notification_settings_cubit.dart';
 import 'package:tentura/features/notification_settings/ui/screen/notification_settings_screen.dart';
@@ -29,7 +31,22 @@ class _Router extends Mock implements StackRouter {
   }) => false;
 }
 
-Future<SwitchListTile> _emailRow(
+class _PermissionCubit extends Fake implements FcmCubit {
+  int requests = 0;
+
+  @override
+  FcmState get state => const FcmState(
+    permissionStatus: NotificationPermissionStatus.notDetermined,
+  );
+
+  @override
+  Stream<FcmState> get stream => const Stream.empty();
+
+  @override
+  Future<void> requestPermissionFromUser() async => requests++;
+}
+
+Future<void> _pumpSettings(
   WidgetTester tester,
   NotificationSettingsCubit cubit,
   String locale,
@@ -60,6 +77,14 @@ Future<SwitchListTile> _emailRow(
   );
   await tester.pump();
   expect(tester.takeException(), isNull);
+}
+
+Future<SwitchListTile> _emailRow(
+  WidgetTester tester,
+  NotificationSettingsCubit cubit,
+  String locale,
+) async {
+  await _pumpSettings(tester, cubit, locale);
   final title = locale == 'en'
       ? 'Posts shared with me'
       : 'Посты, которыми поделились со мной';
@@ -100,41 +125,185 @@ Future<SwitchListTile> _emailRow(
   return tester.widget<SwitchListTile>(rows.last);
 }
 
+Map<String, dynamic> _serverPreferences(
+  String locale, {
+  int? quietHoursStart,
+  int? quietHoursEnd,
+}) {
+  // The server's first-use defaults, as its default projection prints
+  // them (packages/server/test/support/notification_preferences_defaults_response.dart).
+  // Not run as a subprocess: the client CI shards have no server codegen.
+  final response = <String, dynamic>{
+    'notificationPreferences': <String, dynamic>{
+      '__typename': 'NotificationPreferences',
+      'accountId': 'Uviewer000001',
+      'pushCategories': [
+        'asksOfMe',
+        'unblocksMe',
+        'coordination',
+        'connections',
+      ],
+      'emailCategories': [
+        'asksOfMe',
+        'connections',
+        'coordination',
+        'postsSharedWithMe',
+      ],
+      'mutedInAppEventClasses': <String>[],
+      'quietHoursStart': quietHoursStart,
+      'quietHoursEnd': quietHoursEnd,
+      'tzOffsetMinutes': 0,
+      'emailDigest': 'daily',
+      'snoozeUntil': null,
+      'lockScreenSafe': false,
+      'locale': locale,
+    },
+  };
+  return response;
+}
+
 void main() {
+  testWidgets('notification settings expose every section title as a heading', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    final l10n = lookupL10n(const Locale('ru'));
+    final permission = _PermissionCubit();
+    GetIt.I.registerSingleton<FcmCubit>(permission);
+    addTearDown(() => GetIt.I.unregister<FcmCubit>());
+    await withRemoteWire(
+      {
+        'NotificationPreferencesFetch': _serverPreferences(
+          'ru',
+          quietHoursStart: 22 * 60,
+          quietHoursEnd: 7 * 60,
+        ),
+      },
+      <WireSent>[],
+      (remote) async {
+        final cubit = NotificationSettingsCubit(
+          repository: NotificationSettingsRepository(remote),
+          effects: FakeUiEffectPort(),
+        );
+        addTearDown(cubit.close);
+        await tester.runAsync(cubit.fetch);
+        await _pumpSettings(tester, cubit, 'ru');
+
+        final scroll = find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        );
+        final labels = [
+          l10n.notificationSettingsPush,
+          l10n.notificationSettingsEmail,
+          l10n.notificationSettingsInApp,
+          l10n.notificationDigest,
+          l10n.notificationQuietHours,
+        ];
+        final sharedHeadings = <String>[];
+        final semanticHeadings = <String>[];
+        for (final label in labels) {
+          final title = find.text(label.toUpperCase());
+          await tester.scrollUntilVisible(
+            title,
+            200,
+            scrollable: scroll,
+            maxScrolls: 15,
+          );
+          expect(title, findsOneWidget);
+          if (find
+                  .ancestor(
+                    of: title,
+                    matching: find.byType(TenturaSectionHeader),
+                  )
+                  .evaluate()
+                  .length ==
+              1) {
+            sharedHeadings.add(label);
+          }
+          if (tester
+              .getSemantics(title)
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader) {
+            semanticHeadings.add(label);
+          }
+
+          if (label == l10n.notificationSettingsPush) {
+            final row = find.widgetWithText(
+              ListTile,
+              l10n.notificationPermissionDeviceTitle,
+            );
+            final allow = find.descendant(
+              of: row,
+              matching: find.text(l10n.notificationPromptAllow),
+            );
+            await tester.ensureVisible(allow);
+            await tester.pump();
+            expect(allow.hitTestable(), findsOneWidget);
+            expect(permission.requests, 0);
+            await tester.tap(allow);
+            await tester.pump();
+            expect(permission.requests, 1);
+          }
+
+          if (label == l10n.notificationQuietHours) {
+            for (final (rowLabel, displayTime, time) in [
+              (
+                l10n.notificationQuietHoursFrom,
+                '22:00',
+                const TimeOfDay(hour: 22, minute: 0),
+              ),
+              (
+                l10n.notificationQuietHoursTo,
+                '07:00',
+                const TimeOfDay(hour: 7, minute: 0),
+              ),
+            ]) {
+              final row = find.widgetWithText(ListTile, rowLabel);
+              final trailingTime = find.descendant(
+                of: row,
+                matching: find.text(displayTime),
+              );
+              await tester.ensureVisible(trailingTime);
+              await tester.pump();
+              expect(trailingTime.hitTestable(), findsOneWidget);
+              await tester.tap(trailingTime);
+              await tester.pumpAndSettle();
+              final picker = find.byType(TimePickerDialog);
+              expect(picker, findsOneWidget);
+              expect(tester.widget<TimePickerDialog>(picker).initialTime, time);
+              final cancel = MaterialLocalizations.of(
+                tester.element(picker),
+              ).cancelButtonLabel;
+              await tester.tap(
+                find.descendant(of: picker, matching: find.text(cancel)),
+              );
+              await tester.pumpAndSettle();
+              expect(picker, findsNothing);
+            }
+          }
+        }
+        expect(
+          sharedHeadings,
+          labels,
+          reason: 'each title uses the shared heading',
+        );
+        expect(
+          semanticHeadings,
+          labels,
+          reason: 'each title is exposed as a heading',
+        );
+      },
+    );
+  });
+
   for (final locale in ['en', 'ru']) {
     testWidgets(
       '$locale first-use server preferences show shared Post email enabled',
       (tester) async {
         await usePhoneSurface(tester);
-        // The server's first-use defaults, as its default projection prints
-        // them (packages/server/test/support/notification_preferences_defaults_response.dart).
-        // Not run as a subprocess: the client CI shards have no server codegen.
-        final response = <String, dynamic>{
-          'notificationPreferences': <String, dynamic>{
-            '__typename': 'NotificationPreferences',
-            'accountId': 'Uviewer000001',
-            'pushCategories': [
-              'asksOfMe',
-              'unblocksMe',
-              'coordination',
-              'connections',
-            ],
-            'emailCategories': [
-              'asksOfMe',
-              'connections',
-              'coordination',
-              'postsSharedWithMe',
-            ],
-            'mutedInAppEventClasses': <String>[],
-            'quietHoursStart': null,
-            'quietHoursEnd': null,
-            'tzOffsetMinutes': 0,
-            'emailDigest': 'daily',
-            'snoozeUntil': null,
-            'lockScreenSafe': false,
-            'locale': locale,
-          },
-        };
+        final response = _serverPreferences(locale);
         final sent = <WireSent>[];
         await withRemoteWire({'NotificationPreferencesFetch': response}, sent, (
           remote,

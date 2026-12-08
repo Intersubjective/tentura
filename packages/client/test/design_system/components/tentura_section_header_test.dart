@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -35,7 +36,185 @@ TenturaSectionHeader _header({
   }
 }
 
+const _trailing = 'Дополнительные действия';
+
+Future<void> _pumpHeading(
+  WidgetTester tester, {
+  required TextDirection direction,
+  required double width,
+  bool? inset,
+  bool showAction = true,
+}) async {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = Size(width, 667);
+  addTearDown(tester.view.reset);
+  final trailing = showAction
+      ? IconButton(
+          tooltip: _trailing,
+          onPressed: () {},
+          icon: const Icon(Icons.info_outline),
+        )
+      : null;
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: _theme,
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: Directionality(
+              textDirection: direction,
+              child: SizedBox(
+                width: double.infinity,
+                child: inset == null
+                    ? TenturaSectionHeader(label: _label, trailing: trailing)
+                    : TenturaSectionHeader(
+                        label: _label,
+                        inset: inset,
+                        trailing: trailing,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 void main() {
+  for (final direction in TextDirection.values) {
+    final rtl = direction == TextDirection.rtl;
+    testWidgets(
+      'a section action sits at the content end in ${direction.name}',
+      (
+        tester,
+      ) async {
+        final label = find.text(_label.toUpperCase());
+        final header = find.byType(TenturaSectionHeader);
+        final action = find.widgetWithIcon(IconButton, Icons.info_outline);
+        await _pumpHeading(
+          tester,
+          direction: direction,
+          width: 375,
+          showAction: false,
+        );
+        expect(label, findsOneWidget);
+        expect(
+          find.descendant(of: header, matching: find.byType(IconButton)),
+          findsNothing,
+        );
+
+        for (final inset in <bool?>[null, false]) {
+          await _pumpHeading(
+            tester,
+            direction: direction,
+            width: 375,
+            inset: inset,
+          );
+          expect(action, findsOneWidget);
+          final title = tester.getRect(label);
+          final button = tester.getRect(action);
+          final bounds = tester.getRect(header);
+          expect(
+            rtl ? title.right : title.left,
+            rtl ? bounds.right : bounds.left,
+            reason:
+                'the label is flush at the start with inset ${inset ?? 'omitted'}',
+          );
+          expect(
+            rtl ? button.left : button.right,
+            rtl ? bounds.left : bounds.right,
+          );
+          expect(
+            rtl ? title.left : button.left,
+            greaterThanOrEqualTo(rtl ? button.right : title.right),
+          );
+        }
+      },
+    );
+
+    for (final (width, gutter) in [(390.0, 16.0), (1440.0, 32.0)]) {
+      testWidgets(
+        'the section inset follows the gutter at ${width.toInt()} px in ${direction.name}',
+        (
+          tester,
+        ) async {
+          final label = find.text(_label.toUpperCase());
+          final header = find.byType(TenturaSectionHeader);
+          final action = find.widgetWithIcon(IconButton, Icons.info_outline);
+          double startOffset() {
+            final title = tester.getRect(label);
+            final bounds = tester.getRect(header);
+            return rtl ? bounds.right - title.right : title.left - bounds.left;
+          }
+
+          await _pumpHeading(
+            tester,
+            direction: direction,
+            width: width,
+            showAction: false,
+          );
+          expect(startOffset(), 0);
+
+          await _pumpHeading(
+            tester,
+            direction: direction,
+            width: width,
+            inset: true,
+          );
+          expect(tester.element(header).tt.screenHPadding, gutter);
+          expect(startOffset(), gutter);
+          expect(action, findsOneWidget);
+          final button = tester.getRect(action);
+          final bounds = tester.getRect(header);
+          expect(
+            rtl ? button.left - bounds.left : bounds.right - button.right,
+            gutter,
+          );
+        },
+      );
+    }
+  }
+
+  testWidgets('the section heading and its action have separate semantics', (
+    tester,
+  ) async {
+    await _pumpHeading(tester, direction: TextDirection.ltr, width: 375);
+    final heading = tester.getSemantics(find.text(_label.toUpperCase()));
+    expect(
+      heading.getSemanticsData().flagsCollection.isHeader,
+      isTrue,
+    );
+    expect(heading.label, _label.toUpperCase());
+    final headers = <SemanticsNode>[];
+    final buttons = <SemanticsNode>[];
+    void collect(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      if (data.flagsCollection.isHeader) headers.add(node);
+      if (data.flagsCollection.isButton &&
+          (data.label == _trailing || data.tooltip == _trailing)) {
+        buttons.add(node);
+      }
+      node.visitChildren((child) {
+        collect(child);
+        return true;
+      });
+    }
+
+    final semanticsOwner =
+        tester.binding.renderViews.single.owner!.semanticsOwner!;
+    collect(semanticsOwner.rootSemanticsNode!);
+    expect(headers, [heading]);
+    expect(
+      buttons,
+      hasLength(1),
+      reason: 'the action has a named button node',
+    );
+    expect(buttons.single.id, isNot(heading.id));
+  });
+
   for (final (attention, appearance) in [
     (false, 'neutral by default'),
     (true, 'attention on opt-in'),

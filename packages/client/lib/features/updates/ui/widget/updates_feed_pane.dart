@@ -22,6 +22,7 @@ import 'invite_accepted_receipt_card.dart';
 import 'trust_change_receipt_card.dart';
 import 'prompt_batch_sheet.dart';
 import 'updates_day_groups.dart';
+import 'updates_feed_day_header.dart';
 import 'updates_feed_app_bar.dart';
 import 'updates_feed_search_field.dart';
 import 'updates_receipt_card.dart';
@@ -326,26 +327,9 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
   }
 
   Widget _cellWidget(BuildContext context, UpdatesFeedCell cell) {
-    final l10n = L10n.of(context)!;
     switch (cell.kind) {
       case UpdatesFeedCellKind.header:
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.tt.listRowPadding.left,
-            context.tt.rowGap,
-            context.tt.listRowPadding.right,
-            context.tt.tightGap,
-          ),
-          child: Text(
-            updatesDayHeaderLabel(
-              day: cell.day!,
-              now: DateTime.now(),
-              l10n: l10n,
-              locale: Localizations.localeOf(context),
-            ).toUpperCase(),
-            style: TenturaText.eyebrow(context.tt.textFaint),
-          ),
-        );
+        return UpdatesFeedDayHeader(day: cell.day!);
       case UpdatesFeedCellKind.loadMore:
         return const UpdatesLoadMoreIndicator();
       case UpdatesFeedCellKind.row:

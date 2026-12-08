@@ -223,7 +223,6 @@ void main() {
         'ForwardRecipientWiderExpander',
         'ForwardScopeLinks',
         'ForwardTagPicker',
-        'LineageForwardSectionHeader',
         'PerRecipientNoteInput',
         'PostBudFormWarnings',
         'PostBudInviteStep',

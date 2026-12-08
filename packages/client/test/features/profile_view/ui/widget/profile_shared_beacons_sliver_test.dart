@@ -22,7 +22,46 @@ const _emptyOffers = {
   'aggregate': null,
 };
 
-Map<String, Map<String, dynamic>> _sharedRequestResponse() => {
+Map<String, Object?> _request(String id, String title) => {
+  '__typename': 'beacon',
+  'id': id,
+  'title': title,
+  'description': '',
+  'needs': '',
+  'tags': '',
+  'created_at': _createdAt,
+  'updated_at': _createdAt,
+  'status': BeaconStatus.open.smallintValue,
+  'kind': 0,
+  'forward_policy': 1,
+  'cover_source': 0,
+  'is_discoverable': true,
+  'can_read_content': true,
+  'author': {
+    '__typename': 'user',
+    'id': 'Uviewer000001',
+    'display_name': 'Анна',
+    'description': '',
+  },
+  'beacon_images': <Object>[],
+  'help_offers_aggregate': {
+    '__typename': 'beacon_help_offer_aggregate',
+    'aggregate': {
+      '__typename': 'beacon_help_offer_aggregate_fields',
+      'count': 1,
+    },
+  },
+  'active_help_offers': [
+    {'__typename': 'beacon_help_offer', 'user_id': _targetId},
+  ],
+  'participant_help_offers': <Object>[],
+  'unanswered_help_offers': _emptyOffers,
+  'admitted_helpers_aggregate': _emptyOffers,
+};
+
+Map<String, Map<String, dynamic>> _sharedRequestResponse({
+  bool includeCoHelp = false,
+}) => {
   'ProfileForwardedToUser': {
     '__typename': 'query_root',
     'beacon_forward_edge': [
@@ -34,40 +73,7 @@ Map<String, Map<String, dynamic>> _sharedRequestResponse() => {
         'recipient_rejection_message': '',
         'created_at': _createdAt,
         'beacon': {
-          '__typename': 'beacon',
-          'id': 'Brequest00001',
-          'title': _title,
-          'description': '',
-          'needs': '',
-          'tags': '',
-          'created_at': _createdAt,
-          'updated_at': _createdAt,
-          'status': BeaconStatus.open.smallintValue,
-          'kind': 0,
-          'forward_policy': 1,
-          'cover_source': 0,
-          'is_discoverable': true,
-          'can_read_content': true,
-          'author': {
-            '__typename': 'user',
-            'id': 'Uviewer000001',
-            'display_name': 'Анна',
-            'description': '',
-          },
-          'beacon_images': <Object>[],
-          'help_offers_aggregate': {
-            '__typename': 'beacon_help_offer_aggregate',
-            'aggregate': {
-              '__typename': 'beacon_help_offer_aggregate_fields',
-              'count': 1,
-            },
-          },
-          'active_help_offers': [
-            {'__typename': 'beacon_help_offer', 'user_id': _targetId},
-          ],
-          'participant_help_offers': <Object>[],
-          'unanswered_help_offers': _emptyOffers,
-          'admitted_helpers_aggregate': _emptyOffers,
+          ..._request('Brequest00001', _title),
           'help_offers': [
             {'__typename': 'beacon_help_offer', 'user_id': _targetId},
           ],
@@ -76,47 +82,119 @@ Map<String, Map<String, dynamic>> _sharedRequestResponse() => {
       },
     ],
   },
-  'ProfileCoCommitted': {'__typename': 'query_root', 'beacon': <Object>[]},
+  'ProfileCoCommitted': {
+    '__typename': 'query_root',
+    'beacon': [
+      if (includeCoHelp)
+        {
+          ..._request('Brequest00002', 'Принести инструменты'),
+          'help_offers': [
+            {
+              '__typename': 'beacon_help_offer',
+              'user_id': _targetId,
+              'message': '',
+              'help_type': null,
+            },
+          ],
+        },
+    ],
+  },
 };
 
+Future<ProfileSharedBeaconsCubit> _loadSharedRequests(
+  WidgetTester tester, {
+  bool includeCoHelp = false,
+}) async {
+  final realtime = buildTestRealtimeSync();
+  addTearDown(realtime.port.dispose);
+  final sent = <WireSent>[];
+  const timeout = Duration(seconds: 10);
+  final cubit = (await tester.runAsync(() async {
+    late ProfileSharedBeaconsCubit loaded;
+    await withRemoteWire(
+      _sharedRequestResponse(includeCoHelp: includeCoHelp),
+      sent,
+      (remote) async {
+        loaded = ProfileSharedBeaconsCubit(
+          meId: 'Uviewer000001',
+          targetId: _targetId,
+          profileSharedBeaconsCase: ProfileSharedBeaconsCase(
+            ProfileSharedBeaconsRepository(remote),
+            realtime.case_,
+          ),
+        );
+        addTearDown(loaded.close);
+        if (loaded.state.isLoading) {
+          await loaded.stream.firstWhere((s) => !s.isLoading).timeout(timeout);
+        }
+      },
+    ).timeout(timeout);
+    return loaded;
+  }))!;
+  expect(cubit.state.loadError, isNull);
+  expect(
+    sent.map((request) => request.operationName),
+    unorderedEquals([
+      'ProfileForwardedToUser',
+      'ProfileCoCommitted',
+    ]),
+  );
+
+  return cubit;
+}
+
 void main() {
+  testWidgets(
+    'shared profile Requests have separate forwarded and co-help headings',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final cubit = await _loadSharedRequests(tester, includeCoHelp: true);
+      await pumpSemanticColorSurface(
+        tester,
+        TenturaTheme.light(),
+        BlocProvider.value(
+          value: cubit,
+          child: const CustomScrollView(
+            slivers: [ProfileSharedBeaconsSliver()],
+          ),
+        ),
+      );
+      expect(find.text(_title), findsOneWidget);
+      expect(find.text('Принести инструменты'), findsOneWidget);
+      final l10n = lookupL10n(const Locale('ru'));
+      for (final label in [
+        l10n.profileSharedBeaconsForwardedSection,
+        l10n.profileSharedBeaconsCoHelpOfferedSection,
+      ]) {
+        final title = find.text(label.toUpperCase());
+        final sliver = find.byType(ProfileSharedBeaconsSliver);
+        final heading = find.descendant(
+          of: sliver,
+          matching: find.byType(TenturaSectionHeader),
+        );
+        expect(find.descendant(of: heading, matching: title), findsOneWidget);
+        await tester.ensureVisible(title);
+        await tester.pump();
+        expect(
+          tester
+              .getSemantics(title)
+              .getSemanticsData()
+              .flagsCollection
+              .isHeader,
+          isTrue,
+        );
+      }
+    },
+  );
+
   group('Semantic colors', () {
     testWidgets('keep a shared Request’s help-offered icon and label green', (
       tester,
     ) async {
       await usePhoneSurface(tester);
-      final realtime = buildTestRealtimeSync();
-      addTearDown(realtime.port.dispose);
-      final sent = <WireSent>[];
-      const timeout = Duration(seconds: 10);
-      final cubit = (await tester.runAsync(() async {
-        late ProfileSharedBeaconsCubit loaded;
-        await withRemoteWire(_sharedRequestResponse(), sent, (remote) async {
-          loaded = ProfileSharedBeaconsCubit(
-            meId: 'Uviewer000001',
-            targetId: _targetId,
-            profileSharedBeaconsCase: ProfileSharedBeaconsCase(
-              ProfileSharedBeaconsRepository(remote),
-              realtime.case_,
-            ),
-          );
-          addTearDown(loaded.close);
-          if (loaded.state.isLoading) {
-            await loaded.stream
-                .firstWhere((s) => !s.isLoading)
-                .timeout(timeout);
-          }
-        }).timeout(timeout);
-        return loaded;
-      }))!;
-      expect(cubit.state.loadError, isNull);
-      expect(
-        sent.map((request) => request.operationName),
-        unorderedEquals([
-          'ProfileForwardedToUser',
-          'ProfileCoCommitted',
-        ]),
-      );
+      final cubit = await _loadSharedRequests(tester);
 
       final l10n = lookupL10n(const Locale('ru'));
       final observed = <({Color? icon, Color? text})>[];
