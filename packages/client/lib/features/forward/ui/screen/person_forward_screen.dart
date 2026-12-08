@@ -11,6 +11,8 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 
 import '../../domain/entity/person_forward_row.dart';
@@ -220,129 +222,114 @@ class _PersonForwardRowTile extends StatelessWidget {
     final showForwardEdgeActions = alreadySent && row.isForwardEdgeCancellable;
     final muted = !enabled;
     final subtitle = _rowSubtitle(l10n, row);
-    final flashActive = state.lastDeliveredBeaconId == row.beacon.id;
+    final beacon = row.beacon;
+    final selected = state.selectedBeaconId == beacon.id;
+
+    void selectBeacon() =>
+        context.read<PersonForwardCubit>().selectBeacon(beacon.id);
+
+    void openForward() => unawaited(
+      context.router.push(ForwardBeaconRoute(beaconId: beacon.id)),
+    );
+
     return FocusFlashHighlight(
-      active: flashActive,
+      active: state.lastDeliveredBeaconId == beacon.id,
       borderRadius: BorderRadius.circular(tt.cardRadius),
-      child: Material(
-        color: tt.surface,
-        borderRadius: BorderRadius.circular(tt.cardRadius),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(tt.cardRadius),
-          onTap: enabled
-              ? () => context.read<PersonForwardCubit>().selectBeacon(
-                  row.beacon.id,
-                )
-              : alreadySent
-              ? () => unawaited(
-                  context.router.push(
-                    ForwardBeaconRoute(beaconId: row.beacon.id),
-                  ),
-                )
-              : null,
-          child: Padding(
-            padding: tt.cardPadding,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.article_outlined,
+      child: BeaconCardShell(
+        muted: muted,
+        selected: selected,
+        onTap: enabled
+            ? selectBeacon
+            : alreadySent
+            ? openForward
+            : null,
+        tapSemanticsLabel: '',
+        bodyMinHeight: 0,
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (showForwardEdgeActions) ...[
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(
+                  minWidth: 44,
+                  minHeight: 44,
+                ),
+                tooltip: l10n.forwardEditAction,
+                icon: Icon(
+                  Icons.edit_outlined,
                   size: tt.iconSize,
-                  color: muted ? tt.textMuted : tt.text,
+                  color: tt.textMuted,
                 ),
-                SizedBox(width: tt.rowGap),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.beacon.title.isEmpty
-                            ? l10n.beaconUntitled
-                            : row.beacon.title,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: muted ? tt.textMuted : tt.text,
-                        ),
-                      ),
-                      SizedBox(height: tt.tightGap),
-                      Text(
-                        subtitle,
-                        style: TenturaText.bodySmall(tt.textMuted),
-                      ),
-                    ],
+                onPressed: openForward,
+              ),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(
+                  minWidth: 44,
+                  minHeight: 44,
+                ),
+                tooltip: l10n.forwardCancelAction,
+                style: IconButton.styleFrom(
+                  foregroundColor: tt.warn,
+                ),
+                icon: Icon(
+                  Icons.cancel_outlined,
+                  size: tt.iconSize,
+                ),
+                onPressed: () => unawaited(
+                  context.read<PersonForwardCubit>().cancelSelectedOr(
+                    beacon.id,
                   ),
                 ),
-                if (showForwardEdgeActions) ...[
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    tooltip: l10n.forwardEditAction,
-                    icon: Icon(
-                      Icons.edit_outlined,
-                      size: tt.iconSize,
-                      color: tt.textMuted,
-                    ),
-                    onPressed: () => unawaited(
-                      context.router.push(
-                        ForwardBeaconRoute(beaconId: row.beacon.id),
-                      ),
+              ),
+            ],
+            if (row.block == PersonForwardBlock.involvementUnavailable)
+              TextButton(
+                onPressed: () => unawaited(
+                  context.read<PersonForwardCubit>().load(),
+                ),
+                child: Text(l10n.beaconForwardPersonRetry),
+              )
+            else
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(
+                  minWidth: 44,
+                  minHeight: 44,
+                ),
+                tooltip: enabled ? l10n.beaconForwardPersonSend : subtitle,
+                onPressed: enabled ? selectBeacon : null,
+                icon: Icon(
+                  selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: enabled ? Theme.of(context).colorScheme.primary : null,
+                ),
+              ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            BeaconIdentityTile(beacon: beacon, semanticsIncludeTitle: false),
+            SizedBox(width: tt.rowGap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    beacon.title.isEmpty ? l10n.beaconUntitled : beacon.title,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: muted ? tt.textMuted : tt.text,
                     ),
                   ),
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    tooltip: l10n.forwardCancelAction,
-                    style: IconButton.styleFrom(
-                      foregroundColor: tt.warn,
-                    ),
-                    icon: Icon(
-                      Icons.cancel_outlined,
-                      size: tt.iconSize,
-                    ),
-                    onPressed: () => unawaited(
-                      context.read<PersonForwardCubit>().cancelSelectedOr(
-                        row.beacon.id,
-                      ),
-                    ),
-                  ),
+                  SizedBox(height: tt.tightGap),
+                  Text(subtitle, style: TenturaText.bodySmall(tt.textMuted)),
                 ],
-                if (row.block == PersonForwardBlock.involvementUnavailable)
-                  TextButton(
-                    onPressed: () => unawaited(
-                      context.read<PersonForwardCubit>().load(),
-                    ),
-                    child: Text(l10n.beaconForwardPersonRetry),
-                  )
-                else
-                  IconButton(
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 44,
-                      minHeight: 44,
-                    ),
-                    tooltip: enabled ? l10n.beaconForwardPersonSend : subtitle,
-                    onPressed: enabled
-                        ? () => context.read<PersonForwardCubit>().selectBeacon(
-                            row.beacon.id,
-                          )
-                        : null,
-                    icon: Icon(
-                      state.selectedBeaconId == row.beacon.id
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      color: enabled
-                          ? Theme.of(context).colorScheme.primary
-                          : null,
-                    ),
-                  ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
