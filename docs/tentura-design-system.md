@@ -330,6 +330,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | |
 | Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus |
 | Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection |
+| Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Gives optional peer-support controls room for their full label. `ClosureMemberRow` shares the localized bookmark toggle. |
 | Section header (+ count, subtitle) | `TenturaSectionHeader` (DS) | Uses the neutral count badge by default, with attention as an opt-in |
 | Count badge | `TenturaCountBadge` (DS) | |
 | Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS); `BeaconCardPill` (ui) | Use the status pill variant in detail headers. `BeaconCardPill` is retiring (Profile redesign). `TenturaRelationChip` is unused and becomes `TenturaToneChip`. |

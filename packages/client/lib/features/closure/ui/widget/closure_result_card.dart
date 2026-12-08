@@ -14,6 +14,8 @@ import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import 'closure_person_row.dart';
+
 /// «Итоги для тебя»: what the finalized closure meant for the viewer — the
 /// author's outcome, the band, the draft flag — and the viewer's own
 /// bookmarks. Shown on the request screen after finalize; renders nothing
@@ -126,10 +128,10 @@ class _ClosureResultCardState extends State<ClosureResultCard> {
               style: theme.textTheme.labelLarge,
             ),
             for (final m in people.values)
-              _MarkRow(
+              ClosurePersonRow(
                 name: m.displayName ?? m.id,
                 marked: _marks.contains(m.id),
-                onChanged: (on) => unawaited(_toggle(m.id, on: on)),
+                onMark: (on) => unawaited(_toggle(m.id, on: on)),
               ),
           ],
         ),
@@ -176,44 +178,4 @@ class _ClosureResultCardState extends State<ClosureResultCard> {
         ClosureDraftFlag.lastEditNotCounted => l10n.closureResultDraftLastEdit,
         ClosureDraftFlag.none => null,
       };
-}
-
-class _MarkRow extends StatelessWidget {
-  const _MarkRow({
-    required this.name,
-    required this.marked,
-    required this.onChanged,
-  });
-
-  final String name;
-  final bool marked;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            name,
-            style: Theme.of(context).textTheme.titleSmall,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        Semantics(
-          container: true,
-          excludeSemantics: true,
-          button: true,
-          toggled: marked,
-          label: l10n.closureAuthorBookmarkLabel(name),
-          onTap: () => onChanged(!marked),
-          child: IconButton(
-            onPressed: () => onChanged(!marked),
-            icon: Icon(marked ? Icons.bookmark : Icons.bookmark_border),
-          ),
-        ),
-      ],
-    );
-  }
 }

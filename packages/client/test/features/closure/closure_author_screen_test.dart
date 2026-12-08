@@ -396,18 +396,44 @@ void main() {
     });
   });
 
-  testWidgets('bookmark toggle semantics: label, toggled state', (
+  testWidgets('each helper bookmark announces its name and changes its mark', (
     tester,
   ) async {
-    await _pump(
+    final fake = await _pump(
       tester,
       _state(members: [_member('u1'), _member('u2')], myMarks: ['u2']),
     );
-    final off = tester.getSemantics(_mark('u1'));
-    final on = tester.getSemantics(_mark('u2'));
-    expect(off.hasFlag(SemanticsFlag.hasToggledState), isTrue);
-    expect(off.hasFlag(SemanticsFlag.isToggled), isFalse);
-    expect(on.hasFlag(SemanticsFlag.isToggled), isTrue);
+    for (final (id, marked) in [('u1', false), ('u2', true)]) {
+      final row = find.byKey(_k('closure.author.member.$id'));
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Icon &&
+                (widget.icon == Icons.bookmark ||
+                    widget.icon == Icons.bookmark_border),
+          ),
+        ),
+        findsOneWidget,
+      );
+      final bookmark = find.descendant(
+        of: row,
+        matching: find.bySemanticsLabel(RegExp('Name $id\\b.*закладк')),
+      );
+      expect(bookmark, findsOneWidget);
+      final node = tester.getSemantics(bookmark);
+      expect(node.hasFlag(SemanticsFlag.hasToggledState), isTrue);
+      expect(node.hasFlag(SemanticsFlag.isToggled), marked);
+
+      await tester.tap(bookmark);
+      await tester.pumpAndSettle();
+      expect(fake.calls['setMark'], {
+        'expectedEpoch': _epoch,
+        'targetId': id,
+        'on': !marked,
+      });
+    }
   });
 
   testWidgets('footer: deadline shown, extend, close now disabled', (

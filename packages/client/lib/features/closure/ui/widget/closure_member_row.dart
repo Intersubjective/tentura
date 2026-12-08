@@ -5,6 +5,8 @@ import 'package:tentura/features/closure/domain/entity/closure_member.dart';
 import 'package:tentura/features/closure/domain/entity/closure_outcome.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'closure_bookmark_toggle.dart';
+
 /// One helper: name, departure badge, bookmark toggle and the outcome picker
 /// (a vertical list of three single-choice options).
 class ClosureMemberRow extends StatelessWidget {
@@ -86,19 +88,10 @@ class ClosureMemberRow extends StatelessWidget {
               // The bookmark sits on the first option's line so keyboard
               // focus walks one helper's controls before the next helper's.
               if (i == 0)
-                Semantics(
-                  container: true,
-                  excludeSemantics: true,
-                  button: true,
-                  toggled: marked,
-                  label: l10n.closureAuthorBookmarkLabel(name),
-                  onTap: () => onMark(!marked),
-                  child: IconButton(
-                    onPressed: () => onMark(!marked),
-                    icon: Icon(
-                      marked ? Icons.bookmark : Icons.bookmark_border,
-                    ),
-                  ),
+                ClosureBookmarkToggle(
+                  name: name,
+                  marked: marked,
+                  onChanged: onMark,
                 ),
             ],
           ),

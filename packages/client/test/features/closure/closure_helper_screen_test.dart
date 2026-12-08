@@ -636,6 +636,70 @@ void main() {
   });
 
   group('bookmarks and the U58 author-edge notice', () {
+    testWidgets('bookmark announces its state and person on a phone', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final fake = await _pumpVoter(tester, size: const Size(375, 667));
+        final authorRow = find.byKey(
+          const ValueKey('closure.helper.person.auth'),
+        );
+        final authorBookmark = find.descendant(
+          of: authorRow,
+          matching: _bookmarks(),
+        );
+        final label = lookupL10n(const Locale('ru')).closureAuthorBookmarkLabel(
+          'Name auth',
+        );
+        final unmarkedNode = tester.getSemantics(authorBookmark);
+        final nodeId = unmarkedNode.id;
+
+        expect(
+          unmarkedNode,
+          isSemantics(
+            label: label,
+            isButton: true,
+            hasToggledState: true,
+            isToggled: false,
+            hasTapAction: true,
+          ),
+        );
+        expect(
+          find.descendant(
+            of: authorRow,
+            matching: _toggles(),
+          ),
+          findsNothing,
+        );
+        expect(_toggles(), findsNWidgets(3));
+        expect(_support(tester, 'c1'), findsOneWidget);
+
+        await tester.tap(authorBookmark);
+        await tester.pumpAndSettle();
+        expect(fake.calls['setMark'], {
+          'expectedEpoch': _epoch,
+          'targetId': 'auth',
+          'on': true,
+        });
+        final markedNode = tester.getSemantics(authorBookmark);
+        expect(markedNode.id, nodeId);
+        expect(
+          markedNode,
+          isSemantics(
+            label: label,
+            isButton: true,
+            hasToggledState: true,
+            isToggled: true,
+            hasTapAction: true,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
     testWidgets('voter: bookmark per colleague and the author, with copy', (
       tester,
     ) async {
