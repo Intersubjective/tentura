@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/port/commitment_repository_port.dart';
 import 'package:tentura_server/domain/port/coordination_repository_port.dart';
 import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
+import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/entity/gql_public/beacon_status_result.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
@@ -118,31 +119,66 @@ final class CoordinationCase extends UseCaseBase {
   Future<List<HelpOfferWithCoordinationRow>> helpOffersWithCoordination({
     required String beaconId,
     required String viewerId,
+  }) async =>
+      await _readHelpOffers(beaconId: beaconId, viewerId: viewerId) ??
+      (throw const UnauthorizedException(
+        description: 'Viewer cannot read request involvement',
+      ));
+
+  /// Pending offers are visible to the author and stewards.
+  Future<List<HelpOfferWithCoordinationRow>?> pendingOffersForManager({
+    required String beaconId,
+    required String viewerId,
+  }) => _readHelpOffers(
+    beaconId: beaconId,
+    viewerId: viewerId,
+    pendingForManager: true,
+  );
+
+  Future<List<HelpOfferWithCoordinationRow>?> _readHelpOffers({
+    required String beaconId,
+    required String viewerId,
+    bool pendingForManager = false,
   }) async {
     if (!await _guard.canReadInvolvement(
       beaconId: beaconId,
       viewerId: viewerId,
     )) {
-      throw const UnauthorizedException(
-        description: 'Viewer cannot read request involvement',
-      );
+      return null;
     }
     final beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
     BeaconKindPolicy.requireRequest(beacon);
-    final isAuthor = beacon.author.id == viewerId;
-    final isSteward =
-        !isAuthor &&
+    final canManage =
+        beacon.author.id == viewerId ||
         await _beaconRoomRepository.isBeaconSteward(
           beaconId: beaconId,
           userId: viewerId,
         );
+    if (pendingForManager && !canManage) return null;
     final rows = await _coordinationRepository.helpOffersWithCoordination(
       beaconId,
       viewerId: viewerId,
     );
+    if (pendingForManager) {
+      final hidden = await _userBlockRepository.hiddenPeerIds(
+        viewerId: viewerId,
+        peerIds: rows.map((row) => row.userId),
+      );
+      return [
+        for (final row in rows)
+          if (row.status == 0 &&
+              row.roomAccess != RoomAccessBits.admitted &&
+              row.admissionAction !=
+                  HelpOfferAdmissionAction.accept.smallintValue &&
+              row.admissionAction !=
+                  HelpOfferAdmissionAction.autoAdmit.smallintValue &&
+              !hidden.contains(row.userId))
+            row,
+      ];
+    }
     return [
       for (final row in rows)
-        if (isAuthor || isSteward || row.userId == viewerId)
+        if (canManage || row.userId == viewerId)
           row
         else
           row.copyWith(clearAdmissionFields: true),

@@ -13,18 +13,23 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
+import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
+import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 
+import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 
 typedef _Json = Map<String, Object?>;
@@ -47,6 +52,9 @@ final class McpPeopleReads {
     required this._contactChecksToday,
     required this._voteToward,
     required this._candidateFamiliarity,
+    required this._beacons,
+    required this._room,
+    required this._coordination,
     required this._settings,
     required List<int> secret,
   }) : _cursorMac = Hmac(sha256, secret);
@@ -61,6 +69,9 @@ final class McpPeopleReads {
   final Future<int> Function(String) _contactChecksToday;
   final Future<int> Function(String, String) _voteToward;
   final CandidateFamiliarityCase _candidateFamiliarity;
+  final AgentBeaconReadRepositoryPort _beacons;
+  final BeaconRoomCase _room;
+  final CoordinationCase _coordination;
   final Uri _settings;
   final Hmac _cursorMac;
 
@@ -118,6 +129,21 @@ final class McpPeopleReads {
       outputFields: const ['nodes', 'revision', 'nextCursor'],
       properties: _pageProperties,
     ),
+    'tentura_requests_list': (agent) => _readTool(
+      'List my Requests',
+      (arguments) => _requests(agent, arguments),
+      outputFields: const ['items', 'nextCursor'],
+      properties: _pageProperties,
+    ),
+    'tentura_request_get': (agent) => _readTool(
+      'Read Request details',
+      (arguments) => _request(agent, arguments),
+      properties: const {
+        'request_id': {'type': 'string'},
+      },
+      requiredFields: const ['request_id'],
+      outputFields: const ['id', 'title', 'description'],
+    ),
     'tentura_candidate_assess': (agent) => _readTool(
       'Assess a candidate for my Request',
       (arguments) => _assessCandidate(agent.user.id, arguments),
@@ -135,6 +161,90 @@ final class McpPeopleReads {
       ],
     ),
   };
+
+  Future<_Json> _requests(AuthenticatedAgent agent, _Json arguments) async {
+    final page = _pageRequest(agent, arguments, 'mcp-requests-list');
+    final rows = await _beacons.listRequests(
+      viewerId: agent.user.id,
+      after: page.after,
+      limit: page.limit + 1,
+    );
+    final (:items, :nextCursor) = _page(page, rows, (row) => row.id);
+    return {
+      'items': [
+        for (final row in items)
+          {
+            'id': row.id,
+            'title': _authored(row.title, row.authorId, row.authorName),
+            'relation': row.relation.name,
+          },
+      ],
+      'nextCursor': nextCursor,
+    };
+  }
+
+  Future<_Json> _request(AuthenticatedAgent agent, _Json arguments) async {
+    final beaconId = _stringArgument(arguments, 'request_id')?.trim();
+    if (beaconId == null || beaconId.isEmpty) {
+      throw const FormatException('Expected request_id');
+    }
+    final viewerId = agent.user.id;
+    final beacon = await _beacons.readRequest(
+      beaconId: beaconId,
+      viewerId: viewerId,
+    );
+    if (beacon == null) throw const FormatException('Request is unavailable');
+
+    final (:members, :messages, :questions) = await _room.readRequestRoom(
+      beaconId: beaconId,
+      userId: viewerId,
+      includeDiscussions: agent.principal.effectiveScopes.contains(
+        mcpDiscussionReadScope,
+      ),
+    );
+    final offers = await _requestOffers(beacon, viewerId);
+    return {
+      'id': beacon.id,
+      'title': _authored(beacon.title, beacon.authorId, beacon.authorName),
+      'description': _authored(
+        beacon.description,
+        beacon.authorId,
+        beacon.authorName,
+      ),
+      if (members != null)
+        'members': [
+          for (final member in members)
+            {'id': member['userId'], 'displayName': member['userTitle']},
+        ],
+      'offers': ?offers,
+      if (messages != null) 'messages': messages.map(_requestMessage).toList(),
+      if (questions != null)
+        'questions': questions.map(_requestMessage).toList(),
+    };
+  }
+
+  Future<List<_Json>?> _requestOffers(
+    AgentBeaconSummary beacon,
+    String viewerId,
+  ) async {
+    final pending = await _coordination.pendingOffersForManager(
+      beaconId: beacon.id,
+      viewerId: viewerId,
+    );
+    if (pending == null) return null;
+    return [
+      for (final offer in pending)
+        if (beacon.authorId != viewerId)
+          _requestOffer(offer)
+        else if (await _candidateFamiliarity.assess(
+              viewerId,
+              beacon.id,
+              offer.userId,
+            )
+            case final CandidateAssessment assessment)
+          _requestOffer(offer, familiarity: assessment.familiarity),
+    ];
+  }
 
   Future<_Json> _assessCandidate(String viewerId, _Json arguments) async {
     final requestId = _stringArgument(arguments, 'request_id');
@@ -164,11 +274,7 @@ final class McpPeopleReads {
       :familiarity,
     ) = assessment;
     return {
-      'familiarity': switch (familiarity) {
-        CandidateFamiliarity.known => 'known',
-        CandidateFamiliarity.likelyKnown => 'likely_known',
-        CandidateFamiliarity.unknown => 'unknown',
-      },
+      'familiarity': _familiarity(familiarity),
       'reasons': [
         for (final id in evidence.mergedPhantomIds)
           {'kind': 'merged_from_my_person', 'phantom_id': id},
@@ -595,6 +701,37 @@ _Json _authored(String text, String? authorId, String? author) => {
   'text': text,
   'authorId': authorId,
   'author': author,
+};
+
+String _familiarity(CandidateFamiliarity value) => switch (value) {
+  CandidateFamiliarity.known => 'known',
+  CandidateFamiliarity.likelyKnown => 'likely_known',
+  CandidateFamiliarity.unknown => 'unknown',
+};
+
+_Json _requestOffer(
+  HelpOfferWithCoordinationRow offer, {
+  CandidateFamiliarity? familiarity,
+}) => {
+  'user': {'id': offer.user.id, 'displayName': offer.user.displayName},
+  'message': _authored(offer.message, offer.user.id, offer.user.displayName),
+  if (familiarity != null)
+    'assessment': {'familiarity': _familiarity(familiarity)},
+};
+
+_Json _requestMessage(_Json message) => switch (message) {
+  {
+    'id': final String id,
+    'authorId': final String authorId,
+    'authorTitle': final String authorName,
+    'body': final String body,
+  } =>
+    {
+      'id': id,
+      'authorId': authorId,
+      'body': _authored(body, authorId.isEmpty ? null : authorId, authorName),
+    },
+  _ => throw StateError('Invalid room message projection'),
 };
 
 _Json _tie(PhantomTie tie) => {

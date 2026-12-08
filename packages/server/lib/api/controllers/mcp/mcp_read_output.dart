@@ -3,7 +3,7 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 /// Maximum number of Unicode code points in an MCP text envelope.
 const kAgentTextEnvelopeMaxLength = 4000;
 
-const _discussionScope = 'discussions.read';
+const mcpDiscussionReadScope = 'discussions.read';
 
 const _discussionFields = {
   'excerpt',
@@ -40,7 +40,7 @@ Map<String, Object?> encodeMcpReadOutput(
   AgentPrincipal principal,
 ) => _ReadOutputEncoder(
   principal.userId,
-  canReadDiscussion: principal.effectiveScopes.contains(_discussionScope),
+  canReadDiscussion: principal.effectiveScopes.contains(mcpDiscussionReadScope),
 ).encode(output);
 
 final class _ReadOutputEncoder {
@@ -69,7 +69,7 @@ final class _ReadOutputEncoder {
   }) {
     final discussion = _discussionFields.contains(field);
     if (discussion && !canReadDiscussion && value != null) {
-      return const {'redacted': _discussionScope};
+      return const {'redacted': mcpDiscussionReadScope};
     }
     return switch (value) {
       {

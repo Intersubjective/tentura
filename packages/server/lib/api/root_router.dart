@@ -8,6 +8,7 @@ import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/repository/agent_beacon_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
@@ -22,11 +23,13 @@ import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
+import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
@@ -353,6 +356,9 @@ class RootRouter {
           GetIt.I<PersonNoteCase>(),
           GetIt.I<PeopleTagsCase>(),
         ),
+        beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
+        room: GetIt.I<BeaconRoomCase>(),
+        coordination: GetIt.I<CoordinationCase>(),
         settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
         secret: _env.privateKey.seed,
       );

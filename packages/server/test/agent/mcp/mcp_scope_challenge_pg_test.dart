@@ -36,6 +36,31 @@ Future<void> main() {
         }
       });
 
+      group('Request read scope challenges', () {
+        for (final (label, tool) in [
+          ('Request list', 'tentura_requests_list'),
+          ('Request detail', 'tentura_request_get'),
+        ]) {
+          test('$label challenges a grant without tentura.read', () async {
+            final harness = fixture();
+            final data = PeopleReadPgFixture(harness);
+            final author = await data.createUser('Garden organizer');
+            final request = await data.createRequest(author, 'Plant new trees');
+            final token = await data.token(author, scopes: ['people.write']);
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              if (tool == 'tentura_request_get') 'request_id': request,
+            });
+
+            expect(denied.statusCode, 403, reason: denied.body);
+            final challenge = denied.headers['www-authenticate'];
+            expect(challenge, startsWith('Bearer '));
+            expect(challenge, contains('error="insufficient_scope"'));
+            expect(challenge, contains('scope="tentura.read"'));
+            requireNoRpcResult(denied);
+          });
+        }
+      });
+
       test('challenges for every required scope before dispatch', () async {
         final harness = fixture();
         final limited = await harness.issue(scopes: ['people.write']);
