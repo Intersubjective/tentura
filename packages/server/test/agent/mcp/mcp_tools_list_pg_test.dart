@@ -58,6 +58,20 @@ Future<void> main() {
         );
       });
 
+      test('advertises candidate assessment to a Tentura read grant', () async {
+        final harness = fixture();
+        final token = (await harness.issue(scopes: ['tentura.read'])).access;
+        final probe = createMcpProbe(
+          harness.oauth.api,
+          Uri.parse(harness.oauth.origin),
+          requestContext: const {},
+        );
+        expect(
+          listedMcpToolNames(await listMcpTools(probe, token)),
+          contains('tentura_candidate_assess'),
+        );
+      });
+
       for (final (label, scopes, visible, hidden) in [
         (
           'lists discussion writes for a grant with only the discussion write scope',

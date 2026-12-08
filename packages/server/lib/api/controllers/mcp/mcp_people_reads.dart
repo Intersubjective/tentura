@@ -19,6 +19,7 @@ import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
@@ -45,6 +46,7 @@ final class McpPeopleReads {
     required this._attention,
     required this._contactChecksToday,
     required this._voteToward,
+    required this._candidateFamiliarity,
     required this._settings,
     required List<int> secret,
   }) : _cursorMac = Hmac(sha256, secret);
@@ -58,6 +60,7 @@ final class McpPeopleReads {
   final AttentionQueryPort _attention;
   final Future<int> Function(String) _contactChecksToday;
   final Future<int> Function(String, String) _voteToward;
+  final CandidateFamiliarityCase _candidateFamiliarity;
   final Uri _settings;
   final Hmac _cursorMac;
 
@@ -115,7 +118,92 @@ final class McpPeopleReads {
       outputFields: const ['nodes', 'revision', 'nextCursor'],
       properties: _pageProperties,
     ),
+    'tentura_candidate_assess': (agent) => _readTool(
+      'Assess a candidate for my Request',
+      (arguments) => _assessCandidate(agent.user.id, arguments),
+      properties: const {
+        'request_id': {'type': 'string'},
+        'user_id': {'type': 'string'},
+      },
+      requiredFields: const ['request_id', 'user_id'],
+      outputFields: const [
+        'familiarity',
+        'reasons',
+        'flags',
+        'offer',
+        'preapproved',
+      ],
+    ),
   };
+
+  Future<_Json> _assessCandidate(String viewerId, _Json arguments) async {
+    final requestId = _stringArgument(arguments, 'request_id');
+    final candidateId = _stringArgument(arguments, 'user_id');
+    if (requestId == null ||
+        requestId.trim().isEmpty ||
+        candidateId == null ||
+        candidateId.trim().isEmpty) {
+      throw const FormatException('Expected request_id and user_id');
+    }
+    final assessment = await _candidateFamiliarity.assess(
+      viewerId,
+      requestId,
+      candidateId,
+    );
+    if (assessment == null) {
+      throw const FormatException('Candidate is unavailable for this Request');
+    }
+    final (
+      :evidence,
+      :mutualConnections,
+      :hasNote,
+      :tagIds,
+      :forwardVia,
+      :newAccount,
+      :preapproved,
+      :familiarity,
+    ) = assessment;
+    return {
+      'familiarity': switch (familiarity) {
+        CandidateFamiliarity.known => 'known',
+        CandidateFamiliarity.likelyKnown => 'likely_known',
+        CandidateFamiliarity.unknown => 'unknown',
+      },
+      'reasons': [
+        for (final id in evidence.mergedPhantomIds)
+          {'kind': 'merged_from_my_person', 'phantom_id': id},
+        if (evidence.mutualSince case final DateTime since)
+          {'kind': 'mutual_connection', 'since': since.toIso8601String()}
+        else if (evidence.connectsToCandidate)
+          {'kind': 'i_connect_to_them'},
+        if (mutualConnections case (:final count, :final ids))
+          {
+            'kind': 'mutual_connections',
+            'n': count,
+            'ids': ids,
+          },
+        if (hasNote) {'kind': 'my_note'},
+        if (tagIds.isNotEmpty) {'kind': 'my_tags', 'ids': tagIds},
+        if (forwardVia != null) {'kind': 'forward_path', 'via': forwardVia},
+        if (evidence.sharedRequests > 0)
+          {'kind': 'shared_requests', 'n': evidence.sharedRequests},
+      ],
+      'flags': [
+        if (newAccount) 'new_account',
+        if (forwardVia == null) 'no_path',
+      ],
+      'offer': {
+        'message': _authored(
+          evidence.offer.message,
+          candidateId,
+          evidence.displayName,
+        ),
+        'help_types': evidence.offer.helpTypes,
+        'kind': evidence.offer.isBackup ? 'backup' : 'regular',
+      },
+      'preapproved': preapproved,
+    };
+  }
 
   Future<ConstellationFieldSnapshot> _map(String ownerId) =>
       _field.readSnapshot(

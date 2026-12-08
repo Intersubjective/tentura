@@ -12,6 +12,7 @@ import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
+import 'package:tentura_server/data/repository/candidate_familiarity_repository.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
@@ -20,6 +21,8 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
+import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
@@ -344,6 +347,12 @@ class RootRouter {
         attention: GetIt.I<AttentionQueryPort>(),
         contactChecksToday: peopleReadRepository.contactChecksToday,
         voteToward: peopleReadRepository.voteToward,
+        candidateFamiliarity: CandidateFamiliarityCase(
+          CandidateFamiliarityRepository(GetIt.I<TenturaDb>()).read,
+          GetIt.I<BeaconHelpOffererForwardPathCase>(),
+          GetIt.I<PersonNoteCase>(),
+          GetIt.I<PeopleTagsCase>(),
+        ),
         settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
         secret: _env.privateKey.seed,
       );

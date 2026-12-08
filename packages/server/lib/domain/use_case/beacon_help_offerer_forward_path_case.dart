@@ -74,7 +74,13 @@ final class BeaconHelpOffererForwardPathCase extends UseCaseBase {
       helpOffererId: helpOffererId,
       viewerId: currentUserId,
     );
-    final path = await _pathFor(beacon, offer, viewerId: currentUserId);
+    final path = await pathForOffer(
+      beaconId: beaconId,
+      authorId: authorId,
+      helperId: helpOffererId,
+      offerCreatedAt: offer.createdAt,
+      viewerId: currentUserId,
+    );
     final onPath =
         currentUserId == authorId ||
         currentUserId == helpOffererId ||
@@ -97,7 +103,12 @@ final class BeaconHelpOffererForwardPathCase extends UseCaseBase {
     required String helperId,
   }) async {
     final (beacon, offer) = await _target(beaconId, helperId);
-    return _pathFor(beacon, offer);
+    return pathForOffer(
+      beaconId: beaconId,
+      authorId: beacon.author.id,
+      helperId: helperId,
+      offerCreatedAt: offer.createdAt,
+    );
   }
 
   Future<(BeaconEntity, HelpOfferEntity)> _target(
@@ -118,16 +129,20 @@ final class BeaconHelpOffererForwardPathCase extends UseCaseBase {
     return (beacon, offer);
   }
 
-  Future<List<HelpPathNode>> _pathFor(
-    BeaconEntity beacon,
-    HelpOfferEntity offer, {
+  /// Resolves the route for an active offer already authorized by the caller.
+  /// Use [asMap] for the public involvement check and path visibility rules.
+  Future<List<HelpPathNode>> pathForOffer({
+    required String beaconId,
+    required String authorId,
+    required String helperId,
+    required DateTime offerCreatedAt,
     String? viewerId,
   }) async => HelpPathNode.collapseAnonymous(
     await _forwardEdgeRepository.fetchHelpPath(
-      beaconId: beacon.id,
-      helperId: offer.userId,
-      authorId: beacon.author.id,
-      offerCreatedAt: offer.createdAt,
+      beaconId: beaconId,
+      helperId: helperId,
+      authorId: authorId,
+      offerCreatedAt: offerCreatedAt,
       viewerId: viewerId,
     ),
   );

@@ -210,7 +210,7 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
     if (row == null) {
       return const [];
     }
-    return _decodeHelpTypes(row.helpType);
+    return decodeHelpOfferTypes(row.helpType);
   }
 
   @override
@@ -235,17 +235,6 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
         );
   });
 
-  static List<String> _decodeHelpTypes(String? helpTypeJson) {
-    if (helpTypeJson == null || helpTypeJson.isEmpty) {
-      return const [];
-    }
-    final decoded = jsonDecode(helpTypeJson);
-    if (decoded is! List) {
-      return const [];
-    }
-    return [for (final item in decoded) item.toString()];
-  }
-
   static HelpOfferEntity _toEntity(BeaconHelpOffer row) => HelpOfferEntity(
     beaconId: row.beaconId,
     userId: row.userId,
@@ -259,4 +248,16 @@ class HelpOfferRepository implements HelpOfferRepositoryPort {
     createdAt: row.createdAt.dateTime,
     updatedAt: row.updatedAt.dateTime,
   );
+}
+
+/// Stored offers use a JSON array or a single legacy help-type slug.
+List<String> decodeHelpOfferTypes(String? storedHelpType) {
+  final value = storedHelpType?.trim() ?? '';
+  if (value.isEmpty) return const [];
+  if (!value.startsWith('[')) return [value];
+  final decoded = jsonDecode(value);
+  if (decoded is! List) {
+    return const [];
+  }
+  return [for (final item in decoded) item.toString()];
 }
