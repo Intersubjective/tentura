@@ -266,12 +266,17 @@ final class ConstellationFieldSnapshotReader {
     population
       ..addAll(shownPeerIds)
       ..remove(viewerId);
-    final (seen, linkHints) = await _readFirstSeenAndLinkHints(
-      viewerId,
-      shownPeerIds,
-      population,
-      loadedAt,
-    );
+    final (
+      seen,
+      linkHints,
+    ) = params.projection == ConstellationProjection.people
+        ? (const <String, DateTime?>{}, const <ConstellationLinkHint>[])
+        : await _readFirstSeenAndLinkHints(
+            viewerId,
+            shownPeerIds,
+            population,
+            loadedAt,
+          );
     final fieldPeers = await _withFieldDetails(
       viewerId,
       peers,

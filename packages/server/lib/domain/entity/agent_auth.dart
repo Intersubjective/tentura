@@ -40,6 +40,12 @@ typedef AgentGrantPolicy = ({
   int? dailyOutwardBudget,
 });
 
+Map<String, Object?> agentGrantPolicyJson(AgentGrantPolicy policy) => {
+  'confirm_mode': policy.confirmMode.value,
+  'admission_mode': policy.admissionMode.value,
+  'daily_outward_budget': policy.dailyOutwardBudget,
+};
+
 const kDefaultAgentDailyOutwardBudget = 200;
 
 AgentGrantPolicy? parseAgentGrantPolicy({

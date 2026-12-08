@@ -194,7 +194,7 @@ WHERE client.kind = 'dcr'
             clientId: consent.clientId,
             resource: consent.resource,
             scopes: List.of(consent.scopes),
-            policy: _policyJson(consent.policy),
+            policy: agentGrantPolicyJson(consent.policy),
             label: consent.label,
             termsVersion: consent.termsVersion,
           ),
@@ -230,7 +230,7 @@ WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND $3 <@ scopes
         Variable(UuidValue.fromString(grantId), PgTypes.uuid),
         Variable(userId),
         Variable(scopes, PgTypes.textArray),
-        Variable(_policyJson(policy), PgTypes.jsonb),
+        Variable(agentGrantPolicyJson(policy), PgTypes.jsonb),
       ],
       updates: {_db.agentGrants},
     );
@@ -808,12 +808,6 @@ List<String> _effectiveScopes(
   final allowed = grantScopes.toSet();
   return List<String>.unmodifiable(familyScopes.where(allowed.contains));
 }
-
-Map<String, Object?> _policyJson(AgentGrantPolicy policy) => {
-  'confirm_mode': policy.confirmMode.value,
-  'admission_mode': policy.admissionMode.value,
-  'daily_outward_budget': policy.dailyOutwardBudget,
-};
 
 AgentGrant _grant(AgentGrantRow row) => (
   consent: (

@@ -1,0 +1,401 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' show max;
+
+import 'package:clock/clock.dart';
+import 'package:crypto/crypto.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
+
+import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
+import 'package:tentura_server/domain/entity/constellation_field.dart';
+import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/port/attention_query_port.dart';
+import 'package:tentura_server/domain/port/effective_limits_service.dart';
+import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
+import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
+import 'package:tentura_server/domain/use_case/people_tags_case.dart';
+import 'package:tentura_server/domain/use_case/person_context_case.dart';
+import 'package:tentura_server/domain/use_case/person_note_case.dart';
+
+import 'mcp_registry.dart';
+
+typedef _Json = Map<String, Object?>;
+
+final class McpPeopleReads {
+  McpPeopleReads({
+    required this._field,
+    required this._tags,
+    required this._notes,
+    required this._contexts,
+    required this._contacts,
+    required this._limits,
+    required this._attention,
+    required this._contactChecksToday,
+    required this._voteToward,
+    required this._settings,
+    required List<int> secret,
+  }) : _cursorMac = Hmac(sha256, secret);
+
+  final ConstellationFieldCase _field;
+  final PeopleTagsCase _tags;
+  final PersonNoteCase _notes;
+  final PersonContextCase _contexts;
+  final UserContactRepositoryPort _contacts;
+  final EffectiveLimitsService _limits;
+  final AttentionQueryPort _attention;
+  final Future<int> Function(String) _contactChecksToday;
+  final Future<int> Function(String, String) _voteToward;
+  final Uri _settings;
+  final Hmac _cursorMac;
+
+  static const _maxLimit = 100;
+  static const _statuses = ['none', 'live', 'merged'];
+
+  Map<String, McpAgentTool> get tools => {
+    'tentura_overview': (agent) => _readTool(
+      'Read my account overview',
+      (_) => _overview(agent),
+      outputFields: const [
+        'profile',
+        'counts',
+        'effectiveCaps',
+        'remainingCapacity',
+        'tagCount',
+        'openObligationsCount',
+      ],
+    ),
+    'tentura_people_list': (agent) => _readTool(
+      'List people on my map',
+      (arguments) => _people(agent, arguments),
+      outputFields: const ['people', 'nextCursor'],
+      properties: const {
+        'tag': {'type': 'string'},
+        'kind': {
+          'enum': ['user', 'phantom'],
+        },
+        'status': {'enum': _statuses},
+        'query': {'type': 'string'},
+        'cursor': {'type': 'string'},
+        'limit': {'type': 'integer', 'minimum': 1, 'maximum': _maxLimit},
+      },
+    ),
+    'tentura_person_get': (agent) => _readTool(
+      'Read a person on my map',
+      (arguments) => _person(agent.user, arguments),
+      outputFields: const ['id', 'displayName', 'ties'],
+      properties: const {
+        'person_id': {'type': 'string'},
+      },
+      requiredFields: const ['person_id'],
+    ),
+    'tentura_tags_list': (agent) => _readTool(
+      'List my people tags and their members',
+      (_) => _tagList(agent.user),
+      outputFields: const ['tags'],
+    ),
+  };
+
+  Future<ConstellationFieldSnapshot> _map(String ownerId) =>
+      _field.readSnapshot(
+        viewerId: ownerId,
+        context: kConstellationContext,
+        params: (
+          filters: ConstellationFieldMembershipFilters.defaults,
+          projection: ConstellationProjection.people,
+        ),
+      );
+
+  Future<_Json> _overview(AuthenticatedAgent agent) async {
+    final (:user, :grant, principal: _) = agent;
+    final snapshot = await _map(user.id);
+    final limits = await _limits.forOwner(user.id);
+    final tagCount = (await _tags.list(ownerId: user.id)).length;
+    final checks = await _contactChecksToday(user.id);
+    final obligations = (await _attention.attentionFeed(
+      accountId: user.id,
+      view: AttentionFeedView.needsYou,
+      limit: 1,
+    )).summary.needsYouTotal;
+    final phantoms = snapshot.phantoms.length;
+    return {
+      'profile': {'id': user.id, 'displayName': user.displayName},
+      'counts': {
+        'people': phantoms + _mapUsers(snapshot, user.id).length,
+        'phantoms': phantoms,
+      },
+      'effectiveCaps': {
+        'activePhantomCap': limits.activePhantomCap,
+        'contactCheckDaily': limits.contactCheckDaily,
+      },
+      'remainingCapacity': {
+        'phantoms': max(0, limits.activePhantomCap - phantoms),
+        'contactChecks': max(0, limits.contactCheckDaily - checks),
+      },
+      'tagCount': tagCount,
+      'openObligationsCount': obligations,
+      if (clock.now().difference(grant.createdAt) < const Duration(days: 1))
+        'rights_notice': {
+          'scopes': grant.consent.scopes,
+          'policy': agentGrantPolicyJson(grant.consent.policy),
+          'settingsLink': _settings.toString(),
+        },
+    };
+  }
+
+  Future<_Json> _people(AuthenticatedAgent agent, _Json arguments) async {
+    final limit = arguments['limit'] ?? 50;
+    if (limit is! int || limit < 1 || limit > _maxLimit) {
+      throw const FormatException('Invalid limit');
+    }
+    final kind = _stringArgument(arguments, 'kind');
+    final status = _stringArgument(arguments, 'status');
+    if ((kind != null && kind != 'user' && kind != 'phantom') ||
+        (status != null && !_statuses.contains(status))) {
+      throw const FormatException('Invalid person filter');
+    }
+    final tag = _stringArgument(arguments, 'tag');
+    final query = _stringArgument(arguments, 'query')?.trim().toLowerCase();
+    final cursor = _stringArgument(arguments, 'cursor');
+    final grantId = agent.principal.grantId;
+    final after = cursor == null ? null : _cursorId(grantId, cursor);
+    final user = agent.user;
+    final snapshot = await _map(user.id);
+    final contacts = {
+      for (final entry in await _contacts.fetchAllByViewer(viewerId: user.id))
+        entry.subjectId: entry.contactName,
+    };
+    final people = [
+      for (final peer in _mapUsers(snapshot, user.id))
+        (
+          id: peer.id,
+          kind: 'user',
+          name: contacts[peer.id] ?? peer.displayName ?? '',
+          tagIds: peer.ownTagIds,
+          status: peer.mergedPhantom == null ? 'none' : 'merged',
+          authorId: contacts.containsKey(peer.id) ? user.id : peer.id,
+          author: contacts.containsKey(peer.id)
+              ? user.displayName
+              : peer.displayName,
+        ),
+      for (final phantom in snapshot.phantoms)
+        (
+          id: phantom.id,
+          kind: 'phantom',
+          name: phantom.displayName,
+          tagIds: phantom.ownTagIds,
+          status: phantom.inviteState.name,
+          authorId: user.id,
+          author: user.displayName,
+        ),
+    ]..sort((a, b) => a.id.compareTo(b.id));
+    final matches = people
+        .where(
+          (person) =>
+              (after == null || person.id.compareTo(after) > 0) &&
+              (kind == null || kind == person.kind) &&
+              (status == null || status == person.status) &&
+              (tag == null || person.tagIds.contains(tag)) &&
+              (query == null || person.name.toLowerCase().contains(query)),
+        )
+        .take(limit + 1)
+        .toList();
+    final page = matches.take(limit).toList();
+    return {
+      'people': [
+        for (final person in page)
+          {
+            'id': person.id,
+            'kind': person.kind,
+            'displayName': _authored(
+              person.name,
+              person.authorId,
+              person.author,
+            ),
+            'tagIds': person.tagIds,
+            'status': person.status,
+          },
+      ],
+      'nextCursor': matches.length > limit
+          ? _cursor(grantId, page.last.id)
+          : null,
+    };
+  }
+
+  Future<_Json> _person(UserEntity owner, _Json arguments) async {
+    final id = _stringArgument(arguments, 'person_id');
+    if (id == null || id.isEmpty) {
+      throw const FormatException('Invalid person ID');
+    }
+    final snapshot = await _map(owner.id);
+    final ties = [
+      for (final tie in snapshot.ties)
+        if (tie.fromId == id || tie.toId == id) _tie(tie),
+    ];
+    for (final phantom in snapshot.phantoms) {
+      if (phantom.id != id) continue;
+      return {
+        'id': id,
+        'displayName': _authored(
+          phantom.displayName,
+          owner.id,
+          owner.displayName,
+        ),
+        'note': await _note(owner, PersonSubject.phantom(id)),
+        'tagIds': phantom.ownTagIds,
+        'ties': ties,
+        'hasPrivateAvatar': phantom.hasPrivateAvatar,
+        'inviteState': phantom.inviteState.name,
+      };
+    }
+    for (final foreign in snapshot.foreignPhantoms) {
+      if (foreign.id != id) continue;
+      return {
+        'id': id,
+        'displayName': _authored(
+          foreign.displayName,
+          foreign.ownerId,
+          foreign.ownerDisplayName,
+        ),
+        'ties': ties,
+        'attribution': {
+          'visibleOwners': [
+            {'id': foreign.ownerId, 'displayName': foreign.ownerDisplayName},
+          ],
+        },
+      };
+    }
+    for (final peer in _mapUsers(snapshot, owner.id)) {
+      if (peer.id != id) continue;
+      final contactName = await _contacts.getName(
+        viewerId: owner.id,
+        subjectId: id,
+      );
+      final shared = await _contexts.sharedContexts(
+        viewerId: owner.id,
+        peerId: id,
+      );
+      return {
+        'id': id,
+        'displayName': peer.displayName,
+        'note': await _note(owner, PersonSubject.user(id)),
+        'tagIds': peer.ownTagIds,
+        'ties': ties,
+        'hasPrivateAvatar': peer.privateAvatarObjectKey != null,
+        'contactName': contactName == null
+            ? null
+            : _authored(contactName, owner.id, owner.displayName),
+        'sharedRequests': [
+          for (final request in shared)
+            {
+              'id': request.beaconId,
+              // Shared contexts carry no author. The dossier's subject does
+              // not necessarily own the Request.
+              'title': _authored(request.title, null, null),
+            },
+        ],
+        'trustSignals': {'myVote': await _voteToward(owner.id, id)},
+      };
+    }
+    throw const FormatException('Person is unavailable');
+  }
+
+  Future<_Json?> _note(UserEntity owner, PersonSubject subject) async {
+    final sections = await _notes.read(owner.id, subject);
+    if (sections.isEmpty) return null;
+    return _authored(
+      sections.map((section) => section.body).join('\n\n'),
+      owner.id,
+      owner.displayName,
+    );
+  }
+
+  Future<_Json> _tagList(UserEntity owner) async {
+    final members = {
+      for (final entry in await _tags.memberships(ownerId: owner.id))
+        entry.tagId: entry.personIds,
+    };
+    return {
+      'tags': [
+        for (final tag in await _tags.list(ownerId: owner.id))
+          {
+            'id': tag.id,
+            'name': _authored(tag.name, owner.id, owner.displayName),
+            'memberIds': members[tag.id] ?? const <String>[],
+            'memberCount': members[tag.id]?.length ?? 0,
+          },
+      ],
+    };
+  }
+
+  String _cursor(String grantId, String id) {
+    final payload = base64Url.encode(utf8.encode(id));
+    final signature = _cursorMac.convert(
+      utf8.encode(jsonEncode(['mcp-people-list', grantId, payload])),
+    );
+    return '$payload.$signature';
+  }
+
+  String _cursorId(String grantId, String value) {
+    if (value.length > 512) throw const FormatException('Invalid cursor');
+    final parts = value.split('.');
+    if (parts.length != 2) throw const FormatException('Invalid cursor');
+    final id = utf8.decode(base64Url.decode(parts.first));
+    if (id.isEmpty || _cursor(grantId, id) != value) {
+      throw const FormatException('Invalid cursor');
+    }
+    return id;
+  }
+}
+
+Iterable<ConstellationPeerRecord> _mapUsers(
+  ConstellationFieldSnapshot snapshot,
+  String ownerId,
+) => snapshot.peers.where(
+  (peer) => peer.id != ownerId && peer.displayName != null,
+);
+
+String? _stringArgument(_Json arguments, String name) =>
+    switch (arguments[name]) {
+      null => null,
+      final String value => value,
+      _ => throw FormatException('Invalid $name'),
+    };
+
+_Json _authored(String text, String? authorId, String? author) => {
+  'text': text,
+  'authorId': authorId,
+  'author': author,
+};
+
+_Json _tie(PhantomTie tie) => {
+  'id': tie.id,
+  'fromId': tie.fromId,
+  'toId': tie.toId,
+  'kind': tie.kind.value,
+};
+
+McpTool _readTool(
+  String title,
+  FutureOr<_Json> Function(_Json) invoke, {
+  required List<String> outputFields,
+  _Json properties = const {},
+  List<String> requiredFields = const [],
+}) => (
+  title: title,
+  requiredScopes: const ['tentura.read'],
+  readOnlyHint: true,
+  openWorldHint: false,
+  destructiveHint: false,
+  inputSchema: {
+    'type': 'object',
+    'properties': properties,
+    if (requiredFields.isNotEmpty) 'required': requiredFields,
+  },
+  outputSchema: {'type': 'object', 'required': outputFields},
+  invoke: invoke,
+);

@@ -10,17 +10,25 @@ import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
+import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+import 'package:tentura_server/domain/port/attention_query_port.dart';
+import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
+import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
+import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
+import 'package:tentura_server/domain/use_case/people_tags_case.dart';
+import 'package:tentura_server/domain/use_case/person_context_case.dart';
+import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
 import 'package:tentura_server/domain/util/oauth_refresh_grace.dart';
@@ -40,6 +48,7 @@ import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
+import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
@@ -319,17 +328,35 @@ class RootRouter {
 
     if (_env.agentApiEnabled) {
       final issuer = Uri.parse(_env.serverUri.origin);
+      final publicOrigin = _env.publicOrigin.isEmpty
+          ? issuer
+          : Uri.parse(_env.publicOrigin);
+      late final peopleReadRepository = AgentPeopleReadRepository(
+        GetIt.I<TenturaDb>(),
+      );
+      late final peopleReads = McpPeopleReads(
+        field: GetIt.I<ConstellationFieldCase>(),
+        tags: GetIt.I<PeopleTagsCase>(),
+        notes: GetIt.I<PersonNoteCase>(),
+        contexts: GetIt.I<PersonContextCase>(),
+        contacts: GetIt.I<UserContactRepositoryPort>(),
+        limits: GetIt.I<EffectiveLimitsService>(),
+        attention: GetIt.I<AttentionQueryPort>(),
+        contactChecksToday: peopleReadRepository.contactChecksToday,
+        voteToward: peopleReadRepository.voteToward,
+        settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
+        secret: _env.privateKey.seed,
+      );
       late final mcp = McpStubController(
         resource: issuer.resolve(_mcpPath),
-        publicOrigin: _env.publicOrigin.isEmpty
-            ? issuer
-            : Uri.parse(_env.publicOrigin),
+        publicOrigin: publicOrigin,
         resources: resources,
         bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
         registry: loadMcpAgentGuide(
-          ownerTools: {
-            mcpContactsCheckName: (ownerId) =>
-                mcpContactsCheck(GetIt.I<ContactCheckCase>(), ownerId),
+          agentTools: {
+            mcpContactsCheckName: (agent) =>
+                mcpContactsCheck(GetIt.I<ContactCheckCase>(), agent.user.id),
+            ...peopleReads.tools,
           },
         ),
         toolCall: McpToolCall(

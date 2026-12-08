@@ -4,6 +4,7 @@ library;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
 Future<void> main() {
@@ -13,6 +14,28 @@ Future<void> main() {
   return McpPgFixture.register(
     'scope',
     (fixture) {
+      group('People tool scope challenges', () {
+        for (final tool in peopleReadTools) {
+          test('$tool challenges a grant without tentura.read', () async {
+            final harness = fixture();
+            final data = PeopleReadPgFixture(harness);
+            final owner = await data.createUser('Garden owner');
+            final person = await data.createPhantom(owner, 'Anna K.');
+            final token = await data.token(owner, scopes: ['people.write']);
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              if (tool == personGetTool) 'person_id': person,
+            });
+
+            expect(denied.statusCode, 403, reason: denied.body);
+            final challenge = denied.headers['www-authenticate'];
+            expect(challenge, startsWith('Bearer '));
+            expect(challenge, contains('error="insufficient_scope"'));
+            expect(challenge, contains('scope="tentura.read"'));
+            requireNoRpcResult(denied);
+          });
+        }
+      });
+
       test('challenges for every required scope before dispatch', () async {
         final harness = fixture();
         final limited = await harness.issue(scopes: ['people.write']);

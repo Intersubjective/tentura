@@ -62,10 +62,10 @@ final class McpStubController {
     final token = _bearerHeader
         .firstMatch(request.headers[kHeaderAuthorization] ?? '')
         ?.group(1);
-    final principal = token == null || resource == null
+    final agent = token == null || resource == null
         ? null
-        : await _bearer.resolve(token, resource);
-    if (principal == null) {
+        : await _bearer.authenticate(token, resource);
+    if (agent == null) {
       final metadata = _publicOrigin.resolve(
         '${OAuthDiscoveryController.protectedResourcePath}${_resource.path}',
       );
@@ -129,6 +129,7 @@ final class McpStubController {
 
     final hasId = body.containsKey('id');
     final registry = _registryFor(request);
+    final principal = agent.principal;
     final effectiveScopes = principal.effectiveScopes;
     bool permits(List<String> required) =>
         required.every(effectiveScopes.contains);
@@ -156,7 +157,7 @@ final class McpStubController {
         result = {
           'tools': [
             for (final MapEntry(key: name, value: tool)
-                in registry.toolsFor(principal.userId).entries)
+                in registry.toolsFor(agent).entries)
               if (permits(tool.requiredScopes))
                 {
                   'name': name,
@@ -179,7 +180,7 @@ final class McpStubController {
         try {
           await toolCall.checkBurst(principal.grantId);
           if (target is! String) return _error(id, -32602, 'Invalid params');
-          final tool = registry.toolsFor(principal.userId)[target];
+          final tool = registry.toolsFor(agent)[target];
           if (tool == null) return _error(id, -32602, 'Unknown tool');
           if (!permits(tool.requiredScopes)) {
             return _insufficientScope(tool.requiredScopes);

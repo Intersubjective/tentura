@@ -3,6 +3,7 @@ library;
 
 import 'package:test/test.dart';
 
+import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
@@ -22,6 +23,41 @@ Future<void> main() {
   return McpPgFixture.register(
     'tools_list',
     (fixture) {
+      group('People tool discovery', () {
+        test(
+          'advertises all four tools as private read-only operations',
+          () async {
+            final harness = fixture();
+            final token = (await harness.issue(
+              scopes: ['tentura.read'],
+            )).access;
+            final probe = createMcpProbe(
+              harness.oauth.api,
+              Uri.parse(harness.oauth.origin),
+              requestContext: const {},
+            );
+            final tools = listedMcpTools(await listMcpTools(probe, token));
+            expect(
+              tools.where((tool) => peopleReadTools.contains(tool['name'])),
+              unorderedEquals([
+                for (final name in peopleReadTools)
+                  allOf(
+                    containsPair('name', name),
+                    containsPair(
+                      'annotations',
+                      allOf(
+                        containsPair('readOnlyHint', true),
+                        containsPair('openWorldHint', false),
+                        containsPair('destructiveHint', false),
+                      ),
+                    ),
+                  ),
+              ]),
+            );
+          },
+        );
+      });
+
       for (final (label, scopes, visible, hidden) in [
         (
           'lists discussion writes for a grant with only the discussion write scope',
