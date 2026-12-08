@@ -11,12 +11,13 @@ import 'coordinated_client_release_test.dart'
 import 'support/shipped_client_version.dart';
 
 const _coordinatedFloor = '7.83.0';
+const _preReleaseCommit = '7a913a16b8792e3091e01b28ee3d9cbd9e1eb57a';
 
 void main() {
   group('Package release versions', () {
     const releases = {
-      'client': '7.86.1',
-      'server': '3.0.1',
+      'client': '7.87.1',
+      'server': '3.0.2',
     };
 
     for (final MapEntry(key: package, value: version) in releases.entries) {
@@ -29,7 +30,7 @@ void main() {
       });
     }
 
-    final base = Platform.environment['TENTURA_RELEASE_BASE'];
+    final (base, includeWorktree) = _releaseDiffScope();
     test(
       'the release changes both pubspecs and stays within the version files',
       () async {
@@ -49,27 +50,29 @@ void main() {
             '$base..HEAD',
             '--',
           ]),
-          ...await _gitPaths([
-            'diff',
-            '--name-only',
-            '--no-renames',
-            '-z',
-            'HEAD',
-            '--',
-          ]),
-          ...await _gitPaths([
-            'ls-files',
-            '--others',
-            '--exclude-standard',
-            '-z',
-          ]),
+          if (includeWorktree) ...[
+            ...await _gitPaths([
+              'diff',
+              '--name-only',
+              '--no-renames',
+              '-z',
+              'HEAD',
+              '--',
+            ]),
+            ...await _gitPaths([
+              'ls-files',
+              '--others',
+              '--exclude-standard',
+              '-z',
+            ]),
+          ],
         };
 
         expect(changedPaths.difference(allowedPaths), isEmpty);
         expect(changedPaths, containsAll(pubspecs));
       },
       skip: base == null
-          ? 'Set TENTURA_RELEASE_BASE to check a release diff.'
+          ? 'Set TENTURA_RELEASE_BASE to check a release diff from this checkout.'
           : null,
     );
   });
@@ -114,6 +117,27 @@ void main() {
       },
     );
   });
+}
+
+(String?, bool) _releaseDiffScope() {
+  final configuredBase = Platform.environment['TENTURA_RELEASE_BASE'];
+  if (configuredBase != null) return (configuredBase, true);
+
+  // The release runs in place on main. Check the worktree before landing and
+  // the release commit after landing. Later commits may change other files.
+  final result = Process.runSync(
+    'git',
+    ['rev-list', '--parents', '-n', '1', 'HEAD'],
+    workingDirectory: '../..',
+  );
+  if (result.exitCode == 0) {
+    final commits = (result.stdout as String).trim().split(' ');
+    if (commits.first == _preReleaseCommit) return (_preReleaseCommit, true);
+    if (commits.length > 1 && commits[1] == _preReleaseCommit) {
+      return (_preReleaseCommit, false);
+    }
+  }
+  return (null, false);
 }
 
 Future<Iterable<String>> _gitPaths(List<String> arguments) async {
