@@ -16,12 +16,17 @@ Map<String, int> _readBudgets(File file) {
       .readAsLinesSync()
       .where((line) => line.trim().isNotEmpty)
       .where((line) => !line.trimLeft().startsWith('#'));
-  return {
-    for (final row in rows)
-      row.trim().split(RegExp(r'\s+')).first: int.parse(
-        row.trim().split(RegExp(r'\s+')).last,
-      ),
-  };
+  final budgets = <String, int>{};
+  for (final row in rows) {
+    final fields = row.trim().split(RegExp(r'\s+'));
+    final count = int.parse(fields.last);
+    budgets.update(
+      fields.first,
+      (total) => total + count,
+      ifAbsent: () => count,
+    );
+  }
+  return budgets;
 }
 
 String _gateOutput(ProcessResult result) {

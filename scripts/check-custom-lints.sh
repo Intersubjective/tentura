@@ -14,9 +14,8 @@
 #      also honour neither `analyzer: errors:` severity overrides nor
 #      `// ignore:` comments, so severity cannot be raised in config either.
 #
-# Hence: run the analyzer correctly, then ratchet the custom-rule count against
-# a checked-in baseline. New violations fail; fixing violations below the
-# baseline asks you to lower it.
+# Run the analyzer correctly, then ratchet each custom rule against its
+# checked-in count. Both increases and decreases fail the gate.
 #
 # Usage: scripts/check-custom-lints.sh <package-dir>
 #        scripts/check-custom-lints.sh --print-rules   (the rule alternation)
@@ -34,12 +33,6 @@ fi
 PKG="${1:?usage: check-custom-lints.sh <package-dir>}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASELINE_FILE="$REPO_ROOT/scripts/custom-lint-baseline.txt"
-
-baseline="$(awk -v p="$PKG" '$1 == p { print $2 }' "$BASELINE_FILE")"
-if [[ -z "$baseline" ]]; then
-  echo "check-custom-lints: no baseline for '$PKG' in $BASELINE_FILE" >&2
-  exit 2
-fi
 
 out="$(mktemp)"
 trap 'rm -f "$out"' EXIT
@@ -91,38 +84,50 @@ if grep -Eq 'An error occurred while (executing an analyzer plugin|setting up th
   exit 1
 fi
 
-# `dart analyze` can emit the same diagnostic more than once for a file that is
-# reachable through several analysis roots; dedupe on rule + file:line:col.
-# `grep` exits 1 on a clean package, which `set -o pipefail` would turn into a
-# script failure — hence the explicit `|| true`.
-hits="$(mktemp)"
-trap 'rm -f "$out" "$hits"' EXIT
-# `warning` lines carry no leading space (the severity is right-aligned to
-# `info`'s width), so the indent is optional.
-{ grep -E "^[[:space:]]*(info|warning|error) - .* - ($CUSTOM_RULES)\$" "$out" \
-    | sed -E 's/^[[:space:]]*[a-z]+ - ([^ ]+) - .* - ([a-z_]+)$/\2 \1/' \
-    | sort -u; } >"$hits" || true
-
-count="$(wc -l <"$hits" | tr -d ' ')"
-
-echo
-echo "── tentura_lints: $PKG ──"
-if [[ "$count" -gt 0 ]]; then
-  awk '{ print $1 }' "$hits" | sort | uniq -c | sort -rn
-fi
-echo "total: $count (baseline: $baseline)"
-
-if [[ "$count" -gt "$baseline" ]]; then
-  echo >&2
-  echo "check-custom-lints: $PKG has $count custom-rule violations, baseline is $baseline." >&2
-  echo "Fix the new violations — do not raise the baseline." >&2
-  exit 1
-fi
-
-if [[ "$count" -lt "$baseline" ]]; then
-  echo
-  echo "check-custom-lints: $PKG is down to $count (baseline $baseline)."
-  echo "Lower the baseline in $BASELINE_FILE to lock the improvement in."
-fi
+awk -v package="$PKG" -v rules="$CUSTOM_RULES" '
+  BEGIN {
+    rule_count = split(rules, ordered, /[|]/)
+    for (i = 1; i <= rule_count; i++) known[ordered[i]] = 1
+  }
+  FILENAME == ARGV[1] {
+    if (NF == 0 || $1 ~ /^#/) next
+    if (NF != 3 || !($2 in known) || $3 !~ /^[0-9]+$/ || (($1, $2) in listed)) {
+      printf "%s:%d: expected one <package> <custom rule> <count> row per rule\n", FILENAME, FNR > "/dev/stderr"
+      invalid = 1
+      next
+    }
+    listed[$1, $2] = 1
+    if ($1 == package) baseline[$2] = $3
+    next
+  }
+  /^[[:space:]]*(info|warning|error) - / {
+    fields = split($0, diagnostic, " - ")
+    rule = diagnostic[fields]
+    location = diagnostic[2]
+    # One diagnostic can be reported by multiple analysis roots.
+    if (fields >= 4 && (rule in known) && !seen[rule, location]++) {
+      locations[rule, ++count[rule]] = location
+    }
+  }
+  END {
+    if (invalid) exit 2
+    printf "\n── tentura_lints: %s ──\n", package
+    for (i = 1; i <= rule_count; i++) {
+      rule = ordered[i]
+      actual = count[rule] + 0
+      allowed = baseline[rule] + 0
+      if (actual || allowed) printf "%s: %d (baseline: %d)\n", rule, actual, allowed
+      if (actual > allowed) {
+        printf "%s is over its baseline (%d > %d). Current locations:\n", rule, actual, allowed > "/dev/stderr"
+        for (j = 1; j <= actual; j++) printf "  %s\n", locations[rule, j] > "/dev/stderr"
+        failed = 1
+      } else if (actual < allowed) {
+        printf "Lower the baseline for %s to %d in %s.\n", rule, actual, ARGV[1] > "/dev/stderr"
+        failed = 1
+      }
+    }
+    exit (failed ? 1 : 0)
+  }
+' "$BASELINE_FILE" "$out"
 
 echo "check-custom-lints: $PKG OK"

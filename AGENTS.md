@@ -51,6 +51,8 @@ Orientation and feature specs live under [`docs/`](docs/) — start at [`docs/RE
 
 ## Verify
 
+Widget reuse review: run `python3 scripts/new_widgets_report.py <base-ref>` to see added and removed Widget subclasses and same-role matches.
+
 Local/agent test runs **must** go through `scripts/run_with_test_cleanup.sh`.
 It time-bounds the command, SIGKILLs hung descendants, and deletes
 unreferenced `/tmp/flutter_tools.*` + `/tmp/dart_test.kernel.*` (those live

@@ -1,26 +1,10 @@
 # tentura_lints debt baseline — enforced by scripts/check-custom-lints.sh.
 #
-# These rules were never actually running in CI (see the script header for the
-# three reasons), so the counts below are debt discovered when the plugin was
-# wired up, not newly introduced breakage.
+# Format: <package> <rule> <count>. An omitted rule has a baseline of zero.
+# Lower the affected count when fixing existing violations.
 #
-# The number may only go DOWN. Fix violations, then lower the baseline.
-#
-# packages/client (2026-08-05): no_raw_edge_insets 79, no_raw_border_radius 26,
-#   no_domain_to_data_or_ui_import 4, no_operational_pill_widgets_in_beacon_view 2.
-#   All `info` severity — every rule that reports at *error* severity is enabled
-#   and passing on the client.
-#
-# packages/server: clean, but `no_map_dynamic_in_use_case_api` is switched off in
-#   packages/server/analysis_options.yaml with a TODO — it reports at *error*
-#   severity and 15 legacy use cases still return Map<String, dynamic>, so
-#   enabling it would fail `dart analyze` outright. Tracked there, not here.
+# The server has zero findings. Its no_map_dynamic_in_use_case_api exception is
+# tracked in packages/server/analysis_options.yaml.
 
-# packages/client (2026-11-09): no_router_import_outside_app landed at warning
-#   severity with 51 feature files still importing lib/app/router/ (router
-#   decoupling 1/7); units 1-5 removed them all, and since 6/7 it reports at
-#   *error* severity, so a new router import fails `dart analyze` outright.
-#   The 21 left are no_raw_edge_insets 15 and no_raw_border_radius 6.
-
-packages/client 21
-packages/server 0
+packages/client no_raw_border_radius 6
+packages/client no_raw_edge_insets 15

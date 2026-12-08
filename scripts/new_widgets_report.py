@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Report added and removed client Widget subclasses and existing reuse matches."""
+
+import argparse
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+
+
+CLIENT_LIB = "packages/client/lib"
+WIDGET_BASES = {
+    "Widget", "StatelessWidget", "StatefulWidget", "ProxyWidget",
+    "InheritedWidget", "InheritedModel", "InheritedNotifier", "ParentDataWidget",
+    "RenderObjectWidget", "LeafRenderObjectWidget", "SingleChildRenderObjectWidget",
+    "MultiChildRenderObjectWidget", "PreferredSize", "Semantics", "Link",
+}
+COMMENTS_AND_STRINGS = re.compile(
+    r"//[^\n]*|/\*[\s\S]*?\*/|'''[\s\S]*?'''|\"\"\"[\s\S]*?\"\"\""
+    r"|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\""
+)
+CLASS = re.compile(
+    r"^[ \t]*(?:(?:abstract|base|final|interface|sealed|mixin)\s+)*"
+    r"(?P<keyword>class)\s+(?P<name>\w+)(?:\s*<[^{};]*>)?\s+extends\s+"
+    r"(?:\w+\s*\.\s*)?(?P<base>\w+)",
+    re.MULTILINE,
+)
+
+
+@dataclass(frozen=True)
+class Declaration:
+    path: str
+    name: str
+    base: str
+    line: int
+    doc: str
+
+    @property
+    def role(self):
+        name = self.name.strip("_")
+        suffix = re.search(r"[A-Z][a-z0-9]*$|[a-z0-9]+$", name)
+        return suffix[0] if suffix else name
+
+    @property
+    def scope(self):
+        parts = PurePosixPath(self.path).parts[len(PurePosixPath(CLIENT_LIB).parts):]
+        return parts[:2] if parts[0] == "features" else parts[:1]
+
+
+def git(root, *args):
+    return subprocess.run(
+        ["git", *args], cwd=root, check=True, stdout=subprocess.PIPE,
+    ).stdout.decode("utf-8", errors="replace")
+
+
+def dart_paths(output):
+    return {path for path in output.split("\0") if path.endswith(".dart")}
+
+
+def declarations(path, source):
+    # Mask comments and strings without shifting declaration locations.
+    code = COMMENTS_AND_STRINGS.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), source)
+    lines = source.splitlines()
+    for match in CLASS.finditer(code):
+        index = code.count("\n", 0, match.start())
+        start = index
+        while start > 0 and lines[start - 1].lstrip().startswith("///"):
+            start -= 1
+        doc = lines[start].lstrip()[3:].strip() if start < index else ""
+        line = code.count("\n", 0, match.start("keyword")) + 1
+        yield Declaration(path, match["name"], match["base"], line, doc)
+
+
+def widgets(files):
+    classes = [item for items in files.values() for item in items]
+    widget_types = set(WIDGET_BASES)
+    while True:
+        derived = {item.name for item in classes if item.base in widget_types}
+        if derived <= widget_types:
+            break
+        widget_types.update(derived)
+    return {(item.path, item.name): item for item in classes if item.base in widget_types}
+
+
+def print_changes(label, changed, existing):
+    print(f"{label} Widget subclasses:")
+    if not changed:
+        print("  (none)")
+    for item in sorted(changed, key=lambda item: (item.path, item.line)):
+        print(f"  {item.path}:{item.line} {item.name}")
+        if item.doc:
+            print(f"    {item.doc}")
+        matches = sorted({
+            other.name for other in existing
+            if other.role == item.role
+            and (
+                other.scope in {("design_system",), ("ui",)}
+                or (item.scope[:1] == ("features",) and other.scope == item.scope)
+            )
+        })
+        if matches:
+            print(f"    Same-role matches: {', '.join(matches)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base", nargs="?", default="HEAD", help="Git base ref (default: HEAD)")
+    args = parser.parse_args()
+    root = Path(git(None, "rev-parse", "--show-toplevel").rstrip("\n"))
+    base = git(root, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{tree}}").strip()
+    changed = dart_paths(git(root, "diff", "--name-only", "--no-renames", "-z", base, "--", CLIENT_LIB))
+    if not changed:
+        print("No widget subclasses added or removed.")
+        return
+
+    tracked = dart_paths(git(root, "ls-files", "-z", "--", CLIENT_LIB))
+    current_files = {
+        path: list(declarations(path, (root / path).read_text(encoding="utf-8")))
+        for path in tracked if (root / path).is_file() and not (root / path).is_symlink()
+    }
+    base_paths = dart_paths(git(root, "ls-tree", "-r", "--name-only", "-z", base, "--", CLIENT_LIB))
+    base_files = {path: items for path, items in current_files.items() if path not in changed}
+    for path in changed & base_paths:
+        base_files[path] = list(declarations(path, git(root, "show", f"{base}:{path}")))
+
+    before = widgets(base_files)
+    after = widgets(current_files)
+    existing = [after[key] for key in before.keys() & after.keys()]
+    print_changes("Added", [after[key] for key in after.keys() - before.keys()], existing)
+    print_changes("Removed", [before[key] for key in before.keys() - after.keys()], existing)
+
+
+if __name__ == "__main__":
+    main()
