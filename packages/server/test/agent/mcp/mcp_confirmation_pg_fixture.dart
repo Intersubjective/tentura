@@ -29,10 +29,11 @@ const operationId = 'contact-operation';
 typedef ConfirmationGrant = ({String id, String token});
 
 final class ConfirmationPgFixture {
-  ConfirmationPgFixture(this.oauth) {
+  ConfirmationPgFixture(this.oauth, {this.outwardTextFields = const {}}) {
     probe = newProbe(oauth);
   }
 
+  final Map<String, String> outwardTextFields;
   OAuthAuthorizeFixture oauth;
   late McpProbe probe;
   DateTime now = DateTime.now();
@@ -43,6 +44,8 @@ final class ConfirmationPgFixture {
     String name,
     void Function(ConfirmationPgFixture Function()) tests, {
     int connections = 1,
+    String? contactMatchHmacKeys,
+    Map<String, String> outwardTextFields = const {},
   }) async {
     final target = DisposablePgTarget.fromNamedEnvironment(
       envVarName: 'TENTURA_MCP_CONFIRM_${name.toUpperCase()}_TEST_DB',
@@ -58,6 +61,7 @@ final class ConfirmationPgFixture {
       final oauth = await startTokenFixture(
         target,
         maxConnectionCount: connections,
+        contactMatchHmacKeys: contactMatchHmacKeys,
       );
       await oauth.query('''
 CREATE TABLE public.test_mcp_confirmation_effect (
@@ -65,7 +69,10 @@ CREATE TABLE public.test_mcp_confirmation_effect (
   contact text NOT NULL
 )
 ''');
-      fixture = ConfirmationPgFixture(oauth);
+      fixture = ConfirmationPgFixture(
+        oauth,
+        outwardTextFields: outwardTextFields,
+      );
     });
     setUp(() async {
       await fixture.oauth.reset();
@@ -98,22 +105,35 @@ CREATE TABLE public.test_mcp_confirmation_effect (
           negative: true,
         ),
         outwardTool: _tool(outwardTool, 'Send invitation', negative: false),
+        for (final MapEntry(key: name, value: field)
+            in outwardTextFields.entries)
+          name: _tool(
+            name,
+            'Send outward text',
+            negative: false,
+            textField: field,
+          ),
       },
     },
   );
 
-  McpTool _tool(String name, String title, {required bool negative}) => (
+  McpTool _tool(
+    String name,
+    String title, {
+    required bool negative,
+    String textField = 'contact',
+  }) => (
     title: title,
     requiredScopes: const ['people.write'],
     readOnlyHint: false,
     openWorldHint: true,
     destructiveHint: negative,
-    inputSchema: const {
+    inputSchema: {
       'type': 'object',
       'properties': {
-        'contact': {'type': 'string'},
+        textField: const {'type': 'string'},
       },
-      'required': ['contact'],
+      'required': [textField],
     },
     outputSchema: const {
       'type': 'object',
@@ -128,7 +148,7 @@ CREATE TABLE public.test_mcp_confirmation_effect (
       await oauth.query(
         'INSERT INTO public.test_mcp_confirmation_effect (tool, contact) '
         'VALUES (@tool, @contact)',
-        {'tool': name, 'contact': args['contact']},
+        {'tool': name, 'contact': args[textField]},
       );
       return {'performed_count': 1};
     },
@@ -180,6 +200,7 @@ RETURNING policy->>'confirm_mode'
     String tool = negativeTool,
     String? id = operationId,
     String target = contact,
+    Map<String, Object?>? arguments,
     bool? confirm,
     Map<String, Object?>? capabilities,
     Map<String, Object?> meta = const {},
@@ -208,7 +229,7 @@ RETURNING policy->>'confirm_mode'
           'params': {
             'name': tool,
             'arguments': {
-              'contact': target,
+              ...(arguments ?? {'contact': target}),
               'operation_id': ?id,
               'confirm': ?confirm,
             },

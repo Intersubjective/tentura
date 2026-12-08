@@ -19,6 +19,7 @@ Future<Connection> setUpAgentClientDatabase(
   String? googleClientId,
   String? googleClientSecret,
   bool? oauthPreloadEnabled,
+  String? contactMatchHmacKeys,
 }) async {
   final session = await setUpDisposablePgWriter(target: target);
   final previousWarning = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
@@ -40,6 +41,7 @@ Future<Connection> setUpAgentClientDatabase(
     googleClientId: googleClientId,
     googleClientSecret: googleClientSecret,
     oauthPreloadEnabled: oauthPreloadEnabled,
+    contactMatchHmacKeys: contactMatchHmacKeys,
   );
   return session.writer;
 }
@@ -53,6 +55,7 @@ Future<void> configureAgentClientTestDependencies(
   String? googleClientId,
   String? googleClientSecret,
   bool? oauthPreloadEnabled,
+  String? contactMatchHmacKeys,
 }) async {
   await configureDependencies(
     Env(
@@ -68,6 +71,7 @@ Future<void> configureAgentClientTestDependencies(
       pgUsername: db.pgUsername,
       pgPassword: db.pgPassword,
       genealogyNodeKeySecret: 'agent-client-test',
+      contactMatchHmacKeys: contactMatchHmacKeys,
       isNeedInvite: isNeedInvite,
       maxConnectionCount: maxConnectionCount ?? testPoolSizeOverride(),
       constellationDbMaxConcurrent: db.constellationDbMaxConcurrent,

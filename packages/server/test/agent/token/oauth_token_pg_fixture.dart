@@ -22,12 +22,14 @@ typedef IssuedTokens = ({String access, String refresh});
 Future<OAuthAuthorizeFixture> startTokenFixture(
   DisposablePgTarget target, {
   int maxConnectionCount = 1,
+  String? contactMatchHmacKeys,
 }) => OAuthAuthorizeFixture.start(
   target,
   setUpDatabase: (target) => setUpAgentClientDatabase(
     target,
     maxConnectionCount: maxConnectionCount,
     oauthPreloadEnabled: false,
+    contactMatchHmacKeys: contactMatchHmacKeys,
   ),
 );
 

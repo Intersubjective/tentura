@@ -6,6 +6,7 @@ import 'package:sentry/sentry.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
@@ -15,14 +16,19 @@ import 'mcp_registry.dart';
 
 /// Adapts the two wire confirmation formats to the same operation claim.
 final class McpToolCall {
-  McpToolCall(this._openOperations, this._budget, List<int> secret)
-    : _mac = Hmac(
-        sha256,
-        Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
-      );
+  McpToolCall(
+    this._openOperations,
+    this._budget,
+    List<int> secret, {
+    this._exfiltration,
+  }) : _mac = Hmac(
+         sha256,
+         Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
+       );
 
   final AgentOperationPort Function() _openOperations;
   final AgentBudgetPort _budget;
+  final AgentExfiltrationPolicy? _exfiltration;
   final Hmac _mac;
 
   static final _statePattern = RegExp(
@@ -54,11 +60,6 @@ final class McpToolCall {
       throw const FormatException('Invalid operation controls');
     }
     final canPromptForm = modern && _supportsForm(params['_meta']);
-    final requiresConfirmation = switch (principal.policy.confirmMode) {
-      AgentConfirmMode.negativeOnly => tool.destructiveHint,
-      AgentConfirmMode.allOutward => true,
-      AgentConfirmMode.none => false,
-    };
     final formAttempt =
         params.containsKey('inputResponses') ||
         (confirm != true && params.containsKey('requestState'));
@@ -103,6 +104,16 @@ final class McpToolCall {
       proof = confirm == true ? const AgentConfirmIdProof() : null;
     }
 
+    final privateMatch = tool.openWorldHint
+        ? await _checkOutwardText(principal.userId, business.values)
+        : null;
+    final requiresConfirmation =
+        privateMatch != null ||
+        switch (principal.policy.confirmMode) {
+          AgentConfirmMode.negativeOnly => tool.destructiveHint,
+          AgentConfirmMode.allOutward => true,
+          AgentConfirmMode.none => false,
+        };
     final operations = _openOperations();
     final claim = await operations.claim(
       key,
@@ -167,7 +178,14 @@ final class McpToolCall {
         return _result(result.fields);
       case AgentOperationAwaitingConfirmation(:final challenge):
         if (challenge == null) return _refused;
-        final summary = 'Confirm the action “${tool.title}”.';
+        final reason = switch (privateMatch) {
+          AgentPrivateTextMatch.contactDetail =>
+            'The outward text contains a stored contact detail. ',
+          AgentPrivateTextMatch.privateNoteFragment =>
+            'The outward text contains a private note fragment. ',
+          null => '',
+        };
+        final summary = '${reason}Confirm the action “${tool.title}”.';
         if (challenge.path == AgentConfirmationPath.confirmId) {
           return _result({
             'code': 'confirmation_required',
@@ -207,6 +225,30 @@ final class McpToolCall {
         }, error: true);
       case AgentOperationIdReused():
         return _result({'code': 'operation_id_reused'}, error: true);
+    }
+  }
+
+  Future<AgentPrivateTextMatch?> _checkOutwardText(
+    String ownerId,
+    Iterable<Object?> arguments,
+  ) {
+    final policy = _exfiltration;
+    if (policy == null) {
+      throw StateError('Outward text privacy policy is unavailable');
+    }
+    return policy.check(ownerId, arguments.expand(_textValues));
+  }
+
+  // The tool annotations identify outward calls. Their business arguments can
+  // carry text directly or inside lists and objects, including forward notes.
+  static Iterable<String> _textValues(Object? value) sync* {
+    switch (value) {
+      case final String text:
+        yield text;
+      case final List<Object?> items:
+        yield* items.expand(_textValues);
+      case final Map<String, Object?> fields:
+        yield* fields.values.expand(_textValues);
     }
   }
 
