@@ -220,4 +220,7 @@ abstract interface class AgentOperationPort {
     AgentOperationResult result, {
     String? undoHandle,
   });
+
+  /// Makes a claim that dispatched no effect eligible for retry.
+  Future<void> releaseForRetry(AgentOperationKey key, int fence);
 }

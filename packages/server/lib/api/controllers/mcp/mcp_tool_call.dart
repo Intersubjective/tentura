@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
+import 'package:sentry/sentry.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
@@ -12,18 +14,22 @@ import 'mcp_registry.dart';
 
 /// Adapts the two wire confirmation formats to the same operation claim.
 final class McpToolCall {
-  McpToolCall(this._openOperations, List<int> secret)
+  McpToolCall(this._openOperations, this._budget, List<int> secret)
     : _mac = Hmac(
         sha256,
         Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
       );
 
   final AgentOperationPort Function() _openOperations;
+  final AgentBudgetPort _budget;
   final Hmac _mac;
 
   static final _statePattern = RegExp(
     r'^([A-Za-z0-9_-]{1,128})\.([0-9a-f]{64})$',
   );
+
+  Future<void> checkBurst(String grantId) =>
+      _budget.checkBurst(grantId, clock.now());
 
   Future<Map<String, Object?>> call({
     required AgentPrincipal principal,
@@ -69,6 +75,14 @@ final class McpToolCall {
       operationId: operationId,
     );
     final business = agentBusinessArguments(arguments);
+    final recipientField = switch (name) {
+      'request_forward' => 'recipient_ids',
+      'tentura_request_share' => 'recipients',
+      _ => null,
+    };
+    final units = recipientField == null
+        ? 1
+        : _recipientCount(business[recipientField]);
     final AgentConfirmationProof? proof;
     if (formAttempt) {
       final signature = state?.group(2);
@@ -102,13 +116,49 @@ final class McpToolCall {
     );
     switch (claim) {
       case AgentOperationAcquired(:final fence):
-        final output = await tool.invoke(business);
-        await operations.complete(
-          key,
-          fence,
-          AgentOperationResult.fromToolOutput(output),
+        final outcome = await _budget.runOutward(
+          principal: principal,
+          now: clock.now(),
+          units: units,
+          forward: recipientField != null,
+          perform: () async {
+            final output = await tool.invoke(business);
+            final performed = switch (output['performed_count']) {
+              final int count => count,
+              null when recipientField == null => 1,
+              _ => throw StateError('MCP tool did not report affected people'),
+            };
+            await operations.complete(
+              key,
+              fence,
+              AgentOperationResult.fromToolOutput(output),
+            );
+            return (value: _result(output), performed: performed);
+          },
+          refuse: (retry) async {
+            await operations.releaseForRetry(key, fence);
+            return rateLimited(retry);
+          },
         );
-        return _result(output);
+        if (outcome.forwardAlertCount case final count?) {
+          await Sentry.captureEvent(
+            SentryEvent(
+              level: SentryLevel.warning,
+              message: SentryMessage('Agent forward recipient burst'),
+              tags: {
+                'agent.grant_id': principal.grantId,
+                'agent.forward_recipient_count': count.toString(),
+              },
+            ),
+            withScope: (scope) async {
+              await scope.clear();
+              for (final key in scope.contexts.keys) {
+                await scope.removeContexts(key);
+              }
+            },
+          );
+        }
+        return outcome.value;
       case AgentOperationDone(:final result):
         return _result(result.fields);
       case AgentOperationAwaitingConfirmation(:final challenge):
@@ -155,6 +205,22 @@ final class McpToolCall {
         return _result({'code': 'operation_id_reused'}, error: true);
     }
   }
+
+  static int _recipientCount(Object? value) {
+    if (value is! List<Object?> ||
+        value.isEmpty ||
+        !value.every(
+          (recipient) => recipient is String && recipient.isNotEmpty,
+        )) {
+      throw const FormatException('Expected a nonempty list of recipient IDs');
+    }
+    return value.length;
+  }
+
+  static Map<String, Object?> rateLimited(int retryAfterSeconds) => _result({
+    'code': 'rate_limited',
+    'retry_after_seconds': retryAfterSeconds,
+  }, error: true);
 
   static bool _supportsForm(Object? meta) => switch (meta) {
     {

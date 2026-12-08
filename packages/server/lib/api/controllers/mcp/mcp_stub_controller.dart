@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shelf_plus/shelf_plus.dart';
 
 import 'package:tentura_server/consts.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 
@@ -132,7 +133,7 @@ final class McpStubController {
     bool permits(List<String> required) =>
         required.every(effectiveScopes.contains);
 
-    final Map<String, Object?> result;
+    Map<String, Object?> result;
     switch (method) {
       case 'initialize':
         result = const {
@@ -170,21 +171,22 @@ final class McpStubController {
           ],
         };
       case 'tools/call':
-        if (target is! String) return _error(id, -32602, 'Invalid params');
-        final tool = registry.tools[target];
-        if (tool == null) return _error(id, -32602, 'Unknown tool');
-        if (!permits(tool.requiredScopes)) {
-          return _insufficientScope(tool.requiredScopes);
-        }
-        final arguments = params['arguments'] ?? const <String, Object?>{};
-        if (arguments is! Map<String, Object?>) {
-          return _error(id, -32602, 'Invalid params');
-        }
         final toolCall = _toolCall;
         if (toolCall == null) {
           return _error(id, -32603, 'Tool calls unavailable');
         }
         try {
+          await toolCall.checkBurst(principal.grantId);
+          if (target is! String) return _error(id, -32602, 'Invalid params');
+          final tool = registry.tools[target];
+          if (tool == null) return _error(id, -32602, 'Unknown tool');
+          if (!permits(tool.requiredScopes)) {
+            return _insufficientScope(tool.requiredScopes);
+          }
+          final arguments = params['arguments'] ?? const <String, Object?>{};
+          if (arguments is! Map<String, Object?>) {
+            return _error(id, -32602, 'Invalid params');
+          }
           result = await toolCall.call(
             principal: principal,
             name: target,
@@ -195,6 +197,8 @@ final class McpStubController {
           );
         } on FormatException {
           return _error(id, -32602, 'Invalid params');
+        } on RateLimitedException catch (error) {
+          result = McpToolCall.rateLimited(error.retryAfterSeconds ?? 1);
         }
       case 'resources/list':
         result = {

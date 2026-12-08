@@ -8,6 +8,7 @@ import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
@@ -322,6 +323,7 @@ class RootRouter {
         bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
         toolCall: McpToolCall(
           () => AgentOperationRepository(GetIt.I<TenturaDb>()),
+          AgentBudgetRepository(GetIt.I<TenturaDb>()),
           _env.privateKey.seed,
         ),
       );

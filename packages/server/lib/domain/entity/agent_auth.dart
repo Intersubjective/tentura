@@ -40,6 +40,8 @@ typedef AgentGrantPolicy = ({
   int? dailyOutwardBudget,
 });
 
+const kDefaultAgentDailyOutwardBudget = 200;
+
 AgentGrantPolicy? parseAgentGrantPolicy({
   required String confirmMode,
   required String admissionMode,

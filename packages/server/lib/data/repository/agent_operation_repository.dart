@@ -336,6 +336,21 @@ WHERE $_keyWhere AND $_liveFence
     if (updated != 1) throw const AgentOperationStaleFence();
   }
 
+  @override
+  Future<void> releaseForRetry(AgentOperationKey key, int fence) async {
+    final updated = await _database.customUpdate(
+      '''
+UPDATE public.agent_operation
+SET state = CASE WHEN confirmation_path IS NULL THEN 'failed'
+                 ELSE 'awaiting_confirmation' END,
+    lease_until = NULL, updated_at = clock_timestamp()
+WHERE $_keyWhere AND $_liveFence
+''',
+      variables: [..._keyVariables(key), Variable.withInt(fence)],
+    );
+    if (updated != 1) throw const AgentOperationStaleFence();
+  }
+
   List<Variable<Object>> _keyVariables(AgentOperationKey key) => [
     Variable.withString(key.grantId),
     Variable.withString(key.tool),

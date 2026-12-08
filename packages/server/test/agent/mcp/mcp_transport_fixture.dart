@@ -11,6 +11,7 @@ McpProbe createMcpProbe(
   Handler handler,
   Uri origin, {
   required Map<String, Object> requestContext,
+  bool closeAfterTest = true,
 }) {
   final client = MockClient((request) async {
     final response = await handler(
@@ -28,7 +29,7 @@ McpProbe createMcpProbe(
       headers: response.headers,
     );
   });
-  addTearDown(client.close);
+  if (closeAfterTest) addTearDown(client.close);
   return McpProbe(client, origin);
 }
 

@@ -309,7 +309,9 @@ final class OAuthAuthorizeController {
 
   static AgentGrantPolicy? _policy(Map<String, String> fields) {
     final rawBudget = fields['daily_outward_budget'];
-    final budget = int.tryParse(rawBudget ?? '', radix: 10);
+    final budget = rawBudget == null
+        ? kDefaultAgentDailyOutwardBudget
+        : int.tryParse(rawBudget, radix: 10);
     if (budget == null && rawBudget != 'unlimited') return null;
     return parseAgentGrantPolicy(
       confirmMode: fields['confirm_mode'] ?? '',
