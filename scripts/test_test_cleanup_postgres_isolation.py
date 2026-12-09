@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 
-SCRIPTS = Path(__file__).resolve().parent
+REPO = Path(__file__).resolve().parent.parent
 CONTAINERS = ("postgres", "postgres-test")
 DOCKER = """#!/usr/bin/env bash
 set -eu
@@ -35,13 +35,38 @@ class CleanupPostgresIsolationTest(unittest.TestCase):
     def test_selfcheck_leaves_host_databases_intact_while_maintenance_can_drop_them(self):
         with tempfile.TemporaryDirectory(prefix="cleanup-postgres-") as scratch:
             root = Path(scratch)
-            (root / "scripts").mkdir()
+            # The full self-check also exercises the web compiler wrapper and
+            # validates the documented and IDE launch commands from its own root.
             for name in (
-                "run_with_test_cleanup.sh",
-                "run_with_test_cleanup_selftest.sh",
-                "run_with_test_output_watchdog.py",
+                "scripts/run_with_test_cleanup.sh",
+                "scripts/run_with_test_cleanup_selftest.sh",
+                "scripts/run_with_test_output_watchdog.py",
+                "scripts/with_web_compiler_tmp.sh",
+                "scripts/flutter-web-with-tmp.sh",
+                "DEVELOPMENT.md",
+                "docs/local-integration-tests.md",
+                "docs/production-deploy.md",
+                "docs/adr/0006-client-sentry-observability.md",
+                "packages/client/README.md",
+                "packages/client/integration_test/support/run_room_typing_browser.sh",
+                "scripts/run-flutter-web-local.sh",
+                "scripts/run_client_integration_web_local.sh",
+                "scripts/run_client_profile_web_bench_local.sh",
+                "scripts/run_realtime_multiclient_web_local.sh",
+                ".vscode/launch.json",
+                ".vscode/tasks.json",
+                "packages/client/.vscode/launch.json",
+                "packages/client/.vscode/tasks.json",
             ):
-                shutil.copy2(SCRIPTS / name, root / "scripts" / name)
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO / name, target)
+            for directory in ("scripts/e2e_focus", "scripts/e2e_local_database"):
+                target = root / directory
+                target.mkdir()
+                for pattern in ("*.sh", "*.md"):
+                    for source in (REPO / directory).glob(pattern):
+                        shutil.copy2(source, target)
 
             for name in ("bin", "tmp", "system-tmp"):
                 (root / name).mkdir()
@@ -75,8 +100,10 @@ class CleanupPostgresIsolationTest(unittest.TestCase):
             # self-check can demonstrate that the override survives re-exec.
             system_tmp_fixture = root / "system-tmp" / "dart_test.kernel.postgres-isolation"
             system_tmp_fixture.write_text("unreferenced kernel")
+            # Detached runners can ignore HUP. The web signal case needs Bash
+            # to start with the default disposition so its HUP trap can run.
             selfcheck = subprocess.run(
-                ["bash", "scripts/run_with_test_cleanup_selftest.sh"],
+                ["env", "--default-signal=HUP", "bash", "scripts/run_with_test_cleanup_selftest.sh"],
                 cwd=root, env=env, text=True, capture_output=True, timeout=90,
             )
             transcript = selfcheck.stdout + selfcheck.stderr
