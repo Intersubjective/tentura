@@ -163,8 +163,15 @@ void main() {
           final pinActorLine = actorLines.last;
           expect(panel.height, greaterThan(minHeight));
           expect(panel.height, lessThanOrEqualTo(0.9 * size.height));
+          expect(title, findsOneWidget);
+          final titleBounds = tester.getRect(title);
+          expect(_contains(panel, titleBounds), isTrue);
+          expect(
+            titleBounds.bottom,
+            lessThanOrEqualTo(viewport().top),
+            reason: 'The sheet title belongs above the scrolling timeline.',
+          );
           for (final target in [
-            title,
             revisionActor,
             revisionBody,
             pinActorLine,
@@ -220,6 +227,7 @@ void main() {
           }
           expect(tester.takeException(), isNull);
           expect(inSheet(find.byType(ErrorWidget)), findsNothing);
+          expect(tester.getRect(title), titleBounds);
           expect(
             visibleBelowActor(),
             isTrue,

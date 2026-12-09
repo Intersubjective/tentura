@@ -461,28 +461,99 @@ Future<void> _openActivityFromOverflow(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-void main() {
-  testWidgets('long Activity history scrolls inside the sheet', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(900, 900));
+Future<void> exerciseActivityHistory(
+  WidgetTester tester, {
+  required Future<void> Function(WidgetTester, Finder) scrollHistory,
+  required Future<void> Function(WidgetTester, Finder) tapRow,
+  Size? surfaceSize = const Size(900, 900),
+}) async {
+  if (surfaceSize != null) {
+    await tester.binding.setSurfaceSize(surfaceSize);
     addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
 
-    final cubit = _HarnessBeaconViewCubit(
-      _authorBeaconState(roomActivityEvents: _manyCoordinationEvents(40)),
-    );
-    addTearDown(cubit.close);
+  final cubit = _HarnessBeaconViewCubit(
+    _authorBeaconState(roomActivityEvents: _manyCoordinationEvents(40)),
+  );
+  addTearDown(cubit.close);
 
-    await tester.pumpPeopleTagsWidget(_sheetHost(cubit: cubit));
-    await _openSheet(tester);
+  late ModalRoute<dynamic> activityRoute;
+  final selections = <({BeaconActivityEvent event, bool sheetWasCurrent})>[];
+  await tester.pumpPeopleTagsWidget(
+    _sheetHost(
+      cubit: cubit,
+      onTap: (event) => selections.add(
+        (event: event, sheetWasCurrent: activityRoute.isCurrent),
+      ),
+    ),
+  );
+  await _openSheet(tester);
 
-    final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.labelBeaconTabLog), findsOneWidget);
+  final l10n = await L10n.delegate.load(const Locale('en'));
+  final title = find.text(l10n.labelBeaconTabLog);
+  expect(title, findsOneWidget);
+  activityRoute = ModalRoute.of(tester.element(title))!;
+  final header = find.byType(TenturaSheetHeader);
+  final body = find.byType(TenturaSheetBody);
+  expect(body, findsOneWidget);
+  expect(header, findsOneWidget);
+  expect(find.descendant(of: header, matching: title), findsOneWidget);
+  expect(
+    find.descendant(of: body, matching: find.byType(BeaconActivityList)),
+    findsOneWidget,
+  );
 
-    final scrollable = find.byType(Scrollable).last;
-    expect(scrollable, findsOneWidget);
-    await tester.drag(scrollable, const Offset(0, -500));
-    await tester.pump();
-    expect(find.byType(BeaconActivityList), findsOneWidget);
-  });
+  final scrollable = find.ancestor(
+    of: find.byType(BeaconActivityList),
+    matching: find.byType(Scrollable),
+  );
+  expect(scrollable, findsOneWidget);
+  final position = tester.state<ScrollableState>(scrollable).position;
+  final initialOffset = position.pixels;
+  final initialTitleTop = tester.getTopLeft(title).dy;
+  expect(position.maxScrollExtent, greaterThan(initialOffset));
+  await scrollHistory(tester, scrollable);
+  await tester.pumpAndSettle();
+  expect(position.pixels, greaterThan(initialOffset));
+  expect(tester.getTopLeft(title).dy, initialTitleTop);
+  expect(find.byType(BeaconActivityList), findsOneWidget);
+
+  final close = find.byTooltip(l10n.buttonClose);
+  expect(close, findsOneWidget);
+  expect(find.descendant(of: header, matching: close), findsOneWidget);
+  await tester.tap(close);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  expect(title, findsNothing);
+  expect(selections, isEmpty);
+  await tester.pumpAndSettle();
+
+  final event = _coordinationEvent(
+    kind: CoordinationItemKind.ask,
+    itemId: 'ask',
+  );
+  cubit.emitState(_authorBeaconState(roomActivityEvents: [event]));
+  await _openSheet(tester);
+  activityRoute = ModalRoute.of(tester.element(title))!;
+  expect(activityRoute.isCurrent, isTrue);
+  await tapRow(tester, find.text(l10n.coordinationSemanticAskOpened));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+
+  expect(selections, [(event: event, sheetWasCurrent: false)]);
+  expect(title, findsNothing);
+}
+
+void main() {
+  testWidgets(
+    'long Activity history scrolls inside the sheet',
+    (tester) => exerciseActivityHistory(
+      tester,
+      scrollHistory: (tester, history) =>
+          tester.drag(history, const Offset(0, -500)),
+      tapRow: (tester, row) => tester.tap(row),
+    ),
+  );
 
   testWidgets(
     'room activity arriving while the sheet is open updates the list',

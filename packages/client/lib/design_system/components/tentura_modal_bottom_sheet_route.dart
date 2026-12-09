@@ -4,10 +4,9 @@ import 'tentura_sheet_snack_bar_host.dart';
 
 /// Modal bottom sheet route that dismisses via [Navigator.maybePop].
 ///
-/// Stock [showModalBottomSheet] calls [Navigator.pop] from the sheet's
-/// `onClosing` (drag / handle), which bypasses [PopScope] and
-/// [TenturaSheetDismissGuard]. This route keeps drag enabled while still
-/// honoring `canPop: false`.
+/// Stock [showModalBottomSheet] calls [Navigator.pop] when a drag closes the
+/// sheet. This route keeps drag enabled and honors dismissal guards registered
+/// with [PopScope].
 class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
   TenturaModalBottomSheetRoute({
     required this.builder,
@@ -60,7 +59,10 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
 
   @override
   AnimationController createAnimationController() {
-    assert(_animationController == null);
+    assert(
+      _animationController == null,
+      'The bottom sheet animation controller must be created once per route.',
+    );
     _animationController = BottomSheet.createAnimationController(navigator!);
     return _animationController!;
   }
@@ -83,7 +85,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
       builder: builder,
     );
 
-    Widget content = useSafeArea
+    var content = useSafeArea
         ? SafeArea(bottom: useBottomSafeArea, child: sheet)
         : MediaQuery.removePadding(
             context: context,

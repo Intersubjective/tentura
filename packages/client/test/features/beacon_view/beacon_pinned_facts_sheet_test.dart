@@ -199,28 +199,54 @@ void main() {
   }
 
   // #497: the sheet could only be left by tapping outside it.
-  testWidgets('the close button closes the sheet', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(375, 812));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final cubit = (await tester.runAsync(
-      () => loadedCubit(
-        cards: [fact(id: 'f1', createdAt: t0)],
-      ),
-    ))!;
-    addTearDown(cubit.close);
-    await tester.pumpWidget(sheetHost(cubit));
-    await tester.tap(find.text('open'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.beaconFactsSheetTitle), findsOneWidget);
+  testWidgets(
+    'the pinned facts header closes the sheet and marks its facts seen',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(375, 812));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final cubit = (await tester.runAsync(
+        () => loadedCubit(
+          cards: [
+            fact(id: 'f1', createdAt: t1),
+            fact(id: 'f2', createdAt: t0),
+          ],
+          baselineFactsAt: t0,
+          profile: const Profile(id: 'Uauthor', displayName: 'Author'),
+        ),
+      ))!;
+      addTearDown(cubit.close);
+      expect(cubit.state.pinnedFactsSeenAt, t0);
+      await tester.pumpWidget(sheetHost(cubit));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final l10n = await L10n.delegate.load(const Locale('en'));
+      final header = find.byType(TenturaSheetHeader);
+      expect(find.byType(TenturaSheetBody), findsOneWidget);
+      expect(header, findsOneWidget);
+      expect(
+        find.descendant(
+          of: header,
+          matching: find.text(l10n.beaconFactsSheetTitle),
+        ),
+        findsOneWidget,
+      );
+      for (final id in ['f1', 'f2']) {
+        expect(find.byKey(ValueKey(id)), findsOneWidget);
+      }
+      expect(find.byKey(TestIds.key(TestIds.beaconFactsAdd)), findsOneWidget);
 
-    await tester.tap(find.byTooltip(l10n.buttonClose));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+      final close = find.byTooltip(l10n.buttonClose);
+      expect(close, findsOneWidget);
+      expect(find.descendant(of: header, matching: close), findsOneWidget);
+      await tester.tap(close);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text(l10n.beaconFactsSheetTitle), findsNothing);
-  });
+      expect(find.text(l10n.beaconFactsSheetTitle), findsNothing);
+      expect(cubit.state.pinnedFactsSeenAt, t1);
+    },
+  );
 
   testWidgets('Add fact is hidden without coordination', (tester) async {
     await tester.binding.setSurfaceSize(const Size(375, 812));
@@ -263,12 +289,18 @@ void main() {
     final l10n = await L10n.delegate.load(const Locale('en'));
     expect(find.text(l10n.beaconFactsAddFact), findsOneWidget);
 
-    await tester.tap(find.byKey(TestIds.key(TestIds.beaconFactsAdd)));
+    final addFact = find.byKey(TestIds.key(TestIds.beaconFactsAdd));
+    expect(addFact.hitTestable(), findsOneWidget);
+    await tester.tap(addFact);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text(l10n.beaconFactsComposerTitle), findsOneWidget);
     expect(find.text(l10n.beaconFactsSheetTitle), findsOneWidget);
+    expect(
+      find.ancestor(of: addFact, matching: find.byType(TenturaSheetBody)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('new fact appears without closing the facts sheet', (
