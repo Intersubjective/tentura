@@ -420,10 +420,14 @@ for target in "${TARGETS[@]}"; do
       die "joined-card fixture setup failed"
     fixture_defines+=(--dart-define="QA_JOINED_PHONE_OWNER=$STEP_OUTPUT")
   fi
+  driver=test_driver/integration_test.dart
+  if [[ "$target" == integration_test/tentura_text_prompt_multiline_web_test.dart ]]; then
+    driver=test_driver/tentura_text_prompt_multiline_web.dart
+  fi
   log "=== flutter drive: $target (browser $browser_dimension)"
   if run_step bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
     ${MODE_FLAGS[@]+"${MODE_FLAGS[@]}"} \
-    --driver=test_driver/integration_test.dart \
+    --driver="$driver" \
     --target="$target" \
     -d web-server \
     --browser-name=chrome \

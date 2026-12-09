@@ -41,6 +41,7 @@ export 'components/tentura_status_text.dart';
 export 'components/tentura_supporting_pane_layout.dart';
 export 'components/tentura_tech_card.dart';
 export 'components/tentura_text_action.dart';
+export 'components/tentura_text_prompt_dialog.dart';
 export 'components/tentura_tone_chip.dart';
 export 'components/tentura_top_bar.dart';
 export 'components/tentura_top_bar_control.dart';

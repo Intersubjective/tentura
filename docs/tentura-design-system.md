@@ -357,6 +357,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring |
 | Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
 | Confirmation | `TenturaConfirmDialog.show` (DS) | Not a hand-built `AlertDialog` |
+| Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns text input, validation, asynchronous actions and inline errors. |
 | Popup / overflow menu | `showAnchoredPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Use the label’s error tone for destructive actions. |
 | Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |
 | Chat surface | `BasicChatBody`, `BeaconRoomComposer` (ui) | Request Discussion and Post Replies share them |
