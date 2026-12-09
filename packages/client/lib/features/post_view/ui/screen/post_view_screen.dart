@@ -742,7 +742,11 @@ class _Overflow extends StatelessWidget {
       bool destructive = false,
     }) => PopupMenuItem(
       value: value,
-      child: _MenuRow(icon: icon, label: label, destructive: destructive),
+      child: TenturaMenuItemLabel(
+        icon: icon,
+        label: label,
+        destructive: destructive,
+      ),
     );
 
     return PopupMenuButton<PostAction>(
@@ -836,33 +840,3 @@ class _Overflow extends StatelessWidget {
 /// server rejects them too). Leaving stays (personal state).
 bool _isClosed(PostViewState state) =>
     state.beacon.status == BeaconStatus.closed;
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({
-    required this.icon,
-    required this.label,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = context.tt;
-    final fg = destructive ? scheme.error : scheme.onSurface;
-    return Row(
-      children: [
-        Icon(
-          icon,
-          size: tt.iconSize,
-          color: destructive ? fg : scheme.onSurfaceVariant,
-        ),
-        SizedBox(width: tt.avatarTextGap),
-        Expanded(child: Text(label, style: TenturaText.bodyMedium(fg))),
-      ],
-    );
-  }
-}

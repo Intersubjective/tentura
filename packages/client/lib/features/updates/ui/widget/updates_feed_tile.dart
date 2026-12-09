@@ -183,29 +183,27 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
 
   void _markUnseen() => widget.onMarkUnseen();
 
-  void _showMarkMenu() {
+  List<PopupMenuEntry<void>> _buildMarkMenu(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final isUnread = _isUnread;
+    return [
+      if (_canDismissRead)
+        PopupMenuItem<void>(
+          onTap: _markSeen,
+          child: Text(l10n.attentionEventDismiss),
+        ),
+      PopupMenuItem<void>(
+        onTap: isUnread ? _markSeen : _markUnseen,
+        child: Text(isUnread ? l10n.updatesMarkSeen : l10n.updatesMarkUnseen),
+      ),
+    ];
+  }
+
+  void _showMarkMenu() {
     unawaited(
       showAnchoredPopupMenu<void>(
         anchorContext: context,
-        items: [
-          if (_isUnread)
-            PopupMenuItem<void>(
-              onTap: _markSeen,
-              child: Text(l10n.updatesMarkSeen),
-            )
-          else ...[
-            if (_canDismissRead)
-              PopupMenuItem<void>(
-                onTap: _markSeen,
-                child: Text(l10n.attentionEventDismiss),
-              ),
-            PopupMenuItem<void>(
-              onTap: _markUnseen,
-              child: Text(l10n.updatesMarkUnseen),
-            ),
-          ],
-        ],
+        items: _buildMarkMenu(context),
       ),
     );
   }
@@ -438,16 +436,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
                   onPressed: dismiss,
                 )
               else if (!widget.activityRow)
-                _UpdatesFeedRowOverflow(
-                  isUnread: isUnread,
-                  dismissReadLabel: _canDismissRead
-                      ? l10n.attentionEventDismiss
-                      : null,
-                  markSeenLabel: l10n.updatesMarkSeen,
-                  markUnseenLabel: l10n.updatesMarkUnseen,
-                  onMarkSeen: _markSeen,
-                  onMarkUnseen: _markUnseen,
-                ),
+                _UpdatesFeedRowOverflow(itemBuilder: _buildMarkMenu),
             ],
           ),
         ),
@@ -615,24 +604,9 @@ class _UpdatesFeedRowHoverToolbar extends StatelessWidget {
 }
 
 class _UpdatesFeedRowOverflow extends StatelessWidget {
-  const _UpdatesFeedRowOverflow({
-    required this.isUnread,
-    required this.markSeenLabel,
-    required this.markUnseenLabel,
-    required this.onMarkSeen,
-    required this.onMarkUnseen,
-    this.dismissReadLabel,
-  });
+  const _UpdatesFeedRowOverflow({required this.itemBuilder});
 
-  final bool isUnread;
-
-  /// #711: set on a read row that is still on Unread; it then offers the
-  /// clear ([onMarkSeen]) beside "Mark unread".
-  final String? dismissReadLabel;
-  final String markSeenLabel;
-  final String markUnseenLabel;
-  final VoidCallback onMarkSeen;
-  final VoidCallback onMarkUnseen;
+  final PopupMenuItemBuilder<void> itemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -646,24 +620,7 @@ class _UpdatesFeedRowOverflow extends StatelessWidget {
         minHeight: kMinInteractiveDimension,
       ),
       icon: const Icon(Icons.more_vert),
-      itemBuilder: (context) => [
-        if (isUnread)
-          PopupMenuItem<void>(
-            onTap: onMarkSeen,
-            child: Text(markSeenLabel),
-          )
-        else ...[
-          if (dismissReadLabel != null)
-            PopupMenuItem<void>(
-              onTap: onMarkSeen,
-              child: Text(dismissReadLabel!),
-            ),
-          PopupMenuItem<void>(
-            onTap: onMarkUnseen,
-            child: Text(markUnseenLabel),
-          ),
-        ],
-      ],
+      itemBuilder: itemBuilder,
     );
   }
 }

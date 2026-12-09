@@ -21,6 +21,7 @@ export 'components/tentura_lifetime.dart';
 export 'components/tentura_list_detail_layout.dart';
 export 'components/tentura_list_row.dart';
 export 'components/tentura_menu_group.dart';
+export 'components/tentura_menu_item_label.dart';
 export 'components/tentura_notice.dart';
 export 'components/tentura_page_title.dart';
 export 'components/tentura_photo.dart';

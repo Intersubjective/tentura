@@ -61,6 +61,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
 
+import '../../support/menu_item_label_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -333,6 +334,7 @@ Future<_Harness> _pumpPost(
   required Beacon beacon,
   required Profile viewer,
   List<RoomMessage>? messages,
+  int? viewerRole,
   BeaconRoomState? roomState,
   List<ForwardEdge> forwardEdges = const [],
   PostSummary? summary,
@@ -383,9 +385,11 @@ Future<_Harness> _pumpPost(
         roomBodyAdmittedParticipant(
           beaconId: _postId,
           profile: viewer,
-          role: viewer.id == _author.id
-              ? BeaconParticipantRoleBits.author
-              : BeaconParticipantRoleBits.helper,
+          role:
+              viewerRole ??
+              (viewer.id == _author.id
+                  ? BeaconParticipantRoleBits.author
+                  : BeaconParticipantRoleBits.helper),
         ),
       ],
       participantsLoaded: true,
@@ -1175,6 +1179,98 @@ void main() {
   });
 
   group('Post overflow menu', () {
+    void expectMenuTones(WidgetTester tester, String destructiveLabel) {
+      final rows = <(Widget?, String, bool)>[];
+      for (final (label, destructive) in [
+        (l10n.postMenuInfo, false),
+        (destructiveLabel, true),
+      ]) {
+        final text = find.text(label);
+        final item = find.ancestor(
+          of: text,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is PopupMenuItem,
+          ),
+        );
+        expect(text, findsOneWidget);
+        expect(item, findsOneWidget);
+        final scheme = Theme.of(tester.element(text)).colorScheme;
+        expect(
+          tester.widget<Text>(text).style?.color,
+          destructive ? scheme.error : scheme.onSurface,
+          reason: label,
+        );
+        rows.add((
+          tester.widget<PopupMenuItem>(item).child,
+          label,
+          destructive,
+        ));
+      }
+      for (final (child, label, destructive) in rows) {
+        expectSharedMenuItemLabel(
+          child,
+          label: label,
+          destructive: destructive,
+        );
+      }
+    }
+
+    testWidgets(
+      'uses shared menu labels for the author’s Delete and About actions',
+      (
+        tester,
+      ) async {
+        final sent = <WireSent>[];
+        await tester.runAsync(() async {
+          await withRemoteWire(
+            const {},
+            sent,
+            (remote) async {
+              final realtime = TestRealtimeSyncPort();
+              final repository = BeaconRepository(remote, realtime);
+              addTearDown(realtime.dispose);
+              addTearDown(repository.dispose);
+              await _pumpPost(
+                tester,
+                beacon: _post(),
+                viewer: _author,
+                surface: kPhoneSurface,
+                wireRepository: repository,
+              );
+              expect(sent.map((call) => call.variables['id']), [_postId]);
+              await _openOverflow(tester);
+              expectMenuTones(tester, l10n.postMenuDelete);
+            },
+            responseFor: (call) async {
+              expect(call.operationName, 'BeaconFetchById');
+              return {
+                '__typename': 'query_root',
+                'beacon_by_pk': _readablePostWire(_author.displayName),
+                'blocked_request_author': <Object>[],
+              };
+            },
+          ).timeout(const Duration(seconds: 15));
+        });
+      },
+    );
+
+    testWidgets(
+      'uses shared menu labels for the addressee’s Leave and About actions',
+      (
+        tester,
+      ) async {
+        await _pumpPost(
+          tester,
+          beacon: _post(),
+          viewer: _reader,
+          viewerRole: BeaconParticipantRoleBits.addressee,
+          surface: kPhoneSurface,
+        );
+        await _openOverflow(tester);
+        expectMenuTones(tester, l10n.postMenuLeave);
+      },
+    );
+
     testWidgets('keeps «О посте», mute, pin and «Жалоба» for a member', (
       tester,
     ) async {
