@@ -21,11 +21,15 @@ Future<void> main() async {
   );
   final skip = await pgSkipReason(target);
 
+  late final DisposablePgWriterSession session;
+  setUpAll(() async {
+    session = await setUpDisposablePgWriter(target: target);
+    addTearDown(() => tearDownDisposablePgWriter(session: session));
+  });
+
   test(
     'seeding creates one superconnector and preserves its 60 saved contacts on retry',
     () async {
-      final session = await setUpDisposablePgWriter(target: target);
-      addTearDown(() => tearDownDisposablePgWriter(session: session));
       final initialAccounts = await _accounts(session.writer);
       final readContacts = await session.writer.prepare(_savedContactsQuery);
       addTearDown(readContacts.dispose);

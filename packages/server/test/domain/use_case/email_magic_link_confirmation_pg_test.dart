@@ -28,16 +28,20 @@ Future<void> main() async {
     return;
   }
 
+  late final Connection writer;
+  setUpAll(() async {
+    writer = await setUpAgentClientDatabase(
+      target,
+      agentApiEnabled: false,
+      maxConnectionCount: 4,
+    );
+  });
+
   test(
     'An ordinary magic link signs in only one concurrent confirmation',
     () async {
       const accountId = 'Uemailreturning';
       const email = 'returning@example.test';
-      final writer = await setUpAgentClientDatabase(
-        target,
-        agentApiEnabled: false,
-        maxConnectionCount: 4,
-      );
       await writer.execute(
         Sql.named(
           'INSERT INTO public."user" (id, display_name, public_key) '

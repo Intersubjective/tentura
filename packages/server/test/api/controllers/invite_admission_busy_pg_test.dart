@@ -38,17 +38,21 @@ Future<void> main() async {
     return;
   }
 
+  late final DisposablePgWriterSession session;
+  setUpAll(() async {
+    session = await setUpDisposablePgWriter(target: target);
+    addTearDown(() async {
+      try {
+        await getIt.reset();
+      } finally {
+        await tearDownDisposablePgWriter(session: session);
+      }
+    });
+  });
+
   test(
     'invite and profile routes advise retry while database admission is saturated',
     () async {
-      final session = await setUpDisposablePgWriter(target: target);
-      addTearDown(() async {
-        try {
-          await getIt.reset();
-        } finally {
-          await tearDownDisposablePgWriter(session: session);
-        }
-      });
       final databaseEnv = target.databaseEnv;
       await configureDependencies(
         Env(
