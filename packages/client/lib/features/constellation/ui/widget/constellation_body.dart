@@ -1473,7 +1473,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     if (target == null) return;
     if (context.mounted && l10n != null) {
       showSnackBarOn(
-        ScaffoldMessenger.maybeOf(context),
+        resolveSnackBarMessenger(context),
         text: l10n.suggestedTieSaved(target.name),
       );
     }

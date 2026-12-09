@@ -56,6 +56,14 @@ final _fmtHmByLocale = <String?, DateFormat>{};
 final GlobalKey<ScaffoldMessengerState> snackbarKey =
     GlobalKey<ScaffoldMessengerState>();
 
+/// Finds the snackbar host for an open sheet, the enclosing surface, or the app.
+ScaffoldMessengerState? resolveSnackBarMessenger(BuildContext? context) =>
+    (context == null
+        ? null
+        : TenturaSheetSnackBarHost.messengerFor(context) ??
+              ScaffoldMessenger.maybeOf(context)) ??
+    snackbarKey.currentState;
+
 /// Clears transient overlays when the user moves to another screen: snack bars
 /// when a new route is stacked (e.g. leaving Inbox for a beacon) or a Home tab
 /// is switched (#470; AutoTabsRouter pushes no route and reports tab changes
@@ -189,7 +197,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showSnackBarOn(
   required String text,
   bool isError = false,
 }) {
-  final resolved = messenger ?? snackbarKey.currentState;
+  final resolved = messenger ?? resolveSnackBarMessenger(null);
   if (resolved == null) {
     if (GetIt.I.isRegistered<Logger>()) {
       GetIt.I<Logger>().warning('showSnackBarOn: no ScaffoldMessenger: $text');
@@ -256,10 +264,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showSnackBar(
     GetIt.I<Logger>().warning(fullText);
   }
 
-  final scaffoldMessenger =
-      TenturaSheetSnackBarHost.messengerFor(context) ??
-      ScaffoldMessenger.maybeOf(context) ??
-      snackbarKey.currentState;
+  final scaffoldMessenger = resolveSnackBarMessenger(context);
   if (scaffoldMessenger == null) {
     if (GetIt.I.isRegistered<Logger>()) {
       GetIt.I<Logger>().warning(

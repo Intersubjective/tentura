@@ -10,6 +10,7 @@ import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
@@ -206,8 +207,7 @@ class _InboxMovedSnackBarDismisser extends StatelessWidget {
   final Widget child;
 
   void _clearSnackBars(BuildContext context) {
-    (ScaffoldMessenger.maybeOf(context) ?? snackbarKey.currentState)
-        ?.clearSnackBars();
+    resolveSnackBarMessenger(context)?.clearSnackBars();
   }
 
   @override
@@ -337,23 +337,25 @@ Future<void> _runDismissAll(
 
   // "Cleared N", never "all clear": the pinned decision zone may still be on
   // the surface, and saying otherwise is the §4 _Avoid_ line.
-  showSnackBar(
-    context,
-    text: l10n.inboxDismissAllCleared(result.appliedCount),
-    action: result.canUndo
-        ? SnackBarAction(
-            label: l10n.inboxDismissAllUndo,
-            onPressed: () => unawaited(
-              _undoDismissAll(
-                context,
-                attention,
-                operationId: result.operationId,
-                undoToken: result.undoToken!,
-              ),
-            ),
-          )
-        : null,
-  );
+  final text = l10n.inboxDismissAllCleared(result.appliedCount);
+  final undoToken = result.undoToken;
+  if (result.canUndo && undoToken != null) {
+    showUndoSnackBar(
+      context,
+      text: text,
+      undoLabel: l10n.inboxDismissAllUndo,
+      onUndo: () => unawaited(
+        _undoDismissAll(
+          context,
+          attention,
+          operationId: result.operationId,
+          undoToken: undoToken,
+        ),
+      ),
+    );
+  } else {
+    showSnackBar(context, text: text);
+  }
 }
 
 Future<void> _undoDismissAll(

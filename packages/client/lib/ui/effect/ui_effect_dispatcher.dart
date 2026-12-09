@@ -7,6 +7,7 @@ import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
+import 'package:tentura/ui/widget/undo_snack_bar.dart';
 
 import '../l10n/l10n.dart';
 import '../message/action_message_base.dart';
@@ -44,11 +45,18 @@ void dispatchUiEffect(
     case ShowMessage(:final message):
       void show() {
         switch (message) {
+          case final LocalizableUndoMessage m:
+            showUndoSnackBar(
+              context,
+              text: m.toL10n(localeName),
+              duration: m.duration,
+              undoLabel: m.label.toL10n(localeName),
+              onUndo: m.onPressed,
+            );
           case final LocalizableActionMessage m:
             showSnackBar(
               context,
               text: m.toL10n(localeName),
-              duration: m is LocalizableUndoMessage ? m.duration : null,
               action: SnackBarAction(
                 label: m.label.toL10n(localeName),
                 onPressed: m.onPressed,

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/components/tentura_sheet_snack_bar_host.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
@@ -657,7 +658,7 @@ void main() {
       await tester.tap(restore);
       await tester.pumpAndSettle();
       final undo = find.widgetWithText(
-        TextButton,
+        SnackBarAction,
         lookupL10n(const Locale('ru')).beaconRoomFactHistoryUndo,
       );
       _expectFullyVisible(tester, undo.hitTestable(), _sheetRect(tester));
@@ -675,9 +676,9 @@ void main() {
       _expectFullyVisible(tester, undo.hitTestable(), _sheetRect(tester));
       expect(tester.getRect(undo).bottom, lessThanOrEqualTo(500));
 
-      final body = find.byType(TenturaSheetBody);
-      expect(body, findsOneWidget);
-      expect(find.descendant(of: body, matching: undo), findsOneWidget);
+      final host = find.byType(TenturaSheetSnackBarHost);
+      expect(host, findsOneWidget);
+      expect(find.descendant(of: host, matching: undo), findsOneWidget);
     });
 
     for (final (name, surface) in [

@@ -424,8 +424,16 @@ for target in "${TARGETS[@]}"; do
   if [[ "$target" == integration_test/tentura_text_prompt_multiline_web_test.dart ]]; then
     driver=test_driver/tentura_text_prompt_multiline_web.dart
   fi
+  build_mode=()
+  if [[ "$target" == integration_test/sheet_pilot_interaction_web_test.dart ]]; then
+    # This pilot shares fixtures under test/. DDC's virtual root cannot
+    # resolve its imports from integration_test/ into that sibling tree.
+    build_mode+=(--profile)
+    log "using a profile build for the sheet pilot"
+  fi
   log "=== flutter drive: $target (browser $browser_dimension)"
   if run_step bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
+    "${build_mode[@]}" \
     ${MODE_FLAGS[@]+"${MODE_FLAGS[@]}"} \
     --driver="$driver" \
     --target="$target" \

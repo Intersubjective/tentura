@@ -79,28 +79,41 @@ class _TenturaSheetSnackBarHostState extends State<TenturaSheetSnackBarHost> {
   }
 
   @override
-  Widget build(BuildContext context) => ScaffoldMessenger(
-    key: _messengerKey,
-    child: Scaffold(
-      backgroundColor: Colors.transparent,
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.isDismissible
-                ? () {
-                    if (ModalRoute.of(context)?.isCurrent ?? false) {
-                      Navigator.of(context).maybePop();
-                    }
-                  }
-                : null,
-            child: const SizedBox.expand(),
+  Widget build(BuildContext context) {
+    final mediaQuery = MediaQuery.of(context);
+    final keyboardInset = mediaQuery.viewInsets.bottom;
+    return ScaffoldMessenger(
+      key: _messengerKey,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: false,
+        extendBody: true,
+        // Reserve keyboard space for the snackbar while sheet content keeps
+        // its full route constraints and handles the original insets itself.
+        bottomNavigationBar: keyboardInset > 0
+            ? SizedBox(height: keyboardInset)
+            : null,
+        body: MediaQuery(
+          data: mediaQuery,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.isDismissible
+                    ? () {
+                        if (ModalRoute.of(context)?.isCurrent ?? false) {
+                          Navigator.of(context).maybePop();
+                        }
+                      }
+                    : null,
+                child: const SizedBox.expand(),
+              ),
+              widget.child,
+            ],
           ),
-          widget.child,
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
