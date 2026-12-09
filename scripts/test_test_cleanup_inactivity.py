@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 
 WRAPPER = Path(__file__).resolve().with_name("run_with_test_cleanup.sh")
@@ -25,19 +26,20 @@ WRAPPER = Path(__file__).resolve().with_name("run_with_test_cleanup.sh")
 
 class TestCleanupInactivityTest(unittest.TestCase):
     def run_wrapper(self, source, *, inactivity=None, flags=(),
-                    timeout="20s", extra_env=None, prepare=None):
-        # Match the shell selftests: private tmp/state and no inherited run tag.
-        # The lock remains enabled; an outer wrapped invocation can own it.
+                    timeout="20s", lock=None, prepare=None):
+        # Keep real locking enabled without joining the machine-wide queue or
+        # reusing an outer wrapper's lock or workspace lane.
         with tempfile.TemporaryDirectory(prefix="inactivity-selftest-") as scratch:
             env = os.environ.copy()
             env.pop("TENTURA_TEST_CLEANUP_RUN", None)
+            env.pop("TENTURA_TEST_LOCK_HELD", None)
+            env.pop("TENTURA_TEST_LANE", None)
+            env["TENTURA_TEST_LOCK"] = str(lock if lock is not None else Path(scratch) / "tests.lock")
             env["TMPDIR"] = scratch
             env["TENTURA_TEST_CLEANUP_SYSTEM_TMP"] = scratch
             env.pop("TEST_INACTIVITY_TIMEOUT", None)
             if inactivity is not None:
                 env["TEST_INACTIVITY_TIMEOUT"] = inactivity
-            if extra_env is not None:
-                env.update(extra_env)
             if prepare is not None:
                 prepare(Path(scratch))
             events = queue.Queue()
@@ -108,6 +110,22 @@ class TestCleanupInactivityTest(unittest.TestCase):
         self.assertGreaterEqual(at - output_at, 2.8)
         self.assertLessEqual(at - output_at, 6.0)
         self.assertNotIn(b"finished sleeping", stdout)
+
+    def test_selftest_runs_while_the_ambient_queue_is_locked(self):
+        with tempfile.TemporaryDirectory(prefix="inactivity-ambient-lock-") as tmp:
+            lock = Path(tmp) / "tentura-tests-shared-instance.lock"
+            with lock.open("a") as holder:
+                fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                for configured_lock in ("", str(lock)):
+                    with self.subTest(configured_lock=configured_lock), patch.dict(
+                        os.environ, XDG_CACHE_HOME=tmp, TENTURA_TEST_LOCK=configured_lock,
+                        TENTURA_TEST_LOCK_HELD="", TENTURA_TEST_LANE="shared-instance",
+                    ):
+                        result = self.run_wrapper(
+                            "print('command ran')", flags=("--lock-wait", "0s"),
+                        )
+                        self.assertEqual(result[0], 0, result[2])
+                        self.assertEqual(result[1], b"command ran\n")
 
     def test_cli_deadline_stops_a_silent_command_and_reports_last_line(self):
         result = self.run_wrapper(
@@ -223,15 +241,15 @@ class TestCleanupInactivityTest(unittest.TestCase):
 
         # Use a private real flock, so neither an inherited outer-wrapper
         # lock nor a user's queue settings can make this check vacuous.
-        with tempfile.TemporaryDirectory(prefix="inactivity-lock-selftest-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="inactivity-lock-selftest-") as tmp, patch.dict(
+            os.environ, TENTURA_TEST_LOCK_HELD="shared-instance", TENTURA_TEST_LANE="shared-instance",
+        ):
             lock = Path(tmp) / "tests.lock"
-            lock_env = {"TENTURA_TEST_LOCK": str(lock),
-                        "TENTURA_TEST_LOCK_HELD": ""}
             with lock.open("a") as holder:
                 fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 blocked = self.run_wrapper(
                     "print('command ran')", inactivity="3s",
-                    flags=("--lock-wait", "0s"), extra_env=lock_env,
+                    flags=("--lock-wait", "0s"), lock=lock,
                 )
                 self.assertEqual(blocked[0], 75, blocked[2])
                 self.assertEqual(blocked[1], b"", "command bypassed the held lock")
@@ -239,7 +257,7 @@ class TestCleanupInactivityTest(unittest.TestCase):
                 self.assertIn(b"gave up waiting for the test lock", blocked[2])
             released = self.run_wrapper(
                 "print('command ran')", inactivity="3s",
-                flags=("--lock-wait", "0s"), extra_env=lock_env,
+                flags=("--lock-wait", "0s"), lock=lock,
             )
             self.assertEqual(released[0], 0, released[2])
             self.assertEqual(released[1], b"command ran\n")
