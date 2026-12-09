@@ -165,8 +165,7 @@ final class EmailAuthCase extends UseCaseBase {
     return EmailAuthPeek.fromTransaction(status: row.status, tx: row.tx);
   }
 
-  /// Locks the token through account resolution, session creation and
-  /// consumption so a concurrent confirmation cannot issue another session.
+  /// Confirms a magic link. Sign-in claims the token before creating a session.
   Future<EmailAuthConfirmOutcome> confirm(String plaintextToken) =>
       _inEmailTransaction(() => _confirm(plaintextToken));
 
@@ -179,8 +178,14 @@ final class EmailAuthCase extends UseCaseBase {
     final tx = peekRow.tx;
     if (tx == null) throw const EmailAuthTokenMissingException();
 
+    Future<void> claimToken() async {
+      if (await repository.consumeByToken(plaintextToken) == null) {
+        _throwForStatus((await repository.peekByToken(plaintextToken)).status);
+        throw const EmailAuthTokenMissingException();
+      }
+    }
+
     final linkAccountId = tx.linkAccountId;
-    final EmailAuthConfirmOutcome outcome;
     if (linkAccountId != null && linkAccountId.isNotEmpty) {
       final emailContact = AssertedContact.email(
         rawEmail: tx.normalizedEmail,
@@ -192,16 +197,11 @@ final class EmailAuthCase extends UseCaseBase {
         identifier: tx.normalizedEmail,
         contacts: [emailContact],
       );
-      outcome = const EmailAuthLinkConfirmed();
-    } else {
-      outcome = await _loginFromTransaction(tx);
+      await claimToken();
+      return const EmailAuthLinkConfirmed();
     }
 
-    if (await repository.consumeByToken(plaintextToken) == null) {
-      _throwForStatus((await repository.peekByToken(plaintextToken)).status);
-      throw const EmailAuthTokenMissingException();
-    }
-    return outcome;
+    return _loginFromTransaction(tx, claimToken: claimToken);
   }
 
   Future<EmailAuthLoginConfirmed?> confirmCode({
@@ -236,11 +236,13 @@ final class EmailAuthCase extends UseCaseBase {
   ).convert(utf8.encode('oauth-email-code:$id:$code')).toString();
 
   Future<EmailAuthLoginConfirmed> _loginFromTransaction(
-    EmailAuthTransactionEntity tx,
-  ) => _mintLoginSession(
+    EmailAuthTransactionEntity tx, {
+    Future<void> Function()? claimToken,
+  }) => _mintLoginSession(
     normalizedEmail: tx.normalizedEmail,
     inviteCode: tx.inviteCode,
     oauthTxId: tx.oauthTxId,
+    claimToken: claimToken,
   );
 
   /// QA-only immediate sign-in (controller must gate env + domain).
@@ -258,6 +260,7 @@ final class EmailAuthCase extends UseCaseBase {
     String? inviteCode,
     String? oauthTxId,
     bool bypassInviteForNewAccount = false,
+    Future<void> Function()? claimToken,
   }) async {
     final emailContact = AssertedContact.email(
       rawEmail: normalizedEmail,
@@ -278,6 +281,7 @@ final class EmailAuthCase extends UseCaseBase {
       type: CredentialType.emailOtp,
       identifier: normalizedEmail,
     );
+    if (claimToken != null) await claimToken();
     final sessionToken = await _sessionCase.createSession(
       accountId: resolved.accountId,
       credentialId: credentialId,

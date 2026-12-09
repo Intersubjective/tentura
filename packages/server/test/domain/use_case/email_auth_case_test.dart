@@ -77,6 +77,7 @@ final class _FakeEmailSender implements EmailSenderPort {
 final class _FakeTxRepo implements EmailAuthTransactionRepositoryPort {
   final Map<String, EmailAuthTransactionEntity> _byToken = {};
   final Set<String> _consumed = {};
+  bool claimLost = false;
   bool resolveShouldThrow = false;
   String? lastTransactionId;
   int recentEmailCount = 0;
@@ -128,7 +129,7 @@ final class _FakeTxRepo implements EmailAuthTransactionRepositoryPort {
     final tx = _byToken[plaintextToken];
     if (tx == null) return null;
     _consumed.add(plaintextToken);
-    return tx;
+    return claimLost ? null : tx;
   }
 
   @override
@@ -151,29 +152,36 @@ final class _FakeTxRepo implements EmailAuthTransactionRepositoryPort {
 }
 
 final class _FakeSessionRepo implements SessionRepositoryPort {
+  final sessions = <AccountSessionEntity>[];
+
   @override
   Future<({String token, AccountSessionEntity session})> create({
     required String accountId,
     required Duration expiresIn,
     String? credentialId,
-  }) async => (
-    token: 'session-cookie-value',
-    session: AccountSessionEntity(
+  }) async {
+    final session = AccountSessionEntity(
       id: 'Ss1',
       accountId: accountId,
       tokenHash: 'hash',
       expiresAt: DateTime.timestamp().add(expiresIn),
-    ),
-  );
+    );
+    sessions.add(session);
+    return (token: 'session-cookie-value', session: session);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-SessionCase _fakeSessionCase(Env env, UserRepositoryPort userRepo) {
+SessionCase _fakeSessionCase(
+  Env env,
+  UserRepositoryPort userRepo, {
+  _FakeSessionRepo? sessionRepo,
+}) {
   final attention = TestAttentionHarness();
   return SessionCase(
-    _FakeSessionRepo(),
+    sessionRepo ?? _FakeSessionRepo(),
     AuthCase(
       userRepo,
       MockInvitationRepositoryPort(),
@@ -193,6 +201,7 @@ void main() {
   late InvitationCase invitationCase;
   late CredentialAuthCase credentialAuthCase;
   late _FakeTxRepo txRepo;
+  late _FakeSessionRepo sessionRepo;
   late _FakeEmailSender sender;
   late EmailAuthCase case_;
   late TestAttentionHarness attention;
@@ -236,6 +245,7 @@ void main() {
       logger: Logger('CredentialAuthCaseTest'),
     );
     txRepo = _FakeTxRepo();
+    sessionRepo = _FakeSessionRepo();
     sender = _FakeEmailSender();
     sender.throwOnSend = false;
     case_ = EmailAuthCase(
@@ -243,7 +253,7 @@ void main() {
       sender,
       credentialAuthCase,
       userRepo,
-      _fakeSessionCase(env, userRepo),
+      _fakeSessionCase(env, userRepo, sessionRepo: sessionRepo),
       env: env,
       logger: Logger('EmailAuthCaseTest'),
     );
@@ -387,6 +397,70 @@ void main() {
     expect(peek1.status, EmailAuthTokenStatus.valid);
     final peek2 = await case_.peek('opaque-token');
     expect(peek2.status, EmailAuthTokenStatus.valid);
+  });
+
+  group('Ordinary magic-link confirmation', () {
+    const email = 'registered@example.com';
+    const accountId = 'Uregistered';
+    late String token;
+
+    setUp(() async {
+      when(
+        userRepo.getByCredential(
+          type: CredentialType.emailOtp.wire,
+          identifier: email,
+        ),
+      ).thenAnswer(
+        (_) async => const UserEntity(id: accountId, displayName: 'Registered'),
+      );
+      final start = await case_.start(
+        email: email,
+        ipFingerprint: 'ip',
+        userAgentFingerprint: 'ua',
+      );
+      expect(start.outcome, EmailAuthStartOutcome.sent);
+      token = Uri.parse(sender.lastVerifyUrl!).queryParameters['t']!;
+    });
+
+    test('rejects a failed token claim without storing a session', () async {
+      txRepo.claimLost = true;
+
+      await expectLater(
+        case_.confirm(token),
+        throwsA(isA<EmailAuthTokenAlreadyUsedException>()),
+      );
+      expect(sessionRepo.sessions, isEmpty);
+    });
+
+    test(
+      'concurrent confirmations issue and store exactly one session',
+      () async {
+        Future<EmailAuthConfirmOutcome?> confirm() async {
+          try {
+            return await case_.confirm(token);
+          } on EmailAuthTokenAlreadyUsedException {
+            return null;
+          }
+        }
+
+        final outcomes = await Future.wait([confirm(), confirm()]);
+
+        expect(
+          outcomes,
+          unorderedEquals([
+            isA<EmailAuthLoginConfirmed>().having(
+              (login) => login.sessionToken,
+              'session token',
+              isNotEmpty,
+            ),
+            isNull,
+          ]),
+        );
+        expect(sessionRepo.sessions.map((session) => session.accountId), [
+          accountId,
+        ]);
+      },
+    );
   });
 
   test('confirm consumes token and creates invited account', () async {
