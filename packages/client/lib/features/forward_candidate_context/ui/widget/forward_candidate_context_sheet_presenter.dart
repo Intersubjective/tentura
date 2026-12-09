@@ -1,11 +1,11 @@
 import 'package:flutter/widgets.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/util/profile_member_since.dart';
 import 'package:tentura/ui/util/profile_presence_line.dart';
@@ -31,7 +31,7 @@ String? forwardCandidateSheetJoinedLabel({
     );
     return l10n.friendsInviteJoinedRelative(relative);
   }
-  final formatted = DateFormat.yMMM(l10n.localeName).format(joinedAt.toLocal());
+  final formatted = formatMonthWithYear(joinedAt, locale: l10n.localeName);
   return l10n.forwardCandidateMemberSinceShort(formatted);
 }
 

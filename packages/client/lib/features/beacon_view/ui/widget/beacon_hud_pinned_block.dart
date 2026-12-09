@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -12,6 +11,7 @@ import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_request_modes.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_hud_metadata_entries.dart';
@@ -141,9 +141,10 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           semanticsLabel: label,
           body: _LabeledLine(
             label: label,
-            text: DateFormat.MMMd(
-              l10n.localeName,
-            ).add_Hm().format(closure.closesAt.toLocal()),
+            text: formatShortDateTime(
+              closure.closesAt,
+              locale: l10n.localeName,
+            ),
             color: tt.text,
           ),
         ),

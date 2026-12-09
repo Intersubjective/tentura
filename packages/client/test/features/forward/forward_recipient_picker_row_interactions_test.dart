@@ -6,6 +6,7 @@ import 'package:mockito/mockito.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
 import 'package:tentura/features/forward/domain/entity/lineage_suggestion_group.dart';
@@ -16,6 +17,7 @@ import 'package:tentura/features/forward_candidate_context/domain/port/forward_c
 import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
@@ -106,6 +108,32 @@ void main() {
   });
 
   tearDownAll(GetIt.I.reset);
+
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'forward read tooltip date copy includes the locale-preferred time ($language)',
+      (tester) async {
+        final read = DateTime(2026, 1, 1, 0, 1);
+        final locale = Locale(language);
+        await _pumpRow(
+          tester,
+          locale: locale,
+          candidate: _candidate(id: 'u1', name: 'Alex').copyWith(
+            involvement: CandidateInvolvement.forwardedByMe,
+            recipientReadAt: read.toUtc(),
+          ),
+        );
+        final date = dates.formatDateWithYearAndTime(
+          read.toUtc(),
+          locale: language,
+        );
+        expect(
+          find.byTooltip(lookupL10n(locale).forwardStatusSeenAt(date)),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('a needed capability has a star, tooltip and spoken hint', (
     tester,

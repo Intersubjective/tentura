@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
@@ -75,7 +74,6 @@ class _Body extends StatelessWidget {
         data.status == kClosureStatusEvaluating &&
         colleagues.length < 2;
     final anySupport = data.mySupport.isNotEmpty;
-    final fmt = DateFormat.MMMd(l10n.localeName).add_Hm();
     const gap = SizedBox(height: TenturaSpacing.section);
 
     String nameOf(String id) =>
@@ -210,14 +208,19 @@ class _Body extends StatelessWidget {
           ],
           gap,
           Text(
-            l10n.closureHelperDeadline(fmt.format(data.closesAt.toLocal())),
+            l10n.closureHelperDeadline(
+              formatShortDateTime(data.closesAt, locale: l10n.localeName),
+            ),
             style: theme.textTheme.bodyMedium,
           ),
           if (canVote && data.earlyCloseAt != null) ...[
             const SizedBox(height: TenturaSpacing.tight),
             Text(
               l10n.closureHelperEarlyClose(
-                fmt.format(data.earlyCloseAt!.toLocal()),
+                formatShortDateTime(
+                  data.earlyCloseAt!,
+                  locale: l10n.localeName,
+                ),
               ),
               style: theme.textTheme.bodySmall,
             ),

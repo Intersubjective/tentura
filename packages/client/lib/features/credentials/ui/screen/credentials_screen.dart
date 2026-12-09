@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -338,7 +337,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
       return '$head · $relative';
     }
     final locale = l10n.localeName;
-    final formatted = DateFormat.yMMMd(locale).format(created.toLocal());
+    final formatted = formatDateWithYear(created, locale: locale);
     return '$head · $formatted';
   }
 }

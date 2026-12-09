@@ -1,8 +1,6 @@
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/calendar_day_display.dart';
-
-bool _sameCalendarDay(DateTime a, DateTime b) =>
-    a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// Calendar-relative deadline copy: overdue / due today / due tomorrow / short weekday.
 ///
@@ -23,11 +21,11 @@ bool _sameCalendarDay(DateTime a, DateTime b) =>
     }
     return (text: l10n.myWorkStatusOverdue, overdue: true);
   }
-  if (_sameCalendarDay(endLocal, nowLocal)) {
+  if (isSameLocalDay(endLocal, nowLocal)) {
     return (text: l10n.myWorkStatusDueToday, overdue: false);
   }
   final tomorrow = nowLocal.add(const Duration(days: 1));
-  if (_sameCalendarDay(endLocal, tomorrow)) {
+  if (isSameLocalDay(endLocal, tomorrow)) {
     return (text: l10n.myWorkStatusDueTomorrow, overdue: false);
   }
   final endDay = DateTime(endLocal.year, endLocal.month, endLocal.day);

@@ -42,11 +42,7 @@ String postMuteUntilTime(
 }) {
   final local = until.toLocal();
   final today = now.toLocal();
-  final sameDay =
-      local.year == today.year &&
-      local.month == today.month &&
-      local.day == today.day;
-  return sameDay
+  return isSameLocalDay(local, today)
       ? timeFormatHm(local, locale: locale)
       : '${dateFormatDay(local, locale: locale, now: today)} '
             '${timeFormatHm(local, locale: locale)}';

@@ -11,6 +11,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/domain/entity/coordinates.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/string_input_validator.dart';
@@ -1276,10 +1277,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     );
     _clearFocusAfterOverlay();
     if (dateRange != null) {
-      final sameDay =
-          dateRange.start.year == dateRange.end.year &&
-          dateRange.start.month == dateRange.end.month &&
-          dateRange.start.day == dateRange.end.day;
+      final sameDay = isSameLocalDay(dateRange.start, dateRange.end);
       _cubit.setEventDates(
         startAt: dateRange.start,
         endAt: sameDay ? null : dateRange.end,

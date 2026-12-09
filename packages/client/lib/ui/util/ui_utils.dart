@@ -4,7 +4,6 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:intl/intl.dart';
 import 'package:logging/logging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -22,6 +21,8 @@ import '../l10n/l10n.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
 import 'copy_text_to_clipboard.dart';
 import 'snack_bar_clearance.dart';
+
+export 'date_format.dart';
 
 /// Provides a route-local [ScreenCubit] and [UiEffectHandler] subtree.
 Widget localScreenCubitScope({required Widget child}) {
@@ -50,8 +51,6 @@ const kPaddingSmallH = EdgeInsets.symmetric(horizontal: kSpacingSmall);
 const kPaddingSmallV = EdgeInsets.symmetric(vertical: kSpacingSmall);
 
 const kBorderRadius = 8.0;
-
-final _fmtHmByLocale = <String?, DateFormat>{};
 
 final GlobalKey<ScaffoldMessengerState> snackbarKey =
     GlobalKey<ScaffoldMessengerState>();
@@ -147,35 +146,6 @@ class _PaneScaffoldMessengerState extends State<PaneScaffoldMessenger> {
       ScaffoldMessenger(key: _messengerKey, child: widget.child);
 }
 
-/// Display-only formatters: always render the viewer's local wall-clock
-/// time, regardless of whether [dateTime] is UTC or already local
-/// (`.toLocal()` on an already-local value is a no-op). Do not bypass these
-/// with a raw `DateFormat` call on an unconverted `DateTime` — that was the
-/// bug behind issue #112's beacon_tile/inbox_item_tile/HUD-composer leaks.
-///
-/// #450: a day in the app language ([locale] is `L10n.localeName`), with
-/// its weekday — «Sat, Oct 17» / «сб, 17 окт.» — and the year only when it
-/// is not this year. Never a numeric `M/d/y` (or `d.M.y`) date.
-String dateFormatDay(
-  DateTime? dateTime, {
-  required String locale,
-  DateTime? now,
-}) {
-  if (dateTime == null) return '';
-  final local = dateTime.toLocal();
-  final thisYear = local.year == (now ?? DateTime.now()).toLocal().year;
-  return (thisYear ? DateFormat.MMMEd(locale) : DateFormat.yMMMEd(locale))
-      .format(local);
-}
-
-/// Time as `Hm` in [locale] (pass `L10n.localeName`, #670); null keeps the
-/// process default locale.
-String timeFormatHm(DateTime? dateTime, {String? locale}) => dateTime == null
-    ? ''
-    : _fmtHmByLocale
-          .putIfAbsent(locale, () => DateFormat.Hm(locale))
-          .format(dateTime.toLocal());
-
 /// [showTimePicker] on the 24-hour dial: the app shows every time as `Hm`,
 /// so the 12-hour AM/PM dial did not match what the person then sees (#446).
 Future<TimeOfDay?> showAppTimePicker({
@@ -236,7 +206,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showSnackBar(
   Object? error,
   StackTrace? stackTrace,
 
-  /// Technical text kept for the copy action when [text] is a friendly
+  /// Technical text kept for the copy action when `text` is a friendly
   /// summary of it.
   String? detail,
 

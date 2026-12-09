@@ -18,6 +18,7 @@ import 'package:tentura/features/invitation/data/repository/invitation_repositor
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -105,10 +106,11 @@ Future<void> _pumpForwardPage(
   WidgetTester tester, {
   required ForwardCubit cubit,
   Size size = const Size(360, 780),
+  Locale locale = const Locale('en'),
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       theme: TenturaTheme.light(),
@@ -170,6 +172,40 @@ ForwardCubit _forwardCubitWithBeacon({
 }
 
 void main() {
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'forward context date copy shows both endpoints without a year ($language)',
+      (tester) async {
+        _registerInvitationRepository();
+        _registerUiEffectPort();
+        final cubit = _forwardCubitWithBeacon();
+        addTearDown(cubit.close);
+        final start = DateTime(2025, 12, 31, 23, 59);
+        final end = DateTime(2026);
+        cubit.emit(
+          cubit.state.copyWith(
+            beacon: cubit.state.beacon!.copyWith(
+              startAt: start.toUtc(),
+              endAt: end.toUtc(),
+            ),
+          ),
+        );
+        await _pumpForwardPage(tester, cubit: cubit, locale: Locale(language));
+        final firstDay = dates.formatShortDate(start.toUtc(), locale: language);
+        final lastDay = dates.formatShortDate(end.toUtc(), locale: language);
+        expect(
+          find.descendant(
+            of: find.byType(CompactBeaconContextStrip),
+            matching: find.textContaining(
+              '$firstDay—$lastDay',
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets(
     'shared recipient entries on the forward screen avoid per-row compositing',
     (tester) async {

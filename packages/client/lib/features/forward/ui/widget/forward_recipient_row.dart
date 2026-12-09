@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -11,6 +10,7 @@ import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
@@ -766,22 +766,23 @@ class _ForwardReadReceipt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
-    final isRead = readAt != null;
+    final readAt = this.readAt;
     final icon = Icon(
-      isRead ? Icons.done_all : Icons.done,
+      readAt != null ? Icons.done_all : Icons.done,
       size: tt.iconSize * 0.65,
-      color: isRead ? primary : tt.textMuted,
+      color: readAt != null ? primary : tt.textMuted,
     );
-    if (!isRead) {
+    if (readAt == null) {
       return Tooltip(
         message: l10n.forwardStatusNotYetSeen,
         child: icon,
       );
     }
     final locale = Localizations.localeOf(context);
-    final formatted = DateFormat.yMMMd(
-      locale.toString(),
-    ).add_jm().format(readAt!.toLocal());
+    final formatted = formatDateWithYearAndTime(
+      readAt,
+      locale: locale.toString(),
+    );
     return Tooltip(
       message: l10n.forwardStatusSeenAt(formatted),
       child: icon,

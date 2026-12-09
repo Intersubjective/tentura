@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/closure/ui/bloc/closure_author_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 
 /// Deadline, extend / close-now / reopen. Never shows who has answered.
 class ClosureFooter extends StatelessWidget {
@@ -17,9 +17,6 @@ class ClosureFooter extends StatelessWidget {
     final theme = Theme.of(context);
     final cubit = context.read<ClosureAuthorCubit>();
     final data = state.data!;
-    final fmt = DateFormat.MMMd(
-      l10n.localeName,
-    ).add_Hm();
     final outcomes = data.outcomes ?? const {};
     // #364: the server lets the author finish only once every member, removed
     // ones included, has an outcome (§P3).
@@ -30,7 +27,9 @@ class ClosureFooter extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          l10n.closureAuthorDeadline(fmt.format(data.closesAt.toLocal())),
+          l10n.closureAuthorDeadline(
+            formatShortDateTime(data.closesAt, locale: l10n.localeName),
+          ),
           style: theme.textTheme.bodyMedium,
         ),
         if (needsOutcomes) ...[
@@ -47,7 +46,7 @@ class ClosureFooter extends StatelessWidget {
           const SizedBox(height: TenturaSpacing.tight),
           Text(
             l10n.closureAuthorCloseEarlyHint(
-              fmt.format(data.earlyCloseAt!.toLocal()),
+              formatShortDateTime(data.earlyCloseAt!, locale: l10n.localeName),
             ),
             style: theme.textTheme.bodySmall,
           ),

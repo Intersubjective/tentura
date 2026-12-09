@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:auto_route/auto_route.dart';
-import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:flutter/material.dart';
@@ -20,6 +19,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overf
     show beaconViewOpenClosureReview, beaconViewRunAuthorCloseSheet;
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 Future<void> showBeaconViewUpdateStatusSheet(
@@ -210,9 +210,7 @@ class BeaconStatusMenuRowTile extends StatelessWidget {
         ? null
         : [
             l10n.beaconFinalCheckEndsAt(
-              DateFormat.MMMd(
-                l10n.localeName,
-              ).add_Hm().format(closure.closesAt.toLocal()),
+              formatShortDateTime(closure.closesAt, locale: l10n.localeName),
             ),
             if (showExtensions && closure.extensionsUsed >= _maxExtensions)
               l10n.beaconFinalCheckNoExtensionsLeft

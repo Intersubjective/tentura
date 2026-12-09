@@ -769,7 +769,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                 : visibleMessages[msgIndex + 1];
                             final dateChanged =
                                 prev == null ||
-                                !roomMessageSameLocalDay(
+                                !isSameLocalDay(
                                   prev.createdAt,
                                   m.createdAt,
                                 );

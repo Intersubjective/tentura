@@ -32,6 +32,7 @@ import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
 import 'package:tentura/features/closure/ui/bloc/closure_author_cubit.dart';
 import 'package:tentura/features/closure/ui/screen/closure_author_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import '../../support/people_tags_widget_harness.dart';
 
 const _beaconId = 'Bclosure00001';
@@ -169,6 +170,7 @@ Future<_FakeClosureRepository> _pump(
   WidgetTester tester,
   ClosureState state, {
   Size size = const Size(360, 2400),
+  Locale locale = const Locale('ru'),
 }) async {
   tester.view
     ..physicalSize = size
@@ -183,7 +185,7 @@ Future<_FakeClosureRepository> _pump(
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
       theme: TenturaTheme.light(),
-      locale: const Locale('ru'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: Scaffold(
@@ -279,6 +281,36 @@ Future<void> _expectFocusGroups(
 }
 
 void main() {
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      'author closure date copy shows deadline and early-close time ($language)',
+      (tester) async {
+        final locale = Locale(language);
+        final l10n = lookupL10n(locale);
+        final deadline = DateTime.utc(2030, 1, 10, 12);
+        final early = DateTime.utc(2030, 1, 5, 12);
+        await _pump(tester, _state(earlyCloseAt: early), locale: locale);
+        final deadlineLabel = dates.formatShortDateTime(
+          deadline,
+          locale: language,
+        );
+        final earlyLabel = dates.formatShortDateTime(early, locale: language);
+        expect(
+          find.text(
+            l10n.closureAuthorDeadline(deadlineLabel),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            l10n.closureAuthorCloseEarlyHint(earlyLabel),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets('outcome picker: labels, hints, and expectedEpoch on write', (
     tester,
   ) async {
