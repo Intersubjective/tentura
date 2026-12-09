@@ -356,6 +356,8 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node |
 | Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring |
 | Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
+| Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
+| Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
 | Confirmation | `TenturaConfirmDialog.show` (DS) | Not a hand-built `AlertDialog` |
 | Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns text input, validation, asynchronous actions and inline errors. |
 | Popup / overflow menu | `showAnchoredPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Use the label’s error tone for destructive actions. |
@@ -366,6 +368,21 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Horizontally scrolled row | `TenturaEdgeFadedRow` (DS) | |
 
 When a theme or consolidation change adds, renames or retires a component, update this table in the same change.
+
+## Sheet anatomy
+
+Open the sheet with `showTenturaAdaptiveSheet`. The route owns the safe area
+and height cap. Use `TenturaSheetHeader` for the title and close action. Its
+default close calls `Navigator.maybePop` so a `TenturaSheetDismissGuard` around
+the body can confirm discarding edits.
+
+`TenturaSheetBody` applies the keyboard inset and content padding. It keeps
+the header above the viewport and scrolls a box child in that viewport.
+For sliver content, use `TenturaSheetBody.sliver` and insert the sliver
+supplied to `scrollViewBuilder` into the caller's `CustomScrollView`.
+Use the default `pinned` footer mode for decision actions such as
+`TenturaSheetActions`. A `scrolling` footer follows the last content item
+inside the same viewport.
 
 ## Top app bar
 

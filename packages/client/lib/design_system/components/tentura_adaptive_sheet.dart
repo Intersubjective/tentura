@@ -16,6 +16,8 @@ import 'tentura_sheet_snack_bar_host.dart';
 /// through [Navigator.maybePop] and respects [TenturaSheetDismissGuard].
 /// Set [limitCompactHeight] to apply [maxHeightFraction] to the compact sheet
 /// as well, including its drag handle.
+/// Set [useBottomSafeArea] to reserve bottom system padding on compact sheets
+/// when [useSafeArea] is enabled.
 ///
 /// Escape closes the topmost sheet through [Navigator.maybePop] even when
 /// keyboard focus is outside it (as can happen on the web), unless
@@ -40,6 +42,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
   bool showDragHandle = true,
   bool useRootNavigator = false,
   bool useSafeArea = true,
+  bool useBottomSafeArea = false,
   bool enableDrag = true,
   bool isDismissible = true,
   bool showSnackBars = false,
@@ -73,6 +76,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
         enableDrag: enableDrag,
         isDismissible: isDismissible,
         useSafeArea: useSafeArea,
+        useBottomSafeArea: useBottomSafeArea,
         barrierLabel: localizations.scrimLabel,
         modalBarrierColor: Theme.of(context).bottomSheetTheme.modalBarrierColor,
       ),

@@ -19,6 +19,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
     this.enableDrag = true,
     this.isDismissible = true,
     this.useSafeArea = true,
+    this.useBottomSafeArea = false,
     this.showSnackBars = false,
     this.snackBarOwner,
     this.barrierLabel,
@@ -35,6 +36,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
   final bool enableDrag;
   final bool isDismissible;
   final bool useSafeArea;
+  final bool useBottomSafeArea;
   final bool showSnackBars;
   final ModalRoute<dynamic>? snackBarOwner;
   final Color? modalBarrierColor;
@@ -82,7 +84,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
     );
 
     Widget content = useSafeArea
-        ? SafeArea(bottom: false, child: sheet)
+        ? SafeArea(bottom: useBottomSafeArea, child: sheet)
         : MediaQuery.removePadding(
             context: context,
             removeTop: true,

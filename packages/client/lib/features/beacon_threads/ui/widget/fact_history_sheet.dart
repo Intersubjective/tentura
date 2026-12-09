@@ -36,6 +36,7 @@ Future<void> showFactHistorySheet(
     context: context,
     showSnackBars: true,
     useRootNavigator: true,
+    useBottomSafeArea: true,
     limitCompactHeight: true,
     builder: (_) => FactHistorySheet(
       beaconId: beaconId,
@@ -122,18 +123,23 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
     final scrollBehavior = ScrollConfiguration.of(context);
     return BlocProvider.value(
       value: _cubit,
-      child: SafeArea(
-        child: BlocBuilder<FactHistoryCubit, FactHistoryState>(
-          builder: (context, state) {
-            final l10n = L10n.of(context)!;
-            final tt = context.tt;
-            final entries = state.entries;
-            final baselines = _diffBaselines(entries);
-            final headSeq = entries
-                .whereType<BeaconFactHistoryEntry>()
-                .firstOrNull
-                ?.seq;
-            final history = CustomScrollView(
+      child: BlocBuilder<FactHistoryCubit, FactHistoryState>(
+        builder: (context, state) {
+          final l10n = L10n.of(context)!;
+          final tt = context.tt;
+          final entries = state.entries;
+          final baselines = _diffBaselines(entries);
+          final headSeq = entries
+              .whereType<BeaconFactHistoryEntry>()
+              .firstOrNull
+              ?.seq;
+          return TenturaSheetBody.sliver(
+            header: TenturaSheetHeader(
+              title: l10n.beaconRoomFactHistorySheetTitle,
+            ),
+            footer: _undoBanner,
+            padding: EdgeInsets.zero,
+            scrollViewBuilder: (sliver) => CustomScrollView(
               // Fit short histories under the adaptive sheet's height cap.
               shrinkWrap: true,
               scrollBehavior: scrollBehavior.copyWith(
@@ -142,32 +148,10 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
                   PointerDeviceKind.mouse,
                 },
               ),
+              slivers: [sliver],
+            ),
+            sliver: SliverMainAxisGroup(
               slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: tt.screenHPadding,
-                      right: tt.screenHPadding / 2,
-                      top: tt.rowGap,
-                      bottom: tt.rowGap / 2,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.beaconRoomFactHistorySheetTitle,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: l10n.buttonClose,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                          icon: Icon(Icons.close, size: tt.iconSize),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
                 SliverPadding(
                   padding: EdgeInsets.only(bottom: tt.rowGap),
                   sliver: SliverList.builder(
@@ -212,16 +196,9 @@ class _FactHistorySheetState extends State<FactHistorySheet> {
                     ),
                   ),
               ],
-            );
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(child: history),
-                ?_undoBanner,
-              ],
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }
