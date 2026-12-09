@@ -345,7 +345,7 @@ void main() {
         expect(afterSweep, (
           kernel: true,
           workspace: true,
-        ), reason: '${sweep.stderr}');
+        ), reason: _laneCommandDiagnostics(sweep));
         expect(stateDirsExist, isTrue);
         expect(ownerState.path, isNot(cpuState.path));
         expect(owner.tmpdir, isNot(cpu));
@@ -369,8 +369,9 @@ void main() {
       final owner = await harness.holdArtifacts();
       final sweep = await harness.sweepCpu();
       _expectLaneCommandSucceeded(sweep);
-      expect(stale.existsSync(), isFalse, reason: '${sweep.stderr}');
-      expect(workspace.existsSync(), isFalse, reason: '${sweep.stderr}');
+      final diagnostics = _laneCommandDiagnostics(sweep);
+      expect(stale.existsSync(), isFalse, reason: diagnostics);
+      expect(workspace.existsSync(), isFalse, reason: diagnostics);
       _expectLaneCommandSucceeded(await owner.finish());
     });
   });
@@ -506,8 +507,11 @@ void main() {
   });
 }
 
+String _laneCommandDiagnostics(ProcessResult result) =>
+    '${result.stdout}\n${result.stderr}';
+
 void _expectLaneCommandSucceeded(ProcessResult result) {
-  expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+  expect(result.exitCode, 0, reason: _laneCommandDiagnostics(result));
   expect(result.stderr, isNot(contains('Cannot open file')));
 }
 
@@ -574,7 +578,11 @@ class _LaneSweepHarness {
     );
     _expectLaneCommandSucceeded(result);
     final path = (result.stdout as String).trim();
-    expect(Directory(path).existsSync(), isTrue, reason: '${result.stderr}');
+    expect(
+      Directory(path).existsSync(),
+      isTrue,
+      reason: _laneCommandDiagnostics(result),
+    );
     return path;
   }
 
