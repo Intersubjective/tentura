@@ -9,9 +9,6 @@ import 'package:tentura_server/env.dart';
 
 import 'support/shipped_client_version.dart';
 
-const compiledFloorTestName =
-    'without an override the server enforces its compiled minimum';
-
 Future<void> expectClientReleaseTerminology(Directory locales) async {
   final internalTerm = RegExp('phantom|фантом', caseSensitive: false);
   for (final locale in ['en', 'ru']) {
@@ -64,7 +61,7 @@ void main() {
     },
   );
 
-  test(compiledFloorTestName, () {
+  test('without an override the server enforces its compiled minimum', () {
     expect(Platform.environment.containsKey('MIN_CLIENT_VERSION'), isFalse);
     expect(Env().minClientVersion, kDefaultMinClientVersion);
   });

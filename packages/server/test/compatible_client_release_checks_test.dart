@@ -17,6 +17,7 @@ const _cutoverTest = 'client_release_cutover_test.dart';
 const _cutoverVersionTest =
     'the client declares the patch release without a build suffix';
 const _serverTest = 'coordinated_client_release_test.dart';
+const _clientFloorProbe = 'test/support/client_floor_probe.dart';
 const _alignmentTest = 'client_release_alignment_test.dart';
 const _coordinatedReleaseAcceptance =
     'the coordinated release check accepts the existing floor';
@@ -121,6 +122,7 @@ void main() {
       'packages/client/tool',
       'packages/client/web',
       'packages/server/dart_test.yaml',
+      'packages/server/$_clientFloorProbe',
       'packages/server/test/support/shipped_client_version.dart',
       'deploy.sh',
       'scripts',
@@ -144,6 +146,22 @@ void main() {
       }
     }
   });
+
+  Map<String, String> releaseEnvironment() => Map.of(Platform.environment)
+    ..remove('MIN_CLIENT_VERSION')
+    ..remove('WEB_BUILD_ID');
+
+  Future<void> expectStagedServerUsesCompiledFloor() async {
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      ['--packages=${packageConfig.path}', _clientFloorProbe],
+      workingDirectory: release.uri.resolve('packages/server/').toFilePath(),
+      environment: releaseEnvironment(),
+      includeParentEnvironment: false,
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, '$kDefaultMinClientVersion\n');
+  }
 
   Future<void> expectReleaseCheckExit(
     String package,
@@ -178,9 +196,7 @@ void main() {
         if (testName != null) '--plain-name=$testName',
       ],
       workingDirectory: releasePackage.toFilePath(),
-      environment: Map.of(Platform.environment)
-        ..remove('MIN_CLIENT_VERSION')
-        ..remove('WEB_BUILD_ID'),
+      environment: releaseEnvironment(),
       includeParentEnvironment: false,
     );
     expect(
@@ -329,13 +345,7 @@ void main() {
         _coordinatedReleaseAcceptance,
         () async {
           await Future.wait([
-            // Only the runtime Env assertion needs a separate process with
-            // MIN_CLIENT_VERSION removed. Start it alongside the file reads.
-            expectReleaseCheckExit(
-              'server',
-              _serverTest,
-              testName: coordinated.compiledFloorTestName,
-            ),
+            expectStagedServerUsesCompiledFloor(),
             coordinated.expectClientReleaseTerminology(
               Directory.fromUri(release.uri.resolve('packages/client/l10n/')),
             ),
@@ -425,6 +435,25 @@ void main() {
       );
       await expectConfiguration(exitCode: 1);
     });
+  });
+
+  test('the compatible patch check runs without a second test suite', () async {
+    const coordinatedPath = 'server/test/$_serverTest';
+    final suite = stagedFile('packages/$coordinatedPath');
+    suite.parent.createSync(recursive: true);
+    // Keep the real file assertions available, but make an attempt to start
+    // the coordinated suite fail with a distinct error.
+    suite.writeAsStringSync('''
+export '${sourcePackages.resolve(coordinatedPath)}';
+
+void main() => throw StateError('Unexpected nested coordinated suite');
+''');
+
+    await expectReleaseCheckExit(
+      'server',
+      'compatible_client_release_checks_test.dart',
+      testName: _coordinatedReleaseAcceptance,
+    );
   });
 
   test(
