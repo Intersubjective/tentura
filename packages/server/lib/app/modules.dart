@@ -23,10 +23,6 @@ abstract class RegisterModule {
     AccessJwtRevocationRepository(database, env).isActive,
   );
 
-  @Singleton(env: [Environment.test], order: 1)
-  AccessJwtRevocationCheck get testAccessJwtRevocation =>
-      const AccessJwtRevocationCheck.unavailable();
-
   @lazySingleton
   ConstellationAnchorRepositoryPort anchors(
     ScopedConstellationAnchorRepositoryPort repository,
