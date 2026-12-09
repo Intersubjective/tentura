@@ -36,6 +36,9 @@ abstract class JwtEntity with _$JwtEntity {
     /// subject roles
     @Default({UserRoles.anon}) Set<UserRoles> roles,
 
+    /// Session that issued this token (`sid` claim).
+    @Default('') String sessionId,
+
     /// linked credential id (`cid` claim) that authenticated this token; used to
     /// attribute `account_session.credential_id` for precise per-credential revoke
     @Default('') String credentialId,

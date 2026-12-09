@@ -59,8 +59,11 @@ final class SessionCase extends UseCaseBase {
   }
 
   /// Mint a short-lived Bearer access token for API/Hasura (unchanged shape).
-  Future<Map<String, Object>> accessTokenForAccount(String accountId) async =>
-      _authCase.issueAccessToken(accountId).asOauth2Map;
+  Future<Map<String, Object>> accessTokenForAccount(
+    String accountId, {
+    required AccountSessionEntity session,
+  }) async =>
+      _authCase.issueAccessToken(accountId, session: session).asOauth2Map;
 
   String sessionCookieName() => kCookieSessionName;
 

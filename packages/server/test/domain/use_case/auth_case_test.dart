@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_root/domain/entity/auth_request_intent.dart';
 
 import 'invitation_case_mocks.mocks.dart';
+import '../../support/session_access_token_contract.dart';
 import '../../support/test_attention_harness.dart';
 
 // Reuse the server's default Ed25519 key pair as the test "device key": the
@@ -84,9 +85,28 @@ void main() {
       expect(jwt.credentialId, 'Cdevice');
       final payload = JWT.decode(jwt.rawToken).payload as Map<String, dynamic>;
       expect(payload['cid'], 'Cdevice');
+      expect(payload, isNot(contains('sid')));
       verify(
         userRepo.getByCredential(type: 'ed25519_device', identifier: _pkB64),
       ).called(1);
+      expect(jwtSessionId(jwt), '');
+    },
+  );
+
+  test(
+    'verifying an account-only access token exposes an empty session ID',
+    () {
+      const accountId = 'U000000000abc';
+      final issued = case_.issueAccessToken(accountId);
+      final payload =
+          JWT.decode(issued.rawToken).payload as Map<String, Object?>;
+      expect(payload, isNot(contains('sid')));
+      expect(payload, isNot(contains('cid')));
+
+      final verified = case_.parseAndVerifyJwt(token: issued.rawToken);
+
+      expect(verified.sub, accountId);
+      expect(jwtSessionId(verified), '');
     },
   );
 

@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/auth_request_intent.dart';
 
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
+import 'package:tentura_server/domain/entity/account_session_entity.dart';
 import 'package:tentura_server/domain/entity/invite_accepted_notification_intent.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
@@ -77,6 +78,7 @@ final class AuthCase extends UseCaseBase {
     return JwtEntity(
       sub: jwt.subject!,
       roles: UserRoles.values.where((e) => roleList.contains(e.name)).toSet(),
+      sessionId: payload[_keySessionId] as String? ?? '',
       credentialId: payload[_keyCredentialId] as String? ?? '',
     )..validate();
   }
@@ -314,10 +316,28 @@ final class AuthCase extends UseCaseBase {
     );
   }
 
-  /// Short-lived API access token (Hasura V1 + V2 + WS). Same shape as signIn.
-  JwtEntity issueAccessToken(String accountId) => _issueJwt(accountId);
+  /// Short-lived API access token (Hasura V1 + V2 + WS).
+  JwtEntity issueAccessToken(
+    String accountId, {
+    AccountSessionEntity? session,
+  }) {
+    if (session != null && session.accountId != accountId) {
+      throw const UnauthorizedException(
+        description: 'Session belongs to a different account',
+      );
+    }
+    return _issueJwt(
+      accountId,
+      sessionId: session?.id,
+      credentialId: session?.credentialId,
+    );
+  }
 
-  JwtEntity _issueJwt(String subject, {String? credentialId}) {
+  JwtEntity _issueJwt(
+    String subject, {
+    String? sessionId,
+    String? credentialId,
+  }) {
     final jwtId = _uuid.v8();
     final hasCid = credentialId != null && credentialId.isNotEmpty;
     return JwtEntity(
@@ -326,11 +346,13 @@ final class AuthCase extends UseCaseBase {
       roles: _roles,
       iss: _issuer,
       exp: env.jwtExpiresIn.inSeconds,
+      sessionId: sessionId ?? '',
       credentialId: hasCid ? credentialId : '',
       rawToken:
           JWT(
             {
               AuthRequestIntent.keyRoles: _roles.join(','),
+              _keySessionId: ?sessionId,
               if (hasCid) _keyCredentialId: credentialId,
             },
             jwtId: jwtId,
@@ -345,6 +367,8 @@ final class AuthCase extends UseCaseBase {
   }
 
   static const _uuid = Uuid();
+
+  static const _keySessionId = 'sid';
 
   /// JWT claim carrying the authenticating `account_credential.id`.
   static const _keyCredentialId = 'cid';
