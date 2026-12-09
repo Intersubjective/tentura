@@ -29,3 +29,12 @@ final class LogCapture {
     Logger.root.level = _previousLevel;
   }
 }
+
+/// Captures the log payload, including fields omitted by [LogRecord.toString].
+String logRecordText(LogRecord record) => [
+  record,
+  record.object,
+  record.error,
+  record.stackTrace,
+  record.zone,
+].join('\n');

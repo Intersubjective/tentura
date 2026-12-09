@@ -506,12 +506,13 @@ function isLikelyEmailLocalPartName(displayName) {
 }
 
 /**
- * Post-signup name step (+ pager for brand-new accounts) when the session is
- * signed in, onboarding is not done, and the account still has a placeholder name.
+ * Resume the name step for a signed-in return or a reopened invite.
  */
-export function shouldRunPostSignup(search, storage, profile) {
+export function shouldRunPostSignup(search, storage, profile, { reopenedInvite = false } = {}) {
   if (!profile || isOnboardingDone(storage)) return false;
-  if (!isSignedInReturn(search)) return false;
+  if (!isSignedInReturn(search)) {
+    return reopenedInvite && profile.displayName === NEW_MEMBER_DISPLAY_NAME;
+  }
   if (isNewSignupReturn(search)) return true;
   return isLikelyAutoDerivedDisplayName(profile.displayName);
 }
@@ -554,6 +555,21 @@ export function markNameStepDone(storage, accountId) {
   }
 }
 
+/** Retry an idempotent landing read once when the server is busy. */
+export async function fetchLandingRead(url) {
+  const options = {
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+  };
+  const response = await fetch(url, options);
+  if (response.status !== 503) return response;
+
+  const hint = response.headers?.get('Retry-After')?.trim() ?? '';
+  const seconds = /^\d+$/.test(hint) ? Math.min(Number(hint), 5) : 1;
+  await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+  return fetch(url, options);
+}
+
 /**
  * Current profile via session cookie. Returns `{id, displayName}` or null on
  * 401/network failure — null means "render the normal landing instead"
@@ -561,10 +577,7 @@ export function markNameStepDone(storage, accountId) {
  */
 export async function fetchMyProfile() {
   try {
-    const res = await fetch(`${API_BASE}/api/v2/accounts/me/profile`, {
-      headers: { Accept: 'application/json' },
-      credentials: 'include',
-    });
+    const res = await fetchLandingRead(`${API_BASE}/api/v2/accounts/me/profile`);
     if (!res.ok) return null;
     return await res.json();
   } catch {

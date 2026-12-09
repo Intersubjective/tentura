@@ -10,6 +10,8 @@ import 'package:test/test.dart';
 import 'package:tentura_server/api/controllers/invite_preview_controller.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../domain/use_case/invitation_case_mocks.mocks.dart';
@@ -40,8 +42,15 @@ void main() {
     controller = buildController();
   });
 
-  Request request({String code = 'Iabc'}) => Request(
-    'GET',
+  Request request({
+    String code = 'Iabc',
+    String method = 'GET',
+    Map<String, String>? headers,
+    String? body,
+  }) => Request(
+    method,
+    headers: headers,
+    body: body,
     Uri.parse('http://localhost/api/v2/invite/$code/preview'),
     context: {
       'shelf_router/params': {'code': code},
@@ -118,23 +127,82 @@ void main() {
     expect(log.records, isEmpty);
   });
 
-  test('500 on an unexpected error, logged first', () async {
-    final error = StateError('db down');
-    when(
-      invitationRepo.getById(invitationId: anyNamed('invitationId')),
-    ).thenThrow(error);
-    final log = LogCapture('InvitePreviewController');
-    addTearDown(log.cancel);
+  for (final method in ['GET', 'POST']) {
+    for (final (label, hint, seconds) in [
+      ('a two-second hint', const Duration(seconds: 2), '2'),
+      ('no hint', null, '1'),
+      ('a fractional hint', const Duration(milliseconds: 1250), '2'),
+      ('a zero hint', Duration.zero, '1'),
+    ]) {
+      test(
+        'preview admission refusal on $method with $label gives retry advice without a severe log',
+        () async {
+          when(invitationRepo.getById(invitationId: 'Iabc')).thenThrow(
+            ConstellationException(
+              constellationCode: ConstellationExceptionCode.retryLater,
+              retryAfter: hint,
+            ),
+          );
+          final log = LogCapture('InvitePreviewController');
+          addTearDown(log.cancel);
 
-    final r = await controller.handler(request());
+          final response = await controller.handler(request(method: method));
 
-    expect(r.statusCode, 500);
-    expect(await r.readAsString(), 'Internal Server Error');
-    expect(log.records, hasLength(1));
-    final record = log.records.single;
-    expect(record.level, Level.SEVERE);
-    expect(record.message, 'invite.preview failed');
-    expect(record.error, same(error));
-    expect(record.stackTrace, isNotNull);
-  });
+          expect(
+            (
+              response.statusCode,
+              response.headers['retry-after'],
+              response.headers['cache-control'],
+              log.records.where((r) => r.level >= Level.SEVERE).length,
+            ),
+            (503, seconds, 'no-store', 0),
+          );
+        },
+      );
+    }
+  }
+
+  for (final method in ['GET', 'POST']) {
+    test(
+      'preview unexpected fault on $method returns 500 and logs without request secrets',
+      () async {
+        final error = StateError('db down');
+        when(
+          invitationRepo.getById(invitationId: anyNamed('invitationId')),
+        ).thenThrow(error);
+        final log = LogCapture('InvitePreviewController');
+        addTearDown(log.cancel);
+
+        final r = await controller.handler(
+          request(
+            code: 'Iprivateinvite',
+            method: method,
+            body: '{"displayName":"Private Display Name"}',
+            headers: {
+              'cookie': '__Host-tentura_session=private-session-value',
+              'authorization': 'Bearer private-bearer-value',
+            },
+          ),
+        );
+
+        expect(r.statusCode, 500);
+        expect(await r.readAsString(), 'Internal Server Error');
+        expect(log.records, hasLength(1));
+        final record = log.records.single;
+        expect(record.level, Level.SEVERE);
+        expect(record.message, 'invite.preview failed');
+        expect(record.error, same(error));
+        expect(record.stackTrace, isNotNull);
+        final logged = logRecordText(record);
+        for (final secret in [
+          'Iprivateinvite',
+          'Private Display Name',
+          'private-session-value',
+          'private-bearer-value',
+        ]) {
+          expect(logged, isNot(contains(secret)));
+        }
+      },
+    );
+  }
 }

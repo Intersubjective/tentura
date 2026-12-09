@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura_server/api/http/db_admission_response.dart';
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
@@ -55,10 +56,11 @@ final class InviteAcceptExistingController extends BaseController {
         headers: {kHeaderContentType: 'application/json'},
       );
     } on ExceptionBase catch (e) {
-      return Response.badRequest(
-        body: jsonEncode(e.toMap),
-        headers: {kHeaderContentType: 'application/json'},
-      );
+      return dbAdmissionResponse(e) ??
+          Response.badRequest(
+            body: jsonEncode(e.toMap),
+            headers: {kHeaderContentType: 'application/json'},
+          );
     } catch (e, st) {
       _log.severe('invite.acceptExisting failed', e, st);
       return Response.internalServerError();

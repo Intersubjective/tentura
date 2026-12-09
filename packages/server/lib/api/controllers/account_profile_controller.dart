@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 
+import 'package:tentura_server/api/http/db_admission_response.dart';
 import 'package:tentura_server/api/http/json_body.dart';
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
@@ -48,7 +49,7 @@ final class AccountProfileController {
       final user = await _userCase.getProfile(id: accountId);
       return _json(_profileToMap(user));
     } on ExceptionBase catch (e) {
-      return _error(e);
+      return dbAdmissionResponse(e) ?? _error(e);
     } catch (e, st) {
       _log.severe('profile.get failed', e, st);
       return Response.internalServerError();

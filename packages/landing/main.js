@@ -1003,34 +1003,12 @@ async function main() {
     startAppPreload({ env, track });
     track('landing_view', { tier: env.tier, hasCode: Boolean(code) });
 
-    if (isSignedInReturn()) {
+    const signedInReturn = isSignedInReturn();
+    const newSignup = isNewSignupReturn(location.search);
+    const onboardingPending = !isOnboardingDone(sessionStorage);
+    if (signedInReturn) {
       persistPostJoinBeacon();
       applyGoogleReturnAttemptId();
-    }
-
-    if (isSignedInReturn() && !isOnboardingDone(sessionStorage)) {
-      const profile = await fetchMyProfile();
-      if (profile && shouldRunPostSignup(location.search, sessionStorage, profile)) {
-        setAccount(profile.id);
-        track('post_signup_view', {
-          hasCode: Boolean(code),
-          nameOnly: !isNewSignupReturn(location.search),
-        });
-        renderPostSignup({
-          card,
-          profile,
-          setState,
-          setPageTitle,
-          track,
-          openProductUrl,
-          storage: sessionStorage,
-          nameOnly: !isNewSignupReturn(location.search),
-        });
-        return;
-      }
-      if (isNewSignupReturn(location.search)) {
-        track('post_signup_fallback');
-      }
     }
 
     if (rawCode && code && rawCode !== code && INVITE_CODE_PATTERN.test(code)) {
@@ -1041,18 +1019,52 @@ async function main() {
       return;
     }
 
-    if (!code) {
-      renderNoInvite();
-      clearAuthErrorFromUrl();
-      return;
-    }
+    let profile = signedInReturn && onboardingPending ? await fetchMyProfile() : null;
+    if (newSignup && onboardingPending && !profile) track('post_signup_fallback');
+
     try {
-      const preview = await fetchPreview(code, requestId);
-      track('preview_loaded', {
-        codeStatus: preview.codeStatus,
-        callerStatus: preview.callerStatus,
-        hasBeacon: Boolean(preview.beacon),
-      });
+      let preview;
+      // A brand-new signup already redeemed the invite. Its Request context
+      // comes from the preview saved in this tab before signing in.
+      if (code && !(newSignup && profile)) {
+        preview = await fetchPreview(code, requestId);
+        track('preview_loaded', {
+          codeStatus: preview.codeStatus,
+          callerStatus: preview.callerStatus,
+          hasBeacon: Boolean(preview.beacon),
+        });
+      }
+
+      // Used links keep their existing direct handoff or closure message.
+      const reopenedInvite = !signedInReturn && preview?.codeStatus === 'available' &&
+        ['existing-user', 'already-friends', 'is-inviter'].includes(preview.callerStatus);
+      if (reopenedInvite && onboardingPending) profile = await fetchMyProfile();
+
+      if (shouldRunPostSignup(location.search, sessionStorage, profile, { reopenedInvite })) {
+        if (preview) persistPostJoinBeacon(preview);
+        setAccount(profile.id);
+        const nameOnly = !newSignup;
+        track('post_signup_view', { hasCode: Boolean(code), nameOnly });
+        renderPostSignup({
+          card,
+          profile,
+          setState,
+          setPageTitle,
+          track,
+          openProductUrl: preview?.suggestedAction === 'accept-as-existing'
+            ? () => openAcceptInviteUrl(code)
+            : openProductUrl,
+          storage: sessionStorage,
+          nameOnly,
+        });
+        return;
+      }
+
+      if (!preview) {
+        renderNoInvite();
+        clearAuthErrorFromUrl();
+        return;
+      }
       render(preview);
     } catch (e) {
       trackError('preview_error', e);
