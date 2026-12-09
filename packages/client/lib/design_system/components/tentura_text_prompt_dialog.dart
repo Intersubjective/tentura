@@ -23,7 +23,9 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
     required this.fieldLabel,
     required this.helper,
     required this.initialValue,
+    required this.decoration,
     required this.maxLength,
+    required this.countCodeUnits,
     required this.maxLines,
     required this.validator,
     required this.errorBuilder,
@@ -40,7 +42,9 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
   final String? fieldLabel;
   final String? helper;
   final String initialValue;
-  final int maxLength;
+  final InputDecoration decoration;
+  final int? maxLength;
+  final bool countCodeUnits;
   final int maxLines;
   final FormFieldValidator<String>? validator;
   final FormFieldErrorBuilder? errorBuilder;
@@ -51,16 +55,20 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
   final ({String label, Future<T?> Function() run})? secondaryAction;
   final Future<T?> Function(String) onSubmit;
 
+  /// Omitting [maxLength] leaves length validation to [validator].
+  /// Set [countCodeUnits] to false to use Flutter's grapheme limit and counter.
   static Future<T?> show<T extends Object>({
     required BuildContext context,
     required String title,
-    required int maxLength,
     required String confirmLabel,
     required Future<T?> Function(String) onSubmit,
     List<String> introLines = const [],
     String? fieldLabel,
     String? helper,
     String initialValue = '',
+    InputDecoration decoration = const InputDecoration(errorMaxLines: 3),
+    int? maxLength,
+    bool countCodeUnits = true,
     int maxLines = 1,
     FormFieldValidator<String>? validator,
     FormFieldErrorBuilder? errorBuilder,
@@ -70,7 +78,7 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
     String? secondaryLabel,
     Future<T?> Function()? onSecondary,
   }) {
-    assert(maxLength > 0, 'maxLength must be positive.');
+    assert(maxLength == null || maxLength > 0, 'maxLength must be positive.');
     assert(maxLines > 0, 'maxLines must be positive.');
     assert(
       (secondaryLabel == null) == (onSecondary == null),
@@ -85,7 +93,9 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
         fieldLabel: fieldLabel,
         helper: helper,
         initialValue: initialValue,
+        decoration: decoration,
         maxLength: maxLength,
+        countCodeUnits: countCodeUnits,
         maxLines: maxLines,
         validator: validator,
         errorBuilder: errorBuilder,
@@ -157,19 +167,23 @@ class _TenturaTextPromptDialogState<T extends Object>
     final tt = context.tt;
     final muted = TenturaText.bodySmall(theme.colorScheme.onSurfaceVariant);
     final singleLine = widget.maxLines == 1;
+    final codeUnitLimit = widget.countCodeUnits ? widget.maxLength : null;
     final field = TextFormField(
       controller: _controller,
       autofocus: true,
-      decoration: const InputDecoration(errorMaxLines: 3),
+      decoration: widget.decoration,
       maxLength: widget.maxLength,
       maxLines: widget.maxLines,
       textInputAction: singleLine
           ? TextInputAction.done
           : TextInputAction.newline,
       inputFormatters: [
-        CodeUnitLengthLimitingTextInputFormatter(widget.maxLength),
+        if (codeUnitLimit != null)
+          CodeUnitLengthLimitingTextInputFormatter(codeUnitLimit),
       ],
-      buildCounter: tenturaCodeUnitCounter(() => _controller.text),
+      buildCounter: codeUnitLimit == null
+          ? null
+          : tenturaCodeUnitCounter(() => _controller.text),
       validator: widget.validator,
       errorBuilder: widget.errorBuilder,
       onFieldSubmitted: singleLine && widget.submitOnDone
@@ -205,7 +219,7 @@ class _TenturaTextPromptDialogState<T extends Object>
               ],
               if (widget.fieldLabel != null || widget.helper != null)
                 SizedBox(height: tt.rowGap),
-              if (singleLine)
+              if (singleLine || !widget.submitOnDone)
                 field
               else
                 CallbackShortcuts(

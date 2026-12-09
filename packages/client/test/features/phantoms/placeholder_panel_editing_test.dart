@@ -401,6 +401,7 @@ void main() {
             emoji == null ? findsNothing : findsOneWidget,
           );
           await _openRename(tester);
+          expect(find.byType(TenturaTextPromptDialog<String>), findsOneWidget);
           await _saveName(tester, _renamed);
 
           final writes = _variablesOf(sent, 'PhantomUpdate');

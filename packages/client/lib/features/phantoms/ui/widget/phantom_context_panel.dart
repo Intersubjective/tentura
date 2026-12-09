@@ -103,50 +103,18 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
   }
 
   Future<bool> _rename(Phantom person) async {
-    final formKey = GlobalKey<FormState>();
-    String? editedName;
-    final name = await showDialog<String>(
+    final l10n = L10n.of(context)!;
+    final name = await TenturaTextPromptDialog.show<String>(
       context: context,
-      builder: (context) {
-        final l10n = L10n.of(context)!;
-        final tt = context.tt;
-        void save() {
-          final form = formKey.currentState;
-          if (form == null || !form.validate()) return;
-          form.save();
-          Navigator.of(context).pop(editedName);
-        }
-
-        return AlertDialog(
-          scrollable: true,
-          insetPadding: EdgeInsets.symmetric(
-            horizontal: tt.screenHPadding,
-            vertical: tt.sectionGap,
-          ),
-          title: Text(l10n.renameContactMenuItem),
-          content: Form(
-            key: formKey,
-            child: TextFormField(
-              initialValue: person.displayName,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: l10n.renameContactFieldLabel,
-                errorMaxLines: 3,
-              ),
-              validator: (value) => displayNameValidator(l10n, value?.trim()),
-              onSaved: (value) => editedName = value?.trim(),
-              onFieldSubmitted: (_) => save(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.buttonCancel),
-            ),
-            FilledButton(onPressed: save, child: Text(l10n.buttonSave)),
-          ],
-        );
-      },
+      title: l10n.renameContactMenuItem,
+      initialValue: person.displayName,
+      decoration: InputDecoration(
+        labelText: l10n.renameContactFieldLabel,
+        errorMaxLines: 3,
+      ),
+      validator: (value) => displayNameValidator(l10n, value?.trim()),
+      confirmLabel: l10n.buttonSave,
+      onSubmit: (value) async => value.trim(),
     );
     if (!mounted || name == null) return false;
     return _saveIdentity(person, name: name, emoji: person.emoji);

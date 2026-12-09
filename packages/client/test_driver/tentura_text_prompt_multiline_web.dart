@@ -19,6 +19,10 @@ Future<void> main() async {
   await integrationDriver(
     onScreenshot: (step, _, [args]) async {
       switch (step) {
+        case 'type-inbox-note':
+          await browser.keyboard.sendKeys(
+            'First line${Keyboard.returnChar}Second line',
+          );
         case 'press-enter':
           await browser.keyboard.sendKeys(
             Keyboard.end + Keyboard.returnChar,
