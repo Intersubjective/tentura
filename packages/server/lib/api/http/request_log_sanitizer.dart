@@ -3,7 +3,7 @@ const _redactedValue = '<redacted>';
 // Shelf logs the normalized URI, where the BOM remains percent-encoded.
 // Dart drops a leading UTF-8 BOM when decoding a query parameter name.
 final _sensitiveQueryParameter = RegExp(
-  '[?&](?:%EF%BB%BF)?(?:_qa_token|objectKey)=',
+  '[?&](?:%EF%BB%BF)?(?:_qa_token|objectKey|t)=',
 );
 final _queryParameter = RegExp(r'([?&][^?&=\s]+=)([^&\s]*)');
 

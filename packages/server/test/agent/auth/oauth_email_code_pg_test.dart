@@ -1,6 +1,8 @@
 @Tags(['pg'])
 library;
 
+import 'dart:async';
+
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
@@ -195,7 +197,25 @@ Future<void> main() async {
         expect(fixture.mail, hasLength(1));
         final mail = fixture.mail.single;
         expect(mail.sixDigitNumbers, isEmpty);
-        final confirmation = await browser.openMagicLink(mail.magicLink);
+        final requestLogs = <String>[];
+        final confirmation = await runZoned(
+          () => browser.openMagicLink(mail.magicLink),
+          zoneSpecification: ZoneSpecification(
+            print: (_, _, _, line) => requestLogs.add(line),
+          ),
+        );
+        final verifyQuery = '${mail.magicLink.path}?';
+        expect(
+          requestLogs.where((line) => line.contains(verifyQuery)).length,
+          1,
+        );
+        expect(
+          requestLogs.any(
+            (line) => line.contains('${verifyQuery}t=<redacted>'),
+          ),
+          isTrue,
+          reason: 'The verify request log must redact the delivered token',
+        );
         final response = await browser.submit(confirmation);
         expect(sessionCookie(response), isNotEmpty);
         expect(response.statusCode, 302);
