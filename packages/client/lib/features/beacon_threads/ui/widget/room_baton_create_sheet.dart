@@ -32,23 +32,18 @@ Future<void> showRoomBatonCreateSheet(
   onAsk,
   BatonReplyContext? replyTo,
   BatonEditInitial? initial,
-}) => showModalBottomSheet<void>(
+}) => showTenturaAdaptiveSheet<void>(
   context: context,
-  showDragHandle: true,
   useRootNavigator: true,
-  isScrollControlled: true,
-  builder: (ctx) => Padding(
-    // Keeps the text field above the soft keyboard.
-    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-    child: _CreateSheet(
-      participants: participants,
-      replyTo: replyTo,
-      initial: initial,
-      onAsk: (text, candidates) {
-        Navigator.pop(ctx);
-        onAsk(text, candidates);
-      },
-    ),
+  useBottomSafeArea: true,
+  builder: (ctx) => _CreateSheet(
+    participants: participants,
+    replyTo: replyTo,
+    initial: initial,
+    onAsk: (text, candidates) {
+      Navigator.pop(ctx);
+      onAsk(text, candidates);
+    },
   ),
 );
 
@@ -132,12 +127,15 @@ class _CreateSheetState extends State<_CreateSheet> {
     final hPad = EdgeInsets.symmetric(horizontal: tt.screenHPadding);
     // A labelled container: without it a screen reader only hears a bare
     // «Dialog» for the sheet and has no name for the group of its controls.
-    return Semantics(
+    final form = Semantics(
       container: true,
       namesRoute: true,
       explicitChildNodes: true,
       label: l10n.batonCreateTitle,
-      child: SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -282,6 +280,10 @@ class _CreateSheetState extends State<_CreateSheet> {
           ],
         ),
       ),
+    );
+    return TenturaSheetDismissGuard(
+      isDirty: _text.text != (widget.initial?.text ?? ''),
+      child: form,
     );
   }
 }

@@ -944,7 +944,12 @@ void main() {
       expect(find.text('ещё 2 записки ›'), findsOneWidget);
       await tester.tap(find.byKey(RequestAttentionCard.moreNotesKey));
       await tester.pumpAndSettle();
-      expect(find.byKey(RequestAttentionCard.notesSheetKey), findsOneWidget);
+      final notes = find.byKey(RequestAttentionCard.notesSheetKey);
+      expect(notes, findsOneWidget);
+      expect(
+        ModalRoute.of(tester.element(notes)),
+        isA<TenturaModalBottomSheetRoute<void>>(),
+      );
       expect(find.text('Есть перчатки'), findsOneWidget);
     });
 

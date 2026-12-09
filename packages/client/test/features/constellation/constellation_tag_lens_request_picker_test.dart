@@ -85,7 +85,9 @@ void main() {
     testWidgets('RU 375×667: long titles with and without cover, no overflow', (
       tester,
     ) async {
-      await usePhoneSurface(tester);
+      tester.view.physicalSize = kPhoneSurface;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final l10n = lookupL10n(const Locale('ru'));
 
       final requests = [
@@ -114,6 +116,10 @@ void main() {
 
       final heading = find.text(l10n.constellationTagLensPickRequest);
       expect(heading, findsOneWidget);
+      expect(
+        ModalRoute.of(tester.element(heading)),
+        isA<TenturaModalBottomSheetRoute<ConstellationRequest>>(),
+      );
       expect(find.byType(BeaconIdentityTile), findsNWidgets(3));
       for (final request in requests) {
         final title = find.text(request.title);
@@ -203,11 +209,12 @@ void main() {
         },
       );
 
+      expect(find.byType(Dialog), findsOneWidget);
       await tester.tap(find.text('Pick this one'));
       await tester.pumpAndSettle();
 
       expect(picked?.id, 'pick-me');
-      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
       expect(find.text('open'), findsOneWidget);
     });
 

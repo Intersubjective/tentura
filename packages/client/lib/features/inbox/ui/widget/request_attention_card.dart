@@ -598,25 +598,23 @@ class RequestAttentionCard extends StatelessWidget {
     BuildContext context,
     L10n l10n,
     List<_NoteForward> notes,
-  ) => showModalBottomSheet<void>(
+  ) => showTenturaAdaptiveSheet<void>(
     context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+    useRootNavigator: true,
+    useBottomSafeArea: true,
     builder: (sheetContext) {
       final tt = sheetContext.tt;
-      return SafeArea(
-        child: ListView(
-          key: notesSheetKey,
-          shrinkWrap: true,
-          padding: tt.cardPadding,
-          children: [
-            Text(
-              l10n.attentionCardNotesSheetTitle,
-              style: TenturaText.titleSmall(tt.text),
-            ),
-            for (final note in notes) _noteRow(l10n, note),
-          ],
-        ),
+      return ListView(
+        key: notesSheetKey,
+        shrinkWrap: true,
+        padding: tt.cardPadding,
+        children: [
+          Text(
+            l10n.attentionCardNotesSheetTitle,
+            style: TenturaText.titleSmall(tt.text),
+          ),
+          for (final note in notes) _noteRow(l10n, note),
+        ],
       );
     },
   );

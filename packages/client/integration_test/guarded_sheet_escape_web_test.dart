@@ -6,12 +6,67 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/room_baton_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'support/e2e_test_helpers.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Escape protects the typed baton ask', (tester) async {
+    const locale = Locale('ru');
+    final copy = TenturaSheetDiscardCopy.composer(lookupL10n(locale));
+    const draft = 'Кто сможет помочь?';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        locale: locale,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => unawaited(
+                showRoomBatonCreateSheet(
+                  context,
+                  participants: const [],
+                  onAsk: (_, _) => fail('Dismissal must not submit the baton'),
+                ),
+              ),
+              child: const Text('Open baton'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final open = find.text('Open baton');
+    final field = find.byType(TextField);
+    Future<void> escape() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await pumpSettleBounded(tester);
+    }
+
+    await tapAndSettle(tester, open);
+    await tester.enterText(field, draft);
+    await tester.pump();
+    await escape();
+    expect(find.text(copy.title), findsOneWidget);
+    await tapAndSettle(tester, find.text(copy.cancelLabel));
+    expect(find.text(draft), findsOneWidget);
+
+    await tapAndSettle(tester, field);
+    await escape();
+    await tapAndSettle(tester, find.text(copy.confirmLabel));
+    expect(field, findsNothing);
+
+    await tapAndSettle(tester, open);
+    expect(field, findsOneWidget);
+    await escape();
+    expect(field, findsNothing);
+    expect(find.byType(TenturaConfirmDialog), findsNothing);
+  });
 
   testWidgets('Escape asks before discarding a draft in an open sheet', (
     tester,
