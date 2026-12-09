@@ -195,9 +195,10 @@ void main() {
         runner,
         testFile,
         '--reporter=expanded',
-        // These staged checks read files and exercise Env. Load them in the VM
-        // without starting a separate incremental compiler for each fixture.
-        if (testPath == _alignmentTest) '--compiler=source',
+        // Load these staged VM checks without a separate frontend server or
+        // its temporary kernel, so loader failures can't mask floor assertions.
+        if (testPath == _alignmentTest || testPath == _cutoverTest)
+          '--compiler=source',
         if (testName != null) '--plain-name=$testName',
         if (testNamePattern != null) '--name=$testNamePattern',
       ],
