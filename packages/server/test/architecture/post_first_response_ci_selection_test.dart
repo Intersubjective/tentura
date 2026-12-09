@@ -1,6 +1,3 @@
-// The analyzer is a transitive dependency, as in the other AST guards.
-// ignore_for_file: depend_on_referenced_packages
-
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';

@@ -1,7 +1,3 @@
-// Like the existing architecture guards, this test helper uses the analyzer
-// supplied transitively by the workspace tooling.
-// ignore_for_file: depend_on_referenced_packages
-
 import 'dart:convert';
 import 'dart:io';
 

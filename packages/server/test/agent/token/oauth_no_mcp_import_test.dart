@@ -1,6 +1,3 @@
-// The Dart AST parser is only available as a transitive dependency.
-// ignore_for_file: depend_on_referenced_packages
-
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
