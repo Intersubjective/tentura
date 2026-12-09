@@ -49,19 +49,23 @@ class AuthMiddleware {
   /// is 401 so the client can treat it as session loss, not a GraphQL
   /// `UnauthorizedException` on a still-signed-in user.
   Middleware get extractJwtClaims =>
-      (innerHandler) => (request) {
+      (innerHandler) => (request) async {
         if (!request.headers.containsKey(kHeaderAuthorization)) {
           return innerHandler(request);
         }
+        final JwtEntity jwt;
         try {
-          final jwt = _authCase.parseAndVerifyJwt(
+          jwt = _authCase.parseAndVerifyJwt(
             token: _extractAuthTokenFromHeaders(request.headers),
           );
-          return innerHandler(request.change(context: {kContextJwtKey: jwt}));
         } catch (e) {
           _log.warning('JWT verification failed', e);
           return Response.unauthorized(null);
         }
+        if (!await _authCase.isAccessJwtActive(jwt)) {
+          return Response.unauthorized(null);
+        }
+        return innerHandler(request.change(context: {kContextJwtKey: jwt}));
       };
 
   /// Bearer JWT first, then session cookie (preview / optional-auth paths).
@@ -69,6 +73,9 @@ class AuthMiddleware {
       (innerHandler) => (request) async {
         final bearerJwt = _tryExtractJwt(request);
         if (bearerJwt != null) {
+          if (!await _authCase.isAccessJwtActive(bearerJwt)) {
+            return Response.unauthorized(null);
+          }
           return innerHandler(
             request.change(context: {kContextJwtKey: bearerJwt}),
           );

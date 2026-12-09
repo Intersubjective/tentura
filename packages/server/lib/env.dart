@@ -611,6 +611,16 @@ class Env {
 
   final Duration jwtExpiresIn;
 
+  /// Maximum age of an access JWT's cached session and credential checks.
+  late final authRevocationCacheTtl = environment == Environment.test
+      ? Duration.zero
+      : Duration(
+          seconds: (_envInt('AUTH_REVOCATION_CACHE_TTL_SECONDS') ?? 30).clamp(
+            0,
+            30,
+          ),
+        );
+
   final Duration sessionExpiresIn;
 
   final Duration invitationTTL;

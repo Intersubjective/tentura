@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import 'package:injectable/injectable.dart';
@@ -10,6 +11,7 @@ import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/account_session_entity.dart';
 import 'package:tentura_server/domain/entity/invite_accepted_notification_intent.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/port/access_jwt_revocation_port.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
@@ -36,6 +38,7 @@ final class AuthCase extends UseCaseBase {
     this._emailDiscoverability,
     this._unitOfWork,
     this._phantomMergeWake = const PhantomMergeWakePort.disabled(),
+    this._accessJwtRevocation = const AccessJwtRevocationCheck.unavailable(),
   }) : _attentionIntents = attentionIntents,
        _attention = attention;
 
@@ -47,6 +50,7 @@ final class AuthCase extends UseCaseBase {
     required TransactionalAttentionCase attention,
     required EmailDiscoverabilityPort emailDiscoverability,
     required MutatingUnitOfWorkPort unitOfWork,
+    required AccessJwtRevocationCheck accessJwtRevocation,
     required Env env,
     required Logger logger,
     PhantomMergeWakePort phantomMergeWake,
@@ -59,6 +63,7 @@ final class AuthCase extends UseCaseBase {
   final EmailDiscoverabilityPort? _emailDiscoverability;
   final MutatingUnitOfWorkPort? _unitOfWork;
   final PhantomMergeWakePort _phantomMergeWake;
+  final AccessJwtRevocationCheck _accessJwtRevocation;
 
   late final _roles = {UserRoles.user};
 
@@ -82,6 +87,12 @@ final class AuthCase extends UseCaseBase {
       credentialId: payload[_keyCredentialId] as String? ?? '',
     )..validate();
   }
+
+  /// Requires the bindings of a verified access token to remain active.
+  FutureOr<bool> isAccessJwtActive(JwtEntity jwt) =>
+      jwt.sessionId.isEmpty && jwt.credentialId.isEmpty
+      ? true
+      : _accessJwtRevocation.isActive(jwt);
 
   Future<JwtEntity> signIn({
     required String authRequestToken,

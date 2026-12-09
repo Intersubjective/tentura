@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:logging/logging.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
@@ -167,6 +169,38 @@ void main() {
   });
 
   group('extractJwtClaims', () {
+    test(
+      'accepts a legacy bearer without session or credential claims until JWT expiry',
+      () async {
+        final now = DateTime.utc(2026);
+        final token = withClock(
+          Clock.fixed(now),
+          () => authCase.issueAccessToken(_accountId).rawToken,
+        );
+        final payload = JWT.decode(token).payload as Map<String, Object?>;
+        expect(payload, isNot(contains('sid')));
+        expect(payload, isNot(contains('cid')));
+        final expires = DateTime.fromMillisecondsSinceEpoch(
+          (payload['exp']! as int) * 1000,
+          isUtc: true,
+        );
+        final handler = middleware.extractJwtClaims(echoSub);
+
+        Future<Response> sendAt(DateTime time) => withClock(
+          Clock.fixed(time),
+          () async => handler(gqlRequest(authorization: 'Bearer $token')),
+        );
+
+        final active = await sendAt(
+          expires.subtract(const Duration(seconds: 1)),
+        );
+        expect(active.statusCode, 200);
+        expect(await active.readAsString(), _accountId);
+        final expired = await sendAt(expires.add(const Duration(seconds: 1)));
+        expect(expired.statusCode, 401);
+      },
+    );
+
     test('continues anonymous when Authorization is absent', () async {
       final handler = middleware.extractJwtClaims(echoSub);
       final res = await handler(gqlRequest());

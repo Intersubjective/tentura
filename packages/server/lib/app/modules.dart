@@ -4,6 +4,8 @@ import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
 import '../data/database/tentura_db.dart';
+import '../data/repository/access_jwt_revocation_repository.dart';
+import '../domain/port/access_jwt_revocation_port.dart';
 import '../domain/port/constellation_anchor_repository_port.dart';
 import '../domain/port/people_tags_repository_port.dart';
 import '../env.dart';
@@ -13,6 +15,18 @@ Future<void> disposeAuthDatabase(TenturaDb database) => database.close();
 
 @module
 abstract class RegisterModule {
+  @Singleton(env: [Environment.dev, Environment.prod], order: 1)
+  AccessJwtRevocationCheck accessJwtRevocation(
+    @Named('auth') TenturaDb database,
+    Env env,
+  ) => AccessJwtRevocationCheck(
+    AccessJwtRevocationRepository(database, env).isActive,
+  );
+
+  @Singleton(env: [Environment.test], order: 1)
+  AccessJwtRevocationCheck get testAccessJwtRevocation =>
+      const AccessJwtRevocationCheck.unavailable();
+
   @lazySingleton
   ConstellationAnchorRepositoryPort anchors(
     ScopedConstellationAnchorRepositoryPort repository,
