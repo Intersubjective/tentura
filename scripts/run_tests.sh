@@ -307,17 +307,24 @@ server_unit() {
 }
 
 gates() {
-  local pkg="$1"
+  local pkg="$1" ran=0
   (cd "$ROOT" && run 2m python3 scripts/check_cross_package_imports.py) || return
+  ran=$((ran + 1))
   (cd "$ROOT" && run 10m bash scripts/check-analysis.sh "$pkg") || return
+  ran=$((ran + 1))
   # #808: warns (never fails) when a Flutter upgrade should re-test
   # multi-threaded skwasm.
   if [[ "$pkg" == packages/client ]]; then
     (cd "$ROOT" && bash scripts/check_skwasm_single_thread.sh) || return
+    ran=$((ran + 1))
     # #746: warns (never fails) when a Flutter upgrade should re-check the
     # flutter#195316 patch in Dockerfile.builder.
     (cd "$ROOT" && bash scripts/check_flutter_semantics_patch.sh)
+    ran=$((ran + 1))
   fi
+  # Alloy's batch gate wants positive evidence that checks ran; the gates
+  # print no test summary, so report the count (docs/plans/gate-batching.md).
+  printf 'ALLOY_GATE_CHECKS=%d\n' "$ran"
 }
 
 server_pg() {
