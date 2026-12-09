@@ -167,6 +167,8 @@ void main() {
     String package,
     String testPath, {
     String? testName,
+    String? testNamePattern,
+    Map<String, String>? environment,
     int expectedExitCode = 0,
     bool boundProcess = false,
   }) async {
@@ -180,7 +182,7 @@ void main() {
 
     // Both the test entry point and its working directory are in the fixture.
     // Relative reads such as ../client/pubspec.yaml use the staged release.
-    final runner = boundProcess ? await runnerKernel : testRunner.toFilePath();
+    final runner = await runnerKernel;
     final result = await Process.run(
       boundProcess ? 'timeout' : Platform.resolvedExecutable,
       [
@@ -197,9 +199,10 @@ void main() {
         // without starting a separate incremental compiler for each fixture.
         if (testPath == _alignmentTest) '--compiler=source',
         if (testName != null) '--plain-name=$testName',
+        if (testNamePattern != null) '--name=$testNamePattern',
       ],
       workingDirectory: releasePackage.toFilePath(),
-      environment: releaseEnvironment(),
+      environment: environment ?? releaseEnvironment(),
       includeParentEnvironment: false,
     );
     expect(
@@ -208,10 +211,23 @@ void main() {
       reason: '${result.stdout}\n${result.stderr}',
     );
     if (expectedExitCode != 0) {
+      if (testNamePattern != null) {
+        expect(
+          result.stdout,
+          matches(
+            RegExp(r'^\S+ \+0 -1: Some tests failed\.$', multiLine: true),
+          ),
+        );
+      }
       expect(result.stdout, contains('Expected:'));
       expect(result.stdout, contains('Actual:'));
     } else if (boundProcess) {
-      expect(result.stdout, contains('All tests passed!'));
+      expect(
+        result.stdout,
+        testNamePattern == null
+            ? contains('All tests passed!')
+            : matches(RegExp(r'^\S+ \+1: All tests passed!$', multiLine: true)),
+      );
     }
   }
 
@@ -439,6 +455,73 @@ void main() {
       await expectConfiguration(exitCode: 1);
     });
   });
+
+  test(
+    'the client pubspec must match the pinned version in ordinary and release checks',
+    () async {
+      const suite = 'client_release_configuration_test.dart';
+      const dependency = 'server/test/$_serverTest';
+      File.fromUri(sourcePackages.resolve(dependency)).copySync(
+        stagedFile('packages/$dependency').path,
+      );
+      final serverPubspec = stagedFile('packages/server/pubspec.yaml');
+      File.fromUri(sourcePackages.resolve('server/pubspec.yaml')).copySync(
+        serverPubspec.path,
+      );
+
+      // Give the staged checks the checkout's release history without sharing
+      // its working files. The staged manifest alone advances to a later minor.
+      final checkout = release.uri.resolve('history/').toFilePath();
+      final clone = await Process.run('git', [
+        'clone',
+        '--quiet',
+        '--shared',
+        '--no-checkout',
+        repo.path,
+        checkout,
+      ]);
+      expect(clone.exitCode, 0, reason: '${clone.stderr}');
+      Directory('$checkout/.git').renameSync(stagedFile('.git').path);
+
+      final original = File.fromUri(repo.uri.resolve(_clientPubspecPath));
+      final releaseVersion = Pubspec.parse(
+        original.readAsStringSync(),
+      ).version!;
+      Future<void> checkClientVersion({
+        String? releaseBase,
+        int exitCode = 0,
+      }) => expectReleaseCheckExit(
+        'server',
+        suite,
+        // Select the manifest assertion in both modes. The separate release
+        // diff check requires a complete coordinated release checkout.
+        testNamePattern:
+            r'^Package release versions the client pubspec declares only version(?: \S+)?$',
+        environment: releaseEnvironment()
+          ..remove('TENTURA_RELEASE_BASE')
+          ..addAll({'TENTURA_RELEASE_BASE': ?releaseBase}),
+        expectedExitCode: exitCode,
+        boundProcess: true,
+      );
+
+      setClientVersion(releaseVersion);
+      await checkClientVersion(releaseBase: 'HEAD');
+      await checkClientVersion();
+
+      final pubspec = stagedFile(_clientPubspecPath);
+      final singleVersion = pubspec.readAsStringSync();
+      pubspec.writeAsStringSync('$singleVersion\nversion: $releaseVersion\n');
+      await checkClientVersion(exitCode: 1);
+      pubspec.writeAsStringSync(singleVersion);
+
+      setClientVersion(
+        Version(releaseVersion.major, releaseVersion.minor + 1, 0),
+      );
+      await checkClientVersion(releaseBase: 'HEAD', exitCode: 1);
+      await checkClientVersion(exitCode: 1);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test('the compatible patch check runs without a second test suite', () async {
     const coordinatedPath = 'server/test/$_serverTest';
