@@ -119,18 +119,18 @@ final class OAuthAuthorizeController {
     );
   }
 
-  bool _isSameOrigin(Request request, {bool browserForm = false}) {
+  bool _isSameOriginForm(Request request) {
     final origin = request.headers['origin'];
     // Referrer-Policy: no-referrer makes a browser form navigation send
     // Origin: null. Use the browser's Fetch Metadata for those forms.
-    if (origin != null && !(browserForm && origin == 'null')) {
+    if (origin != null && origin != 'null') {
       return origin == _issuer.origin;
     }
     return request.headers['sec-fetch-site'] == 'same-origin';
   }
 
   Future<Response> startEmail(Request request) async {
-    if (!_isSameOrigin(request, browserForm: true)) return _refused();
+    if (!_isSameOriginForm(request)) return _refused();
     final fields = await readOAuthForm(request);
     final tx = fields?['tx'];
     if (fields == null || tx == null || !Uuid.isValidUUID(fromString: tx)) {
@@ -156,7 +156,7 @@ final class OAuthAuthorizeController {
   }
 
   Future<Response> confirmEmailCode(Request request) async {
-    if (!_isSameOrigin(request, browserForm: true)) return _refused();
+    if (!_isSameOriginForm(request)) return _refused();
     final fields = await readOAuthForm(request);
     final tx = fields?['tx'];
     final attemptId = fields?['attemptId'];
@@ -193,9 +193,7 @@ final class OAuthAuthorizeController {
 
   Future<Response> saveProfile(Request request) async {
     final session = readCookie(request, kCookieSessionName);
-    if (!_isSameOrigin(request, browserForm: true) ||
-        session == null ||
-        session.isEmpty) {
+    if (!_isSameOriginForm(request) || session == null || session.isEmpty) {
       return _refused();
     }
     final fields = await readOAuthForm(request);
@@ -239,7 +237,7 @@ final class OAuthAuthorizeController {
 
   Future<Response> decision(Request request) async {
     final session = readCookie(request, kCookieSessionName);
-    if (!_isSameOrigin(request) || session == null || session.isEmpty) {
+    if (!_isSameOriginForm(request) || session == null || session.isEmpty) {
       return _refused();
     }
     final fields = await readOAuthForm(request, allowRepeatedScope: true);
