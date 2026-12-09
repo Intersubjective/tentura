@@ -193,6 +193,9 @@ void main() {
         runner,
         testFile,
         '--reporter=expanded',
+        // These staged checks read files and exercise Env. Load them in the VM
+        // without starting a separate incremental compiler for each fixture.
+        if (testPath == _alignmentTest) '--compiler=source',
         if (testName != null) '--plain-name=$testName',
       ],
       workingDirectory: releasePackage.toFilePath(),
