@@ -23,6 +23,53 @@ class _ViewerProfileCubit extends Mock implements ProfileCubit {
 }
 
 void main() {
+  testWidgets('a reaction shows three 16 px faces in the shared avatar pile', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const reactors = [
+      Profile(id: 'a', displayName: 'Аня'),
+      Profile(id: 'b', displayName: 'Борис'),
+      Profile(id: 'c', displayName: 'Вера'),
+    ];
+    await pumpSemanticColorSurface(
+      tester,
+      TenturaTheme.light(),
+      BlocProvider<ProfileCubit>.value(
+        value: _ViewerProfileCubit(),
+        child: RoomMessageTile(
+          message: RoomMessage(
+            id: 'reacted-message',
+            beaconId: 'request',
+            authorId: _viewer.id,
+            author: _viewer,
+            body: 'Лестница на месте',
+            createdAt: DateTime.utc(2026, 6, 30, 12),
+            reactionCounts: const {'👍': 3},
+            reactors: const {'👍': reactors},
+          ),
+          myProfile: _viewer,
+        ),
+      ),
+    );
+    final reaction = find.byKey(const ValueKey('reacted-message-re-👍'));
+    final faces = find.descendant(
+      of: reaction,
+      matching: find.byType(TenturaAvatar),
+    );
+    expect(
+      tester.widgetList<TenturaAvatar>(faces).map((face) => face.profile.id),
+      reactors.map((profile) => profile.id),
+    );
+    for (final face in faces.evaluate()) {
+      expect(tester.getSize(find.byWidget(face.widget)), const Size(16, 16));
+    }
+    expect(
+      find.descendant(of: reaction, matching: find.byType(TenturaAvatarStack)),
+      findsOneWidget,
+    );
+  });
+
   group('Existing semantic colors', () {
     testWidgets('a completed message keeps its green icon and label', (
       tester,

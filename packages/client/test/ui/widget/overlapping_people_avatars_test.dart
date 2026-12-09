@@ -7,6 +7,7 @@ import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/overlapping_people_avatars.dart';
 
 import '../../support/avatar_stack_geometry.dart';
@@ -20,10 +21,13 @@ const _profiles = [
 ];
 
 class _OnlinePresence extends Mock implements PresenceCubit {
+  _OnlinePresence(this.hasOnlinePeople);
+
+  final bool hasOnlinePeople;
+
   @override
-  Map<String, UserPresenceStatus> get state => {
-    _online.id: UserPresenceStatus.online,
-  };
+  Map<String, UserPresenceStatus> get state =>
+      hasOnlinePeople ? {_online.id: UserPresenceStatus.online} : {};
 
   @override
   Stream<Map<String, UserPresenceStatus>> get stream => const Stream.empty();
@@ -32,17 +36,24 @@ class _OnlinePresence extends Mock implements PresenceCubit {
 Future<void> _pumpPile(
   WidgetTester tester, {
   bool showMarkers = false,
+  bool hasOnlinePeople = true,
+  String? selfUserId,
+  Locale locale = const Locale('en'),
   TextDirection direction = TextDirection.ltr,
 }) => tester.pumpWidget(
   MaterialApp(
     theme: TenturaTheme.light(),
+    locale: locale,
+    localizationsDelegates: L10n.localizationsDelegates,
+    supportedLocales: L10n.supportedLocales,
     home: Directionality(
       textDirection: direction,
       child: Center(
         child: BlocProvider<PresenceCubit>.value(
-          value: _OnlinePresence(),
+          value: _OnlinePresence(hasOnlinePeople),
           child: OverlappingPeopleAvatars(
             profiles: _profiles,
+            selfUserId: selfUserId,
             starredProfileId: showMarkers ? _author.id : null,
             showPresence: showMarkers,
           ),
@@ -79,6 +90,50 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the middle self avatar has a halo and paints above its neighbors',
+    (
+      tester,
+    ) async {
+      await _pumpPile(tester, selfUserId: _online.id);
+      expect(tester.widget<TenturaAvatar>(stackAvatar(_online)).isSelf, isTrue);
+      final order = _MarkerPaintOrder(_facePaintLabels(tester));
+      try {
+        tester.renderObject(pile).paint(order, Offset.zero);
+        expect(order.drawn, ['Alex Lin', 'Cam Noor', 'Beth Martin']);
+      } finally {
+        order.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'one accessibility label announces the online count only when positive',
+    (tester) async {
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      final base = l10n.facepileSemantics(3, 0);
+      final labels = <String>[];
+      for (final hasOnlinePeople in [true, false]) {
+        await _pumpPile(
+          tester,
+          showMarkers: true,
+          hasOnlinePeople: hasOnlinePeople,
+          locale: locale,
+        );
+        final node = tester.getSemantics(pile);
+        labels.add(node.label);
+        final children = <int>[];
+        node.visitChildren((child) {
+          children.add(child.id);
+          return true;
+        });
+        expect(children, isEmpty);
+      }
+      expect(labels, ['$base, ${l10n.facepileOnlineCount(1)}', base]);
+    },
+  );
+
   for (final direction in TextDirection.values) {
     testWidgets(
       '${direction.name} author and presence markers keep their corners above all faces',
@@ -107,13 +162,7 @@ void main() {
         );
 
         final paintOrder = _MarkerPaintOrder({
-          for (final profile in _profiles)
-            tester.renderObject(
-              find.descendant(
-                of: stackAvatar(profile),
-                matching: find.byType(Text),
-              ),
-            ): profile.displayName,
+          ..._facePaintLabels(tester),
           tester.renderObject(
             find.descendant(of: star, matching: find.byType(RichText)),
           ): 'author star',
@@ -137,10 +186,21 @@ void main() {
         } finally {
           paintOrder.dispose();
         }
+        expect(
+          find.descendant(of: pile, matching: find.byType(TenturaAvatarStack)),
+          findsOneWidget,
+        );
       },
     );
   }
 }
+
+Map<RenderObject, String> _facePaintLabels(WidgetTester tester) => {
+  for (final profile in _profiles)
+    tester.renderObject(
+      find.descendant(of: stackAvatar(profile), matching: find.byType(Text)),
+    ): profile.displayName,
+};
 
 class _MarkerPaintOrder extends TestRecordingPaintingContext {
   _MarkerPaintOrder(Map<RenderObject, String> labels)

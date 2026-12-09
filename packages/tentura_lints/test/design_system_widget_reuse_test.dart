@@ -162,6 +162,29 @@ class StatelessWidget extends Widget {}
     ]);
   }
 
+  Future<void>
+  test_face_pile_roles_use_the_shared_stack_and_allow_adapters() async {
+    const duplicates = ['_FooAvatarStack', '_FooFacePile', '_FooAvatarStrip'];
+    final source = [
+      _flutterImport,
+      for (final name in [
+        ...duplicates,
+        'OverlappingPeopleAvatars',
+        'BeaconInvolvedPeopleFacePile',
+      ])
+        'class $name extends StatelessWidget {}',
+    ].join('\n');
+
+    await assertDiagnostics(source, [
+      for (final name in duplicates)
+        lint(
+          source.indexOf(name),
+          name.length,
+          messageContainsAll: ['TenturaAvatarStack'],
+        ),
+    ]);
+  }
+
   Future<void> test_reports_duplicate_dismiss_and_unread_widgets() async {
     const roles = {
       '_FooDismissButton': 'TenturaDismissButton',

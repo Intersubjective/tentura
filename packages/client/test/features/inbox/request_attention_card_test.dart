@@ -235,7 +235,7 @@ void main() {
     expect(first.actor?.id, 'u1');
   });
 
-  testWidgets('note-less forwards coalesce; note-bearing ones do not (K6)', (
+  testWidgets('a Request shows five forwarders in notes and a pile', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -279,11 +279,21 @@ void main() {
     expect(find.text('Могу дать прицеп на выходных'), findsOneWidget);
     // Two note-less senders plus the one the window never reached ⇒ one line,
     // and the two note-bearing senders are not in it.
+    final line = find.byKey(RequestAttentionCard.moreForwardedKey);
+    expect(line, findsOneWidget);
+    expect(find.text('Переслали ещё 3'), findsOneWidget);
     expect(
-      find.byKey(RequestAttentionCard.moreForwardedKey),
+      find.descendant(of: line, matching: find.text('+1')),
       findsOneWidget,
     );
-    expect(find.text('Переслали ещё 3'), findsOneWidget);
+    expect(
+      find.descendant(of: line, matching: find.byType(TenturaAvatar)),
+      findsNWidgets(2),
+    );
+    expect(
+      find.descendant(of: line, matching: find.byType(TenturaAvatarStack)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('with no note above it, the line names the forwarder', (

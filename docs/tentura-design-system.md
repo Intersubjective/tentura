@@ -347,7 +347,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Progress | `TenturaCircularProgress` (DS); `TenturaTopBar.loadingBar`, `LinearPiActive` (ui) | Raw `CircularProgressIndicator` is linted |
 | Divider | `TenturaHairlineDivider`, `TenturaVerticalHairline` (DS) | |
 | Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; people without an account use `PrivatePersonAvatar` |
-| Face pile | `TenturaAvatarStack` (DS, no +N); `OverlappingPeopleAvatars` (ui, +N); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | |
+| Face pile | `TenturaAvatarStack` (DS); `OverlappingPeopleAvatars` (ui, presence and author markers); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | The shared stack owns layout and overflow. |
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
 | Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer`, `TenturaFullscreenImageViewer` (ui) | Use the media adapters for Request loading and gallery navigation |
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | |

@@ -40,6 +40,7 @@ const _canonicalBySuffix = {
   'EmptyState': 'TenturaEmptyState',
   'ConfirmDialog': 'TenturaConfirmDialog',
   'AvatarStack': 'TenturaAvatarStack',
+  'AvatarStrip': 'TenturaAvatarStack',
   'FacePile': 'TenturaAvatarStack',
   'TopBar': 'TenturaTopBar',
   'AppBar': 'TenturaTopBar',
@@ -68,7 +69,7 @@ const _allowList = {
   'BeaconInvolvedPeopleFacePile':
       'Selects and orders the people involved in a Request.',
   'OverlappingPeopleAvatars':
-      'Canonical shared rendering of overlapping avatars.',
+      'Adds presence and author markers to TenturaAvatarStack.',
   'ClosedRequestBanner': 'Selects the notice for a closed Request.',
   'RequestAccessReasonBanner': 'Explains access through a related Request.',
   'DeclinedOfferNotice': 'Selects the decline reason and re-offer hint.',

@@ -3,7 +3,6 @@ import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/my_work/ui/widget/compact_forwarder_avatars.dart';
 import 'package:tentura/features/profile_view/data/repository/mutual_friends_repository.dart';
 import 'package:tentura/features/profile_view/ui/widget/mutual_friends_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -74,18 +73,11 @@ class _MutualFriendsButtonState extends State<MutualFriendsButton> {
       );
     }
     if (profiles != null) {
-      final shown = profiles.take(_maxAvatars).toList();
-      final overflow = profiles.length > _maxAvatars
-          ? profiles.length - _maxAvatars
-          : 0;
       return TenturaMenuTile(
         icon: Icons.people_outline,
         title: l10n.showMutualFriends,
         onTap: () => showMutualFriendsSheet(context, profiles),
-        trailing: CompactForwarderAvatars(
-          profiles: shown,
-          overflowCount: overflow,
-        ),
+        trailing: TenturaAvatarStack(profiles: profiles, max: _maxAvatars),
       );
     }
     return TenturaMenuTile(
@@ -96,7 +88,10 @@ class _MutualFriendsButtonState extends State<MutualFriendsButton> {
       trailing: _loading
           ? SizedBox.square(
               dimension: tt.iconSize,
-              child: const TenturaCircularProgress(adaptive: true, strokeWidth: 2),
+              child: const TenturaCircularProgress(
+                adaptive: true,
+                strokeWidth: 2,
+              ),
             )
           : null,
     );

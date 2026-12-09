@@ -7,10 +7,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-/// Overlapping mini-avatars with circular `+N` overflow (inbox forwarders style).
-///
-/// Faces overlap from start to end, with later faces above earlier ones.
-/// The overflow badge, author star and online dots paint above the faces.
+/// A face pile with optional author and live presence markers.
 class OverlappingPeopleAvatars extends StatelessWidget {
   const OverlappingPeopleAvatars({
     required this.profiles,
@@ -20,9 +17,6 @@ class OverlappingPeopleAvatars extends StatelessWidget {
     this.overlap = 6,
     this.starredProfileId,
     this.selfUserId,
-    this.overflowBadgeFillColor,
-    this.overflowBadgeTextColor,
-    this.overflowRingColor,
     this.semanticsLabel,
     this.showPresence = false,
     super.key,
@@ -33,135 +27,57 @@ class OverlappingPeopleAvatars extends StatelessWidget {
   final TenturaAvatarSize sizeBucket;
   final double? size;
   final double overlap;
-
-  /// When set, the matching profile slot shows an author star badge.
   final String? starredProfileId;
-
-  /// When set, the matching profile slot shows the self halo.
   final String? selfUserId;
-
-  final Color? overflowBadgeFillColor;
-  final Color? overflowBadgeTextColor;
-  final Color? overflowRingColor;
   final String? semanticsLabel;
-
-  /// Live online dot per face from [PresenceCubit] (when one is provided),
-  /// the same dot as on chat avatars (U093).
   final bool showPresence;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final ringColor = overflowRingColor ?? scheme.surfaceContainerLowest;
-    final badgeFill = overflowBadgeFillColor ?? scheme.surfaceContainerHigh;
-    final badgeFg = overflowBadgeTextColor ?? scheme.onSurfaceVariant;
-    final avatarSize = size ?? TenturaAvatar.resolveSize(context, sizeBucket);
-
-    final extraSlots = overflowCount > 0 ? 1 : 0;
-    final n = profiles.length + extraSlots;
-    if (n == 0) {
-      return const SizedBox.shrink();
-    }
-
-    final step = avatarSize - overlap;
-    final width = avatarSize + (n - 1) * step;
-    final dotSize = avatarSize * _dotFraction;
-    final theme = Theme.of(context);
-    final label =
-        semanticsLabel ??
-        _defaultSemanticsLabel(
-          profiles.length,
-          overflowCount,
-        );
-
-    // One lookup per pile, not per face; previews and tests may build the
-    // pile without presence data.
     final presence = showPresence ? _presenceOf(context) : null;
-    final selfIndex = profiles.indexWhere(
-      (profile) => profile.id == selfUserId,
-    );
 
-    final stackChildren = <Widget>[
-      for (var i = 0; i < profiles.length; i++)
-        PositionedDirectional(
-          start: i * step,
-          child: TenturaAvatarStackRing(
-            child: TenturaAvatar(
-              profile: profiles[i],
-              sizeBucket: sizeBucket,
-              size: size,
-              isSelf: i == selfIndex,
-            ),
-          ),
-        ),
-      if (overflowCount > 0)
-        PositionedDirectional(
-          start: profiles.length * step,
-          child: Container(
-            width: avatarSize,
-            height: avatarSize,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: badgeFill,
-              border: Border.all(color: ringColor),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '+$overflowCount',
-              style: theme.textTheme.labelMedium!.copyWith(
-                fontWeight: FontWeight.w700,
-                color: badgeFg,
-                height: 1,
+    Widget pile([String? onlineLabel]) => TenturaAvatarStack(
+      profiles: profiles,
+      max: profiles.length,
+      overflowCount: overflowCount,
+      sizeBucket: sizeBucket,
+      size: size,
+      overlap: overlap,
+      selfUserId: selfUserId,
+      semanticsLabel: semanticsLabel,
+      semanticsSuffix: onlineLabel,
+      overlayBuilder: (avatarSize, width) {
+        final step = avatarSize - overlap;
+        final dotSize = avatarSize * _dotFraction;
+        return [
+          for (var i = 0; i < profiles.length; i++)
+            if (profiles[i].id == starredProfileId)
+              ProfileAuthorStarBadge(
+                avatarSize: avatarSize,
+                slotEnd: width - i * step - avatarSize,
               ),
-            ),
-          ),
-        ),
-      // Corner markers share the top layer so neighboring faces and rings
-      // cannot obscure them.
-      for (var i = 0; i < profiles.length; i++)
-        if (profiles[i].id == starredProfileId)
-          ProfileAuthorStarBadge(
-            avatarSize: avatarSize,
-            slotEnd: width - i * step - avatarSize,
-          ),
-      if (presence != null)
-        for (var i = 0; i < profiles.length; i++)
-          PositionedDirectional(
-            start: i * step + avatarSize - dotSize,
-            bottom: 0,
-            child: _PresenceDotSlot(
-              userId: profiles[i].id,
-              size: dotSize,
-              presence: presence,
-            ),
-          ),
-    ];
+          if (presence != null)
+            for (var i = 0; i < profiles.length; i++)
+              PositionedDirectional(
+                start: i * step + avatarSize - dotSize,
+                bottom: 0,
+                child: _PresenceDotSlot(
+                  userId: profiles[i].id,
+                  size: dotSize,
+                  presence: presence,
+                ),
+              ),
+        ];
+      },
+    );
 
-    final pile = SizedBox(
-      width: width,
-      height: avatarSize,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: stackChildren,
-      ),
-    );
-    Widget labelled(String text) => Semantics(
-      container: true,
-      label: text,
-      // Avatars/Text still publish semantics; keep a single merged node on web.
-      child: ExcludeSemantics(child: pile),
-    );
-    if (presence == null) return labelled(label);
-    // The dot is colour only: say "N online" too (U093 review).
+    if (presence == null) return pile();
     return BlocSelector<PresenceCubit, Map<String, UserPresenceStatus>, int>(
       bloc: presence,
       selector: (state) => onlineCount(state, profiles),
-      builder: (context, online) {
-        final onlineText = online == 0
-            ? null
-            : L10n.of(context)?.facepileOnlineCount(online);
-        return labelled(onlineText == null ? label : '$label, $onlineText');
-      },
+      builder: (context, online) => pile(
+        online == 0 ? null : L10n.of(context)?.facepileOnlineCount(online),
+      ),
     );
   }
 
@@ -180,14 +96,6 @@ class OverlappingPeopleAvatars extends StatelessWidget {
     } on ProviderNotFoundException {
       return null;
     }
-  }
-
-  static String _defaultSemanticsLabel(int visibleCount, int overflowCount) {
-    final people = visibleCount == 1 ? '1 person' : '$visibleCount people';
-    if (overflowCount <= 0) {
-      return people;
-    }
-    return '$people, $overflowCount more';
   }
 }
 

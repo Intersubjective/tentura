@@ -27,7 +27,6 @@ import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
-import 'package:tentura/features/my_work/ui/widget/compact_forwarder_avatars.dart';
 
 import '../../domain/entity/inbox_provenance.dart';
 import 'attention_mini_card.dart';
@@ -833,7 +832,8 @@ class RequestAttentionCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CompactForwarderAvatars(
+          TenturaAvatarStack(
+            max: noteLess.length,
             profiles: [
               for (final sender in noteLess)
                 _profileOf(sender.id, sender.displayName, sender.imageId),

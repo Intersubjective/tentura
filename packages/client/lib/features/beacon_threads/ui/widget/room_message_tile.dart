@@ -11,6 +11,7 @@ import 'package:readmore/readmore.dart' show Annotation;
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/components/tentura_avatar.dart';
+import 'package:tentura/design_system/components/tentura_avatar_stack.dart';
 import 'package:tentura/design_system/components/tentura_focus_ring.dart';
 import 'package:tentura/design_system/components/tentura_type_label.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
@@ -3078,107 +3079,36 @@ class _RoomReactionChipPill extends StatelessWidget {
           emoji,
           style: theme.textTheme.titleMedium?.copyWith(height: 1),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: kReactionChipEmojiGap),
         if (reactors.isNotEmpty)
-          _ReactorAvatarStrip(profiles: reactors)
+          BlocSelector<ProfileCubit, ProfileState, String>(
+            selector: (state) => state.profile.id,
+            builder: (context, viewerId) => SizedBox(
+              height:
+                  kReactorAvatarStripSize + kReactorAvatarStripRingAllowance,
+              child: Center(
+                widthFactor: 1,
+                child: TenturaAvatarStack(
+                  profiles: reactors,
+                  size: kReactorAvatarStripSize,
+                  overlap: kReactorAvatarStripOverlap,
+                  max: kReactorAvatarStripMaxVisible,
+                  selfUserId: viewerId,
+                  faceBuilder: (context, profile) => TenturaAvatar.tiny(
+                    profile: profile,
+                    size: kReactorAvatarStripSize,
+                    isSelf: SelfUserHighlight.profileIsSelf(profile, viewerId),
+                  ),
+                ),
+              ),
+            ),
+          )
         else
           Text(
             '$count',
             style: theme.textTheme.labelMedium?.copyWith(height: 1),
           ),
       ],
-    );
-  }
-}
-
-class _ReactorAvatarStrip extends StatelessWidget {
-  const _ReactorAvatarStrip({required this.profiles});
-
-  final List<Profile> profiles;
-
-  static const double _size = 16;
-
-  static const double _overlap = 4;
-
-  static const int _maxVisible = 3;
-
-  static const double _step = _size - _overlap;
-
-  /// Stack height: room for `AvatarRated` plus up to 2px ring (self highlight).
-  static const double _stackCross = _size + 4;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final n = profiles.length;
-    if (n == 0) {
-      return const SizedBox.shrink();
-    }
-
-    final overflow = n > _maxVisible ? n - _maxVisible : 0;
-    final visible = profiles.take(_maxVisible).toList();
-    final extraSlots = overflow > 0 ? 1 : 0;
-    final width = _size + (visible.length + extraSlots - 1) * _step;
-
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      buildWhen: (p, c) => p.profile.id != c.profile.id,
-      builder: (context, state) {
-        final theme = Theme.of(context);
-        final ringColor = scheme.surfaceContainerLowest;
-
-        return SizedBox(
-          width: width,
-          height: _stackCross,
-          child: Stack(
-            alignment: Alignment.centerLeft,
-            clipBehavior: Clip.none,
-            children: [
-              for (var i = 0; i < visible.length; i++)
-                Positioned(
-                  left: i * _step,
-                  top: 0,
-                  bottom: 0,
-                  child: Align(
-                    child: TenturaAvatar.tiny(
-                      profile: visible[i],
-                      size: _size,
-                      isSelf: SelfUserHighlight.profileIsSelf(
-                        visible[i],
-                        state.profile.id,
-                      ),
-                    ),
-                  ),
-                ),
-              if (overflow > 0)
-                Positioned(
-                  left: visible.length * _step,
-                  top: 0,
-                  bottom: 0,
-                  child: Align(
-                    child: Container(
-                      width: _size,
-                      height: _size,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: scheme.surfaceContainerHigh,
-                        border: Border.all(color: ringColor),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '+$overflow',
-                        style: theme.textTheme.labelMedium!.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurfaceVariant,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
     );
   }
 }
