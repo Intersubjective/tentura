@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 ///
 /// Allowed binds for timestamptz parameters:
 /// - `Variable(PgDateTime(...), PgTypes.timestampWithTimezone)`
+///   directly or through a typed helper in the same file
 /// - `Variable(TypedValue(Type.timestampTz, ...))`
 /// - ISO-8601 `Variable<String>(...)` **only when** the SQL casts `$N::timestamptz`
 /// - SQL `now()` with no bind
@@ -22,18 +23,21 @@ void main() {
   final repoRoot = Directory('lib/data/repository');
   assert(repoRoot.existsSync(), 'run from packages/server');
 
-  final dartFiles = repoRoot
-      .listSync(recursive: true)
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.dart'))
-      .toList()
-    ..sort((a, b) => a.path.compareTo(b.path));
+  final dartFiles =
+      repoRoot
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
 
   test('forbids Variable<DateTime> in data repositories', () {
     final hits = <String>[];
     for (final file in dartFiles) {
       final text = file.readAsStringSync();
-      for (final match in RegExp(r'Variable\s*<\s*DateTime\s*>').allMatches(text)) {
+      for (final match in RegExp(
+        r'Variable\s*<\s*DateTime\s*>',
+      ).allMatches(text)) {
         final line = _lineNumber(text, match.start);
         hits.add('${file.path}:$line');
       }
@@ -78,10 +82,7 @@ void main() {
           final windowStart = match.start;
           final windowEnd = (match.end + 400).clamp(0, text.length);
           final nearby = text.substring(windowStart, windowEnd);
-          final hasSafeTypedBind = nearby.contains('PgDateTime') ||
-              nearby.contains('Type.timestampTz') ||
-              nearby.contains('PgTypes.timestampWithTimezone');
-          if (!hasSafeTypedBind) {
+          if (!_hasSafeTypedBind(text, nearby)) {
             hits.add(
               '${file.path}:$line (column ${match.group(1)} vs \$$param '
               'without ::timestamptz cast or typed Variable nearby)',
@@ -100,6 +101,57 @@ void main() {
     },
   );
 
+  test('recognizes a typed helper called in the variables list', () {
+    const nearby = r"""
+expires_at > $6
+''',
+      variables: [Variable.withString(path), _bindTimestamp(now)],
+    );
+""";
+    const helper = '''
+static Variable<PgDateTime> _bindTimestamp(DateTime date) =>
+    Variable(PgDateTime(date), PgTypes.timestampWithTimezone);
+''';
+    expect(_hasSafeTypedBind('$nearby\n$helper', nearby), isTrue);
+    expect(_hasSafeTypedBind(nearby, nearby), isFalse);
+    final untypedHelper = helper.replaceFirst(
+      'PgTypes.timestampWithTimezone',
+      'otherType',
+    );
+    expect(_hasSafeTypedBind('$nearby\n$untypedHelper', nearby), isFalse);
+
+    final otherBind = nearby.replaceFirst(
+      '_bindTimestamp(now)',
+      'Variable(now)',
+    );
+    expect(_hasSafeTypedBind('$otherBind\n$helper', otherBind), isFalse);
+    final laterCall = '$otherBind\n$nearby';
+    expect(_hasSafeTypedBind('$laterCall\n$helper', laterCall), isFalse);
+  });
+}
+
+bool _hasSafeTypedBind(String source, String nearby) {
+  if (nearby.contains('PgDateTime') ||
+      nearby.contains('Type.timestampTz') ||
+      nearby.contains('PgTypes.timestampWithTimezone')) {
+    return true;
+  }
+
+  // Follow helper calls in this statement's variables list. The declaration
+  // can be outside the SQL window, but must return an explicit timestamp bind.
+  final statement = nearby.split(';').first;
+  final variables = RegExp(
+    r'\bvariables\s*:\s*\[([^\]]*)\]',
+  ).firstMatch(statement)?.group(1);
+  if (variables == null) return false;
+
+  final helpers = RegExp(
+    r'\bVariable\s*<\s*PgDateTime\s*>\s+(\w+)\s*\([^)]*\)'
+    r'\s*=>\s*Variable\s*\([^;]*,\s*PgTypes\.timestampWithTimezone\s*,?\s*\)',
+  ).allMatches(source).map((match) => match.group(1)).toSet();
+  return RegExp(
+    r'(?:^|,)\s*(\w+)\s*\(',
+  ).allMatches(variables).any((call) => helpers.contains(call.group(1)));
 }
 
 int _lineNumber(String text, int offset) {
