@@ -28,8 +28,8 @@
 # uses CI's file selector for the serial multi-connection PostgreSQL check.
 # Scoped runs use a subdirectory of the selected TMPDIR, even when it was
 # supplied by the caller. Their sweeps stay within that lane. Dart tests
-# using the default TMPDIR get a private workspace so flat sweeps from
-# older checkouts cannot remove an active compiler kernel.
+# always get a private workspace so flat sweeps from older checkouts cannot
+# remove an active compiler kernel from a shared TMPDIR.
 #
 # TENTURA_TEST_LANE selects the cpu or shared-instance queue. Unclassified
 # commands take both locks. TENTURA_TEST_LOCK overrides the queue path;
@@ -888,7 +888,7 @@ main() {
   # fd 7 is reserved for the workspace lease passed to the reaper.
   exec 7<&-
   if (( ! sweep_only )) && (( ${#cmd[@]} == 0 )); then usage; fi
-  if [[ ! -v TMPDIR && "${cmd[0]:-}" && "${cmd[0]##*/}" == dart && "${cmd[1]:-}" == test ]]; then
+  if [[ "${cmd[0]:-}" && "${cmd[0]##*/}" == dart && "${cmd[1]:-}" == test ]]; then
     private_dart_workspace=1
   fi
   # A nested wrapper with no requested lane reuses its caller's lock.

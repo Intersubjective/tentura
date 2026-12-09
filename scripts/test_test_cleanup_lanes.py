@@ -105,7 +105,7 @@ class TestCleanupLanes(unittest.TestCase):
         for lane, (tmpdir, run_id, marker) in lanes.items():
             ready = self.repo.root / f"{lane}.pid"
             sleeper = subprocess.Popen(
-                [str(executable), "frontend_server_aot.dart.snapshot", "--standin-compiler", str(ready)],
+                [str(executable), "--standin-compiler", str(ready)],
                 env={**self.repo.env, "TMPDIR": tmpdir, "TENTURA_TEST_LANE": lane,
                      "TENTURA_TEST_CLEANUP_RUN": run_id},
                 start_new_session=True,
@@ -126,12 +126,35 @@ class TestCleanupLanes(unittest.TestCase):
             self.assertIn(tag, Path(f"/proc/{sleeper.pid}/environ").read_bytes().split(b"\0"))
 
         live, stale = sleepers["shared-instance"], sleepers["cpu"]
+        # A concurrent unscoped sweep must leave the fixture processes alone.
+        unscoped = self.repo.run("bash", WRAPPER, "--sweep-only")
+        self.assertEqual(unscoped.returncode, 0, unscoped.stderr)
+        self.assertIsNone(live.poll(), unscoped.stderr)
+        self.assertIsNone(stale.poll(), unscoped.stderr)
+
+        # Advertise compiler argv only inside the CPU sweep's fixture view.
+        # Keep the PIDs, environments, lane markers and signals real.
+        fixture_path = self.repo.root / "bin"
+        (fixture_path / "sitecustomize.py").write_text(f"""
+from pathlib import Path
+
+read_bytes = Path.read_bytes
+compiler_paths = ("/proc/{live.pid}/cmdline", "/proc/{stale.pid}/cmdline")
+
+def read_fixture_proc(path):
+    argv = read_bytes(path)
+    if str(path) in compiler_paths:
+        return b"frontend_server_aot.dart.snapshot\\0" + argv
+    return argv
+
+Path.read_bytes = read_fixture_proc
+""")
         status = self.repo.run(
             "bash", WRAPPER, "--timeout", "6s", "--", "bash", "-c",
             'printf "%s\\n%s\\n" "$TMPDIR" "$TENTURA_TEST_CLEANUP_RUN"\n'
             'awk \'{print $3}\' "/proc/$1/stat" 2>/dev/null || echo gone',
             "stat-probe", str(live.pid),
-            env={"TENTURA_TEST_LANE": "cpu"},
+            env={"TENTURA_TEST_LANE": "cpu", "PYTHONPATH": str(fixture_path)},
         )
         self.assertEqual(status.returncode, 0, status.stderr)
         tmpdir, run_id, live_at_start = status.stdout.splitlines()
@@ -143,12 +166,12 @@ class TestCleanupLanes(unittest.TestCase):
         self.assertIsNotNone(stale.poll(), status.stderr)
 
     def test_sweep_preserves_kernels_owned_outside_its_pid_view(self):
-        self.repo.hold("unit")
+        self.repo.hold("client")
         owner, owner_log = self.repo.start(
             "kernel-owner", "bash", WRAPPER, "--no-lock", "--timeout", "15s",
-            "--", "dart", "test",
+            "--", "flutter", "test",
         )
-        self.repo.wait_for(self.repo.event("unit", "start").is_file,
+        self.repo.wait_for(self.repo.event("client", "start").is_file,
                            reason="The wrapped test owner did not start.")
         shared = self.repo.root / "tmp"
         private = self.repo.root / "private"
@@ -171,7 +194,7 @@ class TestCleanupLanes(unittest.TestCase):
             self.assertTrue(output.exists(), sweep.stderr)
             self.assertEqual(output.read_bytes(), b"compiled kernel")
         finally:
-            self.repo.release("unit")
+            self.repo.release("client")
 
         self.assertEqual(owner.wait(timeout=6), 0, owner_log.read_text())
         self.repo.wait_for(lambda: not kernel.exists(),
@@ -179,7 +202,16 @@ class TestCleanupLanes(unittest.TestCase):
 
     def test_default_dart_run_keeps_its_kernel_outside_the_flat_sweep(self):
         runtime = self.repo.root / "tmp"
-        shared = runtime / "tentura-test-tmp"
+        self.assert_dart_kernel_survives_flat_sweep(
+            runtime / "tentura-test-tmp",
+            prefix=("env", "-u", "TMPDIR", "-u", "CI"),
+            env={"XDG_RUNTIME_DIR": str(runtime), "TENTURA_TEST_TMP_MIN_MB": "1"},
+        )
+
+    def test_explicit_dart_tmpdir_keeps_its_kernel_outside_the_flat_sweep(self):
+        self.assert_dart_kernel_survives_flat_sweep(self.repo.root / "tmp")
+
+    def assert_dart_kernel_survives_flat_sweep(self, shared, *, prefix=(), env=None):
         ready = self.repo.root / "kernel.ready"
         self.repo.write_command("stat", "#!/bin/sh\nprintf 'tmpfs\\n'\n")
         self.repo.write_command("dart", """#!/bin/sh
@@ -187,17 +219,15 @@ set -eu
 kernel="$TMPDIR/dart_test.kernel.repro"
 mkdir "$kernel"
 printf 'compiled kernel' >"$kernel/test.dart_4.dill"
+printf 'All tests passed!\\n'
 printf '%s' "$TMPDIR" >"$LANE_TEST_FIXTURES/kernel.ready"
 while [ ! -e "$LANE_TEST_FIXTURES/unit.release" ]; do sleep 0.05; done
-test -s "$kernel/test.dart_4.dill"
+cp "$kernel/test.dart_4.dill" "$LANE_TEST_FIXTURES/cached.dill"
 """)
         owner, log = self.repo.start(
-            "private-dart", "env", "-u", "TMPDIR", "-u", "CI", "bash", WRAPPER,
+            "private-dart", *prefix, "bash", WRAPPER,
             "--timeout", "8s", "--", "dart", "test",
-            env={
-                "XDG_RUNTIME_DIR": str(runtime),
-                "TENTURA_TEST_TMP_MIN_MB": "1",
-            },
+            env=env,
         )
         self.repo.wait_for(ready.is_file, reason="The compiler fixture did not start.")
         workspace = Path(ready.read_text())
@@ -208,8 +238,7 @@ test -s "$kernel/test.dart_4.dill"
         if flat_kernel.exists():
             (flat_kernel / "test.dart_4.dill").unlink()
             flat_kernel.rmdir()
-
-        abandoned = workspace.parent / "tentura-dart-test.abandoned"
+        abandoned = shared / ".dart-test-runs" / "tentura-dart-test.abandoned"
         (abandoned / "dart_test.kernel.abandoned").mkdir(parents=True)
         sweep = self.repo.run(
             "bash", WRAPPER, "--no-lock", "--sweep-only",
@@ -218,9 +247,11 @@ test -s "$kernel/test.dart_4.dill"
         )
         self.assertEqual(sweep.returncode, 0, sweep.stderr)
         self.assertFalse(abandoned.exists(), sweep.stderr)
-        self.assertTrue((kernel / "test.dart_4.dill").is_file(), sweep.stderr)
+        kernel_survived = (kernel / "test.dart_4.dill").is_file()
         (self.repo.root / "unit.release").touch()
         self.assertEqual(owner.wait(timeout=8), 0, log.read_text())
+        self.assertTrue(kernel_survived, sweep.stderr)
+        self.assertEqual((self.repo.root / "cached.dill").read_bytes(), b"compiled kernel")
         self.repo.wait_for(lambda: not workspace.exists(),
                            reason="The Dart workspace was not reclaimed.")
 
