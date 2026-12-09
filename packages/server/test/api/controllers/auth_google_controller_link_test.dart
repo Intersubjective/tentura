@@ -98,9 +98,6 @@ final class _FakeSessionRepository implements SessionRepositoryPort {
 
   @override
   Future<void> revokeAllForAccount(String accountId) async {}
-
-  @override
-  Future<void> revokeByCredentialId(String credentialId) async {}
 }
 
 void main() {

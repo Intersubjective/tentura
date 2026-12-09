@@ -19,8 +19,8 @@ import '_use_case_base.dart';
 /// account. Verified-contact unification may auto-link new credentials when
 /// an authoritative contact matches exactly one existing account. Removal policy
 /// (cannot remove the last credential) is enforced in [UserRepositoryPort].
-/// Removing a credential does **not** yet revoke its live sessions — JWTs are
-/// stateless and expire in ~1h; immediate revocation is owed.
+/// [UserRepositoryPort.removeCredential] revokes the credential's live sessions
+/// before deleting its row, in the same transaction.
 @Injectable(order: 2)
 final class CredentialCase extends UseCaseBase {
   CredentialCase(

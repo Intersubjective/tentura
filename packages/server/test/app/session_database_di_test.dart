@@ -240,7 +240,6 @@ void main() {
           );
           await sessions.revokeByTokenHash('token-hash');
           await sessions.revokeAllForAccount('Uisolated');
-          await sessions.revokeByCredentialId('Cisolated');
 
           expect(
             mainExecutor.statements,
