@@ -591,6 +591,50 @@ class TenturaTopBar {
 }
 
 @reflectiveTest
+class ImmersiveTopBarExemptionsTest extends AnalysisRuleTest {
+  @override
+  String get testPackageRootPath => '$workspaceRootPath/packages/client';
+
+  @override
+  String get testFileName =>
+      'features/beacon_threads/ui/widget/room_attachment_widgets.dart';
+
+  @override
+  void setUp() {
+    rule = UseTenturaTopBar();
+    super.setUp();
+  }
+
+  Future<void>
+  test_preserves_immersive_exemptions_and_reports_room_app_bar() async {
+    const source = '''
+final a = const AppBar();
+class AppBar {
+  const AppBar();
+}
+''';
+    final diagnostic = lint(source.indexOf('AppBar'), 6);
+    final ordinaryView = newFile(
+      '$testPackageLibPath/ui/widget/document_viewer.dart',
+      source,
+    );
+    await assertDiagnosticsInFile(ordinaryView.path, [diagnostic]);
+
+    for (final path in [
+      'ui/widget/beacon_gallery_viewer.dart',
+      'ui/widget/tentura_fullscreen_image_viewer.dart',
+      'features/geo/ui/dialog/choose_location_dialog.dart',
+      'ui/dialog/qr_scan_dialog.dart',
+    ]) {
+      final file = newFile('$testPackageLibPath/$path', source);
+      await assertNoDiagnosticsInFile(file.path);
+    }
+
+    await assertDiagnostics(source, [diagnostic]);
+  }
+}
+
+@reflectiveTest
 class NoRawCircularProgressInFeaturesTest extends AnalysisRuleTest {
   @override
   String get testFileName =>
@@ -697,5 +741,6 @@ void main() {
     defineReflectiveTests(NoRouterImportOutsideAppTest);
     defineReflectiveTests(NoRouterImportOutsideAppInAppTest);
     defineReflectiveTests(UseTenturaTopBarTest);
+    defineReflectiveTests(ImmersiveTopBarExemptionsTest);
   });
 }

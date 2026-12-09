@@ -24,7 +24,10 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
 import 'package:tentura_root/domain/enums.dart';
+
+import '../../support/fullscreen_photo_viewer_expectations.dart';
 
 class _FakePlatformRepository implements PlatformRepositoryPort {
   @override
@@ -181,9 +184,22 @@ void main() {
       );
     });
 
-    testWidgets('tapping a quoted photo opens the viewer and leaves the quote '
-        'collapsed on $name', (tester) async {
+    testWidgets('tapping the second quoted photo opens the viewer and leaves the '
+        'quote collapsed on $name', (tester) async {
       await _pumpTile(tester, size, _message());
+      await tester.tap(
+        find.descendant(
+          of: _quoteAlbum,
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+      );
+      // The bubble waits for a possible quick reaction after either tap.
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: _quoteAlbum, matching: find.text('2/3')),
+        findsOneWidget,
+      );
       await tester.tap(
         find.descendant(of: _quoteAlbum, matching: find.byType(Image)).first,
       );
@@ -191,16 +207,25 @@ void main() {
       // kDoubleTapTimeout before the photo's own tap wins.
       await tester.pump(kDoubleTapTimeout);
       await tester.pumpAndSettle();
-      final gallery = find.byType(RoomAttachmentFullscreenGallery);
-      expect(gallery, findsOneWidget);
+      final gallery = find.byType(TenturaFullscreenImageViewer);
+      expectOnlySharedFullscreenPhotoViewer();
       expect(
-        tester.widget<RoomAttachmentFullscreenGallery>(gallery).initialIndex,
-        0,
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('2 / 3'),
+        ),
+        findsOneWidget,
       );
-      expect(find.text('1 / 3'), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close));
+      expect(find.byIcon(Icons.close), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byType(BackButton),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(gallery, findsNothing);
+      expect(find.byType(RoomMessageTile), findsOneWidget);
       expect(find.text('Open'), findsNothing);
       expect(find.textContaining('The venue moved'), findsOneWidget);
     });
