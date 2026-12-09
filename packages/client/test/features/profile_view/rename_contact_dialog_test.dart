@@ -181,7 +181,8 @@ void main() {
   testWidgets('a failed rename on a small phone can be retried in place', (
     tester,
   ) async {
-    await usePhoneSurface(tester);
+    await tester.binding.setSurfaceSize(kPhoneSurface);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(loadBundledBodyFont);
     const locale = Locale('ru');
     final copy = lookupL10n(locale);

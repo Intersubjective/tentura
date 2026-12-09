@@ -111,8 +111,8 @@ class TenturaStatusPill extends StatelessWidget {
 class TenturaStatusLine extends StatelessWidget {
   const TenturaStatusLine({
     required this.slot1,
-    this.slot2,
     required this.slot1Tone,
+    this.slot2,
     this.slot2Tone,
     this.maxLines,
     this.overflow = TextOverflow.ellipsis,

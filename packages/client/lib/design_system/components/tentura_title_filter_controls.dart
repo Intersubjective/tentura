@@ -12,10 +12,10 @@ import 'tentura_top_bar_control.dart';
 class TenturaTitleFilterControls extends StatelessWidget {
   const TenturaTitleFilterControls({
     required this.title,
-    this.showTitle = true,
     required this.filterLabel,
     required this.filterTooltip,
     required this.onFilterPressed,
+    this.showTitle = true,
     this.trailingControl,
     super.key,
   });

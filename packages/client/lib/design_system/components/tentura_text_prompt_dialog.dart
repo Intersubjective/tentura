@@ -26,35 +26,47 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
     required this.maxLength,
     required this.maxLines,
     required this.validator,
+    required this.errorBuilder,
     required this.confirmLabel,
+    required this.adaptive,
+    required this.submitOnDone,
+    required this.onTapOutside,
     required this.secondaryAction,
     required this.onSubmit,
   });
 
   final String title;
   final List<String> introLines;
-  final String fieldLabel;
+  final String? fieldLabel;
   final String? helper;
   final String initialValue;
   final int maxLength;
   final int maxLines;
   final FormFieldValidator<String>? validator;
+  final FormFieldErrorBuilder? errorBuilder;
   final String confirmLabel;
+  final bool adaptive;
+  final bool submitOnDone;
+  final TapRegionCallback? onTapOutside;
   final ({String label, Future<T?> Function() run})? secondaryAction;
   final Future<T?> Function(String) onSubmit;
 
   static Future<T?> show<T extends Object>({
     required BuildContext context,
     required String title,
-    required String fieldLabel,
     required int maxLength,
     required String confirmLabel,
     required Future<T?> Function(String) onSubmit,
     List<String> introLines = const [],
+    String? fieldLabel,
     String? helper,
     String initialValue = '',
     int maxLines = 1,
     FormFieldValidator<String>? validator,
+    FormFieldErrorBuilder? errorBuilder,
+    bool adaptive = false,
+    bool submitOnDone = true,
+    TapRegionCallback? onTapOutside,
     String? secondaryLabel,
     Future<T?> Function()? onSecondary,
   }) {
@@ -64,7 +76,8 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
       (secondaryLabel == null) == (onSecondary == null),
       'A secondary action requires both a label and a callback.',
     );
-    return showDialog<T>(
+    final showPrompt = adaptive ? showAdaptiveDialog<T> : showDialog<T>;
+    return showPrompt(
       context: context,
       builder: (_) => TenturaTextPromptDialog<T>._(
         title: title,
@@ -75,7 +88,11 @@ class TenturaTextPromptDialog<T extends Object> extends StatefulWidget {
         maxLength: maxLength,
         maxLines: maxLines,
         validator: validator,
+        errorBuilder: errorBuilder,
         confirmLabel: confirmLabel,
+        adaptive: adaptive,
+        submitOnDone: submitOnDone,
+        onTapOutside: onTapOutside,
         secondaryAction: secondaryLabel != null && onSecondary != null
             ? (label: secondaryLabel, run: onSecondary)
             : null,
@@ -154,13 +171,18 @@ class _TenturaTextPromptDialogState<T extends Object>
       ],
       buildCounter: tenturaCodeUnitCounter(() => _controller.text),
       validator: widget.validator,
-      onFieldSubmitted: singleLine ? (_) => _submit() : null,
+      errorBuilder: widget.errorBuilder,
+      onFieldSubmitted: singleLine && widget.submitOnDone
+          ? (_) => _submit()
+          : null,
+      onTapOutside: widget.onTapOutside,
     );
     final error = _error;
 
+    final dialog = widget.adaptive ? AlertDialog.adaptive : AlertDialog.new;
     return PopScope(
       canPop: !_busy,
-      child: AlertDialog(
+      child: dialog(
         scrollable: true,
         insetPadding: EdgeInsets.symmetric(
           horizontal: tt.screenHPadding,
@@ -175,12 +197,14 @@ class _TenturaTextPromptDialogState<T extends Object>
             children: [
               for (final line in widget.introLines) Text(line, style: muted),
               if (widget.introLines.isNotEmpty) SizedBox(height: tt.sectionGap),
-              Text(widget.fieldLabel, style: theme.textTheme.bodyMedium),
+              if (widget.fieldLabel case final label?)
+                Text(label, style: theme.textTheme.bodyMedium),
               if (widget.helper case final helper?) ...[
-                SizedBox(height: tt.tightGap),
+                if (widget.fieldLabel != null) SizedBox(height: tt.tightGap),
                 Text(helper, style: muted),
               ],
-              SizedBox(height: tt.rowGap),
+              if (widget.fieldLabel != null || widget.helper != null)
+                SizedBox(height: tt.rowGap),
               if (singleLine)
                 field
               else
