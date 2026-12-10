@@ -263,8 +263,9 @@ MyWorkCardViewModel _withParentLinkFrom(
 /// Merges [serverCards] with local cards for [preferIds].
 ///
 /// A preferred local card fills in for a server row that is missing, and
-/// replaces one whose Request is not newer than the local copy (a read that
-/// still serves the pre-mutation snapshot).
+/// replaces one whose Request is older than the local copy (a read that
+/// still serves the pre-mutation snapshot). At the same timestamp, use the
+/// enriched server card: the read has caught up with the local mutation.
 List<MyWorkCardViewModel> mergeMyWorkDeskCards({
   required List<MyWorkCardViewModel> serverCards,
   required List<MyWorkCardViewModel> localCards,
@@ -279,7 +280,7 @@ List<MyWorkCardViewModel> mergeMyWorkDeskCards({
     for (final id in preferIds)
       if (localById[id] case final local?)
         if (serverById[id] case final server?
-            when server.beacon.updatedAt.isAfter(local.beacon.updatedAt))
+            when !server.beacon.updatedAt.isBefore(local.beacon.updatedAt))
           ...const <MyWorkCardViewModel>[]
         else
           // #487 — the local copy is the fresher Request, but only the

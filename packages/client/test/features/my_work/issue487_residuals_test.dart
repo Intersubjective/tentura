@@ -134,22 +134,32 @@ void main() {
       updatedAt: DateTime(2026, 10, 2),
     );
 
-    test('a local card kept over the server row takes its parent link', () {
-      final local = upsertAuthoredMyWorkCard(const [], child);
-      final server = _authored(child).copyWith(
-        parentBeaconId: _parentId,
-        parentTitle: _parentTitle,
-      );
+    test(
+      'a stale draft row keeps the local publication and adds its parent link',
+      () {
+        final local = upsertAuthoredMyWorkCard(const [], child);
+        final server =
+            _authored(
+              child.copyWith(
+                updatedAt: child.updatedAt.subtract(const Duration(seconds: 1)),
+                status: BeaconStatus.draft,
+              ),
+            ).copyWith(
+              parentBeaconId: _parentId,
+              parentTitle: _parentTitle,
+            );
 
-      final merged = mergeMyWorkDeskCards(
-        serverCards: [server],
-        localCards: local,
-        preferIds: {_childId},
-      );
+        final merged = mergeMyWorkDeskCards(
+          serverCards: [server],
+          localCards: local,
+          preferIds: {_childId},
+        );
 
-      expect(merged.single.parentBeaconId, _parentId);
-      expect(merged.single.parentTitle, _parentTitle);
-    });
+        expect(merged.single.beacon.status, BeaconStatus.open);
+        expect(merged.single.parentBeaconId, _parentId);
+        expect(merged.single.parentTitle, _parentTitle);
+      },
+    );
 
     test('an edit keeps the parent link the list already read', () {
       final loaded = _authored(child).copyWith(
