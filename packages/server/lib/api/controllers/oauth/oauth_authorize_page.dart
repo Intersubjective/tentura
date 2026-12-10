@@ -215,7 +215,7 @@ String _renderConsent(
             'обсуждениях, передаётся вашему провайдеру ИИ. Текст от других '
             'людей может попытаться манипулировать помощником. Вы отвечаете '
             'за его действия. Вы можете ограничить или отозвать доступ в любое '
-            'время в разделе «Вход и доступ» в настройках.'
+            'время в разделе «Входы и доступы» в настройках.'
       : 'The assistant acts as you and can do what you can. What it reads, '
             'including other members’ messages in your discussions, goes to '
             'your AI provider. Text from others can try to manipulate it. '

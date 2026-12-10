@@ -92,6 +92,24 @@ IN ACCESS EXCLUSIVE MODE
       },
     );
 
+    test(
+      'a revoked bearer cannot mint a session on a bearer-only route',
+      () async {
+        final issued = await harness.issue(
+          credentialId: await harness.addCredential(),
+        );
+        await harness.logout(issued.cookie);
+
+        final reply = await harness.request(
+          'POST',
+          '/api/v2/session/from-bearer',
+          bearer: issued.jwt,
+        );
+
+        expect(reply.statusCode, 401);
+      },
+    );
+
     test('logout invalidates an already-issued GraphQL bearer', () async {
       final issued = await harness.issue(
         credentialId: await harness.addCredential(),

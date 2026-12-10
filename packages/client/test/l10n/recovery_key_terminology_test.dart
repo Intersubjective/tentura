@@ -148,7 +148,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text(ru.signInMethods), findsOneWidget);
+      expect(find.text(ru.signInsAndAccess), findsOneWidget);
       expect(find.text('Ключ восстановления'), findsWidgets);
       expect(tester.takeException(), isNull);
     },

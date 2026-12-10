@@ -1024,15 +1024,22 @@ async function main() {
 
     try {
       let preview;
+      let previewFailure;
       // A brand-new signup already redeemed the invite. Its Request context
       // comes from the preview saved in this tab before signing in.
       if (code && !(newSignup && profile)) {
-        preview = await fetchPreview(code, requestId);
-        track('preview_loaded', {
-          codeStatus: preview.codeStatus,
-          callerStatus: preview.callerStatus,
-          hasBeacon: Boolean(preview.beacon),
-        });
+        try {
+          preview = await fetchPreview(code, requestId);
+          track('preview_loaded', {
+            codeStatus: preview.codeStatus,
+            callerStatus: preview.callerStatus,
+            hasBeacon: Boolean(preview.beacon),
+          });
+        } catch (e) {
+          // A failed preview must not block name onboarding for a signed-in
+          // return; it still ends in the error state on every other path.
+          previewFailure = e;
+        }
       }
 
       // Used links keep their existing direct handoff or closure message.
@@ -1059,6 +1066,8 @@ async function main() {
         });
         return;
       }
+
+      if (previewFailure) throw previewFailure;
 
       if (!preview) {
         renderNoInvite();

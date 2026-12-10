@@ -38,6 +38,11 @@ class AuthMiddleware {
             _log.warning('JWT verification failed', e);
             return Response.unauthorized(null);
           }
+          // A signed JWT whose session or credential was revoked must not
+          // reach bearer-only routes (it could mint a new session).
+          if (!await _authCase.isAccessJwtActive(jwt)) {
+            return Response.unauthorized(null);
+          }
           return await innerHandler(
             request.change(context: {kContextJwtKey: jwt}),
           );

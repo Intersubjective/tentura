@@ -140,6 +140,23 @@ GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=GOCSPX-...
 OAUTH_PRELOAD_ENABLED=true
 
+# === REVERSE PROXY ===
+# Caddy reaches Tentura over the compose `frontend` network. Without this the
+# server rate-limits per proxy address, so every email sign-in on the host shares
+# one bucket. Use the actual subnet: `docker network inspect tentura_frontend`.
+TRUSTED_PROXY_CIDRS=172.19.0.0/16
+
+# === AGENT API (MCP + OAuth, off by default) ===
+# Both reach the container through compose.prod.yaml. When on, /mcp and the
+# OAuth routes are registered (404 when off). Before turning it on for a host
+# other than tentura.io, register that host's resource (m0365 seeds only
+# https://tentura.io/mcp):
+#   INSERT INTO public.oauth_resource (uri, scopes)
+#   SELECT 'https://<SERVER_NAME>/mcp', scopes FROM public.oauth_resource
+#   WHERE uri = 'https://tentura.io/mcp';
+# AGENT_API_ENABLED=true
+# AGENT_TERMS_VERSION=1
+
 # === FIREBASE FCM (server Admin SDK — push notifications only) ===
 # These are server-side credentials from the service account JSON.
 # Client-side Web SDK values (FB_API_KEY, FB_APP_ID, etc.) go in CLIENT_DART_DEFINES, not here.

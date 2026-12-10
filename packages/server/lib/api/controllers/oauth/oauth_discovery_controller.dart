@@ -28,6 +28,7 @@ final class OAuthDiscoveryController {
         .resolve(AgentClientRegistrationController.path)
         .toString(),
     'revocation_endpoint': _issuer.resolve(revokePath).toString(),
+    'response_types_supported': ['code'],
     'code_challenge_methods_supported': ['S256'],
     'client_id_metadata_document_supported': true,
     'token_endpoint_auth_methods_supported': ['none'],

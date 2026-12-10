@@ -91,6 +91,10 @@ ON CONFLICT (uri) DO UPDATE SET scopes = EXCLUDED.scopes
         expect(metadata, containsPair('issuer', origin));
         expect(
           metadata,
+          containsPair('response_types_supported', ['code']),
+        );
+        expect(
+          metadata,
           containsPair('code_challenge_methods_supported', ['S256']),
         );
         expect(
