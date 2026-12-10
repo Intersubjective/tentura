@@ -307,12 +307,12 @@ FROM public.person_private_avatar WHERE owner_id = @owner
       );
       addTearDown(merged.cancel);
 
+      // LISTEN registers with Postgres, but StreamIterator only subscribes on
+      // moveNext. The merge can commit before signup returns the access token.
+      final mergeCompleted = merged.moveNext();
       final accountId = await api.signUpByEmail(invite);
       final account = {'userId': accountId};
-      expect(
-        await merged.moveNext().timeout(const Duration(seconds: 15)),
-        isTrue,
-      );
+      expect(await mergeCompleted.timeout(const Duration(seconds: 15)), isTrue);
       expect(
         await writer.execute(
           Sql.named('SELECT merged_user_id FROM public.phantom WHERE id = @id'),
