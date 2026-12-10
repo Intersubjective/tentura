@@ -23,6 +23,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/reaction_quick_picker.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 
 import 'package:tentura/ui/bloc/state_base.dart';
@@ -554,7 +555,9 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
         builder: (context, state) {
           final cubit = context.read<RoomCubit>();
           final isThreadMode = state.threadItemId != null;
-          final err = state.loadError?.toString() ?? '';
+          final loadError = state.loadError;
+          final showLoadErrorPanel =
+              loadError != null && state.messages.isEmpty;
           final canWrite = _canWrite(state);
           final archivedPost = _isArchivedPost(state);
           // The next step stays on the Now tab; the chat pins only an open
@@ -586,6 +589,25 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
               state,
             ),
           );
+          if (showLoadErrorPanel) {
+            return TenturaChatColumn(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.header != null) widget.header!,
+                  Expanded(
+                    child: ScreenLoadErrorPanel(
+                      details: describeScreenLoadError(
+                        error: loadError,
+                        l10n: l10n,
+                      ),
+                      onRetry: () => unawaited(cubit.load()),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
           return BasicChatBody(
             key: _basicChatKey,
             receiptIndex: receiptIndex,
@@ -637,8 +659,6 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             myProfile: myProfile,
             participants: state.participants,
             isLoading: state.isLoading,
-            hasError: state.hasError && state.messages.isEmpty,
-            errorText: err,
             firstUnreadIndex: state.firstUnreadIndex,
             firstUnreadMessageId: state.firstUnreadMessageId,
             unreadCount: state.unreadCount,
