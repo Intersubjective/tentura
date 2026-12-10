@@ -47,8 +47,10 @@ import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/post_view/data/repository/post_membership_repository.dart';
 import 'package:tentura/features/post_view/ui/bloc/post_view_cubit.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
+import 'package:tentura/features/post_view/ui/widget/post_action.dart';
 import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
@@ -61,6 +63,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
 
+import '../../support/shared_confirm_expectations.dart';
 import '../../support/menu_item_label_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -170,6 +173,18 @@ class _PostRepository implements BeaconRepository {
     }
     return super.noSuchMethod(invocation);
   }
+}
+
+class _PostMembership extends Fake implements PostMembershipRepository {
+  final calls = <(PostAction, String)>[];
+
+  @override
+  Future<void> postClose(String beaconId) async =>
+      calls.add((PostAction.closeNow, beaconId));
+
+  @override
+  Future<void> postLeave(String beaconId) async =>
+      calls.add((PostAction.leave, beaconId));
 }
 
 /// Forward edges of the Post as the viewer may read them.
@@ -341,6 +356,7 @@ Future<_Harness> _pumpPost(
   Size surface = const Size(700, 900),
   double textScale = 1,
   BeaconRepository? wireRepository,
+  PostMembershipRepository? membershipRepository,
   bool expectRoom = true,
   Locale locale = const Locale('ru'),
 }) async {
@@ -369,6 +385,7 @@ Future<_Harness> _pumpPost(
     id: _postId,
     myProfile: viewer,
     beaconRepository: wireRepository ?? repository,
+    membershipRepository: membershipRepository,
     effects: effects,
   );
   addTearDown(cubit.close);
@@ -1216,7 +1233,7 @@ void main() {
     }
 
     testWidgets(
-      'uses shared menu labels for the author’s Delete and About actions',
+      'uses shared Delete labels and dispatches once only after confirmation',
       (
         tester,
       ) async {
@@ -1230,7 +1247,7 @@ void main() {
               final repository = BeaconRepository(remote, realtime);
               addTearDown(realtime.dispose);
               addTearDown(repository.dispose);
-              await _pumpPost(
+              final harness = await _pumpPost(
                 tester,
                 beacon: _post(),
                 viewer: _author,
@@ -1240,8 +1257,41 @@ void main() {
               expect(sent.map((call) => call.variables['id']), [_postId]);
               await _openOverflow(tester);
               expectMenuTones(tester, l10n.postMenuDelete);
+              for (final confirm in [false, true]) {
+                await tester.tap(find.text(l10n.postMenuDelete));
+                await _settle(tester);
+                await expectSharedConfirm(
+                  tester,
+                  title: l10n.postDeleteConfirmTitle,
+                  cancelLabel: l10n.buttonCancel,
+                  confirmLabel: l10n.beaconRoomDeleteMessageConfirmAction,
+                  destructive: true,
+                );
+                expect(sent, hasLength(1));
+                if (confirm) {
+                  final result = harness.effects.effects.first;
+                  await _tapDialogConfirm(tester);
+                  expect(await result, isA<NavigateBack>());
+                } else {
+                  await _tapDialogCancel(tester);
+                  expect(_confirmDialog(), findsNothing);
+                  expect(sent, hasLength(1));
+                  await _openOverflow(tester);
+                }
+              }
+              expect(sent.map((call) => call.operationName), [
+                'BeaconFetchById',
+                'BeaconDeleteById',
+              ]);
             },
             responseFor: (call) async {
+              if (call.operationName == 'BeaconDeleteById') {
+                expect(call.variables['id'], _postId);
+                return {
+                  '__typename': 'mutation_root',
+                  'beaconDeleteById': true,
+                };
+              }
               expect(call.operationName, 'BeaconFetchById');
               return {
                 '__typename': 'query_root',
@@ -1270,6 +1320,71 @@ void main() {
         expectMenuTones(tester, l10n.postMenuLeave);
       },
     );
+
+    for (final (action, menuLabel, title, confirmLabel, viewer, destructive)
+        in [
+          (
+            PostAction.closeNow,
+            l10n.postActionCloseNow,
+            l10n.postCloseNowConfirmTitle,
+            l10n.postActionCloseNow,
+            _author,
+            true,
+          ),
+          (
+            PostAction.leave,
+            l10n.postMenuLeave,
+            l10n.postLeaveConfirmTitle,
+            l10n.postLeaveConfirmAction,
+            _reader,
+            false,
+          ),
+        ]) {
+      testWidgets('$menuLabel runs once after confirm and not on cancel', (
+        tester,
+      ) async {
+        final membership = _PostMembership();
+        await _pumpPost(
+          tester,
+          beacon: _post(),
+          viewer: viewer,
+          viewerRole: viewer == _reader
+              ? BeaconParticipantRoleBits.addressee
+              : null,
+          surface: kPhoneSurface,
+          membershipRepository: membership,
+        );
+        for (final confirm in [false, true]) {
+          await _openOverflow(tester);
+          await tester.tap(find.text(menuLabel));
+          await _settle(tester);
+          expect(membership.calls, isEmpty);
+          await expectSharedConfirm(
+            tester,
+            title: title,
+            cancelLabel: l10n.buttonCancel,
+            confirmLabel: confirmLabel,
+            destructive: destructive,
+          );
+          if (confirm) {
+            await _tapDialogConfirm(tester);
+          } else {
+            await _tapDialogCancel(tester);
+          }
+          final tapped = confirm ? confirmLabel : l10n.buttonCancel;
+          expect(
+            _confirmDialog(),
+            findsNothing,
+            reason: 'after tapping $tapped',
+          );
+          expect(
+            membership.calls,
+            confirm ? [(action, _postId)] : isEmpty,
+            reason: 'after tapping $tapped',
+          );
+        }
+      });
+    }
 
     testWidgets('keeps «О посте», mute, pin and «Жалоба» for a member', (
       tester,
@@ -1548,25 +1663,44 @@ void main() {
       expect(find.text('Разрешить пересылку'), findsNothing);
     });
 
-    testWidgets('the confirm dialog explains that forwarding cannot be '
-        'switched off again', (tester) async {
-      await _pumpPost(tester, beacon: closed, viewer: _author);
-      await openAllowForwardingConfirm(tester);
+    testWidgets(
+      'shared confirmation explains irreversible forwarding and sends only on confirm',
+      (tester) async {
+        final h = await _pumpPost(
+          tester,
+          beacon: closed,
+          viewer: _author,
+        );
+        await openAllowForwardingConfirm(tester);
 
-      expect(_confirmDialog(), findsOneWidget);
-      expect(_inDialog(find.text('Разрешить пересылку?')), findsOneWidget);
-      expect(
-        _inDialog(
-          find.text(
-            'Любой участник сможет переслать пост людям из своего круга, '
-            'и они смогут участвовать. Выключить это будет нельзя.',
+        await expectSharedConfirm(
+          tester,
+          title: l10n.postAllowForwardingTitle,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postAllowForwardingAction,
+          destructive: false,
+        );
+        expect(_inDialog(find.text('Разрешить пересылку?')), findsOneWidget);
+        expect(
+          _inDialog(
+            find.text(
+              'Любой участник сможет переслать пост людям из своего круга, '
+              'и они смогут участвовать. Выключить это будет нельзя.',
+            ),
           ),
-        ),
-        findsOneWidget,
-      );
-      expect(_inDialog(find.text('Разрешить')), findsOneWidget);
-      expect(_inDialog(find.text('Отмена')), findsOneWidget);
-    });
+          findsOneWidget,
+        );
+        expect(_inDialog(find.text('Разрешить')), findsOneWidget);
+        expect(_inDialog(find.text('Отмена')), findsOneWidget);
+        expect(h.repository.openForwardingCalls, isEmpty);
+        await _tapDialogCancel(tester);
+        expect(_confirmDialog(), findsNothing);
+        expect(h.repository.openForwardingCalls, isEmpty);
+        await openAllowForwardingConfirm(tester);
+        await _tapDialogConfirm(tester);
+        expect(h.repository.openForwardingCalls, [_postId]);
+      },
+    );
 
     testWidgets('opens forwarding only after the author confirms', (
       tester,

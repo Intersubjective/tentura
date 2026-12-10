@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
 Widget buildLineageForwardSection(
   BuildContext context, {
@@ -25,23 +26,8 @@ Widget buildLineageForwardSection(
             Expanded(
               child: TenturaSectionHeader(
                 label: l10n.beaconLineageForwardSectionTitle,
-                trailing: IconButton(
-                  tooltip: l10n.beaconLineageForwardSectionHelp,
-                  onPressed: () async {
-                    await showDialog<void>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        content: Text(l10n.beaconLineageForwardSectionHelp),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            child: Text(l10n.buttonDismiss),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  icon: Icon(Icons.info_outline, color: tt.textMuted),
+                trailing: TenturaInfoHintButton(
+                  fullText: l10n.beaconLineageForwardSectionHelp,
                 ),
               ),
             ),

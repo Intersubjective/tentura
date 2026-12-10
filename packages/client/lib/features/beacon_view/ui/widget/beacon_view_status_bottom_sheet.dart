@@ -322,22 +322,13 @@ Future<void> beaconViewDispatchStatusMenuAction(
     case BeaconStatusMenuAction.setCoordinationMoreHelp:
       if (state.beacon.status == BeaconStatus.reviewOpen) {
         if (!context.mounted) return;
-        final ok = await showAdaptiveDialog<bool>(
+        final ok = await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog.adaptive(
-            title: Text(l10n.beaconNeedsMoreHelpRevertTitle),
-            content: Text(l10n.beaconNeedsMoreHelpRevertBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(true),
-                child: Text(l10n.beaconNeedsMoreHelpRevertConfirm),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: Text(l10n.buttonCancel),
-              ),
-            ],
-          ),
+          title: l10n.beaconNeedsMoreHelpRevertTitle,
+          content: l10n.beaconNeedsMoreHelpRevertBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.beaconNeedsMoreHelpRevertConfirm,
+          useRootNavigator: true,
         );
         if (ok != true) return;
       }
@@ -375,25 +366,14 @@ Future<void> beaconViewDispatchStatusMenuAction(
       if (ok) await cubit.reopenBeacon();
     case BeaconStatusMenuAction.cancel:
       if (!context.mounted) return;
-      final ok = await showAdaptiveDialog<bool>(
+      final ok = await TenturaConfirmDialog.show(
         context: context,
-        builder: (ctx) => AlertDialog.adaptive(
-          title: Text(l10n.beaconStatusCancelTitle),
-          content: Text(l10n.beaconStatusCancelBody),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(l10n.buttonCancel),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(ctx).colorScheme.error,
-              ),
-              child: Text(l10n.beaconStatusCancelConfirm),
-            ),
-          ],
-        ),
+        title: l10n.beaconStatusCancelTitle,
+        content: l10n.beaconStatusCancelBody,
+        cancelLabel: l10n.buttonCancel,
+        confirmLabel: l10n.beaconStatusCancelConfirm,
+        destructive: true,
+        useRootNavigator: true,
       );
       if (ok == true) {
         await cubit.cancelBeacon();

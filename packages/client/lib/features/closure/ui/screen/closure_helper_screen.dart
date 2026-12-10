@@ -245,24 +245,14 @@ class _Body extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final counted = state.data?.inCalcText;
     if (counted == kClosureInCalcCounted || counted == kClosureInCalcDiffers) {
-      final ok = await showDialog<bool>(
+      final ok = await TenturaConfirmDialog.show(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.closureHelperSkipConfirmTitle),
-          content: Text(l10n.closureHelperSkipConfirm),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(
-                MaterialLocalizations.of(dialogContext).cancelButtonLabel,
-              ),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.closureHelperSkipConfirmAction),
-            ),
-          ],
-        ),
+        title: l10n.closureHelperSkipConfirmTitle,
+        content: l10n.closureHelperSkipConfirm,
+        cancelLabel: l10n.buttonCancel,
+        confirmLabel: l10n.closureHelperSkipConfirmAction,
+        adaptive: false,
+        useRootNavigator: true,
       );
       if (ok != true) return;
     }

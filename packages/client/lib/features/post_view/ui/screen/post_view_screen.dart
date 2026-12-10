@@ -371,94 +371,58 @@ class _PostViewScreenState extends State<PostViewScreen> {
 
   Future<bool> _confirmCloseNow(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postCloseNowConfirmTitle),
-            content: Text(l10n.postCloseNowConfirmBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(ctx).colorScheme.error,
-                ),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.postActionCloseNow),
-              ),
-            ],
-          ),
+          title: l10n.postCloseNowConfirmTitle,
+          content: l10n.postCloseNowConfirmBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postActionCloseNow,
+          destructive: true,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }
 
   Future<bool> _confirmLeave(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postLeaveConfirmTitle),
-            content: Text(l10n.postLeaveConfirmBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.postLeaveConfirmAction),
-              ),
-            ],
-          ),
+          title: l10n.postLeaveConfirmTitle,
+          content: l10n.postLeaveConfirmBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postLeaveConfirmAction,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }
 
   Future<bool> _confirmAllowForwarding(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postAllowForwardingTitle),
-            content: Text(l10n.postAllowForwardingBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.postAllowForwardingAction),
-              ),
-            ],
-          ),
+          title: l10n.postAllowForwardingTitle,
+          content: l10n.postAllowForwardingBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postAllowForwardingAction,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }
 
   Future<bool> _confirmDelete(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postDeleteConfirmTitle),
-            content: Text(l10n.postDeleteConfirmBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(ctx).colorScheme.error,
-                ),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.beaconRoomDeleteMessageConfirmAction),
-              ),
-            ],
-          ),
+          title: l10n.postDeleteConfirmTitle,
+          content: l10n.postDeleteConfirmBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.beaconRoomDeleteMessageConfirmAction,
+          destructive: true,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }

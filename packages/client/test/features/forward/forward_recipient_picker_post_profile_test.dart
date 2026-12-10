@@ -22,6 +22,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/beacon_requirements_bar.dart';
+import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/phone_surface.dart';
@@ -261,7 +262,7 @@ void main() {
     });
 
     testWidgets(
-      'the lineage heading offers dismissible help and clears suggestions once',
+      'shared lineage help preserves selection until suggestions are cleared',
       (
         tester,
       ) async {
@@ -273,7 +274,11 @@ void main() {
           selectedIds: {'u1', 'u2'},
         );
         final l10n = lookupL10n(locale);
-        final info = find.byTooltip(l10n.beaconLineageForwardSectionHelp);
+        final info = find.descendant(
+          of: find.byType(TenturaInfoHintButton),
+          matching: find.byTooltip(l10n.beaconLineageForwardSectionHelp),
+        );
+        expect(info, findsOneWidget);
         final dialog = find.byType(AlertDialog);
         expect(find.text(l10n.beaconLineageAutoSelectHint), findsOneWidget);
         await tester.tap(info);
@@ -290,6 +295,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(dialog, findsNothing);
+        expect(find.text(l10n.beaconLineageForwardSectionHelp), findsNothing);
+        expect(cubit.state.selectedIds, {'u1', 'u2'});
+        expect(cubit.lineageClears, 0);
 
         final heading = find.ancestor(
           of: info,
