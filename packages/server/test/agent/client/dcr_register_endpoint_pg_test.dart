@@ -144,26 +144,27 @@ Future<void> main() async {
     test(
       'refuses another registration once 10,000 DCR clients exist',
       () async {
+        final seededClients = await clientCount();
         await writer.execute('''
 INSERT INTO public.agent_client (id, kind, verified)
 SELECT 'registered-client-' || n, 'dcr', false
 FROM generate_series(1, 10000) AS n
 ''');
-        expect(await clientCount(), 10000);
+        expect(await clientCount(), seededClients + 10000);
 
         final response = await register('https://app.example/cb');
         final body = await response.readAsString();
         expect(response.statusCode, isNot(201), reason: body);
-        expect(await clientCount(), 10000);
+        expect(await clientCount(), seededClients + 10000);
 
         // The same request succeeds once a slot opens. A missing route or a
         // blanket registration refusal must not pass the capacity check.
         await writer.execute('''
 DELETE FROM public.agent_client WHERE id = 'registered-client-10000'
 ''');
-        expect(await clientCount(), 9999);
+        expect(await clientCount(), seededClients + 9999);
         await expectCreated(await register('https://app.example/cb'));
-        expect(await clientCount(), 10000);
+        expect(await clientCount(), seededClients + 10000);
       },
     );
   });

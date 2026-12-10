@@ -8,14 +8,24 @@ import 'dart:io';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/controllers/mcp/mcp_registry.dart';
+import 'package:tentura_server/api/controllers/mcp/mcp_stub_controller.dart';
+import 'package:tentura_server/api/controllers/mcp/mcp_tool_call.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/data/repository/agent_budget_repository.dart';
+import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../dev/dev_puppet_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_transport_fixture.dart';
 
 Future<void> main() {
   final method = McpTestMethod('test/record-dispatch');
@@ -87,6 +97,129 @@ Future<void> main() {
           expect(method.invocations, before + 1);
         });
       }
+
+      test(
+        'delivers the OAuth token family to tools even when the account has a familyless dev grant',
+        () async {
+          final harness = fixture();
+          final store = DevPuppetPgFixture(harness.oauth.writer);
+          final user = await store.createUser();
+          final session = await harness.oauth.session(user: user);
+          Future<({String access, String family, String grant})> issue(
+            List<String> scopes,
+          ) async {
+            await harness.oauth.query('DELETE FROM public.oauth_authorize_tx');
+            final code = await harness.oauth.approveCode(
+              browserSession: session,
+              scopes: scopes,
+            );
+            final tokens = await expectIssuedTokens(
+              await harness.oauth.redeem(code),
+            );
+            final row = (await harness.oauth.query(
+              '''
+SELECT f.id::text, f.grant_id::text
+FROM public.agent_token AS t JOIN public.agent_token_family AS f ON f.id = t.family_id
+WHERE t.token_hash = @hash
+''',
+              {'hash': tokenHash(tokens.access)},
+            )).single;
+            return (
+              access: tokens.access,
+              family: row[0]! as String,
+              grant: row[1]! as String,
+            );
+          }
+
+          final auth = getIt<AgentAuthRepositoryPort>();
+          final resources = AgentResourceRegistry(auth);
+          final bearer = AgentBearerCase(auth);
+          final origin = Uri.parse(harness.oauth.origin);
+          final resource = await resources.resolve(origin.resolve('/mcp'));
+          expect(resource, isNotNull);
+          const toolName = 'test_bearer_identity';
+          final controller = McpStubController(
+            resource: origin.resolve('/mcp'),
+            publicOrigin: origin,
+            resources: resources,
+            bearer: bearer,
+            registry: McpRegistry(
+              agentTools: {
+                toolName: (agent) => McpTestTool(
+                  toolName,
+                  requiredScopes: const ['tentura.read'],
+                  run: (_) => {
+                    'familyId': agent.principal.familyId,
+                    'userId': agent.principal.userId,
+                    'grantId': agent.principal.grantId,
+                  },
+                ).entry,
+              },
+            ),
+            toolCall: McpToolCall(
+              () => throw StateError('A read tool must not open an operation'),
+              AgentBudgetRepository(store.db),
+              getIt<Env>().privateKey.seed,
+            ),
+          );
+          final probe = createMcpProbe(
+            controller.post,
+            origin,
+            requestContext: const {},
+          );
+          Future<void> expectOAuthFamily(
+            ({String access, String family, String grant}) token,
+          ) async {
+            final principal = await bearer.resolve(token.access, resource!);
+            expect(principal, isNotNull);
+            expect(principal!.familyId, token.family);
+            final response = await probe.post(
+              'tools/call',
+              token: token.access,
+              revision: '2025-11-25',
+              params: const {'name': toolName},
+            );
+            expect(requireResult(response)['structuredContent'], {
+              'familyId': token.family,
+              'userId': user,
+              'grantId': token.grant,
+            });
+          }
+
+          final existing = await issue(const ['tentura.read']);
+          await expectOAuthFamily(existing);
+
+          await store.createPuppet(user, 'oauth-coexistence', 'robin');
+          final devGrant = await store.grantId(user);
+          expect(devGrant, isNot(existing.grant));
+          expect(
+            await store.resolvePrincipal(user),
+            isA<AgentPrincipal>()
+                .having((principal) => principal.userId, 'user', user)
+                .having((principal) => principal.grantId, 'dev grant', devGrant)
+                .having(
+                  (principal) => principal.familyId,
+                  'dev family ID',
+                  isNull,
+                ),
+          );
+          expect(
+            await store.query(
+              'SELECT id FROM public.agent_token_family WHERE grant_id = @grant::uuid',
+              {'grant': devGrant},
+            ),
+            isEmpty,
+          );
+
+          // A fresh consent and token exchange must still create an OAuth
+          // family even when the account already has a familyless principal.
+          final fresh = await issue(tokenScopes);
+          expect(fresh.family, isNot(existing.family));
+          expect(fresh.grant, isNot(devGrant));
+          await expectOAuthFamily(existing);
+          await expectOAuthFamily(fresh);
+        },
+      );
 
       test('rejects a token immediately after its grant is revoked', () async {
         final harness = fixture();

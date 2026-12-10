@@ -7,6 +7,7 @@ import 'package:tentura_server/domain/entity/agent_redirect_uris.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 
 import '../database/tentura_db.dart';
+import '../mapper/agent_grant_mapper.dart';
 import '../mapper/user_mapper.dart';
 
 enum _AuthorizationClaim { decision, switchAccount, profileSetup }
@@ -185,20 +186,7 @@ WHERE client.kind = 'dcr'
 
   @override
   Future<void> createGrant(AgentConsent consent) async {
-    await _db
-        .into(_db.agentGrants)
-        .insert(
-          AgentGrantsCompanion.insert(
-            id: Value(UuidValue.fromString(consent.id)),
-            userId: consent.userId,
-            clientId: consent.clientId,
-            resource: consent.resource,
-            scopes: List.of(consent.scopes),
-            policy: agentGrantPolicyJson(consent.policy),
-            label: consent.label,
-            termsVersion: consent.termsVersion,
-          ),
-        );
+    await _db.into(_db.agentGrants).insert(consent.toCompanion());
   }
 
   @override
@@ -210,7 +198,7 @@ WHERE client.kind = 'dcr'
       ..where((grant) => grant.userId.equals(userId))
       ..orderBy([(grant) => OrderingTerm.desc(grant.createdAt)]);
     if (!includeRevoked) query.where((grant) => grant.revokedAt.isNull());
-    return (await query.get()).map(_grant).toList();
+    return (await query.get()).map((row) => row.toEntity()).toList();
   }
 
   @override
@@ -363,7 +351,7 @@ WHERE grant_row.id = $1 AND family.grant_id = grant_row.id
     final row = await query.getSingleOrNull();
     if (row == null) return null;
     final family = _family(row.readTable(families));
-    final grant = _grant(row.readTable(grants));
+    final grant = row.readTable(grants).toEntity();
     return (
       token: _token(row.readTable(tokens)),
       family: family,
@@ -811,39 +799,6 @@ List<String> _effectiveScopes(
   final allowed = grantScopes.toSet();
   return List<String>.unmodifiable(familyScopes.where(allowed.contains));
 }
-
-AgentGrant _grant(AgentGrantRow row) => (
-  consent: (
-    id: row.id.uuid,
-    userId: row.userId,
-    clientId: row.clientId,
-    resource: row.resource,
-    scopes: List<String>.unmodifiable(row.scopes),
-    policy: switch (row.policy) {
-      {
-        'confirm_mode': final String confirm,
-        'admission_mode': final String admission,
-        'daily_outward_budget': final int? budget,
-      } =>
-        (
-          confirmMode: AgentConfirmMode.values.firstWhere(
-            (mode) => mode.value == confirm,
-          ),
-          admissionMode: AgentAdmissionMode.values.firstWhere(
-            (mode) => mode.value == admission,
-          ),
-          dailyOutwardBudget: budget,
-        ),
-      _ => throw const FormatException('Invalid agent grant policy'),
-    },
-    label: row.label,
-    termsVersion: row.termsVersion,
-  ),
-  version: row.version.uuid,
-  createdAt: row.createdAt.dateTime,
-  lastUsedAt: row.lastUsedAt?.dateTime,
-  revokedAt: row.revokedAt?.dateTime,
-);
 
 AgentTokenFamily _family(AgentTokenFamilyRow row) => (
   id: row.id.uuid,

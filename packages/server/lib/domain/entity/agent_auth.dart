@@ -90,10 +90,13 @@ typedef AgentGrant = ({
   DateTime? revokedAt,
 });
 
-typedef AgentPrincipal = ({
+typedef AgentPrincipal = _AgentPrincipal<String?>;
+typedef AgentBearerPrincipal = _AgentPrincipal<String>;
+
+typedef _AgentPrincipal<FamilyId extends String?> = ({
   String userId,
   String grantId,
-  String familyId,
+  FamilyId familyId,
   String clientId,
   List<String> effectiveScopes,
   AgentGrantPolicy policy,

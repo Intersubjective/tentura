@@ -42,6 +42,10 @@ WHERE table_schema = 'public' AND table_name = 'agent_client'
         reason: 'The production migration must support persisting client age.',
       );
 
+      Future<Result> clients() => writer.execute(
+        'SELECT id, created_at, last_used_at FROM public.agent_client',
+      );
+      final seededClients = await clients();
       final now = DateTime.timestamp();
       final registeredAt = now.subtract(const Duration(days: 8));
       final staleAt = now.subtract(const Duration(days: 7, minutes: 1));
@@ -61,12 +65,10 @@ VALUES
         },
       );
 
-      Future<Result> clients() => writer.execute(
-        'SELECT id, created_at, last_used_at FROM public.agent_client',
-      );
       expect(
         await clients(),
         unorderedEquals([
+          ...seededClients,
           ['stale-dcr', registeredAt, staleAt],
           ['recent-dcr', registeredAt, recentAt],
           ['https://app.example/client.json', registeredAt, staleAt],
@@ -86,6 +88,7 @@ VALUES
       expect(
         await clients(),
         unorderedEquals([
+          ...seededClients,
           ['recent-dcr', registeredAt, recentAt],
           ['https://app.example/client.json', registeredAt, staleAt],
         ]),
