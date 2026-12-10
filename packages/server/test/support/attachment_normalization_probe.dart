@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -211,48 +212,90 @@ class AttachmentNormalizationGraph {
     return null;
   }
 
-  /// Executes the actual declaration in a small VM probe. Reflection permits
-  /// exercising private basename helpers without changing production visibility.
-  /// Map values are evaluated by Dart, so aliases/constants/computed values work.
   Future<Object?> evaluate(
     NormalizationDefinition definition, {
     List<String>? inputs,
-  }) async {
+  }) async => (await evaluateAll({definition: inputs}))[definition];
+
+  /// Evaluates actual declarations, including private helpers, in one VM
+  /// invocation for the entire batch rather than compiling once per candidate.
+  Future<Map<NormalizationDefinition, Object?>> evaluateAll(
+    Map<NormalizationDefinition, List<String>?> queries,
+  ) async {
+    if (queries.isEmpty) return {};
     final directory = Directory.systemTemp.createTempSync('attachment-probe-');
     try {
       final script = File('${directory.path}/probe.dart');
-      final libraryUri = _libraryUri(definition.uri);
+      final libraries = {
+        for (final definition in queries.keys)
+          definition: _libraryUri(definition.uri),
+      };
+      final imports = libraries.values.toSet().map(
+        (uri) => 'import ${jsonEncode(uri.toString())};',
+      );
+      final calls = queries.entries.map((entry) {
+        final definition = entry.key;
+        return 'evaluate(${jsonEncode(libraries[definition].toString())}, '
+            '${jsonEncode(definition.container)}, '
+            '${jsonEncode(definition.name)}, ${jsonEncode(entry.value)})';
+      });
       script.writeAsStringSync('''
 import 'dart:convert';
 import 'dart:mirrors';
-import '$libraryUri';
-void main() {
-  final library = currentMirrorSystem().libraries.values.singleWhere(
-    (library) => library.uri == Uri.parse(${jsonEncode(libraryUri.toString())}));
-  final owner = ${definition.container == null ? 'library' : 'library.declarations[MirrorSystem.getSymbol(${jsonEncode(definition.container)}, library)] as ClassMirror'};
-  final symbol = MirrorSystem.getSymbol(${jsonEncode(definition.name)}, library);
-  final inputs = ${jsonEncode(inputs)};
-  if (inputs != null) {
-    final declaration = owner.declarations[symbol];
-    if (declaration is! MethodMirror || declaration.parameters.length != 1 || declaration.parameters.single.type.reflectedType != String) {
-      print('null');
-      return;
-    }
+${imports.join('\n')}
+
+Object? evaluate(String uri, String? container, String name, List<String>? inputs) {
+  final library = currentMirrorSystem().libraries[Uri.parse(uri)];
+  if (library == null) throw StateError('Library \$uri not found');
+  final ObjectMirror owner;
+  final Map<Symbol, DeclarationMirror> declarations;
+  if (container == null) {
+    owner = library;
+    declarations = library.declarations;
+  } else if (library.declarations[MirrorSystem.getSymbol(container, library)] case ClassMirror type) {
+    owner = type;
+    declarations = type.declarations;
+  } else {
+    throw StateError('Class \$container not found in \$uri');
   }
-  final dynamic value = inputs == null
-      ? owner.getField(symbol).reflectee
-      : [for (final input in inputs) owner.invoke(symbol, [input]).reflectee];
-  print(jsonEncode(value is Map ? value.map((key, value) => MapEntry(key.toString(), value.toString())) : value is List ? value : null));
+  final symbol = MirrorSystem.getSymbol(name, library);
+  if (inputs != null) {
+    final declaration = declarations[symbol];
+    if (declaration is! MethodMirror || declaration.parameters.length != 1 || declaration.parameters.single.type.reflectedType != String) {
+      return null;
+    }
+    return [for (final input in inputs) owner.invoke(symbol, [input]).reflectee];
+  }
+  final value = owner.getField(symbol).reflectee;
+  return value is Map
+      ? value.map((key, value) => MapEntry(key.toString(), value.toString()))
+      : value is List ? value : null;
 }
+
+void main() => print(jsonEncode([${calls.join(',\n')}]));
 ''');
-      final result = await Process.run(Platform.resolvedExecutable, [
+      final process = await Process.start(Platform.resolvedExecutable, [
         '--packages=${File.fromUri(root.resolve('.dart_tool/package_config.json')).path}',
         script.path,
-      ]).timeout(const Duration(seconds: 30));
-      if (result.exitCode != 0) {
-        throw StateError('Probe of $definition failed: ${result.stderr}');
+      ]);
+      final stdout = process.stdout.transform(utf8.decoder).join();
+      final stderr = process.stderr.transform(utf8.decoder).join();
+      final exitCode = await process.exitCode.timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          process.kill(ProcessSignal.sigkill);
+          throw TimeoutException('Attachment probe did not exit');
+        },
+      );
+      if (exitCode != 0) {
+        throw StateError('Probe of ${queries.keys} failed: ${await stderr}');
       }
-      return jsonDecode((result.stdout as String).trim().split('\n').last);
+      final output = (await stdout).trim().split('\n').last;
+      if (jsonDecode(output) case final List<Object?> values
+          when values.length == queries.length) {
+        return Map.fromIterables(queries.keys, values);
+      }
+      throw FormatException('Unexpected result from attachment probe', output);
     } finally {
       directory.deleteSync(recursive: true);
     }
