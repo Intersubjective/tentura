@@ -154,33 +154,46 @@ ON CONFLICT DO NOTHING
     }
   }
 
-  Future<Set<String>> perRowReadable(String viewer, List<String> ids) async {
-    final rows = await db
-        .customSelect(
-          r'''
+  const perRowQuery = r'''
 SELECT i AS id FROM unnest($2::text[]) AS i
 WHERE public.beacon_can_read_content(i, $1)
-''',
-          variables: [
-            Variable<String>(viewer),
-            Variable<String>(_textArray(ids)),
-          ],
-        )
+''';
+  const setQuery = r'SELECT public.beacon_readable_ids($1, $2::text[]) AS id';
+
+  List<Variable<String>> readableArgs(String viewer, List<String> ids) => [
+    Variable<String>(viewer),
+    Variable<String>(_textArray(ids)),
+  ];
+
+  Future<Set<String>> readable(
+    String query,
+    String viewer,
+    List<String> ids,
+  ) async {
+    final rows = await db
+        .customSelect(query, variables: readableArgs(viewer, ids))
         .get();
     return {for (final r in rows) r.read<String>('id')};
   }
 
-  Future<Set<String>> setReadable(String viewer, List<String> ids) async {
-    final rows = await db
+  Future<Set<String>> perRowReadable(String viewer, List<String> ids) =>
+      readable(perRowQuery, viewer, ids);
+
+  Future<Set<String>> setReadable(String viewer, List<String> ids) =>
+      readable(setQuery, viewer, ids);
+
+  Future<num> executionMs(String query, String viewer, List<String> ids) async {
+    final row = await db
         .customSelect(
-          r'SELECT public.beacon_readable_ids($1, $2::text[]) AS id',
-          variables: [
-            Variable<String>(viewer),
-            Variable<String>(_textArray(ids)),
-          ],
+          'EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) $query',
+          variables: readableArgs(viewer, ids),
         )
-        .get();
-    return {for (final r in rows) r.read<String>('id')};
+        .getSingle();
+    final plan = row.data['QUERY PLAN'];
+    if (plan case [{'Execution Time': final num milliseconds}]) {
+      return milliseconds;
+    }
+    throw StateError('Expected execution time in PostgreSQL plan: $plan');
   }
 
   var schemaMigrated = false;
@@ -527,28 +540,41 @@ VALUES ('$viewer', '$foe', 1, now(), now()),
       final ids = [for (var i = 0; i < beaconCount; i++) beaconId(i)];
       final viewer = userIds.first;
 
-      final perRowWatch = Stopwatch()..start();
+      // Check parity on the full fixture and warm both query paths before
+      // measuring PostgreSQL execution, not transport or Dart scheduling.
       final expected = await perRowReadable(viewer, ids);
-      perRowWatch.stop();
-
-      final setWatch = Stopwatch()..start();
       final actual = await setReadable(viewer, ids);
-      setWatch.stop();
+      expect(actual, expected);
 
-      final ratio =
-          perRowWatch.elapsedMicroseconds /
-          (setWatch.elapsedMicroseconds == 0
-              ? 1
-              : setWatch.elapsedMicroseconds);
+      // Alternate order to balance cache effects. Use the median paired
+      // speedup so one interrupted execution cannot decide the outcome.
+      final ratios = <double>[];
+      for (var i = 0; i < 5; i++) {
+        final perRowFirst = i.isEven;
+        final first = await executionMs(
+          perRowFirst ? perRowQuery : setQuery,
+          viewer,
+          ids,
+        );
+        final second = await executionMs(
+          perRowFirst ? setQuery : perRowQuery,
+          viewer,
+          ids,
+        );
+        ratios.add(perRowFirst ? first / second : second / first);
+      }
+      ratios.sort();
+      final ratio = ratios[ratios.length ~/ 2];
+      final samples = ratios.map((value) => '${value.toStringAsFixed(2)}x');
       // ignore: avoid_print
       print(
-        'beacon_readable_ids timing: per-row ${perRowWatch.elapsedMilliseconds}'
-        ' ms, set ${setWatch.elapsedMilliseconds} ms, '
-        'speedup ${ratio.toStringAsFixed(1)}x over $beaconCount beacons',
+        'beacon_readable_ids PostgreSQL speedup samples: ${samples.join(', ')}',
       );
-
-      expect(actual, expected);
-      expect(ratio, greaterThanOrEqualTo(5));
+      expect(
+        ratio,
+        greaterThanOrEqualTo(5),
+        reason: 'Paired speedups: $samples',
+      );
     },
     skip: skipReason,
     timeout: const Timeout(Duration(minutes: 10)),
