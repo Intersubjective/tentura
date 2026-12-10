@@ -35,23 +35,16 @@ Widget batonPersonAvatar({
 /// Asks the author to confirm cancelling a baton; `true` when confirmed.
 Future<bool> confirmRoomBatonCancel(BuildContext context) async {
   final l10n = L10n.of(context)!;
-  final ok = await showDialog<bool>(
+  final ok = await TenturaConfirmDialog.show(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(l10n.batonCancelConfirmTitle),
-      content: Text(l10n.batonCancelConfirmBody),
-      actions: [
-        // Not the system «Cancel»: next to «Cancel the ask» it is ambiguous.
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(l10n.batonCancelConfirmKeep),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(l10n.batonCancelConfirmAction),
-        ),
-      ],
-    ),
+    title: l10n.batonCancelConfirmTitle,
+    content: l10n.batonCancelConfirmBody,
+    // Not the system «Cancel»: next to «Cancel the ask» it is ambiguous.
+    cancelLabel: l10n.batonCancelConfirmKeep,
+    confirmLabel: l10n.batonCancelConfirmAction,
+    destructive: true,
+    adaptive: false,
+    useRootNavigator: true,
   );
   return ok ?? false;
 }
@@ -572,21 +565,13 @@ class _CandidateBody extends StatelessWidget {
     String previousName,
   ) async {
     final l10n = L10n.of(context)!;
-    final ok = await showDialog<bool>(
+    final ok = await TenturaConfirmDialog.show(
       context: context,
-      builder: (ctx) => AlertDialog(
-        content: Text(l10n.batonPartnerReplaceConfirm(previousName)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.batonCancelConfirmKeep),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.batonCandidateCanHelp),
-          ),
-        ],
-      ),
+      content: l10n.batonPartnerReplaceConfirm(previousName),
+      cancelLabel: l10n.batonCancelConfirmKeep,
+      confirmLabel: l10n.batonCandidateCanHelp,
+      adaptive: false,
+      useRootNavigator: true,
     );
     return ok ?? false;
   }

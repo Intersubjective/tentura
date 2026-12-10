@@ -496,8 +496,10 @@ void _postWording(WidgetTester tester, Locale locale, L10n l10n) {
   );
   final request = locale.languageCode == 'ru' ? 'запрос' : 'request';
   for (final text in [dialog.title, dialog.content]) {
-    expect(text.toLowerCase(), matches(post));
-    expect(text.toLowerCase(), isNot(contains(request)));
+    expect(
+      text?.toLowerCase(),
+      allOf(matches(post), isNot(contains(request))),
+    );
   }
   expect(
     dialog.title,
@@ -568,7 +570,7 @@ Future<void> _requestPrompt(
     );
     final word = locale.languageCode == 'ru' ? 'запрос' : 'request';
     for (final text in [dialog.title, dialog.content]) {
-      expect(text.toLowerCase(), contains(word));
+      expect(text?.toLowerCase(), contains(word));
     }
     expect(dialog.title, l10n.beaconCreateInviteMakeLiveConfirmTitle);
     expect(dialog.content, l10n.beaconCreateInviteMakeLiveConfirmBody);

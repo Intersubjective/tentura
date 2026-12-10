@@ -1180,11 +1180,11 @@ void main() {
       await tester.tap(inSheet('Cancel'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(TenturaConfirmDialog), findsOneWidget);
       expect(cubit.batonCancelCalls, isEmpty);
       // Both buttons name what they do; no ambiguous bare «Cancel».
       Finder inDialog(String text) => find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(TenturaConfirmDialog),
         matching: find.text(text),
       );
       expect(inDialog('Keep it'), findsOneWidget);
@@ -1193,7 +1193,7 @@ void main() {
 
       await tester.tap(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(TenturaConfirmDialog),
           matching: find.byType(FilledButton),
         ),
       );

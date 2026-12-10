@@ -2,91 +2,117 @@ import 'package:flutter/material.dart';
 
 import '../tentura_tokens.dart';
 
-/// Adaptive confirm/cancel dialog using [AlertDialog.adaptive] and theme typography.
-///
-/// By default the confirm action is the filled (emphasized) button. For discard
-/// / leave-without-saving flows set [emphasizeCancel] so "keep editing" is the
-/// obvious primary action and the destructive confirm stays secondary.
+/// Confirm/cancel dialog with the filled confirm action last by default.
 class TenturaConfirmDialog extends StatelessWidget {
   const TenturaConfirmDialog({
-    required this.title,
-    required this.content,
+    this.title,
+    this.content,
     this.confirmLabel,
     this.cancelLabel,
+    this.destructive = false,
+    this.confirmKey,
+    this.semanticLabel,
     this.emphasizeCancel = false,
+    this.adaptive = true,
     super.key,
   });
 
-  final String title;
-  final String content;
+  final String? title;
+  final String? content;
   final String? confirmLabel;
   final String? cancelLabel;
+  final bool destructive;
+  final Key? confirmKey;
 
-  /// When true, the cancel/"keep" action uses [FilledButton] and confirm uses
-  /// [TextButton] (recommended for leave-without-saving dialogs).
+  /// Explicit accessible name for the dialog, including when it has no title.
+  final String? semanticLabel;
+
+  /// Puts the filled "keep" action last for non-destructive discard prompts.
   final bool emphasizeCancel;
+
+  /// Set to false to retain a Material route and its barrier dismissal on Apple
+  /// platforms when replacing an existing Material dialog.
+  final bool adaptive;
+
+  // AlertDialog.adaptive does not forward the label to CupertinoAlertDialog.
+  bool get _useAdaptive => adaptive && semanticLabel == null;
 
   static Future<bool?> show({
     required BuildContext context,
-    required String title,
-    required String content,
+    String? title,
+    String? content,
     String? confirmLabel,
     String? cancelLabel,
+    bool destructive = false,
+    Key? confirmKey,
+    String? semanticLabel,
     bool emphasizeCancel = false,
+    bool adaptive = true,
     bool useRootNavigator = false,
-  }) =>
-      showAdaptiveDialog<bool>(
-        context: context,
-        useRootNavigator: useRootNavigator,
-        builder: (_) => TenturaConfirmDialog(
-          title: title,
-          content: content,
-          confirmLabel: confirmLabel,
-          cancelLabel: cancelLabel,
-          emphasizeCancel: emphasizeCancel,
-        ),
-      );
+  }) {
+    final dialog = TenturaConfirmDialog(
+      title: title,
+      content: content,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      destructive: destructive,
+      confirmKey: confirmKey,
+      semanticLabel: semanticLabel,
+      emphasizeCancel: emphasizeCancel,
+      adaptive: adaptive,
+    );
+    final showDialogRoute = dialog._useAdaptive
+        ? showAdaptiveDialog<bool>
+        : showDialog<bool>;
+    return showDialogRoute(
+      context: context,
+      useRootNavigator: useRootNavigator,
+      builder: (_) => dialog,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = MaterialLocalizations.of(context);
-    final tt = Theme.of(context).extension<TenturaTokens>();
-    final cancelText = cancelLabel ?? l10n.cancelButtonLabel;
-    final confirmText = confirmLabel ?? l10n.okButtonLabel;
+    final theme = Theme.of(context);
+    final tt = theme.extension<TenturaTokens>();
+    final cancelText = Text(cancelLabel ?? l10n.cancelButtonLabel);
+    final confirmText = Text(confirmLabel ?? l10n.okButtonLabel);
+    final keepEmphasized = emphasizeCancel && !destructive;
+    void cancel() => Navigator.of(context).pop(false);
+    void confirm() => Navigator.of(context).pop(true);
 
-    final Widget cancelButton;
-    final Widget confirmButton;
-    if (emphasizeCancel) {
-      cancelButton = FilledButton(
-        onPressed: () => Navigator.of(context).pop(false),
-        child: Text(cancelText),
-      );
-      confirmButton = TextButton(
-        onPressed: () => Navigator.of(context).pop(true),
-        child: Text(confirmText),
-      );
-    } else {
-      cancelButton = TextButton(
-        onPressed: () => Navigator.of(context).pop(false),
-        child: Text(cancelText),
-      );
-      confirmButton = FilledButton(
-        onPressed: () => Navigator.of(context).pop(true),
-        child: Text(confirmText),
-      );
-    }
+    final actions = keepEmphasized
+        ? [
+            TextButton(key: confirmKey, onPressed: confirm, child: confirmText),
+            FilledButton(onPressed: cancel, child: cancelText),
+          ]
+        : [
+            TextButton(onPressed: cancel, child: cancelText),
+            FilledButton(
+              key: confirmKey,
+              style: destructive
+                  ? FilledButton.styleFrom(
+                      backgroundColor: theme.colorScheme.error,
+                      foregroundColor: theme.colorScheme.onError,
+                    )
+                  : null,
+              onPressed: confirm,
+              child: confirmText,
+            ),
+          ];
 
-    return AlertDialog.adaptive(
+    final title = this.title;
+    final content = this.content;
+    final buildDialog = _useAdaptive ? AlertDialog.adaptive : AlertDialog.new;
+    return buildDialog(
       constraints: BoxConstraints(maxWidth: tt?.contentMaxWidth ?? 560),
-      title: Text(title),
-      content: Text(
-        content,
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
-      // Trailing action is the emphasized one (Material convention).
-      actions: emphasizeCancel
-          ? [confirmButton, cancelButton]
-          : [cancelButton, confirmButton],
+      title: title == null ? null : Text(title),
+      content: content == null
+          ? null
+          : Text(content, style: theme.textTheme.bodyMedium),
+      semanticLabel: semanticLabel,
+      actions: actions,
     );
   }
 }

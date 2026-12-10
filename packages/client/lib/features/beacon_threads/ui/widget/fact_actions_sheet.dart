@@ -397,32 +397,25 @@ class _SaveFactTileState extends State<_SaveFactTile> {
   }
 }
 
+/// Shared by the fact sheet and the source message's unpin action.
+Future<bool?> confirmRemoveRoomFact(BuildContext context, L10n l10n) =>
+    TenturaConfirmDialog.show(
+      context: context,
+      title: l10n.beaconRoomFactCardRemoveConfirmTitle,
+      content: l10n.beaconRoomFactCardRemoveConfirmBody,
+      confirmLabel: l10n.beaconRoomFactCardRemoveConfirmAction,
+      destructive: true,
+      adaptive: false,
+      useRootNavigator: true,
+    );
+
 Future<void> _confirmRemoveFact(
   BuildContext context,
   BeaconFactCard fact,
   L10n l10n,
   Future<void> Function({required String factCardId}) onRemove,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(l10n.beaconRoomFactCardRemoveConfirmTitle),
-      content: Text(l10n.beaconRoomFactCardRemoveConfirmBody),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: Theme.of(ctx).colorScheme.error,
-          ),
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(l10n.beaconRoomFactCardRemoveConfirmAction),
-        ),
-      ],
-    ),
-  );
+  final ok = await confirmRemoveRoomFact(context, l10n);
   if (ok == true && context.mounted) {
     await onRemove(factCardId: fact.id);
   }

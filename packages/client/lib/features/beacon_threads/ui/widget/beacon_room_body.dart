@@ -1552,26 +1552,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     L10n l10n,
     BeaconFactCard fact,
   ) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.beaconRoomFactCardRemoveConfirmTitle),
-        content: Text(l10n.beaconRoomFactCardRemoveConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.beaconRoomFactCardRemoveConfirmAction),
-          ),
-        ],
-      ),
-    );
+    final ok = await confirmRemoveRoomFact(context, l10n);
     if (ok == true && context.mounted) {
       await cubit.removeFact(factCardId: fact.id);
     }
@@ -1584,33 +1565,18 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     RoomMessage message,
   ) async {
     final isPostRoot = widget.postRoot?.messageId == message.id;
-    final ok = await showDialog<bool>(
+    final ok = await TenturaConfirmDialog.show(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          isPostRoot
-              ? l10n.postDeleteConfirmTitle
-              : l10n.beaconRoomDeleteMessageConfirmTitle,
-        ),
-        content: Text(
-          isPostRoot
-              ? l10n.postDeleteConfirmBody
-              : l10n.beaconRoomDeleteMessageConfirmBody,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.beaconRoomDeleteMessageConfirmAction),
-          ),
-        ],
-      ),
+      title: isPostRoot
+          ? l10n.postDeleteConfirmTitle
+          : l10n.beaconRoomDeleteMessageConfirmTitle,
+      content: isPostRoot
+          ? l10n.postDeleteConfirmBody
+          : l10n.beaconRoomDeleteMessageConfirmBody,
+      confirmLabel: l10n.beaconRoomDeleteMessageConfirmAction,
+      destructive: true,
+      adaptive: false,
+      useRootNavigator: true,
     );
     if (ok == true && context.mounted) {
       await cubit.deleteMessage(messageId: message.id);

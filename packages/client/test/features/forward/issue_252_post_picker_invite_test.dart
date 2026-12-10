@@ -354,8 +354,10 @@ void main() {
           );
           final request = locale.languageCode == 'ru' ? 'запрос' : 'request';
           for (final text in [prompt.title, prompt.content]) {
-            expect(text.toLowerCase(), matches(post));
-            expect(text.toLowerCase(), isNot(contains(request)));
+            expect(
+              text?.toLowerCase(),
+              allOf(matches(post), isNot(contains(request))),
+            );
           }
           expect(
             prompt.title,
