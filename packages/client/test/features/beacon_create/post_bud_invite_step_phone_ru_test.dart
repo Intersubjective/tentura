@@ -849,7 +849,11 @@ void main() {
         expect(_manyWarning(), findsNothing);
         expect(_overflowExceptions(tester), isEmpty);
 
-        final line = _privacyLine(locale);
+        // The author is the only member, so the existing default closes the
+        // Post. Preserve the layout check for the matching privacy notice.
+        final closePost = find.byKey(const Key('PostBud.ClosePost'));
+        expect(tester.widget<CheckboxListTile>(closePost).value, isTrue);
+        final line = find.text(l10n.postBudInvitePrivacyHintClosingPost);
         _expectPrivacyLine(tester, line);
         final lineRect = tester.getRect(line);
         expect(lineRect.top, greaterThanOrEqualTo(0));

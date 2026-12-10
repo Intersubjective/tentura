@@ -1,10 +1,51 @@
+import 'dart:async';
+
+import 'package:ferry/ferry.dart' as gql show ServerException;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/data/service/remote_api_client/exception.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/screen_load_error_diagnostics.dart';
+
+Future<void> _pumpPanel(
+  WidgetTester tester,
+  L10n l10n,
+  ScreenLoadErrorDetails details,
+  VoidCallback onRetry,
+) async {
+  await usePhoneSurface(tester);
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: Locale(l10n.localeName),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      theme: TenturaTheme.light(),
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: ScreenLoadErrorPanel(details: details, onRetry: onRetry),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<Object> _parallelFailure(Object error) async {
+  try {
+    await [Future<void>.value(), Future<void>.error(error)].wait;
+    // ignore: avoid_catching_errors -- use the real Future.wait failure shape.
+  } on ParallelWaitError<Object?, Object?> catch (failure) {
+    return failure;
+  }
+  fail('Expected one failed load and one successful sibling');
+}
 
 void main() {
   late L10n l10n;
@@ -72,5 +113,77 @@ void main() {
     const error = RemoteApiRetryLaterException(Duration(seconds: 2));
     expect(error.toRu, isNot(contains('RETRY_LATER')));
     expect(error.toRu, contains('Сервер занят'));
+  });
+
+  group('Wrapped busy loads offer localized Retry', () {
+    const busy = RemoteApiRetryLaterException(Duration(seconds: 2));
+    const operation = 'FetchRoomMessages';
+    for (final (language, message) in [
+      ('en', 'Busy right now. Try again in a few seconds.'),
+      ('ru', 'Сервер занят. Попробуйте ещё раз через несколько секунд.'),
+    ]) {
+      for (final wrapper in [
+        'GraphQLException',
+        'ServerException',
+        'ParallelWaitError',
+      ]) {
+        testWidgets('$wrapper preserves busy copy ($language)', (tester) async {
+          final localized = lookupL10n(Locale(language));
+          final error = switch (wrapper) {
+            'GraphQLException' => const GraphQLException(
+              label: operation,
+              error: busy,
+            ),
+            'ServerException' => const gql.ServerException(
+              originalException: busy,
+            ),
+            _ => await _parallelFailure(busy),
+          };
+          final bare = describeScreenLoadError(error: busy, l10n: localized);
+          final details = describeScreenLoadError(
+            error: error,
+            l10n: localized,
+          );
+          var retries = 0;
+          await _pumpPanel(tester, localized, details, () => retries++);
+
+          expect(details.kind, bare.kind);
+          expect(details.message, bare.message);
+          expect(find.text(message), findsOneWidget);
+          await expectPrivateLoadErrorDiagnostics(
+            tester,
+            l10n: localized,
+            title: localized.screenLoadErrorServerTitle,
+            message: message,
+            exceptionText: error.toString(),
+            operationLabel: wrapper == 'GraphQLException' ? operation : null,
+          );
+          final retry = find.text(localized.myWorkRetry);
+          expect(retry, findsOneWidget);
+          await tester.ensureVisible(retry);
+          await tester.tap(retry);
+          expect(retries, 1);
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
+  testWidgets('No-data diagnostics stay behind Details but are always copied', (
+    tester,
+  ) async {
+    const operation = 'FetchRoomMessages';
+    const error = GraphQLNoDataException(label: operation);
+    final details = describeScreenLoadError(error: error, l10n: l10n);
+    await _pumpPanel(tester, l10n, details, () {});
+    expect(find.textContaining('OperationResponse has no data'), findsNothing);
+    await expectPrivateLoadErrorDiagnostics(
+      tester,
+      l10n: l10n,
+      title: l10n.screenLoadErrorUnknownTitle,
+      message: l10n.screenLoadErrorUnknownBody,
+      exceptionText: error.toString(),
+      operationLabel: operation,
+    );
   });
 }

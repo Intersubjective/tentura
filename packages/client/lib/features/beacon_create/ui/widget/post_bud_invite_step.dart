@@ -21,76 +21,75 @@ class PostBudInviteStep extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final explanationStyle = TenturaText.bodySmall(tt.textMuted);
-    return Column(
-      key: const Key('PostBud.InviteStep'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(
-          child: ForwardRecipientPicker(
-            beaconId: '',
-            embedded: true,
-            copyProfile: ForwardTargetProfile.postBudInvite,
-            recipientNoteHint: l10n.postBudInviteNoteHint,
-            header: BlocSelector<ForwardCubit, ForwardState, int>(
-              selector: (s) => s.selectedIds.length,
-              builder: (context, ticked) => Column(
+    return BlocSelector<BeaconCreateCubit, BeaconCreateState, PostBudForm?>(
+      selector: (state) => state.postBud,
+      builder: (context, bud) =>
+          BlocSelector<ForwardCubit, ForwardState, (int, bool?)>(
+            selector: (invite) => (
+              invite.selectedIds.length,
+              bud != null && bud.canClosePost(invite)
+                  ? bud.closePost(invite)
+                  : null,
+            ),
+            builder: (context, selection) {
+              final (ticked, closePost) = selection;
+              return Column(
+                key: const Key('PostBud.InviteStep'),
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    l10n.postBudInviteExplanation,
-                    style: explanationStyle,
-                  ),
-                  SizedBox(height: tt.rowGap),
-                  Text(
-                    l10n.postBudInvitePrivacyHint,
-                    style: explanationStyle,
-                  ),
-                  SizedBox(height: tt.rowGap),
-                  if (ticked > kPostBudInviteWarningAbove)
-                    _Notice(
-                      key: const Key('PostBud.ManyWarning'),
-                      icon: Icons.warning_amber_rounded,
-                      iconColor: tt.warn,
-                      text: l10n.postBudInviteManyWarning(ticked),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        // Only the Post's author may close it (#666).
-        BlocBuilder<ForwardCubit, ForwardState>(
-          builder: (context, invite) =>
-              BlocSelector<BeaconCreateCubit, BeaconCreateState, PostBudForm?>(
-                selector: (s) => s.postBud,
-                builder: (context, bud) {
-                  if (bud == null || !bud.canClosePost(invite)) {
-                    return const SizedBox.shrink();
-                  }
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const TenturaHairlineDivider(),
-                      CheckboxListTile(
-                        key: const Key('PostBud.ClosePost'),
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        value: bud.closePost(invite),
-                        onChanged: (value) => context
-                            .read<BeaconCreateCubit>()
-                            .setBudClosePost(value ?? false),
-                        title: Text(
-                          l10n.postBudClosePost,
-                          style: TenturaText.bodyMedium(tt.text),
-                        ),
+                  Expanded(
+                    child: ForwardRecipientPicker(
+                      beaconId: '',
+                      embedded: true,
+                      copyProfile: ForwardTargetProfile.postBudInvite,
+                      recipientNoteHint: l10n.postBudInviteNoteHint,
+                      header: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            l10n.postBudInviteExplanation,
+                            style: explanationStyle,
+                          ),
+                          SizedBox(height: tt.rowGap),
+                          Text(
+                            closePost == true
+                                ? l10n.postBudInvitePrivacyHintClosingPost
+                                : l10n.postBudInvitePrivacyHint,
+                            style: explanationStyle,
+                          ),
+                          SizedBox(height: tt.rowGap),
+                          if (ticked > kPostBudInviteWarningAbove)
+                            _Notice(
+                              key: const Key('PostBud.ManyWarning'),
+                              icon: Icons.warning_amber_rounded,
+                              iconColor: tt.warn,
+                              text: l10n.postBudInviteManyWarning(ticked),
+                            ),
+                        ],
                       ),
-                    ],
-                  );
-                },
-              ),
-        ),
-      ],
+                    ),
+                  ),
+                  // Only the Post's author may close it (#666).
+                  if (closePost != null) ...[
+                    const TenturaHairlineDivider(),
+                    CheckboxListTile(
+                      key: const Key('PostBud.ClosePost'),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: closePost,
+                      onChanged: (value) => context
+                          .read<BeaconCreateCubit>()
+                          .setBudClosePost(value ?? false),
+                      title: Text(
+                        l10n.postBudClosePost,
+                        style: TenturaText.bodyMedium(tt.text),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
+          ),
     );
   }
 }

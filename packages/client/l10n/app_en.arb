@@ -8424,9 +8424,13 @@
   "@postBudInviteExplanation": {
     "description": "Explanation above the invite list of the bud form."
   },
-  "postBudInvitePrivacyHint": "People you don’t tick won’t know about this Request. The Post stays as it is.",
+  "postBudInvitePrivacyHint": "People you don’t tick won’t know about this Request. The Post stays as it is: open.",
   "@postBudInvitePrivacyHint": {
     "description": "Privacy hint in the bud invite step, above the recipient list."
+  },
+  "postBudInvitePrivacyHintClosingPost": "People you don’t tick won’t know about this Request. The Post will close once the Request is created.",
+  "@postBudInvitePrivacyHintClosingPost": {
+    "description": "Privacy and source Post consequence in the bud invite step when the close-Post checkbox is checked."
   },
   "postBudInviteManyWarning": "Everyone ticked gets a request. Ticked: {count}",
   "@postBudInviteManyWarning": {

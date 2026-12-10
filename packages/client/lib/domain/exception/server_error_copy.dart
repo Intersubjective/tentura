@@ -25,6 +25,10 @@ ServerErrorCopy? serverErrorCopyFor(String? code) =>
 /// test keeps it in step with the server enum.
 const kServerErrorCopy = <String, ServerErrorCopy>{
   // GeneralExceptionCode
+  '1000': (
+    en: 'Something went wrong. Please try again.',
+    ru: 'Что-то пошло не так. Попробуйте ещё раз.',
+  ),
   '1001': (
     en: 'Something in this request was not valid. Reload and try again.',
     ru: 'Что-то в этом запросе не так. Обновите страницу и повторите.',

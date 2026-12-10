@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 import 'package:meta/meta.dart';
 
+import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
 import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
 import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
@@ -58,6 +59,7 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
       _onStatus,
       cancelOnError: false,
     );
+    _catchUpSub = realtime.catchUps.listen(_onCatchUp, cancelOnError: false);
     if (reachability != null) {
       _reachabilityOffline = !reachability.isOnline;
       if (_reachabilityOffline) {
@@ -71,14 +73,14 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
   final Duration _offlineBannerDelay;
   final Duration _backOnlineBannerDuration;
   late final StreamSubscription<RealtimeConnectionStatus> _statusSub;
+  late final StreamSubscription<RealtimeCatchUp> _catchUpSub;
   StreamSubscription<bool>? _reachabilitySub;
   Timer? _pausedTimer;
   Timer? _offlineBannerTimer;
   Timer? _backOnlineBannerTimer;
-  int _statusGeneration = 0;
   bool _reachabilityOffline = false;
-
-  bool _pausedEpisodeNoticeArmed = true;
+  RealtimeConnectionStatus? _connection;
+  bool _hasAuthenticated = false;
 
   void _onOnline(bool online) {
     _reachabilityOffline = !online;
@@ -87,22 +89,35 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
       _offlineBannerTimer?.cancel();
       _offlineBannerTimer = null;
       if (state.showOfflineBanner) {
-        _backOnlineBannerTimer?.cancel();
-        emit(_copyReachability(showOfflineBanner: false, showBackOnline: true));
-        _backOnlineBannerTimer = Timer(_backOnlineBannerDuration, () {
-          if (!isClosed && state.showBackOnlineBanner) {
-            emit(_copyReachability(showBackOnline: false));
-          }
-        });
-      } else {
-        _backOnlineBannerTimer?.cancel();
-        emit(_copyReachability(showBackOnline: false));
+        if (state.showPausedBanner) {
+          // HTTP can come back before realtime; let catch-up own the pulse.
+          emit(_copyReachability(showOfflineBanner: false));
+        } else {
+          _showBackOnline(showOfflineBanner: false);
+        }
       }
       return;
     }
     _backOnlineBannerTimer?.cancel();
     _scheduleOfflineBanner();
-    emit(_copyReachability());
+    if (state.showBackOnlineBanner)
+      emit(_copyReachability(showBackOnline: false));
+  }
+
+  void _showBackOnline({bool? showOfflineBanner, bool? showPausedBanner}) {
+    _backOnlineBannerTimer?.cancel();
+    emit(
+      _copyReachability(
+        showOfflineBanner: showOfflineBanner,
+        showPausedBanner: showPausedBanner,
+        showBackOnline: true,
+      ),
+    );
+    _backOnlineBannerTimer = Timer(_backOnlineBannerDuration, () {
+      if (!isClosed && state.showBackOnlineBanner) {
+        emit(_copyReachability(showBackOnline: false));
+      }
+    });
   }
 
   void _scheduleOfflineBanner() {
@@ -133,38 +148,69 @@ final class RealtimeStatusCubit extends Cubit<RealtimeStatusState> {
   );
 
   void _onStatus(RealtimeConnectionStatus status) {
-    final generation = ++_statusGeneration;
-    _pausedTimer?.cancel();
+    final wasSameAccount = _connection?.accountId == status.accountId;
+    _connection = status;
     final phase = status.phase;
-    if (phase == RealtimeConnectionPhase.authenticated ||
-        phase == RealtimeConnectionPhase.unbound ||
-        status.accountId == null ||
-        status.accountId!.isEmpty) {
-      _pausedEpisodeNoticeArmed = true;
-      emit(_copyReachability(phase: phase, showPausedBanner: false));
+    final bound =
+        phase != RealtimeConnectionPhase.unbound &&
+        status.accountId?.isNotEmpty == true;
+    if (!bound || !wasSameAccount) {
+      _hasAuthenticated = false;
+      _cancelPausedTimer();
+    }
+    if (!bound || status.isAuthenticated) {
+      _cancelPausedTimer();
+      // Initial authentication has no catch-up; a reconnect does.
+      emit(
+        _copyReachability(
+          phase: phase,
+          showPausedBanner:
+              bound && _hasAuthenticated && state.showPausedBanner,
+        ),
+      );
+      _hasAuthenticated = bound;
       return;
     }
-    if (!_pausedEpisodeNoticeArmed) {
-      emit(_copyReachability(phase: phase, showPausedBanner: true));
+    emit(
+      _copyReachability(
+        phase: phase,
+        showPausedBanner: wasSameAccount && state.showPausedBanner,
+      ),
+    );
+    if (!state.showPausedBanner) {
+      _pausedTimer ??= Timer(_pausedDelay, () {
+        _pausedTimer = null;
+        if (!isClosed) emit(_copyReachability(showPausedBanner: true));
+      });
+    }
+  }
+
+  void _onCatchUp(RealtimeCatchUp catchUp) {
+    final connection = _connection;
+    if (!state.showPausedBanner ||
+        !catchUp.isReconnect ||
+        connection == null ||
+        !connection.isAuthenticated ||
+        connection.accountId != catchUp.accountId ||
+        connection.connectionEpoch != catchUp.connectionEpoch) {
       return;
     }
-    emit(_copyReachability(phase: phase));
-    _pausedTimer = Timer(_pausedDelay, () {
-      if (!isClosed && generation == _statusGeneration) {
-        _pausedEpisodeNoticeArmed = false;
-        emit(_copyReachability(phase: phase, showPausedBanner: true));
-      }
-    });
+    _showBackOnline(showPausedBanner: false);
+  }
+
+  void _cancelPausedTimer() {
+    _pausedTimer?.cancel();
+    _pausedTimer = null;
   }
 
   @override
   @disposeMethod
   Future<void> close() async {
-    _statusGeneration++;
-    _pausedTimer?.cancel();
+    _cancelPausedTimer();
     _offlineBannerTimer?.cancel();
     _backOnlineBannerTimer?.cancel();
     await _statusSub.cancel();
+    await _catchUpSub.cancel();
     await _reachabilitySub?.cancel();
     return super.close();
   }

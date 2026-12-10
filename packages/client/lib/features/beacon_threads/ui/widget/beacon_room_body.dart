@@ -23,6 +23,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/reaction_quick_picker.
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import 'package:tentura/ui/bloc/state_base.dart';
 
@@ -535,7 +536,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             p.unreadBandCount != c.unreadBandCount ||
             p.pendingMarkSeen != c.pendingMarkSeen ||
             p.status != c.status ||
-            p.hasError != c.hasError ||
+            p.loadError != c.loadError ||
             p.replyTarget?.id != c.replyTarget?.id ||
             p.pendingQuotedFact?.factCardId !=
                 c.pendingQuotedFact?.factCardId ||
@@ -552,8 +553,14 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 _readWatermarksFingerprint(c.readWatermarks),
         builder: (context, state) {
           final cubit = context.read<RoomCubit>();
+          final loadError = state.loadError;
+          if (!state.isLoading && loadError != null && state.messages.isEmpty) {
+            return ScreenLoadErrorPanel(
+              details: describeScreenLoadError(error: loadError, l10n: l10n),
+              onRetry: () => unawaited(cubit.load()),
+            );
+          }
           final isThreadMode = state.threadItemId != null;
-          final err = state.loadError?.toString() ?? '';
           final canWrite = _canWrite(state);
           final archivedPost = _isArchivedPost(state);
           // The next step stays on the Now tab; the chat pins only an open
@@ -636,8 +643,6 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             myProfile: myProfile,
             participants: state.participants,
             isLoading: state.isLoading,
-            hasError: state.hasError && state.messages.isEmpty,
-            errorText: err,
             firstUnreadIndex: state.firstUnreadIndex,
             firstUnreadMessageId: state.firstUnreadMessageId,
             unreadCount: state.unreadCount,

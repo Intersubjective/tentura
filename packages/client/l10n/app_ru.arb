@@ -6222,7 +6222,8 @@
   "postBudAction": "Оформить запрос",
   "postBudInviteTitle": "Кого позвать",
   "postBudInviteExplanation": "Позванные получат приглашение в запрос и сами решат, участвовать ли.",
-  "postBudInvitePrivacyHint": "Те, кого вы не отметите, не узнают об этом запросе. Пост останется без изменений.",
+  "postBudInvitePrivacyHint": "Те, кого вы не отметите, не узнают о запросе. Пост останется как есть: открытым.",
+  "postBudInvitePrivacyHintClosingPost": "Те, кого вы не отметите, не узнают о запросе. Пост закроется после создания запроса.",
   "postBudInviteManyWarning": "Каждый отмеченный получит запрос. Отмечено: {count}",
   "@postBudInviteManyWarning": {
     "placeholders": {

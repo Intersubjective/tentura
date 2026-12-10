@@ -288,12 +288,11 @@ bool _isRetryLaterCode(Object? code) =>
 
 RemoteApiRetryLaterException? _retryLater(List<GraphQLError> errors) {
   for (final error in errors) {
+    if (!_isRetryLaterCode(error.extensions?['code'])) continue;
     final delay = error.extensions?['retryAfterMs'];
-    if (_isRetryLaterCode(error.extensions?['code']) &&
-        delay is int &&
-        delay > 0) {
-      return RemoteApiRetryLaterException(Duration(milliseconds: delay));
-    }
+    return RemoteApiRetryLaterException(
+      delay is int && delay > 0 ? Duration(milliseconds: delay) : Duration.zero,
+    );
   }
   return null;
 }

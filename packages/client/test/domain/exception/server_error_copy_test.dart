@@ -74,6 +74,28 @@ void main() {
     }
   });
 
+  group('Code 1000 fallback copy', () {
+    const failure = RemoteApiException('internal xyz', code: '1000');
+
+    test('English replaces the raw server message with plain copy', () {
+      expect(failure.toEn, isNot(contains(failure.message)));
+      expect(failure.toEn, kServerErrorCopy['1000']?.en);
+      expect(failure.toEn.trim(), isNotEmpty);
+      expect(failure.toEn, matches(RegExp('[a-zA-Z]')));
+      expect(failure.toEn, isNot(matches(_cyrillic)));
+    });
+
+    test(
+      'Russian replaces the raw server message with localized plain copy',
+      () {
+        expect(failure.toRu, matches(_cyrillic));
+        expect(failure.toRu, kServerErrorCopy['1000']?.ru);
+        expect(failure.toRu, isNot(contains(failure.message)));
+        expect(failure.toRu, isNot(failure.toEn));
+      },
+    );
+  });
+
   group('RemoteApiException', () {
     const raced = RemoteApiException('beaconNotOpen', code: '1500');
     const removed = RemoteApiException(
