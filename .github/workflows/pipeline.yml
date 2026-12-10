@@ -74,6 +74,14 @@ jobs:
         with:
           token: ${{ github.token }}
 
+      - name: Verify the pushed client version
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          PUSH_BASE: ${{ github.event.before }}
+        run: |
+          git fetch --quiet --depth=1 origin "$PUSH_BASE"
+          bash scripts/bump_client_version.sh --check "$PUSH_BASE"
+
       # Diff against the last green run, not the previous push: a failed,
       # cancelled or replaced run must not let its changes skip their tests.
       - name: Diff against the last successful run
@@ -407,6 +415,7 @@ jobs:
                   dart pub get
                   python3 scripts/test_ci_changes.py
                   python3 scripts/test_ci_select_tests.py
+                  python3 -I scripts/tests/test_bump_client_version.py
                   python3 scripts/test_affected_tests.py
                   python3 scripts/check_repo_files_tags.py
                   python3 scripts/check_cross_package_imports.py

@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Usage: scripts/bump_client_version.sh [--minor | --set X.Y.Z]
-# Requires Python 3. Only the pubspec version is changed.
+# Bump only the client pubspec, or verify a push against its remote base.
+# Usage: see --push, --check, --minor, and --set below.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 exec python3 - "$ROOT" "$@" <<'PY'
+import os
 import pathlib
 import re
+import stat
+import subprocess
 import sys
+import tempfile
 
 
 def fail(message):
@@ -16,44 +20,99 @@ def fail(message):
 root = pathlib.Path(sys.argv[1])
 args = sys.argv[2:]
 semver = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
-if args not in ([], ['--minor']):
-    if len(args) != 2 or args[0] != '--set' or not re.fullmatch(semver, args[1]):
-        fail('usage: bump_client_version.sh [--minor | --set X.Y.Z]')
+pubspec_path = 'packages/client/pubspec.yaml'
+version_line = re.compile(
+    rf'^version:[ \t]*(?P<value>(?P<version>{semver})(?:\+[0-9A-Za-z.-]+)?)(?=[ \t]*(?:#.*)?\r?$)',
+    re.MULTILINE,
+)
 
-pubspec = root / 'packages/client/pubspec.yaml'
-index = root / 'packages/client/web/index.html'
+
+def read_version(text, source):
+    matches = list(version_line.finditer(text))
+    if len(matches) != 1:
+        fail(f'expected exactly one valid version in {source}')
+    return matches[0]
+
+
+def version_parts(version):
+    return tuple(map(int, version.split('.')))
+
+
+def git(*args, allowed=(0,)):
+    result = subprocess.run(['git', *args], cwd=root, capture_output=True)
+    if result.returncode not in allowed:
+        fail(result.stderr.decode(errors='replace').strip() or f'git {args[0]} failed')
+    return result
+
+
+def replace_pubspec(path, text):
+    # A failed or interrupted write never truncates the tracked pubspec.
+    fd, temporary = tempfile.mkstemp(prefix=f'.{path.name}.', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as output:
+            os.fchmod(output.fileno(), stat.S_IMODE(path.stat().st_mode))
+            output.write(text.encode('utf-8'))
+        os.replace(temporary, path)
+    finally:
+        pathlib.Path(temporary).unlink(missing_ok=True)
+
+
+mode = args[0] if args else None
+if not (args in ([], ['--minor']) or len(args) == 2 and (
+        mode in ('--push', '--check') or mode == '--set' and re.fullmatch(semver, args[1]))):
+    fail('usage: bump_client_version.sh [--minor | --set X.Y.Z | --push <base-ref> | --check <base-ref>]')
+
+pubspec = root / pubspec_path
 try:
+    if mode in ('--push', '--check'):
+        ref = args[1]
+        resolved = subprocess.run(
+            ['git', 'rev-parse', '--verify', '--end-of-options', f'{ref}^{{commit}}'],
+            cwd=root, capture_output=True,
+        )
+        if resolved.returncode:
+            fail(f'cannot resolve base ref {ref!r}')
+        base = resolved.stdout.decode().strip()
+        if mode == '--check' and git(
+                'diff', '--quiet', base, '--', 'packages/client', allowed=(0, 1)).returncode == 0:
+            sys.exit(0)
+        base_pubspec = f'{base}:{pubspec_path}'
+        base_version = read_version(git('show', base_pubspec).stdout.decode('utf-8'), base_pubspec)['version']
+
     pubspec_text = pubspec.read_bytes().decode('utf-8')
-    index_text = index.read_bytes().decode('utf-8')
+    version_match = read_version(pubspec_text, pubspec_path)
+    old = version_match['version']
+    if mode == '--check':
+        if version_parts(old) <= version_parts(base_version):
+            fail(f'client version {old} must be greater than base version {base_version}')
+        sys.exit(0)
+
+    index = (root / 'packages/client/web/index.html').read_bytes().decode('utf-8')
+    bootstraps = re.findall(r'flutter_bootstrap\.js\?v=([^\s\x22\x27<>]+)', index)
+    if len(bootstraps) != 1:
+        fail('expected exactly one bootstrap version in index.html')
+    source_version = '0.0.0-dev'
+    if bootstraps[0] != source_version:
+        fail(f'version mismatch: expected source placeholder={source_version}, index.html={bootstraps[0]}')
+
+    if mode == '--push' and version_parts(old) > version_parts(base_version):
+        print(old)
+        sys.exit(0)
+
+    major, minor, patch = version_parts(base_version if mode == '--push' else old)
+    if mode == '--set':
+        new = args[1]
+    elif mode == '--minor':
+        new = f'{major}.{minor + 1}.0'
+    else:
+        new = f'{major}.{minor}.{patch + 1}'
+
+    # Replace the version value, dropping any build suffix and preserving comments.
+    start, end = version_match.span('value')
+    updated = pubspec_text[:start] + new + pubspec_text[end:]
+    if updated != pubspec_text:
+        replace_pubspec(pubspec, updated)
 except (OSError, UnicodeError) as error:
     fail(str(error))
-
-versions = list(re.finditer(
-    rf'^version:[ \t]*(?P<version>{semver})(?:\+[0-9A-Za-z.-]+)?(?=[ \t]*(?:#.*)?\r?$)',
-    pubspec_text, re.MULTILINE))
-bootstraps = list(re.finditer(r'flutter_bootstrap\.js\?v=([^\s\x22\x27<>]+)', index_text))
-if len(versions) != 1 or len(bootstraps) != 1:
-    fail('expected exactly one valid pubspec version and one bootstrap version')
-version_match = versions[0]
-bootstrap_match = bootstraps[0]
-old = version_match['version']
-source_version = '0.0.0-dev'
-if bootstrap_match[1] != source_version:
-    fail(f'version mismatch: expected source placeholder={source_version}, index.html={bootstrap_match[1]}')
-
-major, minor, patch = map(int, old.split('.'))
-if not args:
-    new = f'{major}.{minor}.{patch + 1}'
-elif args == ['--minor']:
-    new = f'{major}.{minor + 1}.0'
-else:
-    new = args[1]
-
-# Replace the version value, dropping any build suffix and preserving comments.
-value_end = version_match.end('version')
-if pubspec_text[value_end:value_end + 1] == '+':
-    value_end = re.match(r'\+[0-9A-Za-z.-]+', pubspec_text[value_end:]).end() + value_end
-updated_pubspec = pubspec_text[:version_match.start('version')] + new + pubspec_text[value_end:]
-pubspec.write_bytes(updated_pubspec.encode('utf-8'))
 print(f'{old} -> {new}')
 PY
