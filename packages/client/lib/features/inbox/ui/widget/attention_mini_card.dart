@@ -530,7 +530,7 @@ class _AttentionMiniCardState extends State<AttentionMiniCard>
         ),
       );
 
-  String _age(L10n l10n) => cardRelativeAge(
+  String _age(L10n l10n) => relativeOrDate(
     when: widget.receipt.createdAt,
     now: RelativeTimestampTicker.now(),
     l10n: l10n,

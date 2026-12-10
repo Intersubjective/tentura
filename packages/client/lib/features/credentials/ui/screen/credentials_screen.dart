@@ -19,6 +19,19 @@ import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 @RoutePage()
 class CredentialsScreen extends StatefulWidget implements AutoRouteWrapper {
+  static String formatTimestamp(
+    DateTime when, {
+    required DateTime now,
+    required L10n l10n,
+  }) => relativeOrDate(
+    when: when,
+    now: now,
+    l10n: l10n,
+    style: RelativeTimeStyle.ago,
+    dayBasis: RelativeDayBasis.calendarWithElapsedCutoff,
+    dateShape: (local) => formatDateWithYear(local, locale: l10n.localeName),
+  );
+
   const CredentialsScreen({
     @QueryParam(kQueryCredentialLinked) this.linked,
     super.key,
@@ -327,17 +340,11 @@ class _CredentialsScreenState extends State<CredentialsScreen>
     final head = label == null ? identifier : '$label · $identifier';
     final created = credential.createdAt;
     if (created == null) return head;
-    final now = DateTime.now();
-    final relative = compactRelativeTimeAgo(
-      when: created,
-      now: now,
+    final age = CredentialsScreen.formatTimestamp(
+      created,
+      now: DateTime.now(),
       l10n: l10n,
     );
-    if (now.difference(created).inDays < 7) {
-      return '$head · $relative';
-    }
-    final locale = l10n.localeName;
-    final formatted = formatDateWithYear(created, locale: locale);
-    return '$head · $formatted';
+    return '$head · $age';
   }
 }

@@ -180,7 +180,7 @@ class PostConversationRow extends StatelessWidget {
                             // Request cards and Post rows beside it read.
                             RelativeTimestampTicker(
                               builder: (_) => Text(
-                                cardRelativeAge(
+                                relativeOrDate(
                                   when: post.lastActivityAt,
                                   now: RelativeTimestampTicker.now(),
                                   l10n: l10n,

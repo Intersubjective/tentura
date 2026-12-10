@@ -239,7 +239,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
     // feed stays open (#532); only the age label rebuilds on a tick.
     String ageLabel() {
       final now = RelativeTimestampTicker.now();
-      return cardRelativeAge(
+      return relativeOrDate(
         when: widget.receipt.createdAt,
         now: now,
         l10n: l10n,

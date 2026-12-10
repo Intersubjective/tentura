@@ -126,7 +126,7 @@ class ActivityOfferBoundedShell extends StatelessWidget {
                                         final now =
                                             RelativeTimestampTicker.now();
                                         return Text(
-                                          cardRelativeAge(
+                                          relativeOrDate(
                                             when: createdAt,
                                             now: now,
                                             l10n: l10n,

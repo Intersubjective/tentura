@@ -129,13 +129,18 @@ void main() {
     expect(ru.notificationHistoryScreenTitle, 'История');
   });
 
-  test('wire invite-accepted rows map with v2 shapes', () async {
+  testWidgets('wire invite shows the under-week age', (tester) async {
+    await usePhoneSurface(tester);
+    final receipts = <AttentionReceipt>[];
     final sent = <WireSent>[];
     final items = [
-      _wireInvite(1, _now.subtract(const Duration(hours: 1)).toIso8601String()),
+      _wireInvite(
+        1,
+        _now.subtract(const Duration(days: 6, hours: 23)).toIso8601String(),
+      ),
       _wireInvite(2, _now.subtract(const Duration(hours: 2)).toIso8601String()),
     ];
-    await withRemoteWire(
+    Future<void> fetch() => withRemoteWire(
       {
         'AttentionFeed': {
           '__typename': 'query_root',
@@ -160,13 +165,22 @@ void main() {
           view: AttentionView.all,
           surface: AttentionSurface.activity,
         );
-        expect(page.page.items, hasLength(2));
+        receipts.addAll(page.page.items);
         expect(
           page.page.items.map((r) => r.presentationKey),
           everyElement('invite_accepted'),
         );
       },
     );
+    await tester.runAsync(fetch);
+    expect(receipts, hasLength(2));
+    await _pumpTile(
+      tester,
+      receipt: receipts.first,
+      activityRow: true,
+      locale: const Locale('ru'),
+    );
+    expect(find.text('6 дн.'), findsOneWidget);
   });
 
   testWidgets('375×667 RU: Activity and History rows show the same ages', (

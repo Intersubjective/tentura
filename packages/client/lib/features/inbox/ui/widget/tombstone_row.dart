@@ -99,7 +99,7 @@ class TombstoneRow extends StatelessWidget {
     final localCreatedAt = receipt.createdAt.toLocal();
     // #189: the card's short age, so a tombstone and the card beside it
     // read the same way; both follow the shared clock (#532).
-    String age() => cardRelativeAge(
+    String age() => relativeOrDate(
       when: receipt.createdAt,
       now: RelativeTimestampTicker.now(),
       l10n: l10n,

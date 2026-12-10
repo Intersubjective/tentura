@@ -1082,7 +1082,7 @@ class _ChangeLine extends StatelessWidget {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     final now = RelativeTimestampTicker.now();
-    final age = cardRelativeAge(when: receipt.createdAt, now: now, l10n: l10n);
+    final age = relativeOrDate(when: receipt.createdAt, now: now, l10n: l10n);
     final spoken = cardRelativeAgeSpoken(
       when: receipt.createdAt,
       now: now,

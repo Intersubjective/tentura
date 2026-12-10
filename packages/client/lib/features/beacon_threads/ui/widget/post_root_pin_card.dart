@@ -325,7 +325,7 @@ class _ExpandedBody extends StatelessWidget {
                     ),
                     if (createdAt != null)
                       Text(
-                        cardRelativeAge(when: createdAt, now: now, l10n: l10n),
+                        relativeOrDate(when: createdAt, now: now, l10n: l10n),
                         style: metaStyle,
                       ),
                   ],

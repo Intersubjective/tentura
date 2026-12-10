@@ -134,7 +134,7 @@ class PostAttentionRow extends StatelessWidget {
 
     // #476: the card's short age («7m»), as the tombstones and Request cards
     // beside it read; all follow the shared clock (#532).
-    String age() => cardRelativeAge(
+    String age() => relativeOrDate(
       when: latest?.createdAt ?? receipt.createdAt,
       now: RelativeTimestampTicker.now(),
       l10n: l10n,
