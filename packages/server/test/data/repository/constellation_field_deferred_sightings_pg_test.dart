@@ -116,6 +116,23 @@ VALUES (@id, @id, @key, timestamptz '2026-01-01' + make_interval(days => @day))
     return db;
   }
 
+  Future<TenturaDb> openWarmProbePool() async {
+    const connections = 3;
+    final db = openPool(connections);
+    // Serial setup reads reuse one session. Hold overlapping leases so none
+    // of the timed contention probes has to open a PostgreSQL connection.
+    final allLeased = Completer<void>();
+    var leased = 0;
+    await Future.wait([
+      for (var i = 0; i < connections; i++)
+        db.withConnectionScope(() {
+          if (++leased == connections) allLeased.complete();
+          return allLeased.future.timeout(ownerGraphWriteLimit);
+        }),
+    ]);
+    return db;
+  }
+
   Future<void> showPeer(String viewer, String peer) => writer.execute(
     Sql.named('''
 INSERT INTO public.vote_user (subject, object, amount)
@@ -353,7 +370,7 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
   );
 
   test('deferred sightings leave a three-connection pool available', () async {
-    final db = openPool(3);
+    final db = await openWarmProbePool();
     final repository = _fieldRepository(db);
     await showPeer(_viewer, _inviter);
     await showPeer(_otherViewer, _otherPeer);
@@ -447,7 +464,7 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
   test(
     'Field sightings across locked viewers commit without blocking unrelated requests',
     () async {
-      final db = openPool(3);
+      final db = await openWarmProbePool();
       final repository = _fieldRepository(db);
       await seedUsers(
         [_thirdViewer, _thirdPeer, _probeViewer, _probePeer],
