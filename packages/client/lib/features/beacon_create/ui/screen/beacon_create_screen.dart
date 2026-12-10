@@ -11,7 +11,7 @@ import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
+import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/plan_fork_copy.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
@@ -517,7 +517,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       return;
     }
     if (value == 'delete') {
-      final confirmed = await BeaconDeleteDialog.show(
+      final confirmed = await confirmBeaconDelete(
         context,
         status: BeaconStatus.draft,
         hasEverHadCommitter: false,

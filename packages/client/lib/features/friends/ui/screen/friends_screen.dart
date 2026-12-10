@@ -27,7 +27,6 @@ import 'package:tentura/features/constellation/ui/util/field_arranging_browser_b
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_addressee_dialog.dart';
-import 'package:tentura/features/invitation/ui/dialog/invitation_remove_dialog.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -907,7 +906,16 @@ class _InvitesSegmentList extends StatelessWidget {
                 );
               },
         onDelete: () async {
-          if (await InvitationRemoveDialog.show(context) ?? false) {
+          final confirmed = await TenturaConfirmDialog.show(
+            context: context,
+            title: l10n.confirmInvitationRemovalTitle,
+            content: l10n.confirmInvitationRemovalBody,
+            useRootNavigator: true,
+            confirmLabel: l10n.buttonRemoveInvite,
+            cancelLabel: l10n.buttonKeepInvite,
+            destructive: true,
+          );
+          if (confirmed == true && context.mounted) {
             await invitationCubit.deleteInvitationById(
               invitation.id,
               onDeleted: isPersonal ? _refreshPeopleWithoutAccounts : null,

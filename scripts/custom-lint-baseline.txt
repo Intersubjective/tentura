@@ -8,6 +8,6 @@
 
 packages/client no_raw_border_radius 6
 packages/client no_raw_edge_insets 15
-packages/client no_parallel_design_system_widget 9
+packages/client no_parallel_design_system_widget 8
 packages/client no_raw_image_or_avatar_in_features 12
-packages/client no_raw_overlay_in_features 27
+packages/client no_raw_overlay_in_features 20

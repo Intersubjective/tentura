@@ -1532,6 +1532,32 @@ Future<void> _withInvites(
   await exercise(screen);
 });
 
+/// Exercises a removable personal invite served by the Invitations transport.
+Future<void> withRemovablePendingInvite(
+  WidgetTester tester, {
+  required Locale locale,
+  required Future<void> Function(
+    Finder row,
+    String inviteId,
+    List<WireSent> sent,
+  )
+  exercise,
+  LocalizationsDelegate<L10n>? localizationsOverride,
+}) => _withPeopleScreen(tester, (screen) async {
+  screen.includeInvites = true;
+  screen.people = [_anna(screen.now, inviteDaysAgo: 8)];
+  await screen.refreshField();
+  await screen.pump(
+    locale: locale,
+    localizationsOverride: localizationsOverride,
+    child: const FriendsScreen(initialTab: kHomeTabInvitations),
+  );
+  final name = find.text('Anna K.');
+  await _pumpUntil(tester, () => name.evaluate().isNotEmpty);
+  expect(name, findsOneWidget);
+  await exercise(name, _annaInvite, screen.sent);
+});
+
 /// Mounts the real Invitations tab with an empty Pending response from Ferry.
 Future<void> withEmptyPendingInvitations(
   WidgetTester tester, {
@@ -1729,6 +1755,7 @@ class _PeopleScreen extends _PeopleWire {
 
   Future<void> pump({
     Locale locale = const Locale('en'),
+    LocalizationsDelegate<L10n>? localizationsOverride,
     Widget child = const FriendsScreen(),
     bool settle = true,
   }) async {
@@ -1736,7 +1763,10 @@ class _PeopleScreen extends _PeopleWire {
       MaterialApp(
         locale: locale,
         theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
+        localizationsDelegates: [
+          ?localizationsOverride,
+          ...L10n.localizationsDelegates,
+        ],
         supportedLocales: L10n.supportedLocales,
         home: wrapWithMockStackRouter(
           TenturaResponsiveScope(

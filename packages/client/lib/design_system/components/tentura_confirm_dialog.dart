@@ -104,15 +104,26 @@ class TenturaConfirmDialog extends StatelessWidget {
 
     final title = this.title;
     final content = this.content;
-    final buildDialog = _useAdaptive ? AlertDialog.adaptive : AlertDialog.new;
-    return buildDialog(
-      constraints: BoxConstraints(maxWidth: tt?.contentMaxWidth ?? 560),
-      title: title == null ? null : Text(title),
-      content: content == null
-          ? null
-          : Text(content, style: theme.textTheme.bodyMedium),
-      semanticLabel: semanticLabel,
-      actions: actions,
-    );
+    final titleWidget = title == null ? null : Text(title);
+    final contentWidget = content == null
+        ? null
+        : Text(content, style: theme.textTheme.bodyMedium);
+    final constraints = BoxConstraints(maxWidth: tt?.contentMaxWidth ?? 560);
+    // Call the constructors directly so their optional defaults are retained
+    // on Flutter web (DDC loses the defaults on the conditional tear-off).
+    return _useAdaptive
+        ? AlertDialog.adaptive(
+            constraints: constraints,
+            title: titleWidget,
+            content: contentWidget,
+            actions: actions,
+          )
+        : AlertDialog(
+            constraints: constraints,
+            title: titleWidget,
+            content: contentWidget,
+            semanticLabel: semanticLabel,
+            actions: actions,
+          );
   }
 }

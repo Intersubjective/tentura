@@ -7,7 +7,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
-import 'package:tentura/features/profile/ui/dialog/my_profile_delete.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
 
 import '../bloc/settings_cubit.dart';
 import '../widget/email_discoverability_control.dart';
@@ -103,7 +104,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     authCubit: authCubit,
                     settingsCubit: cubit,
                     isDebugRevealed: _isDebugRevealed,
-                    peopleTagsEnabled: widget.peopleTagsEnabled ?? kPeopleTagsEnabled,
+                    peopleTagsEnabled:
+                        widget.peopleTagsEnabled ?? kPeopleTagsEnabled,
                     onConfirmResetLocal: () => _confirmResetLocal(context),
                   ),
                   if (visibleVersion != null && visibleVersion.isNotEmpty)
@@ -243,7 +245,23 @@ class _SettingsCommandList extends StatelessWidget {
                   destructive: true,
                   onTap: isLoading
                       ? null
-                      : () => MyProfileDeleteDialog.show(context),
+                      : () async {
+                          final confirmed = await TenturaConfirmDialog.show(
+                            context: context,
+                            title: l10n.confirmProfileRemoval,
+                            content: l10n.profileRemovalHint,
+                            useRootNavigator: true,
+                            confirmLabel: l10n.buttonDelete,
+                            cancelLabel: l10n.buttonCancel,
+                            destructive: true,
+                          );
+                          if (confirmed != true || !context.mounted) return;
+                          final profileId =
+                              GetIt.I<ProfileCubit>().state.profile.id;
+                          GetIt.I<ScreenCubit>().showAccountDeletionRequest(
+                            profileId,
+                          );
+                        },
                 ),
               ],
             ),

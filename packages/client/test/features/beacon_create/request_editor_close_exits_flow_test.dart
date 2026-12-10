@@ -715,7 +715,7 @@ void main() {
       await tester.tap(find.text('Delete request'));
       await _settle(tester);
       expect(find.text('Delete draft?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await _settle(tester);
     }
 
@@ -749,7 +749,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Delete draft?'), findsOneWidget);
       expect(writes(), writesBeforeDelete, reason: 'edit still pending');
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await _settle(tester);
       expect(store.deletedIds, [savedId]);
       await _drainAutosave(tester);

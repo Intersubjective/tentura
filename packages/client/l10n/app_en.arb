@@ -485,19 +485,19 @@
   },
   "confirmInvitationRemovalTitle": "Remove this invite?",
   "@confirmInvitationRemovalTitle": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmInvitationRemovalBody": "The link will stop working.",
   "@confirmInvitationRemovalBody": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "buttonRemoveInvite": "Remove",
   "@buttonRemoveInvite": {
-    "context": "InvitationRemoveDialog: destructive action; same verb as confirmInvitationRemovalTitle"
+    "context": "Pending invite removal confirmation: destructive action; same verb as confirmInvitationRemovalTitle"
   },
   "buttonKeepInvite": "Keep invite",
   "@buttonKeepInvite": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmBeaconRemoval": "Are you sure you want to delete this request?",
   "@confirmBeaconRemoval": {
@@ -505,7 +505,7 @@
   },
   "confirmBeaconClose": "Are you sure you want to close this request?",
   "@confirmBeaconClose": {
-    "context": "BeaconCloseConfirmDialog"
+    "context": "My Work Request close confirmation"
   },
   "beaconsTitle": "Requests",
   "@beaconsTitle": {
@@ -838,11 +838,11 @@
   },
   "confirmBeaconPublishing": "Are you sure you want to publish this request?",
   "@confirmBeaconPublishing": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "confirmBeaconPublishingHint": "Once the request is published, it will not be possible to make changes. Are you sure you want to publish this request?",
   "@confirmBeaconPublishingHint": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "submitComplaint": "Submit complaint",
   "@submitComplaint": {
@@ -932,7 +932,7 @@
   },
   "topicRemovalMessage": "Topic {contextName} will be removed from your list!",
   "@topicRemovalMessage": {
-    "context": "ContextRemoveDialog",
+    "context": "Topic removal confirmation",
     "placeholders": {
       "contextName": {
         "type": "String"
@@ -945,7 +945,7 @@
   },
   "confirmFriendRemoval": "Stop trusting {profileTitle}?",
   "@confirmFriendRemoval": {
-    "context": "FriendRemoveDialog",
+    "context": "Stop trusting confirmation",
     "placeholders": {
       "profileTitle": {
         "type": "String"

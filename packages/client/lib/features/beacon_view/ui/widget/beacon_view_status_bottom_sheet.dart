@@ -8,7 +8,6 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/beacon/ui/sheet/beacon_close_confirm_sheet.dart';
-import 'package:tentura/features/beacon_create/ui/dialog/beacon_publish_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/decline_remaining_offers_flow.dart';
 import 'package:tentura/features/beacon_view/domain/beacon_status_menu.dart';
 import 'package:tentura/features/beacon_view/domain/beacon_status_menu_presenter.dart';
@@ -306,7 +305,14 @@ Future<void> beaconViewDispatchStatusMenuAction(
       return;
     case BeaconStatusMenuAction.publish:
       if (!context.mounted) return;
-      final ok = await BeaconPublishDialog.show(context);
+      final ok = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.confirmBeaconPublishing,
+        content: l10n.confirmBeaconPublishingHint,
+        useRootNavigator: true,
+        confirmLabel: l10n.buttonYes,
+        cancelLabel: l10n.buttonCancel,
+      );
       if (ok == true && context.mounted) {
         await cubit.publishBeacon();
       }

@@ -6,7 +6,6 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/entity/coordination_item.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
@@ -486,7 +485,7 @@ Widget _beaconViewAppBarOverflowMenu({
       onDelete: showBeaconManagementOverflow
           ? () async {
               if (!context.mounted) return;
-              if (await BeaconDeleteDialog.show(
+              if (await confirmBeaconDelete(
                     context,
                     status: b.status,
                     hasEverHadCommitter: beaconDeleteBlockedByCommitters(

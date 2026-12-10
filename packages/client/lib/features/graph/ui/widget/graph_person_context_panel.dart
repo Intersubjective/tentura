@@ -12,11 +12,12 @@ import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
 
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_label.dart';
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
@@ -88,6 +89,24 @@ class GraphPersonContextPanel extends StatelessWidget {
 
   final String? privateAvatarObjectKey;
   final Future<void> Function()? onPhotoChanged;
+
+  Future<void> _confirmUntrust(
+    BuildContext context,
+    GraphPersonContextCubit cubit,
+  ) async {
+    final confirmed = await showFriendRemovalConfirmation(
+      context,
+      profile.shownName,
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await cubit.untrustSelected();
+    } catch (e) {
+      if (context.mounted) {
+        showSnackBar(context, isError: true, text: e.toString(), error: e);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -178,13 +197,7 @@ class GraphPersonContextPanel extends StatelessWidget {
               switchKey: TestIds.key(TestIds.graphPersonContextTrust),
               onChanged: (on) => on
                   ? unawaited(contextCubit.trustSelected())
-                  : unawaited(
-                      FriendRemoveDialog.show(
-                        context,
-                        profile: profile,
-                        onRemove: contextCubit.untrustSelected,
-                      ),
-                    ),
+                  : unawaited(_confirmUntrust(context, contextCubit)),
             ),
           ),
         if (reach != null &&

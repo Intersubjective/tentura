@@ -7,15 +7,32 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/ui/widget/profile_app_bar_title.dart';
 import 'package:tentura/ui/widget/share_code_icon_button.dart';
 
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/features/block/ui/sheet/block_user_sheet.dart';
 
 import '../bloc/profile_view_cubit.dart';
 import '../dialog/rename_contact_dialog.dart';
+
+Future<void> confirmAndRemoveProfileFriend(
+  BuildContext context,
+  ProfileViewCubit cubit,
+  String name,
+) async {
+  final confirmed = await showFriendRemovalConfirmation(context, name);
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await cubit.removeFriend();
+  } catch (e) {
+    if (context.mounted) {
+      showSnackBar(context, isError: true, text: e.toString(), error: e);
+    }
+  }
+}
 
 @visibleForTesting
 List<PopupMenuEntry<void>> profileViewPopupMenuEntries({
@@ -53,10 +70,10 @@ List<PopupMenuEntry<void>> profileViewPopupMenuEntries({
     if (profile.isFriend)
       PopupMenuItem<void>(
         onTap: () => unawaited(
-          FriendRemoveDialog.show(
+          confirmAndRemoveProfileFriend(
             context,
-            profile: profile,
-            onRemove: profileViewCubit.removeFriend,
+            profileViewCubit,
+            profile.shownName,
           ),
         ),
         child: Text(l10n.removeFromMyField),

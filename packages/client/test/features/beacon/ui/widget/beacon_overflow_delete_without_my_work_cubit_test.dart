@@ -5,20 +5,20 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
+import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
-/// Mirrors request-detail overflow delete: show [BeaconDeleteDialog] without
+/// Mirrors request-detail overflow delete: show [confirmBeaconDelete] without
 /// reading [MyWorkCubit] (absent on the root BeaconView stack).
 Future<void> _onDeleteFromDetail(
   BuildContext context,
   Beacon beacon,
 ) async {
   if (!context.mounted) return;
-  await BeaconDeleteDialog.show(
+  await confirmBeaconDelete(
     context,
     status: beacon.status,
     hasEverHadCommitter: beaconDeleteBlockedByCommitters(beacon),
