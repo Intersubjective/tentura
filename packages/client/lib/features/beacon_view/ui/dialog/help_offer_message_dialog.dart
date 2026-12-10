@@ -8,6 +8,7 @@ import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/capability/offer_help_classification.dart';
 import 'package:tentura/domain/capability/offer_help_suggestions.dart';
 import 'package:tentura/domain/entity/withdraw_reason.dart';
+import 'package:tentura/features/beacon_view/domain/help_offer_submission.dart';
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
@@ -25,6 +26,11 @@ typedef HelpOfferDialogOutcome = ({
   OfferHelpClassificationPath? classificationPath,
 });
 
+typedef HelpOfferSubmit =
+    Future<HelpOfferSubmission> Function(
+      HelpOfferDialogOutcome outcome,
+    );
+
 class HelpOfferMessageDialog extends StatefulWidget {
   const HelpOfferMessageDialog({
     required this.title,
@@ -35,6 +41,7 @@ class HelpOfferMessageDialog extends StatefulWidget {
     this.initialHelpTypeSlugs = const {},
     this.automaticSlugs = const {},
     this.requireWithdrawReason = false,
+    this.onSubmit,
     super.key,
   });
 
@@ -48,6 +55,7 @@ class HelpOfferMessageDialog extends StatefulWidget {
     Set<String> initialHelpTypeSlugs = const {},
     Set<String> automaticSlugs = const {},
     bool requireWithdrawReason = false,
+    HelpOfferSubmit? onSubmit,
   }) => showTenturaAdaptiveSheet<HelpOfferDialogOutcome>(
     context: context,
     useRootNavigator: true,
@@ -61,6 +69,7 @@ class HelpOfferMessageDialog extends StatefulWidget {
       initialHelpTypeSlugs: initialHelpTypeSlugs,
       automaticSlugs: automaticSlugs,
       requireWithdrawReason: requireWithdrawReason,
+      onSubmit: onSubmit,
     ),
   );
 
@@ -77,6 +86,9 @@ class HelpOfferMessageDialog extends StatefulWidget {
   final Set<String> automaticSlugs;
   final bool requireWithdrawReason;
 
+  /// When provided, keep the draft open until the write is accepted.
+  final HelpOfferSubmit? onSubmit;
+
   @override
   State<HelpOfferMessageDialog> createState() => _HelpOfferMessageDialogState();
 }
@@ -87,6 +99,8 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
   late final ScrollController _scrollController;
   late final Set<String> _helpTypeSlugs;
   WithdrawReason? _withdrawReason;
+  bool _submitting = false;
+  bool _refused = false;
   bool _browseOpen = false;
   bool _browsedFullTaxonomy = false;
 
@@ -147,7 +161,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_canSubmit) return;
     final text = _controller.text.trim();
     final suggested = _suggestedSlugs.toSet();
@@ -161,15 +175,33 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     if (path != null) {
       _log.info('offer_help_classification=${path.name}');
     }
-    Navigator.of(context).pop((
+    final HelpOfferDialogOutcome outcome = (
       message: text,
       helpTypesWire: _helpTypeSlugs.isEmpty ? null : _helpTypeSlugs.toList(),
       withdrawReasonWire: _withdrawReason?.wireKey,
       classificationPath: path,
-    ));
+    );
+    final submit = widget.onSubmit;
+    if (submit != null) {
+      setState(() {
+        _submitting = true;
+        _refused = false;
+      });
+      final result = await submit(outcome);
+      if (!mounted) return;
+      if (result == HelpOfferSubmission.refused) {
+        setState(() {
+          _submitting = false;
+          _refused = true;
+        });
+        return;
+      }
+    }
+    Navigator.of(context).pop(outcome);
   }
 
   bool get _canSubmit {
+    if (_submitting) return false;
     if (widget.requireWithdrawReason && _withdrawReason == null) {
       return false;
     }
@@ -262,6 +294,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
                 key: TestIds.key(TestIds.helpOfferMessage),
                 autofocus: !widget.requireWithdrawReason,
                 controller: _controller,
+                readOnly: _submitting,
                 maxLines: 3,
                 decoration: tenturaNoteInputDecoration(
                   context,
@@ -388,6 +421,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     final tt = context.tt;
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
+      canDismiss: !_submitting,
       useRootNavigator: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -415,16 +449,27 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
                   ),
                   SizedBox(height: tt.sectionGap),
                   Flexible(
-                    child: _buildScrollContent(l10n, theme, tt),
+                    child: IgnorePointer(
+                      ignoring: _submitting,
+                      child: _buildScrollContent(l10n, theme, tt),
+                    ),
                   ),
                   SizedBox(height: tt.sectionGap),
+                  if (_refused) ...[
+                    TenturaStatusText(
+                      l10n.errorGenericAction,
+                      tone: TenturaTone.danger,
+                      maxLines: null,
+                    ),
+                    SizedBox(height: tt.rowGap),
+                  ],
                   // Identifier only: a `button` flag here made one unnamed
                   // button around both Cancel and Submit (#360).
                   Semantics(
                     identifier: TestIds.helpOfferSubmit,
                     child: TenturaSheetActions(
                       cancelLabel: l10n.buttonCancel,
-                      onCancel: _requestClose,
+                      onCancel: _submitting ? null : _requestClose,
                       primaryKey: TestIds.key(TestIds.helpOfferSubmit),
                       primaryLabel: widget.showHelpTypeChips
                           ? l10n.helpOfferSubmitAction

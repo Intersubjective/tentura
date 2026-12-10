@@ -17,6 +17,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_definition_body.da
 import 'package:tentura/features/beacon_view/ui/widget/beacon_helper_hud_actions.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_action_button.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_my_invite_banner.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/closed_request_banner.dart';
@@ -447,14 +448,19 @@ class _ShowcaseBottomPanel extends StatelessWidget {
             l10n: l10n,
             state: state,
             onOfferHelp: () => unawaited(
-              beaconViewRunInitialHelpOfferDialog(
+              beaconViewRunOfferHelpDialog(
                 context,
                 beaconViewCubit,
                 l10n,
               ),
             ),
             onEditHelpOffer: () => unawaited(
-              beaconViewRunEditHelpOfferDialog(context, beaconViewCubit, l10n),
+              beaconViewRunOfferHelpDialog(
+                context,
+                beaconViewCubit,
+                l10n,
+                edit: true,
+              ),
             ),
             onWatch: () => unawaited(beaconViewCubit.moveToWatching()),
             onStopWatching: () => unawaited(beaconViewCubit.stopWatching()),

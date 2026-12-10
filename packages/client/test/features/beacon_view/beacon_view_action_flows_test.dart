@@ -1,0 +1,752 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:logging/logging.dart';
+import 'package:mockito/mockito.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
+import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
+import 'package:tentura/domain/entity/commitment_stake_state.dart';
+import 'package:tentura/domain/entity/coordination_response_type.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon_view/data/repository/coordination_repository.dart';
+import 'package:tentura/features/beacon_view/domain/beacon_status_menu.dart';
+import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
+import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_status_bottom_sheet.dart';
+import 'package:tentura/features/closure/domain/entity/beacon_close_result.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/effect/ui_effect_handler.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura/ui/test_ids.dart';
+
+import '../../support/fake_app_navigator.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/test_realtime_sync.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import 'beacon_view_case_test_support.dart';
+
+const _id = 'Brequest00001';
+const _author = Profile(id: 'Uviewer000001', displayName: 'Алиса');
+const _viewer = Profile(id: 'Uhelper', displayName: 'Борис');
+const _locale = Locale('ru');
+
+void main() {
+  tearDown(() => GetIt.I.reset());
+
+  for (final receivesRealtime in [false, true]) {
+    testWidgets(
+      receivesRealtime
+          ? 'stale status action and its matching realtime update share one Request refresh'
+          : 'stale status action shows 1505 and reloads the Request once',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 1200);
+        addTearDown(tester.view.reset);
+        registerFakeAppNavigator();
+        GetIt.I.registerSingleton<Logger>(Logger('stale-status-test'));
+        await tester.runAsync(() async {
+          final realtime = buildTestRealtimeSync();
+          addTearDown(realtime.port.dispose);
+          var serverStatus = BeaconStatus.open;
+          final sent = <WireSent>[];
+          final mutationArrived = Completer<void>();
+          final releaseMutationResponse = Completer<void>();
+          await withRemoteWire(
+            const {},
+            sent,
+            errorFor: (request) async {
+              if (request.operationName != 'SetBeaconStatus') return null;
+              if (receivesRealtime) {
+                mutationArrived.complete();
+                await releaseMutationResponse.future.timeout(
+                  const Duration(seconds: 10),
+                );
+              }
+              return wireCodeError(1505);
+            },
+            responseFor: (_) async => {
+              '__typename': 'query_root',
+              'beacon_by_pk': {
+                '__typename': 'beacon',
+                'id': _id,
+                'title': 'Лестница',
+                'description': '',
+                'needs': '',
+                'tags': '',
+                'kind': 0,
+                'forward_policy': 1,
+                'cover_source': 0,
+                'is_discoverable': true,
+                'created_at': '2026-06-01T12:00:00Z',
+                'updated_at': '2026-06-01T12:00:00Z',
+                'status': serverStatus.smallintValue,
+                'viewer_can_forward': false,
+                'author': {
+                  '__typename': 'user',
+                  'id': _author.id,
+                  'display_name': _author.displayName,
+                  'description': '',
+                },
+                for (final key in [
+                  'beacon_images',
+                  'post_draft_attachments',
+                  'active_help_offers',
+                  'participant_help_offers',
+                  'admitted_helpers',
+                ])
+                  key: <Object>[],
+              },
+            },
+            (remote) async {
+              final repo = BeaconRepository(remote, realtime.port);
+              final effects = FakeUiEffectPort();
+              final cubit = BeaconViewCubit(
+                id: _id,
+                myProfile: _author,
+                beaconViewCase: buildTestBeaconViewCase(
+                  beaconRepo: repo,
+                  coordinationRepo: CoordinationRepository(remote),
+                  realtimeSyncCase: realtime.case_,
+                ),
+                effects: effects,
+              );
+              try {
+                await _ready(cubit);
+                await _mount(
+                  tester,
+                  BlocBuilder<BeaconViewCubit, BeaconViewState>(
+                    bloc: cubit,
+                    builder: (context, state) => TextButton(
+                      onPressed: beaconViewShowsRequestStatusOverflow(state)
+                          ? () => unawaited(
+                              showBeaconViewUpdateStatusSheet(
+                                context,
+                                state,
+                                cubit,
+                              ),
+                            )
+                          : null,
+                      child: const Text('Статус'),
+                    ),
+                  ),
+                  effects: effects,
+                );
+                await tester.tap(find.text('Статус'));
+                await tester.pumpAndSettle();
+                // Another session closed it after this session opened the sheet.
+                serverStatus = BeaconStatus.closed;
+                sent.clear();
+                final errorShown = effects.effects.first;
+                await tester.tap(
+                  find.byKey(TestIds.key(TestIds.beaconStatusRow('moreHelp'))),
+                );
+                if (receivesRealtime) {
+                  await mutationArrived.future.timeout(
+                    const Duration(seconds: 5),
+                  );
+                  final closed = cubit.stream.firstWhere(
+                    (s) => s.beacon.status == BeaconStatus.closed,
+                  );
+                  // The push for the very same change arrives ahead of the HTTP
+                  // rejection, so the Request can already be current at rejection.
+                  realtime.port.emitChange(
+                    const RealtimeEntityChange(
+                      kind: RealtimeEntityKind.beacon,
+                      aggregateId: _id,
+                      operation: RealtimeOperation.update,
+                      source: RealtimeChangeSource.serverInvalidation,
+                    ),
+                  );
+                  await closed.timeout(const Duration(seconds: 5));
+                  expect(
+                    sent.where((r) => r.operationName == 'BeaconFetchById'),
+                    hasLength(1),
+                  );
+                  releaseMutationResponse.complete();
+                }
+                // Wait for the real error response before asserting the outcome.
+                await errorShown.timeout(const Duration(seconds: 5));
+                await tester.pumpAndSettle();
+                expect(
+                  find.text(
+                    'Статус запроса изменился. Обновите страницу и повторите.',
+                    findRichText: true,
+                  ),
+                  findsOneWidget,
+                );
+                if (cubit.state.beacon.status != BeaconStatus.closed) {
+                  await cubit.stream
+                      .firstWhere((s) => s.beacon.status == BeaconStatus.closed)
+                      .timeout(const Duration(seconds: 5));
+                }
+                await tester.pumpAndSettle();
+                expect(
+                  sent.where((r) => r.operationName == 'BeaconFetchById'),
+                  hasLength(1),
+                );
+                expect(
+                  tester
+                      .widget<TextButton>(
+                        find.widgetWithText(TextButton, 'Статус'),
+                      )
+                      .onPressed,
+                  isNull,
+                );
+                expect(tester.takeException(), isNull);
+              } finally {
+                if (!releaseMutationResponse.isCompleted) {
+                  releaseMutationResponse.complete();
+                }
+                await cubit.close();
+                await repo.dispose();
+              }
+            },
+          );
+        });
+      },
+    );
+  }
+
+  testWidgets('forward nudge submits the draft and keeps it on refusal', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(450, 667);
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      final refused = Completer<bool>();
+      final forward = _OfferRecorder(
+        (attempt) async => attempt == 1 ? refused.future : true,
+      );
+      final repo = TrackingBeaconRepository();
+      final effects = FakeUiEffectPort();
+      final cubit = _ForwardedCubit(forward, repo, effects);
+      addTearDown(forward.dispose);
+      addTearDown(repo.dispose);
+      addTearDown(cubit.close);
+      GetIt.I.registerSingleton<AppNavigator>(_ForwardNavigation(cubit));
+      await _ready(cubit);
+      await _mount(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(
+              beaconViewOpenForwardThenMaybeNudgeOfferHelp(
+                context,
+                cubit,
+                lookupL10n(_locale),
+              ),
+            ),
+            child: const Text('Forward'),
+          ),
+        ),
+      );
+      final l10n = lookupL10n(_locale);
+      await tester.tap(find.text('Forward'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(l10n.nudgeOfferHelpAfterForward, findRichText: true),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(l10n.labelOfferHelp));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = kPhoneSurface;
+      await tester.pumpAndSettle();
+      final message = find.byKey(TestIds.key(TestIds.helpOfferMessage));
+      final submit = find.byKey(TestIds.key(TestIds.helpOfferSubmit));
+      await tester.enterText(message, ' Могу помочь ');
+      await tester.pump();
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(forward.messages, ['Могу помочь']);
+      expect(message, findsOneWidget, reason: 'offer is still being sent');
+      refused.complete(false);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(message).controller?.text,
+        ' Могу помочь ',
+      );
+      expect(cubit.state.isHelpOffered, isFalse);
+      expect(find.text(l10n.errorGenericAction), findsOneWidget);
+      final accepted = effects.effects.where((e) => e is ShowMessage).first;
+      await tester.tap(submit);
+      expect(forward.messages, ['Могу помочь', 'Могу помочь']);
+      await accepted.timeout(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(message, findsNothing);
+      expect(cubit.state.isHelpOffered, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  for (final enoughHelp in [false, true]) {
+    final status = enoughHelp ? BeaconStatus.enoughHelp : BeaconStatus.open;
+    final phase = enoughHelp ? 'Enough help overflow' : 'Open Request showcase';
+    testWidgets('$phase sends one offer and closes on acceptance', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final l10n = lookupL10n(_locale);
+      final acceptance = Completer<bool>();
+      final forward = _OfferRecorder((_) => acceptance.future);
+      final cubit = (await tester.runAsync(
+        () => _loadViewer(forward, status: status),
+      ))!;
+      expect(cubit.state.beacon.status, status);
+      expect(cubit.state.isBeaconMine, isFalse);
+      expect(cubit.state.isHelpOffered, isFalse);
+      final screenCubit = ScreenCubit.local(FakeUiEffectPort());
+      addTearDown(screenCubit.close);
+      await _mount(
+        tester,
+        Column(
+          children: [
+            Builder(
+              builder: (context) => beaconViewAppBarOverflow(
+                context: context,
+                state: cubit.state,
+                cubit: cubit,
+                screenCubit: screenCubit,
+                l10n: l10n,
+                onAuthorManageStatus: () async {},
+                onActivityLog: () {},
+                inRoomSurface: false,
+                onItemsTabRefresh: () {},
+              ),
+            ),
+            Expanded(
+              child: BeaconShowcaseSurface(
+                beaconViewCubit: cubit,
+                screenCubit: screenCubit,
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.tap(find.byKey(TestIds.key(TestIds.beaconOverflowMenu)));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(TestIds.key(TestIds.beaconOverflowActivity)),
+        findsOneWidget,
+      );
+      // Restrict the check to items in the popup, not the underlying showcase.
+      final popup = find.byType(PopupMenuItem<String>);
+      if (enoughHelp) {
+        final offer = find.descendant(
+          of: popup,
+          matching: find.text(l10n.labelOfferHelpAnyway),
+        );
+        expect(offer, findsOneWidget, reason: 'Opened Enough help menu');
+        await tester.tap(offer);
+      } else {
+        // Open Requests put Offer help on the showcase, not in two places.
+        expect(
+          find.descendant(of: popup, matching: find.text(l10n.labelOfferHelp)),
+          findsNothing,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.labelOfferHelp));
+      }
+      await tester.pumpAndSettle();
+      final dialog = find.byType(HelpOfferMessageDialog);
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.text(
+            enoughHelp
+                ? l10n.dialogOfferHelpAnywayTitle
+                : l10n.dialogOfferHelpTitle,
+          ),
+        ),
+        findsOneWidget,
+      );
+      final message = find.byKey(TestIds.key(TestIds.helpOfferMessage));
+      await tester.enterText(message, ' Могу помочь ');
+      await tester.pump();
+      await tester.tap(find.byKey(TestIds.key(TestIds.helpOfferSubmit)));
+      await tester.pumpAndSettle();
+      expect(forward.messages, ['Могу помочь']);
+      expect(message, findsOneWidget, reason: 'The offer is still pending');
+      expect(cubit.state.isHelpOffered, isFalse);
+      acceptance.complete(true);
+      await tester.pumpAndSettle();
+      expect(forward.messages, ['Могу помочь']);
+      expect(message, findsNothing);
+      expect(cubit.state.isHelpOffered, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the shared editor titles a new Enough help offer differently', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    final l10n = lookupL10n(_locale);
+    final forward = _OfferRecorder((_) async => true);
+    final cubit = (await tester.runAsync(
+      () => _loadViewer(forward, status: BeaconStatus.enoughHelp),
+    ))!;
+    expect(cubit.state.beacon.status, BeaconStatus.enoughHelp);
+    await _mountAction(
+      tester,
+      (context) => beaconViewRunOfferHelpDialog(context, cubit, l10n),
+    );
+    final dialog = find.byType(HelpOfferMessageDialog);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.text(l10n.dialogOfferHelpAnywayTitle),
+      ),
+      findsOneWidget,
+    );
+    expect(forward.messages, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final hasOffer in [true, false]) {
+    testWidgets(
+      hasOffer
+          ? 'showcase edit opens the current offer and prefills its message'
+          : 'showcase without an active offer has no edit action',
+      (tester) async {
+        await usePhoneSurface(tester);
+        final l10n = lookupL10n(_locale);
+        final forward = _OfferRecorder((_) async => true);
+        final cubit = (await tester.runAsync(() => _loadViewer(forward)))!;
+        const draft = 'Могу в субботу';
+        if (hasOffer) cubit.seedOffer(draft);
+        final screenCubit = ScreenCubit.local(FakeUiEffectPort());
+        addTearDown(screenCubit.close);
+        await _mount(
+          tester,
+          BeaconShowcaseSurface(
+            beaconViewCubit: cubit,
+            screenCubit: screenCubit,
+          ),
+        );
+        final edit = find.text(l10n.beaconCtaEditHelpOffer);
+        final message = find.byKey(TestIds.key(TestIds.helpOfferMessage));
+        if (hasOffer) {
+          await tester.tap(edit);
+          await tester.pumpAndSettle();
+          expect(
+            find.descendant(
+              of: find.byType(HelpOfferMessageDialog),
+              matching: find.text(l10n.beaconHeaderUpdateHelpOffer),
+            ),
+            findsOneWidget,
+          );
+          expect(tester.widget<TextField>(message).controller?.text, draft);
+        } else {
+          expect(edit, findsNothing);
+          expect(find.text(l10n.labelOfferHelp), findsOneWidget);
+          // Guard a stale Edit callback after the underlying offer is gone.
+          await _mountAction(
+            tester,
+            (context) =>
+                beaconViewRunOfferHelpDialog(context, cubit, l10n, edit: true),
+          );
+          expect(message, findsNothing);
+        }
+        expect(forward.messages, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final (surface, row) in [
+    ('status sheet Closed row', BeaconStatusMenuRowId.closed),
+    ('status sheet Wrapping up row', BeaconStatusMenuRowId.wrappingUp),
+    ('author HUD Wrap up action', null),
+  ]) {
+    for (final mismatch in [true, false]) {
+      testWidgets(
+        mismatch
+            ? '$surface asks again when the close branch changes'
+            : '$surface dismisses confirmation after one successful close',
+        (tester) async {
+          // The existing close sheet can overflow at phone width in Russian.
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(1000, 1000);
+          addTearDown(tester.view.reset);
+          final startsWithReview = row != BeaconStatusMenuRowId.closed;
+          final cubit = _CloseBranchCubit(
+            startsWithReview: startsWithReview,
+            mismatch: mismatch,
+          );
+          final l10n = lookupL10n(_locale);
+          await _mountAction(
+            tester,
+            (context) => row == null
+                ? beaconViewHandleAuthorHudAction(
+                    context: context,
+                    cubit: cubit,
+                    l10n: l10n,
+                    action: BeaconHudAuthorAction.wrapUpForReview,
+                    onOpenPeopleTab: () {},
+                    onActivatePeopleAttention: () {},
+                    onFocusCoordinationItem: (_) {},
+                    onOpenItemsTab: () {},
+                    onOpenGeneralThread: () {},
+                  )
+                : showBeaconViewUpdateStatusSheet(context, cubit.state, cubit),
+          );
+          if (row != null) {
+            await tester.tap(
+              find.byKey(TestIds.key(TestIds.beaconStatusRow(row.name))),
+            );
+            await tester.pumpAndSettle();
+          }
+          Finder branchPreview(bool review) => find.text(
+            review
+                ? l10n.beaconCloseSheetBranchWrappingUp
+                : l10n.beaconCloseSheetBranchClosedImmediate,
+          );
+          final confirm = find.byKey(TestIds.key(TestIds.beaconCloseConfirm));
+          expect(branchPreview(startsWithReview), findsOneWidget);
+          expect(cubit.confirmedReviewWindows, isEmpty);
+          await tester.tap(confirm);
+          await tester.pumpAndSettle();
+          expect(cubit.confirmedReviewWindows, [startsWithReview]);
+          if (mismatch) {
+            expect(branchPreview(!startsWithReview), findsOneWidget);
+            await tester.tap(confirm);
+            await tester.pumpAndSettle();
+          }
+          expect(cubit.confirmedReviewWindows, [
+            startsWithReview,
+            if (mismatch) !startsWithReview,
+          ]);
+          expect(confirm, findsNothing);
+          expect(branchPreview(true), findsNothing);
+          expect(branchPreview(false), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+}
+
+Future<void> _mountAction(
+  WidgetTester tester,
+  Future<void> Function(BuildContext) action,
+) async {
+  await _mount(
+    tester,
+    Builder(
+      builder: (context) => TextButton(
+        onPressed: () => unawaited(action(context)),
+        child: const Text('Open action'),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open action'));
+  await tester.pumpAndSettle();
+}
+
+Future<_ForwardedCubit> _loadViewer(
+  _OfferRecorder forward, {
+  BeaconStatus status = BeaconStatus.open,
+}) async {
+  final repo = TrackingBeaconRepository();
+  final cubit = _ForwardedCubit(
+    forward,
+    repo,
+    FakeUiEffectPort(),
+    status: status,
+  );
+  addTearDown(forward.dispose);
+  addTearDown(repo.dispose);
+  addTearDown(cubit.close);
+  await _ready(cubit);
+  return cubit;
+}
+
+class _CloseBranchCubit extends Mock implements BeaconViewCubit {
+  _CloseBranchCubit({required bool startsWithReview, required this.mismatch})
+    : _current = _stateForClose(startsWithReview);
+
+  final bool mismatch;
+
+  static BeaconDisplayStatusDto _display(bool review) => BeaconDisplayStatusDto(
+    beaconId: _id,
+    status: BeaconStatus.enoughHelp,
+    phase: BeaconCoordinationPhase.enoughHelpInMotion,
+    suggestedAction: BeaconPhasePrimaryAction.none,
+    slot2Kind: BeaconPhaseSlot2Kind.none,
+    tier: BeaconDisplayTier.coordination,
+    everAcknowledgedCommitterCount: review ? 3 : 0,
+  );
+
+  BeaconViewState _current;
+
+  static BeaconViewState _stateForClose(bool review) => BeaconViewState(
+    beacon: Beacon.empty.copyWith(
+      id: _id,
+      author: _author,
+      status: BeaconStatus.enoughHelp,
+    ),
+    load: BeaconViewLoad.ready,
+    myProfile: _author,
+    displayStatus: _display(review),
+    helpOffers: review ? _committedOffers() : [],
+  );
+
+  static List<TimelineHelpOffer> _committedOffers() => [
+    for (final id in ['U1', 'U2', 'U3'])
+      TimelineHelpOffer(
+        user: Profile(id: id),
+        message: 'Помогу',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+        coordinationResponse: CoordinationResponseType.useful,
+        stakeState: CommitmentStakeState.acknowledged,
+      ),
+  ];
+  final confirmedReviewWindows = <bool>[];
+
+  @override
+  BeaconViewState get state => _current;
+
+  @override
+  Stream<BeaconViewState> get stream => const Stream.empty();
+
+  @override
+  Future<BeaconCloseResult?> closeBeacon({
+    required bool expectedRequiresReviewWindow,
+  }) async {
+    confirmedReviewWindows.add(expectedRequiresReviewWindow);
+    if (mismatch && confirmedReviewWindows.length == 1) {
+      // The refreshed Request now requires the other close branch.
+      _current = _stateForClose(!expectedRequiresReviewWindow);
+      return const BeaconCloseResult(
+        beaconId: _id,
+        state: 1,
+        branchMismatch: true,
+      );
+    }
+    return BeaconCloseResult(
+      beaconId: _id,
+      state: expectedRequiresReviewWindow ? 0 : 1,
+      requiresReviewWindow: expectedRequiresReviewWindow,
+    );
+  }
+}
+
+Future<void> _ready(BeaconViewCubit cubit) async {
+  if (!cubit.state.beaconContextLoaded) {
+    await cubit.stream
+        .firstWhere((s) => s.beaconContextLoaded)
+        .timeout(const Duration(seconds: 5));
+  }
+}
+
+Future<void> _mount(
+  WidgetTester tester,
+  Widget body, {
+  FakeUiEffectPort? effects,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: _locale,
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: effects == null
+              ? body
+              : UiEffectHandler(effects: effects, child: body),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+class _OfferRecorder extends FakeBeaconViewForwardRepository {
+  _OfferRecorder(this.respond);
+
+  final Future<bool> Function(int attempt) respond;
+  final messages = <String?>[];
+
+  @override
+  Future<bool> offerHelp({
+    required String beaconId,
+    String? message,
+    List<String>? helpTypes,
+    int? expectedOfferKind,
+    bool notifyHelpOfferListeners = true,
+  }) async {
+    expect(beaconId, _id);
+    messages.add(message);
+    return respond(messages.length);
+  }
+}
+
+class _ForwardedCubit extends BeaconViewCubit {
+  _ForwardedCubit(
+    _OfferRecorder forward,
+    TrackingBeaconRepository repo,
+    FakeUiEffectPort effects, {
+    BeaconStatus status = BeaconStatus.open,
+  }) : super(
+         id: _id,
+         myProfile: _viewer,
+         beaconViewCase: buildTestBeaconViewCase(
+           forward: forward,
+           beaconRepo: repo
+             ..fetchByIdHandler = (_) async => Beacon.empty.copyWith(
+               id: _id,
+               title: 'Лестница',
+               author: _author,
+               status: status,
+               canReadContent: true,
+               viewerCanForward: true,
+             ),
+         ),
+         effects: effects,
+       );
+
+  void forwarded() => emit(state.copyWith(hasForwardedThisBeaconOnce: true));
+
+  void seedOffer(String draft) => emit(
+    state.copyWith(
+      isHelpOffered: true,
+      helpOffers: [
+        TimelineHelpOffer(
+          user: _viewer,
+          message: draft,
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ForwardNavigation extends FakeAppNavigator {
+  _ForwardNavigation(this.cubit);
+  final _ForwardedCubit cubit;
+
+  @override
+  Future<void> forwardBeacon(String beaconId, {String? tags}) async =>
+      cubit.forwarded();
+}

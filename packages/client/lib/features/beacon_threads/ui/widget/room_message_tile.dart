@@ -3549,9 +3549,9 @@ class _AuthorRoleLabel extends StatelessWidget {
     final display = roleLabel.trim().isEmpty
         ? l10n.helpOfferRoleLabelPlaceholder
         : roleLabel.trim();
-    final name = author.shownName.trim().isEmpty
-        ? participant.displayLabel(l10n.unknownPerson)
-        : author.shownName;
+    final name = author.shownNameOr(
+      participant.displayLabel(l10n.unknownPerson),
+    );
     final semanticLabel = l10n.roomAuthorRoleLabelSemantic(name, display);
 
     return Tooltip(

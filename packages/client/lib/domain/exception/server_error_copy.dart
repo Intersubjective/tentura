@@ -14,6 +14,8 @@
 /// hierarchy, constellation, Questions access) are mapped before this.
 library;
 
+const kStaleBeaconStatusCode = '1505';
+
 typedef ServerErrorCopy = ({String en, String ru});
 
 /// The plain copy for [code], or null when the server's own message is the
@@ -79,7 +81,7 @@ const kServerErrorCopy = <String, ServerErrorCopy>{
     en: "That answer isn't available. Reload and try again.",
     ru: 'Такой ответ недоступен. Обновите страницу и повторите.',
   ),
-  '1505': (
+  kStaleBeaconStatusCode: (
     en: "The request's status has changed. Reload and try again.",
     ru: 'Статус запроса изменился. Обновите страницу и повторите.',
   ),

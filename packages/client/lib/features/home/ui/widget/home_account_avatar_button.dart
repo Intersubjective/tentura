@@ -59,9 +59,7 @@ class HomeAccountAvatarButton extends StatelessWidget {
       // follows the app language.
       builder: (context, profile) {
         final l10n = L10n.of(context)!;
-        final tooltip = profile.shownName.trim().isEmpty
-            ? l10n.profile
-            : profile.shownName;
+        final tooltip = profile.shownNameOr(l10n.profile);
         return MenuAnchor(
           menuChildren: buildAccountMenuChildren(context),
           builder: (context, controller, _) {

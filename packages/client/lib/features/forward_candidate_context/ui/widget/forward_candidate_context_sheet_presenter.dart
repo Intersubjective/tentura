@@ -79,28 +79,6 @@ DateTime? forwardCandidateSheetJoinedAt({
   return connectionContext?.candidateJoinedAt ?? profile.joinedAt;
 }
 
-String forwardReachVouchedLabel(L10n l10n, ForwardCandidate candidate) {
-  final via = candidate.reachViaProfiles;
-  final total = candidate.reachViaCount;
-  if (via.isEmpty || total <= 0) {
-    return l10n.forwardReachDistantConnection;
-  }
-  final first = via.first.shownName.trim().isEmpty
-      ? via.first.displayName
-      : via.first.shownName;
-  if (total == 1) {
-    return l10n.forwardReachVouchedByOne(first);
-  }
-  if (total == 2 && via.length >= 2) {
-    final second = via[1].shownName.trim().isEmpty
-        ? via[1].displayName
-        : via[1].shownName;
-    return l10n.forwardReachVouchedByTwo(first, second);
-  }
-  final others = total - 1;
-  return l10n.forwardReachVouchedByOneAndOthers(first, others);
-}
-
 bool forwardCandidateShowsWiderPath(ForwardCandidate candidate) =>
     candidate.reach?.kind == ForwardReachKind.wider ||
     candidate.effectiveReachKind == ForwardReachKind.wider;

@@ -5,7 +5,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
-import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_request_modes.dart';
 import 'package:tentura/features/forward/domain/forward_draft_policy.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
@@ -63,35 +63,10 @@ Future<void> beaconViewOpenForwardThenMaybeNudgeOfferHelp(
     action: SnackBarAction(
       label: l10n.labelOfferHelp,
       onPressed: () => unawaited(
-        _runOfferHelpAfterForwardNudge(context, cubit, l10n),
+        beaconViewRunOfferHelpDialog(context, cubit, l10n),
       ),
     ),
   );
-}
-
-Future<void> _runOfferHelpAfterForwardNudge(
-  BuildContext context,
-  BeaconViewCubit cubit,
-  L10n l10n,
-) async {
-  if (!context.mounted) return;
-  final useOfferHelpAnyway =
-      cubit.state.beacon.status == BeaconStatus.enoughHelp;
-  final outcome = await HelpOfferMessageDialog.show(
-    context,
-    title: useOfferHelpAnyway
-        ? l10n.dialogOfferHelpAnywayTitle
-        : l10n.dialogOfferHelpTitle,
-    hintText: l10n.hintOfferHelpMessage,
-    showHelpTypeChips: true,
-    automaticSlugs: cubit.state.beacon.needs,
-  );
-  if (outcome != null && context.mounted) {
-    await cubit.offerHelp(
-      message: outcome.message,
-      helpTypes: outcome.helpTypesWire,
-    );
-  }
 }
 
 VoidCallback? beaconViewForwardOverflowAction({

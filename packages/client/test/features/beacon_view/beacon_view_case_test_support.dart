@@ -643,7 +643,7 @@ BeaconViewCase buildTestBeaconViewCase({
   RoomReadWatermarkStore? watermarkStore,
   BeaconRepository? beaconRepo,
   ClosureRepository? closureRepo,
-  FakeBeaconViewCoordinationRepository? coordinationRepo,
+  CoordinationRepository? coordinationRepo,
   FakeBeaconDisplayRepository? displayRepo,
   FakeBeaconViewFactCardRepository? factCardsRepo,
   FakeBeaconViewActivityEventRepository? activityEventsRepo,

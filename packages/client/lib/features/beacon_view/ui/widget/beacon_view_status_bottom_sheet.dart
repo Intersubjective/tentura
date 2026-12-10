@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
-import 'package:tentura/features/beacon/ui/sheet/beacon_close_confirm_sheet.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/decline_remaining_offers_flow.dart';
 import 'package:tentura/features/beacon_view/domain/beacon_status_menu.dart';
 import 'package:tentura/features/beacon_view/domain/beacon_status_menu_presenter.dart';
@@ -351,38 +350,18 @@ Future<void> beaconViewDispatchStatusMenuAction(
         await beaconViewOfferDeclineRemainingOffers(context, cubit);
       }
     case BeaconStatusMenuAction.startWrappingUp:
-      if (!context.mounted) return;
-      await _runCloseFlow(
-        context,
-        cubit: cubit,
-        expectedRequiresReviewWindow: true,
-        onOpenPeopleTab: onOpenPeopleTab,
-        onOpenGeneralThread: onOpenGeneralThread,
-      );
     case BeaconStatusMenuAction.closeDirect:
-      if (!context.mounted) return;
-      await _runCloseFlow(
-        context,
+    case BeaconStatusMenuAction.closeWithoutFinalCheck:
+      await beaconViewRunAuthorCloseSheet(
+        context: context,
         cubit: cubit,
-        expectedRequiresReviewWindow: false,
         onOpenPeopleTab: onOpenPeopleTab,
         onOpenGeneralThread: onOpenGeneralThread,
       );
     case BeaconStatusMenuAction.closeNow:
       if (!context.mounted) return;
-      final confirmed = await showBeaconCloseNowConfirmSheet(
-        context: context,
-      );
+      final confirmed = await showBeaconCloseNowConfirmSheet(context: context);
       if (confirmed) await cubit.closeBeaconNow();
-    case BeaconStatusMenuAction.closeWithoutFinalCheck:
-      if (!context.mounted) return;
-      await beaconViewRunAuthorCloseSheet(
-        context: context,
-        cubit: cubit,
-        l10n: l10n,
-        onOpenPeopleTab: onOpenPeopleTab ?? () {},
-        onOpenGeneralThread: onOpenGeneralThread ?? () {},
-      );
     case BeaconStatusMenuAction.extendReview:
       await cubit.extendReview();
     case BeaconStatusMenuAction.openReview:
@@ -420,48 +399,4 @@ Future<void> beaconViewDispatchStatusMenuAction(
         await cubit.cancelBeacon();
       }
   }
-}
-
-Future<void> _runCloseFlow(
-  BuildContext context, {
-  required BeaconViewCubit cubit,
-  required bool expectedRequiresReviewWindow,
-  VoidCallback? onOpenPeopleTab,
-  VoidCallback? onOpenGeneralThread,
-}) async {
-  if (!closeReviewWindowExpectationKnown(cubit.state)) return;
-  var summary = buildClosureConfirmationSummary(cubit.state);
-
-  Future<bool> attemptClose(bool expected) async {
-    final result = await cubit.closeBeacon(
-      expectedRequiresReviewWindow: expected,
-    );
-    if (!context.mounted || result == null) return false;
-    if (result.branchMismatch) {
-      if (!context.mounted) return false;
-      summary = buildClosureConfirmationSummary(cubit.state);
-      return showBeaconCloseConfirmSheet(
-        context: context,
-        summary: summary,
-        isLoading: cubit.state.isLoading,
-        onCloseBeacon: attemptClose,
-        onOpenPeople: onOpenPeopleTab ?? () {},
-        onResolveRoom: cubit.state.canNavigateBeaconRoom
-            ? onOpenGeneralThread
-            : null,
-      );
-    }
-    return true;
-  }
-
-  await showBeaconCloseConfirmSheet(
-    context: context,
-    summary: summary,
-    isLoading: cubit.state.isLoading,
-    onCloseBeacon: attemptClose,
-    onOpenPeople: onOpenPeopleTab ?? () {},
-    onResolveRoom: cubit.state.canNavigateBeaconRoom
-        ? onOpenGeneralThread
-        : null,
-  );
 }

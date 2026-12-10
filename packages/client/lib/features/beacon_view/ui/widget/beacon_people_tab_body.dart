@@ -23,7 +23,7 @@ import 'package:tentura/features/beacon_view/ui/dialog/help_offer_admission_reas
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_role_label_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_accordion_sections.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
 import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
@@ -524,10 +524,11 @@ class BeaconPeopleTabBody extends StatelessWidget {
         // one (the author's own card) has nothing to edit or withdraw.
         onEdit: isMine && hasHelpOffer
             ? () async {
-                await beaconViewRunEditHelpOfferDialog(
+                await beaconViewRunOfferHelpDialog(
                   context,
                   beaconViewCubit,
                   l10n,
+                  edit: true,
                 );
               }
             : null,
