@@ -284,17 +284,18 @@ bool _looksLikePermissionFailure(String message) {
 }
 
 String? _errorDetail(Object error) {
-  if (error is RemoteApiException) {
-    final trimmed = error.message.trim();
+  final root = _unwrapLoadError(error);
+  if (root is RemoteApiException) {
+    final trimmed = root.message.trim();
     return trimmed.isEmpty ? null : trimmed;
   }
-  if (error is ServerStatusException) {
-    return 'HTTP ${error.statusCode}';
+  if (root is ServerStatusException) {
+    return 'HTTP ${root.statusCode}';
   }
-  if (error is Localizable) {
-    return error.toEn;
+  if (root is Localizable) {
+    return root.toEn;
   }
-  final raw = error.toString().trim();
+  final raw = root.toString().trim();
   return raw.isEmpty ? null : raw;
 }
 
@@ -315,8 +316,9 @@ String _titleFor(ScreenLoadErrorKind kind, L10n l10n) => switch (kind) {
 };
 
 String _messageFor(ScreenLoadErrorKind kind, Object error, L10n l10n) {
-  if (error is Localizable) {
-    return error.toL10n(l10n.localeName);
+  final unwrapped = _unwrapLoadError(error);
+  if (unwrapped is Localizable) {
+    return unwrapped.toL10n(l10n.localeName);
   }
   return switch (kind) {
     ScreenLoadErrorKind.network => l10n.screenLoadErrorNetworkBody,

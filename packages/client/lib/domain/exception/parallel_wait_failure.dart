@@ -18,6 +18,25 @@ List<Object>? parallelWaitCauses(Object error) {
     (final a, final b, final c) => [a, b, c],
     (final a, final b, final c, final d) => [a, b, c, d],
     (final a, final b, final c, final d, final e) => [a, b, c, d, e],
+    (final a, final b, final c, final d, final e, final f) => [
+      a,
+      b,
+      c,
+      d,
+      e,
+      f,
+    ],
+    (final a, final b, final c, final d, final e, final f, final g) => [
+      a,
+      b,
+      c,
+      d,
+      e,
+      f,
+      g,
+    ],
+    (final a, final b, final c, final d, final e, final f, final g, final h) =>
+      [a, b, c, d, e, f, g, h],
     _ => null,
   };
   return results?.whereType<AsyncError>().map((e) => e.error).toList();

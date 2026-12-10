@@ -12,6 +12,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../domain/entity/person_forward_row.dart';
 import '../bloc/person_forward_cubit.dart';
@@ -85,15 +86,14 @@ class _PersonForwardBody extends StatelessWidget {
       return const Center(child: TenturaCircularProgress(adaptive: true));
     }
     if (state.loadError != null && state.person == null) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(tt.screenHPadding),
-          child: Text(
-            state.loadError.toString(),
-            textAlign: TextAlign.center,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
+      final l10n = L10n.of(context)!;
+      final cubit = context.read<PersonForwardCubit>();
+      return ScreenLoadErrorPanel(
+        details: describeScreenLoadError(
+          error: state.loadError!,
+          l10n: l10n,
         ),
+        onRetry: () => unawaited(cubit.load()),
       );
     }
 
