@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "generated_at": "2026-12-06T20:26:08+00:00",
+  "commands": {
+    "./scripts/run_tests.sh server-gates": {
+      "by_area": {
+        "*": {
+          "p_fail": 0,
+          "cost_s": 900
+        }
+      }
+    },
+    "./scripts/run_tests.sh server-unit": {
+      "by_area": {
+        "*": {
+          "p_fail": 0,
+          "cost_s": 1200
+        }
+      }
+    },
+    "./scripts/run_tests.sh server-affected": {
+      "by_area": {
+        "*": {
+          "p_fail": 0,
+          "cost_s": 5400
+        }
+      }
+    },
+    "./scripts/run_tests.sh client-gates": {
+      "by_area": {
+        "*": {
+          "p_fail": 0,
+          "cost_s": 900
+        }
+      }
+    },
+    "./scripts/run_tests.sh server-mr client-affected": {
+      "by_area": {
+        "*": {
+          "p_fail": 0,
+          "cost_s": 3300
+        }
+      }
+    },
+    "python3 scripts/check_repo_files_tags.py": {
+      "by_area": {
+        "*": {
+          "p_fail": 0,
+          "cost_s": 300
+        }
+      }
+    }
+  },
+  "stages": [
+    {
+      "mode": "concurrent",
+      "commands": [
+        "./scripts/run_tests.sh server-mr client-affected"
+      ]
+    }
+  ]
+}

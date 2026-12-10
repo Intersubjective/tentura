@@ -48,7 +48,12 @@ const _neighbours = PersonTag(
 );
 
 const _viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-const _friend = Profile(id: 'U-peer', displayName: 'Peer', myVote: 1);
+const _friend = Profile(
+  id: 'U-peer',
+  displayName: 'Peer',
+  myVote: 1,
+  subjectExplicitlyTrustsViewer: true,
+);
 
 double _relativeLuminance(Color color) {
   double channel(double value) {

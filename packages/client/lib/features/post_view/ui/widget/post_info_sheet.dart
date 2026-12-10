@@ -126,11 +126,19 @@ class PostInfoSheet extends StatelessWidget {
             now: now,
           );
     final expiresAt = beacon.expiresAt;
-    final lifetimeLine = beacon.isPostArchivedAt(lifetimeNow)
-        ? l10n.postArchivedMarker
+    final lifetimeMetadata = beacon.isPostArchivedAt(lifetimeNow)
+        ? PostLifetimePlateMetadata(
+            label: l10n.postArchivedMarker,
+            warn: false,
+          )
         : expiresAt == null
         ? null
-        : postRemainingLabel(l10n, expiresAt.difference(lifetimeNow));
+        : postLifetimePlateMetadataForDeadline(
+            l10n,
+            now: lifetimeNow,
+            expiresAt: expiresAt,
+            archived: false,
+          );
     final forwardingOpen =
         beacon.forwardPolicy == BeaconForwardPolicyValue.open;
 
@@ -198,8 +206,12 @@ class PostInfoSheet extends StatelessWidget {
                     )
                   : null,
             ),
-            if (lifetimeLine != null)
-              _Fact(icon: Icons.schedule, text: lifetimeLine),
+            if (lifetimeMetadata != null)
+              _Fact(
+                icon: Icons.schedule,
+                text: lifetimeMetadata.label,
+                textTone: lifetimeMetadata.tone,
+              ),
             if (muteLine != null)
               _Fact(icon: Icons.notifications_off_outlined, text: muteLine),
             if (room != null)
@@ -418,11 +430,17 @@ class _RevealOnOpenState extends State<_RevealOnOpen> {
 }
 
 class _Fact extends StatelessWidget {
-  const _Fact({required this.icon, required this.text, this.action});
+  const _Fact({
+    required this.icon,
+    required this.text,
+    this.action,
+    this.textTone = TenturaTone.neutral,
+  });
 
   final IconData icon;
   final String text;
   final Widget? action;
+  final TenturaTone textTone;
 
   @override
   Widget build(BuildContext context) {
@@ -438,7 +456,7 @@ class _Fact extends StatelessWidget {
           Icon(icon, size: tt.iconSize, color: tt.textMuted),
           SizedBox(width: tt.iconTextGap),
           Expanded(
-            child: Text(text, style: TenturaText.bodySmall(tt.textMuted)),
+            child: TenturaStatusText(text, tone: textTone, maxLines: null),
           ),
           ?action,
         ],

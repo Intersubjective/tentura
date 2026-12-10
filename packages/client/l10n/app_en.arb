@@ -11156,6 +11156,16 @@
   "@bootLockHeldReload": {
     "description": "Web: button under bootLockHeldBody that reloads the page after the user closed the other tabs (#1123)"
   },
+  "webBootstrapLoadingStatus": "Loading…",
+  "@webBootstrapLoadingStatus": {
+    "description": "Pre-Flutter web shell: short loading status for reduced motion and screen readers (#1487)",
+    "context": "Web bootstrap splash"
+  },
+  "webBootstrapSlowConnectionHint": "Still loading — on a slow connection this can take a minute.",
+  "@webBootstrapSlowConnectionHint": {
+    "description": "Pre-Flutter web shell: shown after several seconds while the bundle downloads (#1487)",
+    "context": "Web bootstrap splash"
+  },
   "roomNextStepSetByActor": "{actor} set the next step: “{text}”",
   "@roomNextStepSetByActor": {
     "description": "Chat line (#528): a member set the next step.",

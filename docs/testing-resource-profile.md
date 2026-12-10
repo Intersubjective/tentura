@@ -106,7 +106,7 @@ lane of the same stage. Use that opt-in after the unit interference checks.
 The installed landing recipes keep their independent server-unit check and
 select the MeritRank and affected client pair as one gate command.
 
-Run `python3 scripts/landing_gate_ranking.py` after regenerating the local
+Run `python3 scripts/landing_gate_lane_ranking.py` after regenerating the local
 Alloy recipes and before the ranking reaches the recipe’s 21-day age limit.
 It installs the combined command in the generated recipes and publishes the
 ranking. `--dry-run --include-server-unit` previews a stage with all three

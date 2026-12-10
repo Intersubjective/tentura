@@ -212,6 +212,7 @@ Future<TagLensBodyHarness> mountTagLensBody(
   ConstellationFieldStoreCase? fieldStore,
   ConstellationTagMagnetCase? tagMagnetCase,
   List<PersonTag>? tagList,
+  List<PersonTagMembers>? memberList,
 
   /// Replaces the default [ConstellationBody], e.g. to turn feature flags on
   /// or wrap it in a media query.
@@ -230,7 +231,7 @@ Future<TagLensBodyHarness> mountTagLensBody(
             tagLensGarden,
             tagLensEmpty,
           ],
-      memberList: tagLensMemberships,
+      memberList: memberList ?? tagLensMemberships,
     ),
   );
   GetIt.I.registerSingleton<PeopleTagsCase>(rig.peopleTags);

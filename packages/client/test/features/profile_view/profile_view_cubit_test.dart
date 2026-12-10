@@ -224,6 +224,43 @@ void main() {
     );
 
     test(
+      'untrust reconciles stale forward MeritRank on the reach line',
+      () async {
+        harness
+          ..profiles.result = _profile(
+            myVote: 1,
+            subjectExplicitlyTrustsViewer: true,
+            rScore: 1,
+          )
+          ..profiles.refetchResult = _profile(
+            subjectExplicitlyTrustsViewer: true,
+            rScore: 1,
+            score: 1,
+          )
+          ..start(autoFetch: false);
+        harness.cubit.emit(
+          ProfileViewState(
+            profile: _profile(
+              myVote: 1,
+              subjectExplicitlyTrustsViewer: true,
+              rScore: 1,
+              score: 1,
+            ),
+          ),
+        );
+
+        await harness.cubit.removeFriend();
+
+        final policy = PersonActionPolicy.from(
+          harness.cubit.state.profile,
+          isSelf: false,
+          isBlocked: false,
+        );
+        expect(policy.visibilityState, PersonVisibilityState.subjectOnly);
+      },
+    );
+
+    test(
       'subject-only trust transition enables Send primary in policy',
       () async {
         harness
@@ -277,12 +314,14 @@ void main() {
 Profile _profile({
   String displayName = 'Target',
   int myVote = 0,
+  double score = 0,
   double rScore = 0,
   bool subjectExplicitlyTrustsViewer = false,
 }) => Profile(
   id: 'U-target',
   displayName: displayName,
   myVote: myVote,
+  score: score,
   rScore: rScore,
   subjectExplicitlyTrustsViewer: subjectExplicitlyTrustsViewer,
 );
