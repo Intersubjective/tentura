@@ -519,7 +519,7 @@
   "@beaconsFilterClosed": {
     "context": "BeaconScreen"
   },
-  "noBeaconsMessage": "Мяков пока нет",
+  "noBeaconsMessage": "Запросов пока нет",
   "@noBeaconsMessage": {
     "context": "BeaconScreen"
   },
