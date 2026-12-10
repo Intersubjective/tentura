@@ -8,16 +8,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get_it/get_it.dart';
 
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/repository/presence_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
@@ -149,7 +146,7 @@ void main() {
     });
 
     testWidgets('author: Questions copy, not Discussion body', (tester) async {
-      final port = FakeLobbyPort(viewerId: _authorId, authorId: _authorId);
+      final port = FakeLobbyPort(viewerId: _authorId);
       await _pumpEmptyQuestions(tester, port, _authorId);
 
       expect(find.byKey(const Key('beaconRoomEmptyState')), findsOneWidget);
@@ -162,7 +159,7 @@ void main() {
     testWidgets('recipient: Questions copy, not Discussion body', (
       tester,
     ) async {
-      final port = FakeLobbyPort(viewerId: _recipientId, authorId: _authorId);
+      final port = FakeLobbyPort(viewerId: _recipientId);
       await _pumpEmptyQuestions(tester, port, _recipientId);
 
       expect(find.byKey(const Key('beaconRoomEmptyState')), findsOneWidget);
@@ -176,7 +173,7 @@ void main() {
 
     testWidgets('phone RU: author empty Questions', (tester) async {
       await usePhoneSurface(tester);
-      final port = FakeLobbyPort(viewerId: _authorId, authorId: _authorId);
+      final port = FakeLobbyPort(viewerId: _authorId);
       await _pumpEmptyQuestions(
         tester,
         port,
@@ -194,7 +191,7 @@ void main() {
 
     testWidgets('phone RU: recipient empty Questions', (tester) async {
       await usePhoneSurface(tester);
-      final port = FakeLobbyPort(viewerId: _recipientId, authorId: _authorId);
+      final port = FakeLobbyPort(viewerId: _recipientId);
       await _pumpEmptyQuestions(
         tester,
         port,
