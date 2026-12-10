@@ -1917,6 +1917,14 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileViewUnavailableTitle": "This person isn't available",
+  "@profileViewUnavailableTitle": {
+    "context": "ProfileViewScreen — deep link to a missing or inaccessible person"
+  },
+  "profileViewUnavailableBody": "We couldn't load this profile. They may have deleted their account, or your account may not have access.",
+  "@profileViewUnavailableBody": {
+    "context": "ProfileViewScreen and PersonForwardScreen — not-found explanation"
+  },
   "showMutualFriends": "Show mutual trust",
   "@showMutualFriends": {
     "context": "Profile"

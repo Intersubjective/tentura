@@ -61,6 +61,7 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
 
   StreamSubscription<String>? _forwardChangesSub;
   StreamSubscription<void>? _contactChangesSub;
+  bool _hasLoadedPerson = false;
 
   void _subscribeLiveUpdates() {
     final case_ = _case;
@@ -108,9 +109,20 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
           status: const StateIsSuccess(),
         ),
       );
+      _hasLoadedPerson = true;
     } catch (e) {
       if (isClosed) return;
       if (e is ProfileFetchException) {
+        if (!_hasLoadedPerson) {
+          emit(
+            state.copyWith(
+              person: null,
+              loadError: e,
+              status: const StateIsSuccess(),
+            ),
+          );
+          return;
+        }
         // A missing profile means the recipient is no longer readable. Keep
         // their known identity, but remove stale reachability and selection.
         final person = state.person ?? Profile(id: state.personId);
