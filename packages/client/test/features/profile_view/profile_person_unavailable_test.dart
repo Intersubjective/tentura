@@ -124,9 +124,9 @@ void main() {
       await _pumpProfileDetail(
         tester,
         locale: locale,
-        state: ProfileViewState(
+        state: const ProfileViewState(
           profile: Profile(id: _missingId),
-          loadError: const ProfileFetchException(_missingId),
+          loadError: ProfileFetchException(_missingId),
         ),
       );
 
@@ -143,9 +143,9 @@ void main() {
       await _pumpProfileDetail(
         tester,
         locale: locale,
-        state: ProfileViewState(
+        state: const ProfileViewState(
           profile: Profile(id: _missingId),
-          loadError: const ProfileFetchException(_missingId),
+          loadError: ProfileFetchException(_missingId),
         ),
       );
       expect(find.text(l10n.profileViewUnavailableTitle), findsOneWidget);
@@ -159,9 +159,9 @@ void main() {
       await _pumpProfileDetail(
         tester,
         locale: locale,
-        state: ProfileViewState(
+        state: const ProfileViewState(
           profile: Profile(id: _missingId),
-          loadError: const ConnectionUplinkException(),
+          loadError: ConnectionUplinkException(),
         ),
       );
       expect(find.byType(ScreenLoadErrorPanel), findsOneWidget);
@@ -181,10 +181,10 @@ void main() {
       );
       addTearDown(cubit.close);
       cubit.emit(
-        PersonForwardState(
+        const PersonForwardState(
           personId: _missingId,
-          loadError: const ProfileFetchException(_missingId),
-          status: const StateIsSuccess(),
+          loadError: ProfileFetchException(_missingId),
+          status: StateIsSuccess(),
         ),
       );
       await tester.pumpWidget(
@@ -263,8 +263,8 @@ Future<PersonForwardCase> _missingPersonForwardCase() async {
     GetIt.I.registerSingleton<ContactNameStore>(store);
   }
   final authLocal = StreamingAuthLocal('U-me');
-  final contactsRepo = FakeContactsRepository();
-  contactsRepo.fetchMineHandler = () async => {};
+  final contactsRepo = FakeContactsRepository()
+    ..fetchMineHandler = () async => {};
   final contactsCase = ContactsCase(
     contactsRepo,
     buildTestAuthCase(authLocal, EmptyAuthRemote()),
