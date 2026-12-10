@@ -33,7 +33,12 @@ Future<void> main() => registerGrantTests('grant_policy', (fixture) {
       ]) {
         await harness.expectMutationSuccess(
           jwt,
-          updateGrant(id, [readScope], confirmMode: confirm),
+          updateGrant(
+            id,
+            [readScope],
+            version: await harness.grantVersion(jwt, id),
+            confirmMode: confirm,
+          ),
           'agentGrantUpdate',
         );
         final principal = await _resolveBearer(harness, tokens.access);
@@ -62,7 +67,12 @@ Future<void> main() => registerGrantTests('grant_policy', (fixture) {
       ]) {
         await harness.expectMutationSuccess(
           jwt,
-          updateGrant(id, [readScope], admissionMode: admission),
+          updateGrant(
+            id,
+            [readScope],
+            version: await harness.grantVersion(jwt, id),
+            admissionMode: admission,
+          ),
           'agentGrantUpdate',
         );
         final principal = await _resolveBearer(harness, tokens.access);

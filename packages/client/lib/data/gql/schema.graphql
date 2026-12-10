@@ -3831,6 +3831,7 @@ type v2_AgentGrant {
   clientName: String
   verified: Boolean!
   scopes: [String!]
+  version: String!
   policy: v2_AgentGrantPolicy!
   createdAt: String!
   lastUsedAt: String
@@ -4001,7 +4002,7 @@ type mutation_root {
   """
   delete_user_context_by_pk(context_name: String!, user_id: String!): user_context
   emailSendTest: v2_EmailTestSendResult!
-  agentGrantUpdate(id: String!, scopes: [String!], policy: v2_AgentGrantPolicyInput!): Boolean!
+  agentGrantUpdate(id: String!, scopes: [String!], policy: v2_AgentGrantPolicyInput!, version: String!): Boolean!
   agentGrantRevoke(id: String!): Boolean!
   emailDiscoverabilitySet(enabled: Boolean!): Boolean!
   evaluationDraftDelete(evaluatedUserId: String!, id: String!): Boolean!

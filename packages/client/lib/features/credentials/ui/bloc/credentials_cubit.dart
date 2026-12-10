@@ -110,8 +110,12 @@ class CredentialsCubit extends Cubit<CredentialsState> {
   ) => _mutateGrant(id, (grant) async {
     final updated = change(grant);
     if (updated == grant) return;
-    await _case.updateAgentGrant(updated);
-    _replaceGrant(updated);
+    try {
+      await _case.updateAgentGrant(updated);
+    } finally {
+      // Both a successful edit and a stale rejection require a fresh version.
+      await _fetchAgentGrants();
+    }
   });
 
   Future<bool> revokeAgentGrant(String id) => _mutateGrant(id, (grant) async {

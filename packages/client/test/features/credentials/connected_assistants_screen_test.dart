@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/credentials/domain/entity/agent_grant.dart';
 import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
@@ -163,7 +164,7 @@ void main() {
     );
     expect(app.server.updates, [
       _update(confirmMode: 'none'),
-      _update(),
+      _update(revision: 1),
     ]);
   });
 
@@ -276,6 +277,79 @@ void main() {
   );
 
   accessWidgetTest(
+    'a confirmation edit sends the version read from the grant list',
+    (
+      tester,
+      app,
+    ) async {
+      await _openList(tester, app, [assistantGrant()], locale: _ru);
+      await tapAccessControl(tester, _tile(_assistant));
+      final l10n = lookupL10n(_ru);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+
+      expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  accessWidgetTest(
+    'successive edits in one sheet use the new version and display both changes',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final l10n = lookupL10n(_english);
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+      final firstEditShowedError = find.byType(SnackBar).evaluate().isNotEmpty;
+      await _saveBudget(tester, '50');
+
+      expect(app.server.updates, [
+        _update(confirmMode: 'all_outward'),
+        _update(confirmMode: 'all_outward', budget: 50, revision: 1),
+      ]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '50',
+      );
+      expect(firstEditShowedError, isFalse);
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
+  accessWidgetTest(
+    'a stale edit shows an error and reloads the other tab’s policy in the open sheet',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final l10n = lookupL10n(_english);
+      final readsBeforeEdit = app.server.reads;
+      expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+      app.server.editPolicyInAnotherTab(grantId, {
+        'confirmMode': 'none',
+        'dailyOutwardBudget': 75,
+      });
+
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(app.server.reads, greaterThan(readsBeforeEdit));
+      expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.none);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '75',
+      );
+    },
+  );
+
+  accessWidgetTest(
     'editing each policy setting preserves the other grant settings',
     (
       tester,
@@ -293,27 +367,26 @@ void main() {
       await tapAccessControl(tester, knownPeople.hitTestable());
       expect(app.server.updates, [
         _update(confirmMode: 'all_outward'),
-        _update(confirmMode: 'all_outward', admissionMode: 'known_only'),
+        _update(
+          confirmMode: 'all_outward',
+          admissionMode: 'known_only',
+          revision: 1,
+        ),
       ]);
 
-      final budget = find.byType(TextField);
-      expect(budget, findsOneWidget);
-      await tester.ensureVisible(budget);
-      await tester.enterText(budget, '5');
-      final save = _copy(r'^(Save|Apply)$').hitTestable();
-      if (save.evaluate().isNotEmpty) {
-        await tapAccessControl(tester, save);
-      } else {
-        await tester.testTextInput.receiveAction(TextInputAction.done);
-        await settleAccessScreen(tester);
-      }
+      await _saveBudget(tester, '5');
       expect(app.server.updates, [
         _update(confirmMode: 'all_outward'),
-        _update(confirmMode: 'all_outward', admissionMode: 'known_only'),
+        _update(
+          confirmMode: 'all_outward',
+          admissionMode: 'known_only',
+          revision: 1,
+        ),
         _update(
           confirmMode: 'all_outward',
           admissionMode: 'known_only',
           budget: 5,
+          revision: 2,
         ),
       ]);
     },
@@ -341,6 +414,26 @@ Future<void> _openGrant(WidgetTester tester, AccessApp app) async {
   expect(app.server.reads, greaterThan(0));
 }
 
+AgentConfirmMode? _selectedConfirmation(WidgetTester tester) => tester
+    .widget<RadioGroup<AgentConfirmMode>>(
+      find.byType(RadioGroup<AgentConfirmMode>),
+    )
+    .groupValue;
+
+Future<void> _saveBudget(WidgetTester tester, String value) async {
+  final budget = find.byType(TextField);
+  expect(budget, findsOneWidget);
+  await tester.ensureVisible(budget);
+  await tester.enterText(budget, value);
+  final save = _copy(r'^(Save|Apply)$').hitTestable();
+  if (save.evaluate().isNotEmpty) {
+    await tapAccessControl(tester, save);
+  } else {
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleAccessScreen(tester);
+  }
+}
+
 Finder _copy(String pattern) => find.textContaining(
   RegExp(pattern, caseSensitive: false),
   findRichText: true,
@@ -366,8 +459,10 @@ Map<String, Object?> _update({
   String confirmMode = 'negative_only',
   String admissionMode = 'any',
   int budget = 9,
+  int revision = 0,
 }) => {
   'id': grantId,
+  'version': grantVersions[revision],
   'scopes': unorderedEquals(scopes),
   'policy': {
     'confirmMode': confirmMode,

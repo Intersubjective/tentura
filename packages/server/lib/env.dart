@@ -107,7 +107,7 @@ Duration? _parseEnvDuration(String? raw) {
 /// `AttentionReceipt`).
 /// Raised to 7.63.0 for the released baton-together partner role and mutations.
 /// Raised for the coordinated #781 release.
-const kDefaultMinClientVersion = '7.83.0';
+const kDefaultMinClientVersion = '7.87.2';
 
 class Env {
   Env({

@@ -84,6 +84,7 @@ typedef AgentConsent = ({
 
 typedef AgentGrant = ({
   AgentConsent consent,
+  String version,
   DateTime createdAt,
   DateTime? lastUsedAt,
   DateTime? revokedAt,

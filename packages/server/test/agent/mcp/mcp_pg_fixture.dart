@@ -50,6 +50,7 @@ final class McpPgFixture {
     String name,
     void Function(McpPgFixture Function()) tests, {
     Map<String, Object> requestContext = const {},
+    int connections = 1,
   }) async {
     final target = DisposablePgTarget.fromNamedEnvironment(
       envVarName: 'TENTURA_MCP_${name.toUpperCase()}_TEST_DB',
@@ -63,7 +64,7 @@ final class McpPgFixture {
     late McpPgFixture fixture;
     setUpAll(() async {
       fixture = McpPgFixture(
-        await startTokenFixture(target),
+        await startTokenFixture(target, maxConnectionCount: connections),
         requestContext: requestContext,
       );
     });

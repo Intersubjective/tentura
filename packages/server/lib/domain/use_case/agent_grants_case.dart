@@ -35,15 +35,18 @@ final class AgentGrantsCase {
     String id,
     List<String> scopes,
     AgentGrantPolicy policy,
+    String version,
   ) async {
     if (!await _repository.narrowGrant(
       userId: userId,
       grantId: id,
       scopes: scopes,
       policy: policy,
+      version: version,
     )) {
       throw const IdWrongException(
-        description: 'Grant is unavailable or its scopes cannot be widened',
+        description:
+            'Grant has changed, is unavailable or its scopes cannot be widened',
       );
     }
     return true;

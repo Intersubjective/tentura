@@ -26,6 +26,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
       final lastUsed = grant.lastUsedAt;
       return AgentGrant(
         id: grant.id,
+        version: grant.version,
         clientName: grant.clientName,
         verified: grant.verified,
         scopes: grant.scopes?.toList() ?? const [],
@@ -52,6 +53,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
           GAgentGrantUpdateReq(
             (request) => request.vars
               ..id = grant.id
+              ..version = grant.version
               ..scopes.replace(grant.scopes)
               ..confirmMode = grant.policy.confirmMode.wireValue
               ..admissionMode = grant.policy.admissionMode.wireValue

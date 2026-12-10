@@ -144,6 +144,7 @@ final class _TokenRepository extends Fake implements AgentAuthRepositoryPort {
             dailyOutwardBudget: null,
           ),
         ),
+        version: 'test-grant-version',
         createdAt: now,
         lastUsedAt: null,
         revokedAt: null,

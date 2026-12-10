@@ -19,7 +19,12 @@ Future<void> main() => registerGrantTests('grant_human_only', (fixture) {
       final jwt = await harness.humanJwt();
       final document = switch (field) {
         'myAgentGrants' => listGrants,
-        'agentGrantUpdate' => updateGrant(id, [readScope], budget: 50),
+        'agentGrantUpdate' => updateGrant(
+          id,
+          [readScope],
+          version: await harness.grantVersion(jwt, id),
+          budget: 50,
+        ),
         _ => revokeGrant(id),
       };
       final before = await harness.storedGrant(id);

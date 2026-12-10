@@ -17,7 +17,7 @@ const trustScope = 'trust.write';
 const listGrants = '''
 {
   myAgentGrants {
-    id clientName verified scopes
+    id clientName verified scopes version
     policy { confirmMode admissionMode dailyOutwardBudget }
     createdAt lastUsedAt revoked revokedAt
   }
@@ -27,17 +27,23 @@ const listGrants = '''
 String updateGrant(
   String id,
   List<String> scopes, {
+  required Object? version,
   AgentConfirmMode confirmMode = AgentConfirmMode.negativeOnly,
   AgentAdmissionMode admissionMode = AgentAdmissionMode.any,
   int? budget = 200,
 }) =>
     '''
 mutation {
-  agentGrantUpdate(id: ${jsonEncode(id)}, scopes: ${jsonEncode(scopes)}, policy: {
-    confirmMode: ${jsonEncode(confirmMode.value)}
-    admissionMode: ${jsonEncode(admissionMode.value)}
-    dailyOutwardBudget: ${budget ?? 'null'}
-  })
+  agentGrantUpdate(
+    id: ${jsonEncode(id)}
+    scopes: ${jsonEncode(scopes)}
+    ${version == null ? '' : 'version: ${jsonEncode(version)}'}
+    policy: {
+      confirmMode: ${jsonEncode(confirmMode.value)}
+      admissionMode: ${jsonEncode(admissionMode.value)}
+      dailyOutwardBudget: ${budget ?? 'null'}
+    }
+  )
 }
 ''';
 
@@ -48,16 +54,22 @@ Future<void> registerGrantTests(
   String name,
   void Function(McpPgFixture Function()) tests, {
   Map<String, Object> requestContext = const {},
-}) => McpPgFixture.register(name, (fixture) {
-  setUp(() async {
-    await fixture().oauth.query(
-      'INSERT INTO public."user" (id, display_name, public_key) '
-      'VALUES (@id, @id, @key) ON CONFLICT (id) DO NOTHING',
-      {'id': grantOwner, 'key': pgTestPublicKey('grantowner', 1)},
-    );
-  });
-  tests(fixture);
-}, requestContext: requestContext);
+  int connections = 1,
+}) => McpPgFixture.register(
+  name,
+  (fixture) {
+    setUp(() async {
+      await fixture().oauth.query(
+        'INSERT INTO public."user" (id, display_name, public_key) '
+        'VALUES (@id, @id, @key) ON CONFLICT (id) DO NOTHING',
+        {'id': grantOwner, 'key': pgTestPublicKey('grantowner', 1)},
+      );
+    });
+    tests(fixture);
+  },
+  requestContext: requestContext,
+  connections: connections,
+);
 
 extension AgentGrantsPgFixture on McpPgFixture {
   Future<String> approveGrant({required List<String> scopes}) async =>
@@ -145,11 +157,7 @@ extension AgentGrantsPgFixture on McpPgFixture {
 
   Future<void> expectMutationRefused(String bearer, String document) async {
     final body = await graphqlBody(bearer, document);
-    expect(
-      body['errors'],
-      isA<List<Object?>>().having((v) => v, 'errors', isNotEmpty),
-    );
-    expect(body['data'], isNull, reason: '$body');
+    expectMutationRefusedBody(body);
   }
 
   Future<List<Map<String, Object?>>> grants(String bearer) async {
@@ -157,6 +165,12 @@ extension AgentGrantsPgFixture on McpPgFixture {
     expect(result, isA<List<Object?>>());
     return (result! as List<Object?>).cast<Map<String, Object?>>();
   }
+
+  Future<Map<String, Object?>> grantFor(String bearer, String id) async =>
+      (await grants(bearer)).singleWhere((grant) => grant['id'] == id);
+
+  Future<Object> grantVersion(String bearer, String id) async =>
+      versionOf(await grantFor(bearer, id));
 
   Future<String> grantId(IssuedTokens tokens) async {
     final active = await oauth.lookupAccess(tokens.access);
@@ -233,4 +247,22 @@ RETURNING id::text
 DateTime grantTimestamp(Object? value) {
   expect(value, isA<String>(), reason: 'Grant timestamps must be serialized');
   return DateTime.parse(value! as String).toUtc();
+}
+
+Object versionOf(Map<String, Object?> grant) {
+  expect(
+    grant['version'],
+    isNotNull,
+    reason: 'Missing version for ${grant['id']}',
+  );
+  return grant['version']!;
+}
+
+void expectMutationRefusedBody(Map<String, Object?> body) {
+  expect(
+    body['errors'],
+    isA<List<Object?>>().having((v) => v, 'errors', isNotEmpty),
+    reason: '$body',
+  );
+  expect(body['data'], isNull, reason: '$body');
 }

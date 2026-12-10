@@ -43,6 +43,7 @@ abstract interface class AgentAuthRepositoryPort {
     required String grantId,
     required List<String> scopes,
     required AgentGrantPolicy policy,
+    required String version,
   });
   Future<void> recordGrantUse(String grantId, DateTime at);
   Future<bool> revokeGrant({

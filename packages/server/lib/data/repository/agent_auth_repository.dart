@@ -219,18 +219,21 @@ WHERE client.kind = 'dcr'
     required String grantId,
     required List<String> scopes,
     required AgentGrantPolicy policy,
+    required String version,
   }) async {
     final changed = await _db.customUpdate(
       r'''
 UPDATE public.agent_grant
-SET scopes = $3, policy = $4
+SET scopes = $3, policy = $4, version = gen_random_uuid()
 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND $3 <@ scopes
+  AND version::text = $5
 ''',
       variables: [
         Variable(UuidValue.fromString(grantId), PgTypes.uuid),
         Variable(userId),
         Variable(scopes, PgTypes.textArray),
         Variable(agentGrantPolicyJson(policy), PgTypes.jsonb),
+        Variable(version),
       ],
       updates: {_db.agentGrants},
     );
@@ -836,6 +839,7 @@ AgentGrant _grant(AgentGrantRow row) => (
     label: row.label,
     termsVersion: row.termsVersion,
   ),
+  version: row.version.uuid,
   createdAt: row.createdAt.dateTime,
   lastUsedAt: row.lastUsedAt?.dateTime,
   revokedAt: row.revokedAt?.dateTime,

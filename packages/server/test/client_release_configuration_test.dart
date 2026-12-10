@@ -10,13 +10,13 @@ import 'coordinated_client_release_test.dart'
     show expectClientReleaseTerminology;
 import 'support/shipped_client_version.dart';
 
-const _coordinatedFloor = '7.83.0';
+const _coordinatedFloor = '7.87.2';
 const _preReleaseCommit = '7a913a16b8792e3091e01b28ee3d9cbd9e1eb57a';
 
 void main() {
   group('Package release versions', () {
     const releases = {
-      'client': '7.87.1',
+      'client': '7.87.2',
       'server': '3.0.2',
     };
 

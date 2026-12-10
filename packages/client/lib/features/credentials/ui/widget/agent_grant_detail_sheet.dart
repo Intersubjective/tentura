@@ -112,8 +112,8 @@ Future<void> showAgentGrantDetails(
                 ),
                 SizedBox(height: tt.sectionGap),
                 TextFormField(
-                  initialValue: initialGrant.policy.dailyOutwardBudget
-                      ?.toString(),
+                  key: ValueKey(grant.version),
+                  initialValue: grant.policy.dailyOutwardBudget?.toString(),
                   onSaved: (value) =>
                       budget = int.tryParse(value?.trim() ?? '', radix: 10),
                   enabled: canEdit,

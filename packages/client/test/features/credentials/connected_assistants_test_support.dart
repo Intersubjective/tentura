@@ -43,6 +43,8 @@ import '../../support/phone_surface.dart';
 
 const credentialEmailAddress = 'owner@example.test';
 const grantId = '70e1679e-4e15-4f82-aab6-c720109efabf';
+// Deliberately opaque wire values: a client must echo what it read.
+const grantVersions = ['v-f41c', 'v-823a', 'v-b716', 'v-182d'];
 const retainedScope = 'tentura.read';
 const removableScope = 'discussions.read';
 const defaultPolicy = <String, Object?>{
@@ -248,6 +250,7 @@ Map<String, Object?> assistantGrant({
 }) => {
   '__typename': 'AgentGrant',
   'id': id,
+  'version': grantVersions.first,
   'clientName': name,
   'verified': verified,
   'scopes': scopes,
@@ -265,6 +268,20 @@ class GrantServer {
   final updates = <Map<String, Object?>>[];
   final revocations = <Object?>[];
   int reads = 0;
+  int _revision = 0;
+
+  void editPolicyInAnotherTab(String id, Map<String, Object?> changes) {
+    final grant = _grants.singleWhere((grant) => grant['id'] == id);
+    _storePolicy(grant, {
+      ...(grant['policy']! as Map<String, Object?>),
+      ...changes,
+    });
+  }
+
+  void _storePolicy(Map<String, Object?> grant, Map<String, Object?> policy) {
+    grant['policy'] = {'__typename': 'AgentGrantPolicy', ...policy};
+    grant['version'] = grantVersions[++_revision];
+  }
 
   void addGrant(Map<String, Object?> grant) {
     _grants.add(Map.of(grant));
@@ -288,19 +305,28 @@ class GrantServer {
         .singleWhere((op) => op.name?.value == payload['operationName']);
     final variables = (payload['variables'] as Map<String, dynamic>?) ?? {};
     final fields = operation.selectionSet.selections.whereType<FieldNode>();
-    return _json({
-      'data': {
-        for (final field in fields)
-          (field.alias?.value ??
-              field.name.value): field.name.value == 'myAgentGrants'
-              ? _selectGrantFields(
-                  _resolve(path, field, variables),
-                  field.selectionSet,
-                  document,
-                )
-              : _resolve(path, field, variables),
-      },
-    });
+    try {
+      return _json({
+        'data': {
+          for (final field in fields)
+            (field.alias?.value ??
+                field.name.value): field.name.value == 'myAgentGrants'
+                ? _selectGrantFields(
+                    _resolve(path, field, variables),
+                    field.selectionSet,
+                    document,
+                  )
+                : _resolve(path, field, variables),
+        },
+      });
+    } on _StaleGrantVersion {
+      return _json({
+        'data': null,
+        'errors': [
+          {'message': 'The grant has changed since it was read.'},
+        ],
+      });
+    }
   }
 
   // Return only fields the production query selects, so the fixture cannot
@@ -359,11 +385,11 @@ class GrantServer {
         final args = _arguments(field, vars);
         updates.add(args);
         final grant = _grants.singleWhere((grant) => grant['id'] == args['id']);
+        if (args['version'] != grant['version']) {
+          throw const _StaleGrantVersion();
+        }
         grant['scopes'] = args['scopes'];
-        grant['policy'] = {
-          '__typename': 'AgentGrantPolicy',
-          ...(args['policy']! as Map<String, dynamic>),
-        };
+        _storePolicy(grant, args['policy']! as Map<String, Object?>);
         return true;
       case 'agentGrantRevoke':
         expect(path, kPathGraphQLEndpointV2);
@@ -437,4 +463,8 @@ class GrantServer {
     200,
     headers: {'content-type': 'application/json'},
   );
+}
+
+class _StaleGrantVersion implements Exception {
+  const _StaleGrantVersion();
 }
