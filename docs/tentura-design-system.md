@@ -340,6 +340,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS); `BeaconCardPill` (ui) | Use the status pill variant in detail headers. `BeaconCardPill` is retiring (Profile redesign). |
 | Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with an optional icon and outline. Use the plain variant for an unfilled category label. |
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
+| Room file attachment chips | `RoomFileAttachmentChips` (`features/beacon_threads/ui/widget/room_attachment_widgets.dart`) | Shared by message bubbles and pinned attachments; the filename ellipsizes before the size. |
 | Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
 | Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |

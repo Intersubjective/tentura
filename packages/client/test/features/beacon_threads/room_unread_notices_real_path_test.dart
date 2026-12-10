@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -12,6 +13,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_room_body.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/room_attachment_widgets.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_unread_divider.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -140,6 +142,100 @@ Future<RoomCubit> _openRoom(
 }
 
 void main() {
+  testWidgets('RU phone message and pin keep the file size beside a '
+      'truncated name', (tester) async {
+    const longName =
+        'Подробный отчёт о работе за прошедший календарный год.pdf';
+    final ru = lookupL10n(const Locale('ru'));
+    final server = RoomHintWireServer()
+      ..messageRows = [
+        roomHintWireMessageRow(
+            id: 'files',
+            authorId: 'Uhelper000001',
+            authorTitle: 'Омар',
+            createdAt: _anchor.toIso8601String(),
+          )
+          ..['attachmentsJson'] = jsonEncode([
+            {
+              'id': 'report',
+              'kind': BeaconRoomMessageAttachmentKind.file,
+              'position': 0,
+              'mime': 'application/pdf',
+              'sizeBytes': 2048,
+              'fileName': longName,
+            },
+            {
+              'id': 'untitled',
+              'kind': BeaconRoomMessageAttachmentKind.file,
+              'position': 1,
+              'mime': 'application/pdf',
+              'sizeBytes': 0,
+            },
+          ]),
+      ];
+    final cubit = await _openRoom(tester, server);
+
+    void expectFileChips(Finder surface) {
+      final chipGroup = find.descendant(
+        of: surface,
+        matching: find.byType(RoomFileAttachmentChips),
+      );
+      expect(chipGroup, findsOneWidget);
+      final chips = find.descendant(
+        of: chipGroup,
+        matching: find.byType(ActionChip),
+      );
+      expect(chips, findsNWidgets(2));
+      final name = find.descendant(
+        of: chips.first,
+        matching: find.text(longName),
+      );
+      final size = find.descendant(
+        of: chips.first,
+        matching: find.text('2.0 KB'),
+      );
+      expect(tester.widget<Text>(name).overflow, TextOverflow.ellipsis);
+      expect(
+        tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+        isTrue,
+      );
+      expect(tester.getSize(name).width, greaterThan(0));
+      final sizeParagraph = tester.renderObject<RenderParagraph>(size);
+      expect(sizeParagraph.didExceedMaxLines, isFalse);
+      expect(sizeParagraph.size.width, sizeParagraph.textSize.width);
+      expect(
+        tester.getRect(size).right,
+        lessThanOrEqualTo(tester.getRect(chips.first).right),
+      );
+      expect(
+        find.descendant(
+          of: chips.last,
+          matching: find.text(ru.beaconRoomAttachmentUntitled),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    expectFileChips(_messageTile('files'));
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ru'),
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: TenturaResponsiveScope(
+          child: Scaffold(
+            body: RoomPinnedStyleAttachments(
+              attachments: cubit.state.messages.single.attachments,
+              l10n: ru,
+            ),
+          ),
+        ),
+      ),
+    );
+    expectFileChips(find.byType(RoomPinnedStyleAttachments));
+  });
+
   for (final entry in {
     'leave': BeaconRoomSemanticMarker.participantLeft,
     'removal': BeaconRoomSemanticMarker.participantRemoved,

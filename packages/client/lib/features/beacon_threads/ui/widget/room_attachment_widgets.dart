@@ -315,6 +315,56 @@ Future<void> openRoomAttachmentImageAlbum(
   );
 }
 
+/// Download chips for room files, with a filename that yields to the size.
+///
+/// Unlike the read-only [TenturaToneChip], these themed [ActionChip]s can
+/// open a file and need a trailing label that stays visible.
+class RoomFileAttachmentChips extends StatelessWidget {
+  const RoomFileAttachmentChips({
+    required this.files,
+    required this.l10n,
+    this.onOpenFileAttachment,
+    super.key,
+  });
+
+  final List<RoomMessageAttachment> files;
+  final L10n l10n;
+  final Future<void> Function(RoomMessageAttachment attachment)?
+  onOpenFileAttachment;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: TenturaSpacing.iconTextGap,
+    runSpacing: TenturaSpacing.iconTextGap,
+    children: [for (final file in files) _buildChip(context, file)],
+  );
+
+  Widget _buildChip(BuildContext context, RoomMessageAttachment file) {
+    final size = formatRoomAttachmentSize(file.sizeBytes);
+    final onOpen = onOpenFileAttachment;
+    return ActionChip(
+      avatar: const Icon(Icons.insert_drive_file_outlined, size: 22),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.tt.iconTextGap,
+        children: [
+          Flexible(
+            child: Text(
+              file.fileName.trim().isNotEmpty
+                  ? file.fileName
+                  : l10n.beaconRoomAttachmentUntitled,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (size.isNotEmpty) Text(size, maxLines: 1),
+        ],
+      ),
+      onPressed: onOpen == null ? null : () => unawaited(onOpen(file)),
+    );
+  }
+}
+
 /// Images + files (fixed-height image album thumbnails + file chips).
 class RoomPinnedStyleAttachments extends StatelessWidget {
   const RoomPinnedStyleAttachments({
@@ -349,42 +399,10 @@ class RoomPinnedStyleAttachments extends StatelessWidget {
             padding: EdgeInsets.only(
               top: imageAttachments.isNotEmpty ? kSpacingSmall : 0,
             ),
-            child: Wrap(
-              spacing: kSpacingSmall,
-              runSpacing: kSpacingSmall,
-              children: [
-                for (final a in fileAttachments)
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.insert_drive_file_outlined,
-                      size: 22,
-                    ),
-                    // The name gives way, the size does not: as one string
-                    // a long name clipped the size and left a stray "·".
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            a.fileName.trim().isNotEmpty
-                                ? a.fileName
-                                : l10n.beaconRoomAttachmentUntitled,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (formatRoomAttachmentSize(a.sizeBytes).isNotEmpty)
-                          Text(
-                            ' · ${formatRoomAttachmentSize(a.sizeBytes)}',
-                            maxLines: 1,
-                          ),
-                      ],
-                    ),
-                    onPressed: onOpenFileAttachment == null
-                        ? null
-                        : () => unawaited(onOpenFileAttachment!(a)),
-                  ),
-              ],
+            child: RoomFileAttachmentChips(
+              files: fileAttachments,
+              l10n: l10n,
+              onOpenFileAttachment: onOpenFileAttachment,
             ),
           ),
       ],

@@ -665,9 +665,6 @@ class RoomMessageTile extends StatelessWidget {
     return entries;
   }
 
-  static String _formatAttachmentSize(int bytes) =>
-      formatRoomAttachmentSize(bytes);
-
   static String _formatTime(DateTime t) {
     final l = t.toLocal();
     return '${l.hour.toString().padLeft(2, '0')}:'
@@ -1667,42 +1664,10 @@ class RoomMessageTile extends StatelessWidget {
         if (fileAttachments.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(top: tt.rowGap / 2),
-            child: Wrap(
-              spacing: kSpacingSmall,
-              runSpacing: kSpacingSmall,
-              children: [
-                for (final a in fileAttachments)
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.insert_drive_file_outlined,
-                      size: 22,
-                    ),
-                    // The name gives way, the size does not: as one string
-                    // a long name clipped the size and left a stray "·".
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            a.fileName.trim().isNotEmpty
-                                ? a.fileName
-                                : l10n.beaconRoomAttachmentUntitled,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (_formatAttachmentSize(a.sizeBytes).isNotEmpty)
-                          Text(
-                            ' · ${_formatAttachmentSize(a.sizeBytes)}',
-                            maxLines: 1,
-                          ),
-                      ],
-                    ),
-                    onPressed: onOpenFileAttachment == null
-                        ? null
-                        : () => unawaited(onOpenFileAttachment!(a)),
-                  ),
-              ],
+            child: RoomFileAttachmentChips(
+              files: fileAttachments,
+              l10n: l10n,
+              onOpenFileAttachment: onOpenFileAttachment,
             ),
           ),
         if (message.linkedPollingId != null)
