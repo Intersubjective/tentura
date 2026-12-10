@@ -1,5 +1,6 @@
 """Exercise the widget report CLI against commits in a scratch Git repository."""
 
+import os
 import re
 import subprocess
 import sys
@@ -270,6 +271,49 @@ class NewWidgetsReportTest(unittest.TestCase):
         self.entries(self.section(result.stdout, "added"),
                      ("FooAvatar", FOO_AVATAR, 1))
         self.assertNotIn("_FooSectionHeader", self.section(result.stdout, "added"))
+
+    def start_lane_task(self):
+        self.git("switch", "--quiet", "-C", "lane-client")
+        self.git("branch", "--force", "main", self.base)
+        self.add_foo_header()
+        self.commit("Land a widget before the task starts")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def run_reuse_gate(self, task_base, *args):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--forbid-additions", *args],
+            cwd=self.repo,
+            env={**os.environ, "ALLOY_GATE_BASE": task_base},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+    def test_reuse_gate_ignores_widgets_already_committed_at_task_start(self):
+        task_base = self.start_lane_task()
+        self.write(f"{CLIENT_LIB}/model.dart", "class ParticipantModel {}\n")
+        self.commit("Make a widget-neutral task change")
+
+        # Reproduce the false positive using the old comparison point.
+        stale = self.run_reuse_gate(task_base, "main")
+        self.assertEqual(stale.returncode, 1, stale.stdout + stale.stderr)
+        self.entries(self.section(stale.stdout, "added"),
+                     ("_FooSectionHeader", FOO_HEADER, 4))
+
+        result = self.run_reuse_gate(task_base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_no_widget_changes(result.stdout)
+
+    def test_reuse_gate_reports_new_widgets_even_after_task_changes_are_committed(self):
+        task_base = self.start_lane_task()
+        self.write(FOO_AVATAR, "class FooAvatar extends StatefulWidget {}\n")
+        self.commit("Add a widget as part of the task")
+
+        result = self.run_reuse_gate(task_base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        added = self.section(result.stdout, "added")
+        self.entries(added, ("FooAvatar", FOO_AVATAR, 1))
+        self.assertNotIn("_FooSectionHeader", added)
 
     def test_empty_diff_exits_zero(self):
         self.assert_no_widget_changes(self.report())

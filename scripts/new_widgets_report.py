@@ -3,6 +3,7 @@
 
 import argparse
 from dataclasses import dataclass
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -106,12 +107,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", nargs="?", help="Git base ref (report default: HEAD)")
     parser.add_argument("--forbid-additions", action="store_true",
-                        help="Exit 1 if any Widget subclasses were added since the task base")
+                        help="Exit 1 if any Widget subclasses were added since base (or ALLOY_GATE_BASE)")
     args = parser.parse_args()
-    if args.forbid_additions and args.base is None:
-        parser.error("--forbid-additions requires the task's starting Git ref")
+    base_ref = args.base
+    if args.forbid_additions and base_ref is None:
+        base_ref = os.environ.get("ALLOY_GATE_BASE")
+        if not base_ref:
+            parser.error("--forbid-additions requires the task's starting Git ref as base or ALLOY_GATE_BASE")
     root = Path(git(None, "rev-parse", "--show-toplevel").rstrip("\n"))
-    base = git(root, "rev-parse", "--verify", "--end-of-options", f"{args.base or 'HEAD'}^{{tree}}").strip()
+    base = git(root, "rev-parse", "--verify", "--end-of-options", f"{base_ref or 'HEAD'}^{{tree}}").strip()
     changed = dart_paths(git(root, "diff", "--name-only", "--no-renames", "-z", base, "--", CLIENT_LIB))
     if not changed:
         print("No widget subclasses added or removed.")
