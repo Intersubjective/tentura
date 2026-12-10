@@ -11,7 +11,9 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
+import 'package:tentura/ui/widget/deep_link_unavailable_body.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../domain/entity/person_forward_row.dart';
 import '../bloc/person_forward_cubit.dart';
@@ -81,19 +83,25 @@ class _PersonForwardBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final l10n = L10n.of(context)!;
     if (state.person == null && state.isLoading) {
       return const Center(child: TenturaCircularProgress(adaptive: true));
     }
-    if (state.loadError != null && state.person == null) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(tt.screenHPadding),
-          child: Text(
-            state.loadError.toString(),
-            textAlign: TextAlign.center,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
+    if (state.isPersonNotFound) {
+      return DeepLinkUnavailableBody(
+        title: l10n.profileViewUnavailableTitle,
+        body: l10n.profileViewUnavailableBody,
+        onRetry: () => unawaited(context.read<PersonForwardCubit>().load()),
+        onGoBack: () => unawaited(context.router.maybePop()),
+      );
+    }
+    if (state.isRetryableLoadFailure) {
+      return ScreenLoadErrorPanel(
+        details: describeScreenLoadError(
+          error: state.loadError!,
+          l10n: l10n,
         ),
+        onRetry: () => unawaited(context.read<PersonForwardCubit>().load()),
       );
     }
 
@@ -102,7 +110,6 @@ class _PersonForwardBody extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final l10n = L10n.of(context)!;
     final todayUtc = context.select<PersonForwardCubit, DateTime>(
       (cubit) => cubit.todayUtc,
     );

@@ -90,17 +90,27 @@ PreferredSizeWidget buildProfileViewAppBar(
       bloc: profileViewCubit,
       buildWhen: (previous, current) =>
           previous.profile != current.profile ||
-          previous.blockedProfile != current.blockedProfile,
-      builder: (context, state) => ProfileAppBarTitle(
-        profile: state.blockedProfile ?? state.profile,
-      ),
+          previous.blockedProfile != current.blockedProfile ||
+          previous.loadError != current.loadError,
+      builder: (context, state) {
+        if (state.hasError && !state.isBlockedFallback) {
+          return Text(
+            l10n.profileViewUnavailableTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
+        }
+        return ProfileAppBarTitle(
+          profile: state.blockedProfile ?? state.profile,
+        );
+      },
     ),
     actions: [
       BlocSelector<ProfileViewCubit, ProfileViewState, bool>(
         bloc: profileViewCubit,
-        selector: (state) => state.isBlockedFallback,
-        builder: (context, isBlockedFallback) {
-          if (isBlockedFallback) {
+        selector: (state) => state.isBlockedFallback || state.hasError,
+        builder: (context, hideActions) {
+          if (hideActions) {
             return const SizedBox.shrink();
           }
           return BlocSelector<
@@ -117,9 +127,9 @@ PreferredSizeWidget buildProfileViewAppBar(
       ),
       BlocSelector<ProfileViewCubit, ProfileViewState, bool>(
         bloc: profileViewCubit,
-        selector: (state) => state.isBlockedFallback,
-        builder: (context, isBlockedFallback) {
-          if (isBlockedFallback) {
+        selector: (state) => state.isBlockedFallback || state.hasError,
+        builder: (context, hideActions) {
+          if (hideActions) {
             return const SizedBox.shrink();
           }
           return PopupMenuButton<void>(

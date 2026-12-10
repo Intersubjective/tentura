@@ -1735,6 +1735,14 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileViewUnavailableTitle": "Этого человека нет в доступе",
+  "@profileViewUnavailableTitle": {
+    "context": "ProfileViewScreen — deep link to a missing or inaccessible person"
+  },
+  "profileViewUnavailableBody": "Не удалось открыть профиль. Возможно, аккаунт удалён или у вас нет доступа.",
+  "@profileViewUnavailableBody": {
+    "context": "ProfileViewScreen and PersonForwardScreen — not-found explanation"
+  },
   "showMutualFriends": "Показать взаимное доверие",
   "@showMutualFriends": {
     "context": "Profile"

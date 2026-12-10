@@ -1,7 +1,12 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/deep_link_unavailable_body.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/app/router/root_router.dart';
@@ -65,53 +70,77 @@ class ProfileViewScreen extends StatelessWidget implements AutoRouteWrapper {
           appBar: buildProfileViewAppBar(context),
           body: BlocBuilder<ProfileViewCubit, ProfileViewState>(
             buildWhen: (previous, current) =>
-                previous.blockedProfile != current.blockedProfile,
-            builder: (context, state) {
-              if (state.isBlockedFallback) {
-                return TenturaContentColumn(
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.symmetric(
-                          // Screen gutter, like every other page (#210).
-                          horizontal: context.tt.screenHPadding,
-                          vertical: context.tt.cardGap,
-                        ),
-                        sliver: BlockedProfileViewBody(
-                          profile: state.blockedProfile!,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              // Material 3 supporting pane: who they are and what you can do
-              // with them beside your shared network with them.
-              return TenturaSupportingPaneLayout(
-                onRefresh: () => Future.wait([
-                  context.read<ProfileViewCubit>().fetch(),
-                  context.read<ProfileSharedBeaconsCubit>().fetch(),
-                ]),
-                primarySlivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.symmetric(
-                      // Screen gutter, like every other page (#210).
-                      horizontal: context.tt.screenHPadding,
-                      vertical: context.tt.cardGap,
-                    ),
-                    sliver: const ProfileViewBody(showNetwork: false),
-                  ),
-                ],
-                supportingSlivers: const [
-                  ProfileViewNetworkSliver(),
-                  // Shared beacons (forwarded + co-help-offered)
-                  ProfileSharedBeaconsSliver(),
-                ],
-              );
-            },
+                previous.blockedProfile != current.blockedProfile ||
+                previous.loadError != current.loadError ||
+                previous.isLoading != current.isLoading,
+            builder: (context, state) => profileViewDetailBody(
+              context: context,
+              state: state,
+            ),
           ),
         ),
       ),
     ),
+  );
+}
+
+@visibleForTesting
+Widget profileViewDetailBody({
+  required BuildContext context,
+  required ProfileViewState state,
+}) {
+  final l10n = L10n.of(context)!;
+  if (state.isProfileNotFound) {
+    return DeepLinkUnavailableBody(
+      title: l10n.profileViewUnavailableTitle,
+      body: l10n.profileViewUnavailableBody,
+      onRetry: () => unawaited(context.read<ProfileViewCubit>().fetch()),
+      onGoBack: () => unawaited(context.router.maybePop()),
+    );
+  }
+  if (state.isRetryableLoadFailure) {
+    return ScreenLoadErrorPanel(
+      details: describeScreenLoadError(
+        error: state.loadError!,
+        l10n: l10n,
+      ),
+      onRetry: () => unawaited(context.read<ProfileViewCubit>().fetch()),
+    );
+  }
+  if (state.isBlockedFallback) {
+    return TenturaContentColumn(
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.tt.screenHPadding,
+              vertical: context.tt.cardGap,
+            ),
+            sliver: BlockedProfileViewBody(
+              profile: state.blockedProfile!,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  return TenturaSupportingPaneLayout(
+    onRefresh: () => Future.wait([
+      context.read<ProfileViewCubit>().fetch(),
+      context.read<ProfileSharedBeaconsCubit>().fetch(),
+    ]),
+    primarySlivers: [
+      SliverPadding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.tt.screenHPadding,
+          vertical: context.tt.cardGap,
+        ),
+        sliver: const ProfileViewBody(showNetwork: false),
+      ),
+    ],
+    supportingSlivers: const [
+      ProfileViewNetworkSliver(),
+      ProfileSharedBeaconsSliver(),
+    ],
   );
 }

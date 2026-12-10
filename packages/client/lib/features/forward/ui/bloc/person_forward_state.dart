@@ -1,6 +1,7 @@
 import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
+import 'package:tentura/features/profile/domain/exception.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
 import '../../domain/entity/person_forward_row.dart';
@@ -40,4 +41,12 @@ abstract class PersonForwardState extends StateBase with _$PersonForwardState {
       !(person?.availability.blocksNewRequestsOn(todayUtc) ?? false);
 
   bool get canSend => canSendOn(availabilityTodayUtc());
+
+  bool get isPersonNotFound =>
+      person == null && loadError is ProfileFetchException;
+
+  bool get isRetryableLoadFailure =>
+      person == null &&
+      loadError != null &&
+      loadError is! ProfileFetchException;
 }
