@@ -22,6 +22,8 @@ import 'package:tentura/domain/entity/room_baton_data.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_baton_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/participant_photo_finder.dart';
+
 const _viewer = Profile(id: 'u-viewer', displayName: 'Viewer Self');
 const _batonAuthor = Profile(id: 'u-anna', displayName: 'Anna Author');
 const _partnerBoris = Profile(id: 'u-boris', displayName: 'Boris Mate');
@@ -147,6 +149,34 @@ List<String> _stringsUnder(Finder scope, WidgetTester tester) {
 const _replacePairConfirmPrefix = 'This replaces taking it with';
 
 void main() {
+  testWidgets('a baton partner picker shows admitted participants’ photos', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _localized(
+        RoomBatonCard(
+          baton: _waiting,
+          participants: [
+            _participant(
+              _partnerBoris.id,
+              _partnerBoris.displayName,
+            ).copyWith(userHasPicture: true, userImageId: 'boris-photo'),
+          ],
+          viewerUserId: _viewer.id,
+          batonAuthorUserId: _batonAuthor.id,
+          onRespond: (_, {partnerUserId}) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_togetherAction));
+    await tester.pumpAndSettle();
+    expect(find.text(_pickTitle), findsOneWidget);
+    expect(find.text(_partnerBoris.displayName), findsOneWidget);
+    expect(participantAvatar(_partnerBoris.id), findsOneWidget);
+    expect(participantPhoto(_partnerBoris.id), findsOneWidget);
+  });
+
   group('Together action on a collecting baton candidate card', () {
     test('candidate body gates the together action on kBatonTogetherEnabled', () {
       final src = File(

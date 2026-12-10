@@ -628,7 +628,7 @@ class FakeBeaconViewPollingRepository implements PollingRepository {
 
 BeaconThreadsCase buildTestBeaconThreadsCaseForView(
   RoomReadWatermarkStore watermark, {
-  FakeBeaconViewRoomRepository? room,
+  BeaconThreadsRepository? room,
 }) => BeaconThreadsCase(
   room ?? FakeBeaconViewRoomRepository(),
   FakeBeaconViewFactCardRepository(),
@@ -647,7 +647,7 @@ BeaconViewCase buildTestBeaconViewCase({
   FakeBeaconDisplayRepository? displayRepo,
   FakeBeaconViewFactCardRepository? factCardsRepo,
   FakeBeaconViewActivityEventRepository? activityEventsRepo,
-  FakeBeaconViewRoomRepository? roomRepo,
+  BeaconThreadsRepository? roomRepo,
   FakeBeaconViewInboxRepository? inboxRepo,
   RealtimeSyncCase? realtimeSyncCase,
   PresenceRepository? presenceRepository,

@@ -17,7 +17,6 @@ import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_status_change.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/reaction_quick_picker.dart';
@@ -249,19 +248,19 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
   }
 
   /// «Ben is typing…» / «N people are typing…» above the composer; null when
-  /// nobody is typing. A typist without a name on hand (the Request's author
-  /// has no participant row) counts as a person.
+  /// nobody is typing. A typist without a visible name counts as a person.
   Widget? _typingLine(BuildContext context, RoomState state, L10n l10n) {
     final ids = state.typingUserIds;
     if (ids.isEmpty) return null;
     String? name;
     if (ids.length == 1) {
-      for (final p in state.participants) {
-        if (p.userId == ids.single) {
-          final label = p.displayLabel('');
-          if (label.isNotEmpty) name = label;
-        }
-      }
+      final label = participantDisplayLabel(
+        state.participants,
+        ids.single,
+        '',
+        authorProfile: widget.beaconAuthor,
+      );
+      if (label.isNotEmpty) name = label;
       if (name == null) {
         for (final m in state.messages) {
           if (m.authorId == ids.single && m.author.shownName.isNotEmpty) {
@@ -803,6 +802,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             pendingJumpMessageId: state.scrollToMessageId,
             capabilities: widget.capabilities,
             requestAuthorId: widget.beaconAuthorId,
+            requestAuthor: widget.beaconAuthor,
             // Final (read-only) Request; unknown status is not "closed".
             pollsClosed:
                 state.beaconStatus?.allowsDiscussionWrites == false ||
@@ -910,24 +910,16 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
 
   String _readBySubtitle(
     L10n l10n,
-    List<BeaconParticipant> participants,
-    List<String> readerIds,
-    Profile viewer,
+    List<Profile> readers,
   ) {
     const maxNames = 3;
-    final names = readerIds
+    final names = readers
         .take(maxNames)
         .map(
-          (id) => participantDisplayLabel(
-            participants,
-            id,
-            l10n.unknownPerson,
-            viewerProfile: viewer,
-          ),
-        )
-        .toList(growable: false);
+          (profile) => profile.displayLabel(l10n.unknownPerson),
+        );
     final joined = names.join(', ');
-    final extra = readerIds.length - maxNames;
+    final extra = readers.length - maxNames;
     if (extra > 0) {
       return '$joined, ${l10n.beaconRoomReadByMore(extra)}';
     }
@@ -967,46 +959,33 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     }
 
     final readerIds = receipt.readerIds;
-    final stackProfiles = readerIds
-        .take(3)
-        .map(
-          (id) => profileForParticipant(
-            participants,
-            id,
-            viewerProfile: viewer,
-          ),
-        )
-        .toList(growable: false);
+    final readerProfiles = [
+      for (final id in readerIds)
+        profileForParticipant(
+          participants,
+          id,
+          viewerProfile: viewer,
+          authorProfile: widget.beaconAuthor,
+        ),
+    ];
 
     return [
       ListTile(
         leading: Icon(Icons.done_all, color: tt.info),
         title: Text(l10n.beaconRoomReadByTitle),
         subtitle: Text(
-          _readBySubtitle(l10n, participants, readerIds, viewer),
+          _readBySubtitle(l10n, readerProfiles),
         ),
-        trailing: TenturaAvatarStack(profiles: stackProfiles),
+        trailing: TenturaAvatarStack(
+          profiles: readerProfiles.take(3).toList(growable: false),
+        ),
         onTap: () {
-          final readers = readerIds
-              .map((id) {
-                final readAt = receiptIndex.readerLastSeenAt(
-                  id,
-                  message.createdAt,
-                );
-                if (readAt == null) {
-                  return null;
-                }
-                return RoomReaderEntry(
-                  profile: profileForParticipant(
-                    participants,
-                    id,
-                    viewerProfile: viewer,
-                  ),
-                  readAt: readAt,
-                );
-              })
-              .whereType<RoomReaderEntry>()
-              .toList(growable: false);
+          final readers = [
+            for (final profile in readerProfiles)
+              if (receiptIndex.readerLastSeenAt(profile.id, message.createdAt)
+                  case final readAt?)
+                RoomReaderEntry(profile: profile, readAt: readAt),
+          ];
           Navigator.pop(sheetContext);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!hostContext.mounted) {

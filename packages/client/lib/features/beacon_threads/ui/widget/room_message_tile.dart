@@ -27,6 +27,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_baton_data.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
+import 'package:tentura/domain/entity/room_message_mention_span.dart';
 import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/domain/entity/room_request_edit.dart';
 import 'package:tentura/domain/entity/room_status_change.dart';
@@ -65,7 +66,6 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/coordination_item_card_chrome.dart';
 import 'package:tentura/ui/widget/coordination_item_presenter.dart';
-import 'package:tentura/ui/widget/coordination_log_row_chrome.dart';
 import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
@@ -122,6 +122,7 @@ class RoomMessageTile extends StatelessWidget {
     this.pollsClosed = false,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     this.requestAuthorId = '',
+    this.requestAuthor,
     super.key,
   });
 
@@ -130,6 +131,7 @@ class RoomMessageTile extends StatelessWidget {
   /// The Request author: their messages carry the "Author" mark when the
   /// room's capabilities ask for it ([RoomCapabilities.authorMark]).
   final String requestAuthorId;
+  final Profile? requestAuthor;
 
   /// Offers the author menu (Profile, "Add to tag…") on other people's
   /// messages; off with the feature gate.
@@ -471,28 +473,6 @@ class RoomMessageTile extends StatelessWidget {
       ? text
       : '${text.substring(0, _factExcerptMaxChars).trimRight()}…';
 
-  static String _participantDisplayName({
-    required List<BeaconParticipant> participants,
-    required String userId,
-    required Profile viewer,
-    required L10n l10n,
-  }) {
-    final row = participants.where((p) => p.userId == userId).firstOrNull;
-    if (row != null && row.userTitle.trim().isNotEmpty) {
-      return SelfUserHighlight.displayName(
-        l10n,
-        profileFromBeaconParticipant(row),
-        viewer.id,
-      );
-    }
-    if (userId == viewer.id) {
-      return l10n.labelYou;
-    }
-    // #742: no participant row yet (a live admission line lands before the
-    // list refreshes). Never show the raw user ID.
-    return l10n.beaconRoomUnknownParticipant;
-  }
-
   /// Centered coordination timeline row pointing at a source message.
   @visibleForTesting
   static bool isCoordinationTimelineNotifyRow(RoomMessage m) {
@@ -684,6 +664,46 @@ class RoomMessageTile extends StatelessWidget {
     return _linkedCoordinationItemOnTap(context, item);
   }
 
+  (String, List<RoomMessageMentionSpan>) _resolveMentions(String body) {
+    final spans = usableRoomMessageMentionSpans(
+      spans: message.mentionSpans,
+      body: body,
+    );
+    final author = requestAuthor;
+    if (author == null || !spans.any((span) => span.userId == author.id)) {
+      return (body, spans);
+    }
+    if (participants.any((participant) => participant.userId == author.id)) {
+      return (body, spans);
+    }
+    final label = participantDisplayLabel(
+      participants,
+      author.id,
+      '',
+      viewerProfile: myProfile,
+      authorProfile: author,
+    );
+    if (label.isEmpty) return (body, spans);
+
+    // Keep the stored body and its offsets intact. Rebase display spans after
+    // substituting the visible name so styling and bubble measurement agree.
+    final text = StringBuffer();
+    final rebased = <RoomMessageMentionSpan>[];
+    var cursor = 0;
+    for (final span in spans) {
+      final end = span.offset + span.length;
+      text.write(body.substring(cursor, span.offset));
+      final mention = span.userId == author.id
+          ? label
+          : body.substring(span.offset, end);
+      rebased.add(span.copyWith(offset: text.length, length: mention.length));
+      text.write(mention);
+      cursor = end;
+    }
+    text.write(body.substring(cursor));
+    return (text.toString(), rebased);
+  }
+
   /// Card inside the bubble (like the poll card): the viewer's answer card,
   /// the author's list of answers, or the status everyone else sees. The
   /// message body is the ask and is shown as the card's title.
@@ -700,6 +720,7 @@ class RoomMessageTile extends StatelessWidget {
       participants: participants,
       viewerUserId: myProfile.id,
       batonAuthorUserId: message.authorId,
+      requestAuthor: requestAuthor,
       onPartnerRespond: partnerRespond == null
           ? null
           : (inviterUserId, {required accept}) =>
@@ -727,6 +748,15 @@ class RoomMessageTile extends StatelessWidget {
             ? TenturaTokens.dark
             : TenturaTokens.light);
     final isMine = message.authorId == myProfile.id;
+    String participantLabel(String id) => id.isNotEmpty && id == myProfile.id
+        ? l10n.labelYou
+        : participantDisplayLabel(
+            participants,
+            id,
+            l10n.beaconRoomUnknownParticipant,
+            viewerProfile: myProfile,
+            authorProfile: requestAuthor,
+          );
     final authorMark =
         capabilities.authorMark &&
             requestAuthorId.isNotEmpty &&
@@ -735,9 +765,11 @@ class RoomMessageTile extends StatelessWidget {
         : null;
     final semantic = _semanticShortLabel(l10n, message.semanticMarker);
     // A baton message's body is the ask, shown as the baton card's title.
-    final display = _isBatonMessage(message) && message.baton != null
-        ? ''
-        : _bodyForDisplay(message);
+    final (display, explicitMentionSpans) = _resolveMentions(
+      _isBatonMessage(message) && message.baton != null
+          ? ''
+          : _bodyForDisplay(message),
+    );
     final linkedCoord = message.linkedCoordinationItem;
     final linkedEv = message.linkedEventKind;
     final linkedEventKind = linkedEv != null && linkedCoord != null
@@ -766,12 +798,7 @@ class RoomMessageTile extends StatelessWidget {
         message: message,
         actorName: authorName.isNotEmpty
             ? authorName
-            : _participantDisplayName(
-                participants: participants,
-                userId: message.authorId,
-                viewer: myProfile,
-                l10n: l10n,
-              ),
+            : participantLabel(message.authorId),
       );
     }
 
@@ -783,13 +810,7 @@ class RoomMessageTile extends StatelessWidget {
     if (message.systemMessageKind == BeaconRoomSystemMessageKind.plan) {
       String planNameOf(String? userId) {
         if (userId == null) return l10n.planNoAssignee;
-        final name = _participantDisplayName(
-          participants: participants,
-          userId: userId,
-          viewer: myProfile,
-          l10n: l10n,
-        );
-        return name == userId ? l10n.planDeletedUser : name;
+        return participantLabel(userId);
       }
 
       final authorName = SelfUserHighlight.displayName(
@@ -821,12 +842,7 @@ class RoomMessageTile extends StatelessWidget {
         l10n.roomConvertedToRequestNotice(
           authorName.isNotEmpty
               ? authorName
-              : _participantDisplayName(
-                  participants: participants,
-                  userId: message.authorId,
-                  viewer: myProfile,
-                  l10n: l10n,
-                ),
+              : participantLabel(message.authorId),
         ),
       );
     }
@@ -853,12 +869,7 @@ class RoomMessageTile extends StatelessWidget {
             ).trim();
       final actor = actorName.isNotEmpty || message.authorId.isEmpty
           ? actorName
-          : _participantDisplayName(
-              participants: participants,
-              userId: message.authorId,
-              viewer: myProfile,
-              l10n: l10n,
-            );
+          : participantLabel(message.authorId);
       return textOnlySystemLine(
         actor.isNotEmpty
             ? l10n.roomStatusChangedByActor(actor, from, to)
@@ -886,12 +897,7 @@ class RoomMessageTile extends StatelessWidget {
           edit,
           actorName: shown.isNotEmpty || message.authorId.isEmpty
               ? shown
-              : _participantDisplayName(
-                  participants: participants,
-                  userId: message.authorId,
-                  viewer: myProfile,
-                  l10n: l10n,
-                ),
+              : participantLabel(message.authorId),
           isSelf:
               message.authorId.isNotEmpty && message.authorId == myProfile.id,
         ),
@@ -914,22 +920,10 @@ class RoomMessageTile extends StatelessWidget {
       if (sourceId != null && previousMessage?.id == sourceId) {
         return const SizedBox.shrink();
       }
-      final name = _participantDisplayName(
-        participants: participants,
-        userId: first,
-        viewer: myProfile,
-        l10n: l10n,
-      );
+      final name = participantLabel(first);
       // Further down the room, say what was taken.
       final ask = sourceId == null ? null : _batonAskExcerpt(context, sourceId);
-      final coName = second == null
-          ? null
-          : _participantDisplayName(
-              participants: participants,
-              userId: second,
-              viewer: myProfile,
-              l10n: l10n,
-            );
+      final coName = second == null ? null : participantLabel(second);
       return textOnlySystemLine(
         coName != null
             ? (ask == null
@@ -946,12 +940,7 @@ class RoomMessageTile extends StatelessWidget {
       if (payload != null) {
         final joinedId = payload['joinedUserId']!;
         final reason = payload['admissionReason'] ?? '';
-        final joinedName = _participantDisplayName(
-          participants: participants,
-          userId: joinedId,
-          viewer: myProfile,
-          l10n: l10n,
-        );
+        final joinedName = participantLabel(joinedId);
         final actorName = SelfUserHighlight.displayName(
           l10n,
           message.author,
@@ -1022,12 +1011,7 @@ class RoomMessageTile extends StatelessWidget {
       // name even when they are no longer in the participant list.
       final name = message.authorId == leftPayload.leftUserId
           ? SelfUserHighlight.displayName(l10n, message.author, myProfile.id)
-          : _participantDisplayName(
-              participants: participants,
-              userId: leftPayload.leftUserId,
-              viewer: myProfile,
-              l10n: l10n,
-            );
+          : participantLabel(leftPayload.leftUserId);
       final reason =
           withdrawReasonLabel(l10n, leftPayload.withdrawReason) ??
           l10n.withdrawOther;
@@ -1067,12 +1051,7 @@ class RoomMessageTile extends StatelessWidget {
       // them (the message author may be the author) or why.
       final name = message.authorId == removedUserId
           ? SelfUserHighlight.displayName(l10n, message.author, myProfile.id)
-          : _participantDisplayName(
-              participants: participants,
-              userId: removedUserId,
-              viewer: myProfile,
-              l10n: l10n,
-            );
+          : participantLabel(removedUserId);
       return Padding(
         padding: EdgeInsets.fromLTRB(
           tt.screenHPadding,
@@ -1154,14 +1133,7 @@ class RoomMessageTile extends StatelessWidget {
         );
         final ownFact =
             payload.pinnedBy.isEmpty || payload.pinnedBy == message.authorId;
-        final pinnerName = ownFact
-            ? ''
-            : _participantDisplayName(
-                participants: participants,
-                userId: payload.pinnedBy,
-                viewer: myProfile,
-                l10n: l10n,
-              );
+        final pinnerName = ownFact ? '' : participantLabel(payload.pinnedBy);
         final line = switch ((isEdit, ownFact)) {
           (true, true) => l10n.beaconRoomFactEditedOwnLine(actorName),
           (true, false) => l10n.beaconRoomFactEditedOtherLine(
@@ -1377,10 +1349,6 @@ class RoomMessageTile extends StatelessWidget {
       ),
     ];
     final mentionAnnotations = annotationsFor(null);
-    final explicitMentionSpans = usableRoomMessageMentionSpans(
-      spans: message.mentionSpans,
-      body: display,
-    );
 
     final editedSuffix = message.editedAt != null
         ? l10n.beaconRoomMessageEdited

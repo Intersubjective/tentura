@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
-import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/features/emoji/domain/emoji_catalog.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
@@ -256,7 +256,7 @@ class _MentionSuggestionRow extends StatelessWidget {
               child: Row(
                 children: [
                   PresenceAvatar.small(
-                    profile: participant.toProfile(),
+                    profile: profileForBeaconParticipant(participant),
                     userId: participant.userId,
                     size: 28,
                   ),
@@ -358,11 +358,4 @@ class _EmojiSuggestionRow extends StatelessWidget {
       ),
     );
   }
-}
-
-extension on BeaconParticipant {
-  Profile toProfile() => Profile(
-    id: userId,
-    displayName: userTitle,
-  );
 }

@@ -24,6 +24,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import '../../support/participant_photo_finder.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/typography_expectations.dart';
 
@@ -177,6 +178,53 @@ void main() {
       ],
     );
   });
+
+  for (final usesRoster in [true, false]) {
+    testWidgets(
+      'People lens renders the helper photo ${usesRoster ? 'from the admitted roster fallback' : 'from the admitted room list'}',
+      (tester) async {
+        const helperId = 'helper-with-photo';
+        final helper = BeaconParticipant(
+          id: 'p-helper',
+          beaconId: 'B1',
+          userId: helperId,
+          userTitle: 'Ann',
+          userHasPicture: true,
+          userImageId: 'ann-photo',
+          role: BeaconParticipantRoleBits.helper,
+          status: 0,
+          roomAccess: RoomAccessBits.admitted,
+          createdAt: _t,
+          updatedAt: _t,
+        );
+        _state = _peopleState(
+          roomParticipants: [helper],
+          admittedHelperRoster: usesRoster
+              ? const [Profile(id: helperId)]
+              : const [],
+        );
+        await tester.pumpPeopleTagsWidget(
+          _wrapPeople(
+            BeaconPeopleTabBody(
+              state: _state,
+              beaconViewCubit: _MockBeaconViewCubit(),
+              l10n: lookupL10n(const Locale('en')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final tab = find.byType(BeaconPeopleTabBody);
+        expect(
+          find.descendant(of: tab, matching: find.text('Ann')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: tab, matching: participantPhoto(helperId)),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('People tab shows willing to help fold with count', (
     tester,

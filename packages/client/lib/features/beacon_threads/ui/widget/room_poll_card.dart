@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
-import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -323,22 +323,6 @@ class _RoomPollCardState extends State<RoomPollCard> {
     );
   }
 
-  Profile _profileForParticipant(BeaconParticipant p) {
-    return Profile(
-      id: p.userId,
-      displayName: p.userTitle,
-      image: p.userHasPicture && p.userImageId.isNotEmpty
-          ? ImageEntity(
-              id: p.userImageId,
-              authorId: p.userId,
-              blurHash: p.userBlurHash,
-              height: p.userPicHeight,
-              width: p.userPicWidth,
-            )
-          : null,
-    );
-  }
-
   Widget _buildVoterAvatarsWrap({
     required BuildContext context,
     required ThemeData theme,
@@ -362,7 +346,7 @@ class _RoomPollCardState extends State<RoomPollCard> {
                   : uid.substring(0, 6);
               final profile = p == null
                   ? Profile(id: uid, displayName: title)
-                  : _profileForParticipant(p);
+                  : profileForBeaconParticipant(p);
               return Tooltip(
                 message: title,
                 child: SelfAwareAvatar.tiny(

@@ -116,6 +116,7 @@ class BasicChatBody extends StatefulWidget {
     this.receiptIndex,
     this.capabilities = const RoomCapabilities.request(),
     this.requestAuthorId = '',
+    this.requestAuthor,
     this.pollsClosed = false,
     this.hideUntilViewportPositioned = false,
     this.messageListHeader,
@@ -311,6 +312,7 @@ class BasicChatBody extends StatefulWidget {
 
   /// The Request author, for the "Author" mark of rooms that show it.
   final String requestAuthorId;
+  final Profile? requestAuthor;
 
   /// The Request is final (read-only): polls show their results to
   /// everyone and take no votes (#609).
@@ -869,6 +871,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                               receipt: widget.receiptIndex?.receiptFor(m),
                               capabilities: widget.capabilities,
                               requestAuthorId: widget.requestAuthorId,
+                              requestAuthor: widget.requestAuthor,
                               pollsClosed: widget.pollsClosed,
                             );
 

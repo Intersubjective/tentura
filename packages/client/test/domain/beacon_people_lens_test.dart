@@ -54,6 +54,35 @@ BeaconPeopleHelpOfferInput _offer({
 );
 
 void main() {
+  for (final usesRoster in [true, false]) {
+    test(
+      'People lens preserves helper photo ${usesRoster ? 'with an unnamed roster profile' : 'without an admitted roster'}',
+      () {
+        final beacon = _beacon(authorId: 'auth');
+        final participant = _participant(userId: 'helper').copyWith(
+          userTitle: 'Ann',
+          userHasPicture: true,
+          userImageId: 'img1',
+        );
+        final rows = usesRoster
+            ? activeHelpersFromAdmittedRoster(
+                beacon: beacon,
+                admittedHelpers: const [Profile(id: 'helper')],
+                roomParticipants: [participant],
+              )
+            : classifyBeaconPeopleSections(
+                beacon: beacon,
+                helpOffers: const [],
+                roomParticipants: [participant],
+                viewerUserId: 'auth',
+              ).activeHelpers;
+        final helper = rows.singleWhere((row) => row.userId == 'helper');
+        expect(helper.profile.displayName, 'Ann');
+        expect(helper.profile.image?.id, 'img1');
+      },
+    );
+  }
+
   test('a helper whose participation the author ended is not a declined '
       'offer (#701)', () {
     final sections = classifyBeaconPeopleSections(

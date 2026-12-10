@@ -121,7 +121,7 @@ All checks run in `client-gates` (custom lints through `scripts/check-custom-lin
   - Message: use `BeaconImage` / `TenturaPhoto` / `TenturaAvatar` / `PrivatePersonAvatar`.
 - **G4 New-widget report (DSC-1, report-only).**
   - `scripts/new_widgets_report.py [<base-ref>]` lists every Widget subclass the diff adds or removes (file:line, name, first doc-comment line). For each one it also lists the existing classes with the same role suffix in `design_system/`, `ui/` and the same feature.
-  - It never fails. It gives the verifier and the judge evidence for the REUSE CONTRACT.
+  - The default report does not fail on additions. For a bead that forbids new Widget subclasses, run `python3 scripts/new_widgets_report.py --forbid-additions <task-start-sha>`. Capture the checkout's starting commit before editing and use that same SHA through verification; comparing a lane to `main` counts earlier beads, and comparing to a moving `HEAD` can miss the current bead after commit.
   - AGENTS.md's reuse invariant gets one line pointing at it when it lands.
 - **G5 Judge reuse review (in force since 2026-12-06, owner).**
   - The Alloy project memory `0-judge-reuse-review` tells the judge to check every added Widget class and every hand-built DS-role block against the role table and same-suffix classes, and to answer retry, naming the widget to use or extend, when one fits. The same applies to code duplicated from the repo or repeated inside the diff. Retry needs named existing code; taste is not grounds.

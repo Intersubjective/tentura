@@ -15,7 +15,6 @@ import 'package:tentura/domain/entity/beacon_people_row.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/help_offer_end.dart';
-import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/beacon_view/domain/plan_assignable_people.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
@@ -41,6 +40,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
+import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 import 'package:tentura/ui/widget/offer_accepted_event_subcard.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
@@ -388,7 +388,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
                   p.roomAccess == RoomAccessBits.admitted)
                 BeaconPeopleRow(
                   userId: p.userId,
-                  profile: Profile(id: p.userId, displayName: p.userTitle),
+                  profile: profileForBeaconParticipant(p),
                   participant: p,
                 ),
           ]

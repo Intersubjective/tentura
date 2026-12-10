@@ -104,10 +104,14 @@ def print_changes(label, changed, existing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("base", nargs="?", default="HEAD", help="Git base ref (default: HEAD)")
+    parser.add_argument("base", nargs="?", help="Git base ref (report default: HEAD)")
+    parser.add_argument("--forbid-additions", action="store_true",
+                        help="Exit 1 if any Widget subclasses were added since the task base")
     args = parser.parse_args()
+    if args.forbid_additions and args.base is None:
+        parser.error("--forbid-additions requires the task's starting Git ref")
     root = Path(git(None, "rev-parse", "--show-toplevel").rstrip("\n"))
-    base = git(root, "rev-parse", "--verify", "--end-of-options", f"{args.base}^{{tree}}").strip()
+    base = git(root, "rev-parse", "--verify", "--end-of-options", f"{args.base or 'HEAD'}^{{tree}}").strip()
     changed = dart_paths(git(root, "diff", "--name-only", "--no-renames", "-z", base, "--", CLIENT_LIB))
     if not changed:
         print("No widget subclasses added or removed.")
@@ -126,9 +130,11 @@ def main():
     before = widgets(base_files)
     after = widgets(current_files)
     existing = [after[key] for key in before.keys() & after.keys()]
-    print_changes("Added", [after[key] for key in after.keys() - before.keys()], existing)
+    added = [after[key] for key in after.keys() - before.keys()]
+    print_changes("Added", added, existing)
     print_changes("Removed", [before[key] for key in before.keys() - after.keys()], existing)
+    return int(args.forbid_additions and bool(added))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

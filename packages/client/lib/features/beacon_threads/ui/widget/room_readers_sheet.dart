@@ -98,7 +98,7 @@ class _ReaderRow extends StatelessWidget {
         size: tt.avatarSize,
       ),
       title: Text(
-        entry.profile.shownName,
+        entry.profile.displayLabel(l10n.unknownPerson),
         style: theme.textTheme.bodyMedium,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

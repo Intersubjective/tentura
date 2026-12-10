@@ -241,6 +241,36 @@ class NewWidgetsReportTest(unittest.TestCase):
         self.assertNotIn("FooSectionHeaderModel", output)
         self.assert_no_widget_changes(output)
 
+    def test_forbid_additions_checks_the_task_not_prior_lane_commits(self):
+        self.add_foo_header()
+        self.commit("Land a widget in the lane before this task")
+        task_base = self.git("rev-parse", "HEAD").strip()
+        self.write(f"{CLIENT_LIB}/model.dart", "class ParticipantModel {}\n")
+        self.commit("Make a widget-neutral task change")
+
+        def gate(base):
+            return subprocess.run(
+                [sys.executable, str(SCRIPT), "--forbid-additions", base],
+                cwd=self.repo, capture_output=True, text=True, timeout=10,
+            )
+
+        result = gate(task_base)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assert_no_widget_changes(result.stdout)
+
+        result = gate(self.base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.entries(self.section(result.stdout, "added"),
+                     ("_FooSectionHeader", FOO_HEADER, 4))
+
+        self.write(FOO_AVATAR, "class FooAvatar extends StatefulWidget {}\n")
+        self.git("add", FOO_AVATAR)
+        result = gate(task_base)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.entries(self.section(result.stdout, "added"),
+                     ("FooAvatar", FOO_AVATAR, 1))
+        self.assertNotIn("_FooSectionHeader", self.section(result.stdout, "added"))
+
     def test_empty_diff_exits_zero(self):
         self.assert_no_widget_changes(self.report())
 
