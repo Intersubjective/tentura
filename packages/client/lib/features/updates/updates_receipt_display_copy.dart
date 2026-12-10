@@ -1354,7 +1354,7 @@ UpdatesFeedRowCopy? _postRowCopy({
             localizedDisplayName(title.trim());
   if (name.trim().isEmpty) return null;
   final noteRaw = excerptFromPresentationPayload(presentationPayloadJson) ?? '';
-  final note = stripAngleBracketRegionsForPlainPreview(noteRaw);
+  final note = collapseWhitespaceForPlainPreview(noteRaw);
   if (presentationKey == 'post_first_response') {
     final label = postRowLabel(
       l10n,

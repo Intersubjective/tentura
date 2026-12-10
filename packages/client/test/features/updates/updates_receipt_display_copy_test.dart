@@ -327,8 +327,8 @@ void main() {
     });
   });
 
-  group('#1109 shared Post preview strips angle-bracket debris', () {
-    test('removes pseudo-tags from post excerpt and note (EN)', () {
+  group('#1484 shared Post preview keeps angle brackets verbatim', () {
+    test('shows pseudo-tags and notes literally (EN)', () {
       final copy = resolveUpdatesFeedRowCopy(
         title: 'Bob Q',
         body: '',
@@ -347,7 +347,10 @@ void main() {
       );
 
       expect(copy.headline, l10n.postRowSharedBy('Bob Q'));
-      expect(copy.body, 'Hello bold · alert(1) end · note');
+      expect(
+        copy.body,
+        r'Hello <b>bold</b> · <script>alert(1)</script> end · <i>note</i>',
+      );
     });
 
     test('preserves comparisons and unicode (RU)', () {
