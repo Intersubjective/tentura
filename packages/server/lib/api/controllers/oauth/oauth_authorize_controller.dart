@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/util/account_profile_util.dart';
 import 'package:tentura_server/domain/util/email_auth_util.dart';
 
+import '../../http/auth_page_language.dart';
 import '../../http/cookies.dart';
 import '../../http/oauth_form.dart';
 import '../../http/oauth_return_uri.dart';
@@ -102,13 +103,10 @@ final class OAuthAuthorizeController {
     OAuthProfileFeedback? profileFeedback,
   }) {
     if (page == null) return _invalidRequest();
-    final language = request.headers['accept-language'];
-    final preferred = language?.split(',').first.split(';').first.trim();
-    final ru = preferred?.toLowerCase().split('-').first == 'ru';
     return Response.ok(
       renderOAuthAuthorizePage(
         page,
-        ru: ru,
+        ru: prefersRussianAuthPage(request.headers['accept-language']),
         needInvite: _needInvite,
         googleEnabled: _googleEnabled,
         attemptId: attemptId,

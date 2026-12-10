@@ -7,8 +7,9 @@ import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 import 'package:uuid/uuid.dart';
 
-import 'package:tentura_server/api/http/cookies.dart';
 import 'package:tentura_server/api/http/auth_invite_required_page.dart';
+import 'package:tentura_server/api/http/auth_page_language.dart';
+import 'package:tentura_server/api/http/cookies.dart';
 import 'package:tentura_server/api/http/oauth_return_uri.dart';
 import 'package:tentura_server/api/http/oauth_state_codec.dart';
 import 'package:tentura_server/api/http/oauth_warmup_interstitial_page.dart';
@@ -381,7 +382,10 @@ final class AuthGoogleController extends BaseController {
         authMethod: 'google',
         request: request,
       );
-      return _inviteRequiredPage(payload.returnTo);
+      return _inviteRequiredPage(
+        payload.returnTo,
+        ru: prefersRussianAuthPage(request.headers['accept-language']),
+      );
     } catch (e, st) {
       _log.severe('Google OAuth login callback failed', e, st);
       await emitAuthOutcome(
@@ -398,10 +402,11 @@ final class AuthGoogleController extends BaseController {
   bool _shouldPreload(String returnTo) =>
       env.oauthPreloadEnabled && !isOAuthReturnTo(returnTo);
 
-  Response _inviteRequiredPage(String returnTo) => Response(
+  Response _inviteRequiredPage(String returnTo, {required bool ru}) => Response(
     403,
     body: renderAuthInviteRequiredPage(
       landingUrl: publicLandingUrl(env.publicOrigin),
+      ru: ru,
       inviteUrl: invitePageUrlFromReturnTo(
         returnTo: returnTo,
         publicOrigin: env.publicOrigin,

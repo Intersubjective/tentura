@@ -37,6 +37,7 @@ String _escapeHtmlAttr(String value) => value
 /// matching account and the server is invite-only (no invite in this flow).
 String renderAuthInviteRequiredPage({
   required String landingUrl,
+  bool ru = false,
   String? inviteUrl,
   String? oauthReturnTo,
 }) {
@@ -45,18 +46,34 @@ String renderAuthInviteRequiredPage({
   final inviteCta = inviteUrl == null
       ? ''
       : '''
-      <a class="btn btn-secondary" href="$safeInvite">Return to your invite</a>''';
+      <a class="btn btn-secondary" href="$safeInvite">${ru ? 'Вернуться к приглашению' : 'Return to your invite'}</a>''';
   final inviteForm = oauthReturnTo == null
       ? ''
-      : renderOAuthGoogleInviteForm(oauthReturnTo, ru: false);
+      : renderOAuthGoogleInviteForm(oauthReturnTo, ru: ru);
+
+  final explanation = ru
+      ? 'Tentura — закрытая сеть. Этот способ входа пока не привязан к профилю, '
+            'поэтому войти не удалось.'
+      : 'Tentura is a private network. This sign-in is not linked to a profile '
+            'yet, so we could not log you in.';
+  final recovery = ru
+      ? 'Впервые здесь? Попросите у кого-нибудь из участников Tentura личную ссылку-приглашение. '
+            'Уже есть аккаунт? Попробуйте другой способ входа на главной странице.'
+      : 'New here? Ask someone who uses Tentura for a personal invite link. '
+            'Already have an account? Try another sign-in method on the landing page.';
+  final hint = ru
+      ? 'На главной странице можно ввести ссылку или код приглашения, '
+            'войти по электронной почте или выбрать другой способ входа.'
+      : 'On the landing page you can paste an invite link or code, use email, or '
+            'try a different sign-in option.';
 
   return '''
 <!DOCTYPE html>
-<html lang="en">
+<html lang="${ru ? 'ru' : 'en'}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>No account yet — Tentura</title>
+  <title>${ru ? 'Нет аккаунта — Tentura' : 'No account yet — Tentura'}</title>
   <style>
     :root {
       --bg: #0f1115;
@@ -133,23 +150,14 @@ String renderAuthInviteRequiredPage({
 <body>
   <main>
     <section class="card" aria-labelledby="auth-invite-required-title">
-      <p class="eyebrow">Invite only</p>
-      <h1 id="auth-invite-required-title">No account found for this sign-in</h1>
-      <p>
-        Tentura is a private network. This sign-in is not linked to a profile
-        yet, so we could not log you in.
-      </p>
-      <p>
-        New here? Ask someone who uses Tentura for a personal invite link.
-        Already have an account? Try another sign-in method on the landing page.
-      </p>
+      <p class="eyebrow">${ru ? 'Только по приглашению' : 'Invite only'}</p>
+      <h1 id="auth-invite-required-title">${ru ? 'Аккаунт для этого способа входа не найден' : 'No account found for this sign-in'}</h1>
+      <p>$explanation</p>
+      <p>$recovery</p>
       $inviteForm
-      <a class="btn btn-primary" href="$safeLanding">Back to sign in</a>
+      <a class="btn btn-primary" href="$safeLanding">${ru ? 'Вернуться ко входу' : 'Back to sign in'}</a>
       $inviteCta
-      <p class="hint">
-        On the landing page you can paste an invite link or code, use email, or
-        try a different sign-in option.
-      </p>
+      <p class="hint">$hint</p>
     </section>
   </main>
 </body>

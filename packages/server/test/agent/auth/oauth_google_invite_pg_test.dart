@@ -35,42 +35,90 @@ Future<void> main() async {
     await fixture.query('DELETE FROM public.account_session');
   });
 
-  test(
-    'invite-only Google signup without a code returns an invite prompt',
-    () async {
-      const subject = 'google-without-invite';
-      final resume = await openOAuthTransaction(fixture);
-      final before = await accountCount(fixture);
-      final login = await GoogleSignIn.begin(
-        fixture,
-        returnTo: returnTo(resume),
-      );
+  for (final locale in ['en', 'ru']) {
+    test(
+      'invite-only Google signup without a code renders the $locale prompt',
+      () async {
+        const subject = 'google-without-invite';
+        final resume = await openOAuthTransaction(fixture);
+        final before = await accountCount(fixture);
+        final login = await GoogleSignIn.begin(
+          fixture,
+          returnTo: returnTo(resume),
+        );
 
-      final callback = await login.complete(subject: subject);
+        final ru = locale == 'ru';
+        final callback = await login.complete(
+          subject: subject,
+          acceptLanguage: ru ? 'ru-RU,ru;q=0.9,en;q=0.8' : 'en-US,en;q=0.9',
+        );
 
-      expectNoSessionCookie(callback);
-      expect(await accountCount(fixture), before);
-      expect(await googleAccounts(fixture, subject), isEmpty);
-      expect(await googleSessionCount(fixture), 0);
-      final page = await login.browser.htmlAfter(
-        callback,
-        login.browser.uri('/api/auth/google/callback'),
-        allowRefusal: true,
-      );
-      expect(
-        page.document
-            .querySelectorAll('form')
-            .expand((form) => form.querySelectorAll(inviteInput))
-            .where(
-              (input) =>
-                  input.attributes['type'] != 'hidden' &&
-                  !input.attributes.containsKey('disabled'),
+        expect(callback.statusCode, 403);
+        expectNoSessionCookie(callback);
+        expect(await accountCount(fixture), before);
+        expect(await googleAccounts(fixture, subject), isEmpty);
+        expect(await googleSessionCount(fixture), 0);
+        final page = await login.browser.htmlAfter(
+          callback,
+          login.browser.uri('/api/auth/google/callback'),
+          allowRefusal: true,
+        );
+        final document = page.document;
+        expect(document.documentElement?.attributes['lang'], locale);
+        expect(
+          document.querySelector('title')?.text,
+          ru ? 'Нет аккаунта — Tentura' : 'No account yet — Tentura',
+        );
+        expect(
+          document.querySelector('h1')?.text,
+          ru
+              ? 'Аккаунт для этого способа входа не найден'
+              : 'No account found for this sign-in',
+        );
+        expect(
+          document.querySelector('form label')?.text.trim(),
+          ru ? 'Код приглашения' : 'Invite code',
+        );
+        expect(
+          document.querySelector('form button')?.text,
+          ru ? 'Зарегистрироваться через Google' : 'Sign up with Google',
+        );
+        expect(
+          document.querySelector('a.btn-primary')?.text,
+          ru ? 'Вернуться ко входу' : 'Back to sign in',
+        );
+        expect(
+          document.querySelector('.eyebrow')?.text,
+          ru ? 'Только по приглашению' : 'Invite only',
+        );
+        expect(
+          document.querySelector('.card')?.text,
+          allOf(
+            contains(
+              ru ? 'Tentura — закрытая сеть.' : 'Tentura is a private network.',
             ),
-        isNotEmpty,
-        reason: 'a visitor can enter an invite code on the refusal page',
-      );
-    },
-  );
+            contains(ru ? 'Впервые здесь?' : 'New here?'),
+          ),
+        );
+        expect(
+          document.querySelector('.hint')?.text,
+          contains(ru ? 'ссылку или код приглашения' : 'invite link or code'),
+        );
+        expect(
+          document
+              .querySelectorAll('form')
+              .expand((form) => form.querySelectorAll(inviteInput))
+              .where(
+                (input) =>
+                    input.attributes['type'] != 'hidden' &&
+                    !input.attributes.containsKey('disabled'),
+              ),
+          isNotEmpty,
+          reason: 'a visitor can enter an invite code on the refusal page',
+        );
+      },
+    );
+  }
 
   test(
     'a valid invite creates one Google account and resumes OAuth flagged as new',
