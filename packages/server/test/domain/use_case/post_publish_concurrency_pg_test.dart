@@ -74,6 +74,38 @@ Future<void> main() async {
     IsolatedHasuraSession? hasura;
     late AuthCase auth;
 
+    Future<List<_Outcome<PostPublishResult>>> publishIndependentPosts() async {
+      final publications = <Future<_Outcome<PostPublishResult>>>[];
+      for (var i = 1; i <= 5; i++) {
+        final deliveryStarted = Completer<void>();
+        final db = actors[i];
+        final publisher = PostPublishHarness.build(
+          db,
+          env,
+          publishLock: _BeforeDeliveryLock(
+            PostLockRepository(db),
+            () async => deliveryStarted.complete(),
+          ),
+        );
+        final publication = _settle(
+          _publish(
+            publisher,
+            author: i,
+            recipients: [_independentRecipient(i)],
+          ),
+        );
+        publications.add(publication);
+        // Draft status transactions legitimately share the hierarchy lock.
+        // Start the next one after this status commits, not after delivery.
+        // A failure before delivery also opens the gate; assert it below.
+        await Future.any<void>([
+          deliveryStarted.future,
+          publication.then<void>((_) {}),
+        ]);
+      }
+      return Future.wait(publications);
+    }
+
     Future<void> expectPendingReaders(String post) async {
       if (hasura == null) {
         final keys = loadJwtKeysForHasuraPgTests();
@@ -207,16 +239,9 @@ FOR EACH ROW EXECUTE FUNCTION public.pause_post_recipient_insert()
             visibleState = await _deliveryState(writer, pausedPost);
 
             if (checkOtherPosts) {
-              final others = await Future.wait([
-                for (var i = 1; i <= 5; i++)
-                  _settle(
-                    _publish(
-                      harnesses[i],
-                      author: i,
-                      recipients: [_independentRecipient(i)],
-                    ),
-                  ),
-              ]).timeout(kCompletionWait);
+              final others = await publishIndependentPosts().timeout(
+                kCompletionWait,
+              );
               for (var i = 1; i <= 5; i++) {
                 expect(
                   others[i - 1].error,
