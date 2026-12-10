@@ -7,11 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'phone_surface.dart';
 import 'typography_expectations.dart';
 
-// Keep caller tests runnable before the shared component is exported.
-Finder findNotice() => find.byWidgetPredicate(
-  (widget) => widget.runtimeType.toString() == 'TenturaNotice',
-  description: 'TenturaNotice',
-);
+Finder findNotice() => find.byType(TenturaNotice);
 
 Future<void> useRussianNoticePhone(WidgetTester tester) async {
   await usePhoneSurface(tester);
@@ -47,17 +43,14 @@ void expectNoticeCopyFits(WidgetTester tester, Finder scope) {
 Finder expectWrappedNotice(
   WidgetTester tester, {
   required Finder message,
-  required Type wrapper,
+  required Type? wrapper,
   required TenturaTone tone,
   IconData? icon,
 }) {
   final notice = find.ancestor(of: message, matching: findNotice());
   expect(notice, findsOneWidget);
   expectNoticeWrapper(notice, message: message, wrapper: wrapper);
-  // A statically typed reference would prevent the red baseline from loading.
-  final widget = tester.widget(notice) as dynamic;
-  // ignore: avoid_dynamic_calls
-  expect(widget.tone, tone);
+  expect(tester.widget<TenturaNotice>(notice).tone, tone);
   if (icon != null) {
     final leadingIcon = find.descendant(
       of: notice,
@@ -106,4 +99,20 @@ void expectNoticeWrapper(
       expect(descendants, findsNothing);
     }
   }
+}
+
+void expectNoticeMessageSemantics(String copy) {
+  expect(find.bySemanticsLabel(RegExp(RegExp.escape(copy))), findsWidgets);
+}
+
+void expectNoticeActionSemantics(WidgetTester tester, Finder action) {
+  final data = tester.getSemantics(action).getSemanticsData();
+  expect(data.flagsCollection.isButton, isTrue);
+  expect(data.hasAction(SemanticsAction.tap), isTrue);
+}
+
+void expectNoticeBar(WidgetTester tester, Finder notice) {
+  final rect = tester.getRect(notice);
+  expect(rect.left, 0);
+  expect(rect.width, tester.getSize(find.byType(Scaffold)).width);
 }

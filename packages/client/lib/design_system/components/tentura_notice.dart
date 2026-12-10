@@ -27,6 +27,7 @@ class TenturaNotice extends StatelessWidget {
     this.messageMaxLines,
     super.key,
   }) : assert(tone != TenturaTone.attention, _unsupportedToneMessage),
+       leading = null,
        _surface = _NoticeSurface.plain;
 
   const TenturaNotice.card({
@@ -41,6 +42,7 @@ class TenturaNotice extends StatelessWidget {
     this.messageMaxLines,
     super.key,
   }) : assert(tone != TenturaTone.attention, _unsupportedToneMessage),
+       leading = null,
        _surface = _NoticeSurface.card;
 
   const TenturaNotice.inset({
@@ -55,10 +57,12 @@ class TenturaNotice extends StatelessWidget {
     this.messageMaxLines,
     super.key,
   }) : assert(tone != TenturaTone.attention, _unsupportedToneMessage),
+       leading = null,
        _surface = _NoticeSurface.inset;
 
   const TenturaNotice.bar({
     this.icon,
+    this.leading,
     this.title,
     this.message,
     this.actionLabel,
@@ -69,12 +73,19 @@ class TenturaNotice extends StatelessWidget {
     this.messageMaxLines,
     super.key,
   }) : assert(tone != TenturaTone.attention, _unsupportedToneMessage),
+       assert(
+         icon == null || leading == null,
+         'A notice bar takes either an icon or a custom leading widget.',
+       ),
        _surface = _NoticeSurface.bar;
 
   static const _unsupportedToneMessage =
       'TenturaNotice supports neutral, info, warn, danger, and good tones.';
 
   final IconData? icon;
+
+  /// An alternative to the bar icon, for statuses with ongoing progress.
+  final Widget? leading;
   final String? title;
   final String? message;
   final String? actionLabel;
@@ -88,12 +99,16 @@ class TenturaNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final glyph = icon;
+    final leadingWidget = glyph == null
+        ? leading
+        : Icon(glyph, size: tt.iconSize, color: tenturaToneColor(tt, tone));
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (icon case final glyph?) ...[
-          Icon(glyph, size: tt.iconSize, color: tenturaToneColor(tt, tone)),
+        if (leadingWidget != null) ...[
+          leadingWidget,
           SizedBox(width: tt.iconTextGap),
         ],
         Flexible(
@@ -134,7 +149,16 @@ class TenturaNotice extends StatelessWidget {
       _NoticeSurface.inset => TenturaInsetBox(
         child: Material(type: MaterialType.transparency, child: content),
       ),
-      _NoticeSurface.bar => SizedBox(width: double.infinity, child: content),
+      _NoticeSurface.bar => SizedBox(
+        width: double.infinity,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: tt.tightGap,
+          ),
+          child: content,
+        ),
+      ),
     };
   }
 }

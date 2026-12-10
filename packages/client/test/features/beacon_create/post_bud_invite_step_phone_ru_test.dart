@@ -37,6 +37,7 @@ import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon/data/repository/post_bud_repository.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
+import 'package:tentura/features/beacon_create/ui/widget/post_bud_invite_step.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/context/data/repository/context_repository.dart';
@@ -57,6 +58,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
+import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/users_fetch_by_ids_wire.dart';
@@ -922,6 +924,65 @@ void main() {
       });
     }
   });
+
+  testWidgets(
+    'selecting many post members explains the count in a plain shared notice',
+    (tester) async {
+      await _pumpInviteStep(
+        tester,
+        _Server(members: twelve, preticked: twelve.take(6).toSet()),
+        locale: const Locale('ru'),
+        phone: true,
+      );
+      final copy = _ru.postBudInviteManyWarning(6);
+      final message = find.text(copy);
+      expect(message, findsOneWidget);
+      await tester.ensureVisible(message);
+      await tester.pumpAndSettle();
+      expectNoticeMessageSemantics(copy);
+      expectWrappedNotice(
+        tester,
+        message: message,
+        wrapper: null,
+        tone: TenturaTone.neutral,
+      );
+    },
+  );
+
+  for (final (label, discoverable, copy) in [
+    ('discoverability', true, _ru.postBudDiscoverableWarning),
+    ('forwarding', false, _ru.postBudForwardingWarning),
+  ]) {
+    testWidgets(
+      'post bud $label change explains visibility in a plain shared notice',
+      (tester) async {
+        await usePhoneSurface(tester);
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('ru'),
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: Scaffold(
+              body: PostBudFormWarnings(
+                showDiscoverable: discoverable,
+                showForwarding: !discoverable,
+              ),
+            ),
+          ),
+        );
+        final message = find.text(copy);
+        expect(message, findsOneWidget);
+        expectNoticeMessageSemantics(copy);
+        expectWrappedNotice(
+          tester,
+          message: message,
+          wrapper: null,
+          tone: TenturaTone.neutral,
+        );
+      },
+    );
+  }
 
   group('Bud invite step copy on a 375×667 RU phone', () {
     testWidgets('title, explanation, warning and close-post label render in '

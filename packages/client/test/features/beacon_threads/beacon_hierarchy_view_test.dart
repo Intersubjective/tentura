@@ -9,11 +9,13 @@ import 'package:tentura_root/domain/entity/beacon_parent_reference.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/repository/image_repository.dart';
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/beacon_write_port.dart';
 import 'package:tentura/domain/use_case/beacon_hierarchy_case.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_hierarchy_repository.dart';
+import 'package:tentura/features/beacon/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_child_request_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_child_requests_section.dart';
@@ -25,6 +27,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/notice_expectations.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 
 class _NoopBeaconWritePort implements BeaconWritePort {
   @override
@@ -36,7 +41,7 @@ class _NoopImageRepo implements ImageRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-BeaconHierarchyCase _hierarchyCase(FakeBeaconHierarchyRepositoryPort port) =>
+BeaconHierarchyCase _hierarchyCase(BeaconHierarchyRepositoryPort port) =>
     buildBeaconHierarchyCaseForTest(
       port,
       createCase: buildBeaconCreateCase(
@@ -111,6 +116,92 @@ Widget _wrap({
 }
 
 void main() {
+  testWidgets(
+    'a failed child group shows a danger shared notice and Retry reloads only that group',
+    (tester) async {
+      await usePhoneSurface(tester);
+      final sent = <WireSent>[];
+      var failedOnce = false;
+      await withRemoteWire(
+        const {
+          'BeaconHierarchyCapabilities': {
+            '__typename': 'query_root',
+            'beaconHierarchyCapabilities': {
+              '__typename': 'v2_BeaconHierarchyCapabilities',
+              'canListChildren': true,
+              'canCreateChild': true,
+              'denialCode': null,
+            },
+          },
+          'BeaconChildren': {
+            '__typename': 'query_root',
+            'beaconChildren': {
+              '__typename': 'v2_BeaconHierarchyPage',
+              'nextCursor': null,
+              'summaries': <Object>[],
+            },
+          },
+        },
+        sent,
+        errorFor: (request) {
+          if (request.operationName != 'BeaconChildren' ||
+              request.variables['group'] != 'active' ||
+              failedOnce) {
+            return null;
+          }
+          failedOnce = true;
+          return {'message': 'The child list could not be loaded'};
+        },
+        (remote) async {
+          final cubit = BeaconHierarchyCubit(
+            beaconId: 'parent-1',
+            hierarchyCase: _hierarchyCase(BeaconHierarchyRepository(remote)),
+          );
+          addTearDown(cubit.close);
+          await tester.runAsync(cubit.load);
+          await tester.pumpWidget(
+            _wrap(
+              hierarchyCubit: cubit,
+              child: BeaconChildRequestsSection(beaconState: _beaconState()),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final l10n = lookupL10n(const Locale('en'));
+          final message = find.text(l10n.beaconViewLoadErrorBody);
+          final retry = find.text(l10n.myWorkRetry);
+          expect(message, findsOneWidget);
+          expectNoticeMessageSemantics(l10n.beaconViewLoadErrorBody);
+          expectNoticeActionSemantics(tester, retry);
+          final start = sent.length;
+          await tester.runAsync(() async {
+            final recovered = cubit.stream.firstWhere(
+              (s) => !s.active.loading && s.active.error == null,
+            );
+            await tester.tap(retry);
+            await recovered.timeout(const Duration(seconds: 5));
+          });
+          expect(
+            sent
+                .skip(start)
+                .map((r) => (r.operationName, r.variables['group'])),
+            [('BeaconChildren', 'active')],
+          );
+          // Inspect the failure frame before pumping the successful retry state.
+          final notice = expectWrappedNotice(
+            tester,
+            message: message,
+            wrapper: null,
+            tone: TenturaTone.danger,
+          );
+          expect(find.descendant(of: notice, matching: retry), findsOneWidget);
+          await tester.pumpAndSettle();
+          expect(message, findsNothing);
+        },
+      );
+    },
+  );
+
   testWidgets('empty eligible parent shows empty copy and create action', (
     tester,
   ) async {

@@ -58,13 +58,14 @@ class PostBudInviteStep extends StatelessWidget {
                             style: explanationStyle,
                           ),
                           SizedBox(height: tt.rowGap),
-                          if (ticked > kPostBudInviteWarningAbove)
-                            _Notice(
+                          if (ticked > kPostBudInviteWarningAbove) ...[
+                            TenturaNotice(
                               key: const Key('PostBud.ManyWarning'),
                               icon: Icons.warning_amber_rounded,
-                              iconColor: tt.warn,
-                              text: l10n.postBudInviteManyWarning(ticked),
+                              message: l10n.postBudInviteManyWarning(ticked),
                             ),
+                            SizedBox(height: tt.rowGap),
+                          ],
                         ],
                       ),
                     ),
@@ -120,51 +121,22 @@ class PostBudFormWarnings extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showDiscoverable)
-            _Notice(
+          if (showDiscoverable) ...[
+            TenturaNotice(
               key: const Key('PostBud.DiscoverableWarning'),
               icon: Icons.visibility_outlined,
-              iconColor: tt.warn,
-              text: l10n.postBudDiscoverableWarning,
+              message: l10n.postBudDiscoverableWarning,
             ),
-          if (showForwarding)
-            _Notice(
+            SizedBox(height: tt.rowGap),
+          ],
+          if (showForwarding) ...[
+            TenturaNotice(
               key: const Key('PostBud.ForwardingWarning'),
               icon: Icons.north_east,
-              iconColor: tt.textMuted,
-              text: l10n.postBudForwardingWarning,
+              message: l10n.postBudForwardingWarning,
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice({
-    required this.icon,
-    required this.iconColor,
-    required this.text,
-    super.key,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.only(bottom: tt.rowGap),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: tt.iconSize, color: iconColor),
-          SizedBox(width: tt.avatarTextGap),
-          Expanded(
-            child: Text(text, style: TenturaText.bodySmall(tt.text)),
-          ),
+            SizedBox(height: tt.rowGap),
+          ],
         ],
       ),
     );

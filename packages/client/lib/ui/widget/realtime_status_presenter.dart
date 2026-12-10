@@ -67,10 +67,8 @@ class _RealtimeStatusPresenterState extends State<RealtimeStatusPresenter> {
                 final showBanner = showOffline || showBackOnline;
                 return Column(
                   children: [
-                    if (showOffline)
-                      const _RealtimeOfflineBanner()
-                    else if (showBackOnline)
-                      const _RealtimeBackOnlineBanner(),
+                    if (showBanner)
+                      _connectivityBanner(context, offline: showOffline),
                     Expanded(
                       child: MediaQuery.removePadding(
                         context: context,
@@ -83,86 +81,37 @@ class _RealtimeStatusPresenterState extends State<RealtimeStatusPresenter> {
               },
             ),
       );
-}
 
-class _RealtimeOfflineBanner extends StatelessWidget {
-  const _RealtimeOfflineBanner();
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _connectivityBanner(BuildContext context, {required bool offline}) {
     final tt = context.tt;
+    final l10n = L10n.of(context)!;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: SafeArea(
         bottom: false,
-        child: Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: tt.screenHPadding,
-            vertical: tt.tightGap,
-          ),
+        child: DecoratedBox(
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: tt.border)),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: tt.iconSize,
-                height: tt.iconSize,
-                child: TenturaCircularProgress(
-                  strokeWidth: 2,
-                  color: tt.warn,
-                ),
-              ),
-              SizedBox(width: tt.iconTextGap),
-              Flexible(
-                child: Text(
-                  L10n.of(context)!.connectivityOfflineBanner,
-                  style: TenturaText.bodySmall(tt.text),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RealtimeBackOnlineBanner extends StatelessWidget {
-  const _RealtimeBackOnlineBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: SafeArea(
-        bottom: false,
-        child: Container(
-          width: double.infinity,
-          padding: EdgeInsets.symmetric(
-            horizontal: tt.screenHPadding,
-            vertical: tt.tightGap,
-          ),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: tt.border)),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.cloud_done_outlined, color: tt.good),
-              SizedBox(width: tt.iconTextGap),
-              Flexible(
-                child: Text(
-                  L10n.of(context)!.connectivityBackOnlineBanner,
-                  style: TenturaText.bodySmall(tt.text),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            child: TenturaNotice.bar(
+              tone: offline ? TenturaTone.warn : TenturaTone.good,
+              icon: offline ? null : Icons.cloud_done_outlined,
+              leading: offline
+                  ? SizedBox.square(
+                      dimension: tt.iconSize,
+                      child: TenturaCircularProgress(
+                        strokeWidth: 2,
+                        color: tt.warn,
+                      ),
+                    )
+                  : null,
+              message: offline
+                  ? l10n.connectivityOfflineBanner
+                  : l10n.connectivityBackOnlineBanner,
+            ),
           ),
         ),
       ),

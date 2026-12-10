@@ -16,9 +16,39 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../../../support/notice_expectations.dart';
+import '../../../../support/phone_surface.dart';
 import '../../../../ui/effect/fake_ui_effect_port.dart';
 
 void main() {
+  testWidgets('a trust withdrawal is explained in a keyed shared notice', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    await pumpBlockUserSheet(
+      tester,
+      fakeCase: FakeBlockCase()
+        ..previewResults = [const BlockPreview(willWithdrawEdge: true)],
+    );
+
+    final copy = lookupL10n(const Locale('en')).blockWithdrawNotice;
+    final message = find.text(copy);
+    final keyed = find.byKey(const ValueKey('block_withdraw_notice'));
+    expect(message, findsOneWidget);
+    expect(keyed, findsOneWidget);
+    expectNoticeMessageSemantics(copy);
+    final notice = expectWrappedNotice(
+      tester,
+      message: message,
+      wrapper: null,
+      tone: TenturaTone.info,
+    );
+    expect(
+      find.descendant(of: notice, matching: keyed, matchRoot: true),
+      findsOneWidget,
+    );
+  });
+
   group('BlockUserSheetBody C3', () {
     testWidgets('cascade switch off by default; on always sends mode 1 and re-fetches', (
       tester,

@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:ferry/ferry.dart' as gql show ServerException;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/data/service/remote_api_client/exception.dart';
@@ -18,15 +20,16 @@ Future<void> _pumpPanel(
   WidgetTester tester,
   L10n l10n,
   ScreenLoadErrorDetails details,
-  VoidCallback onRetry,
-) async {
+  VoidCallback onRetry, {
+  ThemeData? theme,
+}) async {
   await usePhoneSurface(tester);
   await tester.pumpWidget(
     MaterialApp(
       locale: Locale(l10n.localeName),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
-      theme: TenturaTheme.light(),
+      theme: theme ?? TenturaTheme.light(),
       home: TenturaResponsiveScope(
         child: Scaffold(
           body: ScreenLoadErrorPanel(details: details, onRetry: onRetry),
@@ -53,6 +56,83 @@ void main() {
   setUpAll(() async {
     l10n = await L10n.delegate.load(const Locale('en'));
   });
+
+  for (final makeTheme in [TenturaTheme.light, TenturaTheme.dark]) {
+    final theme = makeTheme();
+    testWidgets(
+      'support reference is readable in ${theme.brightness.name} theme',
+      (tester) async {
+        final details = describeScreenLoadError(
+          error: const ConnectionUplinkException(),
+          l10n: l10n,
+        );
+        await _pumpPanel(tester, l10n, details, () {}, theme: theme);
+        final reference = find.text(
+          l10n.screenLoadErrorSupportRef(details.supportRef),
+        );
+        expect(reference, findsOneWidget);
+        final foreground = tester.widget<Text>(reference).style?.color;
+        expect(foreground, tester.element(reference).tt.textFaint);
+        final fg = foreground!.computeLuminance();
+        final bg = Theme.of(
+          tester.element(find.byType(Scaffold)),
+        ).scaffoldBackgroundColor.computeLuminance();
+        expect(
+          (math.max(fg, bg) + 0.05) / (math.min(fg, bg) + 0.05),
+          greaterThanOrEqualTo(4.5),
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'Details reveals distinct diagnostics and Copy ends with the support reference',
+    (tester) async {
+      final copies = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger
+        ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            final args = call.arguments as Map<Object?, Object?>;
+            copies.add(args['text']! as String);
+          }
+          return null;
+        });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      const title = 'Could not load the discussion';
+      const message = 'Try again';
+      const detail = 'Upstream read unavailable';
+      const ref = 'E-ROOM';
+      ScreenLoadErrorDetails diagnostics(String detail) =>
+          ScreenLoadErrorDetails(
+            kind: ScreenLoadErrorKind.server,
+            title: title,
+            message: message,
+            detail: detail,
+            supportRef: ref,
+          );
+      await _pumpPanel(tester, l10n, diagnostics(detail), () {});
+      expect(find.text(detail), findsNothing);
+      await tester.tap(find.text(l10n.copyToClipboard));
+      await tester.pump();
+      expect(copies, [
+        [
+          title,
+          message,
+          detail,
+          l10n.screenLoadErrorSupportRef(ref),
+        ].join('\n'),
+      ]);
+      final tile = find.text(l10n.beaconDetailsSection);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.text(detail), findsOneWidget);
+
+      await _pumpPanel(tester, l10n, diagnostics(message), () {});
+      expect(tile, findsNothing);
+    },
+  );
 
   test('classifies network errors', () {
     final details = describeScreenLoadError(

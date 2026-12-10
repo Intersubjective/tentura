@@ -163,11 +163,11 @@ class _BlockUserSheetBodyState extends State<BlockUserSheetBody> {
             ),
             if (preview?.willWithdrawEdge ?? false) ...[
               SizedBox(height: tt.sectionGap),
-              _WithdrawalNotice(
-                text: l10n.blockWithdrawNotice,
-                color: scheme.onSurfaceVariant,
-                style: textTheme.bodySmall,
-                iconGap: tt.iconTextGap,
+              TenturaNotice(
+                key: const ValueKey('block_withdraw_notice'),
+                tone: TenturaTone.info,
+                icon: Icons.info_outline,
+                message: l10n.blockWithdrawNotice,
               ),
             ],
             SizedBox(height: tt.sectionGap),
@@ -216,33 +216,6 @@ class _BlockUserSheetBodyState extends State<BlockUserSheetBody> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _WithdrawalNotice extends StatelessWidget {
-  const _WithdrawalNotice({
-    required this.text,
-    required this.color,
-    required this.style,
-    required this.iconGap,
-  });
-
-  final String text;
-  final Color color;
-  final TextStyle? style;
-  final double iconGap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      key: const Key('block_withdraw_notice'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.info_outline, color: color, size: context.tt.iconSize),
-        SizedBox(width: iconGap),
-        Expanded(child: Text(text, style: style?.copyWith(color: color))),
-      ],
     );
   }
 }
