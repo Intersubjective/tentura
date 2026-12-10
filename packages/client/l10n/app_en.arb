@@ -10181,6 +10181,21 @@
       }
     }
   },
+  "beaconLobbyChatEmptyTitle": "No questions yet",
+  "@beaconLobbyChatEmptyTitle": {
+    "description": "#1422 Request Questions chat empty state: title for author and recipient",
+    "context": "BeaconLobbyScreen"
+  },
+  "beaconLobbyChatEmptyBodyAuthor": "When someone asks, you can answer here. Everyone this request was sent to or who found it sees the questions and your answers.",
+  "@beaconLobbyChatEmptyBodyAuthor": {
+    "description": "#1422 Request Questions chat empty state: body for the request author (#657)",
+    "context": "BeaconLobbyScreen"
+  },
+  "beaconLobbyChatEmptyBodyRecipient": "Ask the author before offering help. Everyone this request was sent to or who found it sees your question and the author's answers.",
+  "@beaconLobbyChatEmptyBodyRecipient": {
+    "description": "#1422 Request Questions chat empty state: body for a recipient (#657)",
+    "context": "BeaconLobbyScreen"
+  },
   "beaconRoomEmptyTitle": "No messages yet",
   "@beaconRoomEmptyTitle": {
     "description": "#443 Request discussion empty state: title"
