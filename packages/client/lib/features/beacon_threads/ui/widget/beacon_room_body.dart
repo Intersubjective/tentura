@@ -358,6 +358,31 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           state.beaconExpired ||
           state.beaconStatus == BeaconStatus.closed);
 
+  /// Empty chat column when there is no Post root pin: Discussion (#443) or
+  /// Questions (#1422, [RoomCapabilities.authorMark]) with author-aware copy
+  /// (#657).
+  Widget _emptyDiscussionOrQuestions(L10n l10n, RoomState state) {
+    if (widget.capabilities.authorMark) {
+      final isAuthor =
+          widget.beaconAuthorId.isNotEmpty &&
+          widget.beaconAuthorId == state.myUserId;
+      return TenturaEmptyState(
+        key: const Key('beaconRoomEmptyState'),
+        icon: TenturaIcons.comments,
+        title: l10n.beaconLobbyChatEmptyTitle,
+        body: isAuthor
+            ? l10n.beaconLobbyChatEmptyBodyAuthor
+            : l10n.beaconLobbyChatEmptyBodyRecipient,
+      );
+    }
+    return TenturaEmptyState(
+      key: const Key('beaconRoomEmptyState'),
+      icon: TenturaIcons.comments,
+      title: l10n.beaconRoomEmptyTitle,
+      body: l10n.beaconRoomEmptyBody,
+    );
+  }
+
   /// The room's «Оформить запрос»: the same form as the Post's ⋮ entry (the
   /// author starts from the root; others start blank).
   void _openChildRequestComposerFromPost(BuildContext context, RoomState s) {
@@ -610,12 +635,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             // where recipients ask before helping (Questions). A Post's
             // chat keeps its one line.
             emptyPlaceholder: widget.postRoot == null
-                ? TenturaEmptyState(
-                    key: const Key('beaconRoomEmptyState'),
-                    icon: TenturaIcons.comments,
-                    title: l10n.beaconRoomEmptyTitle,
-                    body: l10n.beaconRoomEmptyBody,
-                  )
+                ? _emptyDiscussionOrQuestions(l10n, state)
                 : Center(
                     child: Padding(
                       padding: EdgeInsets.all(context.tt.screenHPadding),
