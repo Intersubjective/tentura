@@ -48,7 +48,10 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/test_realtime_sync.dart';
+import 'room_cubit_fakes.dart';
 import 'support/room_body_harness.dart';
+import 'support/room_hint_wire_harness.dart';
+import 'support/room_system_line_finder.dart';
 
 const _kBeaconId = 'b-facts-brought';
 const _kFactId = 'fact-brought-1';
@@ -238,7 +241,7 @@ Map<String, dynamic> _transportRow({
 }) => {
   '__typename': 'v2_RoomMessageRow',
   'id': 'Mbrought00001',
-  'beaconId': 'Bbeacon0000001',
+  'beaconId': kRoomCubitFakeBeaconId,
   'authorId': 'Ubob000000001',
   'body': '',
   'createdAt': '2026-08-14T10:00:00.000Z',
@@ -525,41 +528,71 @@ void main() {
       expect(find.byType(FactProvenanceLine), findsNothing);
     });
 
-    testWidgets('line comes through the real room-message transport mapper', (
-      tester,
-    ) async {
-      final repo = _repositoryFor(
-        _FakeLink(
-          Response(
-            data: {
-              '__typename': 'query_root',
-              'RoomMessageList': [
-                _transportRow(
-                  marker: 20,
-                  payload: jsonEncode({
-                    'factCardIds': [_kFactId],
-                    'count': 1,
-                    'originBeaconKind': 0,
-                    'factText': _kFactText,
-                  }),
-                ),
-              ],
-            },
-            response: const {},
+    testWidgets(
+      'a single brought fact from the server opens from its shared line',
+      (
+        tester,
+      ) async {
+        final repo = _repositoryFor(
+          _FakeLink(
+            Response(
+              data: {
+                '__typename': 'query_root',
+                'RoomMessageList': [
+                  _transportRow(
+                    marker: 20,
+                    payload: jsonEncode({
+                      'factCardIds': [_kFactId],
+                      'count': 1,
+                      'originBeaconKind': 0,
+                      'factText': _kFactText,
+                    }),
+                  ),
+                ],
+              },
+              response: const {},
+            ),
           ),
-        ),
-      );
-      final messages = await repo.fetchMessages(beaconId: 'Bbeacon0000001');
-      expect(messages.single.semanticMarker, 20);
+        );
+        registerRoomCubitProfileCubit(_viewer.id);
+        final cubit = roomCubitForTest(RoomOverRealHintWireRepository(repo));
+        addTearDown(cubit.close);
+        await awaitRoomCubitLoad(cubit);
+        final message = cubit.state.messages.single;
+        expect(message.semanticMarker, 20);
 
-      await _pump(tester, messages.single);
-
-      expect(
-        find.text('Bob brought a fact from another Request'),
-        findsOneWidget,
-      );
-      expect(find.text(_kFactText), findsOneWidget);
-    });
+        final room = RoomBodyHarnessCubit(
+          cubit.state.copyWith(factCards: [_fact()]),
+        );
+        await _pump(tester, message, room: room);
+        final label = find.text('Bob brought a fact from another Request');
+        final excerpt = find.text(_kFactText);
+        expect(label, findsOneWidget);
+        expect(excerpt, findsOneWidget);
+        expect(
+          tester.getTopLeft(excerpt).dy,
+          greaterThan(tester.getBottomLeft(label).dy),
+        );
+        expect(_sheetFor(_kFactId), findsNothing);
+        await tester.tap(label);
+        await tester.pumpAndSettle();
+        expect(_sheetFor(_kFactId), findsOneWidget);
+        final line = find.descendant(
+          of: find.byType(RoomMessageTile),
+          matching: roomSystemLine,
+        );
+        expect(line, findsOneWidget);
+        expect(find.descendant(of: line, matching: label), findsOneWidget);
+        expect(
+          find.descendant(
+            of: line,
+            matching: find.byIcon(Icons.fact_check_outlined),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.widget<Text>(label).maxLines, 2);
+      },
+    );
   });
 
   group('facts-brought room line, Russian locale at 375x667', () {

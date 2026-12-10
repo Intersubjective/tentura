@@ -196,6 +196,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get categoryTileSize => 44;
   double get controlIconSize => 20;
   double get inlineMetaIconSize => 18;
+  double get roomSystemIconSize => 14;
   double get listRowHeight => 72;
   double get settingRowHeight => 56;
   double get discussionPaneWidth => 400;

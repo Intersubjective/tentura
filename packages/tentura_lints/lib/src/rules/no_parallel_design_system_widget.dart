@@ -62,10 +62,12 @@ const _canonicalBySuffix = {
   'DismissControl': 'TenturaDismissButton',
   'UnreadDot': 'TenturaUnreadDot',
   'ToneChip': 'TenturaToneChip',
+  'SystemLine': 'RoomSystemLine',
 };
 
 const _allowList = {
   'RoomSystemLine': 'Canonical presentation of room system messages.',
+  '_FactSystemLine': 'Adds the fact excerpt and actions to RoomSystemLine.',
   'BeaconInvolvedPeopleFacePile':
       'Selects and orders the people involved in a Request.',
   'OverlappingPeopleAvatars':

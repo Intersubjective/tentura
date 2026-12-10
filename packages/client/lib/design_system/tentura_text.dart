@@ -120,4 +120,10 @@ abstract final class TenturaText {
   }) => _style(color, size: 12, lineHeight: 16, weight: fontWeight.value);
 
   static TextStyle labelSmall(Color color) => eyebrow(color);
+
+  /// Compact label for in-chat system lines with leading chrome.
+  static TextStyle roomSystemLabel(Color color) => labelSmall(color).copyWith(
+    fontWeight: FontWeight.w500,
+    height: 1.15,
+  );
 }

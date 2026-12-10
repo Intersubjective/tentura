@@ -55,6 +55,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_message_trailing_
 import 'package:tentura/features/beacon_threads/ui/widget/room_pinned_fact_visibility_mark.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_plan_line.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_poll_card.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/room_system_line.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -808,11 +809,19 @@ class RoomMessageTile extends StatelessWidget {
       );
     }
 
+    Widget textOnlySystemLine(String text) => Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: tt.screenHPadding,
+        vertical: tt.tightGap,
+      ),
+      child: RoomSystemLine(text: text),
+    );
+
     if (message.systemMessageKind ==
         BeaconRoomSystemMessageKind.convertedToRequest) {
       final authorName = message.author.shownName.trim();
-      return _CenteredSystemNotice(
-        text: l10n.roomConvertedToRequestNotice(
+      return textOnlySystemLine(
+        l10n.roomConvertedToRequestNotice(
           authorName.isNotEmpty
               ? authorName
               : _participantDisplayName(
@@ -834,8 +843,8 @@ class RoomMessageTile extends StatelessWidget {
       if (message.authorId.isNotEmpty && message.authorId == myProfile.id) {
         // Own change: a dedicated string, so RU reads «Вы изменили», not
         // «Вы изменил(а)».
-        return _CenteredSystemNotice(
-          text: l10n.roomStatusChangedBySelf(from, to),
+        return textOnlySystemLine(
+          l10n.roomStatusChangedBySelf(from, to),
         );
       }
       final actorName = message.authorId.isEmpty
@@ -853,8 +862,8 @@ class RoomMessageTile extends StatelessWidget {
               viewer: myProfile,
               l10n: l10n,
             );
-      return _CenteredSystemNotice(
-        text: actor.isNotEmpty
+      return textOnlySystemLine(
+        actor.isNotEmpty
             ? l10n.roomStatusChangedByActor(actor, from, to)
             : change.isAutomatic
             ? l10n.roomStatusChangedAutomatic(from, to)
@@ -874,8 +883,8 @@ class RoomMessageTile extends StatelessWidget {
               message.author,
               myProfile.id,
             ).trim();
-      return _CenteredSystemNotice(
-        text: requestEditLine(
+      return textOnlySystemLine(
+        requestEditLine(
           l10n,
           edit,
           actorName: shown.isNotEmpty || message.authorId.isEmpty
@@ -924,8 +933,8 @@ class RoomMessageTile extends StatelessWidget {
               viewer: myProfile,
               l10n: l10n,
             );
-      return _CenteredSystemNotice(
-        text: coName != null
+      return textOnlySystemLine(
+        coName != null
             ? (ask == null
                   ? l10n.batonTookItPair(name, coName)
                   : l10n.batonTookItPairAsk(name, coName, ask))
@@ -974,29 +983,9 @@ class RoomMessageTile extends StatelessWidget {
         // so it neither depends on the live participant list nor changes when
         // the offer is edited or withdrawn.
         final offerNote = payload['offerNote'] ?? '';
-        final joinedRow = Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.person_add_alt_1_outlined,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap / 2),
-            Flexible(
-              child: Text(
-                line,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
+        final joinedRow = RoomSystemLine(
+          text: line,
+          icon: Icons.person_add_alt_1_outlined,
         );
         return Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1016,11 +1005,13 @@ class RoomMessageTile extends StatelessWidget {
                       text: l10n.beaconRoomParticipantJoinedOfferQuote(
                         offerNote,
                       ),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
-                        height: 1.15,
-                      ),
+                      style:
+                          TenturaText.roomSystemLabel(
+                            scheme.onSurfaceVariant,
+                          ).copyWith(
+                            fontWeight: theme.textTheme.labelSmall?.fontWeight,
+                            fontStyle: FontStyle.italic,
+                          ),
                     ),
                   ],
                 ),
@@ -1065,29 +1056,10 @@ class RoomMessageTile extends StatelessWidget {
           tt.screenHPadding,
           bottomPad / 2,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.person_remove_outlined,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap / 2),
-            Flexible(
-              child: Text(
-                line,
-                textAlign: TextAlign.center,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
+        child: RoomSystemLine(
+          text: line,
+          icon: Icons.person_remove_outlined,
+          maxLines: 4,
         ),
       );
     }
@@ -1111,29 +1083,9 @@ class RoomMessageTile extends StatelessWidget {
           tt.screenHPadding,
           bottomPad / 2,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.person_remove_outlined,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap / 2),
-            Flexible(
-              child: Text(
-                l10n.beaconRoomParticipantRemoved(name),
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
+        child: RoomSystemLine(
+          text: l10n.beaconRoomParticipantRemoved(name),
+          icon: Icons.person_remove_outlined,
         ),
       );
     }
@@ -1281,9 +1233,6 @@ class RoomMessageTile extends StatelessWidget {
             : () => onScrollToPromoteSource!(srcId),
         accessibilityHint: l10n.beaconRoomPromotePinAccessibilityHint,
         borderRadius: tt.cardRadius,
-        scheme: scheme,
-        theme: theme,
-        iconTextGap: tt.iconTextGap,
       );
     }
 
@@ -1326,9 +1275,6 @@ class RoomMessageTile extends StatelessWidget {
               ? null
               : l10n.beaconRoomPromotePinAccessibilityHint,
           borderRadius: tt.cardRadius,
-          scheme: scheme,
-          theme: theme,
-          iconTextGap: tt.iconTextGap,
         );
       }
       return _CenteredTimelineBar(
@@ -1355,7 +1301,7 @@ class RoomMessageTile extends StatelessWidget {
                 eventKind: eventKind,
                 isPlanStep: isPlanStep,
                 tt: tt,
-                size: 14,
+                size: tt.roomSystemIconSize,
               ),
         lineBuilder: (authorName) {
           if (eventKind == CoordinationItemEventKind.created) {
@@ -1375,9 +1321,6 @@ class RoomMessageTile extends StatelessWidget {
             ? null
             : l10n.beaconRoomPromotePinAccessibilityHint,
         borderRadius: tt.cardRadius,
-        scheme: scheme,
-        theme: theme,
-        iconTextGap: tt.iconTextGap,
       );
     }
 
@@ -1398,9 +1341,6 @@ class RoomMessageTile extends StatelessWidget {
         onTap: null,
         accessibilityHint: null,
         borderRadius: tt.cardRadius,
-        scheme: scheme,
-        theme: theme,
-        iconTextGap: tt.iconTextGap,
       );
     }
 
@@ -2370,32 +2310,12 @@ class _FactSystemLine extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tt = context.tt;
-    final labelStyle = theme.textTheme.labelSmall?.copyWith(
-      color: scheme.onSurfaceVariant,
-      fontWeight: FontWeight.w500,
-      height: 1.15,
-    );
     final body = Padding(
       padding: padding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 14, color: scheme.onSurfaceVariant),
-              SizedBox(width: tt.iconTextGap / 2),
-              Flexible(
-                child: Text(
-                  line,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: labelStyle,
-                ),
-              ),
-            ],
-          ),
+          RoomSystemLine(text: line, icon: icon, maxLines: 2),
           if (excerpt.isNotEmpty) ...[
             SizedBox(height: tt.tightGap),
             Text(
@@ -2434,9 +2354,6 @@ class _CenteredTimelineBar extends StatelessWidget {
     required this.onTap,
     required this.accessibilityHint,
     required this.borderRadius,
-    required this.scheme,
-    required this.theme,
-    required this.iconTextGap,
     this.leading,
     this.leadingAvatarTrail,
   });
@@ -2450,9 +2367,6 @@ class _CenteredTimelineBar extends StatelessWidget {
   final VoidCallback? onTap;
   final String? accessibilityHint;
   final double borderRadius;
-  final ColorScheme scheme;
-  final ThemeData theme;
-  final double iconTextGap;
 
   static const double _innerV = 4;
   static const double _innerH = 8;
@@ -2476,42 +2390,15 @@ class _CenteredTimelineBar extends StatelessWidget {
               horizontal: _innerH,
               vertical: _innerV,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (leadingAvatarTrail != null) ...[
-                  leadingAvatarTrail!,
-                  SizedBox(width: iconTextGap / 2),
-                ],
-                leading ??
-                    Icon(
-                      icon,
-                      size: 14,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                SizedBox(width: iconTextGap / 2),
-                Flexible(
-                  child: Text(
-                    line,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                      height: 1.15,
-                    ),
-                  ),
-                ),
-              ],
+            child: RoomSystemLine(
+              text: line,
+              maxLines: 2,
+              icon: leading == null ? icon : null,
+              leading: leading,
+              leadingAvatarTrail: leadingAvatarTrail,
             ),
           );
-          if (onTap == null) {
-            return Semantics(
-              label: line,
-              child: ExcludeSemantics(child: content),
-            );
-          }
+          if (onTap == null) return content;
           return Material(
             color: Colors.transparent,
             child: InkWell(
@@ -3777,38 +3664,6 @@ class _AuthorRoleLabel extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One-line centered system notice (Post turned into a Request, a status
-/// change, …).
-class _CenteredSystemNotice extends StatelessWidget {
-  const _CenteredSystemNotice({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: tt.screenHPadding,
-        vertical: tt.tightGap,
-      ),
-      // excludeSemantics: the Text would add its own copy of the line, and a
-      // screen reader announced it twice (#702).
-      child: Semantics(
-        label: text,
-        excludeSemantics: true,
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: TenturaText.bodySmall(tt.textMuted),
         ),
       ),
     );
