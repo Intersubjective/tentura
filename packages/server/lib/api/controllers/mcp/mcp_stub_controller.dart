@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:shelf_plus/shelf_plus.dart';
 
 import 'package:tentura_server/consts.dart';
+import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
+import 'package:tentura_server/domain/util/oauth_secret.dart';
 
 import '../oauth/oauth_discovery_controller.dart';
 import 'mcp_registry.dart';
@@ -16,6 +19,46 @@ typedef _ScopedMethod = ({
   Map<String, Object?> Function() invoke,
 });
 
+sealed class _McpCaller {
+  const _McpCaller();
+}
+
+final class _OAuthCaller extends _McpCaller {
+  const _OAuthCaller(this.agent);
+
+  final AuthenticatedAgent agent;
+}
+
+/// The operator is authenticated at the transport, but an ordinary tool
+/// still needs a puppet principal for scopes, budgets and operation keys.
+final class McpDeveloperAccess extends _McpCaller {
+  McpDeveloperAccess({
+    required String token,
+    required this.resolveAgent,
+    Map<String, McpTool> tools = const {},
+  }) : _tokenHash = hashOAuthSecret(token),
+       tools = Map.unmodifiable(tools);
+
+  static final _bearerHeader = RegExp(
+    r'^Bearer +([A-Za-z0-9._~+/-]+=*)$',
+    caseSensitive: false,
+  );
+
+  final String _tokenHash;
+  final Future<AuthenticatedAgent> Function(String) resolveAgent;
+  final Map<String, McpTool> tools;
+
+  bool _matchesToken(String token) {
+    // Compare fixed-width digests, without branching on matching bytes.
+    final supplied = hashOAuthSecret(token);
+    var difference = 0;
+    for (var index = 0; index < _tokenHash.length; index++) {
+      difference |= _tokenHash.codeUnitAt(index) ^ supplied.codeUnitAt(index);
+    }
+    return difference == 0;
+  }
+}
+
 /// Stateless HTTP entry point for MCP.
 final class McpStubController {
   const McpStubController({
@@ -24,6 +67,7 @@ final class McpStubController {
     required this._resources,
     required this._bearer,
     this._toolCall,
+    this._developer,
     this._registry = const McpRegistry.empty(),
   });
 
@@ -46,10 +90,21 @@ final class McpStubController {
   final AgentBearerCase _bearer;
   final McpToolCall? _toolCall;
   final McpRegistry _registry;
+  final McpDeveloperAccess? _developer;
 
   Response get(Request request) => Response(405, headers: {'allow': 'POST'});
 
-  Future<Response> post(Request request) async {
+  Future<Response> post(Request request) => _post(request);
+
+  Future<Response> postDeveloper(Request request) => switch (_developer) {
+    final developer? => _post(request, developer: developer),
+    null => Future.value(Response.notFound(null)),
+  };
+
+  Future<Response> _post(
+    Request request, {
+    McpDeveloperAccess? developer,
+  }) async {
     final startedAt = DateTime.timestamp();
     final origin = request.headers['origin'];
     if (origin != null &&
@@ -58,25 +113,42 @@ final class McpStubController {
       return Response.forbidden(null);
     }
 
-    final resource = await _resources.resolve(_resource);
-    final token = _bearerHeader
-        .firstMatch(request.headers[kHeaderAuthorization] ?? '')
-        ?.group(1);
-    final agent = token == null || resource == null
-        ? null
-        : await _bearer.authenticate(token, resource);
-    if (agent == null) {
-      final metadata = _publicOrigin.resolve(
-        '${OAuthDiscoveryController.protectedResourcePath}${_resource.path}',
-      );
-      final scopes = resource?.scopes.join(' ') ?? '';
-      return Response.unauthorized(
-        null,
-        headers: {
-          'www-authenticate':
-              'Bearer resource_metadata="$metadata", scope="$scopes"',
-        },
-      );
+    final authorization = request.headers[kHeaderAuthorization] ?? '';
+    final _McpCaller caller;
+    if (developer != null) {
+      final token = McpDeveloperAccess._bearerHeader
+          .firstMatch(authorization)
+          ?.group(1);
+      if (token == null || !developer._matchesToken(token)) {
+        return Response.unauthorized(
+          null,
+          headers: {'www-authenticate': 'Bearer'},
+        );
+      }
+      caller = developer;
+    } else {
+      final resource = await _resources.resolve(_resource);
+      final token = _bearerHeader.firstMatch(authorization)?.group(1);
+      final agent =
+          token == null ||
+              resource == null ||
+              (_developer?._matchesToken(token) ?? false)
+          ? null
+          : await _bearer.authenticate(token, resource);
+      if (agent == null) {
+        final metadata = _publicOrigin.resolve(
+          '${OAuthDiscoveryController.protectedResourcePath}${_resource.path}',
+        );
+        final scopes = resource?.scopes.join(' ') ?? '';
+        return Response.unauthorized(
+          null,
+          headers: {
+            'www-authenticate':
+                'Bearer resource_metadata="$metadata", scope="$scopes"',
+          },
+        );
+      }
+      caller = _OAuthCaller(agent);
     }
 
     final revision = request.headers['mcp-protocol-version'] ?? _legacyVersion;
@@ -129,10 +201,13 @@ final class McpStubController {
 
     final hasId = body.containsKey('id');
     final registry = _registryFor(request);
-    final principal = agent.principal;
-    final effectiveScopes = principal.effectiveScopes;
-    bool permits(List<String> required) =>
-        required.every(effectiveScopes.contains);
+    final oauthAgent = switch (caller) {
+      _OAuthCaller(:final agent) => agent,
+      McpDeveloperAccess() => null,
+    };
+    var usedPrincipal = oauthAgent?.principal;
+    bool permits(AgentPrincipal principal, List<String> required) =>
+        required.every(principal.effectiveScopes.contains);
 
     Map<String, Object?> result;
     switch (method) {
@@ -157,19 +232,14 @@ final class McpStubController {
         result = {
           'tools': [
             for (final MapEntry(key: name, value: tool)
-                in registry.toolsFor(agent).entries)
-              if (permits(tool.requiredScopes))
-                {
-                  'name': name,
-                  'title': tool.title,
-                  'inputSchema': tool.inputSchema,
-                  'outputSchema': tool.outputSchema,
-                  'annotations': {
-                    'readOnlyHint': tool.readOnlyHint,
-                    'openWorldHint': tool.openWorldHint,
-                    'destructiveHint': tool.destructiveHint,
-                  },
-                },
+                in registry.describeTools(oauthAgent).entries)
+              if (oauthAgent == null ||
+                  permits(oauthAgent.principal, tool.requiredScopes))
+                _describeTool(name, tool, requiresActor: developer != null),
+            if (developer != null)
+              for (final MapEntry(key: name, value: tool)
+                  in developer.tools.entries)
+                _describeTool(name, tool),
           ],
         };
       case 'tools/call':
@@ -178,25 +248,53 @@ final class McpStubController {
           return _error(id, -32603, 'Tool calls unavailable');
         }
         try {
-          await toolCall.checkBurst(principal.grantId);
           if (target is! String) return _error(id, -32602, 'Invalid params');
-          final tool = registry.toolsFor(agent)[target];
+          final submitted = switch (params['arguments']) {
+            null => const <String, Object?>{},
+            final Map<String, Object?> arguments => arguments,
+            _ => null,
+          };
+          if (developer?.tools[target] case final tool?) {
+            if (submitted == null) return _error(id, -32602, 'Invalid params');
+            result = await toolCall.callOperatorTool(tool, submitted);
+            break;
+          }
+          final AuthenticatedAgent agent;
+          switch (caller) {
+            case _OAuthCaller(agent: final authenticated):
+              agent = authenticated;
+            case McpDeveloperAccess(:final resolveAgent):
+              final actor = submitted?['act_as'];
+              if (actor is! String || actor.isEmpty) {
+                return _error(id, -32602, 'Invalid params');
+              }
+              agent = await resolveAgent(actor);
+          }
+          final principal = agent.principal;
+          usedPrincipal = principal;
+          await toolCall.checkBurst(principal.grantId);
+          final tool = registry.toolFor(target, agent);
           if (tool == null) return _error(id, -32602, 'Unknown tool');
-          if (!permits(tool.requiredScopes)) {
+          if (!permits(principal, tool.requiredScopes)) {
             return _insufficientScope(tool.requiredScopes);
           }
-          final arguments = params['arguments'] ?? const <String, Object?>{};
-          if (arguments is! Map<String, Object?>) {
-            return _error(id, -32602, 'Invalid params');
-          }
+          if (submitted == null) return _error(id, -32602, 'Invalid params');
           result = await toolCall.call(
             principal: principal,
             name: target,
             tool: tool,
-            arguments: arguments,
+            arguments: developer == null
+                ? submitted
+                : ({...submitted}..remove('act_as')),
             params: params,
             modern: revision == _currentVersion,
+            exfiltrationConfirmId: developer != null,
           );
+        } on DevPuppetPrincipalRefused catch (refusal) {
+          return _error(id, -32602, switch (refusal.kind) {
+            DevPuppetRefusalKind.notPuppet => 'Unknown dev puppet',
+            DevPuppetRefusalKind.devGrantRevoked => 'Dev grant revoked',
+          });
         } on FormatException {
           return _error(id, -32602, 'Invalid params');
         } on RateLimitedException catch (error) {
@@ -250,7 +348,8 @@ final class McpStubController {
             ? registrations[method]
             : null;
         if (handler == null) return _error(id, -32601, 'Method not found');
-        if (!permits(handler.requiredScopes)) {
+        if (oauthAgent != null &&
+            !permits(oauthAgent.principal, handler.requiredScopes)) {
           return _insufficientScope(handler.requiredScopes);
         }
         result = handler.invoke();
@@ -273,9 +372,43 @@ final class McpStubController {
       };
     }
     final response = hasId ? _json(id, 'result', result) : Response(202);
-    await _bearer.recordUse(principal, startedAt);
+    if (usedPrincipal case final principal?) {
+      await _bearer.recordUse(principal, startedAt);
+    }
     return response;
   }
+
+  static Map<String, Object?> _describeTool(
+    String name,
+    McpToolDescription tool, {
+    bool requiresActor = false,
+  }) => {
+    'name': name,
+    'title': tool.title,
+    'inputSchema': requiresActor
+        ? _withActor(tool.inputSchema)
+        : tool.inputSchema,
+    'outputSchema': tool.outputSchema,
+    'annotations': {
+      'readOnlyHint': tool.readOnlyHint,
+      'openWorldHint': tool.openWorldHint,
+      'destructiveHint': tool.destructiveHint,
+    },
+  };
+
+  static Map<String, Object?> _withActor(Map<String, Object?> schema) => {
+    ...schema,
+    'properties': {
+      if (schema['properties'] case final Map<String, Object?> properties)
+        ...properties,
+      'act_as': {'type': 'string', 'description': 'Dev puppet user id'},
+    },
+    'required': [
+      if (schema['required'] case final List<Object?> required)
+        ...required.where((name) => name != 'act_as'),
+      'act_as',
+    ],
+  };
 
   // Shelf context is set by the server or an in-process fixture.
   McpRegistry _registryFor(Request request) => switch (request.context) {

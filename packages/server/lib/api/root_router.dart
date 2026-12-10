@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
+import 'package:logging/logging.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
-import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/database/tentura_db.dart'
+    show DatabaseConnectionUser, TenturaDb;
 import 'package:tentura_server/data/repository/agent_beacon_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
@@ -18,6 +20,7 @@ import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
@@ -138,7 +141,9 @@ class RootRouter {
 
   final PushActionController _pushActionController;
 
+  static final _log = Logger('RootRouter');
   static const _mcpPath = '/mcp';
+  static const _devMcpPath = '/_qa/mcp';
   static const _agentCorsPaths = {
     _mcpPath,
     OAuthDiscoveryController.tokenPath,
@@ -332,58 +337,82 @@ class RootRouter {
         );
     }
 
+    final devMcpBearer = _env.devMcpBearer;
+    if (_env.devMcpEnabled && devMcpBearer == null) {
+      _log.severe(
+        'DEV_MCP_ENABLED requires ENVIRONMENT=dev and a DEV_MCP_TOKEN of at least 32 characters',
+      );
+    }
+    final developer = devMcpBearer == null
+        ? null
+        : McpDeveloperAccess(
+            token: devMcpBearer,
+            resolveAgent: (userId) async {
+              final (:principal, :grant) =
+                  await GetIt.I<
+                        DevPuppetRepositoryPort<DatabaseConnectionUser>
+                      >()
+                      .resolvePrincipalWithGrant(userId);
+              final user = await GetIt.I<UserCase>().getProfile(id: userId);
+              return (principal: principal, grant: grant, user: user);
+            },
+          );
+    late final issuer = Uri.parse(_env.serverUri.origin);
+    late final publicOrigin = _env.publicOrigin.isEmpty
+        ? issuer
+        : Uri.parse(_env.publicOrigin);
+    late final peopleReadRepository = AgentPeopleReadRepository(
+      GetIt.I<TenturaDb>(),
+    );
+    late final peopleReads = McpPeopleReads(
+      field: GetIt.I<ConstellationFieldCase>(),
+      tags: GetIt.I<PeopleTagsCase>(),
+      notes: GetIt.I<PersonNoteCase>(),
+      contexts: GetIt.I<PersonContextCase>(),
+      contacts: GetIt.I<UserContactRepositoryPort>(),
+      limits: GetIt.I<EffectiveLimitsService>(),
+      attention: GetIt.I<AttentionQueryPort>(),
+      contactChecksToday: peopleReadRepository.contactChecksToday,
+      voteToward: peopleReadRepository.voteToward,
+      candidateFamiliarity: CandidateFamiliarityCase(
+        CandidateFamiliarityRepository(GetIt.I<TenturaDb>()).read,
+        GetIt.I<BeaconHelpOffererForwardPathCase>(),
+        GetIt.I<PersonNoteCase>(),
+        GetIt.I<PeopleTagsCase>(),
+      ),
+      beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
+      room: GetIt.I<BeaconRoomCase>(),
+      coordination: GetIt.I<CoordinationCase>(),
+      settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
+      secret: _env.privateKey.seed,
+    );
+    late final mcp = McpStubController(
+      resource: issuer.resolve(_mcpPath),
+      publicOrigin: publicOrigin,
+      resources: resources,
+      bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
+      developer: developer,
+      registry: loadMcpAgentGuide(
+        principalTools: {
+          mcpContactsCheckName: mcpContactsCheck(GetIt.I<ContactCheckCase>()),
+          ...peopleReads.tools,
+        },
+      ),
+      toolCall: McpToolCall(
+        () => AgentOperationRepository(GetIt.I<TenturaDb>()),
+        AgentBudgetRepository(GetIt.I<TenturaDb>()),
+        _env.privateKey.seed,
+        exfiltration: AgentExfiltrationPolicy(
+          AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
+          _env.contactMatchKeyRing,
+        ),
+      ),
+    );
+
+    if (developer != null) {
+      router.post(_devMcpPath, (Request request) => mcp.postDeveloper(request));
+    }
     if (_env.agentApiEnabled) {
-      final issuer = Uri.parse(_env.serverUri.origin);
-      final publicOrigin = _env.publicOrigin.isEmpty
-          ? issuer
-          : Uri.parse(_env.publicOrigin);
-      late final peopleReadRepository = AgentPeopleReadRepository(
-        GetIt.I<TenturaDb>(),
-      );
-      late final peopleReads = McpPeopleReads(
-        field: GetIt.I<ConstellationFieldCase>(),
-        tags: GetIt.I<PeopleTagsCase>(),
-        notes: GetIt.I<PersonNoteCase>(),
-        contexts: GetIt.I<PersonContextCase>(),
-        contacts: GetIt.I<UserContactRepositoryPort>(),
-        limits: GetIt.I<EffectiveLimitsService>(),
-        attention: GetIt.I<AttentionQueryPort>(),
-        contactChecksToday: peopleReadRepository.contactChecksToday,
-        voteToward: peopleReadRepository.voteToward,
-        candidateFamiliarity: CandidateFamiliarityCase(
-          CandidateFamiliarityRepository(GetIt.I<TenturaDb>()).read,
-          GetIt.I<BeaconHelpOffererForwardPathCase>(),
-          GetIt.I<PersonNoteCase>(),
-          GetIt.I<PeopleTagsCase>(),
-        ),
-        beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
-        room: GetIt.I<BeaconRoomCase>(),
-        coordination: GetIt.I<CoordinationCase>(),
-        settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
-        secret: _env.privateKey.seed,
-      );
-      late final mcp = McpStubController(
-        resource: issuer.resolve(_mcpPath),
-        publicOrigin: publicOrigin,
-        resources: resources,
-        bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
-        registry: loadMcpAgentGuide(
-          agentTools: {
-            mcpContactsCheckName: (agent) =>
-                mcpContactsCheck(GetIt.I<ContactCheckCase>(), agent.user.id),
-            ...peopleReads.tools,
-          },
-        ),
-        toolCall: McpToolCall(
-          () => AgentOperationRepository(GetIt.I<TenturaDb>()),
-          AgentBudgetRepository(GetIt.I<TenturaDb>()),
-          _env.privateKey.seed,
-          exfiltration: AgentExfiltrationPolicy(
-            AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
-            _env.contactMatchKeyRing,
-          ),
-        ),
-      );
       late final discovery = OAuthDiscoveryController(issuer, resources);
       late final authorize = OAuthAuthorizeController(
         oauthAuthorize,

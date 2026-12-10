@@ -38,6 +38,12 @@ final class McpToolCall {
   Future<void> checkBurst(String grantId) =>
       _budget.checkBurst(grantId, clock.now());
 
+  /// An operator tool runs without a puppet and does not create an agent operation.
+  Future<Map<String, Object?>> callOperatorTool(
+    McpTool tool,
+    Map<String, Object?> arguments,
+  ) async => _result(await tool.invoke(arguments));
+
   Future<Map<String, Object?>> call({
     required AgentPrincipal principal,
     required String name,
@@ -45,6 +51,7 @@ final class McpToolCall {
     required Map<String, Object?> arguments,
     required Map<String, Object?> params,
     required bool modern,
+    bool exfiltrationConfirmId = false,
   }) async {
     if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
       final output = await tool.invoke(arguments);
@@ -64,7 +71,7 @@ final class McpToolCall {
         (confirm != null && confirm is! bool)) {
       throw const FormatException('Invalid operation controls');
     }
-    final canPromptForm = modern && _supportsForm(params['_meta']);
+    final supportsForm = modern && _supportsForm(params['_meta']);
     final formAttempt =
         params.containsKey('inputResponses') ||
         (confirm != true && params.containsKey('requestState'));
@@ -112,6 +119,8 @@ final class McpToolCall {
     final privateMatch = tool.openWorldHint
         ? await _checkOutwardText(principal.userId, business.values)
         : null;
+    final canPromptForm =
+        supportsForm && !(exfiltrationConfirmId && privateMatch != null);
     final requiresConfirmation =
         privateMatch != null ||
         switch (principal.policy.confirmMode) {

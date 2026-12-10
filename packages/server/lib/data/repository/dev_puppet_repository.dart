@@ -66,7 +66,14 @@ VALUES ($1, $2::text::uuid, $3, $4)
   }
 
   @override
-  Future<AgentPrincipal> resolvePrincipal(String userId) async {
+  Future<AgentPrincipal> resolvePrincipal(String userId) async =>
+      (await resolvePrincipalWithGrant(userId)).principal;
+
+  @override
+  Future<({AgentPrincipal principal, AgentGrant grant})>
+  resolvePrincipalWithGrant(
+    String userId,
+  ) async {
     final grants = _db.agentGrants;
     final grant = await _db
         .customSelect(
@@ -90,12 +97,15 @@ WHERE p.user_id = $1 AND g.client_id = $2
     }
     final consent = grant.consent;
     return (
-      userId: consent.userId,
-      grantId: consent.id,
-      familyId: null,
-      clientId: consent.clientId,
-      effectiveScopes: consent.scopes,
-      policy: consent.policy,
+      grant: grant,
+      principal: (
+        userId: consent.userId,
+        grantId: consent.id,
+        familyId: null,
+        clientId: consent.clientId,
+        effectiveScopes: consent.scopes,
+        policy: consent.policy,
+      ),
     );
   }
 }

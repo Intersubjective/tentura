@@ -19,4 +19,10 @@ abstract interface class DevPuppetRepositoryPort<Tx> {
   });
 
   Future<AgentPrincipal> resolvePrincipal(String userId);
+
+  /// Like [resolvePrincipal], with the same grant snapshot for tool output.
+  Future<({AgentPrincipal principal, AgentGrant grant})>
+  resolvePrincipalWithGrant(
+    String userId,
+  );
 }

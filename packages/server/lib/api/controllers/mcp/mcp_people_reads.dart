@@ -82,10 +82,10 @@ final class McpPeopleReads {
   };
   static const _statuses = ['none', 'live', 'merged'];
 
-  Map<String, McpAgentTool> get tools => {
-    'tentura_overview': (agent) => _readTool(
+  Map<String, McpPrincipalTool> get tools => {
+    'tentura_overview': _readTool(
       'Read my account overview',
-      (_) => _overview(agent),
+      (agent, _) => _overview(agent),
       outputFields: const [
         'profile',
         'counts',
@@ -95,9 +95,9 @@ final class McpPeopleReads {
         'openObligationsCount',
       ],
     ),
-    'tentura_people_list': (agent) => _readTool(
+    'tentura_people_list': _readTool(
       'List people on my map',
-      (arguments) => _people(agent, arguments),
+      _people,
       outputFields: const ['people', 'nextCursor'],
       properties: const {
         'tag': {'type': 'string'},
@@ -109,44 +109,44 @@ final class McpPeopleReads {
         ..._pageProperties,
       },
     ),
-    'tentura_person_get': (agent) => _readTool(
+    'tentura_person_get': _readTool(
       'Read a person on my map',
-      (arguments) => _person(agent.user, arguments),
+      (agent, arguments) => _person(agent.user, arguments),
       outputFields: const ['id', 'displayName', 'ties'],
       properties: const {
         'person_id': {'type': 'string'},
       },
       requiredFields: const ['person_id'],
     ),
-    'tentura_tags_list': (agent) => _readTool(
+    'tentura_tags_list': _readTool(
       'List my people tags and their members',
-      (_) => _tagList(agent.user),
+      (agent, _) => _tagList(agent.user),
       outputFields: const ['tags'],
     ),
-    'tentura_field_get': (agent) => _readTool(
+    'tentura_field_get': _readTool(
       'Read my Field',
-      (arguments) => _fieldSnapshot(agent, arguments),
+      _fieldSnapshot,
       outputFields: const ['nodes', 'revision', 'nextCursor'],
       properties: _pageProperties,
     ),
-    'tentura_requests_list': (agent) => _readTool(
+    'tentura_requests_list': _readTool(
       'List my Requests',
-      (arguments) => _requests(agent, arguments),
+      _requests,
       outputFields: const ['items', 'nextCursor'],
       properties: _pageProperties,
     ),
-    'tentura_request_get': (agent) => _readTool(
+    'tentura_request_get': _readTool(
       'Read Request details',
-      (arguments) => _request(agent, arguments),
+      _request,
       properties: const {
         'request_id': {'type': 'string'},
       },
       requiredFields: const ['request_id'],
       outputFields: const ['id', 'title', 'description'],
     ),
-    'tentura_candidate_assess': (agent) => _readTool(
+    'tentura_candidate_assess': _readTool(
       'Assess a candidate for my Request',
-      (arguments) => _assessCandidate(agent.user.id, arguments),
+      (agent, arguments) => _assessCandidate(agent.user.id, arguments),
       properties: const {
         'request_id': {'type': 'string'},
         'user_id': {'type': 'string'},
@@ -741,9 +741,9 @@ _Json _tie(PhantomTie tie) => {
   'kind': tie.kind.value,
 };
 
-McpTool _readTool(
+McpPrincipalTool _readTool(
   String title,
-  FutureOr<_Json> Function(_Json) invoke, {
+  FutureOr<_Json> Function(AuthenticatedAgent, _Json) invoke, {
   required List<String> outputFields,
   _Json properties = const {},
   List<String> requiredFields = const [],

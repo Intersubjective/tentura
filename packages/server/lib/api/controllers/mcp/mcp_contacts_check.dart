@@ -4,7 +4,7 @@ import 'mcp_registry.dart';
 
 const mcpContactsCheckName = 'tentura_contacts_check';
 
-McpTool mcpContactsCheck(ContactCheckCase checks, String ownerId) => (
+McpPrincipalTool mcpContactsCheck(ContactCheckCase checks) => (
   title: 'Check email contacts',
   requiredScopes: const ['tentura.read'],
   readOnlyHint: true,
@@ -41,7 +41,7 @@ McpTool mcpContactsCheck(ContactCheckCase checks, String ownerId) => (
     },
     'required': ['results'],
   },
-  invoke: (arguments) async {
+  invoke: (agent, arguments) async {
     final inputs = arguments['emails'];
     if (inputs is! List<Object?>) {
       throw const FormatException('Expected an array of email strings');
@@ -53,7 +53,7 @@ McpTool mcpContactsCheck(ContactCheckCase checks, String ownerId) => (
         else
           throw const FormatException('Expected an array of email strings'),
     ];
-    final results = await checks.checkEmailsBatch(ownerId, emails);
+    final results = await checks.checkEmailsBatch(agent.user.id, emails);
     return {
       'results': [
         for (final (:email, :result) in results)

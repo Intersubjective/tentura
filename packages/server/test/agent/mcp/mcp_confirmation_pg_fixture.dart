@@ -95,64 +95,76 @@ CREATE TABLE public.test_mcp_confirmation_effect (
   McpProbe newProbe(OAuthAuthorizeFixture instance) => createMcpProbe(
     instance.api,
     Uri.parse(instance.origin),
-    requestContext: {
+    requestContext: registryContext(
+      outwardTextFields: outwardTextFields,
+      recordEffect: (name, text) async {
+        toolInvocations++;
+        if (name == outwardTool) beforeOutwardEffect?.call();
+        await oauth.query(
+          'INSERT INTO public.test_mcp_confirmation_effect (tool, contact) '
+          'VALUES (@tool, @contact)',
+          {'tool': name, 'contact': text},
+        );
+      },
+    ),
+  );
+
+  static Map<String, Object> registryContext({
+    required Future<void> Function(String tool, Object? text) recordEffect,
+    Map<String, String> outwardTextFields = const {},
+  }) {
+    McpTool tool(
+      String name,
+      String title, {
+      required bool negative,
+      String textField = 'contact',
+    }) => (
+      title: title,
+      requiredScopes: const ['people.write'],
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: negative,
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          textField: const {'type': 'string'},
+        },
+        'required': [textField],
+      },
+      outputSchema: const {
+        'type': 'object',
+        'properties': {
+          'performed_count': {'type': 'integer'},
+        },
+        'required': ['performed_count'],
+      },
+      invoke: (args) async {
+        await recordEffect(name, args[textField]);
+        return {'performed_count': 1};
+      },
+    );
+
+    return {
       ...mcpRegistryContext(),
       'tentura.test.mcpTools': <String, McpTool>{
-        negativeTool: _tool(negativeTool, 'Remove contact', negative: true),
-        otherNegativeTool: _tool(
+        negativeTool: tool(negativeTool, 'Remove contact', negative: true),
+        otherNegativeTool: tool(
           otherNegativeTool,
           'Block contact',
           negative: true,
         ),
-        outwardTool: _tool(outwardTool, 'Send invitation', negative: false),
+        outwardTool: tool(outwardTool, 'Send invitation', negative: false),
         for (final MapEntry(key: name, value: field)
             in outwardTextFields.entries)
-          name: _tool(
+          name: tool(
             name,
             'Send outward text',
             negative: false,
             textField: field,
           ),
       },
-    },
-  );
-
-  McpTool _tool(
-    String name,
-    String title, {
-    required bool negative,
-    String textField = 'contact',
-  }) => (
-    title: title,
-    requiredScopes: const ['people.write'],
-    readOnlyHint: false,
-    openWorldHint: true,
-    destructiveHint: negative,
-    inputSchema: {
-      'type': 'object',
-      'properties': {
-        textField: const {'type': 'string'},
-      },
-      'required': [textField],
-    },
-    outputSchema: const {
-      'type': 'object',
-      'properties': {
-        'performed_count': {'type': 'integer'},
-      },
-      'required': ['performed_count'],
-    },
-    invoke: (args) async {
-      toolInvocations++;
-      if (name == outwardTool) beforeOutwardEffect?.call();
-      await oauth.query(
-        'INSERT INTO public.test_mcp_confirmation_effect (tool, contact) '
-        'VALUES (@tool, @contact)',
-        {'tool': name, 'contact': args[textField]},
-      );
-      return {'performed_count': 1};
-    },
-  );
+    };
+  }
 
   Future<ConfirmationGrant> issue({
     AgentConfirmMode mode = AgentConfirmMode.negativeOnly,

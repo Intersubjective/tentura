@@ -133,6 +133,8 @@ class Env {
     String? googleIosClientId,
     bool? oauthPreloadEnabled,
     bool? agentApiEnabled,
+    bool? devMcpEnabled,
+    String? devMcpToken,
     String? agentTermsVersion,
     String? resendApiKey,
     String? resendFromEmail,
@@ -268,6 +270,8 @@ class Env {
        oauthPreloadEnabled =
            oauthPreloadEnabled ?? _envIsTrue('OAUTH_PRELOAD_ENABLED'),
        agentApiEnabled = agentApiEnabled ?? _envIsTrue('AGENT_API_ENABLED'),
+       devMcpEnabled = devMcpEnabled ?? _envIsTrue('DEV_MCP_ENABLED'),
+       _devMcpToken = devMcpToken ?? _env['DEV_MCP_TOKEN'] ?? '',
        agentTermsVersion =
            switch ((agentTermsVersion ?? _env['AGENT_TERMS_VERSION'])?.trim()) {
              final String version when version.isNotEmpty => version,
@@ -645,6 +649,8 @@ class Env {
   /// When true, Google OAuth start/callback return HTML that warms WASM assets.
   final bool oauthPreloadEnabled;
   final bool agentApiEnabled;
+  final bool devMcpEnabled;
+  final String _devMcpToken;
   final String agentTermsVersion;
 
   final String resendApiKey;
@@ -764,6 +770,14 @@ class Env {
       (resendApiKey.isNotEmpty && resendFromEmail.isNotEmpty) ||
       emailDebugSinkDir.isNotEmpty ||
       isQaAuthEnabled;
+
+  /// Bearer for the developer MCP route, if it is safe to register it.
+  String? get devMcpBearer =>
+      devMcpEnabled &&
+          environment == Environment.dev &&
+          _devMcpToken.length >= 32
+      ? _devMcpToken
+      : null;
 
   bool get isQaAuthEnabled =>
       environment != Environment.prod &&
