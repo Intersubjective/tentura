@@ -46,6 +46,7 @@ final class ScreenLoadErrorDetails {
     required this.message,
     required this.supportRef,
     this.detail,
+    this.supportDiagnostic,
   });
 
   final ScreenLoadErrorKind kind;
@@ -53,6 +54,10 @@ final class ScreenLoadErrorDetails {
   final String message;
   final String supportRef;
   final String? detail;
+
+  /// Raw failure text for support clipboard; omitted from the on-screen detail
+  /// line when it would expose internals.
+  final String? supportDiagnostic;
 }
 
 ScreenLoadErrorDetails describeScreenLoadError({
@@ -62,12 +67,14 @@ ScreenLoadErrorDetails describeScreenLoadError({
   final kind = _classifyLoadError(error);
   final detail = _errorDetail(error);
   final supportRef = _supportRefFor(error);
+  final diagnostic = error.toString().trim();
   return ScreenLoadErrorDetails(
     kind: kind,
     title: _titleFor(kind, l10n),
     message: _messageFor(kind, error, l10n),
     detail: detail,
     supportRef: supportRef,
+    supportDiagnostic: diagnostic.isEmpty ? null : diagnostic,
   );
 }
 
@@ -291,11 +298,7 @@ String? _errorDetail(Object error) {
   if (error is ServerStatusException) {
     return 'HTTP ${error.statusCode}';
   }
-  if (error is Localizable) {
-    return error.toEn;
-  }
-  final raw = error.toString().trim();
-  return raw.isEmpty ? null : raw;
+  return null;
 }
 
 String _supportRefFor(Object error) {
@@ -406,7 +409,14 @@ class ScreenLoadErrorPanel extends StatelessWidget {
               SizedBox(height: tt.tightGap),
               TextButton(
                 onPressed: () {
-                  unawaited(copyTextToClipboard(_clipboardText(l10n)));
+                  unawaited(
+                    copyTextToClipboard(
+                      screenLoadErrorSupportClipboardText(
+                        details: details,
+                        l10n: l10n,
+                      ),
+                    ),
+                  );
                 },
                 child: Text(l10n.copyToClipboard),
               ),
@@ -416,15 +426,25 @@ class ScreenLoadErrorPanel extends StatelessWidget {
       ),
     );
   }
+}
 
-  String _clipboardText(L10n l10n) {
-    final buffer = StringBuffer()
-      ..writeln(details.title)
-      ..writeln(details.message);
-    if (details.detail != null && details.detail!.isNotEmpty) {
-      buffer.writeln(details.detail);
-    }
-    buffer.write(l10n.screenLoadErrorSupportRef(details.supportRef));
-    return buffer.toString();
+@visibleForTesting
+String screenLoadErrorSupportClipboardText({
+  required ScreenLoadErrorDetails details,
+  required L10n l10n,
+}) {
+  final buffer = StringBuffer()
+    ..writeln(details.title)
+    ..writeln(details.message);
+  if (details.detail != null && details.detail!.isNotEmpty) {
+    buffer.writeln(details.detail);
   }
+  final diagnostic = details.supportDiagnostic;
+  if (diagnostic != null &&
+      diagnostic.isNotEmpty &&
+      diagnostic != details.detail) {
+    buffer.writeln(diagnostic);
+  }
+  buffer.write(l10n.screenLoadErrorSupportRef(details.supportRef));
+  return buffer.toString();
 }
