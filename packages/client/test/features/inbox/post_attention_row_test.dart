@@ -54,13 +54,6 @@ const _rootImageId = 'Iroot00000001';
 const _qaMarkupExcerpt =
     'QA-FX 1109 <b>bold</b> and <script>alert(1)</script> test';
 
-void _expectNoLiteralMarkupOnScreen(WidgetTester tester) {
-  expect(find.textContaining('bold'), findsWidgets);
-  expect(find.textContaining('alert(1)'), findsWidgets);
-  expect(find.textContaining('<b>'), findsNothing);
-  expect(find.textContaining('<script>'), findsNothing);
-}
-
 void main() {
   group('attention receipt wire mapping of Post fields', () {
     final remote = _FixtureRemoteClient();
@@ -422,7 +415,7 @@ void main() {
     });
   });
 
-  group('#1109 For You PostAttentionRow preview strips markup', () {
+  group('#1484 For You PostAttentionRow preview verbatim', () {
     testWidgets('RU 375×667 via wire-mapped Activity stream', (tester) async {
       await usePhoneSurface(tester);
       await _pumpFeed(
@@ -439,8 +432,7 @@ void main() {
       );
 
       expect(find.byType(PostAttentionRow), findsOneWidget);
-      _expectNoLiteralMarkupOnScreen(tester);
-      expect(find.textContaining(_qaMarkupExcerpt), findsNothing);
+      expect(find.textContaining(_qaMarkupExcerpt), findsWidgets);
       expect(tester.takeException(), isNull);
     });
 
@@ -484,7 +476,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      _expectNoLiteralMarkupOnScreen(tester);
+      expect(find.textContaining(_qaMarkupExcerpt), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   });
