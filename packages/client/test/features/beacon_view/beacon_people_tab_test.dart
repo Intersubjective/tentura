@@ -1707,13 +1707,28 @@ void main() {
       );
       await pump(tester);
 
-      expect(find.text('Dave'), findsOneWidget);
-      final chips = find.byType(ForwardCapabilityChips);
+      final name = find.text('Dave');
+      expect(name, findsOneWidget);
+      final row = find.ancestor(
+        of: name,
+        matching: find.byType(TenturaListRow),
+      );
+      expect(row, findsOneWidget);
+      final supporting = tester.widget<TenturaListRow>(row).supporting;
+      if (supporting == null) fail('The observer row has no supporting slot');
+      final chips = find.descendant(
+        of: find.byWidget(supporting),
+        matching: find.byType(ForwardCapabilityChips),
+      );
       expect(chips, findsOneWidget);
       expect(tester.widget<ForwardCapabilityChips>(chips).slugs, [
         'transport',
         'support',
       ]);
+      expect(
+        find.descendant(of: chips, matching: find.byType(RawChip)),
+        findsNWidgets(2),
+      );
     });
   });
 

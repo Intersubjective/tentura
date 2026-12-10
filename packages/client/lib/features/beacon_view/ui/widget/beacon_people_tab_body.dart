@@ -1131,44 +1131,30 @@ class _ObserverActiveHelperTile extends StatelessWidget {
     final slugs = row.isAuthor
         ? const <String>[]
         : helpOfferTypeSlugs(helpType);
-    final nameRow = Row(
-      children: [
-        SelfAwareAvatar.medium(
-          profile: row.profile,
-          showAuthorStar: row.isAuthor,
-        ),
-        SizedBox(width: context.tt.rowGap),
-        Expanded(
-          child: Text(
-            name,
-            style: nameStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (hasPersonMenu) PersonMenuButton(personId: row.userId),
-      ],
-    );
-
     return PersonMenuGestures(
       enabled: hasPersonMenu,
       personId: row.userId,
-      child: TenturaTechCardStatic(
-        showShadow: true,
-        child: InkWell(
-          onTap: onOpenProfile,
-          borderRadius: BorderRadius.circular(TenturaRadii.card),
-          child: slugs.isEmpty
-              ? nameRow
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    nameRow,
-                    SizedBox(height: context.tt.tightGap),
-                    ForwardCapabilityChips(slugs: slugs),
-                  ],
-                ),
+      child: TenturaListRow(
+        selected: TenturaListDetailSelection.of(context) == row.userId,
+        verticalPadding: context.tt.cardPadding.top,
+        onTap: onOpenProfile,
+        leading: SelfAwareAvatar.medium(
+          profile: row.profile,
+          showAuthorStar: row.isAuthor,
         ),
+        title: Text(
+          name,
+          style: nameStyle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        supporting: slugs.isEmpty
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(top: context.tt.tightGap),
+                child: ForwardCapabilityChips(slugs: slugs),
+              ),
+        trailing: hasPersonMenu ? PersonMenuButton(personId: row.userId) : null,
       ),
     );
   }

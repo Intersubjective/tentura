@@ -29,6 +29,7 @@ class TenturaListRow extends StatelessWidget {
     this.semanticsLabel,
     this.inset = TenturaListRowInset.screen,
     this.verticalPadding,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
     super.key,
   });
 
@@ -45,6 +46,9 @@ class TenturaListRow extends StatelessWidget {
   final String? semanticsLabel;
   final TenturaListRowInset inset;
   final double? verticalPadding;
+
+  /// Aligns the leading and trailing slots with multi-line content.
+  final CrossAxisAlignment crossAxisAlignment;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +73,7 @@ class TenturaListRow extends StatelessWidget {
         semanticsLabel == null ? child : ExcludeSemantics(child: child);
 
     Widget layout(BoxConstraints constraints) => Row(
+      crossAxisAlignment: crossAxisAlignment,
       children: [
         if (leading != null) ...[
           contentSemantics(leading),

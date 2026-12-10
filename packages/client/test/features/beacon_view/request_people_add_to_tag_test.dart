@@ -182,17 +182,21 @@ void main() {
     );
   }
 
-  /// The card holding the person [name]: an offer card, or an observer's
-  /// read-only helper row (both are tech cards).
-  Finder cardOf(String name) => find
+  /// The offer card or read-only observer row holding the person [name].
+  Finder entryOf(String name) => find
       .ancestor(
         of: find.text(name),
-        matching: find.byType(TenturaTechCardStatic),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is TenturaTechCardStatic || widget is TenturaListRow,
+        ),
       )
       .first;
 
-  Finder overflowOf(String name) =>
-      find.descendant(of: cardOf(name), matching: find.byIcon(Icons.more_vert));
+  Finder overflowOf(String name) => find.descendant(
+    of: entryOf(name),
+    matching: find.byIcon(Icons.more_vert),
+  );
 
   group('Request People tab, offer card: add to tag', () {
     testWidgets('an offer card shows the person it is about', (tester) async {

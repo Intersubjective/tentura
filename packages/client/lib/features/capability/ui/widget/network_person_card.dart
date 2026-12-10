@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/friend_context.dart';
 import 'package:tentura/domain/entity/person_visibility_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/consts.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -16,7 +16,7 @@ import 'capability_cue_strip.dart';
 
 /// Network/Friends surface card for a peer.
 ///
-/// Tapping anywhere opens the peer's profile. No chat navigation is wired here.
+/// Tapping the row opens the peer's profile; trailing controls act separately.
 /// Signal-strength order: closeAck > commitRole > forwardReason > privateLabel.
 class NetworkPersonCard extends StatelessWidget {
   const NetworkPersonCard({
@@ -77,180 +77,124 @@ class NetworkPersonCard extends StatelessWidget {
     final theme = Theme.of(context);
     final tt = context.tt;
     final selected = TenturaListDetailSelection.of(context) == profile.id;
-    final hasMenu =
-        peopleTagsEnabled &&
-        !SelfUserHighlight.profileIsSelf(
-          profile,
-          context.read<ProfileCubit>().state.profile.id,
-        );
-    Widget row = InkWell(
-      onTap: () =>
-          screenCubit.showProfile(profile.id, entry: kProfileEntryPeople),
-      child: Padding(
-        // The screen already insets the list by screenHPadding; a second
-        // inset put rows 8-24 dp inside the tab bar's start edge. A 3-4 line
-        // row carries a list-size avatar, top-aligned with the name, at the
-        // same avatar/text gap as every other people list.
-        padding: EdgeInsets.symmetric(vertical: tt.cardGap),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PresenceAvatar.medium(
+    final metaStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final hasCounts =
+        friendContext.activeForwardsToCount > 0 ||
+        friendContext.coInvolvedBeaconsCount > 0;
+    final base = trustLineOverride ?? _trustReciprocityLabel(l10n);
+    final suffix = interactionTimeSuffix;
+    final trustLine = suffix != null && suffix.isNotEmpty && !hasCounts
+        ? '$base · $suffix'
+        : base;
+    final secondary = profile.canonicalSecondaryLabel;
+    final signal = switch (true) {
+      true when closeAckSlugs.isNotEmpty => l10n.capabilityCueAcknowledged(
+        closeAckSlugs.join(' · '),
+      ),
+      true when commitRoleSlugs.isNotEmpty => l10n.capabilityCueHelpOffered(
+        commitRoleSlugs.join(' · '),
+      ),
+      true when forwardedForSlugs.isNotEmpty => l10n.capabilityCueForwardedFor(
+        forwardedForSlugs.join(' · '),
+      ),
+      _ => null,
+    };
+
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      buildWhen: (previous, current) =>
+          previous.profile.id != current.profile.id,
+      builder: (context, state) {
+        final viewerId = state.profile.id;
+        final isSelf = SelfUserHighlight.profileIsSelf(profile, viewerId);
+        final hasMenu = peopleTagsEnabled && !isSelf;
+        final primary = isSelf
+            ? SelfUserHighlight.displayName(l10n, profile, viewerId)
+            : (profile.shownName.isEmpty ? l10n.noName : profile.shownName);
+
+        return PersonMenuGestures(
+          enabled: hasMenu,
+          personId: profile.id,
+          child: TenturaListRow(
+            selected: selected,
+            // The People pane already supplies the screen gutter.
+            inset: TenturaListRowInset.none,
+            verticalPadding: tt.cardGap,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            onTap: () =>
+                screenCubit.showProfile(profile.id, entry: kProfileEntryPeople),
+            leading: PresenceAvatar.medium(
               profile: profile,
               userId: profile.id,
             ),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  BlocBuilder<ProfileCubit, ProfileState>(
-                    buildWhen: (p, c) => p.profile.id != c.profile.id,
-                    builder: (context, state) {
-                      final isSelf = SelfUserHighlight.profileIsSelf(
-                        profile,
-                        state.profile.id,
-                      );
-                      final primary = isSelf
-                          ? SelfUserHighlight.displayName(
-                              l10n,
-                              profile,
-                              state.profile.id,
-                            )
-                          : (profile.shownName.isEmpty
-                                ? l10n.noName
-                                : profile.shownName);
-                      final secondary = profile.canonicalSecondaryLabel;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            primary,
-                            style: SelfUserHighlight.nameStyle(
-                              theme,
-                              theme.textTheme.bodyLarge,
-                              isSelf,
-                            ),
-                          ),
-                          if (secondary.isNotEmpty)
-                            Text(
-                              secondary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          if (!isSelf) ...[
-                            Builder(
-                              builder: (context) {
-                                final inbox =
-                                    friendContext.activeForwardsToCount;
-                                final shared =
-                                    friendContext.coInvolvedBeaconsCount;
-                                final hasCounts = inbox > 0 || shared > 0;
-                                final base =
-                                    trustLineOverride ??
-                                    _trustReciprocityLabel(l10n);
-                                final suffix = interactionTimeSuffix;
-                                final line =
-                                    suffix != null &&
-                                        suffix.isNotEmpty &&
-                                        !hasCounts
-                                    ? '$base · $suffix'
-                                    : base;
-                                return Text(
-                                  line,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                );
-                              },
-                            ),
-                            if (profile.viewerExplicitlyTrustsSubject &&
-                                personVisibilityStateOf(profile) ==
-                                    PersonVisibilityState.viewerOnly)
-                              TenturaStatusText(
-                                l10n.personReachViewerOnly,
-                                maxLines: null,
-                              ),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-                  // Signal-strength order: closeAck > commitRole > forwardReason > privateLabel
-                  if (closeAckSlugs.isNotEmpty)
-                    Text(
-                      l10n.capabilityCueAcknowledged(
-                        closeAckSlugs.join(' · '),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    )
-                  else if (commitRoleSlugs.isNotEmpty)
-                    Text(
-                      l10n.capabilityCueHelpOffered(
-                        commitRoleSlugs.join(' · '),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    )
-                  else if (forwardedForSlugs.isNotEmpty)
-                    Text(
-                      l10n.capabilityCueForwardedFor(
-                        forwardedForSlugs.join(' · '),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    )
-                  else if (privateLabels.isNotEmpty)
-                    CapabilityCueStrip(slugs: privateLabels),
-
-                  _FriendContextCountsRow(
-                    l10n: l10n,
-                    theme: theme,
-                    context: friendContext,
-                    interactionSuffix: interactionTimeSuffix,
-                  ),
-                ],
+            title: Text(
+              primary,
+              style: SelfUserHighlight.nameStyle(
+                theme,
+                theme.textTheme.bodyLarge,
+                isSelf,
               ),
             ),
-            ?trailing,
-            if (hasMenu) PersonMenuButton(personId: profile.id),
-          ],
-        ),
-      ),
-    );
-    row = PersonMenuGestures(
-      enabled: hasMenu,
-      personId: profile.id,
-      child: row,
-    );
-    // Material 3 list-detail: the person whose profile is open beside this
-    // list is marked selected.
-    return Semantics(
-      selected: selected,
-      child: selected
-          ? Material(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(context.tt.cardRadius),
-              child: row,
-            )
-          : row,
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (secondary.isNotEmpty)
+                  Text(
+                    secondary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: metaStyle,
+                  ),
+                if (!isSelf) ...[
+                  Text(
+                    trustLine,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: metaStyle,
+                  ),
+                  if (profile.viewerExplicitlyTrustsSubject &&
+                      personVisibilityStateOf(profile) ==
+                          PersonVisibilityState.viewerOnly)
+                    TenturaStatusText(
+                      l10n.personReachViewerOnly,
+                      maxLines: null,
+                    ),
+                ],
+              ],
+            ),
+            supporting: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (signal != null)
+                  Text(
+                    signal,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: metaStyle,
+                  )
+                else if (privateLabels.isNotEmpty)
+                  CapabilityCueStrip(slugs: privateLabels),
+                _FriendContextCountsRow(
+                  l10n: l10n,
+                  theme: theme,
+                  context: friendContext,
+                  interactionSuffix: suffix,
+                ),
+              ],
+            ),
+            trailing: hasMenu
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (trailing case final action?) Flexible(child: action),
+                      PersonMenuButton(personId: profile.id),
+                    ],
+                  )
+                : trailing,
+          ),
+        );
+      },
     );
   }
 }
