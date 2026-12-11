@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -24,10 +25,13 @@ import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_filter_bar.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_app_navigator.dart';
+import '../../support/field_sheet_checks.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -49,6 +53,46 @@ const _ownerCard = 'Ivan asked you to remove «Anna K.» from your map';
 final _now = DateTime.utc(2026, 12);
 
 void main() {
+  group('Shared hidden sheet from Field filters', () {
+    for (final message in [
+      null,
+      'Something went wrong. Please try again.',
+      'No hidden shared entries',
+    ]) {
+      testWidgets('shows ${message ?? 'centered progress'} without item rows', (
+        tester,
+      ) async {
+        final pending = Completer<Map<String, dynamic>>();
+        await _withSharedHiddenSheet(tester, const Locale('en'), (
+          writes,
+        ) async {
+          if (message != null) {
+            if (message == 'No hidden shared entries') {
+              pending.complete({'phantomHiddenEntries': <Object>[]});
+            } else {
+              pending.completeError(StateError('Shared entries unavailable'));
+            }
+            await _settle(tester);
+          }
+          expectHiddenSheetState(tester, message);
+          if (!pending.isCompleted) pending.complete(_sharedHiddenRows);
+          expect(
+            sheetPart('FieldHiddenItemsSheetFrame', topBottomSheet),
+            findsOneWidget,
+          );
+        }, load: () => pending.future);
+      });
+    }
+    for (final locale in [const Locale('en'), const Locale('ru')]) {
+      testWidgets(
+        'credits owners and restores only the entry chosen with Show again (${locale.languageCode})',
+        (tester) async {
+          await exerciseHiddenSharedRows(tester, locale: locale);
+        },
+      );
+    }
+  });
+
   group('Attribution on shared Field entries', () {
     testWidgets(
       'the Field shows who added a connected entry and hides only its ties',
@@ -549,8 +593,11 @@ Future<void> _withField(
   exercise, {
   FakeUiEffectPort? effects,
   Map<String, dynamic> Function(bool hidden)? fieldWire,
+  Future<Map<String, dynamic>> Function()? hiddenEntries,
+  Future<Map<String, dynamic>>? unhideReply,
+  List<WireSent>? captured,
 }) async {
-  final seen = <WireSent>[];
+  final seen = captured ?? <WireSent>[];
   final paths = <String>[];
   final writes = <_Write>[];
   await usePhoneSurface(tester);
@@ -597,6 +644,7 @@ Future<void> _withField(
     requestPaths: paths,
     responseFor: (request) async {
       if (request.operationName == 'PhantomHiddenEntries') {
+        if (hiddenEntries != null) return hiddenEntries();
         var hidden = false;
         for (final write in writes) {
           if (write.field == _hideField && write.id == _personId) {
@@ -631,6 +679,9 @@ Future<void> _withField(
         }
         return fieldWire?.call(hidden) ?? _fieldWire(viewer, hidden: hidden);
       }
+      if (request.operationName == 'PhantomUnhide' && unhideReply != null) {
+        return unhideReply;
+      }
       return {
         '__typename': 'mutation_root',
         _hideField: true,
@@ -638,6 +689,12 @@ Future<void> _withField(
       };
     },
     selectResponse: (query, data) {
+      // The hidden-sheet fixture has an explicit, operation-shaped reply and
+      // asserts the captured HTTP request directly. The map scenarios still
+      // use the selection-aware response and their original write recorder.
+      if (unhideReply != null && seen.last.operationName == 'PhantomUnhide') {
+        return data;
+      }
       final document = parseString(query);
       final operation = document.definitions
           .whereType<OperationDefinitionNode>()
@@ -811,4 +868,221 @@ Map<String, dynamic> _select(
           field.selectionSet,
         ),
   };
+}
+
+const _sharedHiddenRows = {
+  'phantomHiddenEntries': [
+    {
+      '__typename': 'v2_PhantomHiddenEntry',
+      'id': _personId,
+      'displayName': _name,
+      'ownerDisplayName': 'Vadim',
+    },
+    {
+      '__typename': 'v2_PhantomHiddenEntry',
+      'id': _borisId,
+      'displayName': 'Boris V.',
+      'ownerDisplayName': 'Olga',
+    },
+  ],
+};
+
+Future<void> _withSharedHiddenSheet(
+  WidgetTester tester,
+  Locale locale,
+  Future<void> Function(List<_Write>) exercise, {
+  Future<Map<String, dynamic>> Function()? load,
+  Future<Map<String, dynamic>>? unhideReply,
+  List<WireSent>? captured,
+  Future<void> Function(WidgetTester, Finder)? tapEntry,
+}) async {
+  await useFieldSheetPhone(tester);
+  var opened = false;
+  await _withField(
+    tester,
+    _asker,
+    locale,
+    (writes, cubit) async {
+      await cubit.refreshHiddenSharedPlaceholderCount();
+      unawaited(
+        showConstellationFilterSheet(
+          tester.element(find.byType(Scaffold).first),
+          cubit: cubit,
+        ),
+      );
+      await _settle(tester);
+      final entry = find.byKey(
+        const Key('constellation.filter.hidden_shared_placeholders'),
+      );
+      await tester.ensureVisible(entry);
+      await _settle(tester);
+      opened = true;
+      if (tapEntry == null) {
+        await tester.tap(entry);
+      } else {
+        await tapEntry(tester, entry);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(
+        find.descendant(
+          of: topBottomSheet,
+          matching: find.text(lookupL10n(locale).sharedPlaceholderHiddenTitle),
+        ),
+        findsOneWidget,
+      );
+      await exercise(writes);
+    },
+    hiddenEntries: () async =>
+        opened && load != null ? load() : _sharedHiddenRows,
+    unhideReply: unhideReply,
+    captured: captured,
+  );
+}
+
+Future<void> exerciseHiddenSharedRows(
+  WidgetTester tester, {
+  required Locale locale,
+  int rowIndex = 0,
+  Future<void> Function(WidgetTester, Finder)? tapAction,
+}) async {
+  const names = [_name, 'Boris V.'];
+  final selected = names[rowIndex];
+  final sibling = names[1 - rowIndex];
+  final id = [_personId, _borisId][rowIndex];
+  final mutation = Completer<Map<String, dynamic>>();
+  final sent = <WireSent>[];
+  await _withSharedHiddenSheet(
+    tester,
+    locale,
+    (_) async {
+      await _settle(tester);
+      final l10n = lookupL10n(locale);
+      final cards = find.descendant(
+        of: topBottomSheet,
+        matching: find.byType(Card),
+      );
+      expect(cards, findsNWidgets(2));
+      final frameCount = sheetPart(
+        'FieldHiddenItemsSheetFrame',
+        topBottomSheet,
+      ).evaluate().length;
+      final rowCount = sheetPart(
+        'HiddenItemRow',
+        topBottomSheet,
+      ).evaluate().length;
+      final actions = [
+        for (final (name, owner) in [(_name, 'Vadim'), ('Boris V.', 'Olga')])
+          _sharedRowAction(name, owner, cards, l10n, locale),
+      ];
+      final tonal = [
+        for (final action in actions) hasTonalColors(tester, action),
+      ];
+      if (locale.languageCode == 'ru') {
+        expectSheetBounds(
+          tester,
+          [
+            topBottomSheet,
+            find.text(l10n.sharedPlaceholderHiddenTitle),
+            cards.first,
+            actions.first,
+          ],
+          kIsWeb
+              ? const [
+                  Rect.fromLTRB(0, 52.1, 375, 667),
+                  Rect.fromLTRB(16, 100.1, 359, 124.1),
+                  Rect.fromLTRB(16, 138.1, 359, 234.1),
+                  Rect.fromLTRB(188.1, 154.1, 343, 202.1),
+                ]
+              : const [
+                  Rect.fromLTRB(0, 52.1, 375, 667),
+                  Rect.fromLTRB(16, 100.1, 359, 148.1),
+                  Rect.fromLTRB(16, 162.1, 359, 498.1),
+                  Rect.fromLTRB(99, 178.1, 343, 226.1),
+                ],
+        );
+      }
+      if (tapAction == null) {
+        await tester.tap(actions[rowIndex]);
+      } else {
+        await tapAction(tester, actions[rowIndex]);
+      }
+      await tester.pump();
+      expect(
+        find.descendant(of: topBottomSheet, matching: find.text(selected)),
+        findsOneWidget,
+      );
+      expect(
+        sent
+            .where((request) => request.operationName == 'PhantomUnhide')
+            .single
+            .variables,
+        {'id': id},
+      );
+      mutation.complete({'__typename': 'mutation_root', _unhideField: true});
+      final removed = find.descendant(
+        of: topBottomSheet,
+        matching: find.text(selected),
+      );
+      // The browser's live graph refresh may complete between rendered frames.
+      for (
+        var frame = 0;
+        frame < 20 && removed.evaluate().isNotEmpty;
+        frame++
+      ) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await _settle(tester);
+      expect(
+        find.descendant(of: topBottomSheet, matching: find.text(selected)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: topBottomSheet, matching: find.text(sibling)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        [frameCount, rowCount, ...tonal],
+        [1, 2, true, true],
+        reason: 'One shared frame, one shared row per entry, and tonal actions',
+      );
+    },
+    unhideReply: mutation.future,
+    captured: sent,
+    tapEntry: tapAction,
+  );
+}
+
+Finder _sharedRowAction(
+  String name,
+  String owner,
+  Finder cards,
+  L10n l10n,
+  Locale locale,
+) {
+  final row = find.ancestor(of: find.text(name), matching: cards);
+  expect(
+    find.descendant(
+      of: row,
+      matching: find.text(l10n.sharedPlaceholderAttribution(owner, 0)),
+    ),
+    findsOneWidget,
+  );
+  final action = find.descendant(
+    of: row,
+    matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+  );
+  expect(
+    find.descendant(
+      of: action,
+      matching: find.text(
+        locale.languageCode == 'en'
+            ? 'Show again'
+            : l10n.constellationShowAgain,
+      ),
+    ),
+    findsOneWidget,
+  );
+  return action;
 }

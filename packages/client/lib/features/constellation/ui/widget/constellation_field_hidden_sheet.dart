@@ -10,6 +10,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../bloc/constellation_cubit.dart';
+import 'field_hidden_items_sheet_frame.dart';
 
 Future<void> showConstellationFieldHiddenSheet(
   BuildContext context, {
@@ -181,106 +182,30 @@ class _ConstellationFieldHiddenSheetBodyState
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
     final cubit = context.read<ConstellationCubit>();
-    final media = MediaQuery.of(context);
-    final maxHeight = media.size.height * 0.85;
-
-    Widget body;
-    if (_loading) {
-      body = const Center(child: TenturaCircularProgress());
-    } else if (_loadError != null) {
-      body = TenturaEmptyState(
-        icon: Icons.error_outline,
-        title: l10n.errorGenericAction,
-      );
-    } else if (_items.isEmpty) {
-      body = TenturaEmptyState(
-        icon: Icons.visibility_off_outlined,
-        title: l10n.constellationHiddenByYouEmpty,
-      );
-    } else {
-      body = ListView.separated(
-        controller: _scrollController,
-        padding: EdgeInsets.fromLTRB(
-          tt.screenHPadding,
-          tt.tightGap,
-          tt.screenHPadding,
-          media.padding.bottom + tt.rowGap,
-        ),
-        itemCount: _items.length + (_loadingMore ? 1 : 0),
-        separatorBuilder: (_, _) => SizedBox(height: tt.tightGap),
-        itemBuilder: (context, index) {
-          if (index >= _items.length) {
-            return const Center(child: TenturaCircularProgress());
-          }
-          final item = _items[index];
-          final hiddenLabel = l10n.constellationHiddenByYouHiddenOn(
+    return FieldHiddenItemsSheetFrame(
+      title: l10n.constellationHiddenByYouTitle,
+      emptyTitle: l10n.constellationHiddenByYouEmpty,
+      loading: _loading,
+      hasError: _loadError != null,
+      controller: _scrollController,
+      itemCount: _items.length,
+      loadingMore: _loadingMore,
+      fillHeight: true,
+      itemBuilder: (context, index) {
+        final item = _items[index];
+        return HiddenItemRow(
+          icon: _kindIcon(item.targetKind),
+          title: item.title,
+          subtitle: _authorLabel(cubit, item.authorId),
+          hiddenOn: l10n.constellationHiddenByYouHiddenOn(
             dateFormatDay(item.hiddenAt, locale: l10n.localeName),
-          );
-          return Card(
-            child: Padding(
-              padding: tt.cardPadding,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    _kindIcon(item.targetKind),
-                    size: tt.iconSize,
-                    color: tt.textMuted,
-                  ),
-                  SizedBox(width: tt.avatarTextGap),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          item.title,
-                          style: TenturaText.bodyMedium(tt.text),
-                        ),
-                        SizedBox(height: tt.tightGap / 2),
-                        Text(
-                          _authorLabel(cubit, item.authorId),
-                          style: TenturaText.bodySmall(tt.textMuted),
-                        ),
-                        SizedBox(height: tt.tightGap / 2),
-                        Text(
-                          hiddenLabel,
-                          style: TenturaText.bodySmall(tt.textFaint),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: tt.tightGap),
-                  FilledButton.tonal(
-                    key: TestIds.key(TestIds.constellationHiddenByYouShow),
-                    onPressed: _showing ? null : () => unawaited(_onShow(item)),
-                    child: Text(l10n.constellationHiddenByYouShow),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    }
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-            child: Text(
-              l10n.constellationHiddenByYouTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
           ),
-          SizedBox(height: tt.tightGap),
-          Expanded(child: body),
-        ],
-      ),
+          actionKey: TestIds.key(TestIds.constellationHiddenByYouShow),
+          actionLabel: l10n.constellationHiddenByYouShow,
+          onShow: _showing ? null : () => unawaited(_onShow(item)),
+        );
+      },
     );
   }
 }

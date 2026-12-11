@@ -9,9 +9,7 @@ import '../../domain/entity/constellation_field.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import 'constellation_field_item_actions.dart';
 import 'constellation_field_preview_people_rows.dart';
-
-// Keep in sync with constellation_request_preview_sheet.dart (#255).
-const _kFieldPreviewPinnedFooterMinHeight = 168.0;
+import 'constellation_preview_sheet_frame.dart';
 
 /// Post context card on the map, sharing the adaptive preview placement.
 class ConstellationPostPreviewSheet extends StatelessWidget {
@@ -37,7 +35,6 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final footer = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -102,58 +99,10 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
       ],
     );
 
-    return Material(
-      key: const Key('constellation.post_preview'),
-      color: scheme.surfaceContainerHigh,
-      elevation: 4,
-      borderRadius: BorderRadius.circular(tt.cardRadius),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: tt.cardPadding,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final pinFooter =
-                constraints.maxHeight.isFinite &&
-                constraints.maxHeight >= _kFieldPreviewPinnedFooterMinHeight;
-            if (!constraints.maxHeight.isFinite) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SingleChildScrollView(child: body),
-                  SizedBox(height: tt.rowGap),
-                  footer,
-                ],
-              );
-            }
-            if (!pinFooter) {
-              return SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    body,
-                    SizedBox(height: tt.rowGap),
-                    footer,
-                  ],
-                ),
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: SingleChildScrollView(child: body)),
-                SizedBox(height: tt.rowGap),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: footer,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+    return ConstellationPreviewSheetFrame(
+      surfaceKey: const Key('constellation.post_preview'),
+      body: body,
+      footer: footer,
     );
   }
 }

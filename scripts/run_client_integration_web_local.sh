@@ -359,7 +359,7 @@ fi
 if [[ "$WASM_MODE" == "1" ]]; then
   log "mode: --wasm (skwasm) via Caddy $CADDY_ORIGIN/, defines $DEFINES_FILE"
 else
-  log "mode: dart2js debug on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
+  log "mode: web build on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
 fi
 
 cd "$CLIENT_DIR"
@@ -375,6 +375,9 @@ for target in "${TARGETS[@]}"; do
       # Asserts the compact nested-route/browser-history contract.
       integration_test/request_threads_navigation_test.dart)
         browser_dimension="390x844" ;;
+      # Field sheet geometry is pinned to a 375x667 logical viewport.
+      integration_test/constellation_sheet_frames_web_test.dart)
+        browser_dimension="375x810" ;;
       # Asserts a 375x667 app viewport; headless Chrome's toolbar takes 139 px.
       integration_test/constellation_add_person_gestures_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
@@ -411,16 +414,20 @@ for target in "${TARGETS[@]}"; do
     fixture_defines+=(--dart-define="QA_JOINED_PHONE_OWNER=$STEP_OUTPUT")
   fi
   driver=test_driver/integration_test.dart
-  if [[ "$target" == integration_test/tentura_text_prompt_multiline_web_test.dart ]]; then
-    driver=test_driver/tentura_text_prompt_multiline_web.dart
-  fi
+  case "$target" in
+    integration_test/tentura_text_prompt_multiline_web_test.dart)
+      driver=test_driver/tentura_text_prompt_multiline_web.dart ;;
+    integration_test/constellation_sheet_frames_web_test.dart)
+      driver=test_driver/constellation_sheet_frames_web.dart ;;
+  esac
   build_mode=()
-  if [[ "$target" == integration_test/sheet_pilot_interaction_web_test.dart ]]; then
-    # This pilot shares fixtures under test/. DDC's virtual root cannot
-    # resolve its imports from integration_test/ into that sibling tree.
-    build_mode+=(--profile)
-    log "using a profile build for the sheet pilot"
-  fi
+  case "$target" in
+    integration_test/sheet_pilot_interaction_web_test.dart | \
+    integration_test/constellation_sheet_frames_web_test.dart)
+      # These scenarios share sibling test/ fixtures outside DDC's virtual root.
+      build_mode+=(--profile)
+      log "using a profile build for shared test fixtures" ;;
+  esac
   log "=== flutter drive: $target (browser $browser_dimension)"
   if run_step bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
     "${build_mode[@]}" \
