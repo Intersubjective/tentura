@@ -10,9 +10,9 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/other_profile_availability_line.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
 
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -173,9 +173,10 @@ class GraphPersonContextPanel extends StatelessWidget {
         ),
         ?subtitle,
         SizedBox(height: tt.rowGap),
-        _OtherProfileAvailabilityLine(
+        OtherProfileAvailabilityLine(
           profile: profile,
           todayUtc: todayUtc,
+          padding: EdgeInsets.only(bottom: tt.rowGap),
         ),
         // Between the primary action (1) and request options (2) in tab
         // order, matching the old trust button's place.
@@ -402,35 +403,6 @@ class GraphPersonContextPanel extends StatelessWidget {
     }
 
     return children;
-  }
-}
-
-class _OtherProfileAvailabilityLine extends StatelessWidget {
-  const _OtherProfileAvailabilityLine({
-    required this.profile,
-    required this.todayUtc,
-  });
-
-  final Profile profile;
-  final DateTime todayUtc;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = otherAvailabilityStatusLine(
-      L10n.of(context)!,
-      profile.availability,
-      todayUtc,
-    );
-    if (line == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: EdgeInsets.only(bottom: context.tt.rowGap),
-      child: TenturaStatusText(
-        line,
-        maxLines: null,
-      ),
-    );
   }
 }
 

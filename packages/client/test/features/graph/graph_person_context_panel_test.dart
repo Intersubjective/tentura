@@ -23,6 +23,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/other_profile_availability_line.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/avatar_rating_paints.dart';
@@ -830,7 +831,17 @@ void main() {
       );
 
       final l10n = lookupL10n(const Locale('en'));
-      expect(find.text(l10n.availabilityLimitedTitle), findsOneWidget);
+      final status = find.descendant(
+        of: find.byType(OtherProfileAvailabilityLine),
+        matching: find.byType(TenturaStatusText),
+      );
+      expect(
+        find.descendant(
+          of: status,
+          matching: find.text(l10n.availabilityLimitedTitle),
+        ),
+        findsOneWidget,
+      );
       expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
       expect(find.text(l10n.profileRequestOptions), findsNothing);
     });

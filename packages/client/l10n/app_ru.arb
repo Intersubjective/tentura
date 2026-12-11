@@ -3364,15 +3364,6 @@
     "description": "Заголовок экрана истории уведомлений (#1067)",
     "context": "UpdatesScreen"
   },
-  "activityWatchingDigest": "{count, plural, one{Обновился {count} запрос, за которым вы следите} few{Обновились {count} запроса, за которыми вы следите} many{Обновились {count} запросов, за которыми вы следите} other{Обновились {count} запроса, за которыми вы следите}}",
-  "@activityWatchingDigest": {
-    "context": "InboxScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "activityEventMore": "{count, plural, one{ещё {count}} few{ещё {count}} many{ещё {count}} other{ещё {count}}}",
   "@activityEventMore": {
     "context": "InboxScreen",
@@ -4069,7 +4060,6 @@
   "beaconHudNeedsResponse": "Нужен ответ",
   "beaconHudWaitingForReviews": "Ждём итогов от участников",
   "beaconCtaEditHelpOffer": "Изменить предложение помощи",
-  "beaconCtaReadOnly": "Только просмотр",
   "beaconHeaderWatch": "Следить",
   "beaconHeaderStopWatching": "Не следить",
   "beaconHeaderUpdateHelpOffer": "Изменить предложение помощи",
@@ -4234,11 +4224,6 @@
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"
   },
   "beaconRoomOpen": "Обсуждение",
-  "beaconRoomBackToChat": "К обсуждению",
-  "@beaconRoomBackToChat": {
-    "context": "BeaconViewScreen",
-    "description": "Возврат из вложенного обсуждения элемента в основной чат."
-  },
   "beaconFactsSheetTitle": "Закреплённые факты",
   "beaconFactsSheetEmpty": "Пока нет закреплённых фактов.",
   "beaconFactsAddFact": "Добавить факт",

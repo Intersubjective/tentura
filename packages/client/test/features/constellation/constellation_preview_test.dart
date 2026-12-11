@@ -659,58 +659,32 @@ void main() {
       expect(find.text(l10n.constellationNotReferral), findsOneWidget);
     });
 
-    testWidgets('label widget renders no forbidden strings', (tester) async {
-      await tester.pumpPeopleTagsWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: TenturaResponsiveScope(
-            child: Scaffold(
-              body: ConstellationRequestLabel(
-                request: _request(
-                  id: 'r1',
-                  status: 8,
-                  held: ConstellationHeldState.offered,
-                  startAt: DateTime.utc(2026, 9, 13, 18),
-                ),
-                now: DateTime.utc(2026, 9, 13, 12),
-              ),
-            ),
-          ),
-        ),
+    test('request label text and annotation contain no forbidden strings', () {
+      final request = _request(
+        id: 'r1',
+        status: 8,
+        held: ConstellationHeldState.offered,
+        startAt: DateTime.utc(2026, 9, 13, 18),
       );
-      await tester.pump();
-
-      _assertNoForbiddenCopy(_allRenderedStrings(tester));
+      _assertNoForbiddenCopy([
+        constellationRequestLabelText(
+          l10n,
+          request,
+          now: DateTime.utc(2026, 9, 13, 12),
+        ),
+        ?constellationHeldAnnotation(l10n, request),
+      ]);
     });
   });
 
   group('held request annotation', () {
-    testWidgets('held request label shows annotation and stays visible', (
+    testWidgets('held request preview shows annotation and stays visible', (
       tester,
     ) async {
-      final request = _request(
-        id: 'held',
-        held: ConstellationHeldState.offered,
-        status: 0,
+      await _pumpPreview(
+        tester,
+        request: _request(id: 'held', held: ConstellationHeldState.offered),
       );
-
-      await tester.pumpPeopleTagsWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: TenturaResponsiveScope(
-            child: Scaffold(
-              body: ConstellationRequestLabel(request: request),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
 
       expect(find.textContaining('Borrow a drill'), findsOneWidget);
       expect(find.text(l10n.constellationHeldOffered), findsOneWidget);

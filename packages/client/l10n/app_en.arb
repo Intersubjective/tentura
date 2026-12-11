@@ -3646,17 +3646,8 @@
     "description": "App bar title on the notification history screen (#1067)",
     "context": "UpdatesScreen"
   },
-  "activityWatchingDigest": "{count, plural, one{{count} request you follow was updated} other{{count} requests you follow were updated}}",
   "activityEventMore": "{count, plural, one{1 more update} other{{count} more updates}}",
   "@activityEventMore": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@activityWatchingDigest": {
-    "context": "InboxScreen",
     "placeholders": {
       "count": {
         "type": "int"
@@ -4506,7 +4497,6 @@
   "beaconHudNeedsResponse": "Needs response",
   "beaconHudWaitingForReviews": "Waiting on the final check",
   "beaconCtaEditHelpOffer": "Edit help offer",
-  "beaconCtaReadOnly": "Read only",
   "beaconHeaderWatch": "Follow",
   "beaconHeaderStopWatching": "Unfollow",
   "beaconHeaderUpdateHelpOffer": "Update help offer",
@@ -4681,11 +4671,6 @@
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"
   },
   "beaconRoomOpen": "Discussion",
-  "beaconRoomBackToChat": "Back to Discussion",
-  "@beaconRoomBackToChat": {
-    "context": "BeaconViewScreen",
-    "description": "Returns from a nested item thread to the main room chat column."
-  },
   "beaconFactsSheetTitle": "Pinned facts",
   "beaconFactsSheetEmpty": "No pinned facts yet.",
   "beaconFactsAddFact": "Add fact",

@@ -14,7 +14,6 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/browser_context_menu_hold.dart';
 import 'package:tentura/ui/widget/coordination_item_presenter.dart';
 import 'package:tentura/ui/widget/coordination_item_card_chrome.dart';
-import 'package:tentura/ui/widget/tentura_focus_semantics.dart';
 
 String _threadItemKindLabel(L10n l10n, CoordinationItem item) =>
     switch (item.kind) {
@@ -89,71 +88,6 @@ class ThreadDetail extends StatelessWidget {
                   postForwardPolicyOpen: postForwardPolicyOpen,
                   postNow: postNow,
                   closureHadNoFinalCheck: closureHadNoFinalCheck,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Compact header for a nested thread inside the ops|room split column.
-class ThreadDetailColumnChrome extends StatelessWidget {
-  const ThreadDetailColumnChrome({
-    required this.onBack,
-    required this.titleFallback,
-    required this.thread,
-    super.key,
-  });
-
-  final VoidCallback onBack;
-  final String titleFallback;
-  final RequestThread thread;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final tt = context.tt;
-    final scheme = theme.colorScheme;
-
-    return Material(
-      color: scheme.surface,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: tt.divider),
-          ),
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: tt.tightGap,
-            vertical: tt.tightGap,
-          ),
-          child: Row(
-            children: [
-              // #415: the label wrapper carries the button's focus state.
-              TenturaFocusSemantics(
-                builder: (_, focused) => Semantics(
-                  label: l10n.beaconRoomBackToChat,
-                  button: true,
-                  focused: focused,
-                  child: ExcludeSemantics(
-                    child: IconButton(
-                      tooltip: l10n.beaconRoomBackToChat,
-                      onPressed: onBack,
-                      icon: const Icon(Icons.arrow_back),
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: ThreadDetailTitle(
-                  fallback: titleFallback,
-                  item: thread.item,
-                  kind: thread.kind,
                 ),
               ),
             ],

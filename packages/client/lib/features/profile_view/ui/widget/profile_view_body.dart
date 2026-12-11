@@ -10,11 +10,11 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
-import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
 import 'package:tentura/ui/util/profile_presence_line.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/other_profile_availability_line.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 import 'package:tentura/ui/widget/trust_info_sheet.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
@@ -114,9 +114,10 @@ class ProfileViewBody extends StatelessWidget {
                   },
                 ),
                 if (!isSelf && profile.id.isNotEmpty) ...[
-                  _OtherProfileAvailabilityLine(
+                  OtherProfileAvailabilityLine(
                     profile: profile,
                     todayUtc: todayUtc,
+                    padding: kPaddingSmallT,
                   ),
                   _ProfileTrustRelationLine(l10n: l10n, profile: profile),
                   _ProfileVisibilitySection(
@@ -153,35 +154,6 @@ class ProfileViewBody extends StatelessWidget {
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-class _OtherProfileAvailabilityLine extends StatelessWidget {
-  const _OtherProfileAvailabilityLine({
-    required this.profile,
-    required this.todayUtc,
-  });
-
-  final Profile profile;
-  final DateTime todayUtc;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = otherAvailabilityStatusLine(
-      L10n.of(context)!,
-      profile.availability,
-      todayUtc,
-    );
-    if (line == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: kPaddingSmallT,
-      child: TenturaStatusText(
-        line,
-        maxLines: null,
       ),
     );
   }

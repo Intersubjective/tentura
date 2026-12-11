@@ -33,7 +33,6 @@ import 'package:tentura/features/inbox/ui/bloc/activity_offers_cubit.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_offer_bounded_shell.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
-import 'package:tentura/features/inbox/ui/widget/activity_watching_digest_row.dart';
 import 'package:tentura/features/inbox/ui/widget/for_you_empty_state.dart';
 import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/features/attention/ui/widget/request_attention_timeline_sheet.dart';
@@ -1032,7 +1031,10 @@ void main() {
     // `isInUnreadView` membership and its home in the overflow menu's
     // Watching collection; the primary stream does not draw it. Pinned in
     // `for_you_stream_entries_test.dart`, both halves together.
-    expect(find.byType(ActivityWatchingDigestRow), findsNothing);
+    expect(
+      find.byKey(TestIds.key(TestIds.activityWatchingDigest)),
+      findsNothing,
+    );
     // CHANGES IN #189 rev 2: the card draws its events as zones — a «вам»
     // row per sender and one change line — with the footer opening the
     // Timeline (D-171-5b). A general child is the change line.

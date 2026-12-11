@@ -68,8 +68,6 @@ void main() {
   test('room tab and its chat labels say discussion, en and ru', () {
     expect(en['labelBeaconTabChat'], 'Discussion');
     expect(ru['labelBeaconTabChat'], 'Обсуждение');
-    expect(en['beaconRoomBackToChat'], 'Back to Discussion');
-    expect(ru['beaconRoomBackToChat'], 'К обсуждению');
     expect(en['beaconRoomFactCardActionQuoteInChat'], 'Quote in discussion');
     expect(
       ru['beaconRoomFactCardActionQuoteInChat'],
@@ -82,7 +80,6 @@ void main() {
     expect(ru['beaconOutcomeReadOnlyNote'], contains('обсуждение'));
     for (final key in [
       'labelBeaconTabChat',
-      'beaconRoomBackToChat',
       'beaconRoomFactCardActionQuoteInChat',
       'beaconOutcomeReadOnlyNote',
     ]) {

@@ -329,35 +329,6 @@ class _HudActionButton extends StatelessWidget {
   }
 }
 
-/// Read-only lifecycle pill (legacy beacon detail strip).
-class BeaconCardPillReadOnly extends StatelessWidget {
-  const BeaconCardPillReadOnly({required this.l10n, super.key});
-
-  final L10n l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: TenturaSpacing.cardPadding,
-        vertical: TenturaSpacing.iconText,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-      ),
-      child: Text(
-        l10n.beaconCtaReadOnly,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-}
-
 /// Avatar in the HUD lead column, "By `<name>`" on the HUD text keyline.
 class _AuthorLine extends StatelessWidget {
   const _AuthorLine({

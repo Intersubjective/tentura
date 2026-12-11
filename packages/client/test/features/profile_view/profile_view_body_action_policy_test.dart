@@ -30,6 +30,7 @@ import 'package:tentura/features/profile_view/ui/widget/profile_info_sheet.dart'
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/other_profile_availability_line.dart';
 
 import '../../support/avatar_rating_paints.dart';
 import '../../support/test_realtime_sync.dart';
@@ -729,24 +730,69 @@ void main() {
       );
     });
 
-    testWidgets('limited shows neutral status line and keeps Send primary', (
-      tester,
-    ) async {
-      const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-      const subject = Profile(
-        id: 'U-peer',
-        displayName: 'Peer',
-        score: 1,
-        rScore: 1,
-        availability: Availability(isLimited: true),
-      );
-      await pumpBody(tester, subject: subject, viewer: viewer);
+    for (final isLimited in [true, false]) {
+      testWidgets(
+        'wire profile availability (limited: $isLimited) keeps Send primary',
+        (tester) async {
+          await usePhoneSurface(tester);
+          const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
+          const subject = Profile(
+            id: 'U-peer',
+            displayName: 'Peer',
+            score: 1,
+            rScore: 1,
+          );
+          final sent = <WireSent>[];
+          await tester.runAsync(() async {
+            await withRemoteWire(
+              {'UserFetchById': profileReachWire(subject, limited: isLimited)},
+              sent,
+              (remote) async {
+                await harness.dispose();
+                harness = _ProfileViewBodyHarness(
+                  profiles: ProfileRepository(remote),
+                )..start(id: subject.id, autoFetch: false);
+                await harness.cubit.fetch().timeout(const Duration(seconds: 5));
+              },
+            );
+          });
+          expect(sent.single.operationName, 'UserFetchById');
+          expect(harness.cubit.state.loadError, isNull);
+          expect(harness.cubit.state.profile.availability.isLimited, isLimited);
 
-      final l10n = lookupL10n(const Locale('en'));
-      expect(find.text(l10n.availabilityLimitedTitle), findsOneWidget);
-      expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
-      expect(find.text(l10n.profileRequestOptions), findsNothing);
-    });
+          const locale = Locale('ru');
+          await pumpLoadedBody(
+            tester,
+            viewer: viewer,
+            locale: locale,
+            textScaler: const TextScaler.linear(1.3),
+          );
+
+          final l10n = lookupL10n(locale);
+          final line = find.byType(OtherProfileAvailabilityLine);
+          expect(line, findsOneWidget);
+          final status = find.descendant(
+            of: line,
+            matching: find.byType(TenturaStatusText),
+          );
+          if (isLimited) {
+            expect(
+              find.descendant(
+                of: status,
+                matching: find.text(l10n.availabilityLimitedTitle),
+              ),
+              findsOneWidget,
+            );
+          } else {
+            expect(status, findsNothing);
+            expect(tester.getSize(line).height, 0);
+          }
+          expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
+          expect(find.text(l10n.profileRequestOptions), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
 
     testWidgets(
       'paused mutual MR removes send doors but keeps secondary Trust',
