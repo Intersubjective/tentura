@@ -9,8 +9,9 @@ import 'package:tentura_server/env.dart';
 
 /// Directional `vote_user` batch lookup against live Postgres.
 Future<void> main() async {
-  final postgresReachable = await _canConnectPostgres();
-  var skipReason = postgresReachable ? false : 'local Postgres not reachable';
+  // Skipped when the shared local database is unreachable or has not been
+  // migrated to a schema that has public.vote_user (CI migrates a fresh one).
+  final skipReason = await _localPostgresSkipReason() ?? false;
 
   late TenturaDb db;
   late VoteUserFriendshipLookup lookup;
@@ -149,13 +150,24 @@ Env _testEnv() => Env(
   genealogyNodeKeySecret: 'test-genealogy-secret',
 );
 
-Future<bool> _canConnectPostgres() async {
+Future<String?> _localPostgresSkipReason() async {
   try {
     final db = TenturaDb(_testEnv());
-    await db.customSelect('SELECT 1').getSingle();
-    await db.close();
-    return true;
+    try {
+      await db.customSelect('SELECT 1').getSingle();
+      final migrated = await db
+          .customSelect(
+            "SELECT to_regclass('public.vote_user') IS NOT NULL AS ok",
+          )
+          .getSingle();
+      if (!migrated.read<bool>('ok')) {
+        return 'public.vote_user is not migrated in the local database';
+      }
+    } finally {
+      await db.close();
+    }
+    return null;
   } catch (_) {
-    return false;
+    return 'local Postgres not reachable';
   }
 }
