@@ -9,18 +9,18 @@ import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
+import '../../support/search_field_expectations.dart';
 import '../../support/beacon_create_case_factory.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 // #741 (ichorid 2026-11-02): typing was still lost after the search's clear ×
-// in the Requirements sheet and in Edit labels. Inside CapabilitySearchField,
-// so both screens get it:
+// in the Requirements sheet and in Edit labels. Both screens need these
+// guarantees:
 // 1. the × stays mounted, disabled, while the field is empty (a pointer left
 //    on it keeps its tooltip and the typing focus);
 // 2. the field is its own semantics node (Semantics(container: true)).
@@ -30,20 +30,21 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _sizes = {'375x667': Size(375, 667), 'desktop': Size(1280, 800)};
 const _locales = [Locale('ru'), Locale('en')];
-const _semanticsKey = Key('Capability.SearchField.Semantics');
 const _rowKey = Key('BeaconCreate.RequirementsRow');
 
 Finder _chip(CapabilityTag tag) =>
     find.byKey(TestIds.key(TestIds.capabilityChip(tag.slug)));
 
-Finder _field() => find.byKey(CapabilitySearchField.fieldKey);
+Finder capabilitySearchField(L10n l10n) => find.byWidgetPredicate(
+  (widget) =>
+      widget is TextField &&
+      (widget.decoration?.labelText == l10n.capabilitySearchLabel ||
+          widget.decoration?.hintText == l10n.capabilitySearchLabel),
+  description: 'the capability search editor',
+);
 
-bool _fieldHasFocus(WidgetTester tester) => tester
-    .widget<EditableText>(
-      find.descendant(of: _field(), matching: find.byType(EditableText)),
-    )
-    .focusNode
-    .hasFocus;
+bool _fieldHasFocus(WidgetTester tester, Finder field) =>
+    tester.widget<EditableText>(searchEditable(field)).focusNode.hasFocus;
 
 IconButton _clearButton(WidgetTester tester, String clear) =>
     tester.widget<IconButton>(
@@ -75,46 +76,80 @@ Future<void> _typeClearType(
   required L10n l10n,
   required PointerDeviceKind pointer,
 }) async {
+  final field = capabilitySearchField(l10n);
   final clear = l10n.capabilitySearchClear;
+  final journey = SearchClearJourney(tester, field, label: clear);
+  Set<CapabilityTag> visibleChips() => {
+    for (final tag in CapabilityTag.values)
+      if (_chip(tag).evaluate().isNotEmpty) tag,
+  };
+  final initialChips = visibleChips();
+  expect(
+    initialChips,
+    contains(CapabilityTag.transport),
+  );
+  expectSearchLabel(tester, field, l10n.capabilitySearchLabel);
 
   // Empty: the × is there, disabled, with its label.
   expect(find.byTooltip(clear), findsOneWidget);
   expect(_clearButton(tester, clear).onPressed, isNull);
 
-  await tester.showKeyboard(_field());
+  await tester.showKeyboard(field);
   tester.testTextInput.enterText(CapabilityTag.calls.labelOf(l10n));
   await tester.pumpAndSettle();
   expect(_chip(CapabilityTag.calls), findsOneWidget);
   expect(_chip(CapabilityTag.transport), findsNothing);
   expect(_clearButton(tester, clear).onPressed, isNotNull);
 
-  await tester.tap(find.byTooltip(clear), kind: pointer);
+  expectSearchLabel(tester, field, l10n.capabilitySearchLabel);
+  await journey.tap(kind: pointer);
   await tester.pumpAndSettle();
-  expect(tester.widget<TextField>(_field()).controller!.text, isEmpty);
+  expect(tester.widget<TextField>(field).controller!.text, isEmpty);
   // Still mounted, now disabled; the field still has the typing focus.
   expect(find.byTooltip(clear), findsOneWidget);
   expect(_clearButton(tester, clear).onPressed, isNull);
-  expect(_fieldHasFocus(tester), isTrue);
+  expect(_fieldHasFocus(tester, field), isTrue);
+
+  expect(visibleChips(), initialChips);
+  final reset = journey.resetExpectation();
 
   // Typing again reaches the field with no click on it.
   tester.testTextInput.enterText(CapabilityTag.money.labelOf(l10n));
   await tester.pumpAndSettle();
-  expect(_fieldHasFocus(tester), isTrue);
+  expect(_fieldHasFocus(tester, field), isTrue);
   expect(
-    tester.widget<TextField>(_field()).controller!.text,
+    tester.widget<TextField>(field).controller!.text,
     CapabilityTag.money.labelOf(l10n),
   );
   expect(_chip(CapabilityTag.money), findsOneWidget);
   expect(_chip(CapabilityTag.transport), findsNothing);
   expect(tester.takeException(), isNull);
+  reset();
 }
 
 void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
-  final container = find.byKey(_semanticsKey);
+  final field = capabilitySearchField(l10n);
+  final clear = find.descendant(
+    of: field,
+    matching: find.byTooltip(l10n.capabilitySearchClear),
+  );
+  expect(clear, findsOneWidget);
+  final editable = tester.getSemantics(searchEditable(field));
+  final clearNode = tester.getSemantics(clear);
+  expect(editable, isNot(same(clearNode)));
+  expect(editable.getSemanticsData().flagsCollection.isTextField, isTrue);
+
+  // The closest explicit semantics boundary encloses both controls, without
+  // merging the editable and the suffix action into a single node.
+  final container = find
+      .ancestor(
+        of: field,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.container,
+        ),
+      )
+      .first;
   expect(container, findsOneWidget);
-  expect(tester.widget<Semantics>(container).container, isTrue);
-  expect(find.descendant(of: container, matching: _field()), findsOneWidget);
-  // The field's node sits under the container's own node, with the × beside.
   final node = tester.getSemantics(container);
   final flags = <SemanticsNode>[];
   void walk(SemanticsNode n) {
@@ -126,6 +161,7 @@ void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
   }
 
   walk(node);
+  expect(flags, containsAll([editable, clearNode]));
   expect(
     flags.where((n) => n.getSemanticsData().flagsCollection.isTextField),
     hasLength(1),
@@ -136,6 +172,58 @@ void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
     ),
     hasLength(1),
   );
+  expectSharedSearch(field);
+}
+
+Future<void> openRequirementsSearch(
+  WidgetTester tester,
+  Locale locale,
+  Size size,
+  BeaconCreateCubit cubit,
+) async {
+  await _useSize(tester, size);
+  await tester.pumpWidget(
+    _app(
+      locale,
+      BlocProvider<BeaconCreateCubit>.value(
+        value: cubit,
+        child: const Form(child: InfoTab()),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.byKey(_rowKey));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(_rowKey));
+  await tester.pumpAndSettle();
+  expect(find.byType(DraggableScrollableSheet), findsOneWidget);
+}
+
+Future<void> openEditLabelsSearch(
+  WidgetTester tester,
+  Locale locale,
+  Size size,
+) async {
+  await _useSize(tester, size);
+  await tester.pumpWidget(
+    _app(
+      locale,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => EditCapabilitiesDialog.show(
+            context,
+            subjectId: 'U1',
+            subjectName: 'Alice',
+            currentVisible: const [],
+            onSaved: (_, _) {},
+          ),
+          child: const Text('open'),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -155,25 +243,6 @@ void main() {
       await GetIt.I.reset();
     });
 
-    Future<void> open(WidgetTester tester, Locale locale, Size size) async {
-      await _useSize(tester, size);
-      await tester.pumpWidget(
-        _app(
-          locale,
-          BlocProvider<BeaconCreateCubit>.value(
-            value: cubit,
-            child: const Form(child: InfoTab()),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(_rowKey));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(_rowKey));
-      await tester.pumpAndSettle();
-      expect(find.byType(DraggableScrollableSheet), findsOneWidget);
-    }
-
     for (final locale in _locales) {
       for (final size in _sizes.entries) {
         final l10n = lookupL10n(locale);
@@ -185,7 +254,7 @@ void main() {
         testWidgets('$tag: type, clear via ×, type again keeps focus and '
             'filters', (tester) async {
           final semantics = tester.ensureSemantics();
-          await open(tester, locale, size.value);
+          await openRequirementsSearch(tester, locale, size.value, cubit);
           await _typeClearType(tester, l10n: l10n, pointer: pointer);
           semantics.dispose();
         });
@@ -194,7 +263,7 @@ void main() {
           tester,
         ) async {
           final semantics = tester.ensureSemantics();
-          await open(tester, locale, size.value);
+          await openRequirementsSearch(tester, locale, size.value, cubit);
           _expectOwnSemanticsNode(tester, l10n);
           semantics.dispose();
         });
@@ -203,29 +272,6 @@ void main() {
   });
 
   group('Edit labels', () {
-    Future<void> open(WidgetTester tester, Locale locale, Size size) async {
-      await _useSize(tester, size);
-      await tester.pumpWidget(
-        _app(
-          locale,
-          Builder(
-            builder: (context) => TextButton(
-              onPressed: () => EditCapabilitiesDialog.show(
-                context,
-                subjectId: 'U1',
-                subjectName: 'Alice',
-                currentVisible: const [],
-                onSaved: (_, _) {},
-              ),
-              child: const Text('open'),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
-    }
-
     for (final locale in _locales) {
       for (final size in _sizes.entries) {
         final l10n = lookupL10n(locale);
@@ -237,7 +283,7 @@ void main() {
         testWidgets('$tag: type, clear via ×, type again keeps focus and '
             'filters', (tester) async {
           final semantics = tester.ensureSemantics();
-          await open(tester, locale, size.value);
+          await openEditLabelsSearch(tester, locale, size.value);
           await _typeClearType(tester, l10n: l10n, pointer: pointer);
           semantics.dispose();
         });
@@ -246,7 +292,7 @@ void main() {
           tester,
         ) async {
           final semantics = tester.ensureSemantics();
-          await open(tester, locale, size.value);
+          await openEditLabelsSearch(tester, locale, size.value);
           _expectOwnSemanticsNode(tester, l10n);
           semantics.dispose();
         });

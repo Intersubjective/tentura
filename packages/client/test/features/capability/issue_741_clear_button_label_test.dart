@@ -1,54 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
-import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
+import 'package:get_it/get_it.dart';
+
+import 'package:tentura/domain/capability/capability_tag.dart';
+import 'package:tentura/env.dart';
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
+import '../../support/beacon_create_case_factory.dart';
 import '../../support/phone_surface.dart';
-
-// #741 (QA round 2): in Russian the search box's clear (×) button was
-// announced «Удалить текст» — Material's stock clearButtonTooltip. It is the
-// app's own «Очистить поиск» / "Clear search".
+import '../../support/search_field_expectations.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import 'issue_741_search_keeps_typing_test.dart'
+    show capabilitySearchField, openEditLabelsSearch, openRequirementsSearch;
 
 const _cases = [
   (Locale('en'), 'Clear search', 'Clear text'),
   (Locale('ru'), 'Очистить поиск', 'Удалить текст'),
 ];
 
-Widget _app(Locale locale, Widget home) => MaterialApp(
-  builder: (_, child) => TenturaResponsiveScope(child: child!),
-  locale: locale,
-  localizationsDelegates: L10n.localizationsDelegates,
-  supportedLocales: L10n.supportedLocales,
-  theme: TenturaTheme.light(),
-  home: home,
-);
-
 void main() {
   for (final (locale, clear, stock) in _cases) {
-    testWidgets("${locale.languageCode}: the field's × reads «$clear» as "
-        'tooltip and screen-reader label, and empties the search', (
-      tester,
-    ) async {
+    testWidgets('${locale.languageCode}: Requirements Clear has a localized '
+        'tooltip and announcement and resets the search', (tester) async {
       final semantics = tester.ensureSemantics();
-      await usePhoneSurface(tester);
-      var query = '';
-      await tester.pumpWidget(
-        _app(
-          locale,
-          Scaffold(
-            body: CapabilitySearchField(onChanged: (v) => query = v),
-          ),
-        ),
+      GetIt.I.pushNewScope();
+      addTearDown(GetIt.I.popScope);
+      GetIt.I.registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'));
+      final cubit = BeaconCreateCubit(
+        beaconCreateCase: buildBeaconCreateCase(),
+        effects: FakeUiEffectPort(),
       );
-      await tester.enterText(find.byKey(CapabilitySearchField.fieldKey), 'ab');
-      await tester.pump();
-
+      addTearDown(cubit.close);
+      await openRequirementsSearch(tester, locale, kPhoneSurface, cubit);
+      final l10n = lookupL10n(locale);
+      final field = capabilitySearchField(l10n);
+      final journey = SearchClearJourney(tester, field, label: clear);
+      final transport = find.byKey(
+        TestIds.key(TestIds.capabilityChip(CapabilityTag.transport.slug)),
+      );
+      expect(transport, findsOneWidget);
+      await tester.enterText(field, CapabilityTag.calls.labelOf(l10n));
+      await tester.pumpAndSettle();
+      expect(transport, findsNothing);
       expect(find.byTooltip(clear), findsOneWidget);
       expect(find.byTooltip(stock), findsNothing);
-      // What a screen reader announces for the × button.
       expect(
         find.semantics.byPredicate(
           (node) => node.tooltip == clear || node.label == clear,
@@ -61,45 +60,27 @@ void main() {
         ),
         findsNothing,
       );
-
-      await tester.tap(find.byTooltip(clear));
-      await tester.pump();
-      expect(query, isEmpty);
-      // Stays mounted, disabled, once the field is empty (#741 round 3).
+      await journey.tap();
+      await tester.pumpAndSettle();
+      expect(transport, findsOneWidget);
       expect(find.byTooltip(clear), findsOneWidget);
+      journey.expectReset();
       semantics.dispose();
     });
 
-    testWidgets('${locale.languageCode}: Edit labels dialog search × reads '
-        '«$clear»', (tester) async {
-      await usePhoneSurface(tester);
-      await tester.pumpWidget(
-        _app(
-          locale,
-          Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () => EditCapabilitiesDialog.show(
-                  context,
-                  subjectId: 'U1',
-                  subjectName: 'Alice',
-                  currentVisible: const [],
-                  onSaved: (_, _) {},
-                ),
-                child: const Text('open'),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('open'));
+    testWidgets('${locale.languageCode}: Edit labels Clear stays mounted and '
+        'uses the localized tooltip', (tester) async {
+      await openEditLabelsSearch(tester, locale, kPhoneSurface);
+      final field = capabilitySearchField(lookupL10n(locale));
+      final journey = SearchClearJourney(tester, field, label: clear);
+      await tester.enterText(field, 'ab');
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(CapabilitySearchField.fieldKey), 'ab');
-      await tester.pumpAndSettle();
-
       expect(find.byTooltip(clear), findsOneWidget);
       expect(find.byTooltip(stock), findsNothing);
+      await journey.tap();
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      journey.expectReset();
     });
   }
 }

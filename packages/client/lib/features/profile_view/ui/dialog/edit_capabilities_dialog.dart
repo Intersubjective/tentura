@@ -9,7 +9,6 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 
 /// Bottom-sheet modal for editing the viewer's private, subjective capability
 /// view of [subjectId]. Shows all capability slugs currently visible to the viewer,
@@ -144,7 +143,8 @@ class _EditCapabilitiesDialogState extends State<EditCapabilitiesDialog> {
                 ),
               ),
               SizedBox(height: tt.sectionGap),
-              CapabilitySearchField(
+              TenturaSearchField(
+                hintText: l10n.capabilitySearchLabel,
                 onChanged: (q) => setState(() => _query = q),
               ),
               SizedBox(height: tt.rowGap),

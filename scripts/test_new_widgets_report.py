@@ -272,6 +272,36 @@ class NewWidgetsReportTest(unittest.TestCase):
                      ("FooAvatar", FOO_AVATAR, 1))
         self.assertNotIn("_FooSectionHeader", self.section(result.stdout, "added"))
 
+    def test_strict_gate_accepts_only_the_complete_search_field_consolidation(self):
+        capability = f"{CLIENT_LIB}/features/capability/ui/widget/capability_search_field.dart"
+        updates = f"{CLIENT_LIB}/features/updates/ui/widget/updates_feed_search_field.dart"
+        shared = f"{CLIENT_LIB}/design_system/components/tentura_search_field.dart"
+        self.write(capability, "class CapabilitySearchField extends StatefulWidget {}\n")
+        self.write(updates, "class UpdatesFeedSearchField extends StatelessWidget {}\n")
+        self.commit("Baseline feature search fields")
+        base = self.git("rev-parse", "HEAD").strip()
+
+        self.write(shared, "class TenturaSearchField extends StatefulWidget {}\n")
+        self.git("add", shared)
+        (self.repo / capability).unlink()
+        incomplete = self.run_reuse_gate(base, base)
+        self.assertEqual(incomplete.returncode, 1, incomplete.stdout + incomplete.stderr)
+
+        (self.repo / updates).unlink()
+        complete = self.run_reuse_gate(base, base)
+        self.assertEqual(complete.returncode, 0, complete.stdout + complete.stderr)
+        self.entries(self.section(complete.stdout, "added"),
+                     ("TenturaSearchField", shared, 1))
+        self.entries(self.section(complete.stdout, "removed"),
+                     ("CapabilitySearchField", capability, 1),
+                     ("UpdatesFeedSearchField", updates, 1))
+        self.assertEqual(self.run_reuse_gate(self.base, self.base).returncode, 1)
+
+        self.add_foo_header()
+        self.git("add", FOO_HEADER)
+        extra = self.run_reuse_gate(base, base)
+        self.assertEqual(extra.returncode, 1, extra.stdout + extra.stderr)
+
     def start_lane_task(self):
         self.git("switch", "--quiet", "-C", "lane-client")
         self.git("branch", "--force", "main", self.base)

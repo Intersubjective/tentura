@@ -114,6 +114,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
   bool _submitting = false;
   HelpOfferRefused? _refusal;
   bool _browseOpen = false;
+  String _searchQuery = '';
   bool _browsedFullTaxonomy = false;
 
   static const _maxSelection = kMaxHelpOfferHelpTypes;
@@ -227,7 +228,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
   }
 
   bool _searchHasMatches(L10n l10n) {
-    final query = _searchController.text.trim().toLowerCase();
+    final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) return true;
     for (final tag in CapabilityTag.values) {
       if (tag.labelOf(l10n).toLowerCase().contains(query)) return true;
@@ -372,29 +373,12 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
         ),
         if (_browseOpen) ...[
           SizedBox(height: tt.rowGap),
-          Semantics(
-            identifier: TestIds.helpOfferSearch,
-            child: TextField(
-              key: TestIds.key(TestIds.helpOfferSearch),
-              controller: _searchController,
-              decoration: InputDecoration(
-                labelText: l10n.helpOfferSearchLabel,
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).deleteButtonTooltip,
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {});
-                        },
-                        icon: const Icon(Icons.clear),
-                      ),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
+          TenturaSearchField(
+            semanticsIdentifier: TestIds.helpOfferSearch,
+            fieldKey: TestIds.key(TestIds.helpOfferSearch),
+            controller: _searchController,
+            hintText: l10n.helpOfferSearchLabel,
+            onChanged: (query) => setState(() => _searchQuery = query),
           ),
           SizedBox(height: tt.rowGap),
           if (!_searchHasMatches(l10n))
@@ -407,7 +391,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
               selectedSlugs: _helpTypeSlugs,
               automaticSlugs: widget.automaticSlugs,
               maxSelection: _maxSelection,
-              query: _searchController.text,
+              query: _searchQuery,
               onChanged: (s) => setState(() {
                 _helpTypeSlugs
                   ..clear()

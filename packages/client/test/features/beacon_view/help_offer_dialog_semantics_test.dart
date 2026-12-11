@@ -10,6 +10,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
+import '../../support/search_field_expectations.dart';
 import '../../support/phone_surface.dart';
 
 const _hint = 'How will you help?';
@@ -277,6 +278,11 @@ void main() {
       find.semantics.byLabel(chipLabel).evaluate().single,
       isSemantics(hasSelectedState: true, isSelected: true),
     );
+    final search = find.byKey(TestIds.key(TestIds.helpOfferSearch));
+    await tester.enterText(search, 'software');
+    await tester.pumpAndSettle();
+    _expectNamedTextField(TestIds.helpOfferSearch, 'Search ways to help');
+    expectSharedSearch(search);
     handle.dispose();
   });
 }

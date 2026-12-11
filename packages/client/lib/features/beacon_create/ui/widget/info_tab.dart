@@ -19,7 +19,6 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_discoverability_control.dart';
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 import 'package:tentura/features/context/ui/widget/context_drop_down.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
 
@@ -322,7 +321,8 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                                       ),
                                     ),
                                     SizedBox(height: tt.rowGap),
-                                    CapabilitySearchField(
+                                    TenturaSearchField(
+                                      hintText: l10n.capabilitySearchLabel,
                                       onChanged: (q) =>
                                           setModalState(() => query = q),
                                     ),

@@ -563,7 +563,7 @@ void main() {
             final search = find.byWidgetPredicate(
               (widget) =>
                   widget is TextField &&
-                  widget.decoration?.hintText ==
+                  widget.decoration?.labelText ==
                       people.l10n.contactImportSearch,
             );
             Finder checkbox(String name) => find.byWidgetPredicate(

@@ -10,7 +10,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -156,7 +155,10 @@ void main() {
 
           final search = find.descendant(
             of: _sheet(),
-            matching: find.byKey(CapabilitySearchField.fieldKey),
+            matching: find.descendant(
+              of: find.byType(TenturaSearchField),
+              matching: find.byType(TextField),
+            ),
           );
           await tester.scrollUntilVisible(
             search,

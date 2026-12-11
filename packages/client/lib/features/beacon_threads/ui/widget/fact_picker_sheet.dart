@@ -429,12 +429,9 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
                             unawaited(_picker.setScope(scopes[i])),
                       ),
                     SizedBox(height: tt.rowGap),
-                    TextField(
+                    TenturaSearchField(
                       controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: l10n.factPickerSearchHint,
-                        prefixIcon: const Icon(Icons.search),
-                      ),
+                      hintText: l10n.factPickerSearchHint,
                       onChanged: _picker.setQuery,
                     ),
                     SizedBox(height: tt.rowGap),

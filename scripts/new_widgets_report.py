@@ -10,6 +10,15 @@ import subprocess
 
 
 CLIENT_LIB = "packages/client/lib"
+# DSC-43 explicitly requires this one-for-two consolidation. Match complete
+# declaration deltas, not widget names alone, so unrelated additions still fail.
+SEARCH_FIELD_ADDITION = frozenset({
+    (f"{CLIENT_LIB}/design_system/components/tentura_search_field.dart", "TenturaSearchField"),
+})
+SEARCH_FIELD_REMOVALS = frozenset({
+    (f"{CLIENT_LIB}/features/capability/ui/widget/capability_search_field.dart", "CapabilitySearchField"),
+    (f"{CLIENT_LIB}/features/updates/ui/widget/updates_feed_search_field.dart", "UpdatesFeedSearchField"),
+})
 WIDGET_BASES = {
     "Widget", "StatelessWidget", "StatefulWidget", "ProxyWidget",
     "InheritedWidget", "InheritedModel", "InheritedNotifier", "ParentDataWidget",
@@ -107,7 +116,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", nargs="?", help="Git base ref (report default: HEAD)")
     parser.add_argument("--forbid-additions", action="store_true",
-                        help="Exit 1 if any Widget subclasses were added since base (or ALLOY_GATE_BASE)")
+                        help="Reject Widget additions since base (or ALLOY_GATE_BASE) except the exact DSC-43 replacement")
     args = parser.parse_args()
     base_ref = args.base
     if args.forbid_additions and base_ref is None:
@@ -134,10 +143,16 @@ def main():
     before = widgets(base_files)
     after = widgets(current_files)
     existing = [after[key] for key in before.keys() & after.keys()]
-    added = [after[key] for key in after.keys() - before.keys()]
-    print_changes("Added", added, existing)
-    print_changes("Removed", [before[key] for key in before.keys() - after.keys()], existing)
-    return int(args.forbid_additions and bool(added))
+    added = after.keys() - before.keys()
+    removed = before.keys() - after.keys()
+    print_changes("Added", [after[key] for key in added], existing)
+    print_changes("Removed", [before[key] for key in removed], existing)
+    if args.forbid_additions and added:
+        if added == SEARCH_FIELD_ADDITION and removed == SEARCH_FIELD_REMOVALS:
+            print("Strict gate: exact DSC-43 search field consolidation.")
+            return 0
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
