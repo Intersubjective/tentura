@@ -148,12 +148,9 @@ TRUSTED_PROXY_CIDRS=172.19.0.0/16
 
 # === AGENT API (MCP + OAuth, off by default) ===
 # Both reach the container through compose.prod.yaml. When on, /mcp and the
-# OAuth routes are registered (404 when off). Before turning it on for a host
-# other than tentura.io, register that host's resource (m0365 seeds only
-# https://tentura.io/mcp):
-#   INSERT INTO public.oauth_resource (uri, scopes)
-#   SELECT 'https://<SERVER_NAME>/mcp', scopes FROM public.oauth_resource
-#   WHERE uri = 'https://tentura.io/mcp';
+# OAuth routes are registered (404 when off). On startup the server registers
+# its own /mcp resource using the origin of SERVER_NAME, with the canonical
+# scopes unless that resource already has scopes configured.
 # AGENT_API_ENABLED=true
 # AGENT_TERMS_VERSION=1
 

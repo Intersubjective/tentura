@@ -175,6 +175,20 @@ WHERE client.kind = 'dcr'
   }
 
   @override
+  Future<void> ensureResource(Uri uri) async {
+    await _db.customUpdate(
+      r'''
+INSERT INTO public.oauth_resource (uri, scopes)
+SELECT $1, scopes FROM public.oauth_resource WHERE uri = 'https://tentura.io/mcp'
+ON CONFLICT (uri) DO NOTHING
+''',
+      variables: [Variable(uri.toString())],
+      updates: {_db.oAuthResources},
+      updateKind: UpdateKind.insert,
+    );
+  }
+
+  @override
   Future<OAuthResource?> readResource(String uri) async {
     final row = await (_db.select(
       _db.oAuthResources,

@@ -34,6 +34,10 @@ abstract interface class AgentAuthRepositoryPort {
   });
 
   Future<void> deleteUnusedDynamicClients({required DateTime unusedSince});
+
+  /// Registers a missing resource with canonical scopes, without changing
+  /// scopes already registered for that URI.
+  Future<void> ensureResource(Uri uri);
   Future<OAuthResource?> readResource(String uri);
 
   Future<void> createGrant(AgentConsent consent);

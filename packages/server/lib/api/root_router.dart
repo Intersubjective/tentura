@@ -162,6 +162,16 @@ class RootRouter {
     OAuthDiscoveryController.revokePath,
   };
 
+  late final _issuer = Uri.parse(_env.serverUri.origin);
+  late final _mcpResource = _issuer.resolve(_mcpPath);
+
+  @postConstruct
+  Future<void> registerMcpResource() async {
+    if (_env.agentApiEnabled) {
+      await GetIt.I<AgentAuthRepositoryPort>().ensureResource(_mcpResource);
+    }
+  }
+
   static McpDeveloperAccess _developerAccess(
     String token,
     Future<Uri> Function(String) issueLoginUrl,
@@ -393,9 +403,8 @@ class RootRouter {
         'DEV_MCP_ENABLED requires ENVIRONMENT=dev and a DEV_MCP_TOKEN of at least 32 characters',
       );
     }
-    late final issuer = Uri.parse(_env.serverUri.origin);
     late final publicOrigin = _env.publicOrigin.isEmpty
-        ? issuer
+        ? _issuer
         : Uri.parse(_env.publicOrigin);
     late final devLogin = DevLoginController(
       publicOrigin,
@@ -435,7 +444,7 @@ class RootRouter {
       secret: _env.privateKey.seed,
     );
     late final mcp = McpStubController(
-      resource: issuer.resolve(_mcpPath),
+      resource: _mcpResource,
       publicOrigin: publicOrigin,
       resources: resources,
       bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
@@ -463,10 +472,10 @@ class RootRouter {
         ..get('$devLoginPath<token>', devLogin.redeem);
     }
     if (_env.agentApiEnabled) {
-      late final discovery = OAuthDiscoveryController(issuer, resources);
+      late final discovery = OAuthDiscoveryController(_issuer, resources);
       late final authorize = OAuthAuthorizeController(
         oauthAuthorize,
-        issuer,
+        _issuer,
         _authEmailController,
         needInvite: _env.isNeedInvite,
         googleEnabled: _authGoogleController.isConfigured,

@@ -17,6 +17,19 @@ import '../support/disposable_pg_target.dart';
 const _authorizationServer = '/.well-known/oauth-authorization-server';
 const _protectedResource = '/.well-known/oauth-protected-resource';
 const _secondResourcePath = '/calendar';
+const _canonicalResource = 'https://tentura.io/mcp';
+const _defaultScopes = [
+  'tentura.read',
+  'profile.write',
+  'discussions.read',
+  'discussions.write',
+  'people.write',
+  'field.write',
+  'requests.write',
+  'admission.write',
+  'trust.write',
+];
+const _customScopes = ['tentura.read', 'discussions.read'];
 
 const _endpointPaths = {
   'authorization_endpoint': '/oauth/authorize',
@@ -31,6 +44,11 @@ DisposablePgTarget _target(String name) =>
       defaultNamePrefix: 'tentura_test_agent_discovery_$name',
     );
 
+Future<Result> _resourceRows(Connection writer, String uri) => writer.execute(
+  Sql.named('SELECT uri, scopes FROM public.oauth_resource WHERE uri = @uri'),
+  parameters: {'uri': uri},
+);
+
 Future<void> main() async {
   final enabledTarget = _target('on');
   final skip = await pgSkipReason(enabledTarget);
@@ -41,22 +59,171 @@ Future<void> main() async {
 
   late Handler handler;
 
-  Future<Response> send(String method, String path) async => handler(
-    Request(method, agentClientTestOrigin.resolve(path)),
-  );
+  Future<Response> send(String method, String path, {Uri? serverUri}) async =>
+      handler(
+        Request(method, (serverUri ?? agentClientTestOrigin).resolve(path)),
+      );
 
-  Future<Map<String, Object?>> getMetadata(String path) async {
-    final response = await send('GET', path);
+  Future<Map<String, Object?>> getMetadata(
+    String path, {
+    Uri? serverUri,
+  }) async {
+    final response = await send('GET', path, serverUri: serverUri);
     final body = await response.readAsString();
     expect(response.statusCode, 200, reason: 'GET $path returned $body');
     expect(
       response.headers['content-type']?.split(';').first.trim(),
       'application/json',
-      reason: path,
+      reason: 'GET $path response media type',
     );
     final metadata = jsonDecode(body);
     expect(metadata, isA<Map<String, Object?>>());
     return metadata as Map<String, Object?>;
+  }
+
+  Future<void> startRouter() async {
+    handler = (await getIt.getAsync<RootRouter>()).routeHandler();
+  }
+
+  group('OAuth discovery on a fresh database', () {
+    final serverUri = agentClientTestOrigin;
+    final origin = serverUri.origin;
+    final resource = '$origin/mcp';
+
+    Connection Function() provision(DisposablePgTarget target) {
+      late Connection writer;
+      setUpAll(() async {
+        writer = await setUpAgentClientDatabase(target, serverUri: serverUri);
+      });
+      return () => writer;
+    }
+
+    group('startup registration before any discovery request', () {
+      final writer = provision(_target('fresh'));
+
+      test(
+        'startup preserves the canonical resource and its default scopes',
+        () async {
+          await startRouter();
+          final canonical = await _resourceRows(writer(), _canonicalResource);
+          expect(canonical, hasLength(1));
+          expect(canonical.single[1], unorderedEquals(_defaultScopes));
+        },
+      );
+
+      test(
+        'startup registers exactly one local MCP resource with canonical scopes',
+        () async {
+          await startRouter();
+          final canonical = await _resourceRows(writer(), _canonicalResource);
+          final local = await _resourceRows(writer(), resource);
+          expect(
+            local,
+            hasLength(1),
+            reason: 'startup should register $resource',
+          );
+          expect(local.single[0], resource);
+          expect(
+            local.single[1],
+            unorderedEquals(canonical.single[1]! as List),
+          );
+        },
+      );
+    });
+
+    group('protected resource endpoints', () {
+      provision(_target('fresh_discovery'));
+      setUpAll(startRouter);
+
+      for (final path in [_protectedResource, '$_protectedResource/mcp']) {
+        test(
+          'GET $path advertises the local MCP resource and default scopes',
+          () async {
+            final metadata = await getMetadata(
+              path,
+              serverUri: serverUri,
+            );
+            expect(metadata['resource'], resource);
+            expect(metadata['authorization_servers'], [origin]);
+            expect(
+              metadata['scopes_supported'],
+              unorderedEquals(_defaultScopes),
+            );
+          },
+        );
+      }
+    });
+
+    group('repeated server startup', () {
+      final target = _target('fresh_restart');
+      final writer = provision(target);
+
+      test(
+        'restarting against the same database leaves one local MCP resource',
+        () async {
+          final configuredUri = getIt<Env>().serverUri;
+          await startRouter();
+          final afterFirstStartup = await _resourceRows(writer(), resource);
+
+          await getIt.reset();
+          await configureAgentClientTestDependencies(
+            target.databaseEnv,
+            serverUri: configuredUri,
+          );
+          await startRouter();
+
+          final afterRestart = await _resourceRows(writer(), resource);
+          expect(
+            afterRestart,
+            hasLength(1),
+            reason: 'after the second startup',
+          );
+          expect(
+            afterFirstStartup,
+            hasLength(1),
+            reason: 'after the first startup',
+          );
+        },
+      );
+    });
+  });
+
+  for (final (label, path, targetName) in [
+    ('a trailing slash', '/', 'trailing_slash'),
+    ('a path', '/nested/path', 'nested_path'),
+  ]) {
+    group('OAuth discovery for a server URI with a port and $label', () {
+      const origin = 'https://dev.tentura.test:8443';
+      const resource = '$origin/mcp';
+      final serverUri = Uri.parse('$origin$path');
+      late Connection writer;
+
+      setUpAll(() async {
+        writer = await setUpAgentClientDatabase(
+          _target(targetName),
+          serverUri: serverUri,
+        );
+        handler = (await getIt.getAsync<RootRouter>()).routeHandler();
+      });
+
+      test('startup registers the MCP resource at the origin', () async {
+        expect(
+          await _resourceRows(writer, resource),
+          hasLength(1),
+          reason: 'startup should register $resource',
+        );
+      });
+
+      test('discovery advertises the MCP resource at the origin', () async {
+        final metadata = await getMetadata(
+          _protectedResource,
+          serverUri: serverUri,
+        );
+        expect(metadata['resource'], resource);
+        expect(metadata['authorization_servers'], [origin]);
+        expect(metadata['scopes_supported'], unorderedEquals(_defaultScopes));
+      });
+    });
   }
 
   group('OAuth discovery with the agent API enabled', () {
@@ -79,7 +246,7 @@ ON CONFLICT (uri) DO UPDATE SET scopes = EXCLUDED.scopes
     setUpAll(() async {
       writer = await setUpAgentClientDatabase(enabledTarget);
       origin = getIt<Env>().serverUri.origin;
-      await registerResource('/mcp', ['tentura.read', 'discussions.read']);
+      await registerResource('/mcp', _customScopes);
       await registerResource(_secondResourcePath, ['calendar.read']);
       handler = (await getIt.getAsync<RootRouter>()).routeHandler();
     });
@@ -134,8 +301,11 @@ ON CONFLICT (uri) DO UPDATE SET scopes = EXCLUDED.scopes
           ]);
           expect(
             metadata['scopes_supported'],
-            unorderedEquals(['tentura.read', 'discussions.read']),
+            unorderedEquals(_customScopes),
           );
+          final rows = await _resourceRows(writer, '$origin/mcp');
+          expect(rows, hasLength(1));
+          expect(rows.single[1], unorderedEquals(_customScopes));
         },
       );
     }

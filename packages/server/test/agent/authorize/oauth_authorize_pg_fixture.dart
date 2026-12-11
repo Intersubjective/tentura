@@ -89,7 +89,8 @@ final class OAuthAuthorizeFixture {
       (fixture.limitedResource, ['tentura.read']),
     ]) {
       await fixture.query(
-        'INSERT INTO public.oauth_resource (uri, scopes) VALUES (@uri, @scopes)',
+        'INSERT INTO public.oauth_resource (uri, scopes) VALUES (@uri, @scopes) '
+        'ON CONFLICT (uri) DO UPDATE SET scopes = EXCLUDED.scopes',
         {'uri': resource, 'scopes': TypedValue(Type.textArray, scopes)},
       );
     }
