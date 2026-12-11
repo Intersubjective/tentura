@@ -75,6 +75,23 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
     },
   );
   test(
+    'QA closure mode discovery advertises lapse and early close as optional choices',
+    () async {
+      final router = await DevMcpRouterFixture.start();
+      final tools = listedMcpTools(await router.post('tools/list'));
+      final expiry = tools.singleWhere(
+        (tool) => tool['name'] == devClosureExpireTool,
+      );
+      final schema = requireJsonMap(expiry['inputSchema']);
+      expect(schema['required'], unorderedEquals(['act_as', 'request_id']));
+      final properties = requireJsonMap(schema['properties']);
+      expect(properties, contains('mode'));
+      final mode = requireJsonMap(properties['mode']);
+      expect(mode['type'], 'string');
+      expect(mode['enum'], unorderedEquals(['lapse', 'early_close']));
+    },
+  );
+  test(
     'QA discovery describes the Request deadline advancement arguments',
     () async {
       final router = await DevMcpRouterFixture.start();

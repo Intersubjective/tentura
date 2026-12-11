@@ -76,7 +76,7 @@ final class ClosureCase extends UseCaseBase {
   final PlanAttentionCase? _planAttention;
 
   static const Duration _window = Duration(days: 7);
-  static const Duration _closeNowGrace = Duration(hours: 48);
+  static const Duration closeNowGrace = Duration(hours: 48);
   static const int _maxExtensions = 2;
   static const int _smallEpisodeSize = 2;
   static const int _minToggleMembers = 3;
@@ -412,7 +412,7 @@ final class ClosureCase extends UseCaseBase {
     final committed = {for (final c in commits) c.voterId};
     final voters = members.where(isVoter).map((m) => m.userId);
     return voters.every(committed.contains) ||
-        !now.isBefore(epoch.openedAt.add(_closeNowGrace));
+        !now.isBefore(epoch.openedAt.add(closeNowGrace));
   }
 
   /// When the 48 h review grace ends, or null when it cannot matter: a small
@@ -423,7 +423,7 @@ final class ClosureCase extends UseCaseBase {
     required ClosureEpoch epoch,
     required List<ClosureMemberRow> members,
   }) => members.length > _smallEpisodeSize && members.any(isVoter)
-      ? epoch.openedAt.add(_closeNowGrace)
+      ? epoch.openedAt.add(closeNowGrace)
       : null;
 
   /// `voter = active_at_open && departure == null` (U49 as amended by #489):

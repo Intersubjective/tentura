@@ -22,25 +22,7 @@ Future<void> main() => DevPuppetPgFixture.register('closure_expiry', (fixture) {
   late DevMcpRouterFixture router;
   setUpAll(() async {
     final db = fixture();
-    await db.query('''
-CREATE TABLE public.test_mcp_closure_call (
-  seq bigint GENERATED ALWAYS AS IDENTITY,
-  kind text NOT NULL,
-  beacon_id text,
-  epoch integer,
-  finalize_reason integer
-)
-''');
-    await db.query('''
-CREATE TABLE public.test_mcp_closure_sweep_observation (
-  beacon_id text NOT NULL,
-  epoch integer NOT NULL,
-  status integer NOT NULL,
-  closes_at timestamptz NOT NULL,
-  deadline_passed boolean NOT NULL,
-  deadline_recent boolean NOT NULL
-)
-''');
+    await createClosureTraceTables(db);
     await db.query('''
 CREATE TABLE public.test_mcp_deadline_write (
   beacon_id text NOT NULL,
@@ -97,6 +79,54 @@ EXECUTE FUNCTION public.test_mcp_record_deadline_write()
       expectFinalizedByExpiry(after);
       expect(await readClosure(db, other), otherBefore);
       await _expectSingleRecentSweep(db, request, after.closesAt);
+    },
+  );
+
+  test(
+    'QA closure lapse sweeps only the live epoch with or without an explicit mode',
+    () async {
+      final db = fixture();
+      final puppet = await addMcpPuppet(db, 'lapse-author');
+      final other = await seedEvaluatingRequest(db, author: puppet.user);
+      final otherBefore = await readClosure(db, other);
+      expectNotDue(otherBefore);
+
+      for (final mode in [null, 'lapse']) {
+        await _clearTrace(db);
+        final request = await seedEvaluatingRequest(
+          db,
+          author: puppet.user,
+          reopened: true,
+        );
+        final cancelled = await readClosure(db, request);
+        expect(cancelled.status, 2);
+        final live = await readClosure(db, request, epoch: 2);
+        expectNotDue(live);
+
+        final response = await expireDevClosure(
+          router,
+          actor: puppet.user,
+          requestId: request,
+          mode: mode,
+        );
+
+        final after = await readClosure(db, request, epoch: 2);
+        expect(after.status, 1, reason: 'mode $mode: ${response.body}');
+        expectExpirySucceeded(response);
+        expect(requireResult(response)['structuredContent'], {
+          'request_id': request,
+        });
+        expectFinalizedByExpiry(after);
+        expect(after.openedAt, live.openedAt);
+        await _expectOneDeadlineWrite(db, request, epoch: 2);
+        await _expectSingleRecentSweep(db, request, after.closesAt, epoch: 2);
+        // Request status is shared across epochs and legitimately changes.
+        final earlier = await readClosure(db, request);
+        expect(earlier.status, cancelled.status);
+        expect(earlier.openedAt, cancelled.openedAt);
+        expect(earlier.closesAt, cancelled.closesAt);
+        expect(await readClosure(db, other), otherBefore);
+      }
     },
   );
 
@@ -307,13 +337,14 @@ TRUNCATE public.test_mcp_closure_call, public.test_mcp_closure_sweep_observation
 
 Future<String> _expectOneDeadlineWrite(
   DevPuppetPgFixture db,
-  String request,
-) async {
+  String request, {
+  int epoch = 1,
+}) async {
   final writes = await db.query('''
 SELECT beacon_id, epoch, statement FROM public.test_mcp_deadline_write
 ''');
   expect(writes, [
-    [request, 1, isA<String>().having((s) => s.trim(), 'SQL', isNotEmpty)],
+    [request, epoch, isA<String>().having((s) => s.trim(), 'SQL', isNotEmpty)],
   ]);
   return writes.single[2]! as String;
 }
@@ -321,8 +352,9 @@ SELECT beacon_id, epoch, statement FROM public.test_mcp_deadline_write
 Future<void> _expectSingleRecentSweep(
   DevPuppetPgFixture db,
   String request,
-  DateTime closesAt,
-) async {
+  DateTime closesAt, {
+  int epoch = 1,
+}) async {
   expect(
     await db.query('''
 SELECT kind, beacon_id, epoch, finalize_reason
@@ -331,7 +363,7 @@ FROM public.test_mcp_closure_call ORDER BY seq
     [
       ['expire', request, null, null],
       ['sweep', null, null, null],
-      ['finalize', request, 1, FinalizeReason.expired.dbValue],
+      ['finalize', request, epoch, FinalizeReason.expired.dbValue],
     ],
     reason:
         'The shared deadline writer runs once before the real sweep, '
@@ -342,9 +374,9 @@ FROM public.test_mcp_closure_call ORDER BY seq
       '''
 SELECT status, closes_at, deadline_passed, deadline_recent
 FROM public.test_mcp_closure_sweep_observation
-WHERE beacon_id = @request AND epoch = 1
+WHERE beacon_id = @request AND epoch = @epoch
 ''',
-      {'request': request},
+      {'request': request, 'epoch': epoch},
     ),
     [
       [0, closesAt, true, true],

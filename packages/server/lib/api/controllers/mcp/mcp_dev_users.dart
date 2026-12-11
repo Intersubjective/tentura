@@ -2,6 +2,7 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/dev_request_deadline_port.dart';
+import 'package:tentura_server/domain/use_case/closure_expiry_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/dev_account_case.dart';
 import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
 
@@ -30,6 +31,8 @@ const _puppetSchema = {
   'required': ['user_id', 'run_id', 'key'],
 };
 
+const _lapse = 'lapse';
+const _earlyClose = 'early_close';
 const _beforeDue = 'before_due';
 const _afterDue = 'after_due';
 const _deadlineNoticeSchema = {
@@ -51,8 +54,12 @@ Map<String, McpTool> mcpDevUserTools(
   DevAccountCase accounts, {
   required Future<Uri> Function(String) issueLoginUrl,
   required Future<void> Function(String actorId, String postId) expirePost,
-  required Future<void> Function(String actorId, String requestId)
-  expireClosure,
+  required Future<void> Function(
+    String actorId,
+    String requestId,
+    ClosureFixtureMode mode,
+  )
+  adjustClosure,
   required Future<DevDeadlineEvidence> Function(
     String,
     String,
@@ -175,7 +182,7 @@ Map<String, McpTool> mcpDevUserTools(
     },
   ),
   'dev_closure_expire': (
-    title: 'Expire a Request closure window as its puppet author',
+    title: 'Age or expire a Request closure as its puppet author',
     requiredScopes: const [],
     readOnlyHint: false,
     openWorldHint: false,
@@ -185,6 +192,10 @@ Map<String, McpTool> mcpDevUserTools(
       'properties': {
         'act_as': {'type': 'string', 'minLength': 1},
         'request_id': {'type': 'string', 'minLength': 1},
+        'mode': {
+          'type': 'string',
+          'enum': [_lapse, _earlyClose],
+        },
       },
       'required': ['act_as', 'request_id'],
       'additionalProperties': false,
@@ -199,7 +210,8 @@ Map<String, McpTool> mcpDevUserTools(
     invoke: (arguments) async {
       final actor = arguments['act_as'];
       final requestId = arguments['request_id'];
-      if (arguments.length != 2 ||
+      final hasMode = arguments.containsKey('mode');
+      if (arguments.length != (hasMode ? 3 : 2) ||
           actor is! String ||
           actor.trim().isEmpty ||
           actor.contains('\u0000') ||
@@ -208,14 +220,24 @@ Map<String, McpTool> mcpDevUserTools(
           requestId.contains('\u0000')) {
         throw const FormatException('Invalid closure expiry arguments');
       }
+      final mode = switch (hasMode ? arguments['mode'] : _lapse) {
+        _lapse => ClosureFixtureMode.lapse,
+        _earlyClose => ClosureFixtureMode.earlyClose,
+        _ => throw const FormatException('Invalid closure expiry mode'),
+      };
       try {
-        await expireClosure(actor, requestId);
+        await adjustClosure(actor, requestId, mode);
       } on ExceptionBase catch (error) {
         switch (error) {
           case ClosureException(closureCode: ClosureExceptionCode.notAuthor):
             throw const McpOperatorToolRefusal(
               'not_author',
               'Only the Request author can expire its closure window',
+            );
+          case ClosureException(closureCode: ClosureExceptionCode.wrongStatus):
+            throw const McpOperatorToolRefusal(
+              'closure_not_evaluating',
+              'Request must have an evaluating closure',
             );
           case IdNotFoundException() || BeaconNotRequestException():
             throw const McpOperatorToolRefusal(

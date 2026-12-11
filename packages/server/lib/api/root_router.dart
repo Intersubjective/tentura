@@ -215,7 +215,7 @@ class RootRouter {
             qaTarget: (postId: postId, authorId: principal.userId),
           );
         },
-        expireClosure: (actorId, requestId) async {
+        adjustClosure: (actorId, requestId, mode) async {
           final principal = await puppets.resolvePrincipal(actorId);
           await ClosureExpiryFixtureCase(
             GetIt.I<ClosureRepositoryPort>(),
@@ -223,6 +223,7 @@ class RootRouter {
           ).runAsAuthor(
             beaconId: requestId,
             authorId: principal.userId,
+            mode: mode,
             beacons: GetIt.I<BeaconRepositoryPort>(),
             unitOfWork: GetIt.I<MutatingUnitOfWorkPort>(),
           );

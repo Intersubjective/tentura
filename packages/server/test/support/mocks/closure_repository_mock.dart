@@ -54,6 +54,10 @@ class ClosureRepositoryMock implements ClosureRepositoryPort {
   Future<void> expireLiveEpoch(String beaconId) async {}
 
   @override
+  Future<bool> ageLiveEpoch(String beaconId, Duration minimumAge) async =>
+      false;
+
+  @override
   Future<String> seedQaRequestWithHelpers({
     required String authorId,
     required List<String> helperIds,
