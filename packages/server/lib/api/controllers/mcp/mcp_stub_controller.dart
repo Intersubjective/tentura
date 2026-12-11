@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:logging/logging.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 
 import 'package:tentura_server/consts.dart';
@@ -74,6 +75,7 @@ final class McpStubController {
     this._registry = const McpRegistry.empty(),
   });
 
+  static final _log = Logger('McpStubController');
   static const _legacyVersion = '2025-11-25';
   static const _currentVersion = '2026-07-28';
   static const _serverInfo = {'name': 'Tentura', 'version': '1.0.0'};
@@ -158,7 +160,8 @@ final class McpStubController {
       caller = _OAuthCaller(agent);
     }
 
-    final revision = request.headers['mcp-protocol-version'] ?? _legacyVersion;
+    final versionHeader = request.headers['mcp-protocol-version'];
+    final revision = versionHeader ?? _legacyVersion;
     if (revision != _legacyVersion && revision != _currentVersion) {
       return Response.badRequest();
     }
@@ -383,8 +386,48 @@ final class McpStubController {
     if (usedPrincipal case final principal?) {
       await _bearer.recordUse(principal, startedAt);
     }
+    if (method == 'initialize') {
+      _logInitialize(
+        params,
+        versionHeader: versionHeader,
+        oauthClientId: oauthAgent?.principal.clientId,
+        respondedVersion: hasId ? _logString(result['protocolVersion']) : null,
+      );
+    }
     return response;
   }
+
+  static void _logInitialize(
+    Map<String, Object?> params, {
+    required String? versionHeader,
+    required String? oauthClientId,
+    required String? respondedVersion,
+  }) {
+    final clientInfo = switch (params['clientInfo']) {
+      final Map<String, Object?> info => info,
+      _ => null,
+    };
+    // Log the declared modes, never the contents of capability objects.
+    final elicitation = switch (params['capabilities']) {
+      {'elicitation': final Map<String, Object?> modes} => {
+        if (modes['form'] is Map<String, Object?>) 'form': true,
+        if (modes['url'] is Map<String, Object?>) 'url': true,
+      },
+      _ => null,
+    };
+    final metadata = jsonEncode({
+      'requestedProtocolVersion': _logString(params['protocolVersion']),
+      'headerProtocolVersion': versionHeader,
+      'clientName': _logString(clientInfo?['name']),
+      'clientVersion': _logString(clientInfo?['version']),
+      'elicitation': elicitation,
+      'oauthClientId': oauthClientId,
+      'respondedProtocolVersion': respondedVersion,
+    });
+    _log.info('MCP initialize $metadata');
+  }
+
+  static String? _logString(Object? value) => value is String ? value : null;
 
   static Map<String, Object?> _describeTool(
     String name,

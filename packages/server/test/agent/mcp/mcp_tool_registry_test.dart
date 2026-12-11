@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:test/test.dart';
 
@@ -10,11 +13,62 @@ import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/util/oauth_secret.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/log_capture.dart';
 import 'mcp_transport_fixture.dart';
 
 const _accessToken = '-------------------------------------------';
 
 void main() {
+  test('logs only allowlisted MCP initialize metadata at info', () async {
+    final capture = LogCapture('McpStubController');
+    addTearDown(capture.cancel);
+    const clientName = 'Matrix client\nsecond line';
+    const bodySecret = 'private-body-value';
+    final server = _server([]);
+    final response = await server.post(
+      'initialize',
+      token: _accessToken,
+      revision: currentRevision,
+      params: const {
+        'protocolVersion': '2025-06-18',
+        'clientInfo': {
+          'name': clientName,
+          'version': '2.1',
+          'secret': bodySecret,
+        },
+        'capabilities': {
+          'elicitation': {
+            'form': {'secret': bodySecret},
+            'url': <String, Object?>{},
+          },
+        },
+        'secret': bodySecret,
+      },
+    );
+    final result = requireResult(response);
+    expect(result['protocolVersion'], legacyRevision);
+    expect(capture.records, hasLength(1));
+    final record = capture.records.single;
+    expect(record.level, Level.INFO);
+    expect(record.message, isNot(contains('\n')));
+    expect(record.message, startsWith('MCP initialize '));
+    expect(jsonDecode(record.message.substring('MCP initialize '.length)), {
+      'requestedProtocolVersion': '2025-06-18',
+      'headerProtocolVersion': currentRevision,
+      'clientName': clientName,
+      'clientVersion': '2.1',
+      'elicitation': {'form': true, 'url': true},
+      'oauthClientId': 'client',
+      'respondedProtocolVersion': result['protocolVersion'],
+    });
+    expect(logRecordText(record), isNot(contains(_accessToken)));
+    expect(logRecordText(record), isNot(contains(bodySecret)));
+    expect(logRecordText(record), isNot(contains('Utest')));
+
+    requireResult(await server.post('ping', token: _accessToken));
+    expect(capture.records, hasLength(1));
+  });
+
   test(
     'lists tools in the same order across calls and server instances',
     () async {
