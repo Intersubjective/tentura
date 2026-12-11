@@ -259,7 +259,6 @@ final _lineageTitle = find.textContaining(
   skipOffstage: false,
 );
 
-
 /// The picker's recipient search field, found by its localized hint.
 Finder _searchField() => find.descendant(
   of: find.byType(ForwardRecipientPicker),
@@ -506,17 +505,21 @@ void main() {
       expect(find.byType(ForwardTagPicker, skipOffstage: false), findsNothing);
     });
 
-    testWidgets('a secondary click on a row opens the person context sheet', (
+    testWidgets('a secondary click on a row opens the person menu only', (
       tester,
     ) async {
       final cubit = await _pump(tester);
 
       await tester.ensureVisible(_row(_clara.id));
-      await tester.tap(_row(_clara.id), buttons: kSecondaryMouseButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(
+        _row(_clara.id),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
 
-      expect(_contextSheet(), findsOneWidget);
+      expect(find.text(_en.peopleTagsAddToTag), findsOneWidget);
+      expect(_contextSheet(), findsNothing);
       expect(cubit.state.selectedIds, isEmpty);
       expect(find.byType(ForwardTagPicker, skipOffstage: false), findsNothing);
     });

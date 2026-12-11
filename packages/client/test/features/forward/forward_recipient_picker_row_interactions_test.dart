@@ -73,6 +73,7 @@ Future<void> _pumpRow(
   VoidCallback? onOpenDetails,
   Set<String> requiredCapabilitySlugs = const {},
   Locale locale = const Locale('en'),
+  bool peopleTagsEnabled = true,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -90,6 +91,7 @@ Future<void> _pumpRow(
             onToggle: onToggle,
             onOpenDetails: onOpenDetails,
             requiredCapabilitySlugs: requiredCapabilitySlugs,
+            peopleTagsEnabled: peopleTagsEnabled,
           ),
         ),
       ),
@@ -311,7 +313,35 @@ void main() {
     );
   });
 
-  testWidgets('pickerStandard: secondary tap on row opens details', (
+  testWidgets('375x667 RU: secondary click opens the person menu only', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    const locale = Locale('ru');
+    var opens = 0;
+    var toggles = 0;
+    await _pumpRow(
+      tester,
+      locale: locale,
+      candidate: _candidate(id: 'u1', name: 'Алекс'),
+      onToggle: () => toggles++,
+      onOpenDetails: () => opens++,
+    );
+
+    await tester.tap(
+      find.text('Алекс'),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+
+    expect(opens, 0, reason: 'The secondary click belongs to the person menu');
+    expect(toggles, 0);
+    expect(find.text(lookupL10n(locale).peopleTagsAddToTag), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('secondary click opens details when the person menu is off', (
     tester,
   ) async {
     var opens = 0;
@@ -319,14 +349,13 @@ void main() {
       tester,
       candidate: _candidate(id: 'u1', name: 'Alex'),
       onOpenDetails: () => opens++,
+      peopleTagsEnabled: false,
     );
 
-    final center = tester.getCenter(find.text('Alex'));
-    await tester.sendEventToBinding(
-      PointerDownEvent(
-        position: center,
-        buttons: kSecondaryMouseButton,
-      ),
+    await tester.tap(
+      find.text('Alex'),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
     );
     await tester.pump();
 

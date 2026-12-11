@@ -532,11 +532,15 @@ class ForwardRecipientRow extends StatelessWidget {
     }
 
     final rowInkWell = Listener(
-      onPointerDown: (event) {
-        if (event.buttons == kSecondaryMouseButton) {
-          onOpenDetails?.call();
-        }
-      },
+      // The person menu handles the secondary tap on pointer-up. Do not
+      // open details first on pointer-down when the menu owns this gesture.
+      onPointerDown: hasPersonMenu
+          ? null
+          : (event) {
+              if (event.buttons == kSecondaryMouseButton) {
+                onOpenDetails?.call();
+              }
+            },
       child: InkWell(
         key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
         onTap: checkboxEnabled ? onToggle : null,
