@@ -13,10 +13,17 @@ class TenturaSheetHeader extends StatelessWidget {
   const TenturaSheetHeader({
     required this.title,
     this.subtitle,
+    this.titleMaxLines,
     this.leading,
+    this.leadingGap,
     this.trailing,
+    this.trailingGap,
+    this.showClose = true,
     this.closeEnabled = true,
     this.closeKey,
+    this.closeFocusOrder,
+    this.padding,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
     this.titleFocusNode,
     this.onClose,
     super.key,
@@ -24,12 +31,23 @@ class TenturaSheetHeader extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+  final int? titleMaxLines;
   final Widget? leading;
+  final double? leadingGap;
 
   /// An action shown before the close button.
   final Widget? trailing;
+  final double? trailingGap;
+
+  /// Hide the close control entirely, rather than disabling it in place.
+  final bool showClose;
   final bool closeEnabled;
   final Key? closeKey;
+  final FocusOrder? closeFocusOrder;
+
+  /// Use zero when the parent already supplies the sheet's content inset.
+  final EdgeInsetsGeometry? padding;
+  final CrossAxisAlignment crossAxisAlignment;
 
   /// Focus and announce a replacement title when the sheet changes steps.
   final FocusNode? titleFocusNode;
@@ -41,20 +59,38 @@ class TenturaSheetHeader extends StatelessWidget {
     final titleText = Text(
       title,
       style: Theme.of(context).textTheme.titleMedium,
+      maxLines: titleMaxLines,
+      overflow: titleMaxLines == null ? null : TextOverflow.ellipsis,
     );
     final focusNode = titleFocusNode;
+    final close = showClose
+        ? TenturaDismissButton(
+            buttonKey: closeKey,
+            label:
+                L10n.of(context)?.buttonClose ??
+                MaterialLocalizations.of(context).closeButtonTooltip,
+            emphasised: true,
+            onPressed: closeEnabled
+                ? onClose ?? () => Navigator.maybePop(context)
+                : null,
+          )
+        : null;
+    final focusOrder = closeFocusOrder;
     return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        tt.screenHPadding,
-        tt.rowGap,
-        tt.screenHPadding / 2,
-        tt.rowGap / 2,
-      ),
+      padding:
+          padding ??
+          EdgeInsetsDirectional.fromSTEB(
+            tt.screenHPadding,
+            tt.rowGap,
+            tt.screenHPadding / 2,
+            tt.rowGap / 2,
+          ),
       child: Row(
+        crossAxisAlignment: crossAxisAlignment,
         children: [
           if (leading case final start?) ...[
             start,
-            SizedBox(width: tt.iconTextGap),
+            SizedBox(width: leadingGap ?? tt.iconTextGap),
           ],
           Expanded(
             child: Column(
@@ -77,19 +113,14 @@ class TenturaSheetHeader extends StatelessWidget {
             ),
           ),
           if (trailing case final action?) ...[
-            SizedBox(width: tt.tightGap),
+            SizedBox(width: trailingGap ?? tt.tightGap),
             action,
           ],
-          TenturaDismissButton(
-            buttonKey: closeKey,
-            label:
-                L10n.of(context)?.buttonClose ??
-                MaterialLocalizations.of(context).closeButtonTooltip,
-            emphasised: true,
-            onPressed: closeEnabled
-                ? onClose ?? () => Navigator.maybePop(context)
-                : null,
-          ),
+          if (close != null)
+            if (focusOrder == null)
+              close
+            else
+              FocusTraversalOrder(order: focusOrder, child: close),
         ],
       ),
     );

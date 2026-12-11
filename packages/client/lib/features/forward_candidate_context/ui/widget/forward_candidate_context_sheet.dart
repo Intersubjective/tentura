@@ -267,37 +267,13 @@ class _SheetBody extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                TenturaSheetHeader(
+                  title: profile.shownName,
+                  subtitle: headerSubline.isEmpty ? null : headerSubline,
+                  leading: TenturaAvatar.medium(profile: profile),
+                  padding: EdgeInsets.zero,
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TenturaAvatar.medium(
-                      profile: profile,
-                    ),
-                    SizedBox(width: tt.avatarTextGap),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            profile.shownName,
-                            style: TenturaText.title(context.tt.text),
-                          ),
-                          if (headerSubline.isNotEmpty) ...[
-                            SizedBox(height: tt.tightGap),
-                            Text(
-                              headerSubline,
-                              style: TenturaText.bodySmall(tt.textMuted),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.buttonClose,
-                      onPressed: onClose,
-                      icon: const Icon(Icons.close),
-                    ),
-                  ],
+                  onClose: onClose,
                 ),
                 SizedBox(height: tt.sectionGap),
                 Text(

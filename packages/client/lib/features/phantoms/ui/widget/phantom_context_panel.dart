@@ -214,53 +214,46 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                PrivatePersonAvatar(
-                  objectKey: person?.privateAvatarObjectKey,
-                  size: tt.avatarSize,
-                  fallback: CircleAvatar(
-                    radius: tt.avatarSize / 2,
-                    backgroundColor: theme.colorScheme.surfaceContainer,
-                    child: switch (person?.emoji) {
-                      final emoji? when emoji.isNotEmpty => Text(emoji),
-                      _ => const Icon(Icons.person_outline),
-                    },
-                  ),
+            TenturaSheetHeader(
+              title: displayName,
+              padding: EdgeInsets.zero,
+              leadingGap: tt.avatarTextGap,
+              leading: PrivatePersonAvatar(
+                objectKey: person?.privateAvatarObjectKey,
+                size: tt.avatarSize,
+                fallback: CircleAvatar(
+                  radius: tt.avatarSize / 2,
+                  backgroundColor: theme.colorScheme.surfaceContainer,
+                  child: switch (person?.emoji) {
+                    final emoji? when emoji.isNotEmpty => Text(emoji),
+                    _ => const Icon(Icons.person_outline),
+                  },
                 ),
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(
-                  child: Text(
-                    displayName,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                if (editable != null && person != null)
-                  PrivateAvatarActions(
-                    subject: PhantomNoteSubject(person.id),
-                    hasPhoto: person.hasPrivateAvatar,
-                    onChanged: editable.onChanged,
-                    enabled: !_busy,
-                    emojiActions: (
-                      choose: () => _run(editable, () => _chooseEmoji(person)),
-                      remove: person.emoji?.isNotEmpty ?? false
-                          ? () => _run(
-                              editable,
-                              () => _saveIdentity(
-                                person,
-                                name: person.displayName,
-                                emoji: null,
-                              ),
-                            )
-                          : null,
-                    ),
-                  ),
-                IconButton(
-                  tooltip: l10n.buttonClose,
-                  onPressed: widget.onClose,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+              ),
+              trailingGap: 0,
+              trailing: editable != null && person != null
+                  ? PrivateAvatarActions(
+                      subject: PhantomNoteSubject(person.id),
+                      hasPhoto: person.hasPrivateAvatar,
+                      onChanged: editable.onChanged,
+                      enabled: !_busy,
+                      emojiActions: (
+                        choose: () =>
+                            _run(editable, () => _chooseEmoji(person)),
+                        remove: person.emoji?.isNotEmpty ?? false
+                            ? () => _run(
+                                editable,
+                                () => _saveIdentity(
+                                  person,
+                                  name: person.displayName,
+                                  emoji: null,
+                                ),
+                              )
+                            : null,
+                      ),
+                    )
+                  : null,
+              onClose: widget.onClose,
             ),
             TenturaStatusText(status, maxLines: null),
             if (editable != null) ..._details(context, editable),

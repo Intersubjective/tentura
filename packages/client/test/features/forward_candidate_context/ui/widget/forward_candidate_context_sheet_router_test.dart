@@ -9,6 +9,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
+import 'package:tentura/features/forward_candidate_context/data/repository/forward_candidate_context_repository.dart';
 import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
 import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
 import 'package:tentura/features/forward_candidate_context/domain/use_case/load_forward_candidate_context_case.dart';
@@ -18,6 +19,8 @@ import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_bus.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
+
+import '../../../../support/remote_wire_harness.dart';
 
 final class _Auth extends Fake implements AuthCubit {
   @override
@@ -194,6 +197,77 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'routed candidate header shows the nickname and loaded membership date',
+    (
+      tester,
+    ) async {
+      candidate = candidate.copyWith(
+        profile: candidate.profile.copyWith(
+          contactName: 'Ali',
+          myVote: 0,
+        ),
+      );
+      await forwardCubit.close();
+      forwardCubit = _MutableForwardCubit(
+        initialState: ForwardState(
+          beaconId: 'B1',
+          context: 'personal',
+          candidates: [candidate],
+        ),
+      );
+
+      const operation = 'ForwardCandidateContextFetch';
+      final sent = <WireSent>[];
+      await withRemoteWire(
+        {
+          operation: {
+            '__typename': 'query_root',
+            'forwardCandidateContext': {
+              '__typename': 'ForwardCandidateContext',
+              'status': 'longPath',
+              'candidate_joined_at': '2020-03-04T00:00:00.000Z',
+              'nodes': <Object?>[],
+            },
+          },
+        },
+        sent,
+        (remote) async {
+          final getIt = GetIt.I
+            ..pushNewScope(
+              init: (scope) {
+                scope.registerSingleton<LoadForwardCandidateContextCase>(
+                  LoadForwardCandidateContextCase(
+                    ForwardCandidateContextRepository(remote),
+                  ),
+                );
+              },
+            );
+          addTearDown(getIt.popScope);
+          await pump(tester, const Size(390, 844));
+          await tester.tap(find.text('open-candidate'));
+          await tester.pumpAndSettle();
+          expect(sent.map((request) => request.operationName), [operation]);
+          expect(sent.single.variables, {
+            'candidateId': candidate.id,
+            'context': 'personal',
+          });
+          expect(find.text('Member since Mar 2020'), findsOneWidget);
+          final header = find.byType(TenturaSheetHeader);
+          expect(header, findsOneWidget);
+          expect(tester.widget<TenturaSheetHeader>(header).title, 'Ali');
+          expect(
+            find.descendant(
+              of: header,
+              matching: find.text('Member since Mar 2020'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    },
+  );
 
   for (final entry in [
     ('compact', const Size(390, 844)),

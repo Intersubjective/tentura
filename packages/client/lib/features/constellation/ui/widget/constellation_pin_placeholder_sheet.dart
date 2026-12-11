@@ -34,23 +34,12 @@ class ConstellationPinPlaceholderSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Icon(Icons.lock_outline, color: tt.textMuted),
-                  SizedBox(width: tt.iconTextGap),
-                  Expanded(
-                    child: Text(
-                      constellationPinStateLabel(l10n, pinState),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  if (onClose != null)
-                    IconButton(
-                      tooltip: l10n.buttonClose,
-                      onPressed: onClose,
-                      icon: const Icon(Icons.close),
-                    ),
-                ],
+              TenturaSheetHeader(
+                title: constellationPinStateLabel(l10n, pinState),
+                leading: Icon(Icons.lock_outline, color: tt.textMuted),
+                padding: EdgeInsets.zero,
+                showClose: onClose != null,
+                onClose: onClose,
               ),
               SizedBox(height: tt.rowGap),
               Text(

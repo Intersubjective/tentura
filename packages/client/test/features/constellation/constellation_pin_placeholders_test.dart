@@ -18,7 +18,9 @@ import 'package:tentura/features/constellation/domain/port/constellation_anchor_
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_pin_placeholder_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_preview_sheet.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_request_status_marker.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -34,6 +36,7 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_block_case.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_case_builders.dart';
 import 'fixtures/constellation_field_test_harness.dart';
@@ -286,6 +289,83 @@ Future<void> _pump(
 }
 
 void main() {
+  for (final hasClose in [true, false]) {
+    testWidgets(
+      hasClose
+          ? 'pin placeholder header shows the lock and dismisses once without moving Unpin'
+          : 'pin placeholder header omits Close without a callback',
+      (tester) async {
+        await usePhoneSurface(tester);
+        final cubit = (await _load(_decode('noAccess'))).cubit;
+        var closes = 0;
+        await _pump(
+          tester,
+          cubit,
+          Center(
+            child: SizedBox(
+              width: 320,
+              child: ConstellationPinPlaceholderSheet(
+                target: ConstellationAnchorTarget.beacon(_id),
+                pinState: 'noAccess',
+                onClose: hasClose ? () => closes++ : null,
+              ),
+            ),
+          ),
+          locale: 'ru',
+        );
+
+        final sheet = find.byKey(const Key('constellation.pin_placeholder'));
+        final unpin = find.byKey(TestIds.key(TestIds.constellationUnpinTarget));
+        expect(sheet, findsOneWidget);
+        expect(unpin, findsOneWidget);
+        // Baselines measured at 375×667, Russian, centred at 320 dp wide.
+        expect(
+          tester.getRect(sheet),
+          hasClose
+              ? const Rect.fromLTRB(27.5, 215.5, 347.5, 451.5)
+              : const Rect.fromLTRB(27.5, 227.5, 347.5, 439.5),
+        );
+        expect(
+          tester.getRect(unpin),
+          hasClose
+              ? const Rect.fromLTRB(43.5, 387.5, 331.5, 435.5)
+              : const Rect.fromLTRB(43.5, 375.5, 331.5, 423.5),
+        );
+        expect(unpin.hitTestable(), findsOneWidget);
+        if (!hasClose) {
+          expect(find.byType(TenturaDismissButton), findsNothing);
+          expect(find.byIcon(Icons.close), findsNothing);
+        }
+        final header = find.descendant(
+          of: sheet,
+          matching: find.byType(TenturaSheetHeader),
+        );
+        expect(header, findsOneWidget);
+        final widget = tester.widget<TenturaSheetHeader>(header);
+        final l10n = lookupL10n(const Locale('ru'));
+        expect(widget.title, constellationPinStateLabel(l10n, 'noAccess'));
+        expect(
+          widget.leading,
+          isA<Icon>().having((icon) => icon.icon, 'icon', Icons.lock_outline),
+        );
+        if (hasClose) {
+          final close = find.descendant(
+            of: header,
+            matching: find.byType(TenturaDismissButton),
+          );
+          expect(close, findsOneWidget);
+          final size = tester.getSize(close);
+          expect(size.width, greaterThanOrEqualTo(48));
+          expect(size.height, greaterThanOrEqualTo(48));
+          await tester.tap(close);
+          await tester.pump();
+          expect(closes, 1);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final state in _states) {
     for (final anchors in [false, true]) {
       test(

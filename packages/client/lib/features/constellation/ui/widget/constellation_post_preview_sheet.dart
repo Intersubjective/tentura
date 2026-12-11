@@ -57,20 +57,10 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.postCreateMenuPost,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            IconButton(
-              tooltip: l10n.buttonClose,
-              onPressed: onClose,
-              icon: const Icon(Icons.close),
-            ),
-          ],
+        TenturaSheetHeader(
+          title: l10n.postCreateMenuPost,
+          padding: EdgeInsets.zero,
+          onClose: onClose,
         ),
         if (post.rootExcerpt.trim().isNotEmpty) ...[
           SizedBox(height: tt.sectionGap),

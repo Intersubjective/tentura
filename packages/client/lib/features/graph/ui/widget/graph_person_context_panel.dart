@@ -141,45 +141,35 @@ class GraphPersonContextPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
+        TenturaSheetHeader(
+          title: profile.displayLabel(l10n.unknownPerson),
+          titleMaxLines: 2,
+          padding: EdgeInsets.zero,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TenturaAvatar(
-              profile: profile,
-              imageBuilder: objectKey == null
-                  ? null
-                  : (size, fallback) => PrivatePersonAvatar(
-                      objectKey: objectKey,
-                      size: size,
-                      fallback: fallback,
-                    ),
+          leadingGap: tt.avatarTextGap,
+          leading: TenturaAvatar(
+            profile: profile,
+            imageBuilder: objectKey == null
+                ? null
+                : (size, fallback) => PrivatePersonAvatar(
+                    objectKey: objectKey,
+                    size: size,
+                    fallback: fallback,
+                  ),
+          ),
+          trailingGap: 0,
+          trailing: switch (onPhotoChanged) {
+            final onChanged? => PrivateAvatarActions(
+              key: ValueKey(profile.id),
+              subject: UserNoteSubject(profile.id),
+              hasPhoto: objectKey != null,
+              onChanged: onChanged,
             ),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(
-              child: Text(
-                profile.displayLabel(l10n.unknownPerson),
-                style: theme.textTheme.titleMedium,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (onPhotoChanged case final onChanged?)
-              PrivateAvatarActions(
-                key: ValueKey(profile.id),
-                subject: UserNoteSubject(profile.id),
-                hasPhoto: privateAvatarObjectKey != null,
-                onChanged: onChanged,
-              ),
-            FocusTraversalOrder(
-              order: const NumericFocusOrder(5),
-              child: IconButton(
-                key: TestIds.key(TestIds.graphPersonContextClose),
-                tooltip: l10n.buttonClose,
-                onPressed: contextCubit.dismiss,
-                icon: const Icon(Icons.close),
-              ),
-            ),
-          ],
+            null => null,
+          },
+          closeKey: TestIds.key(TestIds.graphPersonContextClose),
+          closeFocusOrder: const NumericFocusOrder(5),
+          onClose: contextCubit.dismiss,
         ),
         ?subtitle,
         SizedBox(height: tt.rowGap),

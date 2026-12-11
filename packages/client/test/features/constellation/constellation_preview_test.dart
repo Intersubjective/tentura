@@ -8,8 +8,10 @@ import 'package:tentura/features/constellation/domain/entity/constellation_ancho
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_post_preview_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_label.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_preview_sheet.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_request_status_marker.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
@@ -18,11 +20,13 @@ import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 import '../../support/constellation_store_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/phone_surface.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
     implements GraphPersonContextCubit {
@@ -117,11 +121,30 @@ Future<void> _pumpPreview(
   WidgetTester tester, {
   required ConstellationRequest request,
   String connectionThroughName = 'Bob',
+}) => _pumpPreviewSheet(
+  tester,
+  ConstellationRequestPreviewSheet(
+    request: request,
+    authorDisplayName: 'Ann',
+    connectionThroughName: connectionThroughName,
+    onOpen: () {},
+    onPrimaryAction: () {},
+    onForward: () {},
+    onClose: () {},
+    now: DateTime.utc(2026, 9, 13, 12),
+  ),
+);
+
+Future<void> _pumpPreviewSheet(
+  WidgetTester tester,
+  Widget sheet, {
+  Locale locale = const Locale('en'),
 }) async {
   final cubit = await _previewCubit();
+  addTearDown(cubit.close);
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -135,16 +158,7 @@ Future<void> _pumpPreview(
                   maxWidth: 320,
                   maxHeight: 600,
                 ),
-                child: ConstellationRequestPreviewSheet(
-                  request: request,
-                  authorDisplayName: 'Ann',
-                  connectionThroughName: connectionThroughName,
-                  onOpen: () {},
-                  onPrimaryAction: () {},
-                  onForward: () {},
-                  onClose: () {},
-                  now: DateTime.utc(2026, 9, 13, 12),
-                ),
+                child: sheet,
               ),
             ),
           ),
@@ -186,8 +200,167 @@ void _assertNoForbiddenCopy(Iterable<String> strings) {
   }
 }
 
+Finder _previewHeader(Finder sheet, String title) {
+  final header = find.descendant(
+    of: sheet,
+    matching: find.byType(TenturaSheetHeader),
+  );
+  expect(header, findsOneWidget);
+  expect(
+    find.descendant(of: header, matching: find.text(title)),
+    findsOneWidget,
+  );
+  return header;
+}
+
+Finder _previewClose(WidgetTester tester, Finder header) {
+  final close = find.descendant(
+    of: header,
+    matching: find.byType(TenturaDismissButton),
+  );
+  expect(close, findsOneWidget);
+  final size = tester.getSize(close);
+  expect(size.width, greaterThanOrEqualTo(48));
+  expect(size.height, greaterThanOrEqualTo(48));
+  return close;
+}
+
+void _expectPreviewGeometry(WidgetTester tester, Finder sheet, Finder action) {
+  // Measured before the header migration at 375×667, Russian, in the
+  // centred 320×600 preview constraint supplied by this harness.
+  expect(tester.getRect(sheet), const Rect.fromLTRB(27.5, 33.5, 347.5, 633.5));
+  expect(
+    tester.getRect(action),
+    const Rect.fromLTRB(43.5, 339.5, 331.5, 387.5),
+  );
+  expect(action.hitTestable(), findsOneWidget);
+}
+
 void main() {
   final l10n = lookupL10n(const Locale('en'));
+  const ru = Locale('ru');
+  final russian = lookupL10n(ru);
+
+  testWidgets(
+    'post preview header keeps the lifetime and Open post in place and dismisses once',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final now = DateTime.utc(2026, 9, 13, 12);
+      RelativeTimestampTicker.debugClock = () => now;
+      addTearDown(() => RelativeTimestampTicker.debugClock = null);
+      var closes = 0;
+      await _pumpPreviewSheet(
+        tester,
+        ConstellationPostPreviewSheet(
+          post: ConstellationPost(
+            id: 'Bpost',
+            authorId: 'author',
+            rootExcerpt: 'Собрание во дворе',
+            lastActivityAt: now,
+            expiresAt: now.add(const Duration(hours: 3)),
+          ),
+          authorDisplayName: 'Анна',
+          onOpen: () {},
+          onClose: () => closes++,
+        ),
+        locale: ru,
+      );
+
+      final sheet = find.byKey(const Key('constellation.post_preview'));
+      expect(sheet, findsOneWidget);
+      expect(
+        find.byKey(const Key('constellation.post_preview.lifetime')),
+        findsOneWidget,
+      );
+      final open = find.widgetWithText(
+        FilledButton,
+        russian.constellationOpenPost,
+      );
+      _expectPreviewGeometry(tester, sheet, open);
+      final header = _previewHeader(sheet, russian.postCreateMenuPost);
+      final close = _previewClose(tester, header);
+      await tester.tap(close);
+      await tester.pump();
+      expect(closes, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final hasClose in [true, false]) {
+    testWidgets(
+      hasClose
+          ? 'request preview header keeps status before Close and the primary action in place'
+          : 'request preview header omits Close without a callback',
+      (tester) async {
+        await usePhoneSurface(tester);
+        var closes = 0;
+        await _pumpPreviewSheet(
+          tester,
+          ConstellationRequestPreviewSheet(
+            request: _request(id: 'Brequest', title: '  Починить забор  '),
+            authorDisplayName: 'Анна',
+            onPrimaryAction: () {},
+            onShowForwardTreeOnField: () {},
+            onClose: hasClose ? () => closes++ : null,
+            now: DateTime.utc(2026, 9, 13, 12),
+          ),
+          locale: ru,
+        );
+
+        final sheet = find.byKey(const Key('constellation.request_preview'));
+        final primary = find.byKey(
+          const Key('constellation.request_preview.primary'),
+        );
+        expect(sheet, findsOneWidget);
+        expect(primary, findsOneWidget);
+        expect(
+          find.byKey(const Key('constellation.request_preview.forward_tree')),
+          findsOneWidget,
+        );
+        _expectPreviewGeometry(tester, sheet, primary);
+        if (!hasClose) {
+          expect(
+            find.descendant(
+              of: sheet,
+              matching: find.byType(TenturaDismissButton),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: sheet, matching: find.byIcon(Icons.close)),
+            findsNothing,
+          );
+        }
+        final header = _previewHeader(sheet, 'Починить забор');
+        final status = find.descendant(
+          of: header,
+          matching: find.byType(ConstellationRequestStatusMarker),
+        );
+        expect(status, findsOneWidget);
+        if (hasClose) {
+          final close = _previewClose(tester, header);
+          expect(
+            tester.getRect(status).right,
+            lessThanOrEqualTo(tester.getRect(close).left),
+          );
+          expect(
+            tester.getRect(status).bottom,
+            greaterThan(tester.getRect(close).top),
+          );
+          expect(
+            tester.getRect(status).top,
+            lessThan(tester.getRect(close).bottom),
+          );
+          await tester.tap(close);
+          await tester.pump();
+          expect(closes, 1);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   group('constellationPreviewPrimaryActionLabel', () {
     const statuses = <int, String>{

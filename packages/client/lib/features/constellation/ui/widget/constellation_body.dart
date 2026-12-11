@@ -1544,20 +1544,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      cubit.viewer.shownName,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.buttonClose,
-                    onPressed: () => cubit.selectPerson(null),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
+              TenturaSheetHeader(
+                title: cubit.viewer.shownName,
+                padding: EdgeInsets.zero,
+                onClose: () => cubit.selectPerson(null),
               ),
               OutlinedButton(
                 onPressed: () => unawaited(

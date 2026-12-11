@@ -155,37 +155,26 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
+        TenturaSheetHeader(
+          title: _titleLine(l10n),
+          padding: EdgeInsets.zero,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                _titleLine(l10n),
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            SizedBox(width: tt.tightGap),
-            BlocBuilder<ConstellationCubit, ConstellationState>(
-              buildWhen: (previous, current) =>
-                  previous.graphRevision != current.graphRevision ||
-                  previous.field != current.field,
-              builder: (context, _) {
-                final cubit = context.read<ConstellationCubit>();
-                return ConstellationRequestStatusMarker(
-                  rawStatus: request.status,
-                  isPinned: cubit.isAnchored(
-                    ConstellationAnchorTarget.beacon(request.id),
-                  ),
-                );
-              },
-            ),
-            if (onClose != null)
-              IconButton(
-                tooltip: l10n.buttonClose,
-                onPressed: onClose,
-                icon: const Icon(Icons.close),
-              ),
-          ],
+          showClose: onClose != null,
+          onClose: onClose,
+          trailing: BlocBuilder<ConstellationCubit, ConstellationState>(
+            buildWhen: (previous, current) =>
+                previous.graphRevision != current.graphRevision ||
+                previous.field != current.field,
+            builder: (context, _) {
+              final cubit = context.read<ConstellationCubit>();
+              return ConstellationRequestStatusMarker(
+                rawStatus: request.status,
+                isPinned: cubit.isAnchored(
+                  ConstellationAnchorTarget.beacon(request.id),
+                ),
+              );
+            },
+          ),
         ),
         if (heldAnnotation != null) ...[
           SizedBox(height: tt.tightGap),
