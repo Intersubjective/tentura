@@ -538,7 +538,7 @@ class Env {
        sentryTracesSampleRate =
            sentryTracesSampleRate ??
            _envDouble('SENTRY_TRACES_SAMPLE_RATE') ??
-           1.0
+           0.1
   //
   {
     if (environment == Environment.dev || environment == Environment.prod) {

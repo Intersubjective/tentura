@@ -161,15 +161,17 @@ Clearing site data can sign you out and remove local drafts or preferences. Cred
 
 ### Diagnostics
 
-When enabled, Sentry receives error reports, diagnostic logs and performance information from the app, server or landing page.
+When enabled, Sentry receives error reports and performance information from the app and server. The landing page sends only filtered error reports.
 
-Default personal-information collection is disabled. **Server diagnostics can nevertheless contain explicitly attached IP addresses and account identifiers.** Other reports can include authentication-attempt identifiers and technical details. These reports are not necessarily anonymous.
+Default personal-information collection is disabled in the app and server. We remove user email and IP fields from error reports and performance traces, including proxy IP headers from server request metadata. Reports can still include account identifiers, authentication-attempt identifiers and technical details, so they are not necessarily anonymous.
 
-**Session replay is off by default.** If offered, it records page interactions only after prior consent, with a way to withdraw. Masking recorded fields does not replace consent.
+The app and server default to sampling 10% of new performance traces. The server rate is configurable, and continued traces can inherit the upstream sampling decision. Standalone Sentry log collection is disabled (0%); error reports can still include diagnostic breadcrumbs.
+
+The landing reports can include fixed signup step names and locations in public scripts. They exclude IP addresses, account, visit and sign-in attempt identifiers, and personal information such as form input and original error text. The landing tells Sentry not to infer IP addresses for these reports. **Landing session replay is disabled and is not offered.**
 
 We do not use optional visit tracking or other non-essential browser storage unless you have consented first. Necessary security logging is separate from optional analytics and replay.
 
-External script and asset delivery can itself disclose an IP address and connection information, even where diagnostic payloads exclude those details.
+The Sentry CDN and error-reporting endpoint still receive connection information, including the network IP address, when contacted.
 
 Tentura does not use advertising or advertising-tracking integrations. It does not currently change its behaviour in response to **Do Not Track** or **Global Privacy Control** signals. You can exercise applicable rights through the contact route below.
 
@@ -183,7 +185,7 @@ The following integrations can receive information when enabled. The completed t
 | --- | --- | --- | --- | --- |
 | Hosting and database operation | Account, content and technical data needed to operate Tentura | DigitalOcean, LLC, processor | Netherlands (Amsterdam). DigitalOcean support staff may access from other countries, including the United States. | Data processing agreement with DigitalOcean; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework |
 | File storage, CDN and backups | Uploaded files, cached resources and backup data | DigitalOcean, LLC (Spaces object storage and Spaces CDN, droplet backups), processor | Netherlands (Amsterdam) for storage and CDN origin; the CDN serves files from edge locations worldwide | As for hosting |
-| Sentry and its asset delivery | Errors, logs, traces and connection information (session replay is not used) | Functional Software, Inc. (Sentry), processor | United States (Sentry US region) | Data processing agreement with Sentry; EU standard contractual clauses |
+| Sentry and its asset delivery | Errors, diagnostic breadcrumbs, traces and connection information (session replay is not used) | Functional Software, Inc. (Sentry), processor | United States (Sentry US region) | Data processing agreement with Sentry; EU standard contractual clauses |
 | Resend | Recipient addresses and email content for sign-in links or codes, notifications, digests and deletion requests; deletion emails can include account identifiers and submitted free text | Resend, Inc., processor | Sending region Ireland (eu-west-1); access by Resend from the United States is possible | Data processing agreement with Resend; EU standard contractual clauses and, where applicable, the EU-US Data Privacy Framework |
 | Google sign-in | Information needed to authenticate or link a Google account | Google Ireland Limited (users in the EEA) or Google LLC, independent controller for its own account service | European Economic Area and United States | Google's own terms; Google LLC participates in the EU-US Data Privacy Framework |
 | Google Maps, Places and geocoding | Searches, identifiers, coordinates and connection information, only after your choice to use maps | Google Ireland Limited or Google LLC, as stated in Google's Maps terms | European Economic Area and United States | Google's terms; EU-US Data Privacy Framework and standard contractual clauses |

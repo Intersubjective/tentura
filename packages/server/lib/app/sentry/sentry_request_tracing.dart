@@ -59,12 +59,8 @@ Middleware sentryRequestTracing({required Env env}) {
         headers: sanitizeHttpHeaders(Map<String, String>.from(request.headers)),
       );
 
-      final clientIp = clientIpFromHeaders(request.headers);
       requestHub.configureScope((scope) {
         scope.addEventProcessor(SentryRequestEventProcessor(sentryRequest));
-        if (clientIp != null) {
-          scope.setUser(SentryUser(ipAddress: clientIp));
-        }
       });
 
       final sentryContext = SentryRequestContext(

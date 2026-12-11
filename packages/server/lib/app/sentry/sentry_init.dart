@@ -19,26 +19,7 @@ Future<void> initSentry({
   }
 
   await Sentry.init(
-    (options) {
-      options
-        ..dsn = env.sentryDsn
-        ..environment = env.environment
-        ..sendDefaultPii = true
-        ..enableLogs = true
-        ..tracesSampleRate = env.sentryTracesSampleRate
-        ..debug = env.isDebugModeOn
-        ..beforeBreadcrumb = scrubPrivatePersonBreadcrumb
-        ..ignoreErrors = [
-          'SocketException',
-        ];
-      if (env.sentryRelease.isNotEmpty) {
-        options.release = env.sentryRelease;
-      }
-      if (env.sentryDist.isNotEmpty) {
-        options.dist = env.sentryDist;
-      }
-      options.beforeSend = scrubAndFilterSentryEvent;
-    },
+    (options) => configureServerSentryOptions(options, env),
     appRunner: () async {
       configureServerLogSink(sentryEnabled: true);
       await appRunner();
@@ -47,6 +28,28 @@ Future<void> initSentry({
     // ignore: invalid_use_of_internal_member
     runZonedGuardedOnError: _onZoneError,
   );
+}
+
+void configureServerSentryOptions(SentryOptions options, Env env) {
+  options
+    ..dsn = env.sentryDsn
+    ..environment = env.environment
+    ..sendDefaultPii = false
+    ..enableLogs = false
+    ..tracesSampleRate = env.sentryTracesSampleRate
+    ..debug = env.isDebugModeOn
+    ..beforeBreadcrumb = scrubPrivatePersonBreadcrumb
+    ..beforeSendTransaction = scrubSentryTransaction
+    ..ignoreErrors = [
+      'SocketException',
+    ];
+  if (env.sentryRelease.isNotEmpty) {
+    options.release = env.sentryRelease;
+  }
+  if (env.sentryDist.isNotEmpty) {
+    options.dist = env.sentryDist;
+  }
+  options.beforeSend = scrubAndFilterSentryEvent;
 }
 
 void _onZoneError(Object error, StackTrace stackTrace) {

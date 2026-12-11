@@ -22,11 +22,11 @@ PAGES = (
 EFFECTIVE_DATE = re.compile(r'\beffective(?:\s+date)?\s*:?\s*(\d{4}-\d{2}-\d{2})\b', re.I)
 VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 
-# Digests of the approved external originals after removing publication-only
-# metadata. This pins the legal text without requiring the author's checkout
-# or a second copy of both legal documents in CI.
+# Digests of the approved originals and explicitly requested revisions after
+# removing publication-only metadata. This pins the full legal text without
+# needing a second copy of each document in CI.
 APPROVED_CONTENT = {
-    'privacy.md': '4288cafb31d3d0db934a1e93db4656ff6bc9224bd2d856b5bae95881b8f0046b',  # legal/privacy-final.md
+    'privacy.md': '395340a8e541e97dce76dcaac99251fbb262fc2b4fc48fd1e82b62ee1ae49fa5',  # Sentry diagnostics revision
     'terms-ai-assistants.md': 'fdc829729bd406c1fde85db94f91e0f8ed78f5b41748c39f8fb03bc49324db9e',  # legal/terms-ai-addendum-final.md
 }
 ENGLISH_PREVAILS = re.compile(
@@ -144,6 +144,33 @@ class LegalRenderTest(unittest.TestCase):
                     'Substantive Markdown differs from the approved original; '
                     'only release annotations, the effective date and the translation notice may change',
                 )
+
+    def test_published_sentry_privacy_disclosure_matches_the_documented_defaults(self):
+        markdown = self.source('privacy.md').read_text(encoding='utf-8')
+        html = LegalHtml(self.published('privacy.html').read_text(encoding='utf-8')).text
+        disclosures = (
+            'Default personal-information collection is disabled in the app and server',
+            'remove user email and IP fields from error reports and performance traces',
+            '10% of new performance traces',
+            'Standalone Sentry log collection is disabled',
+        )
+        for document, text in (('privacy.md', markdown), ('privacy.html', html)):
+            with self.subTest(document=document):
+                for disclosure in disclosures:
+                    self.assertIn(disclosure, text)
+                self.assertNotIn('explicitly attached IP addresses', text)
+
+        deploy = (ROOT / 'docs/production-deploy.md').read_text(encoding='utf-8')
+        ci = (ROOT / 'examples/CI_CD_SETUP.md').read_text(encoding='utf-8')
+        self.assertRegex(deploy, r'(?m)^SENTRY_TRACES_SAMPLE_RATE=0\.1(?:\s|$)')
+        self.assertRegex(ci, r'(?m)^.*`SENTRY_TRACES_SAMPLE_RATE`[^\n]*default `0\.1`')
+
+        # Publication requires approval of the revised disclosure, not just
+        # agreement between the checked-in Markdown and the published page.
+        self.assertEqual(
+            approved_content_digest(markdown), APPROVED_CONTENT['privacy.md'],
+            'The revised diagnostics disclosure must be part of the approved policy',
+        )
 
     def test_fresh_renders_are_byte_identical_and_match_checked_in_pages(self):
         self.assertTrue((ROOT / RENDERER).is_file(), 'Provide the legal renderer CLI')

@@ -167,7 +167,7 @@ FB_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n
 # When unset, Sentry is fully disabled — no overhead.
 # SENTRY_RELEASE and SENTRY_DIST are baked into the image by CI; do not set them here.
 SERVER_SENTRY_DSN=https://xxx@oyyy.ingest.sentry.io/zzz
-SENTRY_TRACES_SAMPLE_RATE=1.0   # reduce (e.g. 0.1) once traffic grows
+SENTRY_TRACES_SAMPLE_RATE=0.1   # optional; default for new traces
 EOF
 
 chmod 600 .env

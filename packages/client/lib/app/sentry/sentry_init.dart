@@ -24,14 +24,14 @@ void configureSentryOptions(SentryFlutterOptions options) {
   options
     ..dsn = sentryDsn
     ..environment = sentryEnvironment
-    ..sendDefaultPii = true
-    ..enableLogs = true
+    ..sendDefaultPii = false
+    ..enableLogs = false
     // Sentry's Flutter enricher reads LicenseRegistry to list package names.
     // That loads the web `NOTICES` asset; a failed/transient fetch becomes an
     // uncaught secondary error (TENTURA-CLIENT-2E). Versions are always
     // "unknown" anyway — skip the expensive/fragile package scan.
     ..reportPackages = false
-    ..tracesSampleRate = 1.0
+    ..tracesSampleRate = 0.1
     ..captureFailedRequests = false
     ..debug = false
     ..ignoreErrors = [
@@ -47,26 +47,38 @@ void configureSentryOptions(SentryFlutterOptions options) {
 
   _configureTracePropagation(options);
 
-  options.beforeSend = (event, hint) {
-    if (isBenignSentryEvent(event, hint)) {
-      return null;
-    }
-    annotateJsErrorEvent(event, readJsErrorDetails);
-    if (event.exceptions case [final exception]) {
-      final diagnostic = driftWorkerErrorDiagnostic(
-        type: exception.type,
-        value: exception.value,
-        mechanism: exception.mechanism?.type,
-        framePaths: () =>
-            exception.stackTrace?.frames.map((frame) => frame.absPath) ??
-            const [],
-      );
-      if (diagnostic != null) {
-        exception.value = diagnostic;
+  options
+    ..beforeSend = (event, hint) {
+      if (isBenignSentryEvent(event, hint)) {
+        return null;
       }
+      annotateJsErrorEvent(event, readJsErrorDetails);
+      if (event.exceptions case [final exception]) {
+        final diagnostic = driftWorkerErrorDiagnostic(
+          type: exception.type,
+          value: exception.value,
+          mechanism: exception.mechanism?.type,
+          framePaths: () =>
+              exception.stackTrace?.frames.map((frame) => frame.absPath) ??
+              const [],
+        );
+        if (diagnostic != null) {
+          exception.value = diagnostic;
+        }
+      }
+      _scrubUser(event);
+      return event;
     }
-    return event;
-  };
+    ..beforeSendTransaction = (transaction, _) {
+      _scrubUser(transaction);
+      return transaction;
+    };
+}
+
+void _scrubUser(SentryEvent event) {
+  if (event.user case final user?) {
+    event.user = SentryUser(id: user.id, username: user.username);
+  }
 }
 
 void _configureTracePropagation(SentryFlutterOptions options) {

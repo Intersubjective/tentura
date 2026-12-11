@@ -18,9 +18,9 @@ Three Sentry projects exist: **server**, **client**, and **landing**.
 
 3. **Release vs runtime config**:
    - Baked into the image at CI build: `SENTRY_RELEASE=tentura-server@<semver>`, `SENTRY_DIST=<git-sha>` (`Dockerfile_build`, `Dockerfile.server`).
-   - Runtime env (VPS / `compose.prod.yaml`): `SERVER_SENTRY_DSN`, optional `SENTRY_TRACES_SAMPLE_RATE` (default `1.0`). Sentry `environment` reuses existing `Env.environment` (`dev` / `prod` / `test`).
+   - Runtime env (VPS / `compose.prod.yaml`): `SERVER_SENTRY_DSN`, optional `SENTRY_TRACES_SAMPLE_RATE` (default `0.1` for new traces; continued traces can inherit the upstream decision). Sentry `environment` reuses existing `Env.environment` (`dev` / `prod` / `test`).
 
-4. **Logging**: `Logger.root` → formatted stdout sink always; when Sentry enabled, SEVERE+ → capture, INFO/WARNING → breadcrumbs.
+4. **Logging**: `Logger.root` → formatted stdout sink always; when Sentry enabled, SEVERE+ → capture, INFO/WARNING → breadcrumbs. Standalone Sentry logs are disabled (0%).
 
 5. **Request transactions**: Shelf middleware starts a per-request transaction on a cloned request `Hub`. Excluded: `/health`, `/graphiql`, `/api/v2/ws`. GraphQL operation name renames the transaction in `GraphqlController` after the body is parsed (middleware must not consume the body).
 
@@ -30,7 +30,7 @@ Three Sentry projects exist: **server**, **client**, and **landing**.
 
 8. **GraphQL capture**: Report catch-all errors and `ExceptionBase` whose code is an `unspecified*` variant (code spaces 1000/1100/1200/1300/1400). Named domain rejections (auth, validation, coordination) are not captured.
 
-9. **PII**: `sendDefaultPii=true`; middleware attaches `SentryUser(id: jwt.sub, ipAddress: …)` and sanitized `SentryRequest`. `beforeSend` strips `Authorization`, `Cookie`, `Set-Cookie`, and request bodies.
+9. **PII**: `sendDefaultPii=false`; middleware attaches `SentryUser(id: jwt.sub)` and sanitized `SentryRequest`. Error and transaction payloads omit user email and IP, filter authorization, cookie and proxy IP headers, and drop request bodies.
 
 10. **Benign drops**: `SocketException`, connection reset / broken pipe, client WebSocket disconnect noise.
 
