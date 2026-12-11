@@ -16,6 +16,7 @@ import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/candidate_familiarity_repository.dart';
+import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
@@ -38,7 +39,9 @@ import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart'
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/deadline_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/dev_account_case.dart';
+import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
 import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
@@ -47,6 +50,7 @@ import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
+import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
 import 'package:tentura_server/domain/util/oauth_refresh_grace.dart';
 
@@ -195,6 +199,15 @@ class RootRouter {
           GetIt.I<MutatingUnitOfWorkPort>(),
         ),
         issueLoginUrl: issueLoginUrl,
+        advanceDeadline: (actorId, requestId, phase) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          return DevRequestDeadlineCase(
+            DevRequestDeadlineRepository(GetIt.I<TenturaDb>()),
+            GetIt.I<MutatingUnitOfWorkPort>(),
+            GetIt.I<DeadlineReminderSweepCase>(),
+            GetIt.I<StaleRequestReminderSweepCase>(),
+          ).run(requestId: requestId, authorId: principal.userId, phase: phase);
+        },
         expireClosure: (actorId, requestId) async {
           final principal = await puppets.resolvePrincipal(actorId);
           await ClosureExpiryFixtureCase(

@@ -1,7 +1,9 @@
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
+import 'package:tentura_server/domain/port/dev_request_deadline_port.dart';
 import 'package:tentura_server/domain/use_case/dev_account_case.dart';
+import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
 
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart' show McpOperatorToolRefusal;
@@ -28,11 +30,34 @@ const _puppetSchema = {
   'required': ['user_id', 'run_id', 'key'],
 };
 
+const _beforeDue = 'before_due';
+const _afterDue = 'after_due';
+const _deadlineNoticeSchema = {
+  'type': 'array',
+  'items': {
+    'type': 'object',
+    'properties': {
+      'account_id': {'type': 'string'},
+      'kind': {'type': 'string'},
+      'source_event_key': {
+        'type': ['string', 'null'],
+      },
+    },
+    'required': ['account_id', 'kind', 'source_event_key'],
+  },
+};
+
 Map<String, McpTool> mcpDevUserTools(
   DevAccountCase accounts, {
   required Future<Uri> Function(String) issueLoginUrl,
   required Future<void> Function(String actorId, String requestId)
   expireClosure,
+  required Future<DevDeadlineEvidence> Function(
+    String,
+    String,
+    DevDeadlinePhase,
+  )
+  advanceDeadline,
 }) => {
   'dev_user_create': (
     title: 'Create a dev puppet account',
@@ -203,6 +228,90 @@ Map<String, McpTool> mcpDevUserTools(
       return {'request_id': requestId};
     },
   ),
+  'dev_request_deadline_advance': (
+    title: 'Advance one Request deadline and observe its notifications',
+    requiredScopes: const [],
+    readOnlyHint: false,
+    openWorldHint: false,
+    destructiveHint: false,
+    inputSchema: const {
+      'type': 'object',
+      'properties': {
+        'act_as': {'type': 'string', 'minLength': 1},
+        'request_id': {'type': 'string', 'minLength': 1},
+        'phase': {
+          'type': 'string',
+          'enum': [_beforeDue, _afterDue],
+        },
+      },
+      'required': ['act_as', 'request_id', 'phase'],
+      'additionalProperties': false,
+    },
+    outputSchema: const {
+      'type': 'object',
+      'properties': {
+        'request_id': {'type': 'string'},
+        'notifications_before': _deadlineNoticeSchema,
+        'notifications_after': _deadlineNoticeSchema,
+      },
+      'required': ['request_id', 'notifications_before', 'notifications_after'],
+    },
+    invoke: (arguments) async {
+      final actor = arguments['act_as'];
+      final requestId = arguments['request_id'];
+      if (arguments.length != 3 ||
+          actor is! String ||
+          actor.trim().isEmpty ||
+          actor.contains('\u0000') ||
+          requestId is! String ||
+          requestId.trim().isEmpty ||
+          requestId.contains('\u0000')) {
+        throw const FormatException('Invalid deadline arguments');
+      }
+      final phase = switch (arguments['phase']) {
+        _beforeDue => DevDeadlinePhase.beforeDue,
+        _afterDue => DevDeadlinePhase.afterDue,
+        _ => throw const FormatException('Invalid deadline phase'),
+      };
+      try {
+        final (:before, :after) = await advanceDeadline(
+          actor,
+          requestId,
+          phase,
+        );
+        return {
+          'request_id': requestId,
+          'notifications_before': before.map(_encodeDeadlineNotice).toList(),
+          'notifications_after': after.map(_encodeDeadlineNotice).toList(),
+        };
+      } on IdNotFoundException {
+        throw const McpOperatorToolRefusal(
+          'request_not_found',
+          'Request not found',
+        );
+      } on ClosureException catch (error) {
+        if (error.closureCode == ClosureExceptionCode.notAuthor) {
+          throw const McpOperatorToolRefusal(
+            'not_author',
+            'Only the Request author can advance its deadline',
+          );
+        }
+        if (error.closureCode == ClosureExceptionCode.wrongStatus) {
+          throw const McpOperatorToolRefusal(
+            'request_not_open',
+            'Request must be open',
+          );
+        }
+        rethrow;
+      }
+    },
+  ),
+};
+
+Map<String, Object?> _encodeDeadlineNotice(DevDeadlineNotice notice) => {
+  'account_id': notice.accountId,
+  'kind': notice.kind,
+  'source_event_key': notice.sourceEventKey,
 };
 
 String _parseIdentifier(Object? input) => switch (input) {

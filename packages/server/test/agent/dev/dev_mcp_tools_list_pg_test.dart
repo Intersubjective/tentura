@@ -74,4 +74,36 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
       }
     },
   );
+  test(
+    'QA discovery describes the Request deadline advancement arguments',
+    () async {
+      final router = await DevMcpRouterFixture.start();
+      final tools = listedMcpTools(await router.post('tools/list'));
+      final deadline = tools.where(
+        (tool) => tool['name'] == 'dev_request_deadline_advance',
+      );
+      expect(
+        deadline,
+        hasLength(1),
+        reason: 'QA clients can discover the tool',
+      );
+
+      final schema = requireJsonMap(deadline.single['inputSchema']);
+      expect(schema['type'], 'object');
+      expect(schema['additionalProperties'], isFalse);
+      expect(
+        schema['required'],
+        unorderedEquals(['act_as', 'request_id', 'phase']),
+      );
+      final properties = requireJsonMap(schema['properties']);
+      for (final name in ['act_as', 'request_id']) {
+        expect(properties[name], containsPair('type', 'string'), reason: name);
+      }
+      expect(properties['phase'], containsPair('type', 'string'));
+      expect(
+        requireJsonMap(properties['phase'])['enum'],
+        unorderedEquals(['before_due', 'after_due']),
+      );
+    },
+  );
 });
