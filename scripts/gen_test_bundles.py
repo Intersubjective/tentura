@@ -35,7 +35,8 @@ A file runs on its own (is not bundled) when it:
   * is tagged `pg` (server: per-suite tags drive the MeritRank suite lock);
   * compares goldens (golden paths resolve against the entrypoint's location);
   * registers a real font with the engine (`FontLoader`, `loadFontFromList`,
-    or the shared `loadBundledBodyFont` fixture):
+    or the shared `loadBundledBodyFont` fixture), itself or through a
+    test-local helper it imports (followed transitively):
     fonts can't be unregistered, so every later file in the isolate would
     measure text with that font instead of the test font;
   * is listed in `<package-dir>/test/bundle_exclude.txt` (one path per line,
@@ -71,6 +72,8 @@ EXCLUDE_FILE = Path("test") / "bundle_exclude.txt"
 SYNC_MAIN = re.compile(r"^void main\(\)", re.MULTILINE)
 GOLDEN = re.compile(r"\bmatchesGoldenFile\b")
 FONT_LOADER = re.compile(r"\b(FontLoader|loadFontFromList|loadBundledBodyFont)\b")
+# Relative imports/exports: the test-local helpers a file pulls in.
+LOCAL_IMPORT = re.compile(r"^(?:import|export)\s+['\"]([^'\":]+)['\"]", re.MULTILINE)
 # File-level annotations sit before the first import/library/part directive.
 DIRECTIVE = re.compile(r"^(import|export|library|part)\b", re.MULTILINE)
 ANNOTATION = re.compile(r"^@(\w+)\s*\(", re.MULTILINE)
@@ -97,6 +100,26 @@ def file_annotations(source: str) -> dict[str, str]:
     for match in ANNOTATION.finditer(header):
         found[match.group(1)] = _balanced_args(header, match.end() - 1).strip()
     return found
+
+
+def loads_font(file: Path, seen: set[Path] | None = None) -> bool:
+    """Whether [file] or a test-local helper it imports registers a font.
+
+    Helpers count too (`useRussianNoticePhone`, dialog probes): the font stays
+    registered for every later file in the isolate whoever called the loader.
+    """
+    seen = set() if seen is None else seen
+    file = file.resolve()
+    if file in seen or not file.is_file():
+        return False
+    seen.add(file)
+    source = file.read_text(encoding="utf-8")
+    if FONT_LOADER.search(source):
+        return True
+    return any(
+        loads_font(file.parent / target, seen)
+        for target in LOCAL_IMPORT.findall(source)
+    )
 
 
 def read_excludes(package: Path) -> set[str]:
@@ -217,7 +240,7 @@ def main(argv: list[str]) -> int:
             or options is None
             or not SYNC_MAIN.search(source)
             or GOLDEN.search(source)
-            or FONT_LOADER.search(source)
+            or loads_font(file)
             or re.search(r"['\"]pg['\"]", annotations.get("Tags", ""))
         ):
             standalone.append(rel)
