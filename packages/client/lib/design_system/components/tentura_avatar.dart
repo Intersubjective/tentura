@@ -477,11 +477,19 @@ class ProfileAvatarInitials extends StatelessWidget {
     return ColoredBox(
       color: swatch.container,
       child: Center(
-        child: Text(
-          lettering,
-          maxLines: 1,
-          style: TenturaText.command(swatch.onContainer).copyWith(
-            fontSize: fontSize,
+        // Fit the scaled text in the square inscribed in the circle so the
+        // clip cannot cut off wide initials or combining marks at its corners.
+        child: SizedBox.square(
+          dimension: size * sqrt1_2,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              lettering,
+              maxLines: 1,
+              style: TenturaText.command(swatch.onContainer).copyWith(
+                fontSize: fontSize,
+              ),
+            ),
           ),
         ),
       ),

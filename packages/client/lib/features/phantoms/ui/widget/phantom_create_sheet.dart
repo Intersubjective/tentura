@@ -5,6 +5,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
+import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
 import 'package:tentura/ui/util/share_link.dart';
@@ -326,21 +327,20 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                   child: Text(l10n.personCreateAvatarRemove),
                 ),
             ],
-            icon: CircleAvatar(
-              radius: kMinInteractiveDimension / 2,
-              child: switch ((photo, emoji)) {
-                (final image?, _) => ClipOval(
-                  child: Image.memory(
-                    image.bytes,
-                    width: kMinInteractiveDimension,
-                    height: kMinInteractiveDimension,
-                    fit: BoxFit.cover,
+            icon: photo == null
+                ? PrivatePersonAvatar.phantom(
+                    size: kMinInteractiveDimension,
+                    displayName: _name,
+                    emoji: emoji,
+                  )
+                : ClipOval(
+                    child: Image.memory(
+                      photo.bytes,
+                      width: kMinInteractiveDimension,
+                      height: kMinInteractiveDimension,
+                      fit: BoxFit.cover,
+                    ),
                   ),
-                ),
-                (null, final emoji?) => Text(emoji),
-                (null, null) => const Icon(Icons.person_outline),
-              },
-            ),
           ),
           SizedBox(width: tt.avatarTextGap),
           Expanded(

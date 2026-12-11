@@ -129,6 +129,7 @@ void main() {
             );
             await _withField(tester, wire, _ru, (_) async {
               final controls = await _openAddPerson(tester, _ru, name: 'Sam');
+              expect(_in(controls, find.text('SA')), findsOneWidget);
               final preview = _in(controls, find.byType(Image));
               if (hasDraftPhoto) {
                 await _chooseDraftPhoto(
@@ -765,10 +766,30 @@ void main() {
     });
   }
 
+  for (final emoji in [accountlessEmoji, null]) {
+    testWidgets('Field search shows ${emoji ?? 'initials'} without a photo', (
+      tester,
+    ) async {
+      await _withField(tester, PrivateAvatarWire(emoji: emoji), _ru, (_) async {
+        await _tap(
+          tester,
+          find.byKey(const Key('constellation.app_bar.search')),
+        );
+        await tester.enterText(find.byType(TextField).last, accountlessName);
+        await tester.pump(const Duration(milliseconds: 400));
+        await _settle(tester);
+        final row = find.byKey(
+          const ValueKey('constellation.field_search.phantom.$accountlessId'),
+        );
+        expect(_in(row, find.text(emoji ?? 'AM')), findsOneWidget);
+      });
+    });
+  }
+
   for (final (id, name, emoji, fallback) in const [
     (accountHolderId, 'Anna', null, 'public photo'),
     (accountlessId, accountlessName, accountlessEmoji, 'emoji'),
-    (accountlessId, accountlessName, null, 'default placeholder'),
+    (accountlessId, accountlessName, null, 'initials'),
   ]) {
     testWidgets(
       'removing a private photo restores the $fallback on the panel and map',
@@ -834,10 +855,7 @@ void main() {
             } else if (emoji != null) {
               expect(_in(surface, find.text(emoji)), findsOneWidget);
             } else {
-              expect(
-                _in(surface, find.byIcon(Icons.person_outline)),
-                findsWidgets,
-              );
+              expect(_in(surface, find.text('AM')), findsOneWidget);
             }
           }
           _expectPublicCopy(panel);

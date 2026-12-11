@@ -218,17 +218,12 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
               title: displayName,
               padding: EdgeInsets.zero,
               leadingGap: tt.avatarTextGap,
-              leading: PrivatePersonAvatar(
+              leading: PrivatePersonAvatar.phantom(
                 objectKey: person?.privateAvatarObjectKey,
                 size: tt.avatarSize,
-                fallback: CircleAvatar(
-                  radius: tt.avatarSize / 2,
-                  backgroundColor: theme.colorScheme.surfaceContainer,
-                  child: switch (person?.emoji) {
-                    final emoji? when emoji.isNotEmpty => Text(emoji),
-                    _ => const Icon(Icons.person_outline),
-                  },
-                ),
+                displayName: displayName,
+                emoji: person?.emoji,
+                backgroundColor: theme.colorScheme.surfaceContainer,
               ),
               trailingGap: 0,
               trailing: editable != null && person != null

@@ -38,6 +38,15 @@ void main() {
         for (final variant in [theme, withRemappedSemanticColors(theme)]) {
           await pumpSemanticColorSurface(tester, variant, row);
           expect(find.text(label), findsOneWidget);
+          final avatars = tester.widgetList<TenturaAvatar>(
+            find.byType(TenturaAvatar),
+          );
+          expect(
+            avatars.where((avatar) => avatar.isSelf).map((a) => a.profile),
+            [
+              sender,
+            ],
+          );
           final marker = find.byIcon(Icons.check_circle_outline);
           expect(marker, findsOneWidget);
           observed.add(tester.widget<Icon>(marker).color);

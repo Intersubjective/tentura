@@ -89,6 +89,44 @@ void main() {
     expect(heroSizes, [const Size.square(104), const Size.square(104)]);
   });
 
+  for (final scale in [1.3, 2.0]) {
+    testWidgets('long and Cyrillic initials fit token circles at $scale×', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      for (final (profile, initials) in const [
+        (_initials, 'ММ'),
+        (
+          Profile(id: 'long', displayName: 'W\u0301\u0323ide W\u0301\u0323ord'),
+          'W\u0301\u0323W\u0301\u0323',
+        ),
+      ]) {
+        for (final bucket in [TenturaAvatarSize.small, TenturaAvatarSize.big]) {
+          await _pumpAvatar(
+            tester,
+            Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(scale),
+                ),
+                child: TenturaAvatar(profile: profile, sizeBucket: bucket),
+              ),
+            ),
+          );
+          final avatar = find.byType(TenturaAvatar);
+          expect(
+            tester.getSize(avatar),
+            Size.square(
+              TenturaAvatar.resolveSize(tester.element(avatar), bucket),
+            ),
+          );
+          _expectInitialsInsideCircle(tester, avatar, find.text(initials));
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+  }
+
   testWidgets(
     'profile avatars use the responsive hero, medium and small sizes',
     (

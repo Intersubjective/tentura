@@ -190,9 +190,9 @@ class UnifiedForwardRow extends StatelessWidget {
     final header = Row(
       children: [
         if (showSender) ...[
-          _AvatarRinged(
+          TenturaAvatar.tiny(
             profile: sender,
-            viewerUserId: viewerUserId,
+            isSelf: SelfUserHighlight.profileIsSelf(sender, viewerUserId),
             size: _kAvatarSize,
           ),
           const SizedBox(width: 4),
@@ -218,9 +218,9 @@ class UnifiedForwardRow extends StatelessWidget {
             ),
           ),
         ],
-        _AvatarRinged(
+        TenturaAvatar.tiny(
           profile: recipient,
-          viewerUserId: viewerUserId,
+          isSelf: recipientIsSelf,
           size: _kAvatarSize,
         ),
         const SizedBox(width: 4),
@@ -385,37 +385,6 @@ class UnifiedForwardRow extends StatelessWidget {
         alignEnd: false,
       ),
     ];
-  }
-}
-
-class _AvatarRinged extends StatelessWidget {
-  const _AvatarRinged({
-    required this.profile,
-    required this.viewerUserId,
-    required this.size,
-  });
-
-  final Profile profile;
-  final String viewerUserId;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final self = SelfUserHighlight.profileIsSelf(profile, viewerUserId);
-    return Container(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: self ? scheme.primary : scheme.surfaceContainerLowest,
-          width: self ? 2 : 1,
-        ),
-      ),
-      child: TenturaAvatar.tiny(
-        profile: profile,
-        size: size,
-      ),
-    );
   }
 }
 

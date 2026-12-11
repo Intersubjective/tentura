@@ -252,25 +252,15 @@ class GraphNodeWidget extends StatelessWidget {
         beacon: constellationRequestAsIdentityBeacon(request),
         size: nodeDetails.size,
       ),
-      FieldPhantomNode(
-        phantom: Phantom(:final privateAvatarObjectKey, :final emoji),
-      ) =>
-        PrivatePersonAvatar(
-          objectKey: privateAvatarObjectKey,
-          size: nodeDetails.size,
-          fallback: CircleAvatar(
-            radius: nodeDetails.size / 2,
-            backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-            child: switch (emoji) {
-              final emoji? when emoji.isNotEmpty => Text(emoji),
-              _ => Icon(Icons.person_outline, size: nodeDetails.size / 2),
-            },
-          ),
-        ),
-      FieldPhantomNode() => CircleAvatar(
-        radius: nodeDetails.size / 2,
+      FieldPhantomNode(:final phantom) => PrivatePersonAvatar.phantom(
+        objectKey: phantom.privateAvatarObjectKey,
+        size: nodeDetails.size,
+        displayName: phantom.displayName,
+        emoji: switch (phantom) {
+          Phantom(:final emoji) => emoji,
+          SharedPhantom() => null,
+        },
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        child: Icon(Icons.person_outline, size: nodeDetails.size / 2),
       ),
       FieldBeaconNode() || FieldDraftNode() => CircleAvatar(
         radius: nodeDetails.size / 2,

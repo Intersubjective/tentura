@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
 
 /// An owner's Field photo, with the surface's usual avatar as its fallback.
 class PrivatePersonAvatar extends StatelessWidget {
@@ -11,6 +13,33 @@ class PrivatePersonAvatar extends StatelessWidget {
     required this.fallback,
     super.key,
   });
+
+  /// Keep the private photo first, then show the emoji or the person's initials.
+  factory PrivatePersonAvatar.phantom({
+    required double size,
+    required String displayName,
+    String? objectKey,
+    String? emoji,
+    Color? backgroundColor,
+  }) {
+    final glyph = emoji ?? '';
+    return PrivatePersonAvatar(
+      objectKey: objectKey,
+      size: size,
+      fallback: glyph.isEmpty && displayName.trim().isNotEmpty
+          ? TenturaAvatar(
+              profile: Profile(displayName: displayName),
+              size: size,
+            )
+          : CircleAvatar(
+              radius: size / 2,
+              backgroundColor: backgroundColor,
+              child: glyph.isEmpty
+                  ? const Icon(Icons.person_outline)
+                  : Text(glyph),
+            ),
+    );
+  }
 
   final String? objectKey;
   final double size;

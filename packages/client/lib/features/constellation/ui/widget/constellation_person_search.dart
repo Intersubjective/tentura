@@ -321,13 +321,15 @@ class _ConstellationPersonSearchButtonState
             notePhantomIds.contains(phantom.id))
           ListTile(
             key: Key('constellation.field_search.phantom.${phantom.id}'),
-            leading: phantom.privateAvatarObjectKey == null
-                ? null
-                : PrivatePersonAvatar(
-                    objectKey: phantom.privateAvatarObjectKey,
-                    size: tt.metadataAvatarSize,
-                    fallback: const Icon(Icons.person_outline),
-                  ),
+            leading: PrivatePersonAvatar.phantom(
+              objectKey: phantom.privateAvatarObjectKey,
+              size: tt.metadataAvatarSize,
+              displayName: phantom.displayName,
+              emoji: switch (phantom) {
+                Phantom(:final emoji) => emoji,
+                SharedPhantom() => null,
+              },
+            ),
             title: Text(phantom.displayName, overflow: TextOverflow.ellipsis),
             subtitle: Text(l10n.constellationPhantomStatus),
             onTap: () {
@@ -439,22 +441,20 @@ class _ConstellationPersonSearchButtonState
         ),
       );
       for (final hit in serverPeopleFiltered) {
+        final name = _personLabel(
+          cubit,
+          hit.id,
+          fallback: hit.displayName ?? hit.handle,
+        );
         widgets.add(
           ListTile(
             key: Key('constellation.field_search.person.${hit.id}'),
-            leading: PrivatePersonAvatar(
+            leading: PrivatePersonAvatar.phantom(
               objectKey: cubit.privateAvatarObjectKeyForPerson(hit.id),
               size: tt.metadataAvatarSize,
-              fallback: Icon(Icons.person_outline, size: tt.iconSize),
+              displayName: name,
             ),
-            title: Text(
-              _personLabel(
-                cubit,
-                hit.id,
-                fallback: hit.displayName ?? hit.handle,
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
+            title: Text(name, overflow: TextOverflow.ellipsis),
             onTap: () {
               controller.closeView(null);
               WidgetsBinding.instance.addPostFrameCallback((_) {

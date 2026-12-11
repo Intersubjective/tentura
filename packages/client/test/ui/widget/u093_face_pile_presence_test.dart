@@ -11,7 +11,6 @@ import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 import 'package:tentura/design_system/components/tentura_presence_dot.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -37,7 +36,7 @@ class _PresenceCubit extends Mock implements PresenceCubit {
 
 Widget _pile({PresenceCubit? presence, bool showPresence = true}) {
   final pile = BeaconInvolvedPeopleFacePile(
-    beacon: Beacon.empty.copyWith(id: 'B1', author: _author),
+    author: _author,
     involvedProfiles: const [_nina, _omar],
     currentUserId: 'viewer',
     showPresence: showPresence,

@@ -1116,7 +1116,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                         label: l10n.beaconHudPeopleRowSemantics,
                         onTap: openPeople,
                         child: BeaconInvolvedPeopleFacePile(
-                          beacon: beaconState.beacon,
+                          author: beaconState.beacon.author,
                           involvedProfiles:
                               beaconState.beacon.admittedHelperUsers,
                           currentUserId: beaconState.myProfile.id,
