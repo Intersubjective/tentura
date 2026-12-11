@@ -176,7 +176,11 @@ services:
     <<: *common
     hostname: minio
     container_name: minio
-    image: minio/minio
+    # Silo (PGSTY's maintained fork of MinIO, AGPL): minio/minio left Docker Hub on
+    # 2026-09-11 and quay.io/minio/minio needs a login. Same MINIO_* variables and
+    # on-disk format. Pinned on purpose; bump deliberately (see scripts/dev_s3_init.sh
+    # to create the bucket and make images/* readable after a fresh volume).
+    image: docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z
     command: server /data --console-address ":9001"
     volumes:
       - minio_data:/data
