@@ -46,6 +46,13 @@ Future<void> main() async {
           'body': body,
         };
       }
+      // The browser check needs Node with Playwright and Chrome; CI installs
+      // them, a plain local server-pg run may not have them.
+      if (!File('../../scripts/e2e_focus/node_modules/playwright/package.json')
+          .existsSync()) {
+        markTestSkipped('playwright is not installed in scripts/e2e_focus');
+        return;
+      }
       final scratch = await Directory.systemTemp.createTemp('oauth-phone-');
       addTearDown(() => scratch.delete(recursive: true));
       final input = await File('${scratch.path}/pages.json').writeAsString(

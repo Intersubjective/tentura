@@ -275,7 +275,7 @@ class Env {
        agentTermsVersion =
            switch ((agentTermsVersion ?? _env['AGENT_TERMS_VERSION'])?.trim()) {
              final String version when version.isNotEmpty => version,
-             _ => '1',
+             _ => '2026-12-10-r5',
            },
        resendApiKey = resendApiKey ?? _env['RESEND_API_KEY'] ?? '',
        resendFromEmail = resendFromEmail ?? _env['RESEND_FROM_EMAIL'] ?? '',
