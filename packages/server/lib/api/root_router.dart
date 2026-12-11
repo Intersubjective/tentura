@@ -35,6 +35,7 @@ import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/dev_account_case.dart';
+import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
@@ -49,6 +50,7 @@ import 'controllers/account_credentials_controller.dart';
 import 'controllers/account_profile_controller.dart';
 import 'controllers/agent_client_registration_controller.dart';
 import 'controllers/auth_email_controller.dart';
+import 'controllers/dev_login_controller.dart';
 import 'controllers/unsubscribe_controller.dart';
 import 'controllers/auth_google_controller.dart';
 import 'controllers/firebase_sw_controller.dart';
@@ -76,6 +78,7 @@ import 'controllers/push_action_controller.dart';
 import 'controllers/room_attachment_download_controller.dart';
 import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
+import 'http/dev_login_path.dart';
 import 'http/oauth_google_sign_in.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
@@ -155,7 +158,10 @@ class RootRouter {
     OAuthDiscoveryController.revokePath,
   };
 
-  static McpDeveloperAccess _developerAccess(String token) {
+  static McpDeveloperAccess _developerAccess(
+    String token,
+    Future<Uri> Function(String) issueLoginUrl,
+  ) {
     final puppets = GetIt.I<DevPuppetRepositoryPort<DatabaseConnectionUser>>();
     return McpDeveloperAccess(
       token: token,
@@ -173,6 +179,7 @@ class RootRouter {
           GetIt.I<InvitationCase>(),
           GetIt.I<MutatingUnitOfWorkPort>(),
         ),
+        issueLoginUrl: issueLoginUrl,
       ),
     );
   }
@@ -369,13 +376,22 @@ class RootRouter {
         'DEV_MCP_ENABLED requires ENVIRONMENT=dev and a DEV_MCP_TOKEN of at least 32 characters',
       );
     }
-    final developer = devMcpBearer == null
-        ? null
-        : _developerAccess(devMcpBearer);
     late final issuer = Uri.parse(_env.serverUri.origin);
     late final publicOrigin = _env.publicOrigin.isEmpty
         ? issuer
         : Uri.parse(_env.publicOrigin);
+    late final devLogin = DevLoginController(
+      publicOrigin,
+      DevLoginLinkCase(
+        GetIt.I<DevPuppetRepositoryPort<DatabaseConnectionUser>>(),
+        GetIt.I<SessionCase>(),
+        GetIt.I<MutatingUnitOfWorkPort>(),
+      ),
+      GetIt.I<SessionCase>(),
+    );
+    final developer = devMcpBearer == null
+        ? null
+        : _developerAccess(devMcpBearer, devLogin.issueUrl);
     late final peopleReadRepository = AgentPeopleReadRepository(
       GetIt.I<TenturaDb>(),
     );
@@ -425,7 +441,9 @@ class RootRouter {
     );
 
     if (developer != null) {
-      router.post(_devMcpPath, (Request request) => mcp.postDeveloper(request));
+      router
+        ..post(_devMcpPath, (Request request) => mcp.postDeveloper(request))
+        ..get('$devLoginPath<token>', devLogin.redeem);
     }
     if (_env.agentApiEnabled) {
       late final discovery = OAuthDiscoveryController(issuer, resources);

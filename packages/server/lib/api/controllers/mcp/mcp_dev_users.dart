@@ -16,7 +16,10 @@ const _puppetSchema = {
   'required': ['user_id', 'run_id', 'key'],
 };
 
-Map<String, McpTool> mcpDevUserTools(DevAccountCase accounts) => {
+Map<String, McpTool> mcpDevUserTools(
+  DevAccountCase accounts, {
+  required Future<Uri> Function(String) issueLoginUrl,
+}) => {
   'dev_user_create': (
     title: 'Create a dev puppet account',
     requiredScopes: const [],
@@ -97,6 +100,38 @@ Map<String, McpTool> mcpDevUserTools(DevAccountCase accounts) => {
           : _parseIdentifier(arguments['run_id']);
       final puppets = await accounts.list(runId: runId);
       return {'users': puppets.map(_encode).toList()};
+    },
+  ),
+  'dev_login_link': (
+    title: 'Create a one-time browser login link for a dev puppet',
+    requiredScopes: const [],
+    readOnlyHint: false,
+    openWorldHint: false,
+    destructiveHint: false,
+    inputSchema: const {
+      'type': 'object',
+      'properties': {
+        'user_id': {'type': 'string', 'minLength': 1},
+      },
+      'required': ['user_id'],
+      'additionalProperties': false,
+    },
+    outputSchema: const {
+      'type': 'object',
+      'properties': {
+        'url': {'type': 'string', 'format': 'uri'},
+      },
+      'required': ['url'],
+    },
+    invoke: (arguments) async {
+      final userId = arguments['user_id'];
+      if (arguments.length != 1 ||
+          userId is! String ||
+          userId.trim().isEmpty ||
+          userId.contains('\u0000')) {
+        throw const FormatException('Invalid user id');
+      }
+      return {'url': (await issueLoginUrl(userId)).toString()};
     },
   ),
 };

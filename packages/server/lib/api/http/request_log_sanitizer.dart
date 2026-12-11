@@ -1,4 +1,7 @@
+import 'dev_login_path.dart';
+
 const _redactedValue = '<redacted>';
+final _devLoginSecret = RegExp('($devLoginPath)[^\\s]*');
 
 // Developer MCP has no query parameters. Do not log a bearer mistakenly
 // sent in the URL, regardless of which query name the caller chose.
@@ -16,6 +19,7 @@ final _queryParameter = RegExp(r'([?&][^?&=\s]+=)([^&\s]*)');
 final _encodedAscii = RegExp('%(?:25)*[0-7][0-9A-Fa-f]');
 
 String sanitizeRequestLogMessage(String message) => message
+    .replaceAllMapped(_devLoginSecret, (match) => '${match[1]}$_redactedValue')
     .replaceAllMapped(_devMcpQuery, (match) => '${match[1]}$_redactedValue')
     .replaceAllMapped(
       _queryParameter,

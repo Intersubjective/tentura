@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/util/oauth_secret.dart';
 
+import '../../http/cookies.dart';
 import '../oauth/oauth_discovery_controller.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
@@ -96,10 +97,14 @@ final class McpStubController {
 
   Future<Response> post(Request request) => _post(request);
 
-  Future<Response> postDeveloper(Request request) => switch (_developer) {
-    final developer? => _post(request, developer: developer),
-    null => Future.value(Response.notFound(null)),
-  };
+  Future<Response> postDeveloper(Request request) async {
+    final developer = _developer;
+    if (developer == null) return Response.notFound(null);
+    final response = await _post(request, developer: developer);
+    return response.change(
+      headers: {kHeaderCacheControl: kCacheControlNoStore},
+    );
+  }
 
   Future<Response> _post(
     Request request, {

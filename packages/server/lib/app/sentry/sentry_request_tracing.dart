@@ -4,6 +4,7 @@ import 'package:meta/meta.dart';
 import 'package:sentry/sentry.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 
+import 'package:tentura_server/api/http/dev_login_path.dart';
 import 'package:tentura_server/api/http/request_log_sanitizer.dart';
 import 'package:tentura_server/env.dart';
 
@@ -112,7 +113,7 @@ Middleware sentryRequestTracing({required Env env}) {
 @visibleForTesting
 bool sentryShouldTraceRequest(Request request) {
   final path = request.requestedUri.path;
-  if (_excludedPathPrefixes.contains(path)) {
+  if (_excludedPathPrefixes.contains(path) || path.startsWith(devLoginPath)) {
     return false;
   }
   return true;

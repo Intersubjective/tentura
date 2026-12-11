@@ -37,6 +37,7 @@ final class DevMcpRouterFixture {
     String? enabled = 'true',
     String? token = devMcpToken,
     String registry = 'standard',
+    String? publicOrigin,
     String? contactMatchHmacKeys,
     bool needInvite = false,
   }) async {
@@ -54,6 +55,7 @@ final class DevMcpRouterFixture {
         'DEV_MCP_TOKEN': ?token,
         'AGENT_API_ENABLED': 'true',
         'SERVER_NAME': env.serverUri.origin,
+        'TEST_MCP_PUBLIC_ORIGIN': ?publicOrigin,
         'IMAGE_SERVER': env.serverUri.origin,
         'GENEALOGY_NODE_KEY_SECRET': 'agent-client-test',
         'CONTACT_MATCH_HMAC_KEYS': ?contactMatchHmacKeys,

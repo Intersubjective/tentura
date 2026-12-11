@@ -68,6 +68,66 @@ WHERE created_at >= date_trunc('day', now(), 'UTC')
       null;
 
   @override
+  Future<bool> storeLoginLink({
+    required String userId,
+    required String tokenHash,
+    required Duration lifetime,
+  }) async {
+    final rows = await _db.customWriteReturning(
+      r'''
+WITH account AS MATERIALIZED (
+  SELECT id FROM public."user" WHERE id = $1 FOR KEY SHARE
+)
+INSERT INTO public.dev_login_link (user_id, token_hash, expires_at)
+SELECT p.user_id, $2, now() + $3::integer * interval '1 second'
+FROM account JOIN public.dev_puppet AS p ON p.user_id = account.id
+FOR KEY SHARE OF p
+RETURNING user_id
+''',
+      variables: [
+        Variable(userId),
+        Variable(tokenHash),
+        Variable(lifetime.inSeconds),
+      ],
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
+  Future<String?> claimLoginLink(String tokenHash) async {
+    // Lock the account before its link, matching an account deletion's order.
+    // The UPDATE itself arbitrates concurrent claims, not the CTE's snapshot.
+    final rows = await _db.customWriteReturning(
+      r'''
+WITH account AS MATERIALIZED (
+  SELECT u.id
+  FROM public.dev_login_link AS link
+  JOIN public."user" AS u ON u.id = link.user_id
+  WHERE link.token_hash = $1 AND link.used_at IS NULL AND link.expires_at > now()
+  FOR KEY SHARE OF u
+)
+UPDATE public.dev_login_link AS link SET used_at = now()
+FROM account
+WHERE link.token_hash = $1 AND link.used_at IS NULL AND link.expires_at > now()
+  AND link.user_id = account.id
+RETURNING link.user_id
+''',
+      variables: [Variable(tokenHash)],
+    );
+    return rows.singleOrNull?.read<String>('user_id');
+  }
+
+  @override
+  Future<bool> lockLoginPuppet(String userId) async =>
+      await _db
+          .customSelect(
+            r'SELECT 1 FROM public.dev_puppet WHERE user_id = $1 FOR KEY SHARE',
+            variables: [Variable(userId)],
+          )
+          .getSingleOrNull() !=
+      null;
+
+  @override
   Future<void> register(DevPuppetAccount puppet) => createGrantAndPuppet(
     _db.resolvedEngine,
     userId: puppet.userId,

@@ -24,8 +24,24 @@ abstract interface class DevPuppetAccountPort {
   Future<List<DevPuppetAccount>> list({String? runId});
 }
 
+abstract interface class DevPuppetLoginPort {
+  /// Stores a link only if the account is a puppet.
+  Future<bool> storeLoginLink({
+    required String userId,
+    required String tokenHash,
+    required Duration lifetime,
+  });
+
+  /// Atomically claims an unused, unexpired link and returns its account.
+  /// The calling transaction must remain open until session creation finishes.
+  Future<String?> claimLoginLink(String tokenHash);
+
+  /// Keeps the puppet membership valid until the caller's transaction ends.
+  Future<bool> lockLoginPuppet(String userId);
+}
+
 abstract interface class DevPuppetRepositoryPort<Tx>
-    implements DevPuppetAccountPort {
+    implements DevPuppetAccountPort, DevPuppetLoginPort {
   /// Uses the caller's already-open transaction for both rows. A duplicate
   /// registration fails rather than replacing an existing puppet or grant.
   Future<void> createGrantAndPuppet(
