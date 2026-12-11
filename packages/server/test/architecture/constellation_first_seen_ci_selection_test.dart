@@ -175,6 +175,11 @@ set -euo pipefail
 unset TENTURA_TEST_PG_POOL_SIZE
 reports=/app/test-reports
 allow_empty() { "$@"; }
+# The shard that runs the consent browser test installs a browser first; the
+# replay records argv only, so it must not touch apt or npm (root in CI: slow
+# past the timeout; non-root locally: fails).
+apt-get() { return 0; }
+npm() { return 0; }
 dart() {
   case "$1" in
     run) return 0 ;;
