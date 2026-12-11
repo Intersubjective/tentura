@@ -24,3 +24,4 @@ People
 
 Manage notifications: https://t.example/#/notifications
 Unsubscribe: {unsubscribeUrl}
+Privacy policy: https://t.example/privacy
