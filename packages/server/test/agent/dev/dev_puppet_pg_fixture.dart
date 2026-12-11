@@ -18,9 +18,12 @@ import '../token/oauth_token_pg_fixture.dart';
 const devOperatorClient = 'qa-dev-operator';
 
 final class DevPuppetPgFixture {
-  DevPuppetPgFixture(this.writer);
+  DevPuppetPgFixture(this.writer, {this.target});
 
   final Connection writer;
+
+  /// The disposable database [register] provisioned; DI's `Env` points at it.
+  final DisposablePgTarget? target;
 
   TenturaDb get db => getIt<TenturaDb>();
   DevPuppetRepositoryPort<DatabaseConnectionUser> get _repository =>
@@ -45,6 +48,7 @@ final class DevPuppetPgFixture {
     setUpAll(() async {
       fixture = DevPuppetPgFixture(
         await setUpAgentClientDatabase(target, oauthPreloadEnabled: false),
+        target: target,
       );
     });
     tests(() => fixture);

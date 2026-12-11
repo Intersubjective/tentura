@@ -5,9 +5,6 @@ import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
-import 'package:tentura_server/app/di.dart';
-import 'package:tentura_server/env.dart';
-
 import '../../support/pg_wait.dart';
 import 'dev_closure_expire_test_support.dart';
 import 'dev_mcp_pg_fixture.dart';
@@ -24,10 +21,10 @@ Future<void> main() => DevPuppetPgFixture.register('closure_lock', (fixture) {
       final before = await readClosure(db, request);
       expectNotDue(before);
 
-      final env = getIt<Env>();
+      final target = fixture().target!;
       final blocker = await Connection.open(
-        env.pgEndpoint,
-        settings: env.pgEndpointSettings,
+        target.databaseEnv.pgEndpoint,
+        settings: target.databaseEnv.pgEndpointSettings,
       );
       addTearDown(blocker.close);
       late Future<http.Response> pending;
