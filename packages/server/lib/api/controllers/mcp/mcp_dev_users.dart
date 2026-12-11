@@ -1,7 +1,19 @@
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/use_case/dev_account_case.dart';
 
 import 'mcp_registry.dart';
+import 'mcp_tool_call.dart' show McpOperatorToolRefusal;
+
+const mcpDeveloperInstructions = '''
+Use dev_user_create to create puppets. Reuse the same run_id and key to find the
+same puppet on retry, or use dev_users_list to list puppets in a run.
+Pass the puppet's user ID as act_as when a tool needs an acting user.
+Use dev_login_link to open the app in the browser as that puppet.
+
+For UI tests: prepare data through dev tools; perform and check the behaviour under test through the UI.
+''';
 
 const _identifierPattern = r'^[a-z0-9._%+-]+$';
 final _identifier = RegExp(_identifierPattern);
@@ -19,6 +31,8 @@ const _puppetSchema = {
 Map<String, McpTool> mcpDevUserTools(
   DevAccountCase accounts, {
   required Future<Uri> Function(String) issueLoginUrl,
+  required Future<void> Function(String actorId, String requestId)
+  expireClosure,
 }) => {
   'dev_user_create': (
     title: 'Create a dev puppet account',
@@ -132,6 +146,61 @@ Map<String, McpTool> mcpDevUserTools(
         throw const FormatException('Invalid user id');
       }
       return {'url': (await issueLoginUrl(userId)).toString()};
+    },
+  ),
+  'dev_closure_expire': (
+    title: 'Expire a Request closure window as its puppet author',
+    requiredScopes: const [],
+    readOnlyHint: false,
+    openWorldHint: false,
+    destructiveHint: false,
+    inputSchema: const {
+      'type': 'object',
+      'properties': {
+        'act_as': {'type': 'string', 'minLength': 1},
+        'request_id': {'type': 'string', 'minLength': 1},
+      },
+      'required': ['act_as', 'request_id'],
+      'additionalProperties': false,
+    },
+    outputSchema: const {
+      'type': 'object',
+      'properties': {
+        'request_id': {'type': 'string'},
+      },
+      'required': ['request_id'],
+    },
+    invoke: (arguments) async {
+      final actor = arguments['act_as'];
+      final requestId = arguments['request_id'];
+      if (arguments.length != 2 ||
+          actor is! String ||
+          actor.trim().isEmpty ||
+          actor.contains('\u0000') ||
+          requestId is! String ||
+          requestId.trim().isEmpty ||
+          requestId.contains('\u0000')) {
+        throw const FormatException('Invalid closure expiry arguments');
+      }
+      try {
+        await expireClosure(actor, requestId);
+      } on ExceptionBase catch (error) {
+        switch (error) {
+          case ClosureException(closureCode: ClosureExceptionCode.notAuthor):
+            throw const McpOperatorToolRefusal(
+              'not_author',
+              'Only the Request author can expire its closure window',
+            );
+          case IdNotFoundException() || BeaconNotRequestException():
+            throw const McpOperatorToolRefusal(
+              'request_not_found',
+              'Request not found',
+            );
+          default:
+            rethrow;
+        }
+      }
+      return {'request_id': requestId};
     },
   ),
 };

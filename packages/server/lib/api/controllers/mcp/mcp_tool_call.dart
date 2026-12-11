@@ -15,6 +15,14 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 
+/// A user-facing domain refusal translated by an operator tool adapter.
+final class McpOperatorToolRefusal implements Exception {
+  const McpOperatorToolRefusal(this.code, this.message);
+
+  final String code;
+  final String message;
+}
+
 /// Adapts the two wire confirmation formats to the same operation claim.
 final class McpToolCall {
   McpToolCall(
@@ -50,6 +58,11 @@ final class McpToolCall {
       return _result({'code': 'credential_conflict'}, error: true);
     } on ContactConflictException {
       return _result({'code': 'credential_conflict'}, error: true);
+    } on McpOperatorToolRefusal catch (refusal) {
+      return _result({
+        'code': refusal.code,
+        'message': refusal.message,
+      }, error: true);
     }
   }
 

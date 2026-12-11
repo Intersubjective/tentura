@@ -19,6 +19,8 @@ import 'package:tentura_server/data/repository/candidate_familiarity_repository.
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
+import 'package:tentura_server/domain/port/beacon_repository_port.dart';
+import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
@@ -31,6 +33,8 @@ import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
+import 'package:tentura_server/domain/use_case/closure_expiry_fixture_case.dart';
+import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
@@ -165,6 +169,7 @@ class RootRouter {
     final puppets = GetIt.I<DevPuppetRepositoryPort<DatabaseConnectionUser>>();
     return McpDeveloperAccess(
       token: token,
+      instructions: mcpDeveloperInstructions,
       resolveAgent: (userId) async {
         final (:principal, :grant) = await puppets.resolvePrincipalWithGrant(
           userId,
@@ -180,6 +185,18 @@ class RootRouter {
           GetIt.I<MutatingUnitOfWorkPort>(),
         ),
         issueLoginUrl: issueLoginUrl,
+        expireClosure: (actorId, requestId) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          await ClosureExpiryFixtureCase(
+            GetIt.I<ClosureRepositoryPort>(),
+            GetIt.I<ClosureFinalizeSweepCase>(),
+          ).runAsAuthor(
+            beaconId: requestId,
+            authorId: principal.userId,
+            beacons: GetIt.I<BeaconRepositoryPort>(),
+            unitOfWork: GetIt.I<MutatingUnitOfWorkPort>(),
+          );
+        },
       ),
     );
   }

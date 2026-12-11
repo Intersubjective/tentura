@@ -36,6 +36,7 @@ final class McpDeveloperAccess extends _McpCaller {
   McpDeveloperAccess({
     required String token,
     required this.resolveAgent,
+    required this.instructions,
     Map<String, McpTool> tools = const {},
   }) : _tokenHash = hashOAuthSecret(token),
        tools = Map.unmodifiable(tools);
@@ -46,6 +47,7 @@ final class McpDeveloperAccess extends _McpCaller {
   );
 
   final String _tokenHash;
+  final String instructions;
   final Future<AuthenticatedAgent> Function(String) resolveAgent;
   final Map<String, McpTool> tools;
 
@@ -221,14 +223,15 @@ final class McpStubController {
           'protocolVersion': _legacyVersion,
           'capabilities': _capabilities,
           'serverInfo': _serverInfo,
-          'instructions': ?_registry.instructions,
+          'instructions': ?(developer?.instructions ?? _registry.instructions),
         };
       case 'server/discover':
-        result = const {
+        result = {
           'resultType': 'complete',
           'supportedVersions': [_currentVersion, _legacyVersion],
           'capabilities': _capabilities,
-          '_meta': {'io.modelcontextprotocol/serverInfo': _serverInfo},
+          '_meta': const {'io.modelcontextprotocol/serverInfo': _serverInfo},
+          'instructions': ?developer?.instructions,
         };
       case 'ping':
       case 'notifications/initialized' when !hasId:

@@ -8,6 +8,7 @@ import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
 import '../mcp/mcp_people_read_pg_fixture.dart' show overviewTool;
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
+import 'dev_closure_expire_test_support.dart' show devClosureExpireTool;
 import 'dev_mcp_pg_fixture.dart';
 
 Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
@@ -43,6 +44,33 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
           containsPair('act_as', containsPair('type', 'string')),
           reason: '${tool['name']} must describe the puppet id in its schema',
         );
+      }
+    },
+  );
+  test(
+    'only QA discovery advertises closure expiry and requires actor and Request',
+    () async {
+      final router = await DevMcpRouterFixture.start();
+      final token = (await fixture().issue(scopes: authorizeScopes)).access;
+      expect(
+        listedMcpToolNames(await listMcpTools(router.production, token)),
+        allOf(contains(overviewTool), isNot(contains(devClosureExpireTool))),
+      );
+
+      final tools = listedMcpTools(await router.post('tools/list'));
+      final expiry = tools.where(
+        (tool) => tool['name'] == devClosureExpireTool,
+      );
+      expect(
+        expiry,
+        hasLength(1),
+        reason: 'QA clients can discover closure expiry',
+      );
+      final schema = requireJsonMap(expiry.single['inputSchema']);
+      expect(schema['required'], containsAll(['act_as', 'request_id']));
+      final properties = requireJsonMap(schema['properties']);
+      for (final name in ['act_as', 'request_id']) {
+        expect(properties[name], containsPair('type', 'string'), reason: name);
       }
     },
   );

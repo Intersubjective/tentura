@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
 import 'package:tentura_server/domain/port/witness_window_port.dart';
+import 'package:tentura_server/domain/use_case/closure_expiry_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/email_auth_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
@@ -330,8 +331,10 @@ final class QaIntegrationController extends BaseController {
       return Response.badRequest(body: 'beaconId is required');
     }
 
-    await _closureRepository.expireLiveEpoch(beaconId);
-    await _closureFinalizeSweep.runDue();
+    await ClosureExpiryFixtureCase(
+      _closureRepository,
+      _closureFinalizeSweep,
+    ).run(beaconId);
 
     return Response.ok(
       jsonEncode({'beaconId': beaconId}),

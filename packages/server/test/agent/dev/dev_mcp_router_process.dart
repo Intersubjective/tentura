@@ -14,6 +14,13 @@ import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/app/sentry/sentry_event_scrub.dart';
 import 'package:tentura_server/app/sentry/sentry_log_bridge.dart';
+import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/repository/closure_repository.dart';
+import 'package:tentura_server/domain/closure/finalize_reason.dart';
+import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
+import 'package:tentura_server/domain/port/closure_repository_port.dart';
+import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../mcp/mcp_confirmation_pg_fixture.dart';
@@ -69,7 +76,6 @@ Future<void> _serve(
     sentryDsn: transport == null ? null : testDsn,
   );
   await configureDependencies(env);
-  final router = (await getIt.getAsync<RootRouter>()).routeHandler();
   Future<Connection> openWriter() => Connection.open(
     env.pgEndpoint,
     settings: env.pgEndpointSettings,
@@ -116,12 +122,17 @@ Future<void> _serve(
           ),
         },
       };
+    case 'observe-closure-sweep':
+      final writer = await openWriter();
+      await _observeClosureCalls(writer, env);
+      context = const {};
     case 'standard':
     case 'capture-telemetry':
       context = const {};
     default:
       throw ArgumentError.value(registry, 'registry');
   }
+  final router = (await getIt.getAsync<RootRouter>()).routeHandler();
   final server = await shelf_io.serve(
     (request) async {
       if (transport != null &&
@@ -139,6 +150,86 @@ Future<void> _serve(
     0,
   );
   stdout.writeln('Test router ready: ${server.port}');
+}
+
+Future<void> _observeClosureCalls(Connection writer, Env env) async {
+  // Keep the real database-backed finalizer and sweep. Decorate the finalizer
+  // shared by the sweep and the route so even redundant finalize calls count.
+  final finalizer = _ObservedFinalizer(writer, getIt<ClosureFinalizerPort>());
+  await getIt.unregister<ClosureFinalizerPort>();
+  getIt.registerSingleton<ClosureFinalizerPort>(finalizer);
+  await getIt.unregister<ClosureRepositoryPort>();
+  getIt.registerSingleton<ClosureRepositoryPort>(
+    _ObservedClosureRepository(getIt<TenturaDb>(), writer),
+  );
+  await getIt.unregister<ClosureFinalizeSweepCase>();
+  getIt.registerSingleton(
+    ClosureFinalizeSweepCase(
+        unitOfWork: getIt<MutatingUnitOfWorkPort>(),
+        closureRepository: getIt<ClosureRepositoryPort>(),
+        finalizer: finalizer,
+        env: env,
+        logger: Logger('ObservedClosureSweep'),
+      )
+      ..afterSelect = () async {
+        await writer.execute(
+          "INSERT INTO public.test_mcp_closure_call (kind) VALUES ('sweep')",
+        );
+        await writer.execute('''
+INSERT INTO public.test_mcp_closure_sweep_observation
+  (beacon_id, epoch, status, closes_at, deadline_passed, deadline_recent)
+SELECT beacon_id, epoch, status, closes_at, closes_at <= clock_timestamp(),
+       closes_at >= clock_timestamp() - interval '1 minute'
+FROM public.beacon_closure
+''');
+      },
+  );
+}
+
+// Distinguish sharing the deadline writer from reimplementing identical SQL.
+final class _ObservedClosureRepository extends ClosureRepository {
+  const _ObservedClosureRepository(super._database, this.writer);
+
+  final Connection writer;
+
+  @override
+  Future<void> expireLiveEpoch(String beaconId) async {
+    await writer.execute(
+      Sql.named('''
+INSERT INTO public.test_mcp_closure_call (kind, beacon_id)
+VALUES ('expire', @beacon)
+'''),
+      parameters: {'beacon': beaconId},
+    );
+    await super.expireLiveEpoch(beaconId);
+  }
+}
+
+final class _ObservedFinalizer implements ClosureFinalizerPort {
+  _ObservedFinalizer(this.writer, this.delegate);
+
+  final Connection writer;
+  final ClosureFinalizerPort delegate;
+
+  @override
+  Future<void> finalize({
+    required String beaconId,
+    required int epoch,
+    required FinalizeReason reason,
+  }) async {
+    await writer.execute(
+      Sql.named('''
+INSERT INTO public.test_mcp_closure_call (kind, beacon_id, epoch, finalize_reason)
+VALUES ('finalize', @beacon, @epoch, @reason)
+'''),
+      parameters: {
+        'beacon': beaconId,
+        'epoch': epoch,
+        'reason': reason.dbValue,
+      },
+    );
+    await delegate.finalize(beaconId: beaconId, epoch: epoch, reason: reason);
+  }
 }
 
 final class _RecordingTransport implements Transport {
