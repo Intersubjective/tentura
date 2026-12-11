@@ -451,18 +451,15 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
               ),
               SizedBox(height: tt.rowGap),
             ],
-            // Identifier only: a button flag would hide Cancel and Submit.
-            Semantics(
-              identifier: TestIds.helpOfferSubmit,
-              child: TenturaSheetActions(
-                cancelLabel: l10n.buttonCancel,
-                onCancel: _submitting ? null : _requestClose,
-                primaryKey: TestIds.key(TestIds.helpOfferSubmit),
-                primaryLabel: widget.showHelpTypeChips
-                    ? l10n.helpOfferSubmitAction
-                    : l10n.buttonOk,
-                onPrimary: _canSubmit ? _submit : null,
-              ),
+            TenturaSheetActions(
+              cancelLabel: l10n.buttonCancel,
+              onCancel: _submitting ? null : _requestClose,
+              primaryKey: TestIds.key(TestIds.helpOfferSubmit),
+              primaryIdentifier: TestIds.helpOfferSubmit,
+              primaryLabel: widget.showHelpTypeChips
+                  ? l10n.helpOfferSubmitAction
+                  : l10n.buttonOk,
+              onPrimary: _canSubmit ? _submit : null,
             ),
           ],
         ),
