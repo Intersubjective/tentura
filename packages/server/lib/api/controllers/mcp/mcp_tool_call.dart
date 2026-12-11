@@ -6,6 +6,7 @@ import 'package:sentry/sentry.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
@@ -42,7 +43,15 @@ final class McpToolCall {
   Future<Map<String, Object?>> callOperatorTool(
     McpTool tool,
     Map<String, Object?> arguments,
-  ) async => _result(await tool.invoke(arguments));
+  ) async {
+    try {
+      return _result(await tool.invoke(arguments));
+    } on CredentialConflictException {
+      return _result({'code': 'credential_conflict'}, error: true);
+    } on ContactConflictException {
+      return _result({'code': 'credential_conflict'}, error: true);
+    }
+  }
 
   Future<Map<String, Object?>> call({
     required AgentPrincipal principal,

@@ -8,7 +8,24 @@ final class DevPuppetPrincipalRefused implements Exception {
   final DevPuppetRefusalKind kind;
 }
 
-abstract interface class DevPuppetRepositoryPort<Tx> {
+typedef DevPuppetAccount = ({String userId, String runId, String key});
+
+abstract interface class DevPuppetAccountPort {
+  /// Serializes the quota check and replay lookup for the lifetime of the
+  /// caller's transaction.
+  Future<void> lockCreation();
+  Future<int> countCreatedToday();
+  Future<DevPuppetAccount?> findByKey({
+    required String runId,
+    required String key,
+  });
+  Future<bool> isPuppet(String userId);
+  Future<void> register(DevPuppetAccount puppet);
+  Future<List<DevPuppetAccount>> list({String? runId});
+}
+
+abstract interface class DevPuppetRepositoryPort<Tx>
+    implements DevPuppetAccountPort {
   /// Uses the caller's already-open transaction for both rows. A duplicate
   /// registration fails rather than replacing an existing puppet or grant.
   Future<void> createGrantAndPuppet(

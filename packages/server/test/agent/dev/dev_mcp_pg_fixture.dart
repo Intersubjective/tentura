@@ -38,6 +38,7 @@ final class DevMcpRouterFixture {
     String? token = devMcpToken,
     String registry = 'standard',
     String? contactMatchHmacKeys,
+    bool needInvite = false,
   }) async {
     final env = getIt<Env>();
     final process = await Process.start(
@@ -48,6 +49,7 @@ final class DevMcpRouterFixture {
         'ENVIRONMENT': environment,
         'QA_AUTH_ENABLED': 'false',
         'QA_SIMPLE_LOGIN_MODE': 'false',
+        if (needInvite) 'NEED_INVITE': 'true',
         'DEV_MCP_ENABLED': ?enabled,
         'DEV_MCP_TOKEN': ?token,
         'AGENT_API_ENABLED': 'true',

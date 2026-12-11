@@ -25,6 +25,74 @@ final class DevPuppetRepository
   static const _canonicalResource = 'https://tentura.io/mcp';
 
   @override
+  Future<void> lockCreation() {
+    final tx = _db.resolvedEngine;
+    if (tx.executor is! TransactionExecutor) {
+      throw StateError('Dev puppet creation requires an open transaction');
+    }
+    return tx.customStatement(
+      "SELECT pg_advisory_xact_lock(hashtextextended('tentura.dev_puppet.create.v1', 0))",
+    );
+  }
+
+  @override
+  Future<int> countCreatedToday() async {
+    final row = await _db.customSelect('''
+SELECT count(*) AS created FROM public.dev_puppet
+WHERE created_at >= date_trunc('day', now(), 'UTC')
+  AND created_at < date_trunc('day', now(), 'UTC') + interval '24 hours'
+''').getSingle();
+    return row.read<int>('created');
+  }
+
+  @override
+  Future<DevPuppetAccount?> findByKey({
+    required String runId,
+    required String key,
+  }) => _db
+      .customSelect(
+        r'SELECT user_id, run_id, key FROM public.dev_puppet WHERE run_id = $1 AND key = $2',
+        variables: [Variable(runId), Variable(key)],
+      )
+      .map(_puppetFromRow)
+      .getSingleOrNull();
+
+  @override
+  Future<bool> isPuppet(String userId) async =>
+      (await _db
+          .customSelect(
+            r'SELECT 1 FROM public.dev_puppet WHERE user_id = $1',
+            variables: [Variable(userId)],
+          )
+          .getSingleOrNull()) !=
+      null;
+
+  @override
+  Future<void> register(DevPuppetAccount puppet) => createGrantAndPuppet(
+    _db.resolvedEngine,
+    userId: puppet.userId,
+    runId: puppet.runId,
+    key: puppet.key,
+  );
+
+  @override
+  Future<List<DevPuppetAccount>> list({String? runId}) => _db
+      .customSelect(
+        'SELECT user_id, run_id, key FROM public.dev_puppet '
+        '${runId == null ? '' : r'WHERE run_id = $1 '}'
+        'ORDER BY run_id, key',
+        variables: [if (runId != null) Variable(runId)],
+      )
+      .map(_puppetFromRow)
+      .get();
+
+  static DevPuppetAccount _puppetFromRow(QueryRow row) => (
+    userId: row.read<String>('user_id'),
+    runId: row.read<String>('run_id'),
+    key: row.read<String>('key'),
+  );
+
+  @override
   Future<void> createGrantAndPuppet(
     DatabaseConnectionUser tx, {
     required String userId,

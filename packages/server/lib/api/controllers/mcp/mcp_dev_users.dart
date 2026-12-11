@@ -1,0 +1,113 @@
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
+import 'package:tentura_server/domain/use_case/dev_account_case.dart';
+
+import 'mcp_registry.dart';
+
+const _identifierPattern = r'^[a-z0-9._%+-]+$';
+final _identifier = RegExp(_identifierPattern);
+const _identifierSchema = {'type': 'string', 'pattern': _identifierPattern};
+const _puppetSchema = {
+  'type': 'object',
+  'properties': {
+    'user_id': {'type': 'string'},
+    'run_id': _identifierSchema,
+    'key': _identifierSchema,
+  },
+  'required': ['user_id', 'run_id', 'key'],
+};
+
+Map<String, McpTool> mcpDevUserTools(DevAccountCase accounts) => {
+  'dev_user_create': (
+    title: 'Create a dev puppet account',
+    requiredScopes: const [],
+    readOnlyHint: false,
+    openWorldHint: false,
+    destructiveHint: false,
+    inputSchema: const {
+      'type': 'object',
+      'properties': {
+        'run_id': _identifierSchema,
+        'key': _identifierSchema,
+        'display_name': {'type': 'string', 'minLength': 1, 'maxLength': 128},
+        'invited_by': {'type': 'string', 'minLength': 1},
+      },
+      'required': ['run_id', 'key', 'display_name'],
+      'additionalProperties': false,
+    },
+    outputSchema: _puppetSchema,
+    invoke: (arguments) async {
+      if (arguments.keys.any(
+        (key) => !const {
+          'run_id',
+          'key',
+          'display_name',
+          'invited_by',
+        }.contains(key),
+      )) {
+        throw const FormatException('Unknown dev account argument');
+      }
+      final runId = _parseIdentifier(arguments['run_id']);
+      final key = _parseIdentifier(arguments['key']);
+      final displayName = arguments['display_name'];
+      if (displayName is! String ||
+          displayName.trim().isEmpty ||
+          displayName.runes.length > 128 ||
+          displayName.contains('\u0000')) {
+        throw const FormatException('Invalid display name');
+      }
+      final invitedBy = switch (arguments['invited_by']) {
+        null when !arguments.containsKey('invited_by') => null,
+        final String id when id.isNotEmpty && !id.contains('\u0000') => id,
+        _ => throw const FormatException('Invalid inviter ID'),
+      };
+      return _encode(
+        await accounts.create(
+          runId: runId,
+          key: key,
+          displayName: displayName,
+          invitedBy: invitedBy,
+        ),
+      );
+    },
+  ),
+  'dev_users_list': (
+    title: 'List dev puppet accounts',
+    requiredScopes: const [],
+    readOnlyHint: true,
+    openWorldHint: false,
+    destructiveHint: false,
+    inputSchema: const {
+      'type': 'object',
+      'properties': {'run_id': _identifierSchema},
+      'additionalProperties': false,
+    },
+    outputSchema: const {
+      'type': 'object',
+      'properties': {
+        'users': {'type': 'array', 'items': _puppetSchema},
+      },
+      'required': ['users'],
+    },
+    invoke: (arguments) async {
+      if (arguments.keys.any((key) => key != 'run_id')) {
+        throw const FormatException('Unknown list argument');
+      }
+      final runId = arguments.isEmpty
+          ? null
+          : _parseIdentifier(arguments['run_id']);
+      final puppets = await accounts.list(runId: runId);
+      return {'users': puppets.map(_encode).toList()};
+    },
+  ),
+};
+
+String _parseIdentifier(Object? input) => switch (input) {
+  final String id when _identifier.hasMatch(id) => id,
+  _ => throw const FormatException('Invalid run ID or puppet key'),
+};
+
+Map<String, Object?> _encode(DevPuppetAccount puppet) => {
+  'user_id': puppet.userId,
+  'run_id': puppet.runId,
+  'key': puppet.key,
+};

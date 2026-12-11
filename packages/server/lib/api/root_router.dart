@@ -33,6 +33,9 @@ import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/dev_account_case.dart';
+import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
@@ -57,6 +60,7 @@ import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
+import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
@@ -150,6 +154,28 @@ class RootRouter {
     AgentClientRegistrationController.path,
     OAuthDiscoveryController.revokePath,
   };
+
+  static McpDeveloperAccess _developerAccess(String token) {
+    final puppets = GetIt.I<DevPuppetRepositoryPort<DatabaseConnectionUser>>();
+    return McpDeveloperAccess(
+      token: token,
+      resolveAgent: (userId) async {
+        final (:principal, :grant) = await puppets.resolvePrincipalWithGrant(
+          userId,
+        );
+        final user = await GetIt.I<UserCase>().getProfile(id: userId);
+        return (principal: principal, grant: grant, user: user);
+      },
+      tools: mcpDevUserTools(
+        DevAccountCase(
+          puppets,
+          GetIt.I<CredentialAuthCase>(),
+          GetIt.I<InvitationCase>(),
+          GetIt.I<MutatingUnitOfWorkPort>(),
+        ),
+      ),
+    );
+  }
 
   Handler routeHandler() {
     late final resources = AgentResourceRegistry(
@@ -345,18 +371,7 @@ class RootRouter {
     }
     final developer = devMcpBearer == null
         ? null
-        : McpDeveloperAccess(
-            token: devMcpBearer,
-            resolveAgent: (userId) async {
-              final (:principal, :grant) =
-                  await GetIt.I<
-                        DevPuppetRepositoryPort<DatabaseConnectionUser>
-                      >()
-                      .resolvePrincipalWithGrant(userId);
-              final user = await GetIt.I<UserCase>().getProfile(id: userId);
-              return (principal: principal, grant: grant, user: user);
-            },
-          );
+        : _developerAccess(devMcpBearer);
     late final issuer = Uri.parse(_env.serverUri.origin);
     late final publicOrigin = _env.publicOrigin.isEmpty
         ? issuer
