@@ -153,7 +153,7 @@ Future<void> _runJourney({
   //    Request's People tab, where its own pending offer carries the footer.
   //    A pending offerer's access level is observer (not member).
   await b.open('/home/work');
-  await b.waitForText('My Work');
+  await b.waitForText('Requests');
   await _openPeople(a, beaconId);
 
   // 2. First footer state: sent, not seen by the author yet (Icons.done).
