@@ -996,6 +996,61 @@ class DeclaredInputsTest(unittest.TestCase):
         sel = select(self.graph(), SERVER, ["pubspec.lock"], absent, absent)
         self.assertIn(DECLARED, sel.tests)
 
+    def with_entry(self, old, new):
+        return {**DECLARED_FILES, DECLARED: DECLARED_FILES[DECLARED].replace(old, new)}
+
+    def assert_voided(self, graph):
+        # The guesses apply again: a reader of all of test/.
+        self.assertNotIn(DECLARED, graph.declared_inputs)
+        self.assertIn(DECLARED, graph.invalid_declarations)
+        self.assertIn(
+            "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
+        )
+
+    def test_noncanonical_declared_path_voids_the_list(self):
+        # Matching compares repo-relative strings, so only the canonical
+        # spelling of an existing path can be listed.
+        for entry in (
+            "./packages/client/pubspec.yaml",
+            "packages//client/pubspec.yaml",
+            "packages/client/../client/pubspec.yaml",
+            "packages/client/pubspec.yaml/",
+            "scripts//",
+        ):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                self.assert_voided(self.graph(self.with_entry("packages/client/pubspec.yaml", entry)
+                                              if "pubspec" in entry else self.with_entry("scripts/", entry)))
+        self.root = Path(self._tmp.name)
+        graph = self.graph(self.with_entry("packages/client/pubspec.yaml", str(self.root / "docs/x.md")))
+        self.assert_voided(graph)
+
+    def test_symlinked_declared_path_voids_the_list(self):
+        cases = {
+            # The listed file is a link: its target's changes are not listed.
+            "file": ("scripts/", "scripts/link.sh", lambda r: (r / "scripts/link.sh").symlink_to(r / "docs/x.md")),
+            # A listed directory holds a link.
+            "inside": ("scripts/", "scripts/", lambda r: (r / "scripts/docs").symlink_to(r / "docs")),
+            # The listed path goes through a linked directory.
+            "parent": ("scripts/", "linked/release.sh", lambda r: (r / "linked").symlink_to(r / "scripts")),
+        }
+        for name, (old, new, link) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                for path, text in DECLARED_FILES.items():
+                    (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                    (self.root / path).write_text(text)
+                link(self.root)
+                self.assert_voided(self.graph(self.with_entry(old, new)))
+
+    def test_listed_directory_matches_itself_with_or_without_slash(self):
+        graph = self.graph(self.with_entry("scripts/", "scripts"))
+        self.assertIn("scripts/", graph.declared_inputs[DECLARED])
+        for path in ("scripts", "scripts/release.sh"):
+            with self.subTest(path=path):
+                self.assertIn("release_checks_test.dart", self.names(graph, path))
+        self.assertNotIn("release_checks_test.dart", self.names(graph, "scripts2/x.sh"))
+
 
 class RealTreeTest(unittest.TestCase):
     def test_real_declarations_name_existing_paths(self):

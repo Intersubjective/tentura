@@ -82,9 +82,12 @@ config); these rules cover those:
     `repo-files` tag is not used here: it is selected when a change reaches
     a listed Dart file through imports (as if it imported it), touches a
     listed path or a path under a listed directory, reaches the test itself,
-    or selects the whole package. A listed path that does not exist voids
-    the list (the guesses above apply, with a note on stderr), so a rename
-    cannot silently narrow the selection.
+    or selects the whole package. A listed directory also matches its own
+    path. A listed path that does not exist, is not spelled canonically
+    (no `./`, `//`, `..`, absolute path or `/` after a file), or has a
+    symbolic link on it or inside it voids the list (the guesses above
+    apply, with a note on stderr), so a rename or a link cannot silently
+    narrow the selection.
 
 Usage (from anywhere):
   scripts/affected_tests.py <package-dir> [--base REV | --range-base SHA | --since TREE]
@@ -294,11 +297,43 @@ class Graph:
                 if target:
                     self.importers[target].add(f)
             if f.endswith("_test.dart") and (inputs := DECLARED_INPUT.findall(text)):
-                missing = [i for i in inputs if not (root / i).exists()]
-                if missing:
-                    self.invalid_declarations[f] = missing
+                entries, unusable = [], []
+                for i in inputs:
+                    entry, why = self._declared_entry(root, i)
+                    if why:
+                        unusable.append(i if why == "missing" else f"{i} ({why})")
+                    else:
+                        entries.append(entry)
+                if unusable:
+                    self.invalid_declarations[f] = unusable
                 else:
-                    self.declared_inputs[f] = tuple(inputs)
+                    self.declared_inputs[f] = tuple(entries)
+
+    @staticmethod
+    def _declared_entry(root: Path, raw: str) -> tuple[str, str]:
+        """(canonical entry, '') for a usable declared path -- a directory
+        as `dir/` -- or ('', why not). Matching compares repo-relative
+        strings, so only the canonical spelling of an existing path counts,
+        and no link may sit on it or inside a listed directory: changes
+        behind a link would not be matched (conservative: the list is void)."""
+        path = raw[:-1] if raw.endswith("/") else raw
+        if not path or path.startswith("/") or os.path.normpath(path) != path or path == ".":
+            return "", "not a canonical repo-relative path"
+        target = root / path
+        if not target.exists() and not target.is_symlink():
+            return "", "missing"
+        parts = Path(path).parts
+        for n in range(1, len(parts) + 1):
+            if (root.joinpath(*parts[:n])).is_symlink():
+                return "", "symbolic link"
+        if target.is_dir():
+            for d, dirs, files in os.walk(target):
+                if any(Path(d, x).is_symlink() for x in dirs + files):
+                    return "", "directory holds a symbolic link"
+            return path + "/", ""
+        if raw.endswith("/"):
+            return "", "not a directory"
+        return path, ""
 
     def declared_by(self, changed: list[str], compiled: set[str]) -> set[str]:
         """Tests that declare a changed path, a directory holding one, or a
@@ -306,7 +341,9 @@ class Graph:
         A listed suite selected only as a source reader does not count: the
         declaring test runs it on staged copies, not on the files it reads."""
         def hit(path: str, entry: str) -> bool:
-            return path.startswith(entry) if entry.endswith("/") else path == entry
+            if entry.endswith("/"):
+                return path.startswith(entry) or path == entry[:-1]
+            return path == entry
         return {
             t for t, inputs in self.declared_inputs.items()
             if any(i in compiled for i in inputs if i.endswith(".dart"))
@@ -1040,7 +1077,7 @@ def select(
     for test, missing in sorted(graph.invalid_declarations.items()):
         if test in all_tests:
             sel.notes.append(
-                f"{test}: affected-tests-input names no file ({', '.join(missing)}); its list is ignored"
+                f"{test}: affected-tests-input not usable ({', '.join(missing)}); its list is ignored"
             )
     return sel
 
