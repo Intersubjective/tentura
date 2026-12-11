@@ -191,11 +191,11 @@ Future<void> main() async {
   );
 
   test(
-    'signed-in users see the full access heading and only requested scopes pre-ticked',
+    'signed-in users see the full access heading and must opt into reading discussions',
     () async {
       for (final requested in [
-        authorizeScopes,
         ['tentura.read'],
+        authorizeScopes,
       ]) {
         final page = await consent(scopes: requested.join(' '));
         expect(
@@ -210,7 +210,11 @@ Future<void> main() async {
           unorderedEquals(requested),
         );
         for (final box in scopes) {
-          expect(box.attributes, contains('checked'), reason: box.outerHtml);
+          expect(
+            box.attributes.containsKey('checked'),
+            box.attributes['value'] != 'discussions.read',
+            reason: box.outerHtml,
+          );
           expect(
             box.attributes,
             isNot(contains('disabled')),

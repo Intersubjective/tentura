@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
 import 'oauth_authorize_pg_fixture.dart';
+import 'oauth_page_test_support.dart';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -155,6 +156,52 @@ RETURNING id::text
         await expectRedirect(redirects.single);
         await expectRefused(results.singleWhere((r) => r.statusCode != 302));
         await fixture.expectIssued(grants: 1, codes: 1);
+      },
+    );
+
+    test(
+      'Allow grants discussion reading only when the user ticks it',
+      () async {
+        Future<Object?> grantedScopes({
+          required bool tickDiscussionRead,
+        }) async {
+          final session = await fixture.session();
+          final page = await expectOAuthHtml(
+            await fixture.authorize(session: session),
+          );
+          final discussionRead = consentScopes(page).singleWhere(
+            (box) => box.attributes['value'] == 'discussions.read',
+          );
+          if (tickDiscussionRead) discussionRead.attributes['checked'] = '';
+          final submit = page.querySelector(
+            '[name="decision"][value="approve"]',
+          );
+          expect(submit, isNotNull, reason: 'the Allow submit control');
+          final form = RenderedOAuthForm.fromSubmit(
+            page,
+            submit!,
+            Uri.parse(fixture.origin).resolve('/oauth/authorize'),
+          );
+          await expectRedirect(await form.send(fixture, session));
+          final grants = await fixture.query(
+            'SELECT scopes FROM public.agent_grant',
+          );
+          return grants.single.single;
+        }
+
+        final defaults = await grantedScopes(tickDiscussionRead: false);
+        await fixture.reset();
+        final optedIn = await grantedScopes(tickDiscussionRead: true);
+
+        expect(
+          {'unchanged': defaults, 'discussion read ticked': optedIn},
+          {
+            'unchanged': unorderedEquals(
+              authorizeScopes.where((scope) => scope != 'discussions.read'),
+            ),
+            'discussion read ticked': unorderedEquals(authorizeScopes),
+          },
+        );
       },
     );
 

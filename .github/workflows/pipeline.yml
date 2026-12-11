@@ -361,6 +361,12 @@ jobs:
             packages/${{ matrix.package }}/.dart_tool/ci-codegen-outputs.tar
           key: ${{ steps.codegen-cache.outputs.cache-primary-key }}
 
+      - name: Set up Node for the consent browser test
+        if: startsWith(matrix.target, 'pg-')
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
       - name: Run ${{ matrix.target }} checks in builder container
         run: |
           set -euo pipefail
@@ -379,6 +385,8 @@ jobs:
             # share the runner's network so 127.0.0.1:5432 reaches the Postgres
             # container started above
             network_args+=(--network host)
+            node_root=$(dirname "$(dirname "$(command -v node)")")
+            network_args+=(-v "$node_root:/opt/consent-node:ro")
           fi
           docker run --rm "${network_args[@]}" \
             -v "${{ github.workspace }}":/app -w /app \
@@ -465,6 +473,15 @@ jobs:
                   # 600+ suites to discover test-level tags.
                   pg_files=$(python3 ../../scripts/ci_select_tests.py test --tag pg --shard "$SHARD" \
                     --balance pg --reserve-last multi-connection)
+                  # Only the shard running the consent test needs a browser.
+                  if grep -qxF test/agent/authorize/oauth_consent_scope_disclosure_pg_test.dart <<< "$pg_files"; then
+                    export PATH="/opt/consent-node/bin:$PATH"
+                    apt-get update -qq
+                    apt-get install -y -qq --no-install-recommends chromium fonts-liberation
+                    npm ci --prefix ../../scripts/e2e_focus
+                    export CHROME_EXECUTABLE_PATH=/usr/bin/chromium
+                    export CONSENT_PHONE_SCREENSHOTS="$reports/oauth-consent-phone"
+                  fi
                   TENTURA_TEST_PG_POOL_SIZE=1 allow_empty dart test --tags pg "${only[@]}" --exclude-tags mr,multi-connection \
                     --file-reporter "json:$reports/pg--$SHARD_NAME.json" $pg_files
                   # The attention feed equivalence suite carries `mr` (excluded

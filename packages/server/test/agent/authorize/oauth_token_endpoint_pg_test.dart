@@ -6,8 +6,8 @@ import 'dart:convert';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
-import '../authorize/oauth_authorize_pg_fixture.dart';
-import 'oauth_token_pg_fixture.dart';
+import '../token/oauth_token_pg_fixture.dart';
+import 'oauth_authorize_pg_fixture.dart';
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
