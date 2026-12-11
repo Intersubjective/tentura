@@ -11,6 +11,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overf
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
+import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -61,8 +62,10 @@ void main() {
               body: Builder(
                 builder: (context) => TextButton(
                   onPressed: () async => results.add(
-                    await BeaconDeleteDialog.show(
+                    await confirmBeaconDelete(
                       context,
+                      status: BeaconStatus.open,
+                      hasEverHadCommitter: true,
                       onArchive: withArchive
                           ? () async {
                               archives++;
@@ -82,7 +85,11 @@ void main() {
         final ok = find.text(l10n.buttonOk);
         final archive = find.text(l10n.myWorkArchive);
         expect(ok, findsOneWidget);
-        expect(archive, withArchive ? findsOneWidget : findsNothing);
+        expect(
+          find.widgetWithText(TextButton, l10n.myWorkArchive),
+          withArchive ? findsOneWidget : findsNothing,
+        );
+        expect(find.byType(FilledButton), findsNothing);
         expect(find.text(l10n.buttonDelete), findsNothing);
         await tapAndSettle(tester, ok);
         expect(archives, 0);
@@ -172,6 +179,9 @@ void main() {
         final confirm = find.text(l10n.buttonDelete);
         final cancel = find.text(l10n.buttonCancel);
         final confirmLast = confirmFollowsCancel(tester, cancel, confirm);
+        final colors = captureDestructiveColors(tester, l10n.buttonDelete);
+        expect(colors.actual, colors.expected);
+        expect(tester.takeException(), isNull);
         final sharedDialog = find
             .byType(TenturaConfirmDialog)
             .evaluate()

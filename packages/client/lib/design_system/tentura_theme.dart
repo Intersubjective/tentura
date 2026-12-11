@@ -391,13 +391,22 @@ abstract final class TenturaTheme {
   }
 }
 
-/// Opt-in button styles for actions that require the viewer's decision.
+/// Opt-in semantic styles for filled buttons.
 extension TenturaButtonStyles on BuildContext {
   static ButtonStyle attention(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return FilledButton.styleFrom(
       backgroundColor: scheme.tertiary,
       foregroundColor: scheme.onTertiary,
+    );
+  }
+
+  /// Use for a destructive action such as confirming deletion.
+  static ButtonStyle destructive(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return FilledButton.styleFrom(
+      backgroundColor: scheme.error,
+      foregroundColor: scheme.onError,
     );
   }
 }

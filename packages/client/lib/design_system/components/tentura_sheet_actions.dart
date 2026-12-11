@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/ui/widget/one_node_button.dart';
 
+import '../tentura_theme.dart';
 import '../tentura_tokens.dart';
 
 /// Footer for sheets and dialogs that end in a decision: a quiet Cancel text
@@ -39,18 +40,12 @@ class TenturaSheetActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     final cancel = cancelLabel;
     final identifier = primaryIdentifier;
     final primary = FilledButton(
       key: primaryKey,
       onPressed: onPrimary,
-      style: destructive
-          ? FilledButton.styleFrom(
-              backgroundColor: scheme.error,
-              foregroundColor: scheme.onError,
-            )
-          : null,
+      style: destructive ? TenturaButtonStyles.destructive(context) : null,
       child: Text(primaryLabel),
     );
     return LayoutBuilder(

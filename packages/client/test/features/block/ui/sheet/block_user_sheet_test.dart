@@ -18,6 +18,7 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../../../support/confirm_flow.dart';
 import '../../../../support/notice_expectations.dart';
 import '../../../../support/phone_surface.dart';
 import '../../../../ui/effect/fake_ui_effect_port.dart';
@@ -70,7 +71,11 @@ void main() {
         TextButton,
         material.cancelButtonLabel,
       );
-      expect(find.text(lookupL10n(locale).blockConfirmButton), findsOneWidget);
+      final colors = captureDestructiveColors(
+        tester,
+        lookupL10n(locale).blockConfirmButton,
+      );
+      expect(colors.actual, colors.expected);
       expect(tester.getCenter(cancel).dy, tester.getCenter(primary).dy);
       expect(
         tester.getSize(primary).width,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../tentura_theme.dart';
 import '../tentura_tokens.dart';
 
 /// Confirm/cancel dialog with the filled confirm action last by default.
@@ -92,10 +93,7 @@ class TenturaConfirmDialog extends StatelessWidget {
             FilledButton(
               key: confirmKey,
               style: destructive
-                  ? FilledButton.styleFrom(
-                      backgroundColor: theme.colorScheme.error,
-                      foregroundColor: theme.colorScheme.onError,
-                    )
+                  ? TenturaButtonStyles.destructive(context)
                   : null,
               onPressed: confirm,
               child: confirmText,

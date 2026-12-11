@@ -63,6 +63,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
 
+import '../../support/confirm_flow.dart';
 import '../../support/shared_confirm_expectations.dart';
 import '../../support/menu_item_label_expectations.dart';
 import '../../support/phone_surface.dart';
@@ -1267,6 +1268,11 @@ void main() {
                   confirmLabel: l10n.beaconRoomDeleteMessageConfirmAction,
                   destructive: true,
                 );
+                final colors = captureDestructiveColors(
+                  tester,
+                  l10n.beaconRoomDeleteMessageConfirmAction,
+                );
+                expect(colors.actual, colors.expected);
                 expect(sent, hasLength(1));
                 if (confirm) {
                   final result = harness.effects.effects.first;
