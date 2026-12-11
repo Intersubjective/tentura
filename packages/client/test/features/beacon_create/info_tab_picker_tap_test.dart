@@ -677,9 +677,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('BeaconCreate.TimingField')));
       await tester.pumpAndSettle();
-      expect(find.byType(DatePickerDialog), findsOneWidget);
-
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      final datePicker = find.byType(DatePickerDialog);
+      expect(datePicker, findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: datePicker,
+          matching: find.widgetWithText(TextButton, 'Cancel'),
+        ),
+      );
       await tester.pumpAndSettle();
       // Close timing sheet if still open (date picker was stacked above it).
       if (find.text('When?').evaluate().isNotEmpty) {

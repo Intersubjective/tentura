@@ -334,21 +334,12 @@ class _BeaconFactComposerBodyState extends State<_BeaconFactComposerBody>
               ),
             ),
             SizedBox(height: tt.rowGap),
-            Row(
-              children: [
-                TextButton(
-                  onPressed: _submitting
-                      ? null
-                      : () => Navigator.of(context).pop(),
-                  child: Text(material.cancelButtonLabel),
-                ),
-                const Spacer(),
-                TenturaCommandButton(
-                  key: TestIds.key(TestIds.beaconFactsComposerSubmit),
-                  label: l10n.beaconFactsComposerPin,
-                  onPressed: _submitting ? null : () => unawaited(_submit()),
-                ),
-              ],
+            TenturaSheetActions(
+              cancelLabel: material.cancelButtonLabel,
+              onCancel: _submitting ? null : () => Navigator.of(context).pop(),
+              primaryKey: TestIds.key(TestIds.beaconFactsComposerSubmit),
+              primaryLabel: l10n.beaconFactsComposerPin,
+              onPrimary: _submitting ? null : () => unawaited(_submit()),
             ),
           ],
         ),

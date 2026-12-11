@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -48,6 +50,43 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'the keyed block action is wider and disables Cancel while busy',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
+      final block = Completer<void>();
+      await pumpBlockUserSheet(
+        tester,
+        fakeCase: FakeBlockCase()..pendingBlock = block.future,
+        locale: locale,
+      );
+      final primary = find.byKey(const Key('block_confirm_button'));
+      final material = MaterialLocalizations.of(tester.element(primary));
+      final cancel = find.widgetWithText(
+        TextButton,
+        material.cancelButtonLabel,
+      );
+      expect(find.text(lookupL10n(locale).blockConfirmButton), findsOneWidget);
+      expect(tester.getCenter(cancel).dy, tester.getCenter(primary).dy);
+      expect(
+        tester.getSize(primary).width,
+        greaterThan(tester.getSize(cancel).width),
+      );
+      expect(tester.widget<TextButton>(cancel).onPressed, isNotNull);
+
+      await tester.tap(primary);
+      await tester.pump();
+      expect(tester.widget<TextButton>(cancel).onPressed, isNull);
+      expect(tester.widget<FilledButton>(primary).onPressed, isNull);
+      expect(tester.takeException(), isNull);
+      block.complete();
+      await tester.pumpAndSettle();
+    },
+  );
 
   group('BlockUserSheetBody C3', () {
     testWidgets('cascade switch off by default; on always sends mode 1 and re-fetches', (
@@ -338,6 +377,7 @@ void main() {
 Future<void> pumpBlockUserSheet(
   WidgetTester tester, {
   required FakeBlockCase fakeCase,
+  Locale locale = const Locale('en'),
   Profile profile = const Profile(
     id: 'user-blocked',
     displayName: 'Bob Blocked',
@@ -345,7 +385,7 @@ Future<void> pumpBlockUserSheet(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -370,6 +410,7 @@ class FakeBlockCase implements BlockCase {
   List<BlockPreview> previewResults = [const BlockPreview()];
   final List<int> previewCalls = [];
   final List<int> blockCalls = [];
+  Future<void>? pendingBlock;
 
   @override
   Future<void> block({
@@ -377,6 +418,7 @@ class FakeBlockCase implements BlockCase {
     required int cascadeMode,
   }) async {
     blockCalls.add(cascadeMode);
+    await pendingBlock;
   }
 
   @override

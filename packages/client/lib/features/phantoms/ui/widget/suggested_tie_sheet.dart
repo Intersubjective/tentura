@@ -177,21 +177,11 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
                 ),
               ),
             SizedBox(height: tt.sectionGap),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  child: Text(l10n.buttonCancel),
-                ),
-                SizedBox(width: tt.rowGap),
-                FilledButton(
-                  onPressed: target == null || _saving
-                      ? null
-                      : () => _save(target),
-                  child: Text(l10n.buttonSave),
-                ),
-              ],
+            TenturaSheetActions(
+              cancelLabel: l10n.buttonCancel,
+              onCancel: _saving ? null : () => Navigator.of(context).pop(),
+              primaryLabel: l10n.buttonSave,
+              onPrimary: target == null || _saving ? null : () => _save(target),
             ),
           ],
         ),

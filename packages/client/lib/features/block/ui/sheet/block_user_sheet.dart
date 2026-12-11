@@ -194,24 +194,13 @@ class _BlockUserSheetBodyState extends State<BlockUserSheetBody> {
                 ),
             ],
             SizedBox(height: tt.sectionGap),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: _blocking ? null : () => Navigator.of(context).pop(),
-                  child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-                ),
-                SizedBox(width: tt.rowGap),
-                FilledButton(
-                  key: const Key('block_confirm_button'),
-                  style: ButtonStyle(
-                    backgroundColor: WidgetStatePropertyAll(scheme.error),
-                    foregroundColor: WidgetStatePropertyAll(scheme.onError),
-                  ),
-                  onPressed: _blocking || _previewLoading ? null : _confirmBlock,
-                  child: Text(l10n.blockConfirmButton),
-                ),
-              ],
+            TenturaSheetActions(
+              cancelLabel: MaterialLocalizations.of(context).cancelButtonLabel,
+              onCancel: _blocking ? null : () => Navigator.of(context).pop(),
+              primaryKey: const Key('block_confirm_button'),
+              primaryLabel: l10n.blockConfirmButton,
+              onPrimary: _blocking || _previewLoading ? null : _confirmBlock,
+              destructive: true,
             ),
           ],
         ),

@@ -1724,19 +1724,11 @@ class ForwardEditPanel extends StatelessWidget {
             ),
           ),
           SizedBox(height: tt.rowGap),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(
-                onPressed: onCancel,
-                child: Text(l10n.buttonCancel),
-              ),
-              SizedBox(width: tt.iconTextGap),
-              FilledButton(
-                onPressed: onSave,
-                child: Text(l10n.buttonSave),
-              ),
-            ],
+          TenturaSheetActions(
+            cancelLabel: l10n.buttonCancel,
+            onCancel: onCancel,
+            primaryLabel: l10n.buttonSave,
+            onPrimary: onSave,
           ),
         ],
       ),
@@ -1817,26 +1809,13 @@ class _UncoveredRecipientsSheetState extends State<_UncoveredRecipientsSheet> {
               semanticsLabel: l10n.forwardUncoveredSharedNoteInfo,
             ),
           ),
-          footer: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TextButton(
-                onPressed: _requestClose,
-                child: Text(l10n.buttonCancel),
-              ),
-              SizedBox(
-                height: tt.buttonHeight,
-                child: FilledButton(
-                  onPressed: _forward,
-                  child: Text(
-                    (widget.sendLabel ?? l10n.forwardToCount)(
-                      widget.selectedCount,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          footer: TenturaSheetActions(
+            cancelLabel: l10n.buttonCancel,
+            onCancel: _requestClose,
+            primaryLabel: (widget.sendLabel ?? l10n.forwardToCount)(
+              widget.selectedCount,
+            ),
+            onPrimary: _forward,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

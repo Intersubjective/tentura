@@ -36,6 +36,7 @@ class _HistoryState extends State<ConstellationLayoutHistorySheet> {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
+    final selected = _selected;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.all(tt.screenHPadding),
@@ -94,37 +95,28 @@ class _HistoryState extends State<ConstellationLayoutHistorySheet> {
               ),
             ),
             if (_error != null) Text(l10n.constellationResetPositionsFailed),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: _restoring
-                      ? null
-                      : () => Navigator.of(context).pop(),
-                  child: Text(l10n.buttonCancel),
-                ),
-                FilledButton(
-                  onPressed: _selected == null || _restoring
-                      ? null
-                      : () async {
-                          setState(() {
-                            _restoring = true;
-                            _error = null;
-                          });
-                          try {
-                            if (await widget.cubit.restoreLayout(_selected!) &&
-                                context.mounted) {
-                              Navigator.of(context).pop();
-                              return;
-                            }
-                          } on Object catch (error) {
-                            if (mounted) setState(() => _error = error);
-                          }
-                          if (mounted) setState(() => _restoring = false);
-                        },
-                  child: Text(l10n.constellationRestoreLayout),
-                ),
-              ],
+            TenturaSheetActions(
+              cancelLabel: l10n.buttonCancel,
+              onCancel: _restoring ? null : () => Navigator.of(context).pop(),
+              primaryLabel: l10n.constellationRestoreLayout,
+              onPrimary: selected == null || _restoring
+                  ? null
+                  : () async {
+                      setState(() {
+                        _restoring = true;
+                        _error = null;
+                      });
+                      try {
+                        if (await widget.cubit.restoreLayout(selected) &&
+                            context.mounted) {
+                          Navigator.of(context).pop();
+                          return;
+                        }
+                      } on Object catch (error) {
+                        if (mounted) setState(() => _error = error);
+                      }
+                      if (mounted) setState(() => _restoring = false);
+                    },
             ),
           ],
         ),

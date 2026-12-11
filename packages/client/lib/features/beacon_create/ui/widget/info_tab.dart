@@ -444,12 +444,11 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                             ),
                       ),
                     SizedBox(height: tt.sectionGap),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(ctx).pop(true),
-                        child: Text(l10n.buttonOk),
-                      ),
+                    TenturaSheetActions(
+                      cancelLabel: l10n.buttonCancel,
+                      onCancel: () => Navigator.of(ctx).pop(),
+                      primaryLabel: l10n.buttonOk,
+                      onPrimary: () => Navigator.of(ctx).pop(true),
                     ),
                   ],
                 );
