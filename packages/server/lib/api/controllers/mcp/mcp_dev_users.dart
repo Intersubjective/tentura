@@ -50,6 +50,7 @@ const _deadlineNoticeSchema = {
 Map<String, McpTool> mcpDevUserTools(
   DevAccountCase accounts, {
   required Future<Uri> Function(String) issueLoginUrl,
+  required Future<void> Function(String actorId, String postId) expirePost,
   required Future<void> Function(String actorId, String requestId)
   expireClosure,
   required Future<DevDeadlineEvidence> Function(
@@ -226,6 +227,66 @@ Map<String, McpTool> mcpDevUserTools(
         }
       }
       return {'request_id': requestId};
+    },
+  ),
+  'dev_post_expire': (
+    title: 'Expire one Post as its puppet author',
+    requiredScopes: const [],
+    readOnlyHint: false,
+    openWorldHint: false,
+    destructiveHint: true,
+    inputSchema: const {
+      'type': 'object',
+      'properties': {
+        'act_as': {'type': 'string', 'minLength': 1},
+        'post_id': {'type': 'string', 'minLength': 1},
+      },
+      'required': ['act_as', 'post_id'],
+      'additionalProperties': false,
+    },
+    outputSchema: const {
+      'type': 'object',
+      'properties': {
+        'post_id': {'type': 'string'},
+      },
+      'required': ['post_id'],
+    },
+    invoke: (arguments) async {
+      final actor = arguments['act_as'];
+      final postId = arguments['post_id'];
+      if (arguments.length != 2 ||
+          actor is! String ||
+          actor.trim().isEmpty ||
+          actor.contains('\u0000') ||
+          postId is! String ||
+          postId.trim().isEmpty ||
+          postId.contains('\u0000')) {
+        throw const FormatException('Invalid Post expiry arguments');
+      }
+      try {
+        await expirePost(actor, postId);
+      } on ExceptionBase catch (error) {
+        switch (error) {
+          case PostCloseForbiddenException():
+            throw const McpOperatorToolRefusal(
+              'not_author',
+              'Only the Post author can expire it',
+            );
+          case IdNotFoundException() || BeaconStructuralOnlyException():
+            throw const McpOperatorToolRefusal(
+              'post_not_found',
+              'Post not found',
+            );
+          case PostNotOpenException():
+            throw const McpOperatorToolRefusal(
+              'post_not_open',
+              'Post must be open',
+            );
+          default:
+            rethrow;
+        }
+      }
+      return {'post_id': postId};
     },
   ),
   'dev_request_deadline_advance': (

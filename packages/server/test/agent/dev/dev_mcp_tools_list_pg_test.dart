@@ -106,4 +106,20 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
       );
     },
   );
+  test('QA Post expiry discovery requires only actor and Post IDs', () async {
+    final router = await DevMcpRouterFixture.start();
+    final tools = listedMcpTools(await router.post('tools/list'));
+    final expiry = tools.where((tool) => tool['name'] == 'dev_post_expire');
+    expect(expiry, hasLength(1), reason: 'QA clients can discover Post expiry');
+
+    final schema = requireJsonMap(expiry.single['inputSchema']);
+    expect(schema['type'], 'object');
+    expect(schema['additionalProperties'], isFalse);
+    expect(schema['required'], unorderedEquals(['act_as', 'post_id']));
+    final properties = requireJsonMap(schema['properties']);
+    expect(properties.keys, unorderedEquals(['act_as', 'post_id']));
+    for (final name in ['act_as', 'post_id']) {
+      expect(properties[name], containsPair('type', 'string'), reason: name);
+    }
+  });
 });

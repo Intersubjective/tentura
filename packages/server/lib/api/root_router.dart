@@ -49,6 +49,7 @@ import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
@@ -207,6 +208,12 @@ class RootRouter {
             GetIt.I<DeadlineReminderSweepCase>(),
             GetIt.I<StaleRequestReminderSweepCase>(),
           ).run(requestId: requestId, authorId: principal.userId, phase: phase);
+        },
+        expirePost: (actorId, postId) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          await GetIt.I<PostExpirySweepCase>().runDue(
+            qaTarget: (postId: postId, authorId: principal.userId),
+          );
         },
         expireClosure: (actorId, requestId) async {
           final principal = await puppets.resolvePrincipal(actorId);
