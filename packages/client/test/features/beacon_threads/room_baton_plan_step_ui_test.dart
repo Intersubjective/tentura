@@ -5,6 +5,8 @@
 //    editable; «Not now» creates nothing; a failed save keeps the sheet open
 //    for another try, and a successful one closes it.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -16,6 +18,7 @@ import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_baton_plan_step_sheet.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
@@ -164,10 +167,18 @@ void main() {
     });
   });
 
+  void showPhoneKeyboard(WidgetTester tester) {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(375, 667)
+      ..viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.reset);
+  }
+
   group('RoomBatonPlanStepSheet', () {
     Future<List<String>> open(
       WidgetTester tester, {
-      required List<bool> answers,
+      required List<Exception?> answers,
     }) async {
       final calls = <String>[];
       await tester.pumpWidget(
@@ -218,13 +229,19 @@ void main() {
     testWidgets('a failed save keeps the sheet for another try', (
       tester,
     ) async {
-      final calls = await open(tester, answers: [false, true]);
+      showPhoneKeyboard(tester);
+      final calls = await open(
+        tester,
+        answers: [const RequestTimeoutException(), null],
+      );
       await tester.enterText(find.byType(TextField), 'Bring 4 straps');
       await tester.pump();
 
       await tester.tap(find.text('Create step'));
       await tester.pumpAndSettle();
       expect(find.byType(RoomBatonPlanStepSheet), findsOneWidget);
+      expect(find.text(const RequestTimeoutException().toEn), findsOneWidget);
+      expect(tester.getBottomRight(find.text('Create step')).dy, lessThan(367));
 
       await tester.tap(find.text('Create step'));
       await tester.pumpAndSettle();
@@ -233,10 +250,54 @@ void main() {
       expect(find.byType(RoomBatonPlanStepSheet), findsNothing);
     });
 
+    testWidgets('a pending save can be dismissed without a second write', (
+      tester,
+    ) async {
+      showPhoneKeyboard(tester);
+      final reply = Completer<Exception?>();
+      var calls = 0;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => RoomBatonPlanStepSheet.show(
+                context,
+                offer: _offer,
+                onCreate: (_) {
+                  calls++;
+                  return reply.future;
+                },
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      final create = find.widgetWithText(FilledButton, 'Create step');
+      await tester.tap(create);
+      await tester.tap(create); // Before the disabled button is rebuilt.
+      await tester.pump();
+      expect(calls, 1);
+      expect(tester.widget<FilledButton>(create).onPressed, isNull);
+      expect(tester.getBottomRight(create).dy, lessThan(367));
+      expect(
+        find.text(lookupL10n(const Locale('en')).beaconCreateAutosaving),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Not now'));
+      reply.complete(null); // The route may still be animating out.
+      await tester.pumpAndSettle();
+      expect(find.byType(RoomBatonPlanStepSheet), findsNothing);
+      expect(find.text('open'), findsOneWidget);
+      expect(calls, 1);
+    });
+
     testWidgets('a title over 120 UTF-16 units cannot be saved', (
       tester,
     ) async {
-      final calls = await open(tester, answers: [true]);
+      final calls = await open(tester, answers: [null]);
       // 110 characters, but 130 UTF-16 units (each emoji counts twice).
       await tester.enterText(
         find.byType(TextField),
@@ -251,7 +312,7 @@ void main() {
     });
 
     testWidgets('an empty title cannot be saved', (tester) async {
-      final calls = await open(tester, answers: [true]);
+      final calls = await open(tester, answers: [null]);
       await tester.enterText(find.byType(TextField), '  ');
       await tester.pump();
 

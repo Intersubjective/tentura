@@ -21,6 +21,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/service/network_reachability.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
@@ -35,6 +36,7 @@ import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
@@ -78,6 +80,7 @@ final _beacon = Beacon(
 /// transport the way an aborted browser fetch does.
 final class _Server {
   bool down = false;
+  bool rejectOffer = false;
 
   /// Every GraphQL operation the client sent, in order.
   final operations = <String>[];
@@ -102,7 +105,18 @@ final class _Server {
     operations.add(name);
     if (down) throw http.ClientException('Failed to fetch', request.url);
     return http.Response(
-      jsonEncode({'data': _wireData(name)}),
+      jsonEncode(
+        rejectOffer && name == 'BeaconOfferHelp'
+            ? {
+                'errors': [
+                  {
+                    'message': 'beaconNotOpen',
+                    'extensions': {'code': '1500'},
+                  },
+                ],
+              }
+            : {'data': _wireData(name)},
+      ),
       200,
       headers: {'content-type': 'application/json'},
     );
@@ -110,6 +124,7 @@ final class _Server {
 }
 
 Map<String, Object?> _wireData(String operationName) => switch (operationName) {
+  'BeaconOfferHelp' => {'__typename': 'mutation_root', 'beaconOfferHelp': true},
   'ForwardCandidatesFetch' => {
     '__typename': 'query_root',
     'forwardCandidates': [
@@ -244,13 +259,14 @@ BeaconViewCubit _requestCubit(
   ForwardRepository forwards,
   UiEffectPort effects, {
   List<FakeHelpOfferCoordinationRow> offers = const [],
+  Beacon Function()? readBeacon,
 }) => BeaconViewCubit(
   id: _beaconId,
   myProfile: _me,
   beaconViewCase: buildTestBeaconViewCase(
     forward: _RealOfferForwardRepository(forwards),
     beaconRepo: TrackingBeaconRepository()
-      ..fetchByIdHandler = (_) async => _beacon,
+      ..fetchByIdHandler = (_) async => readBeacon?.call() ?? _beacon,
     coordinationRepo: FakeBeaconViewCoordinationRepository(rows: offers),
   ),
   effects: effects,
@@ -320,6 +336,104 @@ void main() {
       },
     );
   });
+
+  for (final refused in [false, true]) {
+    testWidgets(
+      'Request offer keeps the draft after ${refused ? 'final check' : 'transport failure'}',
+      (tester) async {
+        final server = _Server();
+        await http.runWithClient(() async {
+          final reachability = _registerReachability();
+          final remote = _remote(reachability);
+          final forwards = _forwards(remote);
+          final cubit = _requestCubit(
+            forwards,
+            FakeUiEffectPort(),
+            readBeacon: () => _beacon.copyWith(
+              status: server.rejectOffer
+                  ? BeaconStatus.reviewOpen
+                  : BeaconStatus.open,
+            ),
+          );
+          try {
+            await tester.runAsync(
+              () => remote.setSessionAuth().timeout(_bound),
+            );
+            await _pump(tester);
+            expect(cubit.state.beaconContentLoaded, isTrue);
+            final l10n = lookupL10n(const Locale('ru'));
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: const Locale('ru'),
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                theme: TenturaTheme.light(),
+                home: Scaffold(
+                  body: Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () =>
+                          beaconViewRunOfferHelpDialog(context, cubit, l10n),
+                      child: const Text('open'),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.tap(find.text('open'));
+            await _pump(tester);
+            final field = find.byKey(TestIds.key(TestIds.helpOfferMessage));
+            final submit = find.byKey(TestIds.key(TestIds.helpOfferSubmit));
+            const draft = 'Помогу перевезти вещи';
+            await tester.enterText(field, draft);
+            await tester.pump();
+            server
+              ..rejectOffer = refused
+              ..down = !refused;
+            await tester.tap(submit);
+            await _pump(tester);
+            expect(server.count('BeaconOfferHelp'), 1);
+            final notice = find.descendant(
+              of: find.byType(HelpOfferMessageDialog),
+              matching: find.text(
+                refused
+                    ? const RemoteApiException(
+                        'beaconNotOpen',
+                        code: '1500',
+                      ).toRu
+                    : const ConnectionUplinkException().toRu,
+              ),
+            );
+            expect(notice, findsOneWidget);
+            expect(find.text(draft), findsOneWidget);
+            expect(
+              tester.widget<FilledButton>(submit).onPressed == null,
+              refused,
+            );
+            if (refused) {
+              expect(cubit.state.beacon.status, BeaconStatus.reviewOpen);
+              await cubit.offerHelp(message: draft);
+              expect(server.count('BeaconOfferHelp'), 1);
+            } else {
+              server.down = false;
+              await tester.tap(submit);
+              await _pump(tester);
+              expect(server.count('BeaconOfferHelp'), 2);
+              expect(find.byType(HelpOfferMessageDialog), findsNothing);
+            }
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.runAsync(() async {
+              await cubit.close();
+              await forwards.dispose();
+              await remote.close();
+              await reachability.dispose();
+              await GetIt.I.reset();
+            });
+          }
+        }, server.createClient);
+      },
+    );
+  }
 
   group('Edit offer that fails on transport shows the error', () {
     test(

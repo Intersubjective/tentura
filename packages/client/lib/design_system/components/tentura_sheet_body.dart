@@ -17,7 +17,23 @@ class TenturaSheetBody extends StatelessWidget {
     this.padding,
     super.key,
   }) : _content = child,
-       _scrollViewBuilder = null;
+       _scrollViewBuilder = null,
+       _scrollController = null,
+       _padFooter = false;
+
+  /// Form content scrolls independently of its padded, pinned actions.
+  /// A supplied [scrollController] also enables a persistent scrollbar.
+  const TenturaSheetBody.form({
+    required Widget child,
+    required this.header,
+    required this.footer,
+    this._scrollController,
+    super.key,
+  }) : _content = child,
+       _scrollViewBuilder = null,
+       _padFooter = true,
+       padding = null,
+       footerMode = TenturaSheetFooterMode.pinned;
 
   /// `scrollViewBuilder` inserts the supplied sliver into its CustomScrollView.
   /// That sliver includes the content padding and any scrolling footer.
@@ -29,13 +45,17 @@ class TenturaSheetBody extends StatelessWidget {
     this.footerMode = TenturaSheetFooterMode.pinned,
     this.padding,
     super.key,
-  }) : _content = sliver;
+  }) : _content = sliver,
+       _scrollController = null,
+       _padFooter = false;
 
   final Widget? header;
   final Widget? footer;
   final TenturaSheetFooterMode footerMode;
   final EdgeInsetsGeometry? padding;
   final Widget _content;
+  final ScrollController? _scrollController;
+  final bool _padFooter;
   final CustomScrollView Function(Widget sliver)? _scrollViewBuilder;
 
   @override
@@ -73,7 +93,11 @@ class TenturaSheetBody extends StatelessWidget {
     );
     final scrollView =
         buildScrollView?.call(sliver) ??
-        CustomScrollView(shrinkWrap: true, slivers: [sliver]);
+        CustomScrollView(
+          controller: _scrollController,
+          shrinkWrap: true,
+          slivers: [sliver],
+        );
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -82,8 +106,26 @@ class TenturaSheetBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ?header,
-          Flexible(child: scrollView),
-          ?pinnedFooter,
+          Flexible(
+            child: _scrollController == null
+                ? scrollView
+                : Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: true,
+                    child: scrollView,
+                  ),
+          ),
+          if (pinnedFooter != null)
+            if (_padFooter)
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tt.screenHPadding,
+                  vertical: tt.rowGap,
+                ),
+                child: pinnedFooter,
+              )
+            else
+              pinnedFooter,
         ],
       ),
     );

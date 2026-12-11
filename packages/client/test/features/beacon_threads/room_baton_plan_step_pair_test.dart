@@ -154,7 +154,7 @@ void main() {
             onPressed: () => RoomBatonPlanStepSheet.show(
               context,
               offer: offer,
-              onCreate: (_) async => true,
+              onCreate: (_) async => null,
             ),
             child: const Text('open'),
           ),

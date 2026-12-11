@@ -70,60 +70,36 @@ class _HelpOfferRoleLabelDialogState extends State<HelpOfferRoleLabelDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final tt = context.tt;
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
       useRootNavigator: true,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: tt.screenHPadding,
-          right: tt.screenHPadding,
-          top: tt.rowGap,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + tt.sectionGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(
+          title: l10n.helpOfferRoleLabelField,
+          onClose: _requestClose,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.helpOfferRoleLabelField,
-              style: theme.textTheme.titleLarge,
-            ),
-            SizedBox(height: tt.sectionGap),
-            TextField(
-              key: TestIds.key(TestIds.helpOfferRoleLabelInput),
-              autofocus: true,
-              controller: _controller,
-              maxLength: kMaxHelpOfferRoleLabelLength,
-              inputFormatters: [
-                FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')),
-              ],
-              decoration: tenturaNoteInputDecoration(
-                context,
-                hintText: l10n.helpOfferRoleLabelPlaceholder,
-              ).copyWith(errorText: _errorText),
-              onChanged: (_) {
-                if (_errorText != null) setState(() => _errorText = null);
-              },
-              onSubmitted: (_) => _submit(),
-              onTapOutside: (_) =>
-                  FocusManager.instance.primaryFocus?.unfocus(),
-            ),
-            SizedBox(height: tt.sectionGap),
-            TextButton(
-              onPressed: _requestClose,
-              child: Text(l10n.buttonCancel),
-            ),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                key: TestIds.key(TestIds.helpOfferRoleLabelSubmit),
-                onPressed: _submit,
-                child: Text(l10n.buttonSave),
-              ),
-            ),
+        footer: TenturaSheetActions(
+          cancelLabel: l10n.buttonCancel,
+          onCancel: _requestClose,
+          primaryKey: TestIds.key(TestIds.helpOfferRoleLabelSubmit),
+          primaryLabel: l10n.buttonSave,
+          onPrimary: _submit,
+        ),
+        child: TextField(
+          key: TestIds.key(TestIds.helpOfferRoleLabelInput),
+          autofocus: true,
+          controller: _controller,
+          maxLength: kMaxHelpOfferRoleLabelLength,
+          inputFormatters: [
+            FilteringTextInputFormatter.deny(RegExp(r'[\r\n]')),
           ],
+          decoration: tenturaNoteInputDecoration(
+            context,
+            hintText: l10n.helpOfferRoleLabelPlaceholder,
+          ).copyWith(errorText: _errorText),
+          onChanged: (_) => setState(() => _errorText = null),
+          onSubmitted: (_) => _submit(),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         ),
       ),
     );

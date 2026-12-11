@@ -18,7 +18,7 @@ Future<void> beaconViewRunOfferHelpDialog(
   if (!context.mounted) return;
   final state = cubit.state;
   final offer = edit ? state.myActiveHelpOffer : null;
-  if (edit && offer == null) return;
+  if (!state.beacon.canCommitAsViewer || (edit && offer == null)) return;
   await HelpOfferMessageDialog.show(
     context,
     title: edit
@@ -31,6 +31,9 @@ Future<void> beaconViewRunOfferHelpDialog(
     showHelpTypeChips: true,
     initialHelpTypeSlugs: helpOfferStoredHelpTypeSlugs(offer?.helpType),
     automaticSlugs: state.beacon.needs,
+    writeAvailability: cubit.stream
+        .map((s) => s.beacon.canCommitAsViewer)
+        .distinct(),
     onSubmit: (outcome) => cubit.offerHelp(
       message: outcome.message,
       helpTypes: edit

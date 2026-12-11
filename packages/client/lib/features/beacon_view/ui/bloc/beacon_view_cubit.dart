@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_root/domain/entity/localizable.dart';
 
 import 'package:get_it/get_it.dart';
 import 'package:tentura/consts.dart' show kPhantomsEnabled;
@@ -687,7 +688,9 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     required String message,
     List<String>? helpTypes,
   }) async {
-    if (isClosed) return HelpOfferSubmission.refused;
+    if (isClosed || !state.beacon.canCommitAsViewer) {
+      return HelpOfferRefused.closed;
+    }
     final wasAlreadyHelpOffered = state.isHelpOffered;
     final wasEnoughHelp = state.beacon.status == BeaconStatus.enoughHelp;
     emit(state.copyWith(status: StateStatus.isLoading));
@@ -704,13 +707,21 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       // The offer may have raced the author (final check, close): show the
       // Request as it is now, so the page matches the message.
       if (!isClosed) await _fetchBeaconByIdWithTimeline(background: true);
-      return HelpOfferSubmission.refused;
+      if (!state.beacon.canCommitAsViewer ||
+          e is RemoteApiException &&
+              e.code == HelpOfferRefused.closedError.code) {
+        return HelpOfferRefused.closed;
+      }
+      return HelpOfferRefused(
+        error: e is LocalizableException ? e : null,
+        canRetry: e is! RequestTimeoutException,
+      );
     }
     if (!accepted) {
       if (!isClosed) emit(state.copyWith(status: const StateIsSuccess()));
-      return HelpOfferSubmission.refused;
+      return const HelpOfferRefused();
     }
-    if (isClosed) return HelpOfferSubmission.accepted;
+    if (isClosed) return const HelpOfferAccepted();
     // The write succeeded. Show that offer now; a refetch that still has
     // the withdrawn row is behind the write.
     _publishOwnOffer(
@@ -732,7 +743,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         ),
       );
     }
-    return HelpOfferSubmission.accepted;
+    return const HelpOfferAccepted();
   }
 
   Future<void> withdraw({
