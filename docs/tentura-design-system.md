@@ -361,6 +361,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
 | Confirmation | `TenturaConfirmDialog.show` (DS) | Not a hand-built `AlertDialog` |
+| Search input | `TenturaSearchField` (DS) | Filters on committed text; includes a localized Clear button. Field map/list keep their existing search geometry (D4). |
 | Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns text input, validation, asynchronous actions and inline errors. |
 | Popup / overflow menu | `showAnchoredPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Use the label’s error tone for destructive actions. |
 | Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |

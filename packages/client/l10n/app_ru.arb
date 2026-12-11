@@ -923,8 +923,8 @@
   "inviteLapsedTitle": "Запрос закрыт",
   "inviteLapsedExistingBody": "{name} пригласил вас в запрос «{requestTitle}», но он уже закрыт.",
   "inviteLapsedSignupBody": "{name} пригласил вас в запрос «{requestTitle}», но он уже закрыт. Вам по-прежнему рады в Тентуре, и теперь вы на связи с {name}.",
-  "tapToChooseLocation": "Нажмите, чтобы выбрать место",
-  "@tapToChooseLocation": {
+  "chooseLocationTitle": "Выбор места",
+  "@chooseLocationTitle": {
     "context": "ChooseLocationDialog"
   },
   "chooseLocationMapLoading": "Загрузка карты…",
@@ -943,7 +943,7 @@
   "@chooseLocationSearchFailed": {
     "context": "ChooseLocationDialog"
   },
-  "chooseLocationSearchUnavailable": "Поиск адреса сейчас недоступен. Нажмите на карту, чтобы поставить метку.",
+  "chooseLocationSearchUnavailable": "Поиск адреса сейчас недоступен. Можно поставить метку на карте.",
   "@chooseLocationSearchUnavailable": {
     "context": "ChooseLocationDialog"
   },
@@ -3248,7 +3248,7 @@
   "@beaconTimingNoneHint": {
     "description": "Helper subtitle for the no-date timing mode"
   },
-  "beaconTimingPickDate": "Нажмите, чтобы выбрать",
+  "beaconTimingPickDate": "Выберите дату",
   "@beaconTimingPickDate": {
     "description": "Hint on the timing picker field before a date is chosen"
   },

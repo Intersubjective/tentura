@@ -5,6 +5,14 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 
+/// Null during active IME composition; otherwise the full committed text.
+/// Listen to controller values, not just text changes: an IME can commit
+/// by collapsing its composing range without changing the text at all.
+extension CommittedSearchText on TextEditingValue {
+  String? get committedSearchText =>
+      isComposingRangeValid && !composing.isCollapsed ? null : text;
+}
+
 /// The round search control shared by pickers and feeds. This evolves the
 /// capability search's dedicated semantics boundary and the Updates search's
 /// shape; the text prompt dialog is for form input and submission, not search.
@@ -14,6 +22,9 @@ class TenturaSearchField extends StatefulWidget {
     required this.onChanged,
     this.controller,
     this.fieldKey,
+    this.height,
+    this.autofocus = false,
+    this.enabled = true,
     this.semanticsIdentifier,
     super.key,
   });
@@ -22,6 +33,9 @@ class TenturaSearchField extends StatefulWidget {
   final ValueChanged<String> onChanged;
   final TextEditingController? controller;
   final Key? fieldKey;
+  final double? height;
+  final bool autofocus;
+  final bool enabled;
   final String? semanticsIdentifier;
 
   @override
@@ -63,15 +77,10 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
   }
 
   void _changed() {
-    final value = _controller.value;
-    // Listen to the full editing value: an IME can commit without changing
-    // the text, which does not invoke TextField.onChanged.
-    if ((value.isComposingRangeValid && !value.composing.isCollapsed) ||
-        value.text == _committedQuery) {
-      return;
-    }
-    _committedQuery = value.text;
-    widget.onChanged(value.text);
+    final query = _controller.value.committedSearchText;
+    if (query == null || query == _committedQuery) return;
+    _committedQuery = query;
+    widget.onChanged(query);
   }
 
   void _clear() {
@@ -89,7 +98,7 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
       borderSide: BorderSide(color: color),
     );
     return SizedBox(
-      height: tt.searchBarHeight,
+      height: widget.height ?? tt.searchBarHeight,
       // Keep the editable and the suffix in their own semantics subtree so
       // the web input keeps its typing focus when the suffix changes (#741).
       child: Semantics(
@@ -99,6 +108,8 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
           child: TextField(
             key: widget.fieldKey,
             controller: _controller,
+            autofocus: widget.autofocus,
+            enabled: widget.enabled,
             textInputAction: TextInputAction.search,
             style: TenturaText.body(tt.text),
             decoration: InputDecoration(

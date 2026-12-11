@@ -57,6 +57,15 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
   bool _groupByTags = false;
 
   @override
+  void initState() {
+    super.initState();
+    _search.addListener(() {
+      final query = _search.value.committedSearchText;
+      if (query != null && query != _query) setState(() => _query = query);
+    });
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
@@ -333,24 +342,23 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
               child: Row(
                 children: [
                   Expanded(
-                    child: SearchBar(
-                      key: const Key('constellation.text.search'),
-                      controller: _search,
-                      hintText: l10n.constellationFieldSearchHint,
-                      leading: const Icon(Icons.search),
-                      trailing: [
-                        if (_query.isNotEmpty)
-                          IconButton(
-                            key: const Key('constellation.text.search.clear'),
-                            tooltip: l10n.constellationSearchClear,
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _search.clear();
-                              setState(() => _query = '');
-                            },
-                          ),
-                      ],
-                      onChanged: (value) => setState(() => _query = value),
+                    child: ValueListenableBuilder(
+                      valueListenable: _search,
+                      builder: (context, value, _) => SearchBar(
+                        key: const Key('constellation.text.search'),
+                        controller: _search,
+                        hintText: l10n.constellationFieldSearchHint,
+                        leading: const Icon(Icons.search),
+                        trailing: [
+                          if (value.text.isNotEmpty)
+                            IconButton(
+                              key: const Key('constellation.text.search.clear'),
+                              tooltip: l10n.constellationSearchClear,
+                              icon: const Icon(Icons.close),
+                              onPressed: _search.clear,
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   if (store != null) ...[

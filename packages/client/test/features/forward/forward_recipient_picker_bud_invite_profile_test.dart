@@ -266,7 +266,7 @@ Finder _searchField() => find.descendant(
   matching: find.byWidgetPredicate(
     (w) =>
         w is TextField &&
-        w.decoration?.hintText == _en.forwardOverlaySearchHint,
+        w.decoration?.labelText == _en.forwardOverlaySearchHint,
   ),
 );
 

@@ -990,8 +990,8 @@
       "requestTitle": {"type": "String"}
     }
   },
-  "tapToChooseLocation": "Tap to choose location",
-  "@tapToChooseLocation": {
+  "chooseLocationTitle": "Location picker",
+  "@chooseLocationTitle": {
     "context": "ChooseLocationDialog"
   },
   "chooseLocationMapLoading": "Loading map…",
@@ -1010,7 +1010,7 @@
   "@chooseLocationSearchFailed": {
     "context": "ChooseLocationDialog"
   },
-  "chooseLocationSearchUnavailable": "Address search isn’t available right now. Tap the map to drop a pin instead.",
+  "chooseLocationSearchUnavailable": "Address search isn’t available right now. You can place a pin on the map instead.",
   "@chooseLocationSearchUnavailable": {
     "context": "ChooseLocationDialog",
     "description": "Shown when the address search service refuses the request (e.g. its key or billing); the map still takes a pin."
@@ -3507,7 +3507,7 @@
   "@beaconTimingNoneHint": {
     "description": "Helper subtitle for the no-date timing mode"
   },
-  "beaconTimingPickDate": "Tap to choose",
+  "beaconTimingPickDate": "Choose a date",
   "@beaconTimingPickDate": {
     "description": "Hint on the timing picker field before a date is chosen"
   },

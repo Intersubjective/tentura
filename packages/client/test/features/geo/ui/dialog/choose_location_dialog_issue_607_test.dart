@@ -14,7 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordinates.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/geo/data/repository/geo_repository.dart';
@@ -24,6 +24,8 @@ import 'package:tentura/features/geo/data/service/google_places_service.dart';
 import 'package:tentura/features/geo/domain/entity/location.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../../../support/phone_surface.dart';
 
 const _prediction = GooglePlacePrediction(
   placeId: 'museumplein',
@@ -159,7 +161,7 @@ void main() {
   }
 
   Future<void> typeQuery(WidgetTester tester, {bool settle = true}) async {
-    await tester.tap(find.byType(SearchBar));
+    await tester.tap(find.byType(TenturaSearchField));
     await tester.pump();
     await tester.enterText(find.byType(EditableText).last, 'Museum');
     await tester.pump();
@@ -188,6 +190,7 @@ void main() {
     testWidgets('English keeps the existing wording', (tester) async {
       await openDialog(tester);
 
+      expect(find.text('Location picker'), findsOneWidget);
       expect(find.text('Search address'), findsOneWidget);
       expect(find.text('Choose a location'), findsOneWidget);
       expect(
@@ -197,12 +200,15 @@ void main() {
     });
 
     testWidgets('Russian shows no English text in the bars', (tester) async {
+      await usePhoneSurface(tester);
       final l10n = await L10n.delegate.load(const Locale('ru'));
       await openDialog(tester, locale: const Locale('ru'));
 
       for (final english in englishStrings) {
         expect(find.text(english), findsNothing, reason: english);
       }
+      expect(find.text('Выбор места'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       expect(find.text(l10n.chooseLocationSearchHint), findsOneWidget);
       expect(find.text(l10n.chooseLocationNoneSelected), findsOneWidget);
       expect(
@@ -267,8 +273,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(
         find.text(
-          'Address search isn’t available right now. Tap the map to drop a '
-          'pin instead.',
+          'Address search isn’t available right now. You can place a pin on the map instead.',
         ),
         findsOneWidget,
       );
@@ -353,8 +358,7 @@ void main() {
       expect(find.textContaining('Google Maps isn’t configured'), findsNothing);
       expect(
         find.text(
-          'Address search isn’t available right now. Tap the map to drop a '
-          'pin instead.',
+          'Address search isn’t available right now. You can place a pin on the map instead.',
         ),
         findsOneWidget,
       );
