@@ -173,6 +173,10 @@ void main() {
           expectHiddenSheetState(tester, message);
           if (!pending.isCompleted) {
             pending.complete({'fieldHiddenItems': <Object>[]});
+            // Deliver the released fetch before withRemoteWire closes the
+            // remote; a fetch still in flight at close keeps its 15 s request
+            // timeout armed past the test.
+            await tester.pump();
           }
           expect(
             sheetPart('FieldHiddenItemsSheetFrame', topBottomSheet),

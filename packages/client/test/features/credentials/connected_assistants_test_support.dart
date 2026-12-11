@@ -74,6 +74,9 @@ Future<void> settleAccessScreen(WidgetTester tester) async {
 Future<void> tapAccessControl(WidgetTester tester, Finder finder) async {
   expect(finder, findsOneWidget);
   await tester.ensureVisible(finder);
+  // ensureVisible only moves the scroll offset; lay the list out at the new
+  // offset so the tap lands on the control instead of its old position.
+  await tester.pump();
   await tester.tap(finder);
   await settleAccessScreen(tester);
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 
 import 'package:tentura/design_system/components/tentura_lifetime.dart';
 import 'package:tentura/design_system/tentura_tone.dart';
@@ -95,6 +94,8 @@ PostLifetimePlateMetadata postLifetimePlateMetadata(
   );
 }
 
+const _hourglass = '⏳ ';
+
 /// Same duration math as [postRemainingLabel], with the hourglass shown on Post surfaces (#248).
 String postRemainingVisibleLabel(L10n l10n, Duration remaining) =>
     '$_hourglass${postRemainingLabel(l10n, remaining)}';
@@ -177,25 +178,6 @@ class PostLifetimeTicker extends StatelessWidget {
     PostLifetimePlateMetadata metadata,
   )
   builder;
-
-  /// Builds both lifetime indicators from one snapshot on every tick.
-  static Widget state({
-    required DateTime? expiresAt,
-    required bool archived,
-    required Widget Function(BuildContext, PostLifetimeState) builder,
-    Key? key,
-  }) => RelativeTimestampTicker(
-    key: key,
-    builder: (context) => builder(
-      context,
-      _lifetimeAt(
-        L10n.of(context)!,
-        RelativeTimestampTicker.now(),
-        expiresAt,
-        archived,
-      ),
-    ),
-  );
 
   /// Builds both lifetime indicators ([TenturaLifetimePill] and
   /// [TenturaLifetimeBar]) from one snapshot on every tick.

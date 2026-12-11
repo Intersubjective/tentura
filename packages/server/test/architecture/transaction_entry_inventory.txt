@@ -3,7 +3,9 @@
 # Enforced by test/architecture/scoped_main_db_access_test.dart: a new or changed
 # transaction root, joining wrapper or savepoint fails until listed here.
 # Derived from docs/plans/db-scope-self-deadlock-audit-2026-10-13.md (section B, rank 5).
+lib/data/repository/closure_reminder_repository.dart | ClosureReminderRepository.writeStaleRequestReminders | withMutatingSystem | repository ClosureReminderRepository | System-scope writer shared by the reminder worker and the dev QA deadline case (tentura-isjy.1); it serializes both before checking source keys.
 lib/domain/use_case/auth_case.dart | AuthCase._createUserWithDiscoverability | MutatingUnitOfWorkPort.run | domain use case AuthCase | Creates the account and device credential and persists the explicit privacy choice in one system transaction; invited signup saves the choice inside its existing attention transaction
+lib/domain/use_case/dev_request_deadline_case.dart | DevRequestDeadlineCase.run | MutatingUnitOfWorkPort.run | domain use case DevRequestDeadlineCase | Dev-only QA entry point of the Superconnector SD mode (tentura-isjy.1): moves one puppet-owned Request deadline and runs the worker's reminder writers in one transaction; reachable only through the guarded dev MCP tool.
 lib/domain/use_case/user_case.dart | UserCase.updateProfile | MutatingUnitOfWorkPort.run | domain use case UserCase | Saves the signed-in account's profile and explicit privacy choice in one actor-scoped transaction
 lib/domain/use_case/oauth_authorize_case.dart | OAuthAuthorizeCase.decide | MutatingUnitOfWorkPort.run | domain use case OAuthAuthorizeCase | Consumes the consent transaction and writes any resulting grant and authorization code in one commit
 lib/domain/use_case/oauth_authorize_case.dart | OAuthAuthorizeCase.saveProfile | MutatingUnitOfWorkPort.run | domain use case OAuthAuthorizeCase | Claims the profile form and saves the name and privacy choice for the authenticated account in the same commit
