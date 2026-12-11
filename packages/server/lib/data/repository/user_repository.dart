@@ -535,10 +535,13 @@ class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
   }
 
   @override
-  Future<UserEntity> getById(String id) => _database.managers.users
-      .filter((e) => e.id(id))
-      .getSingle()
-      .then(userModelToEntity);
+  Future<UserEntity> getById(String id) async {
+    final user = await _database.managers.users
+        .filter((e) => e.id(id))
+        .getSingleOrNull();
+    if (user == null) throw IdNotFoundException(id: id);
+    return userModelToEntity(user);
+  }
 
   @override
   Future<UserEntity> getByPublicKey(String publicKey) => _database

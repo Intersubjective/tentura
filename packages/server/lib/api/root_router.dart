@@ -200,6 +200,14 @@ class RootRouter {
           GetIt.I<MutatingUnitOfWorkPort>(),
         ),
         issueLoginUrl: issueLoginUrl,
+        eraseUser: (userId) async {
+          if (!await puppets.isPuppet(userId)) {
+            throw const DevPuppetPrincipalRefused(
+              DevPuppetRefusalKind.notPuppet,
+            );
+          }
+          await GetIt.I<UserCase>().deleteById(id: userId);
+        },
         advanceDeadline: (actorId, requestId, phase) async {
           final principal = await puppets.resolvePrincipal(actorId);
           return DevRequestDeadlineCase(

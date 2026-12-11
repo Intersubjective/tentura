@@ -139,4 +139,38 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
       expect(properties[name], containsPair('type', 'string'), reason: name);
     }
   });
+  test(
+    'QA discovery describes account erasure as destructive and ID-only',
+    () async {
+      final router = await DevMcpRouterFixture.start();
+      final tools = listedMcpTools(await router.post('tools/list'));
+      final erase = tools.where((tool) => tool['name'] == 'dev_user_erase');
+      expect(
+        erase,
+        hasLength(1),
+        reason: 'QA clients can discover account erasure',
+      );
+
+      final hints = requireJsonMap(erase.single['annotations']);
+      expect(hints['destructiveHint'], isTrue);
+      expect(hints['readOnlyHint'], isFalse);
+
+      final input = requireJsonMap(erase.single['inputSchema']);
+      expect(input['type'], 'object');
+      expect(input['additionalProperties'], isFalse);
+      expect(input['required'], ['user_id']);
+      final inputProperties = requireJsonMap(input['properties']);
+      expect(inputProperties.keys, ['user_id']);
+      final inputId = requireJsonMap(inputProperties['user_id']);
+      expect(inputId['type'], 'string');
+      expect(inputId['minLength'], 1);
+
+      final output = requireJsonMap(erase.single['outputSchema']);
+      expect(output['type'], 'object');
+      expect(output['required'], ['user_id']);
+      final outputProperties = requireJsonMap(output['properties']);
+      expect(outputProperties.keys, ['user_id']);
+      expect(outputProperties['user_id'], containsPair('type', 'string'));
+    },
+  );
 });

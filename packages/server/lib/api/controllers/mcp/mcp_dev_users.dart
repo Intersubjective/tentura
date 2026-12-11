@@ -31,6 +31,15 @@ const _puppetSchema = {
   'required': ['user_id', 'run_id', 'key'],
 };
 
+const _userIdInputSchema = {
+  'type': 'object',
+  'properties': {
+    'user_id': {'type': 'string', 'minLength': 1},
+  },
+  'required': ['user_id'],
+  'additionalProperties': false,
+};
+
 const _lapse = 'lapse';
 const _earlyClose = 'early_close';
 const _beforeDue = 'before_due';
@@ -53,6 +62,7 @@ const _deadlineNoticeSchema = {
 Map<String, McpTool> mcpDevUserTools(
   DevAccountCase accounts, {
   required Future<Uri> Function(String) issueLoginUrl,
+  required Future<void> Function(String) eraseUser,
   required Future<void> Function(String actorId, String postId) expirePost,
   required Future<void> Function(
     String actorId,
@@ -155,14 +165,7 @@ Map<String, McpTool> mcpDevUserTools(
     readOnlyHint: false,
     openWorldHint: false,
     destructiveHint: false,
-    inputSchema: const {
-      'type': 'object',
-      'properties': {
-        'user_id': {'type': 'string', 'minLength': 1},
-      },
-      'required': ['user_id'],
-      'additionalProperties': false,
-    },
+    inputSchema: _userIdInputSchema,
     outputSchema: const {
       'type': 'object',
       'properties': {
@@ -171,14 +174,28 @@ Map<String, McpTool> mcpDevUserTools(
       'required': ['url'],
     },
     invoke: (arguments) async {
-      final userId = arguments['user_id'];
-      if (arguments.length != 1 ||
-          userId is! String ||
-          userId.trim().isEmpty ||
-          userId.contains('\u0000')) {
-        throw const FormatException('Invalid user id');
-      }
+      final userId = _parseUserId(arguments);
       return {'url': (await issueLoginUrl(userId)).toString()};
+    },
+  ),
+  'dev_user_erase': (
+    title: 'Erase a dev puppet account',
+    requiredScopes: const [],
+    readOnlyHint: false,
+    openWorldHint: false,
+    destructiveHint: true,
+    inputSchema: _userIdInputSchema,
+    outputSchema: const {
+      'type': 'object',
+      'properties': {
+        'user_id': {'type': 'string'},
+      },
+      'required': ['user_id'],
+    },
+    invoke: (arguments) async {
+      final userId = _parseUserId(arguments);
+      await eraseUser(userId);
+      return {'user_id': userId};
     },
   ),
   'dev_closure_expire': (
@@ -396,6 +413,17 @@ Map<String, Object?> _encodeDeadlineNotice(DevDeadlineNotice notice) => {
   'kind': notice.kind,
   'source_event_key': notice.sourceEventKey,
 };
+
+String _parseUserId(Map<String, Object?> arguments) {
+  final userId = arguments['user_id'];
+  if (arguments.length != 1 ||
+      userId is! String ||
+      userId.trim().isEmpty ||
+      userId.contains('\u0000')) {
+    throw const FormatException('Invalid user id');
+  }
+  return userId;
+}
 
 String _parseIdentifier(Object? input) => switch (input) {
   final String id when _identifier.hasMatch(id) => id,
