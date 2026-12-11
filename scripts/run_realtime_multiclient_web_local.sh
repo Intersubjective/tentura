@@ -42,8 +42,9 @@ grep -qE '^QA_SIMPLE_LOGIN_MODE=true' "$ROOT/.env" || die ".env needs QA_SIMPLE_
   || "$DRIVER" == constellation_pinning_multiclient_web_test.dart \
   || "$DRIVER" == chat_read_receipt_multiclient_web_test.dart \
   || "$DRIVER" == help_offer_author_seen_multiclient_web_test.dart \
-  || "$DRIVER" == field_open_unread_multiclient_web_test.dart ]] \
-  || die "REALTIME_MULTICLIENT_DRIVER must be realtime_multiclient_web_test.dart, constellation_pinning_multiclient_web_test.dart, chat_read_receipt_multiclient_web_test.dart, help_offer_author_seen_multiclient_web_test.dart or field_open_unread_multiclient_web_test.dart"
+  || "$DRIVER" == field_open_unread_multiclient_web_test.dart \
+  || "$DRIVER" == request_draft_recipients_web_test.dart ]] \
+  || die "REALTIME_MULTICLIENT_DRIVER must be realtime_multiclient_web_test.dart, constellation_pinning_multiclient_web_test.dart, chat_read_receipt_multiclient_web_test.dart, help_offer_author_seen_multiclient_web_test.dart, field_open_unread_multiclient_web_test.dart or request_draft_recipients_web_test.dart"
 [[ "$ACTOR_ECHO_ENABLED" == true || "$ACTOR_ECHO_ENABLED" == false ]] \
   || die "REALTIME_MULTICLIENT_ACTOR_ECHO_ENABLED must be true or false"
 mkdir -p "$ARTIFACT_ROOT"
@@ -81,9 +82,12 @@ fi
 curl -sf -m 2 http://127.0.0.1:8080/healthz >/dev/null || die "Hasura did not become healthy"
 
 log "starting Tentura server (actor_echo=$ACTOR_ECHO_ENABLED, attention shadow on)"
+# Hasura reads the local dev database. Load the API target from .env too,
+# rather than inheriting a test database that Hasura cannot read from.
 REALTIME_ACTOR_ECHO_ENABLED="$ACTOR_ECHO_ENABLED" \
 ATTENTION_V1_SHADOW_ENABLED=true \
-  nohup "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
+  nohup env -u POSTGRES_HOST -u POSTGRES_PORT -u POSTGRES_DBNAME \
+    "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
 STARTED_SERVER=$!
 for _ in $(seq 1 90); do
   curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null 2>&1 && break
