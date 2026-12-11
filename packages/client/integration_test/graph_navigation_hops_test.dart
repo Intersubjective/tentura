@@ -1,7 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/main.dart' as app;
+
+import '../test/support/avatar_ring_matchers.dart';
 
 import 'support/e2e_test_helpers.dart';
 
@@ -9,7 +14,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'expand hops, back, and reset stay on the graph screen',
+    'selecting a person shows its inset ring; expand, back, and reset stay on the graph',
     (tester) async {
       await launchApp(app.main);
       await pumpBounded(tester);
@@ -29,6 +34,24 @@ void main() {
 
       // Hop 2: focus helper and expand their neighbourhood.
       final helperNodeId = await selectGraphNeighbor(tester);
+      final selectedNode = find.byWidgetPredicate(
+        (widget) =>
+            widget is GraphNodeWidget &&
+            widget.nodeDetails.id == helperNodeId &&
+            widget.nodeDetails is UserNode,
+        description: 'the selected person node',
+      );
+      expect(selectedNode, findsOneWidget);
+      expect(
+        selectedNode,
+        paintsCircularAvatarRing(
+          tester.getSize(selectedNode),
+          color: tester.element(selectedNode).fieldColors.selectionRing,
+          stroke: 3,
+          inset: 4,
+        ),
+      );
+      expect(avatarRingsIn(selectedNode), findsOneWidget);
       await expandFocusedGraphNode(tester);
       final cubit = readGraphCubit(tester);
       expect(cubit.state.focus, helperNodeId);

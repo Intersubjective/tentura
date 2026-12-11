@@ -12,6 +12,7 @@ import '../tentura_colors.dart';
 import '../tentura_icons.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
+import 'tentura_avatar_ring.dart';
 import 'tentura_presence_dot.dart';
 
 /// Canonical avatar size buckets (responsive via [TenturaTokens]).
@@ -205,7 +206,12 @@ class TenturaAvatar extends StatelessWidget {
     inner = SizedBox.square(dimension: s, child: inner);
 
     if (isSelf) {
-      inner = _SelfHalo(size: s, child: inner);
+      inner = TenturaAvatarRing(
+        size: s,
+        color: Theme.of(context).colorScheme.primary,
+        strokeWidth: 2,
+        child: inner,
+      );
     }
 
     if (showAuthorStar || isOnline) {
@@ -523,65 +529,6 @@ class ProfileAuthorStarBadge extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SelfHalo extends StatelessWidget {
-  const _SelfHalo({
-    required this.size,
-    required this.child,
-  });
-
-  final double size;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.primary;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Center(child: child),
-          IgnorePointer(
-            child: CustomPaint(
-              painter: _SelfAvatarRingPainter(
-                color: color,
-                strokeWidth: 2,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SelfAvatarRingPainter extends CustomPainter {
-  _SelfAvatarRingPainter({
-    required this.color,
-    required this.strokeWidth,
-  });
-
-  final Color color;
-  final double strokeWidth;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.shortestSide / 2 - strokeWidth / 2;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..isAntiAlias = true;
-    canvas.drawCircle(c, r, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SelfAvatarRingPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.strokeWidth != strokeWidth;
 }
 
 class _RatingArcsPainter extends CustomPainter {

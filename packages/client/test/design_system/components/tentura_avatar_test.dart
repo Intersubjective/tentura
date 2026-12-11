@@ -13,8 +13,10 @@ import 'package:tentura/features/auth/domain/use_case/account_case.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 
 import '../../features/auth/auth_test_helpers.dart';
+import '../../support/avatar_ring_matchers.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -198,6 +200,36 @@ void main() {
       });
     },
   );
+
+  testWidgets('signed-in profile avatar has one 2 px circular primary ring', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final cubit = (await tester.runAsync(() => _loadProfile(tester)))!;
+    await _pumpAvatar(
+      tester,
+      BlocProvider.value(
+        value: cubit,
+        child: SelfAwareAvatar.medium(profile: cubit.state.profile),
+      ),
+    );
+
+    final avatar = find.byType(TenturaAvatar);
+    expect(
+      find.descendant(of: avatar, matching: find.text('ММ')),
+      findsOneWidget,
+    );
+    expect(
+      avatar,
+      paintsCircularAvatarRing(
+        tester.getSize(avatar),
+        color: Theme.of(tester.element(avatar)).colorScheme.primary,
+        stroke: 2,
+        inset: 0,
+      ),
+    );
+    expect(avatarRingsIn(avatar), findsOneWidget);
+  });
 
   for (final brightness in Brightness.values) {
     testWidgets(
