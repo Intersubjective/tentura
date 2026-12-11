@@ -10,6 +10,9 @@ final class DevPuppetPrincipalRefused implements Exception {
 
 typedef DevPuppetAccount = ({String userId, String runId, String key});
 
+String devPuppetEmail(String runId, String key) =>
+    'dev-$runId-$key@test.tentura.local';
+
 abstract interface class DevPuppetAccountPort {
   /// Serializes the quota check and replay lookup for the lifetime of the
   /// caller's transaction.
@@ -50,6 +53,8 @@ abstract interface class DevPuppetRepositoryPort<Tx>
     required String runId,
     required String key,
   });
+
+  Future<DevPuppetAccount?> findByUserId(String userId);
 
   Future<AgentPrincipal> resolvePrincipal(String userId);
 

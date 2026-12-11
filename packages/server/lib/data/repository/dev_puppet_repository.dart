@@ -58,6 +58,15 @@ WHERE created_at >= date_trunc('day', now(), 'UTC')
       .getSingleOrNull();
 
   @override
+  Future<DevPuppetAccount?> findByUserId(String userId) => _db
+      .customSelect(
+        r'SELECT user_id, run_id, key FROM public.dev_puppet WHERE user_id = $1',
+        variables: [Variable(userId)],
+      )
+      .map(_puppetFromRow)
+      .getSingleOrNull();
+
+  @override
   Future<bool> isPuppet(String userId) async =>
       (await _db
           .customSelect(

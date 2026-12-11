@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:sentry/sentry.dart';
@@ -20,7 +22,10 @@ import 'package:tentura_server/domain/closure/finalize_reason.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/email_notification_port.dart';
+import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/email_digest_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../mcp/mcp_confirmation_pg_fixture.dart';
@@ -28,11 +33,26 @@ import '../mcp/mcp_transport_fixture.dart';
 
 const observedGuideTool = 'tentura_guide';
 const devMcpTelemetryPath = '/__test/telemetry';
+const devMcpResendCallsPath = '/__test/resend-calls';
+const devMcpDeliverEmailPath = '/__test/deliver-email';
 
 // A fresh process lets Env read real environment variables, including absent
 // ones, without changing the environment of the Dart test runner.
 Future<void> main(List<String> args) async {
   final registry = args.single;
+  if (registry == 'observe-resend') {
+    final resendCalls = <String>[];
+    return http.runWithClient(
+      () => _serve(registry, resendCalls: resendCalls),
+      () => MockClient((request) async {
+        if (request.url != Uri.parse('https://api.resend.com/emails')) {
+          throw StateError('Unexpected outgoing request: ${request.url}');
+        }
+        resendCalls.add(request.body);
+        return http.Response('{}', 200);
+      }),
+    );
+  }
   if (registry != 'capture-telemetry') return _serve(registry);
 
   final lines = <String>[];
@@ -49,6 +69,7 @@ Future<void> _serve(
   String registry, {
   List<String>? logLines,
   _RecordingTransport? transport,
+  List<String>? resendCalls,
 }) async {
   const testDsn = 'https://public@example.invalid/1';
   if (transport != null) {
@@ -128,6 +149,7 @@ Future<void> _serve(
       context = const {};
     case 'standard':
     case 'capture-telemetry':
+    case 'observe-resend':
       context = const {};
     default:
       throw ArgumentError.value(registry, 'registry');
@@ -135,6 +157,15 @@ Future<void> _serve(
   final router = (await getIt.getAsync<RootRouter>()).routeHandler();
   final server = await shelf_io.serve(
     (request) async {
+      if (resendCalls != null &&
+          request.requestedUri.path == devMcpResendCallsPath) {
+        return Response.ok(jsonEncode(resendCalls));
+      }
+      if (resendCalls != null &&
+          request.method == 'POST' &&
+          request.requestedUri.path == devMcpDeliverEmailPath) {
+        return _deliverPendingEmail(request, env);
+      }
       if (transport != null &&
           request.requestedUri.path == devMcpTelemetryPath) {
         if (request.requestedUri.queryParameters.containsKey('flush')) {
@@ -150,6 +181,36 @@ Future<void> _serve(
     0,
   );
   stdout.writeln('Test router ready: ${server.port}');
+}
+
+// Drive the same server-registered delivery entry points as the worker or
+// channel handoff, but await a single pass so tests need no background timer.
+Future<Response> _deliverPendingEmail(Request request, Env env) async {
+  final params = request.requestedUri.queryParameters;
+  switch (params['kind']) {
+    case 'digest':
+      await getIt<EmailDigestCase>().runDue(
+        now: DateTime.timestamp().copyWith(hour: env.emailDigestHour),
+      );
+    case 'notification':
+      final user = params['user']!;
+      final pending = await getIt<NotificationOutboxRepositoryPort>()
+          .pendingForAccount(user);
+      final item = pending.single;
+      await getIt<EmailNotificationPort>().considerImmediate(
+        recipientUserId: user,
+        kind: item.kind,
+        beaconId: item.beaconId!,
+        channelCollapseKey: params['collapse_key']!,
+        title: item.title,
+        body: item.body,
+        actionUrl: item.actionUrl,
+        pushDelivered: false,
+      );
+    default:
+      return Response.badRequest();
+  }
+  return Response(204);
 }
 
 Future<void> _observeClosureCalls(Connection writer, Env env) async {

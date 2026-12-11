@@ -9,6 +9,7 @@ import '../mcp/mcp_people_read_pg_fixture.dart' show overviewTool;
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'dev_closure_expire_test_support.dart' show devClosureExpireTool;
+import 'dev_evidence_test_support.dart';
 import 'dev_mcp_pg_fixture.dart';
 
 Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
@@ -121,6 +122,42 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
         requireJsonMap(properties['phase'])['enum'],
         unorderedEquals(['before_due', 'after_due']),
       );
+    },
+  );
+  test(
+    'only developer discovery advertises read-only evidence tools',
+    () async {
+      final router = await DevMcpRouterFixture.start(
+        qaAuthToken: evidenceQaToken,
+      );
+      final token = (await fixture().issue(scopes: authorizeScopes)).access;
+      final names = [devEmailLatestTool, devNotificationsRenderedTool];
+      final public = listedMcpToolNames(
+        await listMcpTools(router.production, token),
+      );
+      expect(public, contains(overviewTool));
+      for (final name in names) {
+        expect(public, isNot(contains(name)));
+      }
+      final developer = listedMcpTools(await router.post('tools/list'));
+      expect(
+        developer
+            .where((tool) => names.contains(tool['name']))
+            .map((tool) => tool['name']),
+        unorderedEquals(names),
+      );
+      for (final tool in developer.where(
+        (tool) => names.contains(tool['name']),
+      )) {
+        expect(
+          tool['annotations'],
+          allOf(
+            containsPair('readOnlyHint', true),
+            containsPair('destructiveHint', false),
+          ),
+          reason: '${tool['name']}',
+        );
+      }
     },
   );
   test('QA Post expiry discovery requires only actor and Post IDs', () async {

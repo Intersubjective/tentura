@@ -44,7 +44,7 @@ final class DevAccountCase {
 
       final signup = await _credentials.resolveOrCreate(
         type: CredentialType.emailOtp,
-        identifier: 'dev-$runId-$key@test.tentura.local',
+        identifier: devPuppetEmail(runId, key),
         displayName: displayName,
         requireNew: true,
         bypassInviteForNewAccount: invitedBy == null,

@@ -13,6 +13,7 @@ import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
+import 'dev_evidence_test_support.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_mcp_router_process.dart' show observedGuideTool;
 import 'dev_puppet_pg_fixture.dart';
@@ -38,6 +39,41 @@ Future<void> main() => McpPgFixture.register('dev_act_as', (fixture) {
       expect(nonPuppet['message'], unknown['message']);
     },
   );
+
+  for (final (label, tool, expected) in [
+    ('mailbox', devEmailLatestTool, {'found': false}),
+    (
+      'notification',
+      devNotificationsRenderedTool,
+      {'items': const <Object?>[]},
+    ),
+  ]) {
+    test(
+      '$label inspection refuses ordinary and unknown accounts alike',
+      () async {
+        final enabled = await DevMcpRouterFixture.start(
+          qaAuthToken: evidenceQaToken,
+          contactMatchHmacKeys: evidenceContactKeys,
+        );
+        final puppets = DevPuppetPgFixture(fixture().oauth.writer);
+        final ordinary = await puppets.createUser();
+        final unknown = generateId('U');
+        for (final actor in [ordinary, unknown]) {
+          final error = _rpcError(await enabled.call(tool, {'act_as': actor}));
+          expect(error, containsPair('code', -32602));
+          expect(error, containsPair('message', 'Unknown dev puppet'));
+          expect(error, isNot(contains('data')));
+        }
+        // A refused call alone is not proof: these IDs are rejected even when
+        // the attempted tool does not exist.
+        final valid = await createEvidenceActor(enabled, 'valid-inspector');
+        expect(
+          readToolOutput(await enabled.call(tool, {'act_as': valid.user})),
+          containsPair(expected.keys.single, expected.values.single),
+        );
+      },
+    );
+  }
 
   test(
     'overview exposes the same account data as that puppet’s OAuth grant',

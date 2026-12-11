@@ -41,6 +41,7 @@ final class DevMcpRouterFixture {
     String? contactMatchHmacKeys,
     bool needInvite = false,
     String? qaAuthToken,
+    bool? qaAuthEnabled,
   }) async {
     final env = getIt<Env>();
     final process = await Process.start(
@@ -49,7 +50,7 @@ final class DevMcpRouterFixture {
       includeParentEnvironment: false,
       environment: {
         'ENVIRONMENT': environment,
-        'QA_AUTH_ENABLED': '${qaAuthToken != null}',
+        if (qaAuthEnabled ?? (qaAuthToken != null)) 'QA_AUTH_ENABLED': 'true',
         'QA_AUTH_TOKEN': ?qaAuthToken,
         'QA_SIMPLE_LOGIN_MODE': 'false',
         if (needInvite) 'NEED_INVITE': 'true',

@@ -61,6 +61,7 @@ const _deadlineNoticeSchema = {
 
 Map<String, McpTool> mcpDevUserTools(
   DevAccountCase accounts, {
+  required Map<String, McpTool> evidenceTools,
   required Future<Uri> Function(String) issueLoginUrl,
   required Future<void> Function(String) eraseUser,
   required Future<void> Function(String actorId, String postId) expirePost,
@@ -77,6 +78,7 @@ Map<String, McpTool> mcpDevUserTools(
   )
   advanceDeadline,
 }) => {
+  ...evidenceTools,
   'dev_user_create': (
     title: 'Create a dev puppet account',
     requiredScopes: const [],

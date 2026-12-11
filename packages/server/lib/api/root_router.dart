@@ -17,6 +17,9 @@ import 'package:tentura_server/data/repository/agent_people_read_repository.dart
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/candidate_familiarity_repository.dart';
 import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
+import 'package:tentura_server/data/repository/notification_outbox_repository.dart';
+import 'package:tentura_server/data/service/email/qa_email_sink.dart';
+import 'package:tentura_server/domain/notification/notification_identity.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
@@ -25,6 +28,7 @@ import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/notification_preference_repository_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
@@ -41,6 +45,7 @@ import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/deadline_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/dev_account_case.dart';
+import 'package:tentura_server/domain/use_case/dev_notification_evidence_case.dart';
 import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
 import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
@@ -71,6 +76,7 @@ import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
+import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
@@ -177,7 +183,7 @@ class RootRouter {
     }
   }
 
-  static McpDeveloperAccess _developerAccess(
+  McpDeveloperAccess _developerAccess(
     String token,
     Future<Uri> Function(String) issueLoginUrl,
   ) {
@@ -198,6 +204,16 @@ class RootRouter {
           GetIt.I<CredentialAuthCase>(),
           GetIt.I<InvitationCase>(),
           GetIt.I<MutatingUnitOfWorkPort>(),
+        ),
+        evidenceTools: mcpDevEvidenceTools(
+          resolveActor: puppets.resolvePrincipal,
+          lookupPuppet: puppets.findByUserId,
+          emailSink: QaEmailSink(_env),
+          notifications: DevNotificationEvidenceCase(
+            NotificationOutboxRepository(GetIt.I<TenturaDb>()).forDevEvidence,
+            GetIt.I<NotificationPreferenceRepositoryPort>(),
+            GetIt.I<NotificationIdentityPort>(),
+          ),
         ),
         issueLoginUrl: issueLoginUrl,
         eraseUser: (userId) async {
