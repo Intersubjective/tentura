@@ -75,7 +75,16 @@ config); these rules cover those:
     importing the list itself (its order guard);
   * anything changed outside the package adds the package's tests tagged
     `repo-files` (they read other packages, docs, scripts; CI does the same,
-    scripts/ci_changes.py).
+    scripts/ci_changes.py);
+  * a test file can list what it reads at runtime instead, one
+    `// affected-tests-input: <path>` line per input (repo-relative; a
+    trailing `/` names a directory). It is then no source reader and its
+    `repo-files` tag is not used here: it is selected when a change reaches
+    a listed Dart file through imports (as if it imported it), touches a
+    listed path or a path under a listed directory, reaches the test itself,
+    or selects the whole package. A listed path that does not exist voids
+    the list (the guesses above apply, with a note on stderr), so a rename
+    cannot silently narrow the selection.
 
 Usage (from anywhere):
   scripts/affected_tests.py <package-dir> [--base REV | --range-base SHA | --since TREE]
@@ -138,6 +147,8 @@ CONDITIONAL = re.compile(r"""\bif\s*\([^)]*\)\s*['"]([^'"]+)['"]""")
 PG_TAG = re.compile(r"""['"]pg['"]""")
 REPO_FILES_TAG = re.compile(r"""['"]repo-files['"]""")
 IDENTIFIER = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+# What a test declares it reads (see the module docstring).
+DECLARED_INPUT = re.compile(r"^[ \t]*//[ \t]*affected-tests-input:[ \t]*(\S+)[ \t]*$", re.M)
 ARB_READER = re.compile(r"\.arb\b|l10n/app_")
 L10N_SUBTYPE = re.compile(r"\b(?:implements|extends)\s+L10n\b")
 SKIP_DIRS = {"node_modules"}
@@ -272,12 +283,35 @@ class Graph:
                         self.files.add(os.path.relpath(os.path.join(d, f), root))
         self._text_cache: dict[str, str] = {}
         self._identifier_cache: dict[str, frozenset[str]] = {}
+        # Test -> the inputs it declares (valid lists only); test -> the
+        # listed paths that do not exist (the list is then ignored).
+        self.declared_inputs: dict[str, tuple[str, ...]] = {}
+        self.invalid_declarations: dict[str, list[str]] = {}
         for f in self.files:
             text = self.text(f)
             for uri in DIRECTIVE.findall(text) + CONDITIONAL.findall(text):
                 target = _resolve(f, uri)
                 if target:
                     self.importers[target].add(f)
+            if f.endswith("_test.dart") and (inputs := DECLARED_INPUT.findall(text)):
+                missing = [i for i in inputs if not (root / i).exists()]
+                if missing:
+                    self.invalid_declarations[f] = missing
+                else:
+                    self.declared_inputs[f] = tuple(inputs)
+
+    def declared_by(self, changed: list[str], compiled: set[str]) -> set[str]:
+        """Tests that declare a changed path, a directory holding one, or a
+        Dart file in [compiled] (what the change reaches through imports).
+        A listed suite selected only as a source reader does not count: the
+        declaring test runs it on staged copies, not on the files it reads."""
+        def hit(path: str, entry: str) -> bool:
+            return path.startswith(entry) if entry.endswith("/") else path == entry
+        return {
+            t for t, inputs in self.declared_inputs.items()
+            if any(i in compiled for i in inputs if i.endswith(".dart"))
+            or any(hit(p, i) for p in changed for i in inputs)
+        }
 
     def text(self, f: str) -> str:
         if f not in self._text_cache:
@@ -347,7 +381,7 @@ class Graph:
         runtime (see the module docstring)."""
         out = set()
         for f in self.files:
-            if not f.startswith(f"{pkg}/test/"):
+            if not f.startswith(f"{pkg}/test/") or f in self.declared_inputs:
                 continue
             if f.startswith(f"{pkg}/test/architecture/"):
                 out.add(f)
@@ -990,15 +1024,24 @@ def select(
             # The schema changed under every pg test, imported or not.
             sel.notes.append(f"every pg test: {why}")
             sel.tests |= graph.tagged(pkg, PG_TAG)
-    if sources_changed:
-        seeds |= graph.readers_of(pkg, sources_changed)
     if schema_changed:
         seeds |= _generated_gql(graph, pkg)
-    reached = graph.reach(seeds)
-    reached |= graph.reach(gql_seeds | schema_seeds, skip=_ferry_hub)
+    # What the change reaches through imports, without the source readers
+    # (declared inputs follow only this; see Graph.declared_by).
+    compiled = graph.reach(seeds)
+    compiled |= graph.reach(gql_seeds | schema_seeds, skip=_ferry_hub)
+    reached = compiled
+    if sources_changed:
+        reached = compiled | graph.reach(graph.readers_of(pkg, sources_changed))
     sel.tests |= reached & all_tests
     if outside:
-        sel.tests |= graph.tagged(pkg, REPO_FILES_TAG)
+        sel.tests |= graph.tagged(pkg, REPO_FILES_TAG) - graph.declared_inputs.keys()
+    sel.tests |= graph.declared_by(changed, compiled) & all_tests
+    for test, missing in sorted(graph.invalid_declarations.items()):
+        if test in all_tests:
+            sel.notes.append(
+                f"{test}: affected-tests-input names no file ({', '.join(missing)}); its list is ignored"
+            )
     return sel
 
 

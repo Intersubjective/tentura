@@ -1,6 +1,31 @@
 @Tags(['repo-files'])
 library;
 
+// What this suite stages and runs at runtime, for scripts/affected_tests.py
+// (keep it in step with setUp and the suites passed to expectReleaseCheckExit
+// below; a path that no longer exists voids the list).
+// affected-tests-input: packages/server/test/client_release_alignment_test.dart
+// affected-tests-input: packages/server/test/client_release_configuration_test.dart
+// affected-tests-input: packages/server/test/client_release_cutover_test.dart
+// affected-tests-input: packages/server/test/coordinated_client_release_test.dart
+// affected-tests-input: packages/server/test/release_assertion_discovery_test.dart
+// affected-tests-input: packages/server/test/support/client_floor_probe.dart
+// affected-tests-input: packages/server/test/support/shipped_client_version.dart
+// affected-tests-input: packages/client/test/hook/client_release_version_test.dart
+// affected-tests-input: packages/client/test/hook/web_bootstrap_build_time_version_test.dart
+// affected-tests-input: packages/server/pubspec.yaml
+// affected-tests-input: packages/server/dart_test.yaml
+// affected-tests-input: packages/client/pubspec.yaml
+// affected-tests-input: packages/client/dart_test.yaml
+// affected-tests-input: packages/client/hook/
+// affected-tests-input: packages/client/l10n/
+// affected-tests-input: packages/client/lib/
+// affected-tests-input: packages/client/tool/
+// affected-tests-input: packages/client/web/
+// affected-tests-input: .env.example
+// affected-tests-input: deploy.sh
+// affected-tests-input: scripts/
+
 import 'dart:convert';
 import 'dart:io';
 
