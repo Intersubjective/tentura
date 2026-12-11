@@ -1808,101 +1808,67 @@ class _UncoveredRecipientsSheetState extends State<_UncoveredRecipientsSheet> {
       child: TenturaSheetDismissGuard(
         isDirty: _isDirty,
         useRootNavigator: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final mediaHeight = MediaQuery.sizeOf(context).height;
-            final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
-            final maxHeight = constraints.maxHeight.isFinite
-                ? constraints.maxHeight
-                : mediaHeight * 0.9;
-            return ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxHeight),
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: tt.screenHPadding,
-                  right: tt.screenHPadding,
-                  top: tt.sectionGap,
-                  bottom: viewInsets + tt.sectionGap,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.forwardUncoveredRecipientsTitle,
-                            style: TenturaText.title(tt.text),
-                          ),
-                        ),
-                        TenturaInfoHintButton(
-                          fullText: l10n.forwardUncoveredSharedNoteInfo,
-                          semanticsLabel: l10n.forwardUncoveredSharedNoteInfo,
-                        ),
-                      ],
+        child: TenturaSheetBody.form(
+          header: TenturaSheetHeader(
+            title: l10n.forwardUncoveredRecipientsTitle,
+            onClose: () => unawaited(_requestClose()),
+            leading: TenturaInfoHintButton(
+              fullText: l10n.forwardUncoveredSharedNoteInfo,
+              semanticsLabel: l10n.forwardUncoveredSharedNoteInfo,
+            ),
+          ),
+          footer: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextButton(
+                onPressed: _requestClose,
+                child: Text(l10n.buttonCancel),
+              ),
+              SizedBox(
+                height: tt.buttonHeight,
+                child: FilledButton(
+                  onPressed: _forward,
+                  child: Text(
+                    (widget.sendLabel ?? l10n.forwardToCount)(
+                      widget.selectedCount,
                     ),
-                    SizedBox(height: tt.rowGap),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              l10n.forwardUncoveredSharedNoteInfo,
-                              style: TenturaText.bodySmall(tt.textMuted),
-                            ),
-                            SizedBox(height: tt.rowGap),
-                            Text(
-                              l10n.forwardUncoveredRecipientsListCaption,
-                              style: TenturaText.bodySmall(tt.textMuted),
-                            ),
-                            SizedBox(height: tt.tightGap),
-                            for (final name in widget.recipientNames)
-                              Padding(
-                                padding: EdgeInsets.only(bottom: tt.tightGap),
-                                child: Text(
-                                  name,
-                                  style: TenturaText.body(tt.text),
-                                ),
-                              ),
-                            SizedBox(height: tt.rowGap),
-                            TextField(
-                              controller: _sharedNoteController,
-                              onChanged: (_) => setState(() {}),
-                              minLines: 2,
-                              maxLines: 4,
-                              decoration: forwardNoteInputDecoration(
-                                context,
-                                hintText:
-                                    l10n.forwardUncoveredSharedNoteFieldHint,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    TextButton(
-                      onPressed: _requestClose,
-                      child: Text(l10n.buttonCancel),
-                    ),
-                    SizedBox(
-                      height: tt.buttonHeight,
-                      child: FilledButton(
-                        onPressed: _forward,
-                        child: Text(
-                          (widget.sendLabel ?? l10n.forwardToCount)(
-                            widget.selectedCount,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            );
-          },
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.forwardUncoveredSharedNoteInfo,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+              SizedBox(height: tt.rowGap),
+              Text(
+                l10n.forwardUncoveredRecipientsListCaption,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+              SizedBox(height: tt.tightGap),
+              for (final name in widget.recipientNames)
+                Padding(
+                  padding: EdgeInsets.only(bottom: tt.tightGap),
+                  child: Text(name, style: TenturaText.body(tt.text)),
+                ),
+              SizedBox(height: tt.rowGap),
+              TextField(
+                controller: _sharedNoteController,
+                onChanged: (_) => setState(() {}),
+                minLines: 2,
+                maxLines: 4,
+                decoration: forwardNoteInputDecoration(
+                  context,
+                  hintText: l10n.forwardUncoveredSharedNoteFieldHint,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

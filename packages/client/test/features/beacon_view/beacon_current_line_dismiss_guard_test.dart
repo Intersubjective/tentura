@@ -55,6 +55,39 @@ void main() {
     }
   });
 
+  testWidgets('Save is enabled only while the current line has changed', (
+    tester,
+  ) async {
+    await _pumpSheet(tester);
+    final field = find.byType(TextField);
+    final save = find.widgetWithText(
+      FilledButton,
+      MaterialLocalizations.of(tester.element(field)).saveButtonLabel,
+    );
+    String editorText() => tester.widget<TextField>(field).controller!.text;
+    bool saveEnabled() => tester.widget<FilledButton>(save).onPressed != null;
+
+    final original = editorText();
+    expect(original, 'Ship the beta');
+    final enabledOnOpen = saveEnabled();
+
+    await tester.enterText(field, 'New plan line');
+    await tester.pumpAndSettle();
+    expect(editorText(), 'New plan line');
+    expect(saveEnabled(), isTrue);
+
+    await tester.enterText(field, original);
+    await tester.pumpAndSettle();
+    expect(editorText(), original);
+    expect(
+      (enabledOnOpen, saveEnabled()),
+      (false, false),
+      reason:
+          'Save is disabled both before editing and after restoring the '
+          'original nonempty line',
+    );
+  });
+
   testWidgets('Barrier tap with unchanged text closes immediately', (
     tester,
   ) async {
