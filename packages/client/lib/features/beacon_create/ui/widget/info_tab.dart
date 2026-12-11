@@ -282,34 +282,13 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                       maxChildSize: 0.95,
                       builder: (_, scrollController) => Column(
                         children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              tt.screenHPadding,
-                              tt.sectionGap,
-                              tt.screenHPadding,
-                              tt.tightGap * 2,
+                          TenturaSheetHeader(
+                            title: l10n.beaconRequirementsTitle,
+                            trailing: FilledButton(
+                              onPressed: saveAndClose,
+                              child: Text(l10n.buttonSave),
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    l10n.beaconRequirementsTitle,
-                                    style: Theme.of(ctx).textTheme.titleMedium,
-                                  ),
-                                ),
-                                FilledButton(
-                                  onPressed: saveAndClose,
-                                  child: Text(l10n.buttonSave),
-                                ),
-                                // Asks first when there are unsaved changes,
-                                // like Escape and the scrim (#444).
-                                IconButton(
-                                  tooltip: l10n.buttonClose,
-                                  onPressed: () => unawaited(requestClose(ctx)),
-                                  icon: const Icon(Icons.close_rounded),
-                                ),
-                              ],
-                            ),
+                            onClose: () => unawaited(requestClose(ctx)),
                           ),
                           Expanded(
                             // The groups overflow the sheet on desktop zoom
@@ -400,22 +379,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.beaconTimingWhenTitle,
-                            style: Theme.of(ctx).textTheme.titleMedium,
-                          ),
-                        ),
-                        // A way out besides the scrim (#444).
-                        IconButton(
-                          tooltip: l10n.buttonClose,
-                          onPressed: () => Navigator.of(ctx).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
+                    TenturaSheetHeader(title: l10n.beaconTimingWhenTitle),
                     SizedBox(height: tt.rowGap),
                     SegmentedButton<BeaconScheduleKind>(
                       // Filled + checked so the choice in use is clear (#434).
@@ -524,29 +488,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
           maxChildSize: 0.95,
           builder: (ctx, _) => Column(
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  tt.screenHPadding,
-                  tt.sectionGap,
-                  tt.screenHPadding,
-                  tt.tightGap * 2,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.beaconCreateCoverRow,
-                        style: Theme.of(ctx).textTheme.titleMedium,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.buttonClose,
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-              ),
+              TenturaSheetHeader(title: l10n.beaconCreateCoverRow),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
                 child: BlocProvider<BeaconCreateCubit>.value(

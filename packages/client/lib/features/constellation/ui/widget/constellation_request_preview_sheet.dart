@@ -211,7 +211,10 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
           title: l10n.constellationPreviewCoverageTitle,
           body: [
             ?_needsLine(l10n),
-            coordinationStatusLabel(l10n, status),
+            if (status == BeaconStatus.open)
+              l10n.constellationRequestStatusOpen
+            else
+              coordinationStatusLabel(l10n, status),
           ].join('\n'),
         ),
         if (connectionLabel != null) ...[

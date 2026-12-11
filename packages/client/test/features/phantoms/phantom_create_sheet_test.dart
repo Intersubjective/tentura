@@ -200,6 +200,7 @@ void main() {
             matching: find.byWidgetPredicate(
               (widget) =>
                   widget is Semantics &&
+                  widget.container &&
                   widget.properties.label == dismissLabel,
             ),
           );
@@ -207,6 +208,12 @@ void main() {
 
           final title = find.text(copy.personCreateTitle);
           expect(title, findsOneWidget);
+          expect(
+            tester
+                .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
+                .title,
+            copy.personCreateTitle,
+          );
           final scrollable = find
               .ancestor(
                 of: title,

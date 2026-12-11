@@ -18,7 +18,7 @@ class TenturaDismissButton extends StatelessWidget {
   final Key? buttonKey;
   final String label;
   final bool emphasised;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

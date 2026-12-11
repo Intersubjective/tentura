@@ -14,6 +14,10 @@ class TenturaSheetHeader extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.leading,
+    this.trailing,
+    this.closeEnabled = true,
+    this.closeKey,
+    this.titleFocusNode,
     this.onClose,
     super.key,
   });
@@ -21,11 +25,24 @@ class TenturaSheetHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? leading;
+
+  /// An action shown before the close button.
+  final Widget? trailing;
+  final bool closeEnabled;
+  final Key? closeKey;
+
+  /// Focus and announce a replacement title when the sheet changes steps.
+  final FocusNode? titleFocusNode;
   final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final titleText = Text(
+      title,
+      style: Theme.of(context).textTheme.titleMedium,
+    );
+    final focusNode = titleFocusNode;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         tt.screenHPadding,
@@ -47,10 +64,10 @@ class TenturaSheetHeader extends StatelessWidget {
                 Semantics(
                   container: true,
                   header: true,
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
+                  liveRegion: focusNode != null,
+                  child: focusNode == null
+                      ? titleText
+                      : Focus(focusNode: focusNode, child: titleText),
                 ),
                 if (subtitle case final detail?) ...[
                   SizedBox(height: tt.tightGap),
@@ -59,12 +76,19 @@ class TenturaSheetHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing case final action?) ...[
+            SizedBox(width: tt.tightGap),
+            action,
+          ],
           TenturaDismissButton(
+            buttonKey: closeKey,
             label:
                 L10n.of(context)?.buttonClose ??
                 MaterialLocalizations.of(context).closeButtonTooltip,
             emphasised: true,
-            onPressed: onClose ?? () => Navigator.maybePop(context),
+            onPressed: closeEnabled
+                ? onClose ?? () => Navigator.maybePop(context)
+                : null,
           ),
         ],
       ),

@@ -375,6 +375,11 @@ void main() {
     );
   });
 
+  testWidgets('Field preview uses the Open lifecycle label', (tester) async {
+    await _pumpPreview(tester, request: _request(id: 'open'));
+    expect(find.text(l10n.constellationRequestStatusOpen), findsOneWidget);
+  });
+
   group('forbidden copy', () {
     testWidgets('preview sheet renders no forbidden strings', (tester) async {
       await _pumpPreview(

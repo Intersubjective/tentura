@@ -2953,6 +2953,8 @@
   "@shareDialogShowQr": {
     "context": "ShareCodeDialog on wider windows: reveals the QR code hidden behind the link"
   },
+  "forwardInviteDiscardTitle": "Not shared — discard this link?",
+  "forwardInviteDiscardConfirm": "Discard",
   "forwardInviteCreatedHint": "Invite saved — find it in the Invitations tab",
   "@forwardInviteCreatedHint": {
     "context": "ForwardBeaconScreen"
@@ -4471,7 +4473,7 @@
   "beaconHudConfirmCloseNowBlockedBody": "Close now is available when everyone required has finished the final check or skipped it.",
   "beaconHudConfirmCloseNowAction": "Close now",
   "beaconHudConfirmChangeLaterInStatus": "Change later in request status",
-  "beaconStatusSheetAdvancedHint": "Advanced changes; most authors follow the button above.",
+  "beaconStatusSheetAdvancedHint": "Advanced changes. For routine changes, use the main action on the Request.",
   "beaconStatusRowOutcomeDraft": "Save as draft until you publish",
   "beaconStatusRowOutcomeOpen": "Request accepts new offers",
   "beaconStatusRowOutcomeMoreHelp": "Asks network for more responses",

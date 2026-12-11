@@ -476,6 +476,16 @@ void _expectPublishPrompt({required String subject}) {
   expect(find.byType(ShareCodeDialog), findsNothing);
 }
 
+Future<void> _discardUnsharedInvite(WidgetTester tester, L10n l10n) async {
+  await tester.tap(find.widgetWithText(TextButton, l10n.buttonClose));
+  await _frames(tester);
+  expect(find.text(l10n.forwardInviteDiscardTitle), findsOneWidget);
+  await tester.tap(find.text(l10n.forwardInviteDiscardConfirm));
+  await _frames(tester);
+  expect(find.byType(TenturaConfirmDialog), findsNothing);
+  _expectNoLayoutOverflow(tester, 'after discarding the unshared link');
+}
+
 Future<void> _cancelPrompt(WidgetTester tester) async {
   final context = tester.element(find.byType(TenturaConfirmDialog));
   await tester.tap(
@@ -785,8 +795,7 @@ void main() {
             isTrue,
           );
           // Dismiss only the share dialog, retaining the live Post composer.
-          Navigator.of(tester.element(find.byType(ShareCodeDialog))).pop(true);
-          await _frames(tester);
+          await _discardUnsharedInvite(tester, l10n);
           expect(
             h.forward(tester).state.selectedIds,
             {_person},
@@ -859,8 +868,7 @@ void main() {
           expect(h.invitations.created, [_postId]);
           expect(find.byType(ShareCodeDialog), findsOneWidget);
           _expectNoLayoutOverflow(tester, 'with the invite dialog open');
-          Navigator.of(tester.element(find.byType(ShareCodeDialog))).pop(true);
-          await _frames(tester);
+          await _discardUnsharedInvite(tester, l10n);
           await _pick(tester, h);
           _expectNoLayoutOverflow(tester, 'after picking a contact');
           await tester.tap(find.text(l10n.postCreateSendToCount(1)));

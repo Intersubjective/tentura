@@ -69,44 +69,9 @@ Future<void> showBeaconViewUpdateStatusSheet(
           bloc: beaconViewCubit,
           builder: (context, liveState) {
             final isLoading = liveState.isLoading;
-            return Column(
-              mainAxisSize: MainAxisSize.min,
+            final content = Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    tt.screenHPadding,
-                    tt.tightGap * 2,
-                    tt.screenHPadding,
-                    tt.tightGap,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l10n.beaconStatusSheetTitle,
-                              style: Theme.of(ctx).textTheme.titleSmall,
-                            ),
-                          ),
-                          // A way out besides the scrim (#444).
-                          IconButton(
-                            tooltip: l10n.buttonClose,
-                            onPressed: () => Navigator.of(ctx).pop(),
-                            icon: Icon(Icons.close, size: tt.iconSize),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: tt.tightGap),
-                      Text(
-                        l10n.beaconStatusSheetAdvancedHint,
-                        style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
-                ),
                 for (final row in rows)
                   BeaconStatusMenuRowTile(
                     row: row,
@@ -159,6 +124,14 @@ Future<void> showBeaconViewUpdateStatusSheet(
                   ),
                 SizedBox(height: tt.rowGap),
               ],
+            );
+            return TenturaSheetBody(
+              padding: EdgeInsets.zero,
+              header: TenturaSheetHeader(
+                title: l10n.beaconStatusSheetTitle,
+                subtitle: l10n.beaconStatusSheetAdvancedHint,
+              ),
+              child: content,
             );
           },
         ),

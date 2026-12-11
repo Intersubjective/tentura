@@ -203,6 +203,12 @@ void main() {
       await _tapRow(tester, requirements);
       await tester.pumpAndSettle();
       expect(find.byType(CapabilitySearchField), findsOneWidget);
+      expect(
+        tester
+            .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
+            .title,
+        l10n.beaconRequirementsTitle,
+      );
       final tag = CapabilityTag.transport;
       final chip = find.byKey(TestIds.key(TestIds.capabilityChip(tag.slug)));
       await tester.ensureVisible(chip);
@@ -243,6 +249,12 @@ void main() {
       save.complete();
       await tester.pumpAndSettle();
       expect(controls, findsOneWidget);
+      expect(
+        tester
+            .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
+            .title,
+        l10n.beaconTimingWhenTitle,
+      );
       expect(sheets.opened, 1, reason: 'Two taps must push one Timing overlay');
       await tester.tap(find.byTooltip(l10n.buttonClose));
       await tester.pumpAndSettle();
@@ -266,6 +278,12 @@ void main() {
       await _tapRow(tester, cover);
       await tester.pumpAndSettle();
       expect(find.text(l10n.beaconCoverTitle), findsOneWidget);
+      expect(
+        tester
+            .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
+            .title,
+        l10n.beaconCreateCoverRow,
+      );
       expect(sheets.opened, 3);
       for (final row in [timing, requirements, cover]) {
         expect(tester.widget(row), isA<TenturaMenuTile>());

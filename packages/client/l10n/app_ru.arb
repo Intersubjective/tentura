@@ -2696,6 +2696,8 @@
   "@shareDialogShowQr": {
     "context": "ShareCodeDialog on wider windows: reveals the QR code hidden behind the link"
   },
+  "forwardInviteDiscardTitle": "Ссылкой не поделились — удалить её?",
+  "forwardInviteDiscardConfirm": "Удалить",
   "forwardInviteCreatedHint": "Приглашение создано — найдёте его во вкладке «Приглашения»",
   "@forwardInviteCreatedHint": {
     "context": "ForwardBeaconScreen"
@@ -4037,7 +4039,7 @@
   "beaconHudConfirmCloseNowBlockedBody": "«Закрыть сейчас» станет доступно, когда все нужные участники отметят итоги или пропустят этот шаг.",
   "beaconHudConfirmCloseNowAction": "Закрыть сейчас",
   "beaconHudConfirmChangeLaterInStatus": "Изменить позже в «Статус запроса»",
-  "beaconStatusSheetAdvancedHint": "Расширенные изменения; большинству авторов достаточно кнопки выше.",
+  "beaconStatusSheetAdvancedHint": "Расширенные изменения. Для обычных изменений используйте основное действие в запросе.",
   "beaconStatusRowOutcomeDraft": "Черновик до публикации",
   "beaconStatusRowOutcomeOpen": "Запрос принимает новые предложения",
   "beaconStatusRowOutcomeMoreHelp": "Просит сеть о дополнительных откликах",

@@ -1604,7 +1604,7 @@ void main() {
         reason: 'no detour through the Forward screen',
       );
 
-      // Closed unused: the invite is dropped again (#454).
+      // Closing an unused invite asks before revoking it.
       await tester.tap(
         find.descendant(
           of: dialog,
@@ -1613,6 +1613,19 @@ void main() {
       );
       await _settle(tester);
       expect(dialog, findsNothing);
+      expect(invitations.deleted, isEmpty);
+      final confirm = find.widgetWithText(
+        TenturaConfirmDialog,
+        l10n.forwardInviteDiscardTitle,
+      );
+      expect(confirm, findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: confirm,
+          matching: find.text(l10n.forwardInviteDiscardConfirm),
+        ),
+      );
+      await _settle(tester);
       expect(invitations.deleted, ['Ipostinvite01']);
     });
 

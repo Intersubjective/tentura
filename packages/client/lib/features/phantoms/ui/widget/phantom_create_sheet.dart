@@ -550,36 +550,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: step == null
-                              ? Text(
-                                  l10n.personCreateTitle,
-                                  style: textTheme.titleLarge,
-                                )
-                              : Semantics(
-                                  container: true,
-                                  header: true,
-                                  liveRegion: true,
-                                  child: Focus(
-                                    focusNode: _savedHeading,
-                                    child: Text(
-                                      l10n.personAddedToMapHeading(
-                                        _name.trim(),
-                                      ),
-                                      style: textTheme.titleLarge,
-                                    ),
-                                  ),
-                                ),
-                        ),
-                        IconButton(
-                          tooltip: l10n.buttonClose,
-                          onPressed: _busy ? null : _close,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
+                    TenturaSheetHeader(
+                      title: step == null
+                          ? l10n.personCreateTitle
+                          : l10n.personAddedToMapHeading(_name.trim()),
+                      titleFocusNode: step == null ? null : _savedHeading,
+                      closeEnabled: !_busy,
+                      onClose: _close,
                     ),
                     SizedBox(height: tt.rowGap),
                     if (step == null)
