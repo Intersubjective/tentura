@@ -14,7 +14,26 @@ class TenturaPhoto extends StatelessWidget {
     this.background,
     this.frameBuilder,
     this.errorBuilder,
+    this.gaplessPlayback = false,
   });
+
+  TenturaPhoto.network({
+    required String url,
+    required double radius,
+    Key? key,
+    BoxFit fit = BoxFit.cover,
+    AlignmentGeometry alignment = defaultAlignment,
+    Widget? background,
+    ImageFrameBuilder? frameBuilder,
+  }) : this(
+         image: NetworkImage(url),
+         radius: radius,
+         key: key,
+         fit: fit,
+         alignment: alignment,
+         background: background,
+         frameBuilder: frameBuilder,
+       );
 
   static const defaultAlignment = Alignment(0, -0.4);
 
@@ -25,6 +44,7 @@ class TenturaPhoto extends StatelessWidget {
   final Widget? background;
   final ImageFrameBuilder? frameBuilder;
   final ImageErrorWidgetBuilder? errorBuilder;
+  final bool gaplessPlayback;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +67,7 @@ class TenturaPhoto extends StatelessWidget {
               fit: fit,
               alignment: alignment,
               frameBuilder: frameBuilder,
+              gaplessPlayback: gaplessPlayback,
               errorBuilder:
                   errorBuilder ??
                   (_, _, _) => Center(

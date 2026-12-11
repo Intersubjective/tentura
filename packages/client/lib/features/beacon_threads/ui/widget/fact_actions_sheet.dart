@@ -672,14 +672,7 @@ class _ConflictAttachmentRow extends StatelessWidget {
                 ),
               );
             }
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
-              child: SizedBox(
-                width: thumb,
-                height: thumb,
-                child: roomAttachmentAlbumThumbnail(ctx, images[i]),
-              ),
-            );
+            return roomAttachmentPhoto(images[i], size: thumb);
           },
         ),
       ),

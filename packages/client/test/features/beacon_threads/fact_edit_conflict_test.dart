@@ -2,19 +2,29 @@
 // fed by RoomCubit.factEditConflict (issue #181, plan §4 / §5 / §14.6).
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/consts.dart';
+import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
+import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura/domain/entity/room_message_attachment.dart';
+import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_actions_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/attachment_photo_fixture.dart';
+import 'fact_origin_test_support.dart' show registerFactRepository;
 import 'room_cubit_fakes.dart';
 
 const _kMe = kRoomCubitFakeMyUserId;
@@ -34,6 +44,7 @@ BeaconFactCard _fact({
   String pinnedByTitle = 'Anna',
   String text = _kOriginalText,
   int seq = _kOpenSeq,
+  List<RoomMessageAttachment> attachments = const [],
 }) => BeaconFactCard(
   id: _kFactId,
   beaconId: kRoomCubitFakeBeaconId,
@@ -44,7 +55,52 @@ BeaconFactCard _fact({
   createdAt: DateTime.utc(2026),
   status: BeaconFactCardStatusBits.corrected,
   revisionSeq: seq,
+  attachments: attachments,
 );
+
+const _photoAuthor = 'Uphoto000001';
+
+RoomMessageAttachment _photo(String id) => RoomMessageAttachment(
+  id: 'attachment-$id',
+  kind: BeaconRoomMessageAttachmentKind.image,
+  position: 0,
+  mime: 'image/jpeg',
+  sizeBytes: 100,
+  imageId: id,
+  imageAuthorId: _photoAuthor,
+  width: 120,
+  height: 80,
+);
+
+class _Gallery extends Fake implements ImageRepository {
+  @override
+  Future<List<ImagePicked>> pickMultipleImages() async => [
+    ImagePicked(bytes: testAttachmentPhoto().bytes, fileName: 'new.jpg'),
+  ];
+}
+
+class _StagedUploads extends FakeBeaconFactCardRepository {
+  final names = <String>[];
+
+  @override
+  Future<String> uploadAttachment({
+    required String beaconId,
+    required RoomPendingUpload upload,
+  }) async {
+    names.add(upload.fileName);
+    return jsonEncode({
+      'id': 'new-attachment',
+      'kind': BeaconRoomMessageAttachmentKind.image,
+      'mime': upload.mimeType,
+      'sizeBytes': upload.bytes!.length,
+      'imageId': 'Inew00000001',
+      'imageAuthorId': _photoAuthor,
+      'fileName': upload.fileName,
+      'width': 1,
+      'height': 1,
+    });
+  }
+}
 
 typedef _CorrectCall = ({String factCardId, String newText, int baseSeq});
 
@@ -187,10 +243,23 @@ Finder _staticTextContaining(String s) => find.byWidgetPredicate((w) {
 });
 
 /// Opens the editor, types [_kMyText], saves, and lands in the conflict sheet.
-Future<_FactEditRoomCubit> _reachConflict(WidgetTester tester) async {
-  final cubit = await _pumpHost(tester, fact: _fact());
-  cubit.conflictOnNextCorrect = _fact(text: _kServerText, seq: _kServerSeq);
-  await _openEditor(tester);
+Future<_FactEditRoomCubit> _reachConflict(
+  WidgetTester tester, {
+  BeaconFactCard? original,
+  List<RoomMessageAttachment> currentAttachments = const [],
+  bool pickPhoto = false,
+}) async {
+  final cubit = await _pumpHost(tester, fact: original ?? _fact());
+  cubit.conflictOnNextCorrect = _fact(
+    text: _kServerText,
+    seq: _kServerSeq,
+    attachments: currentAttachments,
+  );
+  final l10n = await _openEditor(tester);
+  if (pickPhoto) {
+    await tester.tap(find.byTooltip(l10n.beaconRoomAttachPickImages));
+    await tester.pumpAndSettle();
+  }
 
   await tester.enterText(_editorField(), _kMyText);
   await tester.pump();
@@ -210,6 +279,78 @@ Future<_FactEditRoomCubit> _reachConflict(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'a fact edit conflict frames each version’s photo and counts the draft upload',
+    (
+      tester,
+    ) async {
+      final uploads = _StagedUploads();
+      registerFactRepository(uploads);
+      GetIt.I.registerSingleton<ImageRepository>(_Gallery());
+      addTearDown(() => GetIt.I.unregister<ImageRepository>());
+      const currentId = 'Icurrent0001';
+      const retainedId = 'Iretained001';
+      await _reachConflict(
+        tester,
+        original: _fact(attachments: [_photo(retainedId)]),
+        currentAttachments: [_photo(currentId)],
+        pickPhoto: true,
+      );
+      expect(uploads.names, ['new.jpg']);
+      expect(find.text(_kSaveMine), findsOneWidget);
+      final currentText = find.widgetWithText(SelectableText, _kServerText);
+      final myText = find.widgetWithText(SelectableText, _kMyText);
+      final pending = find.text('+1');
+      expect(pending, findsOneWidget);
+
+      Finder photo(String id) => find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image ==
+                NetworkImage(
+                  serverImageUrl(authorId: _photoAuthor, imageId: id),
+                ),
+      );
+      final current = photo(currentId);
+      final retained = photo(retainedId);
+      expect(current, findsOneWidget);
+      expect(retained, findsOneWidget);
+      expect(
+        tester.getTopLeft(current).dy,
+        greaterThan(tester.getTopLeft(currentText).dy),
+      );
+      expect(
+        tester.getBottomLeft(current).dy,
+        lessThan(tester.getTopLeft(myText).dy),
+      );
+      expect(
+        tester.getTopLeft(retained).dy,
+        greaterThan(tester.getTopLeft(myText).dy),
+      );
+      expect(
+        tester.getCenter(pending).dy,
+        closeTo(tester.getCenter(retained).dy, 1),
+      );
+      expect(
+        tester.getTopLeft(pending).dx,
+        greaterThan(tester.getTopRight(retained).dx),
+      );
+      expect(find.byType(TenturaPhoto), findsNWidgets(2));
+      for (final image in [current, retained]) {
+        final frame = find.ancestor(
+          of: image,
+          matching: find.byType(TenturaPhoto),
+        );
+        expect(frame, findsOneWidget);
+        expect(
+          tester.getSize(frame),
+          Size.square(tester.element(frame).tt.avatarSize),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final edited in [false, true]) {
     testWidgets(
       edited

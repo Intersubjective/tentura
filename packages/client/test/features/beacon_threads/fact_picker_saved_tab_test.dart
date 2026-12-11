@@ -30,6 +30,7 @@ import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/exception/server_error_copy.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
@@ -826,7 +827,10 @@ void main() {
       await pumpRealAsync(tester);
 
       expect(wire.copyVariables, hasLength(1));
-      expect(russianFor(_snackAttachmentGone), isNot(russianFor(_snackUnavailable)));
+      expect(
+        russianFor(_snackAttachmentGone),
+        isNot(russianFor(_snackUnavailable)),
+      );
       expect(_inSnackBar(russianFor(_snackAttachmentGone)), findsOneWidget);
       expect(_inSnackBar(russianFor(_snackUnavailable)), findsNothing);
       expect(find.text(generic, findRichText: true), findsNothing);
@@ -944,6 +948,70 @@ void main() {
   });
 
   group('real path (HTTP -> Ferry -> repository -> RoomCubit -> picker)', () {
+    testWidgets(
+      'the picker frames only the first photo from a fact at avatar size',
+      (
+        tester,
+      ) async {
+        _registerLogger();
+        const author = 'Uphoto000001';
+        const firstPhoto = 'Ifirst000001';
+        final wire = await _SavedWire.start(
+          tester,
+          roomAttachmentsJson: jsonEncode([
+            {
+              'id': 'file',
+              'kind': BeaconRoomMessageAttachmentKind.file,
+              'position': 0,
+              'mime': 'application/pdf',
+              'sizeBytes': 100,
+              'fileName': 'note.pdf',
+            },
+            for (final (position, id) in [(1, firstPhoto), (2, 'Isecond00001')])
+              {
+                'id': 'attachment-$position',
+                'kind': BeaconRoomMessageAttachmentKind.image,
+                'position': position,
+                'mime': 'image/jpeg',
+                'sizeBytes': 100,
+                'imageId': id,
+                'imageAuthorId': author,
+                'width': 120,
+                'height': 80,
+              },
+          ]),
+        );
+        registerFactRepository(wire.repository);
+        final cubit = (await tester.runAsync(
+          () => _roomCubit(writable: true),
+        ))!;
+        await pumpOpener(
+          tester,
+          locale: const Locale('ru'),
+          size: kPhoneSurface,
+          open: (ctx) => unawaited(showFactPickerSheet(ctx, cubit: cubit)),
+        );
+
+        expect(wire.sent, contains('BeaconFactCardList'));
+        expect(_inSheet(find.text(_roomFactText)), findsOneWidget);
+        final url = serverImageUrl(authorId: author, imageId: firstPhoto);
+        final images = _inRow(_roomFactText, find.byType(Image));
+        expect(images, findsOneWidget);
+        expect(tester.widget<Image>(images).image, NetworkImage(url));
+        final frame = _inRow(_roomFactText, find.byType(TenturaPhoto));
+        expect(
+          frame,
+          findsOneWidget,
+          reason: 'the picker photo uses the shared frame',
+        );
+        expect(
+          tester.getSize(frame),
+          Size.square(tester.element(_row(_roomFactText)).tt.avatarSize),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     for (final outcome in ['created', 'alreadyThere']) {
       testWidgets('picking a saved fact from another Request ($outcome) '
           'quotes the copy here without an error', (tester) async {
@@ -1050,7 +1118,11 @@ final class _SavedWire {
   String copyOutcome = 'created';
   final _unsaved = <String>{};
 
-  static Map<String, Object?> _row(String id, String text) => {
+  static Map<String, Object?> _row(
+    String id,
+    String text, {
+    String attachmentsJson = '[]',
+  }) => {
     '__typename': 'v2_BeaconFactCardRow',
     'id': id,
     'beaconId': _room,
@@ -1062,7 +1134,7 @@ final class _SavedWire {
     'status': BeaconFactCardStatusBits.active,
     'createdAt': '2026-11-01T00:00:00.000Z',
     'updatedAt': null,
-    'attachmentsJson': '[]',
+    'attachmentsJson': attachmentsJson,
     'revisionSeq': 1,
     'lastEditedBy': null,
     'lastEditedByTitle': null,
@@ -1079,6 +1151,7 @@ final class _SavedWire {
     String copyErrorMessage = 'failed',
     bool withUnavailableRow = false,
     String copyOutcome = 'created',
+    String roomAttachmentsJson = '[]',
   }) async {
     late _SavedWire wire;
     late RemoteApiService remote;
@@ -1140,7 +1213,11 @@ final class _SavedWire {
               'BeaconFactCardList' => {
                 '__typename': 'query_root',
                 'BeaconFactCardList': [
-                  _row(_roomFactId, _roomFactText),
+                  _row(
+                    _roomFactId,
+                    _roomFactText,
+                    attachmentsJson: roomAttachmentsJson,
+                  ),
                   if (wire._copied) _row(_copiedId, _elsewhereText),
                 ],
               },
