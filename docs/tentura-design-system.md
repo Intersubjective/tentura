@@ -327,51 +327,60 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Tabs | `TenturaPrimaryTabBar` (top level), `TenturaUnderlineTabs` (in content) (DS) | |
 | Card / grouped surface | `TenturaTechCard`, `TenturaTechCardStatic` (DS) | |
 | Inset content inside a card | `TenturaInsetBox` (DS) | `.attention` for content inside an attention surface |
-| Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | |
-| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus |
-| Parent reference | `BeaconParentLinkRow` (ui) | Linked lineage and hierarchy references, and a compact unavailable state |
+| Request card in a list | `BeaconCardShell` + `BeaconCardHeaderRow` / `BeaconRequestPreviewIdentity` (ui) | The forward-to-person tile composes `BeaconCardShell` and `BeaconIdentityTile`. |
+| Navigation rows on one surface | `TenturaMenuGroup` + `TenturaMenuTile` (DS) | Settings, profile menus and create details. Replaces `CreateDetailsRow` and `_OrientNavRow`. |
+| Parent reference | `BeaconParentLinkRow` (ui) | `BeaconLineageParentLink` and `BeaconHierarchyParentLink` supply data/navigation; replaces hierarchy’s `_AvailableRow` and `_UnavailableRow`. |
 | Person / plain list row | `TenturaListRow` (DS) | Optional avatar, secondary text, trailing controls, and selection |
-| Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Gives optional peer-support controls room for their full label. `ClosureMemberRow` shares the localized bookmark toggle. |
-| Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive screen gutter. Count badges use neutral by default with attention as an opt-in. |
+| Closure person row and bookmark | `ClosurePersonRow`, `ClosureBookmarkToggle` (closure) | Replaces `_PersonRow` (closure helper) and `_MarkRow` (closure result); `ClosureMemberRow` also shares the bookmark toggle. |
+| Section header | `TenturaSectionHeader` (DS) | Optional count, subtitle, trailing action, and responsive gutter. Replaces `PlanDayHeader`, `LineageForwardSectionHeader` and the `_SectionHeader` copies in notification settings and shared Requests. |
 | Receipt feed day heading | `UpdatesFeedDayHeader` (Updates and Activity) | Localizes the calendar day and uses `TenturaSectionHeader` for layout and heading semantics. |
 | Count badge | `TenturaCountBadge` (DS) | |
-| Inline notice | `TenturaNotice` (DS) | Optional icon, title, action and child. Use plain, `.card`, `.inset` or `.bar` for the surrounding surface. |
-| Room timeline system notice | `RoomSystemLine` (`features/beacon_threads/ui/widget/`) | Centered text with optional leading icon. Callers own excerpts, outer spacing, and tap behavior. |
+| Inline notice | `TenturaNotice` (DS) | Plain, `.card`, `.inset` or `.bar`. `ClosedRequestBanner`, `RequestAccessReasonBanner` and `DeclinedOfferNotice` adapt it. Retired: `_UnreachableBanner`, `_AvailabilityPausedBanner`, `_Notice` (Post invite step), `_GroupErrorRow`, `_WithdrawalNotice`, `_ComposerUnsentNotice`, `_RealtimeOfflineBanner` and `_RealtimeBackOnlineBanner`. |
+| Room timeline system notice | `RoomSystemLine` (beacon threads) | Replaces `_CenteredSystemNotice`. `_CenteredLinkNotice`, `_CenteredTimelineBar` and `_FactSystemLine` keep their feature content/actions. |
 | Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS); `BeaconCardPill` (ui) | Use the status pill variant in detail headers. `BeaconCardPill` is retiring (Profile redesign). |
-| Other person’s availability | `OtherProfileAvailabilityLine` (ui) | The profile body and Field person panel share the localized `TenturaStatusText`; open availability takes no space. |
-| Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with an optional icon and outline. Use the plain variant for an unfilled category label. |
+| Other person’s availability | `OtherProfileAvailabilityLine` (ui) | Replaces both `_OtherProfileAvailabilityLine` copies (profile and Field person panel). Open availability takes no space. |
+| Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with optional icon and outline. Replaces `TenturaRelationChip`, `_CapabilityHintChip` and `_LineageMemoryBadge`. |
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |
 | Room file attachment chips | `RoomFileAttachmentChips` (`features/beacon_threads/ui/widget/room_attachment_widgets.dart`) | Shared by message bubbles and pinned attachments; the filename ellipsizes before the size. |
 | Notification setup | `TenturaSetupChip` (DS) | The caller supplies the action |
 | Muted meta line / type label | `TenturaMetaText`, `TenturaTypeLabel` (DS) | |
 | Icon + text item, icon-lead info rows | `BeaconCardMetaItem` (ui); `BeaconHudIconRow`, `BeaconHudMetadataTable`, `HudLabeledMultiline` (ui) | |
 | "Open the full list" summary row | `TenturaAttentionSummaryRow` (DS) | |
-| Empty / caught-up / error / first load | `TenturaEmptyState` (DS); `CaughtUpPanel`, `ScreenLoadErrorPanel`, `TenturaFirstLoadGate`, `FirstLoadStatusPanel` (ui) | |
+| Empty / caught-up / error / first load | `TenturaEmptyState` (DS); `CaughtUpPanel`, `ScreenLoadErrorPanel`, `TenturaFirstLoadGate`, `FirstLoadStatusPanel` (ui) | `TenturaEmptyState` replaces `_PlanEmpty`, `_AcceptedEmptyState` and `PendingInvitesEmptyState`. Use `ScreenLoadErrorPanel` for classified screen load failures and retry. |
 | Progress | `TenturaCircularProgress` (DS); `TenturaTopBar.loadingBar`, `LinearPiActive` (ui) | Raw `CircularProgressIndicator` is linted |
 | Divider | `TenturaHairlineDivider`, `TenturaVerticalHairline` (DS) | |
 | Avatar | `TenturaAvatar` (DS); `SelfAwareAvatar`, `PresenceAvatar` (ui); `PrivatePersonAvatar` (phantoms) | Profiles go through `SelfAwareAvatar`; Field placeholder avatars use `PrivatePersonAvatar.phantom` (photo, emoji, then initials) |
-| Face pile | `TenturaAvatarStack` (DS); `OverlappingPeopleAvatars` (ui, presence and author markers); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | The shared stack owns layout and overflow. Request previews pass the author profile directly to `BeaconInvolvedPeopleFacePile`. |
+| Face pile | `TenturaAvatarStack` (DS); `OverlappingPeopleAvatars` (ui, presence and author markers); `BeaconInvolvedPeopleFacePile` (ui, author + helpers) | The stack replaces `CompactForwarderAvatars` and `_ReactorAvatarStrip`; the involved-people adapter replaces `_PreviewFacePile`. |
 | Request identity tile | `BeaconIdentityTile` (ui) on `TenturaIdentityTileFrame` (DS) | |
-| Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer`, `TenturaFullscreenImageViewer` (ui) | Use the media adapters for Request loading and gallery navigation |
+| Images | `TenturaPhoto`, `TenturaPhotoCollage` (DS); `BeaconImage`, `BeaconImageGallery`, `BeaconGalleryViewer` (ui) | Use `TenturaPhoto` for fact thumbnails and the media adapters for Request loading and gallery navigation. |
 | Person tags / capabilities | `PersonTagChip`, `AutoTagChip`, `TagGlyph`, `TenturaCapabilityGlyph` (DS); `BeaconRequirementsBar` (ui) | |
-| Collapsible capability groups | `CapabilityGroupSection` (capability) | Shared by the capability picker and routing mute screen. |
+| Collapsible capability groups | `CapabilityGroupSection` (capability) | Replaces both `_GroupSection` copies (capability picker and routing mute). |
 | Buttons and actions | `TenturaTextAction`, `TenturaCommandButton` (DS); `CardTriageActionRow`, `TenturaInfoHintButton`, `OneNodeButton` (ui) | Inline text actions in rows and cards use `TenturaTextAction` (it aligns with body text); dialogs and sheet footers use the themed `TextButton` / `TenturaSheetActions` |
-| Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node |
-| Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring |
+| Row dismiss action | `TenturaDismissButton` (DS) | 48 dp target with a single spoken label and an optional focus node. Replaces `_DismissControl` (mini-card and tombstone) and `_ActivityDismissControl`. |
+| Unread activity marker | `TenturaUnreadDot` (DS) | Token-sized dot with an optional ring. Replaces `_ConstellationFieldListUnreadDot` and inline indicators. |
 | Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
 | Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
-| Confirmation | `TenturaConfirmDialog.show` (DS) | Not a hand-built `AlertDialog` |
-| Search input | `TenturaSearchField` (DS) | Filters on committed text; includes a localized Clear button. Field map/list keep their existing search geometry (D4). |
-| Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns text input, validation, asynchronous actions and inline errors. |
-| Popup / overflow menu | `showAnchoredPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Use the label’s error tone for destructive actions. |
+| Confirmation | `TenturaConfirmDialog.show` (DS) | Replaces `BeaconCloseConfirmDialog`, `BeaconPublishDialog`, `ContextRemoveDialog`, `InvitationRemoveDialog`, `MyProfileDeleteDialog` and `FriendRemoveDialog`. `BeaconDeleteDialog` keeps only its blocked explanation. |
+| Search input | `TenturaSearchField` (DS) | Replaces `CapabilitySearchField` and `UpdatesFeedSearchField`. Includes Clear and filters on committed text; Field map/list keep their search geometry (D4). |
+| Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns validation, asynchronous actions and inline errors. Replaces the `RenameContactDialog`, `ContextAddDialog`, `InvitationAddresseeDialog` and `_InboxNoteDialog` widget classes; callers own the action. |
+| Popup / overflow menu | `showAnchoredPopupMenu` / `showPointerPopupMenu` (ui) and `TenturaMenuItemLabel` (DS) | Anchor to a control or pointer location. The label replaces `_MenuRow` and `_beaconOverflowMenuRow`; use its error tone for destructive actions. |
 | Layouts | `TenturaContentColumn` (DS scope), `TenturaListDetailLayout`, `TenturaSupportingPaneLayout` (DS); `AccordionExpansionGroup` / `AccordionExpansionTile` (ui) | |
 | Chat surface | `BasicChatBody`, `BeaconRoomComposer` (ui) | Request Discussion and Post Replies share them |
 | Relative time, show more, highlight | `RelativeTimestampTicker`, `ShowMoreText`, `FocusFlashHighlight` (ui); `TenturaChangeHighlight` (DS) | |
 | Trust toggle / explanation | `TrustToggleLine`, `showTrustInfoSheet` (ui) | |
 | Horizontally scrolled row | `TenturaEdgeFadedRow` (DS) | |
+| Invitation decision card | `ActivityInviteCard` (inbox) | Shared by Activity and `BeaconMyInviteBanner`, replacing the latter’s private `_Banner`. `_PinnedInviteCard` binds pinned Activity data; Request detail uses the unframed variant. |
+| Field preview and hidden sheets | `ConstellationPreviewSheetFrame`, `FieldHiddenItemsSheetFrame` and `HiddenItemRow` (constellation) | Share the Post/Request preview frame and the Field/phantom hidden-list layout and Show action. |
+| Undo snackbar | `showUndoSnackBar`, `resolveSnackBarMessenger` (ui) | Replaces `_HistoryUndoBanner`. Inside an adaptive sheet, provide the sheet’s snackbar host. |
+| Avatar ring | `TenturaAvatarRing` (DS); `TenturaAvatar.isSelf` for the self avatar | Replaces `_SelfHalo`, `_FocusRing`, `_OriginRing` and `_HelpOffererRing`. `_AvatarRinged` uses `TenturaAvatar` instead. |
+| Removable attachment thumbnail | `PendingAttachmentPreview` (ui) | Use the image slot with `TenturaPhoto` for fact thumbnails; replaces `_ExistingThumb`, `_PendingThumb` and `_RemovableThumb`. |
+| Full-screen image gallery | `TenturaFullscreenImageViewer` (ui) | Replaces `RoomAttachmentFullscreenGallery`. Room and Request media use the shared viewer with caller-supplied image descriptions. |
+| Retired without a replacement (unused) | — | `ThreadDetailColumnChrome`, `BeaconCardPillReadOnly`, `RemovableCapabilityChips`, `ConstellationRequestLabel`, `ActivityWatchingDigestRow` and `BeaconCardCategoryMeta`. |
 
 When a theme or consolidation change adds, renames or retires a component, update this table in the same change.
+
+[DSC-47 close note](plans/redesign-b2-ds-consolidation-close.md) records the widget declaration changes across the epic.
 
 ## Sheet anatomy
 

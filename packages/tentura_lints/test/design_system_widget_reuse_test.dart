@@ -16,6 +16,30 @@ const _exemptWidgetNames = [
   'OverlappingPeopleAvatars',
   'ClosedRequestBanner',
   'RequestAccessReasonBanner',
+  'ActivityInviteCard',
+  'BeaconParentLinkRow',
+  'CapabilityGroupSection',
+  'ClosureBookmarkToggle',
+  'ClosurePersonRow',
+  'ConstellationPreviewSheetFrame',
+  'FieldHiddenItemsSheetFrame',
+  'HiddenItemRow',
+  'OtherProfileAvailabilityLine',
+  'PendingAttachmentPreview',
+  'RoomFileAttachmentChips',
+  'TenturaFullscreenImageViewer',
+  'UpdatesFeedDayHeader',
+  '_PinnedInviteCard',
+  'UnfocusSheetBody',
+  '_BeaconActivitySheetBody',
+  '_BeaconCurrentLineSheetBody',
+  '_BeaconPinnedFactsSheetBody',
+  '_SharedPhantomHiddenSheetBody',
+  'ConstellationFieldHiddenSheetBody',
+  'AvailabilitySheetBody',
+  'BlockUserSheetBody',
+  '_AuthorCommitmentSheetBody',
+  '_HelpOfferTileSheetBody',
 ];
 
 _RecordingPluginRegistry _registerPlugin() {
@@ -141,6 +165,27 @@ class StatelessWidget extends Widget {}
       'SetupChip': 'TenturaSetupChip',
       'FilterChipRow': 'TenturaFilterChipRow',
       'ToneChip': 'TenturaToneChip',
+      'AvatarRing': 'TenturaAvatarRing',
+      'MenuItemLabel': 'TenturaMenuItemLabel',
+      'SearchField': 'TenturaSearchField',
+      'SheetHeader': 'TenturaSheetHeader',
+      'SheetBody': 'TenturaSheetBody',
+      'TextPromptDialog': 'TenturaTextPromptDialog',
+      'InviteCard': 'ActivityInviteCard',
+      'ParentLinkRow': 'BeaconParentLinkRow',
+      'CapabilityGroupSection': 'CapabilityGroupSection',
+      'BookmarkToggle': 'ClosureBookmarkToggle',
+      'ClosurePersonRow': 'ClosurePersonRow',
+      'PreviewSheetFrame': 'ConstellationPreviewSheetFrame',
+      'HiddenItemsSheetFrame': 'FieldHiddenItemsSheetFrame',
+      'HiddenItemRow': 'HiddenItemRow',
+      'AvailabilityLine': 'OtherProfileAvailabilityLine',
+      'AttachmentPreview': 'PendingAttachmentPreview',
+      'FileAttachmentChips': 'RoomFileAttachmentChips',
+      'SystemLine': 'RoomSystemLine',
+      'FullscreenImageViewer': 'TenturaFullscreenImageViewer',
+      'FullscreenGallery': 'TenturaFullscreenImageViewer',
+      'FeedDayHeader': 'UpdatesFeedDayHeader',
     };
     final source = [
       _flutterImport,
@@ -249,6 +294,32 @@ class _UnreadDotLegend extends Widget {}
         ],
       ),
     ]);
+  }
+
+  Future<void>
+  test_generic_sheet_body_exception_is_specific_to_its_declarations() async {
+    const name = '_SheetBody';
+    const duplicate = '_DuplicateSheetBody';
+    const source =
+        '$_flutterImport'
+        'class $name extends StatelessWidget {}\n'
+        'class $duplicate extends StatelessWidget {}';
+    final diagnostics = [
+      for (final widget in [name, duplicate])
+        lint(
+          source.indexOf(widget),
+          widget.length,
+          messageContainsAll: ['TenturaSheetBody'],
+        ),
+    ];
+    await assertDiagnostics(source, diagnostics);
+    for (final path in [
+      'features/constellation/ui/widget/constellation_composer_sheet.dart',
+      'features/forward_candidate_context/ui/widget/forward_candidate_context_sheet.dart',
+    ]) {
+      final file = newFile('$testPackageLibPath/$path', source);
+      await assertDiagnosticsInFile(file.path, [diagnostics.last]);
+    }
   }
 
   Future<void> test_exempt_widgets_can_move_without_exempting_the_file() async {
