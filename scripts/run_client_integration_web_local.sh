@@ -131,19 +131,6 @@ cleanup_step() {
 trap cleanup_step EXIT
 STEP_OUTPUT_FILE=$(mktemp)
 
-# Run inside scripts/run_with_test_cleanup.sh the wrapper points POSTGRES_* at
-# the RAM-backed `postgres-test` (127.0.0.1:5433). tentura-server would then
-# write there while the compose `hasura` keeps reading the dev `postgres`
-# (:5432), so every app read through Hasura misses rows the server just wrote
-# (tentura-zzla.25, 2026-11-14). Drop only the wrapper's own default; an
-# explicit other target (perf copies etc.) is kept, TENTURA_TEST_PG=shared
-# already means "no wrapper default".
-if [[ -n "${TENTURA_TEST_CLEANUP_RUN:-}" && "${POSTGRES_HOST:-}" == 127.0.0.1 &&
-      "${POSTGRES_PORT:-}" == 5433 && -z "${POSTGRES_DBNAME:-}" ]]; then
-  echo "[integration] ignoring the test wrapper's POSTGRES_HOST/PORT (postgres-test): Hasura reads the dev DB" >&2
-  unset POSTGRES_HOST POSTGRES_PORT
-fi
-
 # --- 0. env & QA token -------------------------------------------------------
 ENV_FILE="$ROOT/.env"
 REGEN_JWT=0
@@ -196,7 +183,10 @@ cleanup_server() {
 trap 'cleanup_server; cleanup_step' EXIT
 if ! run_step curl -sf -m 3 http://127.0.0.1:2080/health >/dev/null 2>&1; then
   log "starting tentura-server (log: $SERVER_LOG)"
-  nohup "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
+  # Hasura reads the local dev database. Use the same target from .env for
+  # the API, rather than a test database inherited from the caller.
+  nohup env -u POSTGRES_HOST -u POSTGRES_PORT -u POSTGRES_DBNAME \
+    "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
   STARTED_SERVER=$!
   for _ in $(seq 1 60); do
     run_step curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null 2>&1 && break

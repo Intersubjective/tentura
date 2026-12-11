@@ -52,7 +52,14 @@ QA_AUTH_TOKEN=preseeded
 EOF
   fi
 
-  stub "$ROOT/scripts/run-server-local.sh" 'exit 0'
+  stub "$ROOT/scripts/run-server-local.sh" '
+if [[ -v POSTGRES_HOST || -v POSTGRES_PORT || -v POSTGRES_DBNAME ]]; then
+  echo inherited >"$SCRATCH_ROOT/server-target"
+else
+  echo dotenv >"$SCRATCH_ROOT/server-target"
+fi'
+  # This harness stops at preflight; never run the real browser or download a driver.
+  stub "$BIN/google-chrome" 'exit 1'
 
   stub "$BIN/curl" '
 url="" write_out="" output=""
@@ -75,7 +82,10 @@ case "$url" in
     printf "%b" "${write_out//\%\{http_code\}/200}"
     exit 0
     ;;
-  *:8080/healthz|*:2080/health) exit 0 ;;
+  *:8080/healthz) exit 0 ;;
+  *:2080/health)
+    [[ "$START_SERVER" != WITH_ENV=1 || -s "$SCRATCH_ROOT/server-target" ]]
+    exit $? ;;
   */_qa/integration/bootstrap)
     example_pub="$(grep -E "^JWT_PUBLIC_PEM=" "$SCRATCH_ROOT/.env.example" | cut -d= -f2-)"
     current_pub="$(grep -E "^JWT_PUBLIC_PEM=" "$SCRATCH_ROOT/.env" | cut -d= -f2-)"
@@ -87,7 +97,10 @@ case "$url" in
 esac'
 
   set +e
-  env -u HASURA_URL -u METADATA_FILE PATH="$BIN:$PATH" SCRATCH_ROOT="$ROOT" timeout 45 bash "$ROOT/scripts/run_client_integration_web_local.sh" \
+  env -u HASURA_URL -u METADATA_FILE -u TENTURA_TEST_CLEANUP_RUN \
+    POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=15433 POSTGRES_DBNAME=ambient_test_db \
+    PATH="$BIN:$PATH" SCRATCH_ROOT="$ROOT" START_SERVER="$with_env" \
+    timeout 45 bash "$ROOT/scripts/run_client_integration_web_local.sh" \
     >"$OUT" 2>&1
   RC=$?
   set -e
@@ -139,5 +152,9 @@ grep -q '^# preseeded marker$' "$ROOT/.env" \
 grep -q '^QA_AUTH_TOKEN=preseeded$' "$ROOT/.env" \
   || fail "must not replace an existing .env when bootstrapping"
 ok "does not clobber a pre-existing .env and still reaches QA bootstrap"
+
+grep -qx dotenv "$ROOT/server-target" \
+  || fail "runner-started API must load the database target from .env, not ambient test overrides"
+ok "runner-started API uses the local database target shared with Hasura"
 
 echo "All run_client_integration_web_local tests passed."
