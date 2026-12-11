@@ -713,7 +713,7 @@ function renderOpenAppPrompt({ openProductUrl, track, storage }) {
   );
   openApp.addEventListener('click', () => {
     markOnboardingDone(storage);
-    track('onboarding_done', { nameOnly: true });
+    track('onboarding_done');
   });
   return el(
     'div',
@@ -758,7 +758,7 @@ function renderNameStep({ prefill, track, onDone }) {
   );
   continueWithoutName.hidden = true;
   continueWithoutName.addEventListener('click', () => {
-    track('signup_name_skipped', { reason: 'save_failed' });
+    track('signup_name_skipped');
     onDone();
   });
 
@@ -784,7 +784,7 @@ function renderNameStep({ prefill, track, onDone }) {
       const nameChanged = name !== prefill;
       await saveDisplayName(nameChanged ? name : undefined, discoverability);
       if (!nameChanged) {
-        track('signup_name_skipped', { reason: 'unchanged' });
+        track('signup_name_skipped');
       } else {
         track('signup_name_saved');
       }
@@ -911,7 +911,7 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
   skip.addEventListener('click', () => {
     markOnboardingDone(storage);
     finishPagerHistory();
-    track('onboarding_skipped', { page: page + 1 });
+    track('onboarding_skipped');
     location.assign(openProductUrl());
   });
 
@@ -950,7 +950,7 @@ function renderOnboardingPager({ track, openProductUrl, storage }) {
     ) {
       (isLast ? openApp : next).focus();
     }
-    track('onboarding_view', { page: page + 1 });
+    track('onboarding_view');
   };
 
   back.addEventListener('click', () => {
