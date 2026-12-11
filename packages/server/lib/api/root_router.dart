@@ -16,6 +16,7 @@ import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/candidate_familiarity_repository.dart';
+import 'package:tentura_server/data/repository/dev_participant_blocked_repository.dart';
 import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
 import 'package:tentura_server/data/repository/notification_outbox_repository.dart';
 import 'package:tentura_server/data/service/email/qa_email_sink.dart';
@@ -223,6 +224,46 @@ class RootRouter {
             );
           }
           await GetIt.I<UserCase>().deleteById(id: userId);
+        },
+        blockParticipant: (actorId, requestId, userId) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          if (!await puppets.isPuppet(userId)) {
+            throw const DevPuppetPrincipalRefused(
+              DevPuppetRefusalKind.notPuppet,
+            );
+          }
+          final result =
+              await DevParticipantBlockedRepository(
+                GetIt.I<TenturaDb>(),
+              ).block(
+                requestId: requestId,
+                authorId: principal.userId,
+                userId: userId,
+              );
+          switch (result) {
+            case DevParticipantBlockedResult.blocked:
+              return;
+            case DevParticipantBlockedResult.requestNotFound:
+              throw const McpOperatorToolRefusal(
+                'request_not_found',
+                'Request not found',
+              );
+            case DevParticipantBlockedResult.notAuthor:
+              throw const McpOperatorToolRefusal(
+                'not_author',
+                'Only the Request author can run this fixture',
+              );
+            case DevParticipantBlockedResult.requestNotOpen:
+              throw const McpOperatorToolRefusal(
+                'request_not_open',
+                'Request must be open',
+              );
+            case DevParticipantBlockedResult.participantNotFound:
+              throw const McpOperatorToolRefusal(
+                'participant_not_found',
+                'Participant not found',
+              );
+          }
         },
         advanceDeadline: (actorId, requestId, phase) async {
           final principal = await puppets.resolvePrincipal(actorId);

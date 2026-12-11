@@ -77,6 +77,12 @@ Map<String, McpTool> mcpDevUserTools(
     DevDeadlinePhase,
   )
   advanceDeadline,
+  required Future<void> Function(
+    String actorId,
+    String requestId,
+    String userId,
+  )
+  blockParticipant,
 }) => {
   ...evidenceTools,
   'dev_user_create': (
@@ -330,6 +336,41 @@ Map<String, McpTool> mcpDevUserTools(
       return {'post_id': postId};
     },
   ),
+  'dev_participant_blocked': (
+    title: 'Set one Request participant to the dormant Blocked state for QA',
+    requiredScopes: const [],
+    readOnlyHint: false,
+    openWorldHint: false,
+    destructiveHint: false,
+    inputSchema: const {
+      'type': 'object',
+      'properties': {
+        'act_as': {'type': 'string', 'minLength': 1},
+        'request_id': {'type': 'string', 'minLength': 1},
+        'user_id': {'type': 'string', 'minLength': 1},
+      },
+      'required': ['act_as', 'request_id', 'user_id'],
+      'additionalProperties': false,
+    },
+    outputSchema: const {
+      'type': 'object',
+      'properties': {
+        'request_id': {'type': 'string'},
+        'user_id': {'type': 'string'},
+      },
+      'required': ['request_id', 'user_id'],
+    },
+    invoke: (arguments) async {
+      if (arguments.length != 3) {
+        throw const FormatException('Invalid participant fixture arguments');
+      }
+      final actor = _parseParticipantFixtureId(arguments['act_as']);
+      final requestId = _parseParticipantFixtureId(arguments['request_id']);
+      final userId = _parseParticipantFixtureId(arguments['user_id']);
+      await blockParticipant(actor, requestId, userId);
+      return {'request_id': requestId, 'user_id': userId};
+    },
+  ),
   'dev_request_deadline_advance': (
     title: 'Advance one Request deadline and observe its notifications',
     requiredScopes: const [],
@@ -414,6 +455,11 @@ Map<String, Object?> _encodeDeadlineNotice(DevDeadlineNotice notice) => {
   'account_id': notice.accountId,
   'kind': notice.kind,
   'source_event_key': notice.sourceEventKey,
+};
+
+String _parseParticipantFixtureId(Object? value) => switch (value) {
+  final String id when id.trim().isNotEmpty && !id.contains('\u0000') => id,
+  _ => throw const FormatException('Invalid participant fixture ID'),
 };
 
 String _parseUserId(Map<String, Object?> arguments) {

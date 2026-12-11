@@ -1,5 +1,7 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
+
+import 'dart:convert';
 
 import 'package:test/test.dart';
 
@@ -8,11 +10,50 @@ import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
 import '../mcp/mcp_people_read_pg_fixture.dart' show overviewTool;
 import '../mcp/mcp_pg_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
+import 'blocked_participant_source_guard.dart';
 import 'dev_closure_expire_test_support.dart' show devClosureExpireTool;
 import 'dev_evidence_test_support.dart';
 import 'dev_mcp_pg_fixture.dart';
 
 Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
+  test(
+    'only QA discovery advertises a dedicated Blocked participant fixture',
+    () async {
+      expectNoProductionParticipantBlockedWriter();
+      const name = 'dev_participant_blocked';
+      final router = await DevMcpRouterFixture.start();
+      final token = (await fixture().issue(scopes: authorizeScopes)).access;
+      expect(
+        listedMcpToolNames(await listMcpTools(router.production, token)),
+        allOf(contains(overviewTool), isNot(contains(name))),
+      );
+
+      final tools = listedMcpTools(await router.post('tools/list'));
+      for (final other in tools.where((tool) => tool['name'] != name)) {
+        expect(
+          jsonEncode(other['inputSchema']),
+          isNot(matches(RegExp('"blocked"', caseSensitive: false))),
+          reason: '${other['name']} must not advertise a Blocked input',
+        );
+      }
+      final fixtures = tools.where((tool) => tool['name'] == name);
+      expect(
+        fixtures,
+        hasLength(1),
+        reason: 'Blocked is available only through its dedicated QA fixture',
+      );
+      final schema = requireJsonMap(fixtures.single['inputSchema']);
+      const ids = ['act_as', 'request_id', 'user_id'];
+      expect(schema['type'], 'object');
+      expect(schema['additionalProperties'], isFalse);
+      expect(schema['required'], unorderedEquals(ids));
+      final properties = requireJsonMap(schema['properties']);
+      expect(properties.keys, unorderedEquals(ids));
+      for (final id in ids) {
+        expect(properties[id], containsPair('type', 'string'), reason: id);
+      }
+    },
+  );
   test(
     'developer schemas require a puppet and public discovery omits dev tools',
     () async {
