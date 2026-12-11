@@ -202,6 +202,7 @@ void main() {
     bool enableComposer = false,
     BeaconStatus status = BeaconStatus.open,
     Size surface = const Size(900, 1800),
+    Locale locale = const Locale('en'),
   }) async {
     final profileCubit = _MockProfileCubit(_viewer);
     final roomCubit = _MockRoomCubit(
@@ -233,8 +234,9 @@ void main() {
         ClipboardImageRepository(),
       );
 
-    await tester.binding.setSurfaceSize(surface);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = surface;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
       MultiBlocProvider(
@@ -244,18 +246,15 @@ void main() {
           BlocProvider<PresenceCubit>.value(value: _MockPresenceCubit()),
         ],
         child: MaterialApp(
-          locale: const Locale('en'),
+          locale: locale,
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: MediaQueryData(size: surface),
-            child: TenturaResponsiveScope(
-              child: Scaffold(
-                body: BeaconRoomBody(
-                  enableComposer: enableComposer,
-                  batonEnabled: batonEnabled,
-                ),
+          home: TenturaResponsiveScope(
+            child: Scaffold(
+              body: BeaconRoomBody(
+                enableComposer: enableComposer,
+                batonEnabled: batonEnabled,
               ),
             ),
           ),
@@ -285,7 +284,8 @@ void main() {
 
   Future<void> openCreateSheet(WidgetTester tester) async {
     await openActionsByLongPress(tester);
-    await tester.tap(find.text(_actionLabel));
+    final context = tester.element(find.byType(BeaconRoomBody));
+    await tester.tap(find.text(L10n.of(context)!.batonActionStart));
     await tester.pumpAndSettle();
   }
 
@@ -602,7 +602,7 @@ void main() {
       // The quote of the source message is in the sheet.
       expect(
         find.descendant(
-          of: find.byType(BottomSheet),
+          of: find.byType(Dialog),
           matching: find.text('Who can drive on Friday?'),
         ),
         findsOneWidget,
@@ -678,7 +678,7 @@ void main() {
     final l10n = lookupL10n(const Locale('en'));
 
     Finder inSheet(Finder finder) =>
-        find.descendant(of: find.byType(BottomSheet), matching: finder);
+        find.descendant(of: find.byType(Dialog), matching: finder);
 
     testWidgets('no «Set priority» while nobody or one person is picked', (
       tester,
@@ -748,6 +748,33 @@ void main() {
       expect(en.batonCreateTiersHint, isNot(en.batonCreateTiersToggle));
     });
 
+    for (final (width, locale, modal) in [
+      (1440.0, const Locale('en'), Dialog),
+      (390.0, const Locale('en'), BottomSheet),
+      (375.0, const Locale('ru'), BottomSheet),
+    ]) {
+      testWidgets(
+        'baton create uses a $modal at ${width.toInt()} px ($locale)',
+        (
+          tester,
+        ) async {
+          await pumpRoom(tester, surface: Size(width, 667), locale: locale);
+          await openCreateSheet(tester);
+
+          expect(find.byType(modal), findsOneWidget);
+          expect(
+            find.text(lookupL10n(locale).batonCreateTitle),
+            findsOneWidget,
+          );
+          expect(
+            find.text(lookupL10n(locale).batonCreateSubmit),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
     testWidgets('«Ask» keeps a gap above the bottom edge (800 high, crowd)', (
       tester,
     ) async {
@@ -789,7 +816,14 @@ void main() {
       await openCreateSheet(tester);
       await pick(tester, 'Boris Driver');
 
-      final sheet = tester.getRect(find.byType(BottomSheet));
+      final sheet = tester.getRect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Material && widget.type == MaterialType.card,
+          ),
+        ),
+      );
       final ask = tester.getRect(
         find.widgetWithText(FilledButton, l10n.batonCreateSubmit),
       );
@@ -953,7 +987,7 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(BottomSheet),
+          of: find.byType(Dialog),
           matching: find.byType(TextField),
         ),
         'Who can drive on Friday?',
@@ -1100,7 +1134,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final field = find.descendant(
-        of: find.byType(BottomSheet),
+        of: find.byType(Dialog),
         matching: find.byType(TextField),
       );
       expect(
@@ -1146,11 +1180,11 @@ void main() {
       await tester.tap(inSheet('Cancel'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(TenturaConfirmDialog), findsOneWidget);
       expect(cubit.batonCancelCalls, isEmpty);
       // Both buttons name what they do; no ambiguous bare «Cancel».
       Finder inDialog(String text) => find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(TenturaConfirmDialog),
         matching: find.text(text),
       );
       expect(inDialog('Keep it'), findsOneWidget);
@@ -1159,7 +1193,7 @@ void main() {
 
       await tester.tap(
         find.descendant(
-          of: find.byType(AlertDialog),
+          of: find.byType(TenturaConfirmDialog),
           matching: find.byType(FilledButton),
         ),
       );

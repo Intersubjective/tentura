@@ -190,9 +190,9 @@ class UnifiedForwardRow extends StatelessWidget {
     final header = Row(
       children: [
         if (showSender) ...[
-          _AvatarRinged(
+          TenturaAvatar.tiny(
             profile: sender,
-            viewerUserId: viewerUserId,
+            isSelf: SelfUserHighlight.profileIsSelf(sender, viewerUserId),
             size: _kAvatarSize,
           ),
           const SizedBox(width: 4),
@@ -218,9 +218,9 @@ class UnifiedForwardRow extends StatelessWidget {
             ),
           ),
         ],
-        _AvatarRinged(
+        TenturaAvatar.tiny(
           profile: recipient,
-          viewerUserId: viewerUserId,
+          isSelf: recipientIsSelf,
           size: _kAvatarSize,
         ),
         const SizedBox(width: 4),
@@ -241,7 +241,7 @@ class UnifiedForwardRow extends StatelessWidget {
     );
 
     final reactionRows = _outgoingReactionRows(
-      scheme,
+      context,
       l10n,
       edge,
       involvementHelpOfferedIds!,
@@ -264,7 +264,7 @@ class UnifiedForwardRow extends StatelessWidget {
   }
 
   List<Widget> _outgoingReactionRows(
-    ColorScheme scheme,
+    BuildContext context,
     L10n l10n,
     ForwardEdge edge,
     Set<String> helpOffered,
@@ -274,6 +274,7 @@ class UnifiedForwardRow extends StatelessWidget {
     Set<String> participationEnded,
     Set<String> declined,
   ) {
+    final scheme = Theme.of(context).colorScheme;
     final id = edge.recipient.id;
     // Cancelled is still history (#396): the row stays, saying so, and no
     // later reaction is credited to a forward that was taken back.
@@ -348,7 +349,7 @@ class UnifiedForwardRow extends StatelessWidget {
         _ReactionLine(
           icon: Icons.check_circle_outline,
           text: l10n.forwardReactionHelpOffered,
-          iconColor: scheme.tertiary,
+          iconColor: context.tt.good,
           alignEnd: false,
         ),
       ];
@@ -384,37 +385,6 @@ class UnifiedForwardRow extends StatelessWidget {
         alignEnd: false,
       ),
     ];
-  }
-}
-
-class _AvatarRinged extends StatelessWidget {
-  const _AvatarRinged({
-    required this.profile,
-    required this.viewerUserId,
-    required this.size,
-  });
-
-  final Profile profile;
-  final String viewerUserId;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final self = SelfUserHighlight.profileIsSelf(profile, viewerUserId);
-    return Container(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: self ? scheme.primary : scheme.surfaceContainerLowest,
-          width: self ? 2 : 1,
-        ),
-      ),
-      child: TenturaAvatar.tiny(
-        profile: profile,
-        size: size,
-      ),
-    );
   }
 }
 

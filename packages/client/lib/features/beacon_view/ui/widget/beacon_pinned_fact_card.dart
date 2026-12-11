@@ -67,7 +67,7 @@ class _BeaconPinnedFactCardState extends State<BeaconPinnedFactCard> {
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: BorderSide(color: tt.outlineVariant),
       ),
       clipBehavior: Clip.hardEdge,
       child: MouseRegion(
@@ -356,7 +356,8 @@ class _FactCardImageNavButton extends StatelessWidget {
         child: IconButton(
           tooltip: tooltip,
           icon: Icon(icon, size: tt.iconSize),
-          color: enabled ? scheme.onSurfaceVariant : scheme.outlineVariant,
+          color: scheme.onSurfaceVariant,
+          disabledColor: scheme.outlineVariant,
           onPressed: enabled ? onPressed : null,
           visualDensity: VisualDensity.compact,
           constraints: BoxConstraints(

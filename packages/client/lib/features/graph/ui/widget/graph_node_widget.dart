@@ -141,12 +141,11 @@ class GraphNodeWidget extends StatelessWidget {
         : PositionedDirectional(
             bottom: 0,
             start: 0,
-            child: TenturaCountBadge(
+            child: TenturaCountBadge.neutral(
               key: anonForwardCount == null
                   ? null
                   : ValueKey<String>('forwards_graph.anon.$count'),
               count: count,
-              backgroundColor: Theme.of(context).colorScheme.primary,
             ),
           );
     final node = switch (nodeDetails) {
@@ -188,8 +187,8 @@ class GraphNodeWidget extends StatelessWidget {
           final marker = markerLabel == null
               ? null
               : PositionedDirectional(
-                  // A scaled count can reach the centre of a small node.
-                  top: countBadge == null ? null : s - TenturaSpacing.tight,
+                  // Leave space for the glyph's fractional bounds at this edge.
+                  top: countBadge == null ? null : s + TenturaSpacing.tight,
                   bottom: countBadge == null ? -TenturaSpacing.tight : null,
                   start: 0,
                   end: 0,
@@ -198,6 +197,11 @@ class GraphNodeWidget extends StatelessWidget {
                     key: ValueKey<String>('forwards_graph.marker.$markerLabel'),
                     textAlign: TextAlign.center,
                     style: TenturaText.labelSmall(scheme.primary),
+                    textHeightBehavior: countBadge == null
+                        ? null
+                        : const TextHeightBehavior(
+                            applyHeightToFirstAscent: false,
+                          ),
                   ),
                 );
           final fwdOn = userNode.forwardsShowForwardedOn
@@ -248,25 +252,15 @@ class GraphNodeWidget extends StatelessWidget {
         beacon: constellationRequestAsIdentityBeacon(request),
         size: nodeDetails.size,
       ),
-      FieldPhantomNode(
-        phantom: Phantom(:final privateAvatarObjectKey, :final emoji),
-      ) =>
-        PrivatePersonAvatar(
-          objectKey: privateAvatarObjectKey,
-          size: nodeDetails.size,
-          fallback: CircleAvatar(
-            radius: nodeDetails.size / 2,
-            backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-            child: switch (emoji) {
-              final emoji? when emoji.isNotEmpty => Text(emoji),
-              _ => Icon(Icons.person_outline, size: nodeDetails.size / 2),
-            },
-          ),
-        ),
-      FieldPhantomNode() => CircleAvatar(
-        radius: nodeDetails.size / 2,
+      FieldPhantomNode(:final phantom) => PrivatePersonAvatar.phantom(
+        objectKey: phantom.privateAvatarObjectKey,
+        size: nodeDetails.size,
+        displayName: phantom.displayName,
+        emoji: switch (phantom) {
+          Phantom(:final emoji) => emoji,
+          SharedPhantom() => null,
+        },
         backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-        child: Icon(Icons.person_outline, size: nodeDetails.size / 2),
       ),
       FieldBeaconNode() || FieldDraftNode() => CircleAvatar(
         radius: nodeDetails.size / 2,
@@ -367,7 +361,7 @@ class _FocusRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.secondary;
+    final color = context.fieldColors.selectionRing;
     return SizedBox(
       width: size,
       height: size,
@@ -489,7 +483,7 @@ class _HelpOffererRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.tertiary;
+    final color = context.fieldColors.edgeHelp;
     return SizedBox(
       width: size,
       height: size,

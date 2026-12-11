@@ -5,6 +5,7 @@ import 'package:tentura/domain/coordination/beacon_you_plan_slots.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/beacon_hud_metadata_composer.dart';
 import 'package:tentura/ui/widget/beacon_hud_metadata_table.dart';
@@ -173,7 +174,7 @@ BeaconHudPlanRows buildBeaconHudPlanRows(
 
 /// `10:00` today, `сб, 12 окт. 10:00` on another day (viewer's zone).
 String planHudTime(DateTime t, DateTime now, String localeName) =>
-    PlanDays.isSameDayLocal(t, now)
+    isSameLocalDay(t, now)
     ? planTime(t, localeName)
     : planDayTime(t, localeName);
 
@@ -294,7 +295,7 @@ class _StepBody extends StatelessWidget {
           children: [
             TextSpan(
               text: '$label  ',
-              style: TenturaText.typeLabel(tt.textMuted),
+              style: TenturaText.eyebrow(tt.textMuted),
             ),
             TextSpan(
               text: state.title,
@@ -401,7 +402,7 @@ class _PendingBody extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$label  ',
-                style: TenturaText.typeLabel(tt.textMuted),
+                style: TenturaText.eyebrow(tt.textMuted),
               ),
               TextSpan(text: text(), style: TenturaText.hudBodySmall(tt.info)),
             ],
@@ -526,7 +527,7 @@ class _LabeledText extends StatelessWidget {
         children: [
           TextSpan(
             text: '$label  ',
-            style: TenturaText.typeLabel(tt.textMuted),
+            style: TenturaText.eyebrow(tt.textMuted),
           ),
           TextSpan(text: text, style: TenturaText.hudBodySmall(color)),
         ],

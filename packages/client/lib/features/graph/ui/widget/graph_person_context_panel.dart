@@ -12,11 +12,12 @@ import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
 
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_label.dart';
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
@@ -89,6 +90,24 @@ class GraphPersonContextPanel extends StatelessWidget {
   final String? privateAvatarObjectKey;
   final Future<void> Function()? onPhotoChanged;
 
+  Future<void> _confirmUntrust(
+    BuildContext context,
+    GraphPersonContextCubit cubit,
+  ) async {
+    final confirmed = await showFriendRemovalConfirmation(
+      context,
+      profile.shownName,
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await cubit.untrustSelected();
+    } catch (e) {
+      if (context.mounted) {
+        showSnackBar(context, isError: true, text: e.toString(), error: e);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
@@ -122,45 +141,35 @@ class GraphPersonContextPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
+        TenturaSheetHeader(
+          title: profile.displayLabel(l10n.unknownPerson),
+          titleMaxLines: 2,
+          padding: EdgeInsets.zero,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TenturaAvatar(
-              profile: profile,
-              imageBuilder: objectKey == null
-                  ? null
-                  : (size, fallback) => PrivatePersonAvatar(
-                      objectKey: objectKey,
-                      size: size,
-                      fallback: fallback,
-                    ),
+          leadingGap: tt.avatarTextGap,
+          leading: TenturaAvatar(
+            profile: profile,
+            imageBuilder: objectKey == null
+                ? null
+                : (size, fallback) => PrivatePersonAvatar(
+                    objectKey: objectKey,
+                    size: size,
+                    fallback: fallback,
+                  ),
+          ),
+          trailingGap: 0,
+          trailing: switch (onPhotoChanged) {
+            final onChanged? => PrivateAvatarActions(
+              key: ValueKey(profile.id),
+              subject: UserNoteSubject(profile.id),
+              hasPhoto: objectKey != null,
+              onChanged: onChanged,
             ),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(
-              child: Text(
-                profile.displayLabel(l10n.unknownPerson),
-                style: theme.textTheme.titleMedium,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (onPhotoChanged case final onChanged?)
-              PrivateAvatarActions(
-                key: ValueKey(profile.id),
-                subject: UserNoteSubject(profile.id),
-                hasPhoto: privateAvatarObjectKey != null,
-                onChanged: onChanged,
-              ),
-            FocusTraversalOrder(
-              order: const NumericFocusOrder(5),
-              child: IconButton(
-                key: TestIds.key(TestIds.graphPersonContextClose),
-                tooltip: l10n.buttonClose,
-                onPressed: contextCubit.dismiss,
-                icon: const Icon(Icons.close),
-              ),
-            ),
-          ],
+            null => null,
+          },
+          closeKey: TestIds.key(TestIds.graphPersonContextClose),
+          closeFocusOrder: const NumericFocusOrder(5),
+          onClose: contextCubit.dismiss,
         ),
         ?subtitle,
         SizedBox(height: tt.rowGap),
@@ -178,13 +187,7 @@ class GraphPersonContextPanel extends StatelessWidget {
               switchKey: TestIds.key(TestIds.graphPersonContextTrust),
               onChanged: (on) => on
                   ? unawaited(contextCubit.trustSelected())
-                  : unawaited(
-                      FriendRemoveDialog.show(
-                        context,
-                        profile: profile,
-                        onRemove: contextCubit.untrustSelected,
-                      ),
-                    ),
+                  : unawaited(_confirmUntrust(context, contextCubit)),
             ),
           ),
         if (reach != null &&

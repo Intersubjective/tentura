@@ -1,71 +1,28 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 Future<String?> _showInboxNoteDialog(
   BuildContext context, {
   required String title,
   required String hint,
-}) async {
-  return showDialog<String>(
+}) {
+  final l10n = L10n.of(context)!;
+  return TenturaTextPromptDialog.show<String>(
     context: context,
-    builder: (_) => _InboxNoteDialog(
-      title: title,
-      hint: hint,
+    title: title,
+    decoration: InputDecoration(
+      hintText: hint,
+      border: const OutlineInputBorder(),
     ),
+    maxLines: 4,
+    maxLength: 200,
+    countCodeUnits: false,
+    submitOnDone: false,
+    confirmLabel: l10n.buttonOk,
+    onSubmit: (value) async => value.trim(),
   );
-}
-
-class _InboxNoteDialog extends StatefulWidget {
-  const _InboxNoteDialog({
-    required this.title,
-    required this.hint,
-  });
-
-  final String title;
-  final String hint;
-
-  @override
-  State<_InboxNoteDialog> createState() => _InboxNoteDialogState();
-}
-
-class _InboxNoteDialogState extends State<_InboxNoteDialog> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: TextField(
-        controller: _controller,
-        decoration: InputDecoration(
-          hintText: widget.hint,
-          border: const OutlineInputBorder(),
-        ),
-        maxLines: 4,
-        maxLength: 200,
-        autofocus: true,
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop<String>(),
-          child: Text(l10n.buttonCancel),
-        ),
-        FilledButton(
-          onPressed: () =>
-              Navigator.of(context).pop<String>(_controller.text.trim()),
-          child: Text(l10n.buttonOk),
-        ),
-      ],
-    );
-  }
 }
 
 /// Returns optional rejection message, or null if cancelled.

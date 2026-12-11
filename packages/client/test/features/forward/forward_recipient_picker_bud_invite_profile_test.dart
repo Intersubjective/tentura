@@ -28,7 +28,6 @@ import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart
 import 'package:tentura/features/forward/ui/widget/forward_recipient_row.dart';
 import 'package:tentura/features/forward/ui/widget/forward_scope_links.dart';
 import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
-import 'package:tentura/features/forward/ui/widget/lineage_forward_section.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/forward_candidate_context/domain/entity/candidate_connection_context.dart';
 import 'package:tentura/features/forward_candidate_context/domain/port/forward_candidate_context_repository_port.dart';
@@ -252,6 +251,14 @@ Future<_BudInviteCubit> _pump(
 
 /// The embedded picker's pinned recipient search field.
 final _en = lookupL10n(const Locale('en'));
+final _lineageTitle = find.textContaining(
+  RegExp(
+    RegExp.escape(_en.beaconLineageForwardSectionTitle),
+    caseSensitive: false,
+  ),
+  skipOffstage: false,
+);
+
 
 /// The picker's recipient search field, found by its localized hint.
 Finder _searchField() => find.descendant(
@@ -315,10 +322,7 @@ void main() {
           find.byType(ForwardBandStrip, skipOffstage: false),
           findsNothing,
         );
-        expect(
-          find.byType(LineageForwardSectionHeader, skipOffstage: false),
-          findsNothing,
-        );
+        expect(_lineageTitle, findsNothing);
         expect(
           find.byType(ForwardTagPicker, skipOffstage: false),
           findsNothing,
@@ -363,10 +367,7 @@ void main() {
       await _pump(tester, state: _budInviteState(withForwardOnlyData: true));
 
       expect(find.byType(ForwardBandStrip, skipOffstage: false), findsNothing);
-      expect(
-        find.byType(LineageForwardSectionHeader, skipOffstage: false),
-        findsNothing,
-      );
+      expect(_lineageTitle, findsNothing);
       expect(find.byType(ForwardRecipientRow), findsNWidgets(3));
       for (final name in ['Anna', 'Boris', 'Clara']) {
         expect(find.text(name), findsOneWidget);

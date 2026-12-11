@@ -23,6 +23,7 @@ import '../../data/service/_session_account_test_harness.dart';
 import '../../support/mock_stack_router_scope.dart';
 import '../../support/phone_surface.dart';
 import '../../support/russian_closed_request_copy.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _en = Locale('en');
@@ -41,6 +42,7 @@ const _accessOnlyRu =
     'и добавит его в «Активность».';
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets(
     'existing accounts get Request access only for open invites in English',
     (

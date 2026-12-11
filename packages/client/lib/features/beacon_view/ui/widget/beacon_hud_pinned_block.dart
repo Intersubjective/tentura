@@ -1,17 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/image_entity.dart';
-import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/coordination_participant_profile.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_readers_sheet.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_request_modes.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_hud_metadata_entries.dart';
@@ -141,9 +140,10 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           semanticsLabel: label,
           body: _LabeledLine(
             label: label,
-            text: DateFormat.MMMd(
-              l10n.localeName,
-            ).add_Hm().format(closure.closesAt.toLocal()),
+            text: formatShortDateTime(
+              closure.closesAt,
+              locale: l10n.localeName,
+            ),
             color: tt.text,
           ),
         ),
@@ -277,7 +277,7 @@ class _LabeledLine extends StatelessWidget {
             children: [
               TextSpan(
                 text: '$label  ',
-                style: TenturaText.typeLabel(tt.textMuted),
+                style: TenturaText.eyebrow(tt.textMuted),
               ),
               TextSpan(
                 text: text,
@@ -352,6 +352,18 @@ class _HudCounters extends StatelessWidget {
         ? state.unansweredHelpOffersCount
         : 0;
 
+    final participants = {
+      for (final participant in state.roomParticipants)
+        participant.userId: participant,
+    };
+    final readers = [
+      for (final reader in state.latestUpdateReaders)
+        RoomReaderEntry(
+          profile: profileForRoomReader(reader, participants),
+          readAt: reader.lastSeenAt,
+        ),
+    ];
+
     final counters = <Widget>[
       _HudCounter(
         icon: BeaconHudRowIcons.people,
@@ -361,36 +373,19 @@ class _HudCounters extends StatelessWidget {
         attention: pending > 0,
       ),
       // #766: only the people the server names this update's readers to.
-      if (state.latestUpdateReaders.isNotEmpty)
+      if (readers.isNotEmpty)
         _HudCounter(
-          icon: Icons.done_all,
-          label: l10n.beaconHudCounterSeenBy(state.latestUpdateReaders.length),
-          semanticsLabel: l10n.beaconHudCounterSeenBy(
-            state.latestUpdateReaders.length,
+          leading: TenturaAvatarStack(
+            profiles: [for (final reader in readers) reader.profile],
+            sizeBucket: TenturaAvatarSize.tiny,
           ),
+          label: l10n.beaconHudCounterSeenBy(readers.length),
+          semanticsLabel: l10n.beaconHudCounterSeenBy(readers.length),
           onTap: () => unawaited(
             showRoomReadersSheet(
               context,
               title: l10n.beaconHudUpdateSeenByTitle,
-              readers: [
-                for (final r in state.latestUpdateReaders)
-                  RoomReaderEntry(
-                    profile: Profile(
-                      id: r.userId,
-                      displayName: r.userTitle,
-                      image: r.userHasPicture && r.userImageId.isNotEmpty
-                          ? ImageEntity(
-                              id: r.userImageId,
-                              authorId: r.userId,
-                              blurHash: r.userBlurHash,
-                              height: r.userPicHeight,
-                              width: r.userPicWidth,
-                            )
-                          : null,
-                    ),
-                    readAt: r.lastSeenAt,
-                  ),
-              ],
+              readers: readers,
             ),
           ),
         ),
@@ -451,6 +446,7 @@ class _HudCounter extends StatelessWidget {
     required this.label,
     required this.semanticsLabel,
     this.icon,
+    this.leading,
     this.onTap,
     this.note,
     this.attention = false,
@@ -460,6 +456,7 @@ class _HudCounter extends StatelessWidget {
 
   /// Null when the label carries its own glyph (e.g. «⏰ 1»).
   final IconData? icon;
+  final Widget? leading;
   final String label;
   final String semanticsLabel;
   final VoidCallback? onTap;
@@ -495,7 +492,10 @@ class _HudCounter extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (icon != null) ...[
+                  if (leading case final facepile?) ...[
+                    facepile,
+                    SizedBox(width: tt.tightGap),
+                  ] else if (icon != null) ...[
                     Icon(icon, size: kBeaconHudRowIconSize, color: color),
                     SizedBox(width: tt.tightGap),
                   ],

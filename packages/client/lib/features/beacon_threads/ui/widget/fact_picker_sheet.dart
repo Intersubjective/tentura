@@ -37,6 +37,8 @@ Future<void> showFactPickerSheet(
     context: context,
     showSnackBars: true,
     useRootNavigator: true,
+    useBottomSafeArea: true,
+    limitCompactHeight: true,
     builder: (ctx) =>
         FactPickerSheet(cubit: cubit, onAddFact: onAddFact, isPost: isPost),
   );
@@ -58,6 +60,8 @@ Future<void> showFactPickFromAvailableSheet(
     context: context,
     showSnackBars: true,
     useRootNavigator: true,
+    useBottomSafeArea: true,
+    limitCompactHeight: true,
     builder: (ctx) =>
         FactPickerSheet.bring(beaconId: beaconId, onBrought: onBrought),
   ),
@@ -287,8 +291,7 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
     );
   }
 
-  Widget _list(List<Widget> rows) => ListView.separated(
-    shrinkWrap: true,
+  Widget _list(List<Widget> rows) => SliverList.separated(
     itemCount: rows.length,
     separatorBuilder: (_, _) => SizedBox(height: context.tt.rowGap / 2),
     itemBuilder: (_, index) => rows[index],
@@ -301,29 +304,32 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
     final room = widget.cubit!;
     if (_hereEmpty) {
       final tt = context.tt;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _muted(l10n.beaconFactsSheetEmpty),
-          if (widget.onAddFact != null) ...[
-            SizedBox(height: tt.rowGap),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TenturaCommandButton(
-                label: l10n.beaconRoomFactPickerPinFirst,
-                onPressed: _addFirstFact,
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _muted(l10n.beaconFactsSheetEmpty),
+            if (widget.onAddFact != null) ...[
+              SizedBox(height: tt.rowGap),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TenturaCommandButton(
+                  label: l10n.beaconRoomFactPickerPinFirst,
+                  onPressed: _addFirstFact,
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       );
     }
     if (state.hereRows.isEmpty) {
-      return _muted(
-        state.query.isEmpty
-            ? l10n.beaconFactsSheetEmpty
-            : l10n.capabilitySearchEmpty,
+      return SliverToBoxAdapter(
+        child: _muted(
+          state.query.isEmpty
+              ? l10n.beaconFactsSheetEmpty
+              : l10n.capabilitySearchEmpty,
+        ),
       );
     }
     return _list([
@@ -341,12 +347,16 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
   }
 
   Widget _savedBody(L10n l10n, FactPickerState state) {
-    if (state.savedFailed) return Text(l10n.errorGenericAction);
+    if (state.savedFailed) {
+      return SliverToBoxAdapter(child: Text(l10n.errorGenericAction));
+    }
     if (state.savedRows.isEmpty) {
-      return _muted(
-        state.query.isEmpty
-            ? l10n.beaconRoomFactPickerSavedEmpty
-            : l10n.capabilitySearchEmpty,
+      return SliverToBoxAdapter(
+        child: _muted(
+          state.query.isEmpty
+              ? l10n.beaconRoomFactPickerSavedEmpty
+              : l10n.capabilitySearchEmpty,
+        ),
       );
     }
     return _list([
@@ -366,12 +376,18 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
   }
 
   Widget _allBody(L10n l10n, FactPickerState state) {
-    if (state.showHint) return _muted(l10n.factPickerTypeMore);
-    if (state.failed) return Text(l10n.errorGenericAction);
+    if (state.showHint) {
+      return SliverToBoxAdapter(child: _muted(l10n.factPickerTypeMore));
+    }
+    if (state.failed) {
+      return SliverToBoxAdapter(child: Text(l10n.errorGenericAction));
+    }
     if (state.results.isEmpty) {
-      return state.searched
-          ? _muted(l10n.capabilitySearchEmpty)
-          : const Center(child: TenturaCircularProgress());
+      return SliverToBoxAdapter(
+        child: state.searched
+            ? _muted(l10n.capabilitySearchEmpty)
+            : const Center(child: TenturaCircularProgress()),
+      );
     }
     return _list([
       for (final hit in state.results)
@@ -392,78 +408,57 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
 
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
-        ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            tt.screenHPadding,
-            tt.tightGap * 2,
-            tt.screenHPadding,
-            tt.rowGap,
-          ),
-          child: BlocBuilder<FactPickerCubit, FactPickerState>(
-            bloc: _picker,
-            builder: (context, state) {
-              final scopes = state.scopes;
-              return Column(
-                // Size to content (capped by maxHeight): an empty or short
-                // list opened a near-full-screen sheet (UI review).
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // A way out besides the scrim (#497).
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.cubit == null
-                              ? l10n.factPickerTitleBring
-                              // A single scope is named by the title.
-                              : scopes.length == 1
-                              ? _scopeLabel(l10n, scopes.single)
-                              : l10n.beaconRoomFactPickerTitle,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
+    return BlocBuilder<FactPickerCubit, FactPickerState>(
+      bloc: _picker,
+      builder: (context, state) {
+        final scopes = state.scopes;
+        return TenturaSheetBody.sliver(
+          header: Column(
+            children: [
+              TenturaSheetHeader(
+                title: widget.cubit == null
+                    ? l10n.factPickerTitleBring
+                    // A single scope is named by the title.
+                    : scopes.length == 1
+                    ? _scopeLabel(l10n, scopes.single)
+                    : l10n.beaconRoomFactPickerTitle,
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+                child: Column(
+                  children: [
+                    if (scopes.length > 1)
+                      TenturaUnderlineTabs(
+                        tabs: [for (final s in scopes) _scopeLabel(l10n, s)],
+                        wrapLabels: true,
+                        selectedIndex: scopes.indexOf(state.scope),
+                        onChanged: (i) =>
+                            unawaited(_picker.setScope(scopes[i])),
                       ),
-                      IconButton(
-                        tooltip: l10n.buttonClose,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        icon: Icon(Icons.close, size: tt.iconSize),
+                    SizedBox(height: tt.rowGap),
+                    TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: l10n.factPickerSearchHint,
+                        prefixIcon: const Icon(Icons.search),
                       ),
-                    ],
-                  ),
-                  if (scopes.length > 1)
-                    TenturaUnderlineTabs(
-                      tabs: [for (final s in scopes) _scopeLabel(l10n, s)],
-                      selectedIndex: scopes.indexOf(state.scope),
-                      onChanged: (i) => unawaited(_picker.setScope(scopes[i])),
+                      onChanged: _picker.setQuery,
                     ),
-                  SizedBox(height: tt.rowGap),
-                  TextField(
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: l10n.factPickerSearchHint,
-                      prefixIcon: const Icon(Icons.search),
-                    ),
-                    onChanged: _picker.setQuery,
-                  ),
-                  SizedBox(height: tt.rowGap),
-                  Flexible(
-                    child: switch (state.scope) {
-                      FactPickerScope.here => _hereBody(l10n, state),
-                      FactPickerScope.saved => _savedBody(l10n, state),
-                      FactPickerScope.all => _allBody(l10n, state),
-                    },
-                  ),
-                ],
-              );
-            },
+                    SizedBox(height: tt.rowGap),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ),
-      ),
+          scrollViewBuilder: (sliver) =>
+              CustomScrollView(shrinkWrap: true, slivers: [sliver]),
+          sliver: switch (state.scope) {
+            FactPickerScope.here => _hereBody(l10n, state),
+            FactPickerScope.saved => _savedBody(l10n, state),
+            FactPickerScope.all => _allBody(l10n, state),
+          },
+        );
+      },
     );
   }
 }

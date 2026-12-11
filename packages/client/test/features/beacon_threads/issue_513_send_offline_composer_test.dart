@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/committed_mention.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import '../../support/notice_expectations.dart';
 import 'support/room_body_harness.dart';
 
 /// One scripted answer to a send: what `sendMessage` returns and whether the
@@ -59,6 +61,58 @@ String _composerText(WidgetTester tester) =>
 
 void main() {
   final l10n = lookupL10n(const Locale('en'));
+
+  final ru = lookupL10n(const Locale('ru'));
+  for (final (label, offline, copy, icon) in [
+    (
+      'offline send',
+      true,
+      ru.beaconRoomSendFailedOffline,
+      Icons.cloud_off_outlined,
+    ),
+    (
+      'unconfirmed send',
+      false,
+      ru.beaconRoomSendUnconfirmed,
+      Icons.sync_problem_outlined,
+    ),
+  ]) {
+    testWidgets('$label keeps a distinct icon in one shared notice', (
+      tester,
+    ) async {
+      final initial = roomBodyState();
+      final cubit = _ScriptedSendCubit(initial, [
+        (sent: false, offline: offline, unconfirmed: !offline),
+      ]);
+      await pumpBeaconRoomBody(
+        tester,
+        roomState: initial,
+        cubit: cubit,
+        width: 375,
+        height: 667,
+        locale: const Locale('ru'),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(_composerField(), 'see you at 6');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send_rounded));
+      await tester.pumpAndSettle();
+
+      final message = find.text(copy);
+      expect(message, findsOneWidget);
+      expectNoticeMessageSemantics(copy);
+      final retry = find.text(ru.beaconRoomSendRetry);
+      expectNoticeActionSemantics(tester, retry);
+      final notice = expectWrappedNotice(
+        tester,
+        message: message,
+        wrapper: TenturaInsetBox,
+        tone: TenturaTone.warn,
+        icon: icon,
+      );
+      expect(find.descendant(of: notice, matching: retry), findsOneWidget);
+    });
+  }
 
   group('issue #513 composer shows a message that did not send offline', () {
     testWidgets('an offline failure keeps the text, shows Not sent with Retry, '

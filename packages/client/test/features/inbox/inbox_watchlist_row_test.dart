@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
@@ -15,6 +16,10 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/beacon_card_deadline.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/semantic_color_test_theme.dart';
 
 class _FakeProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -73,6 +78,55 @@ Future<void> _pumpRow(
 void main() {
   const logicalSize = Size(360, 420);
   final at = DateTime.utc(2026, 6, 20, 12, 34);
+
+  group('Existing semantic colors', () {
+    testWidgets('a watched Request with enough help keeps its green status', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final l10n = lookupL10n(const Locale('ru'));
+      final row = BlocProvider<ProfileCubit>.value(
+        value: _FakeProfileCubit(),
+        child: InboxWatchlistRow(
+          item: InboxItem(
+            beaconId: 'watched',
+            latestForwardAt: at,
+            status: InboxItemStatus.watching,
+            beacon: Beacon(
+              id: 'watched',
+              title: 'Принести лестницу',
+              author: const Profile(id: 'author', displayName: 'Анна'),
+              status: BeaconStatus.enoughHelp,
+              createdAt: at,
+              updatedAt: at,
+            ),
+          ),
+          onOpenBeacon: () {},
+          onTap: () {},
+          onStopWatching: () {},
+        ),
+      );
+
+      for (final (theme, good) in [
+        (TenturaTheme.light(), const Color(0xFF047857)),
+        (TenturaTheme.dark(), const Color(0xFF7DDB9E)),
+      ]) {
+        for (final variant in [theme, withRemappedSemanticColors(theme)]) {
+          await pumpSemanticColorSurface(tester, variant, row);
+          expect(find.text('Принести лестницу'), findsOneWidget);
+          final status = find.text(
+            l10n.coordinationEnoughHelp,
+            findRichText: true,
+          );
+          expect(status, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(status);
+          expect(paragraph.text.style?.color, good);
+          expectNoSemanticColorSentinel(find.byType(InboxWatchlistRow));
+          expect(tester.takeException(), isNull);
+        }
+      }
+    });
+  });
 
   for (final example in [
     (

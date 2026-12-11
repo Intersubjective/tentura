@@ -31,6 +31,18 @@ import '../bloc/beacon_view_state.dart';
 
 /// Compact helpOffer row: technical / minimal; capability help_type as read-only chips.
 class HelpOfferTile extends StatelessWidget {
+  static String formatTimestamp(
+    DateTime when, {
+    required DateTime now,
+    required L10n l10n,
+  }) => relativeOrDate(
+    when: when,
+    now: now,
+    l10n: l10n,
+    style: RelativeTimeStyle.ago,
+    dayBasis: RelativeDayBasis.calendarWithElapsedCutoff,
+  );
+
   const HelpOfferTile({
     required this.helpOffer,
     required this.beaconId,
@@ -281,7 +293,7 @@ class HelpOfferTile extends StatelessWidget {
                               '${dateFormatDay(dateShown.toLocal(), locale: l10n.localeName)} · '
                               '${timeFormatHm(dateShown.toLocal(), locale: l10n.localeName)}',
                           child: TenturaMetaText(
-                            '${_offerWhen(dateShown, l10n)}'
+                            '${formatTimestamp(dateShown, now: DateTime.now(), l10n: l10n)}'
                             '${helpOffer.isEdited ? ' · ${l10n.labelEdited}' : ''}',
                           ),
                         ),
@@ -504,16 +516,6 @@ String _backupHintText({
         : l10n.helpOfferBackupHintAdmitted;
   }
   return isMine ? l10n.helpOfferBackupHintMine : l10n.helpOfferBackupHint;
-}
-
-/// "12m ago" for the past week, then the calendar date.
-String _offerWhen(DateTime when, L10n l10n) {
-  final now = DateTime.now();
-  final local = when.toLocal();
-  if (now.difference(local).inDays >= 7) {
-    return dateFormatDay(local, locale: l10n.localeName);
-  }
-  return compactRelativeTimeAgo(when: when, now: now, l10n: l10n);
 }
 
 class _DirectForwardChip extends StatelessWidget {

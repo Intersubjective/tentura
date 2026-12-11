@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -23,6 +22,19 @@ import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 
 @RoutePage()
 class CredentialsScreen extends StatefulWidget implements AutoRouteWrapper {
+  static String formatTimestamp(
+    DateTime when, {
+    required DateTime now,
+    required L10n l10n,
+  }) => relativeOrDate(
+    when: when,
+    now: now,
+    l10n: l10n,
+    style: RelativeTimeStyle.ago,
+    dayBasis: RelativeDayBasis.calendarWithElapsedCutoff,
+    dateShape: (local) => formatDateWithYear(local, locale: l10n.localeName),
+  );
+
   const CredentialsScreen({
     @QueryParam(kQueryCredentialLinked) this.linked,
     super.key,
@@ -391,10 +403,10 @@ class _CredentialsScreenState extends State<CredentialsScreen>
   }
 
   String _activityTime(L10n l10n, DateTime at) {
-    final now = DateTime.now();
-    if (now.difference(at).inDays < 7) {
-      return compactRelativeTimeAgo(when: at, now: now, l10n: l10n);
-    }
-    return DateFormat.yMMMd(l10n.localeName).format(at.toLocal());
+    return CredentialsScreen.formatTimestamp(
+      at,
+      now: DateTime.now(),
+      l10n: l10n,
+    );
   }
 }

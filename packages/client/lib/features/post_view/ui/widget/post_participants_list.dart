@@ -168,42 +168,24 @@ class _PersonRow extends StatelessWidget {
     final note = isAuthor
         ? l10n.postParticipantAuthor
         : _arrivalNote(l10n) ?? '';
-    final row = InkWell(
-      onTap: () => GetIt.I<AppNavigator>().openProfile(participant.userId),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.screenHPadding,
-          vertical: tt.tightGap,
-        ),
-        child: Row(
-          children: [
-            ExcludeSemantics(child: TenturaAvatar.small(profile: profile)),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    isViewer
-                        ? l10n.labelYou
-                        : participant.displayLabel(l10n.unknownPerson),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (note.isNotEmpty) Text(note, style: muted),
-                ],
-              ),
-            ),
-            if (hasPersonMenu) PersonMenuButton(personId: participant.userId),
-          ],
-        ),
-      ),
-    );
     return PersonMenuGestures(
       enabled: hasPersonMenu,
       personId: participant.userId,
-      child: row,
+      child: TenturaListRow(
+        leading: ExcludeSemantics(child: TenturaAvatar.small(profile: profile)),
+        title: Text(
+          isViewer
+              ? l10n.labelYou
+              : participant.displayLabel(l10n.unknownPerson),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: note.isEmpty ? null : Text(note, style: muted),
+        trailing: hasPersonMenu
+            ? PersonMenuButton(personId: participant.userId)
+            : null,
+        onTap: () => GetIt.I<AppNavigator>().openProfile(participant.userId),
+      ),
     );
   }
 }

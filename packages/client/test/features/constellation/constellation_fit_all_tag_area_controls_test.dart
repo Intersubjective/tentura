@@ -1,10 +1,7 @@
 @TestOn('vm')
 library;
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_layout.dart';
@@ -16,6 +13,7 @@ import 'package:tentura/features/constellation/ui/widget/constellation_tag_magne
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/constellation_tag_lens_body_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -296,17 +294,8 @@ void _expectInside(Rect safe, Map<String, Rect> rects) {
 }
 
 // The tag fit depends on actual screen-space text widths.
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   for (final (surface, size) in [
     ('375 × 667 phone', kPhoneSurface),

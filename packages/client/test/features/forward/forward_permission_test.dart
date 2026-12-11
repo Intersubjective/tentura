@@ -249,6 +249,17 @@ const _candidateRead = {
       'shares_active_context': false,
       'scores': <Object>[],
     },
+    {
+      '__typename': 'v2_user',
+      'id': 'Urecipient002',
+      'displayName': 'Dana Recipient',
+      'description': '',
+      'my_vote': 1,
+      'trusts_viewer': true,
+      'is_mutual_friend': true,
+      'shares_active_context': false,
+      'scores': <Object>[],
+    },
   ],
 };
 
@@ -689,6 +700,32 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('Forward to two has a wider confirmation beside Cancel in RU', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      await _openForwardDeepLink(tester, locale: locale, canForward: true);
+      for (final name in [_recipientName, 'Dana Recipient']) {
+        final recipient = find.text(name);
+        await tester.ensureVisible(recipient);
+        await tester.tap(recipient);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(TestIds.key(TestIds.forwardSubmit)));
+      await tester.pumpAndSettle();
+
+      final cancel = find.widgetWithText(TextButton, l10n.buttonCancel);
+      final primary = find.widgetWithText(FilledButton, l10n.forwardToCount(2));
+      expect(tester.getCenter(cancel).dy, tester.getCenter(primary).dy);
+      expect(
+        tester.getSize(primary).width,
+        greaterThan(tester.getSize(cancel).width),
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     test(
       'the Forward denial has matching Request copy keys in English and Russian',

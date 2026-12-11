@@ -4,12 +4,9 @@
 // search toggle stays an icon, and the bar fits at 375×667 in RU and EN.
 
 import 'dart:async';
-import 'dart:io';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -28,6 +25,7 @@ import 'package:tentura/features/updates/ui/screen/updates_screen.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_app_bar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
 import '../../support/phone_surface.dart';
@@ -207,18 +205,6 @@ void _expectWholeLine(WidgetTester tester, String text) {
   }
 }
 
-/// The app font (Inter), as in beacon_surface_tabs_360_labels_test: the test
-/// font's 1 em glyphs are far wider than any real label, so fit is measured
-/// with the font the app ships.
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 const _desktop = Size(1280, 800);
 
 final _cases = [
@@ -275,7 +261,7 @@ Future<void> _pumpRow(
 }
 
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   for (final (locale, size, label) in _cases) {
     final l10n = lookupL10n(locale);

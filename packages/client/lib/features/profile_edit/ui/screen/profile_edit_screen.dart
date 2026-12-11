@@ -165,10 +165,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                                   p.willDropImage != c.willDropImage ||
                                   p.isLoading != c.isLoading,
                               builder: (_, state) {
-                                final avatarSize =
-                                    tt.avatarSize *
-                                    (kTenturaAvatarBigSize /
-                                        kTenturaAvatarDefaultMedium);
                                 return Column(
                                   children: [
                                     if (state.hasNoImage && state.canDropImage)
@@ -177,7 +173,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                                       )
                                     else
                                       SizedBox.square(
-                                        dimension: avatarSize,
+                                        dimension: tt.avatarBigSize,
                                         child: ClipOval(
                                           child:
                                               state.hasNoImage ||

@@ -9,12 +9,9 @@
 // HUD.
 // UI copy is asserted verbatim in Russian (docs/plans/post-ux-mockups.md).
 
-import 'dart:io';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -28,6 +25,7 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
@@ -49,8 +47,10 @@ import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/post_view/data/repository/post_membership_repository.dart';
 import 'package:tentura/features/post_view/ui/bloc/post_view_cubit.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
+import 'package:tentura/features/post_view/ui/widget/post_action.dart';
 import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
@@ -63,6 +63,13 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
 
+import '../../support/confirm_flow.dart';
+import '../../support/shared_confirm_expectations.dart';
+import '../../support/menu_item_label_expectations.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../support/graph_trust_write_fixture.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -167,6 +174,18 @@ class _PostRepository implements BeaconRepository {
     }
     return super.noSuchMethod(invocation);
   }
+}
+
+class _PostMembership extends Fake implements PostMembershipRepository {
+  final calls = <(PostAction, String)>[];
+
+  @override
+  Future<void> postClose(String beaconId) async =>
+      calls.add((PostAction.closeNow, beaconId));
+
+  @override
+  Future<void> postLeave(String beaconId) async =>
+      calls.add((PostAction.leave, beaconId));
 }
 
 /// Forward edges of the Post as the viewer may read them.
@@ -331,11 +350,15 @@ Future<_Harness> _pumpPost(
   required Beacon beacon,
   required Profile viewer,
   List<RoomMessage>? messages,
+  int? viewerRole,
   BeaconRoomState? roomState,
   List<ForwardEdge> forwardEdges = const [],
   PostSummary? summary,
   Size surface = const Size(700, 900),
   double textScale = 1,
+  BeaconRepository? wireRepository,
+  PostMembershipRepository? membershipRepository,
+  bool expectRoom = true,
   Locale locale = const Locale('ru'),
 }) async {
   final getIt = GetIt.I;
@@ -362,7 +385,8 @@ Future<_Harness> _pumpPost(
   final cubit = PostViewCubit(
     id: _postId,
     myProfile: viewer,
-    beaconRepository: repository,
+    beaconRepository: wireRepository ?? repository,
+    membershipRepository: membershipRepository,
     effects: effects,
   );
   addTearDown(cubit.close);
@@ -379,9 +403,11 @@ Future<_Harness> _pumpPost(
         roomBodyAdmittedParticipant(
           beaconId: _postId,
           profile: viewer,
-          role: viewer.id == _author.id
-              ? BeaconParticipantRoleBits.author
-              : BeaconParticipantRoleBits.helper,
+          role:
+              viewerRole ??
+              (viewer.id == _author.id
+                  ? BeaconParticipantRoleBits.author
+                  : BeaconParticipantRoleBits.helper),
         ),
       ],
       participantsLoaded: true,
@@ -465,12 +491,16 @@ Future<_Harness> _pumpPost(
       ),
     ),
   );
-  for (var i = 0; i < 60; i++) {
-    await tester.pump(const Duration(milliseconds: 16));
-    if (find.byType(BeaconRoomBody).evaluate().isNotEmpty) break;
+  if (expectRoom) {
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (find.byType(BeaconRoomBody).evaluate().isNotEmpty) break;
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(BeaconRoomBody), findsOneWidget);
+  } else {
+    await tester.pump(const Duration(milliseconds: 100));
   }
-  await tester.pump(const Duration(milliseconds: 100));
-  expect(find.byType(BeaconRoomBody), findsOneWidget);
 
   return _Harness(
     repository: repository,
@@ -565,8 +595,193 @@ Finder _rootBubbleText() => find.descendant(
   ),
 );
 
+Map<String, dynamic> _readablePostWire(String author) {
+  const emptyOffers = {
+    '__typename': 'beacon_help_offer_aggregate',
+    'aggregate': null,
+  };
+  return {
+    '__typename': 'beacon',
+    'id': _postId,
+    'title': '',
+    'description': _rootText,
+    'needs': '',
+    'tags': '',
+    'kind': 1,
+    'status': BeaconStatus.open.smallintValue,
+    'forward_policy': 1,
+    'cover_source': 0,
+    'created_at': _createdAt.toIso8601String(),
+    'updated_at': _createdAt.toIso8601String(),
+    'post_root_message_id': _rootId,
+    'is_discoverable': false,
+    'author': {
+      '__typename': 'user',
+      'id': _author.id,
+      'display_name': author,
+      'description': '',
+      'scores': <Object>[],
+    },
+    'beacon_images': <Object>[],
+    'post_draft_attachments': <Object>[],
+    'active_help_offers': <Object>[],
+    'participant_help_offers': <Object>[],
+    'admitted_helpers': <Object>[],
+    'help_offers_aggregate': emptyOffers,
+    'unanswered_help_offers': emptyOffers,
+    'admitted_helpers_aggregate': emptyOffers,
+  };
+}
+
+// Resolve the Post translations once the unavailable surface exists.
+(String, String) _unavailablePostCopy(dynamic l10n) {
+  try {
+    return (
+      l10n.postViewUnavailableTitle as String,
+      l10n.postViewUnavailableBody as String,
+    );
+  } on NoSuchMethodError {
+    fail('Post unavailable title and body are missing from the locale.');
+  }
+}
+
 void main() {
   final l10n = lookupL10n(const Locale('ru'));
+
+  for (final language in ['en', 'ru']) {
+    for (final author in ['Ann', null]) {
+      testWidgets(
+        'Unavailable Post uses distinct localized copy and recovery actions '
+        '($language, ${author == null ? 'unknown' : 'known'} author)',
+        (tester) async {
+          final locale = Locale(language);
+          final translations = lookupL10n(locale);
+          final sent = <WireSent>[];
+          const readOperation = 'BeaconFetchById';
+          Iterable<Object?> requestedPosts() => sent
+              .where((call) => call.operationName == readOperation)
+              .map((call) => call.variables['id']);
+          var readable = author != null;
+
+          Future<void> waitForReads(int count) async {
+            for (var i = 0; i < 50 && requestedPosts().length < count; i++) {
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+              await tester.pump(const Duration(milliseconds: 20));
+            }
+            await tester.pumpAndSettle();
+            expect(requestedPosts(), List.filled(count, _postId));
+          }
+
+          await tester.runAsync(() async {
+            await withRemoteWire(
+              const {},
+              sent,
+              (remote) async {
+                final realtime = TestRealtimeSyncPort();
+                final repository = BeaconRepository(remote, realtime);
+                addTearDown(realtime.dispose);
+                addTearDown(repository.dispose);
+                final post = await _pumpPost(
+                  tester,
+                  beacon: _post(),
+                  viewer: _reader,
+                  surface: kPhoneSurface,
+                  locale: locale,
+                  wireRepository: repository,
+                  expectRoom: readable,
+                );
+                expect(requestedPosts(), [_postId]);
+                var reads = 1;
+                if (author != null) {
+                  expect(post.cubit.state.beacon.author.shownName, author);
+                  // The author is known from the earlier successful load.
+                  // The missing Post response contains no author data.
+                  readable = false;
+                  realtime.emitChange(
+                    const RealtimeEntityChange(
+                      kind: RealtimeEntityKind.beacon,
+                      aggregateId: _postId,
+                      operation: RealtimeOperation.update,
+                      source: RealtimeChangeSource.serverInvalidation,
+                    ),
+                  );
+                  await waitForReads(++reads);
+                }
+                expect(tester.takeException(), isNull);
+
+                final empty = find.byType(TenturaEmptyState);
+                expect(empty, findsOneWidget);
+                Finder inside(Finder matching) =>
+                    find.descendant(of: empty, matching: matching);
+                final (title, body) = _unavailablePostCopy(translations);
+                expect(title, isNot(translations.beaconHudBeaconUnavailable));
+                expect(body, isNot(translations.beaconViewUnavailableBody));
+                expect(inside(find.text(title)), findsOneWidget);
+                expect(inside(find.text(body)), findsOneWidget);
+                final authorLine = find.descendant(
+                  of: find.byType(PostViewScreen),
+                  matching: find.byType(TenturaMetaText),
+                );
+                expect(
+                  authorLine,
+                  author == null ? findsNothing : findsOneWidget,
+                );
+                if (author != null) {
+                  expect(
+                    find.descendant(
+                      of: authorLine,
+                      matching: find.text(
+                        translations.beaconViewAuthorLine(author),
+                      ),
+                    ),
+                    findsOneWidget,
+                  );
+                }
+                final glyph = inside(find.byIcon(Icons.error_outline));
+                expect(glyph, findsOneWidget);
+                expect(
+                  tester.widget<Icon>(glyph).color,
+                  tester.element(glyph).tt.danger,
+                );
+
+                final retry = inside(find.byKey(TenturaEmptyState.actionKey));
+                expect(
+                  find.descendant(
+                    of: retry,
+                    matching: find.text(translations.myWorkRetry),
+                  ),
+                  findsOneWidget,
+                );
+                await tester.tap(retry);
+                await waitForReads(++reads);
+                expect(post.navigator.named('leavePostDetail'), isEmpty);
+
+                final back = inside(
+                  find.widgetWithText(
+                    TenturaTextAction,
+                    translations.beaconViewErrorGoBack,
+                  ),
+                );
+                expect(back, findsOneWidget);
+                await tester.tap(back);
+                await tester.pumpAndSettle();
+                expect(post.navigator.named('leavePostDetail'), hasLength(1));
+                expect(requestedPosts(), List.filled(reads, _postId));
+              },
+              responseFor: (call) async {
+                expect(call.operationName, readOperation);
+                return {
+                  '__typename': 'query_root',
+                  'beacon_by_pk': readable ? _readablePostWire(author!) : null,
+                  'blocked_request_author': <Object>[],
+                };
+              },
+            ).timeout(const Duration(seconds: 15));
+          });
+        },
+      );
+    }
+  }
 
   group('Post app bar', () {
     testWidgets('title is the root excerpt, without the author', (
@@ -746,14 +961,7 @@ void main() {
   group('Post header lifetime visibility', () {
     // Ahem's fixed-width glyphs make the Russian label wider than the entire
     // 320 px header slot; measure the real app font for these layout checks.
-    setUpAll(() async {
-      final loader = FontLoader('Inter');
-      for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-        final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-        loader.addFont(Future.value(ByteData.sublistView(bytes)));
-      }
-      await loader.load();
-    });
+    setUpAll(loadBundledBodyFont);
 
     const longAuthor = Profile(
       id: 'Uauthor',
@@ -989,6 +1197,201 @@ void main() {
   });
 
   group('Post overflow menu', () {
+    void expectMenuTones(WidgetTester tester, String destructiveLabel) {
+      final rows = <(Widget?, String, bool)>[];
+      for (final (label, destructive) in [
+        (l10n.postMenuInfo, false),
+        (destructiveLabel, true),
+      ]) {
+        final text = find.text(label);
+        final item = find.ancestor(
+          of: text,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is PopupMenuItem,
+          ),
+        );
+        expect(text, findsOneWidget);
+        expect(item, findsOneWidget);
+        final scheme = Theme.of(tester.element(text)).colorScheme;
+        expect(
+          tester.widget<Text>(text).style?.color,
+          destructive ? scheme.error : scheme.onSurface,
+          reason: label,
+        );
+        rows.add((
+          tester.widget<PopupMenuItem>(item).child,
+          label,
+          destructive,
+        ));
+      }
+      for (final (child, label, destructive) in rows) {
+        expectSharedMenuItemLabel(
+          child,
+          label: label,
+          destructive: destructive,
+        );
+      }
+    }
+
+    testWidgets(
+      'uses shared Delete labels and dispatches once only after confirmation',
+      (
+        tester,
+      ) async {
+        final sent = <WireSent>[];
+        await tester.runAsync(() async {
+          await withRemoteWire(
+            const {},
+            sent,
+            (remote) async {
+              final realtime = TestRealtimeSyncPort();
+              final repository = BeaconRepository(remote, realtime);
+              addTearDown(realtime.dispose);
+              addTearDown(repository.dispose);
+              final harness = await _pumpPost(
+                tester,
+                beacon: _post(),
+                viewer: _author,
+                surface: kPhoneSurface,
+                wireRepository: repository,
+              );
+              expect(sent.map((call) => call.variables['id']), [_postId]);
+              await _openOverflow(tester);
+              expectMenuTones(tester, l10n.postMenuDelete);
+              for (final confirm in [false, true]) {
+                await tester.tap(find.text(l10n.postMenuDelete));
+                await _settle(tester);
+                await expectSharedConfirm(
+                  tester,
+                  title: l10n.postDeleteConfirmTitle,
+                  cancelLabel: l10n.buttonCancel,
+                  confirmLabel: l10n.beaconRoomDeleteMessageConfirmAction,
+                  destructive: true,
+                );
+                final colors = captureDestructiveColors(
+                  tester,
+                  l10n.beaconRoomDeleteMessageConfirmAction,
+                );
+                expect(colors.actual, colors.expected);
+                expect(sent, hasLength(1));
+                if (confirm) {
+                  final result = harness.effects.effects.first;
+                  await _tapDialogConfirm(tester);
+                  expect(await result, isA<NavigateBack>());
+                } else {
+                  await _tapDialogCancel(tester);
+                  expect(_confirmDialog(), findsNothing);
+                  expect(sent, hasLength(1));
+                  await _openOverflow(tester);
+                }
+              }
+              expect(sent.map((call) => call.operationName), [
+                'BeaconFetchById',
+                'BeaconDeleteById',
+              ]);
+            },
+            responseFor: (call) async {
+              if (call.operationName == 'BeaconDeleteById') {
+                expect(call.variables['id'], _postId);
+                return {
+                  '__typename': 'mutation_root',
+                  'beaconDeleteById': true,
+                };
+              }
+              expect(call.operationName, 'BeaconFetchById');
+              return {
+                '__typename': 'query_root',
+                'beacon_by_pk': _readablePostWire(_author.displayName),
+                'blocked_request_author': <Object>[],
+              };
+            },
+          ).timeout(const Duration(seconds: 15));
+        });
+      },
+    );
+
+    testWidgets(
+      'uses shared menu labels for the addressee’s Leave and About actions',
+      (
+        tester,
+      ) async {
+        await _pumpPost(
+          tester,
+          beacon: _post(),
+          viewer: _reader,
+          viewerRole: BeaconParticipantRoleBits.addressee,
+          surface: kPhoneSurface,
+        );
+        await _openOverflow(tester);
+        expectMenuTones(tester, l10n.postMenuLeave);
+      },
+    );
+
+    for (final (action, menuLabel, title, confirmLabel, viewer, destructive)
+        in [
+          (
+            PostAction.closeNow,
+            l10n.postActionCloseNow,
+            l10n.postCloseNowConfirmTitle,
+            l10n.postActionCloseNow,
+            _author,
+            true,
+          ),
+          (
+            PostAction.leave,
+            l10n.postMenuLeave,
+            l10n.postLeaveConfirmTitle,
+            l10n.postLeaveConfirmAction,
+            _reader,
+            false,
+          ),
+        ]) {
+      testWidgets('$menuLabel runs once after confirm and not on cancel', (
+        tester,
+      ) async {
+        final membership = _PostMembership();
+        await _pumpPost(
+          tester,
+          beacon: _post(),
+          viewer: viewer,
+          viewerRole: viewer == _reader
+              ? BeaconParticipantRoleBits.addressee
+              : null,
+          surface: kPhoneSurface,
+          membershipRepository: membership,
+        );
+        for (final confirm in [false, true]) {
+          await _openOverflow(tester);
+          await tester.tap(find.text(menuLabel));
+          await _settle(tester);
+          expect(membership.calls, isEmpty);
+          await expectSharedConfirm(
+            tester,
+            title: title,
+            cancelLabel: l10n.buttonCancel,
+            confirmLabel: confirmLabel,
+            destructive: destructive,
+          );
+          if (confirm) {
+            await _tapDialogConfirm(tester);
+          } else {
+            await _tapDialogCancel(tester);
+          }
+          final tapped = confirm ? confirmLabel : l10n.buttonCancel;
+          expect(
+            _confirmDialog(),
+            findsNothing,
+            reason: 'after tapping $tapped',
+          );
+          expect(
+            membership.calls,
+            confirm ? [(action, _postId)] : isEmpty,
+            reason: 'after tapping $tapped',
+          );
+        }
+      });
+    }
+
     testWidgets('keeps «О посте», mute, pin and «Жалоба» for a member', (
       tester,
     ) async {
@@ -1207,7 +1610,7 @@ void main() {
         reason: 'no detour through the Forward screen',
       );
 
-      // Closed unused: the invite is dropped again (#454).
+      // Closing an unused invite asks before revoking it.
       await tester.tap(
         find.descendant(
           of: dialog,
@@ -1216,6 +1619,19 @@ void main() {
       );
       await _settle(tester);
       expect(dialog, findsNothing);
+      expect(invitations.deleted, isEmpty);
+      final confirm = find.widgetWithText(
+        TenturaConfirmDialog,
+        l10n.forwardInviteDiscardTitle,
+      );
+      expect(confirm, findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: confirm,
+          matching: find.text(l10n.forwardInviteDiscardConfirm),
+        ),
+      );
+      await _settle(tester);
       expect(invitations.deleted, ['Ipostinvite01']);
     });
 
@@ -1266,25 +1682,44 @@ void main() {
       expect(find.text('Разрешить пересылку'), findsNothing);
     });
 
-    testWidgets('the confirm dialog explains that forwarding cannot be '
-        'switched off again', (tester) async {
-      await _pumpPost(tester, beacon: closed, viewer: _author);
-      await openAllowForwardingConfirm(tester);
+    testWidgets(
+      'shared confirmation explains irreversible forwarding and sends only on confirm',
+      (tester) async {
+        final h = await _pumpPost(
+          tester,
+          beacon: closed,
+          viewer: _author,
+        );
+        await openAllowForwardingConfirm(tester);
 
-      expect(_confirmDialog(), findsOneWidget);
-      expect(_inDialog(find.text('Разрешить пересылку?')), findsOneWidget);
-      expect(
-        _inDialog(
-          find.text(
-            'Любой участник сможет переслать пост людям из своего круга, '
-            'и они смогут участвовать. Выключить это будет нельзя.',
+        await expectSharedConfirm(
+          tester,
+          title: l10n.postAllowForwardingTitle,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postAllowForwardingAction,
+          destructive: false,
+        );
+        expect(_inDialog(find.text('Разрешить пересылку?')), findsOneWidget);
+        expect(
+          _inDialog(
+            find.text(
+              'Любой участник сможет переслать пост людям из своего круга, '
+              'и они смогут участвовать. Выключить это будет нельзя.',
+            ),
           ),
-        ),
-        findsOneWidget,
-      );
-      expect(_inDialog(find.text('Разрешить')), findsOneWidget);
-      expect(_inDialog(find.text('Отмена')), findsOneWidget);
-    });
+          findsOneWidget,
+        );
+        expect(_inDialog(find.text('Разрешить')), findsOneWidget);
+        expect(_inDialog(find.text('Отмена')), findsOneWidget);
+        expect(h.repository.openForwardingCalls, isEmpty);
+        await _tapDialogCancel(tester);
+        expect(_confirmDialog(), findsNothing);
+        expect(h.repository.openForwardingCalls, isEmpty);
+        await openAllowForwardingConfirm(tester);
+        await _tapDialogConfirm(tester);
+        expect(h.repository.openForwardingCalls, [_postId]);
+      },
+    );
 
     testWidgets('opens forwarding only after the author confirms', (
       tester,

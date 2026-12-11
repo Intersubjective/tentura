@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../domain/entity/context_selection.dart';
 import '../bloc/context_cubit.dart';
 import '../dialog/context_add_dialog.dart';
-import '../dialog/context_remove_dialog.dart';
 
 class ContextDropDown extends StatelessWidget {
   const ContextDropDown({super.key});
@@ -54,9 +54,13 @@ class ContextDropDown extends StatelessWidget {
                         icon: const Icon(Icons.delete_forever),
                         tooltip: L10n.of(context)?.buttonDelete,
                         onPressed: () async {
-                          final needDelete = await ContextRemoveDialog.show(
-                            context,
-                            contextName: e,
+                          final needDelete = await TenturaConfirmDialog.show(
+                            context: context,
+                            title: l10n.labelConfirmation,
+                            content: l10n.topicRemovalMessage(e),
+                            useRootNavigator: true,
+                            confirmLabel: l10n.buttonYes,
+                            cancelLabel: l10n.buttonCancel,
                           );
                           if (needDelete ?? false) {
                             await contextCubit.delete(e);

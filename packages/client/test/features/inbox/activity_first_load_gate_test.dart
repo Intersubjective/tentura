@@ -50,6 +50,8 @@ import '../updates/support/noop_invite_setup_port.dart';
 import 'inbox_case_test.dart'
     show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
 import '../../support/noop_attention_actor_profiles.dart';
+import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 
 class _HarnessRouter extends Mock implements StackRouter {
   PageRouteInfo? lastPush;
@@ -194,8 +196,10 @@ Future<void> _pumpInbox(
   required _ControlledAttentionRepo attentionRepo,
   required _HarnessRouter router,
   _DelayedJoinedProfile? joinedProfile,
+  Size logicalSize = const Size(800, 800),
+  Locale locale = const Locale('en'),
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
-  const logicalSize = Size(800, 800);
   tester.view.physicalSize = logicalSize;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -297,12 +301,12 @@ Future<void> _pumpInbox(
           BlocProvider(create: (_) => ScreenCubit.local()),
         ],
         child: MaterialApp(
-          locale: const Locale('en'),
+          locale: locale,
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
-            data: MediaQueryData(size: logicalSize),
+            data: MediaQueryData(size: logicalSize, textScaler: textScaler),
             child: const TenturaResponsiveScope(child: InboxScreen()),
           ),
         ),
@@ -432,6 +436,33 @@ class _DelayedJoinedProfile
 }
 
 void main() {
+  testWidgets(
+    'Roboto Flex typography fits the loaded Activity screen on a Russian phone',
+    (tester) async {
+      await tester.runAsync(loadBundledBodyFont);
+      final repo = _ControlledAttentionRepo();
+      await _pumpInbox(
+        tester,
+        attentionRepo: repo,
+        router: _HarnessRouter(),
+        logicalSize: kPhoneSurface,
+        locale: const Locale('ru'),
+        textScaler: const TextScaler.linear(1.3),
+      );
+      _finishOffers(repo);
+      _finishFeed(repo);
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 16),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 10),
+      );
+
+      expect(find.text('Repair the garden gate'), findsOneWidget);
+      expect(find.text(lookupL10n(const Locale('ru')).inbox), findsOneWidget);
+      expectRussianPhoneTypography(tester, find.byType(InboxScreen));
+    },
+  );
+
   group('Activity first load', () {
     testWidgets(
       'reveals a joined person in the final card layout without a placeholder name',

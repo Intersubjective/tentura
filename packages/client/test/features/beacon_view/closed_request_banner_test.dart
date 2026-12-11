@@ -8,6 +8,8 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/closed_request_banner.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/notice_expectations.dart';
+
 Beacon _beacon({required BeaconStatus status}) => Beacon(
   id: 'B1',
   title: 't',
@@ -50,4 +52,47 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'a closed Request shows a neutral card notice on a Russian phone',
+    (
+      tester,
+    ) async {
+      await useRussianNoticePhone(tester);
+      final l10n = lookupL10n(const Locale('ru'));
+
+      Future<void> pump(Beacon beacon) => tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          theme: TenturaTheme.light(),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          builder: noticePhoneMediaQuery,
+          home: TenturaResponsiveScope(
+            child: Scaffold(body: ClosedRequestBanner(beacon: beacon)),
+          ),
+        ),
+      );
+
+      final title = find.text(l10n.requestClosedBannerTitle);
+      final message = find.text(l10n.requestClosedBannerBody);
+      await pump(open);
+      expect(findNotice(), findsNothing);
+      expect(title, findsNothing);
+      expect(message, findsNothing);
+
+      await pump(closed);
+      expect(title, findsOneWidget);
+      expect(message, findsOneWidget);
+      expectNoticeCopyFits(tester, find.byType(ClosedRequestBanner));
+      final notice = expectWrappedNotice(
+        tester,
+        message: message,
+        wrapper: TenturaTechCard,
+        tone: TenturaTone.neutral,
+        icon: Icons.lock_outline,
+      );
+      expect(find.descendant(of: notice, matching: title), findsOneWidget);
+    },
+  );
 }

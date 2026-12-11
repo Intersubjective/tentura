@@ -570,9 +570,25 @@ void main() {
               (widget) => widget is Checkbox && widget.semanticLabel == name,
             );
 
-            for (final name in [...existingNames, newcomer]) {
+            final contactList = find
+                .descendant(
+                  of: find.byType(CustomScrollView).hitTestable(),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+            Future<void> searchAndReveal(String name) async {
               await tester.enterText(search, name);
               await tester.pumpAndSettle();
+              await tester.scrollUntilVisible(
+                checkbox(name),
+                60,
+                scrollable: contactList,
+              );
+              await tester.pumpAndSettle();
+            }
+
+            for (final name in [...existingNames, newcomer]) {
+              await searchAndReveal(name);
               final row = find
                   .ancestor(of: checkbox(name), matching: find.byType(Row))
                   .first;
@@ -589,8 +605,7 @@ void main() {
             }
 
             // A replay of this exact placeholder ID must consume no extra slot.
-            await tester.enterText(search, existing);
-            await tester.pumpAndSettle();
+            await searchAndReveal(existing);
             await people.tap(checkbox(existing));
             await people.tap(find.text(people.l10n.contactImportAction));
             expect(
@@ -1087,6 +1102,7 @@ class _PeopleOpenFlow {
   Future<void> tap(Finder finder) => refreshes.observe(() async {
     expect(finder, findsOneWidget);
     await tester.ensureVisible(finder);
+    await tester.pump();
     await tester.tap(finder);
     await tester.pumpAndSettle();
   });

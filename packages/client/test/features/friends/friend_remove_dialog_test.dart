@@ -8,8 +8,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_theme.dart';
-import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
+import 'package:tentura/features/friends/ui/dialog/friend_removal_confirmation.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 /// The engine-visible node that scopes and names the dialog route.
@@ -43,11 +42,7 @@ Future<void> _openDialog(WidgetTester tester, String locale) async {
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => FriendRemoveDialog.show(
-              context,
-              profile: const Profile(id: 'U1', displayName: 'Vadim'),
-              onRemove: () async {},
-            ),
+            onPressed: () => showFriendRemovalConfirmation(context, 'Vadim'),
             child: const Text('open'),
           ),
         ),
@@ -101,23 +96,10 @@ void main() {
     ('ru', 'Перестать доверять пользователю Vadim?', 'Перестать доверять'),
   ]) {
     testWidgets('asks to stop trusting ($locale)', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          locale: Locale(locale),
-          home: Scaffold(
-            body: FriendRemoveDialog(
-              profile: const Profile(id: 'U1', displayName: 'Vadim'),
-              onRemove: () async {},
-            ),
-          ),
-        ),
-      );
+      await _openDialog(tester, locale);
 
       expect(find.text(title), findsOneWidget);
-      expect(find.widgetWithText(TextButton, confirm), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, confirm), findsOneWidget);
     });
   }
 }

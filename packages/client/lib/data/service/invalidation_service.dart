@@ -311,19 +311,18 @@ class InvalidationService implements RealtimeSyncPort {
       connectionEpoch: transportStatus.connectionEpoch,
       phase: _connectionPhase(transportStatus.phase),
     );
-    if (_connectionStatusSubject.value != status) {
-      _connectionStatusSubject.add(status);
-    }
+    if (_connectionStatusSubject.value == status) return;
+    _connectionStatusSubject.add(status);
 
-    if (transportStatus.phase != RealtimeTransportPhase.authenticated ||
-        transportStatus.accountId == null) {
+    final accountId = status.accountId;
+    if (!status.isAuthenticated || accountId == null) {
       return;
     }
     if (_hasAuthenticatedCurrentAccount) {
       _trace('catch_up reconnect epoch=${transportStatus.connectionEpoch}');
       _catchUpController.add(
         RealtimeCatchUp(
-          accountId: transportStatus.accountId!,
+          accountId: accountId,
           connectionEpoch: transportStatus.connectionEpoch,
           reason: transportStatus.cause == RealtimeReconnectCause.pongTimeout
               ? RealtimeCatchUpReason.pongTimeout
@@ -338,6 +337,14 @@ class InvalidationService implements RealtimeSyncPort {
   void requestCatchUp(RealtimeCatchUpReason reason) {
     final accountId = _activeAccountId;
     if (accountId == null) return;
+    // During an established account's outage the authenticated reconnect
+    // refreshes every active projection, including any lifecycle requests.
+    if (_hasAuthenticatedCurrentAccount &&
+        !_connectionStatusSubject.value.isAuthenticated &&
+        (reason == RealtimeCatchUpReason.appResumed ||
+            reason == RealtimeCatchUpReason.webVisibilityRestored)) {
+      return;
+    }
     _catchUpController.add(
       RealtimeCatchUp(
         accountId: accountId,
@@ -613,8 +620,11 @@ class InvalidationService implements RealtimeSyncPort {
   ) {
     final latestByGeneration = <(String, int), RealtimeCatchUp>{};
     for (final catchUp in batch) {
-      latestByGeneration[(catchUp.accountId, catchUp.connectionEpoch)] =
-          catchUp;
+      final key = (catchUp.accountId, catchUp.connectionEpoch);
+      // A lifecycle request in the same batch still belongs to recovery.
+      if (catchUp.isReconnect || latestByGeneration[key]?.isReconnect != true) {
+        latestByGeneration[key] = catchUp;
+      }
     }
     return latestByGeneration.values;
   }

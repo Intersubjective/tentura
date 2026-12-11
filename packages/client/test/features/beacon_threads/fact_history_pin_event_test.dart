@@ -163,8 +163,15 @@ void main() {
           final pinActorLine = actorLines.last;
           expect(panel.height, greaterThan(minHeight));
           expect(panel.height, lessThanOrEqualTo(0.9 * size.height));
+          expect(title, findsOneWidget);
+          final titleBounds = tester.getRect(title);
+          expect(_contains(panel, titleBounds), isTrue);
+          expect(
+            titleBounds.bottom,
+            lessThanOrEqualTo(viewport().top),
+            reason: 'The sheet title belongs above the scrolling timeline.',
+          );
           for (final target in [
-            title,
             revisionActor,
             revisionBody,
             pinActorLine,
@@ -177,24 +184,17 @@ void main() {
             );
           }
 
-          // The pin is the final row and this fact has no origin footer.
-          // Text lower than its actor line belongs to the pin's details.
-          final rowText = find.descendant(
+          final pinDetails = find.descendant(
             of: scrollable,
-            matching: find.byWidgetPredicate((widget) {
-              if (widget is! RichText) return false;
-              final text = widget.text.toPlainText().trim();
-              return text.isNotEmpty && text != pinActor;
-            }),
+            matching: find.text('Факт закреплён', findRichText: true),
           );
-          bool visibleBelowActor() {
+          bool pinDetailsVisible() {
+            if (pinDetails.evaluate().length != 1) return false;
             final actorBottom = tester.getBottomLeft(pinActorLine).dy;
-            return rowText.evaluate().any((element) {
-              final rect = tester.getRect(find.byWidget(element.widget));
-              return rect.top >= actorBottom &&
-                  rect.bottom > actorBottom &&
-                  _contains(viewport(), rect);
-            });
+            final rect = tester.getRect(pinDetails);
+            return rect.top >= actorBottom &&
+                rect.bottom > actorBottom &&
+                _contains(viewport(), rect);
           }
 
           for (var attempt = 0; attempt < 5; attempt++) {
@@ -216,16 +216,17 @@ void main() {
               );
             }
             await tester.pumpAndSettle();
-            if (visibleBelowActor()) break;
+            if (pinDetailsVisible()) break;
           }
           expect(tester.takeException(), isNull);
           expect(inSheet(find.byType(ErrorWidget)), findsNothing);
+          expect(tester.getRect(title), titleBounds);
           expect(
-            visibleBelowActor(),
+            pinDetailsVisible(),
             isTrue,
             reason:
-                'The second row ends at its actor line. '
-                'Content below that line must be fully visible after $input.',
+                'The pin label must be fully visible below its actor '
+                'after $input.',
           );
         },
       );

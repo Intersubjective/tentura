@@ -23,7 +23,6 @@ import 'package:tentura/ui/widget/tentura_selection_area.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 
-import 'package:tentura/features/friends/ui/dialog/friend_remove_dialog.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/people_tags/ui/widget/mutual_trust_tag_suggestion.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -34,6 +33,7 @@ import '../bloc/profile_view_cubit.dart';
 import '../dialog/edit_capabilities_dialog.dart';
 import 'mutual_friends_button.dart';
 import 'profile_info_sheet.dart';
+import 'profile_view_app_bar.dart' show confirmAndRemoveProfileFriend;
 import 'seen_helping_with_strip.dart';
 
 class ProfileViewBody extends StatelessWidget {
@@ -231,10 +231,10 @@ class _ProfileTrustRelationLine extends StatelessWidget {
         onChanged: (on) => on
             ? unawaited(cubit.addFriend())
             : unawaited(
-                FriendRemoveDialog.show(
+                confirmAndRemoveProfileFriend(
                   context,
-                  profile: profile,
-                  onRemove: cubit.removeFriend,
+                  cubit,
+                  profile.shownName,
                 ),
               ),
       ),

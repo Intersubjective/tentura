@@ -26,6 +26,7 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import '../../support/typography_expectations.dart';
 
 const _peerId = 'ada';
 const _peerGraphId = 'fp:ada';
@@ -235,6 +236,7 @@ Matcher _contactOnlyCopy(Locale locale) => allOf(
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   final scheme = TenturaTheme.light().colorScheme;
   for (final rtl in [false, true]) {
     test(

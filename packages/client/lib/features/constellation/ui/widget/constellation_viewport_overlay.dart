@@ -1067,7 +1067,7 @@ class _ConstellationViewportOverlayState
                           isOnMap: nodeByGraphId.containsKey,
                         ),
                         dimmedGraphIds: dimmedGraphIds,
-                        accentColor: Theme.of(context).colorScheme.secondary,
+                        accentColor: context.fieldColors.selectionRing,
                       ),
                     ),
                     Positioned.fill(
@@ -1134,7 +1134,7 @@ class _LabelPlate extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: BorderRadius.circular(tt.buttonRadius),
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: context.fieldColors.labelPlateHairline),
       ),
       child: Padding(
         padding: padding,

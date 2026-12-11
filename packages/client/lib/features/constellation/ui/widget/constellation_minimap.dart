@@ -290,7 +290,9 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerHigh,
-                        border: Border.all(color: scheme.outlineVariant),
+                        border: Border.all(
+                          color: context.fieldColors.labelPlateHairline,
+                        ),
                       ),
                       child: ClipRect(
                         child: _MinimapContent(
@@ -299,7 +301,6 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
                           beacons: _beacons,
                           viewer: _viewer,
                           frame: frame,
-                          scheme: scheme,
                         ),
                       ),
                     ),
@@ -320,7 +321,6 @@ class _MinimapContent extends StatelessWidget {
     required this.beacons,
     required this.viewer,
     required this.frame,
-    required this.scheme,
   });
 
   final ConstellationMinimapProjection projection;
@@ -328,11 +328,11 @@ class _MinimapContent extends StatelessWidget {
   final List<Offset> beacons;
   final Offset? viewer;
   final LRect? frame;
-  final ColorScheme scheme;
 
   @override
   Widget build(BuildContext context) {
     final frame = this.frame;
+    final field = context.fieldColors;
     return Stack(
       children: [
         Positioned.fill(
@@ -341,8 +341,8 @@ class _MinimapContent extends StatelessWidget {
               projection: projection,
               people: [...people, ...beacons],
               viewer: viewer,
-              personColor: scheme.primary,
-              viewerColor: scheme.tertiary,
+              personColor: field.minimapDot,
+              viewerColor: field.viewer,
             ),
           ),
         ),
@@ -356,7 +356,7 @@ class _MinimapContent extends StatelessWidget {
               key: const Key('constellation.minimap.frame'),
               decoration: BoxDecoration(
                 border: Border.all(
-                  color: scheme.primary,
+                  color: field.minimapViewport,
                   width: _minimapFrameStrokeWidth,
                 ),
               ),

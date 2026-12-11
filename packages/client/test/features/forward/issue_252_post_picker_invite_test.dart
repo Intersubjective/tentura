@@ -333,6 +333,7 @@ void main() {
           expect(create.state.draftId, isNotEmpty);
 
           await tester.ensureVisible(_invite(l10n));
+          await tester.pump();
           await tester.tap(_invite(l10n));
           await _settle(tester);
 
@@ -353,8 +354,10 @@ void main() {
           );
           final request = locale.languageCode == 'ru' ? 'запрос' : 'request';
           for (final text in [prompt.title, prompt.content]) {
-            expect(text.toLowerCase(), matches(post));
-            expect(text.toLowerCase(), isNot(contains(request)));
+            expect(
+              text?.toLowerCase(),
+              allOf(matches(post), isNot(contains(request))),
+            );
           }
           expect(
             prompt.title,

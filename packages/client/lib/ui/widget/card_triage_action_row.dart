@@ -10,8 +10,7 @@ import 'package:tentura/ui/widget/one_node_button.dart';
 const double kCardTriageActionRowNarrowMaxWidth = 380;
 const double _kCardTriageActionRowIconOnlyMaxWidth = 96;
 
-/// Triage actions for beacon cards: Offer Help primary, Forward outlined, optional
-/// tertiary action on the right.
+/// Triage actions for beacon cards with Offer Help, Forward, and a trailing action.
 class CardTriageActionRow extends StatelessWidget {
   const CardTriageActionRow({
     this.onForward,
@@ -28,7 +27,7 @@ class CardTriageActionRow extends StatelessWidget {
   final String? secondaryLabel;
   final IconData? secondaryIcon;
 
-  /// Shown for icon-only tertiary (a11y / long-press hint).
+  /// Shown for the icon-only trailing action (a11y / long-press hint).
   final String? secondaryTooltip;
 
   final Future<void> Function()? onSecondary;
@@ -110,22 +109,22 @@ class CardTriageActionRow extends StatelessWidget {
       ),
     );
 
-    final tertiaryStyle = TextButton.styleFrom(
+    final trailingActionStyle = TextButton.styleFrom(
       foregroundColor: scheme.onSurfaceVariant,
       textStyle: actionLabelStyle.copyWith(color: scheme.onSurfaceVariant),
       visualDensity: VisualDensity.compact,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
     );
 
-    Widget? tertiary;
+    Widget? trailingAction;
     if (hasSecondary) {
       Future<void> onTap() async {
         await onSecondary?.call();
       }
 
       if (secondaryIcon != null && secondaryLabel != null) {
-        tertiary = TextButton.icon(
-          style: tertiaryStyle,
+        trailingAction = TextButton.icon(
+          style: trailingActionStyle,
           onPressed: () async {
             await onTap();
           },
@@ -138,7 +137,7 @@ class CardTriageActionRow extends StatelessWidget {
         );
       } else if (secondaryIcon != null) {
         final tip = secondaryTooltip?.trim();
-        tertiary = OneNodeButton(
+        trailingAction = OneNodeButton(
           identifier: TestIds.inboxDismiss,
           enabled: true,
           // Never an unnamed button, even without a tooltip.
@@ -161,8 +160,8 @@ class CardTriageActionRow extends StatelessWidget {
           ),
         );
       } else {
-        tertiary = TextButton(
-          style: tertiaryStyle,
+        trailingAction = TextButton(
+          style: trailingActionStyle,
           onPressed: () async {
             await onTap();
           },
@@ -176,7 +175,7 @@ class CardTriageActionRow extends StatelessWidget {
     }
 
     Widget compactLayout() {
-      final tertiaryButton = tertiary;
+      final trailingButton = trailingAction;
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -187,23 +186,23 @@ class CardTriageActionRow extends StatelessWidget {
             if (hasForward || hasSecondary) SizedBox(height: tt.tightGap),
           ],
           if (hasForward &&
-              tertiaryButton != null &&
+              trailingButton != null &&
               secondaryIcon != null &&
               secondaryLabel == null)
             Row(
               children: [
                 Expanded(child: forwardBtn!),
                 SizedBox(width: tt.rowGap),
-                tertiaryButton,
+                trailingButton,
               ],
             )
           else ...[
             if (hasForward) forwardBtn!,
-            if (tertiaryButton != null) ...[
+            if (trailingButton != null) ...[
               if (hasForward) SizedBox(height: tt.tightGap),
               Align(
                 alignment: Alignment.centerLeft,
-                child: tertiaryButton,
+                child: trailingButton,
               ),
             ],
           ],
@@ -222,9 +221,9 @@ class CardTriageActionRow extends StatelessWidget {
             ],
           ] else if (hasForward)
             forwardBtn!,
-          if (hasSecondary && tertiary != null) ...[
+          if (hasSecondary && trailingAction != null) ...[
             const SizedBox(width: kSpacingSmall),
-            tertiary,
+            trailingAction,
           ],
         ],
       );
@@ -277,7 +276,7 @@ class CardTriageActionRow extends StatelessWidget {
               color: tt.info,
               onPressed: onForward!,
             ),
-          if (hasSecondary && tertiary != null) ...[
+          if (hasSecondary && trailingAction != null) ...[
             SizedBox(height: tt.tightGap),
             iconButton(
               icon: secondaryIcon ?? Icons.more_horiz,

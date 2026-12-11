@@ -55,14 +55,16 @@ Future<void> _pump(
           data: const MediaQueryData(size: Size(360, 200)),
           child: TenturaResponsiveScope(
             child: Scaffold(
-              body: UpdatesFeedTile(
-                receipt: _receipt(),
-                actor: _anna,
-                onTap: () {},
-                onMarkSeen: () {},
-                onMarkUnseen: () {},
-                activityRow: activityRow,
-                onDismiss: activityRow ? () {} : null,
+              body: SingleChildScrollView(
+                child: UpdatesFeedTile(
+                  receipt: _receipt(),
+                  actor: _anna,
+                  onTap: () {},
+                  onMarkSeen: () {},
+                  onMarkUnseen: () {},
+                  activityRow: activityRow,
+                  onDismiss: activityRow ? () {} : null,
+                ),
               ),
             ),
           ),

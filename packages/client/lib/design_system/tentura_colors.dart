@@ -17,14 +17,13 @@ typedef TenturaSwatch = CapabilitySwatch;
 /// ## Re-theming
 ///
 /// * **Change the brand colour:** edit [brand], [onBrand], [brandContainer],
-///   [onBrandContainer] and [brandBorder] in [light] and [dark]. Buttons,
-///   links, selection, focus, nav indicators, outgoing chat bubbles and the
-///   "info" tone all follow.
-/// * **Change the neutral feel** (cool slate today): edit the surface, border
-///   and text tiers.
+///   and [onBrandContainer] in [light] and [dark]. [brandBorder] blends the
+///   brand over the card automatically. Primary actions, links, focus,
+///   outgoing chat bubbles and the "info" tone all follow.
+/// * **Change the neutral feel:** edit the surface, divider, and text roles.
 /// * Keep contrast: `text`/`textMuted`/`textFaint` ≥ 4.5:1 on [bg] and
-///   [surface]; `textMuted`/`textFaint` also on [surfaceSunken] and on a
-///   hovered row (onSurface at 8% over [surface]);
+///   [card]; `textMuted`/`textFaint` also on [inset] and on a
+///   hovered row (onSurface at 8% over [card]);
 ///   `onBrand` ≥ 4.5:1 on [brand]; each `on*Container` ≥ 4.5:1 on its
 ///   container. `test/design_system/tentura_color_palette_test.dart` enforces
 ///   this, so a palette edit that breaks readability fails CI.
@@ -36,14 +35,35 @@ class TenturaColorPalette {
     required this.onBrand,
     required this.brandContainer,
     required this.onBrandContainer,
-    required this.brandBorder,
     required this.bg,
-    required this.surface,
-    required this.surfaceSunken,
-    required this.surfaceSunkenStrong,
-    required this.border,
-    required this.borderSubtle,
-    required this.borderStrong,
+    required this.card,
+    required this.inset,
+    required this.insetStrong,
+    required this.frame,
+    required this.navSurface,
+    required this.navDivider,
+    required this.paneBorder,
+    required this.divider,
+    required this.chipInCard,
+    required this.photoHairline,
+    required this.icon,
+    required this.outline,
+    required this.outlineVariant,
+    required this.addTagOutline,
+    required this.selection,
+    required this.onSelection,
+    required this.attention,
+    required this.onAttention,
+    required this.attentionContainer,
+    required this.onAttentionContainer,
+    required this.attentionInset,
+    required this.attentionInsetBorder,
+    required this.attentionCounter,
+    required this.onAttentionCounter,
+    required this.neutralCounter,
+    required this.onNeutralCounter,
+    required this.finishedTile,
+    required this.onFinishedTile,
     required this.text,
     required this.textMuted,
     required this.textFaint,
@@ -72,14 +92,14 @@ class TenturaColorPalette {
   /// Text / icons on [brand].
   final Color onBrand;
 
-  /// Tonal fills: secondary buttons, nav indicator, outgoing chat bubble.
+  /// Brand-toned fills such as the outgoing chat bubble.
   final Color brandContainer;
 
   /// Text / icons on [brandContainer].
   final Color onBrandContainer;
 
   /// Hairline that marks "mine" / brand-tinted outlines.
-  final Color brandBorder;
+  Color get brandBorder => Color.alphaBlend(brand.withValues(alpha: 0.4), card);
 
   // --- Neutrals --------------------------------------------------------------
 
@@ -87,31 +107,57 @@ class TenturaColorPalette {
   final Color bg;
 
   /// Cards, sheets, dialogs, bars.
-  final Color surface;
+  final Color card;
 
-  /// Recessed fills on [surface]: incoming bubbles, inputs, hover.
-  final Color surfaceSunken;
+  /// Recessed fills for incoming bubbles, inputs, and hover.
+  final Color inset;
 
-  /// Stronger recessed fill: tracks, skeletons, avatar fallback.
-  final Color surfaceSunkenStrong;
+  /// Stronger recessed fill for tracks, skeletons, and avatar fallback.
+  final Color insetStrong;
 
-  /// Card and field borders.
-  final Color border;
+  final Color frame;
+  final Color navSurface;
+  final Color navDivider;
+  final Color paneBorder;
+  final Color divider;
+  final Color chipInCard;
+  final Color photoHairline;
+  final Color icon;
 
-  /// Dividers inside a card.
-  final Color borderSubtle;
+  /// M3 control frame and its quieter decorative counterpart.
+  final Color outline;
+  final Color outlineVariant;
+  final Color addTagOutline;
 
-  /// Emphasised outlines (outlined buttons, unselected controls' frames).
-  final Color borderStrong;
+  Color get border => divider;
+  Color get borderSubtle => divider;
+  Color get borderStrong => outline;
+
+  final Color selection;
+  final Color onSelection;
+
+  /// An action or status that needs the viewer's decision.
+  final Color attention;
+  final Color onAttention;
+  final Color attentionContainer;
+  final Color onAttentionContainer;
+  final Color attentionInset;
+  final Color attentionInsetBorder;
+  final Color attentionCounter;
+  final Color onAttentionCounter;
+  final Color neutralCounter;
+  final Color onNeutralCounter;
+  final Color finishedTile;
+  final Color onFinishedTile;
 
   final Color text;
 
-  /// Secondary text (≥ 4.5:1 on [bg], [surface] and [surfaceSunken]).
+  /// Secondary text (≥ 4.5:1 on [bg], [card] and [inset]).
   final Color textMuted;
 
   /// Tertiary text — hints, timestamps, day headers, card meta — and
   /// decorative glyphs. It is used for text, so it keeps ≥ 4.5:1 on [bg],
-  /// [surface], [surfaceSunken] and a hovered row (WCAG 1.4.3); it stays
+  /// [card], [inset] and a hovered row (WCAG 1.4.3); it stays
   /// lighter than [textMuted]. Use it opaque — no extra alpha on top.
   final Color textFaint;
 
@@ -138,6 +184,11 @@ class TenturaColorPalette {
 
   /// Alias: info tone == brand.
   Color get info => brand;
+
+  /// Ink for person-path edges on the Field canvas.
+  Color get graphEdgePath => brightness == Brightness.dark
+      ? const Color(0xFF94A3B8)
+      : const Color(0xFF52637A);
 
   /// Outline for private Field entries without a Tentura account.
   Color get graphPhantomAccent => brightness == Brightness.dark
@@ -176,29 +227,25 @@ class TenturaColorPalette {
     primaryContainer: brandContainer,
     onPrimaryContainer: onBrandContainer,
     primaryFixed: brandContainer,
-    primaryFixedDim: brandBorder,
+    primaryFixedDim: brandContainer,
     onPrimaryFixed: onBrandContainer,
     onPrimaryFixedVariant: onBrandContainer,
-    // Secondary = the brand's tonal tier: Filled.tonal buttons, selected
-    // chips / segments. Keeps every "selected" and "secondary action" fill in
-    // one hue family instead of a seed-derived grey-blue.
     secondary: brand,
     onSecondary: onBrand,
-    secondaryContainer: brandContainer,
-    onSecondaryContainer: onBrandContainer,
-    secondaryFixed: brandContainer,
-    secondaryFixedDim: brandBorder,
-    onSecondaryFixed: onBrandContainer,
-    onSecondaryFixedVariant: onBrandContainer,
-    // Tertiary = positive outcome ("enough help", "useful").
-    tertiary: good,
-    onTertiary: surface,
-    tertiaryContainer: goodContainer,
-    onTertiaryContainer: onGoodContainer,
-    tertiaryFixed: goodContainer,
-    tertiaryFixedDim: goodContainer,
-    onTertiaryFixed: onGoodContainer,
-    onTertiaryFixedVariant: onGoodContainer,
+    secondaryContainer: selection,
+    onSecondaryContainer: onSelection,
+    secondaryFixed: selection,
+    secondaryFixedDim: selection,
+    onSecondaryFixed: onSelection,
+    onSecondaryFixedVariant: onSelection,
+    tertiary: attention,
+    onTertiary: onAttention,
+    tertiaryContainer: attentionContainer,
+    onTertiaryContainer: onAttentionContainer,
+    tertiaryFixed: attentionContainer,
+    tertiaryFixedDim: attentionContainer,
+    onTertiaryFixed: onAttentionContainer,
+    onTertiaryFixedVariant: onAttentionContainer,
     error: danger,
     onError: onDanger,
     errorContainer: dangerContainer,
@@ -206,22 +253,24 @@ class TenturaColorPalette {
     surface: bg,
     onSurface: text,
     onSurfaceVariant: textMuted,
-    surfaceDim: surfaceSunken,
-    surfaceBright: surface,
-    surfaceContainerLowest: surface,
-    surfaceContainerLow: surface,
-    surfaceContainer: surface,
-    surfaceContainerHigh: surfaceSunken,
-    surfaceContainerHighest: surfaceSunkenStrong,
-    // Tentura convention (pre-dates this palette): `outline` is the light card
-    // hairline, `outlineVariant` the stronger frame.
-    outline: border,
-    outlineVariant: borderStrong,
+    surfaceDim: inset,
+    surfaceBright: card,
+    surfaceContainerLowest: card,
+    surfaceContainerLow: card,
+    surfaceContainer: card,
+    surfaceContainerHigh: inset,
+    surfaceContainerHighest: insetStrong,
+    outline: outline,
+    outlineVariant: outlineVariant,
     shadow: scrim,
     scrim: scrim,
-    inverseSurface: text,
-    onInverseSurface: bg,
-    inversePrimary: brandBorder,
+    inverseSurface: brightness == Brightness.light
+        ? const Color(0xFF2D3135)
+        : const Color(0xFFE0E2E8),
+    onInverseSurface: brightness == Brightness.light
+        ? const Color(0xFFEEF1F6)
+        : const Color(0xFF2D3135),
+    inversePrimary: brightness == Brightness.light ? dark.brand : light.brand,
     surfaceTint: Colors.transparent,
   );
 
@@ -231,64 +280,77 @@ class TenturaColorPalette {
 
   static const light = TenturaColorPalette(
     brightness: Brightness.light,
-    brand: Color(0xFF0369A1),
+    brand: Color(0xFF006493),
     onBrand: Color(0xFFFFFFFF),
-    brandContainer: Color(0xFFE0F2FE),
-    onBrandContainer: Color(0xFF075985),
-    brandBorder: Color(0xFFBAE6FD),
-    bg: Color(0xFFF8FAFC),
-    surface: Color(0xFFFFFFFF),
-    surfaceSunken: Color(0xFFF1F5F9),
-    surfaceSunkenStrong: Color(0xFFE2E8F0),
-    border: Color(0xFFE2E8F0),
-    borderSubtle: Color(0xFFF1F5F9),
-    borderStrong: Color(0xFFCBD5E1),
-    text: Color(0xFF0F172A),
-    textMuted: Color(0xFF52637A),
-    textFaint: Color(0xFF5C6C82),
+    brandContainer: Color(0xFFC9E6FF),
+    onBrandContainer: Color(0xFF001E30),
+    bg: Color(0xFFEFF3F8),
+    card: Color(0xFFFFFFFF),
+    inset: Color(0xFFE3E9F0),
+    insetStrong: Color(0xFFD3DCE5),
+    frame: Color(0xFFDDE4EC),
+    navSurface: Color(0xFFFFFFFF),
+    navDivider: Color(0xFFD3DCE5),
+    paneBorder: Color(0xFFD5DEE8),
+    divider: Color(0xFFE3E9F0),
+    chipInCard: Color(0xFFE3E9F0),
+    photoHairline: Color(0x0F000000),
+    icon: Color(0xFF46515B),
+    outline: Color(0xFF71787E),
+    outlineVariant: Color(0xFFC1C7CE),
+    addTagOutline: Color(0xFF7A848E),
+    selection: Color(0xFFD2E5F5),
+    onSelection: Color(0xFF0C1D29),
+    attention: Color(0xFFA8361C),
+    onAttention: Color(0xFFFFFFFF),
+    attentionContainer: Color(0xFFFFDBD1),
+    onAttentionContainer: Color(0xFF3A0B01),
+    attentionInset: Color(0xFFFFF1EC),
+    attentionInsetBorder: Colors.transparent,
+    attentionCounter: Color(0xFFFFDAD1),
+    onAttentionCounter: Color(0xFF7C2410),
+    neutralCounter: Color(0xFFE3E9F0),
+    onNeutralCounter: Color(0xFF40484F),
+    finishedTile: Color(0xFFE3E9F0),
+    onFinishedTile: Color(0xFF52606D),
+    text: Color(0xFF181C20),
+    textMuted: Color(0xFF465563),
+    textFaint: Color(0xFF586673),
     good: Color(0xFF047857),
-    goodContainer: Color(0xFFD1FAE5),
-    onGoodContainer: Color(0xFF065F46),
+    goodContainer: Color(0xFFB7F1C4),
+    onGoodContainer: Color(0xFF00210C),
     warn: Color(0xFFB45309),
     warnContainer: Color(0xFFFEF3C7),
     onWarnContainer: Color(0xFF92400E),
-    danger: Color(0xFFBE123C),
+    danger: Color(0xFFBA1A1A),
     onDanger: Color(0xFFFFFFFF),
-    dangerContainer: Color(0xFFFFE4E6),
-    onDangerContainer: Color(0xFF9F1239),
+    dangerContainer: Color(0xFFFFDAD6),
+    onDangerContainer: Color(0xFF410002),
     scrim: Color(0xFF000000),
     avatarHues: [
       TenturaSwatch(
-        container: Color(0xFFE0F2FE),
-        onContainer: Color(0xFF075985),
+        container: Color(0xFFD5E3FF),
+        onContainer: Color(0xFF001B3C),
       ),
       TenturaSwatch(
-        container: Color(0xFFE0E7FF),
-        onContainer: Color(0xFF3730A3),
+        container: Color(0xFFC4E7FF),
+        onContainer: Color(0xFF001E2E),
       ),
       TenturaSwatch(
-        container: Color(0xFFEDE9FE),
-        onContainer: Color(0xFF5B21B6),
+        container: Color(0xFFE1E0FF),
+        onContainer: Color(0xFF16134A),
       ),
       TenturaSwatch(
-        container: Color(0xFFFCE7F3),
-        onContainer: Color(0xFF9D174D),
+        container: Color(0xFFF7DCFF),
+        onContainer: Color(0xFF2E1A36),
       ),
       TenturaSwatch(
-        container: Color(0xFFFEF3C7),
-        onContainer: Color(0xFF92400E),
+        container: Color(0xFFCDE8E1),
+        onContainer: Color(0xFF05201C),
       ),
       TenturaSwatch(
-        container: Color(0xFFD1FAE5),
-        onContainer: Color(0xFF065F46),
-      ),
-      TenturaSwatch(
-        container: Color(0xFFCCFBF1),
-        onContainer: Color(0xFF115E59),
-      ),
-      TenturaSwatch(
-        container: Color(0xFFFFEDD5),
-        onContainer: Color(0xFF9A3412),
+        container: Color(0xFFC9E6FF),
+        onContainer: Color(0xFF001E30),
       ),
     ],
     capabilities: TenturaCapabilityColors(
@@ -333,64 +395,77 @@ class TenturaColorPalette {
 
   static const dark = TenturaColorPalette(
     brightness: Brightness.dark,
-    brand: Color(0xFF38BDF8),
-    onBrand: Color(0xFF04263A),
-    brandContainer: Color(0xFF0C3550),
-    onBrandContainer: Color(0xFFBAE6FD),
-    brandBorder: Color(0xFF0E5A85),
-    bg: Color(0xFF0A1826),
-    surface: Color(0xFF132231),
-    surfaceSunken: Color(0xFF1B2B3B),
-    surfaceSunkenStrong: Color(0xFF253647),
-    border: Color(0xFF2A3B4D),
-    borderSubtle: Color(0xFF1C2C3C),
-    borderStrong: Color(0xFF3B4D61),
-    text: Color(0xFFE2E8F0),
-    textMuted: Color(0xFF94A3B8),
-    textFaint: Color(0xFF8A9AB0),
-    good: Color(0xFF34D399),
-    goodContainer: Color(0xFF0F3D30),
-    onGoodContainer: Color(0xFFA7F3D0),
+    brand: Color(0xFF8DCDFF),
+    onBrand: Color(0xFF00344F),
+    brandContainer: Color(0xFF004B70),
+    onBrandContainer: Color(0xFFC9E6FF),
+    bg: Color(0xFF0E1216),
+    card: Color(0xFF1F262D),
+    inset: Color(0xFF27313A),
+    insetStrong: Color(0xFF394650),
+    frame: Color(0xFF161C22),
+    navSurface: Color(0xFF182129),
+    navDivider: Color(0xFF394650),
+    paneBorder: Color(0xFF303B45),
+    divider: Color(0xFF303B45),
+    chipInCard: Color(0xFF313D48),
+    photoHairline: Color(0x14FFFFFF),
+    icon: Color(0xFFC0CBD4),
+    outline: Color(0xFF8B9198),
+    outlineVariant: Color(0xFF41474D),
+    addTagOutline: Color(0xFF8A949E),
+    selection: Color(0xFF304B5D),
+    onSelection: Color(0xFFD3E5F6),
+    attention: Color(0xFFFFB4A0),
+    onAttention: Color(0xFF4D1609),
+    attentionContainer: Color(0xFF5A2A20),
+    onAttentionContainer: Color(0xFFFFDBD1),
+    attentionInset: Color(0xFF3D1D17),
+    attentionInsetBorder: Color(0xFF7E3F31),
+    attentionCounter: Color(0xFF5A2A20),
+    onAttentionCounter: Color(0xFFFFDBD1),
+    neutralCounter: Color(0xFF29333C),
+    onNeutralCounter: Color(0xFFC4CFD9),
+    finishedTile: Color(0xFF313D48),
+    onFinishedTile: Color(0xFFC0CBD4),
+    text: Color(0xFFE0E2E8),
+    textMuted: Color(0xFFBBC7D2),
+    textFaint: Color(0xFFA7B4C0),
+    good: Color(0xFF7DDB9E),
+    goodContainer: Color(0xFF00522A),
+    onGoodContainer: Color(0xFFB7F1C4),
     warn: Color(0xFFFBBF24),
     warnContainer: Color(0xFF43300C),
     onWarnContainer: Color(0xFFFDE68A),
-    danger: Color(0xFFF87171),
-    onDanger: Color(0xFF0A1826),
-    dangerContainer: Color(0xFF4A1A22),
-    onDangerContainer: Color(0xFFFECDD3),
+    danger: Color(0xFFFFB4AB),
+    onDanger: Color(0xFF690005),
+    dangerContainer: Color(0xFF93000A),
+    onDangerContainer: Color(0xFFFFDAD6),
     scrim: Color(0xFF000000),
     avatarHues: [
       TenturaSwatch(
-        container: Color(0xFF0C3550),
-        onContainer: Color(0xFFBAE6FD),
+        container: Color(0xFF284777),
+        onContainer: Color(0xFFD5E3FF),
       ),
       TenturaSwatch(
-        container: Color(0xFF272E5C),
-        onContainer: Color(0xFFC7D2FE),
+        container: Color(0xFF264458),
+        onContainer: Color(0xFFC4E7FF),
       ),
       TenturaSwatch(
-        container: Color(0xFF33265A),
-        onContainer: Color(0xFFDDD6FE),
+        container: Color(0xFF3E3D74),
+        onContainer: Color(0xFFE1E0FF),
       ),
       TenturaSwatch(
-        container: Color(0xFF4A1D35),
-        onContainer: Color(0xFFFBCFE8),
+        container: Color(0xFF46324E),
+        onContainer: Color(0xFFF2D9F9),
       ),
       TenturaSwatch(
-        container: Color(0xFF43300C),
-        onContainer: Color(0xFFFDE68A),
+        container: Color(0xFF1F4A43),
+        onContainer: Color(0xFFB6EFE4),
       ),
       TenturaSwatch(
-        container: Color(0xFF0F3D30),
-        onContainer: Color(0xFFA7F3D0),
-      ),
-      TenturaSwatch(
-        container: Color(0xFF0F3B39),
-        onContainer: Color(0xFF99F6E4),
-      ),
-      TenturaSwatch(
-        container: Color(0xFF44250F),
-        onContainer: Color(0xFFFED7AA),
+        container: Color(0xFF004B70),
+        onContainer: Color(0xFFC9E6FF),
       ),
     ],
     capabilities: TenturaCapabilityColors(

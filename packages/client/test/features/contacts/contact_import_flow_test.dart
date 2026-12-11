@@ -20,6 +20,7 @@ import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/components/tentura_sheet_header.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -46,6 +47,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import '../phantoms/fixtures/private_avatar_wire.dart';
+import '../../support/typography_expectations.dart';
 
 const _entry = 'Import from contacts…';
 const _checklistTitle = 'Import from contacts';
@@ -82,6 +84,7 @@ final _internalContactTerms = RegExp(
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('Contact preview merges shared email addresses', () {
@@ -547,6 +550,13 @@ void main() {
         (flow) async {
           await flow.openPicker(
             label: lookupL10n(locale).personCreateImportContacts,
+          );
+          expect(
+            find.widgetWithText(
+              TenturaSheetHeader,
+              lookupL10n(locale).contactImportEntry,
+            ),
+            findsOneWidget,
           );
           expect(_searchField(russian: true), findsOneWidget);
           expect(

@@ -26,6 +26,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
 
+import '../../support/confirm_flow.dart';
 import 'support/room_body_harness.dart';
 
 const _viewer = Profile(id: 'me', displayName: 'Me');
@@ -182,6 +183,26 @@ void main() {
       expect(_inSheet('Reply'), findsNothing);
       expect(_inSheet('Edit message'), findsNothing);
       expect(find.byType(ReactionQuickPicker), findsNothing);
+    });
+
+    testWidgets('the Delete message confirmation renders in error colors', (
+      tester,
+    ) async {
+      await _pumpArchivedRoom(tester, message: _message(_viewer));
+      await _secondaryTapMessage(tester);
+
+      final l10n = lookupL10n(const Locale('en'));
+      await tapAndSettle(tester, _inSheet(l10n.beaconRoomActionDeleteMessage));
+      expect(
+        find.text(l10n.beaconRoomDeleteMessageConfirmTitle),
+        findsOneWidget,
+      );
+      final colors = captureDestructiveColors(
+        tester,
+        l10n.beaconRoomDeleteMessageConfirmAction,
+      );
+      expect(colors.actual, colors.expected);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets("another member's message offers neither delete nor bud", (

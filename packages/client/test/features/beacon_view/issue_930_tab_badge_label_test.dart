@@ -1,12 +1,9 @@
 // #930: on an iPhone SE in Russian the Request tab bar read «Обсужде… ❶»:
 // a tab with an unread count kept an equal slot and its label was cut. The
 // row now shares its width by content, so the label shows whole beside its
-// count. Measured with the app font (Inter), as the #609 360 dp test does.
-
-import 'dart:io';
+// count. Measured with the app font, as the #609 360 dp test does.
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/coordination_response_type.dart';
@@ -16,20 +13,12 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/phone_surface.dart';
 import 'beacon_view_screen_harness.dart';
 
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
 
   tearDown(unregisterBeaconViewHarnessGetIt);
 

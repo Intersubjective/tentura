@@ -22,5 +22,9 @@ abstract class RealtimeCatchUp with _$RealtimeCatchUp {
 
   const RealtimeCatchUp._();
 
+  bool get isReconnect =>
+      reason == RealtimeCatchUpReason.webSocketReconnected ||
+      reason == RealtimeCatchUpReason.pongTimeout;
+
   bool get shouldJitter => reason == RealtimeCatchUpReason.pgListenerRecovered;
 }

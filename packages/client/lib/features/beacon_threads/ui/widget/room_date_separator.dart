@@ -1,14 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/design_system/tentura_tokens.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-
-bool roomMessageSameLocalDay(DateTime a, DateTime b) {
-  final la = a.toLocal();
-  final lb = b.toLocal();
-  return la.year == lb.year && la.month == lb.month && la.day == lb.day;
-}
+import 'package:tentura/ui/util/date_format.dart';
 
 /// Telegram-style centered date pill between messages when the local day changes.
 class RoomDateSeparator extends StatelessWidget {
@@ -39,9 +33,9 @@ class RoomDateSeparator extends StatelessWidget {
     } else if (d0 == yesterday) {
       label = l10n.beaconRoomDateYesterday;
     } else if (local.year == now.year) {
-      label = DateFormat.EEEE(locale).add_MMMd().format(local);
+      label = formatWeekdayDate(local, locale: locale);
     } else {
-      label = DateFormat.yMMMd(locale).format(local);
+      label = formatDateWithYear(local, locale: locale);
     }
 
     return Padding(

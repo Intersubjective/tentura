@@ -15,6 +15,8 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
+
 /// §9's "header + at most visibleCap mini-cards + footer + action row",
 /// measured on compact (visibleCap 1) at 360 dp / 1.3x text with the worst
 /// case this file builds: a two-line title, a near deadline, and a pinned
@@ -152,6 +154,7 @@ RequestAttentionCard _pinnedCard({
 );
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   testWidgets('a forward note renders on the primary surface (A7 guard)', (
     tester,
   ) async {
@@ -232,7 +235,7 @@ void main() {
     expect(first.actor?.id, 'u1');
   });
 
-  testWidgets('note-less forwards coalesce; note-bearing ones do not (K6)', (
+  testWidgets('a Request shows five forwarders in notes and a pile', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -276,11 +279,21 @@ void main() {
     expect(find.text('Могу дать прицеп на выходных'), findsOneWidget);
     // Two note-less senders plus the one the window never reached ⇒ one line,
     // and the two note-bearing senders are not in it.
+    final line = find.byKey(RequestAttentionCard.moreForwardedKey);
+    expect(line, findsOneWidget);
+    expect(find.text('Переслали ещё 3'), findsOneWidget);
     expect(
-      find.byKey(RequestAttentionCard.moreForwardedKey),
+      find.descendant(of: line, matching: find.text('+1')),
       findsOneWidget,
     );
-    expect(find.text('Переслали ещё 3'), findsOneWidget);
+    expect(
+      find.descendant(of: line, matching: find.byType(TenturaAvatar)),
+      findsNWidgets(2),
+    );
+    expect(
+      find.descendant(of: line, matching: find.byType(TenturaAvatarStack)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('with no note above it, the line names the forwarder', (
@@ -465,7 +478,7 @@ void main() {
     expect(find.byKey(RequestAttentionCard.forwardKey), findsOneWidget);
     expect(find.byKey(RequestAttentionCard.followKey), findsOneWidget);
     // Pinned means no relation yet, so no relation chip (§6.1).
-    expect(find.byType(TenturaRelationChip), findsNothing);
+    expect(find.byType(TenturaToneChip), findsNothing);
 
     await tester.tap(find.byKey(RequestAttentionCard.offerHelpKey));
     await tester.pumpAndSettle();
@@ -497,7 +510,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // #189: the relation is a word on the sub-line, never a chip.
-    expect(find.byType(TenturaRelationChip), findsNothing);
+    expect(find.byType(TenturaToneChip), findsNothing);
     expect(
       find.textContaining('Помогаю · Автор', findRichText: true),
       findsOneWidget,
@@ -941,7 +954,12 @@ void main() {
       expect(find.text('ещё 2 записки ›'), findsOneWidget);
       await tester.tap(find.byKey(RequestAttentionCard.moreNotesKey));
       await tester.pumpAndSettle();
-      expect(find.byKey(RequestAttentionCard.notesSheetKey), findsOneWidget);
+      final notes = find.byKey(RequestAttentionCard.notesSheetKey);
+      expect(notes, findsOneWidget);
+      expect(
+        ModalRoute.of(tester.element(notes)),
+        isA<TenturaModalBottomSheetRoute<void>>(),
+      );
       expect(find.text('Есть перчатки'), findsOneWidget);
     });
 

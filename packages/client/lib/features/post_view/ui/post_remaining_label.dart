@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 
+import 'package:tentura/design_system/components/tentura_lifetime.dart';
 import 'package:tentura/design_system/tentura_tone.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -95,7 +97,7 @@ PostLifetimePlateMetadata postLifetimePlateMetadata(
 
 /// Same duration math as [postRemainingLabel], with the hourglass shown on Post surfaces (#248).
 String postRemainingVisibleLabel(L10n l10n, Duration remaining) =>
-    '⏳ ${postRemainingLabel(l10n, remaining)}';
+    '$_hourglass${postRemainingLabel(l10n, remaining)}';
 
 /// Lifetime line for a Post deadline at [now] (Field, list rows, map labels).
 String postLifetimeLineForDeadline(
@@ -136,6 +138,24 @@ PostLifetimePlateMetadata postLifetimePlateMetadataForDeadline(
   return postLifetimePlateMetadata(l10n, remaining, visible: visible);
 }
 
+PostLifetimeState _lifetimeStateAt(
+  L10n l10n,
+  DateTime now,
+  DateTime? expiresAt,
+  bool archived,
+) {
+  final remaining = expiresAt?.difference(now);
+  if (archived || (remaining?.isNegative ?? false)) {
+    return PostLifetimeState.inactive(label: l10n.postArchivedMarker);
+  }
+  if (remaining == null) return const PostLifetimeState.inactive(label: '');
+  return PostLifetimeState(
+    remaining: remaining,
+    label: postRemainingLabel(l10n, remaining),
+    warn: postLifetimeShowsWarn(remaining),
+  );
+}
+
 /// Rebuilds while visible so an open Post's lifetime keeps counting down.
 class PostLifetimeTicker extends StatelessWidget {
   const PostLifetimeTicker({
@@ -157,6 +177,45 @@ class PostLifetimeTicker extends StatelessWidget {
     PostLifetimePlateMetadata metadata,
   )
   builder;
+
+  /// Builds both lifetime indicators from one snapshot on every tick.
+  static Widget state({
+    required DateTime? expiresAt,
+    required bool archived,
+    required Widget Function(BuildContext, PostLifetimeState) builder,
+    Key? key,
+  }) => RelativeTimestampTicker(
+    key: key,
+    builder: (context) => builder(
+      context,
+      _lifetimeAt(
+        L10n.of(context)!,
+        RelativeTimestampTicker.now(),
+        expiresAt,
+        archived,
+      ),
+    ),
+  );
+
+  /// Builds both lifetime indicators ([TenturaLifetimePill] and
+  /// [TenturaLifetimeBar]) from one snapshot on every tick.
+  static Widget state({
+    required DateTime? expiresAt,
+    required bool archived,
+    required Widget Function(BuildContext, PostLifetimeState) builder,
+    Key? key,
+  }) => RelativeTimestampTicker(
+    key: key,
+    builder: (context) => builder(
+      context,
+      _lifetimeStateAt(
+        L10n.of(context)!,
+        RelativeTimestampTicker.now(),
+        expiresAt,
+        archived,
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {

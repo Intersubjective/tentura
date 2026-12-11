@@ -65,8 +65,7 @@ class _HelpOfferAdmissionReasonDialogState
     super.dispose();
   }
 
-  bool get _isDirty =>
-      _controller.text.trim() != widget.initialText.trim();
+  bool get _isDirty => _controller.text.trim() != widget.initialText.trim();
   bool get _canSubmit => _controller.text.trim().isNotEmpty;
 
   Future<void> _requestClose() => TenturaSheetDismissGuard.requestClose(
@@ -83,60 +82,37 @@ class _HelpOfferAdmissionReasonDialogState
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final tt = context.tt;
+    final note = widget.explanatoryNote;
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
       useRootNavigator: true,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: tt.screenHPadding,
-          right: tt.screenHPadding,
-          top: tt.rowGap,
-          bottom: MediaQuery.viewInsetsOf(context).bottom + tt.sectionGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(
+          title: widget.title,
+          subtitle: note == null || note.trim().isEmpty ? null : note,
+          onClose: _requestClose,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.title,
-              style: theme.textTheme.titleLarge,
-            ),
-            if (widget.explanatoryNote != null &&
-                widget.explanatoryNote!.trim().isNotEmpty) ...[
-              SizedBox(height: tt.tightGap),
-              Text(
-                widget.explanatoryNote!,
-                style: TenturaText.bodySmall(theme.colorScheme.onSurfaceVariant),
-              ),
-            ],
-            SizedBox(height: tt.sectionGap),
-            TextField(
-              key: TestIds.key(TestIds.admissionReasonInput),
-              autofocus: true,
-              controller: _controller,
-              maxLines: 4,
-              maxLength: 500,
-              decoration: tenturaNoteInputDecoration(
-                context,
-                hintText: widget.hintText,
-              ),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _submit(),
-              onTapOutside: (_) =>
-                  FocusManager.instance.primaryFocus?.unfocus(),
-            ),
-            SizedBox(height: tt.sectionGap),
-            TenturaSheetActions(
-              cancelLabel: l10n.buttonCancel,
-              onCancel: _requestClose,
-              primaryKey: TestIds.key(TestIds.admissionReasonSubmit),
-              primaryLabel: widget.submitLabel ?? l10n.buttonOk,
-              destructive: widget.destructive,
-              onPrimary: _canSubmit ? _submit : null,
-            ),
-          ],
+        footer: TenturaSheetActions(
+          cancelLabel: l10n.buttonCancel,
+          onCancel: _requestClose,
+          primaryKey: TestIds.key(TestIds.admissionReasonSubmit),
+          primaryLabel: widget.submitLabel ?? l10n.buttonOk,
+          destructive: widget.destructive,
+          onPrimary: _canSubmit ? _submit : null,
+        ),
+        child: TextField(
+          key: TestIds.key(TestIds.admissionReasonInput),
+          autofocus: true,
+          controller: _controller,
+          maxLines: 4,
+          maxLength: 500,
+          decoration: tenturaNoteInputDecoration(
+            context,
+            hintText: widget.hintText,
+          ),
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _submit(),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         ),
       ),
     );

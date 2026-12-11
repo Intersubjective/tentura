@@ -123,39 +123,25 @@ class _ContactImportSheet extends StatelessWidget {
         padding: tt.cardPadding,
         child: Column(
           children: [
-            Row(
+            TenturaSheetHeader(
+              title: l10n.contactImportEntry,
+              closeEnabled: !state.busy,
+            ),
+            Wrap(
+              spacing: tt.rowGap,
               children: [
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    label: l10n.contactImportEntry,
-                    explicitChildNodes: true,
-                    child: Wrap(
-                      spacing: tt.rowGap,
-                      children: [
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            countLine,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        if (remaining != null)
-                          TenturaStatusText(
-                            l10n.contactImportCapacity(remaining),
-                            maxLines: null,
-                          ),
-                      ],
-                    ),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    countLine,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
-                IconButton(
-                  tooltip: l10n.buttonClose,
-                  onPressed: state.busy
-                      ? null
-                      : () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close),
-                ),
+                if (remaining != null)
+                  TenturaStatusText(
+                    l10n.contactImportCapacity(remaining),
+                    maxLines: null,
+                  ),
               ],
             ),
             TenturaStatusText(

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_minimap.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_minimap.dart';
@@ -569,8 +570,7 @@ void main() {
     });
 
     testWidgets(
-      'four corner people: dot centres stay inside inset; viewer uses '
-      'tertiary; frame inside border after fit-all',
+      'corner dots, viewer ink and viewport frame stay inside the minimap',
       (tester) async {
         await usePhoneSurface(tester);
         final m = await _Mounted.mount(
@@ -593,9 +593,7 @@ void main() {
 
         final origin = tester.getTopLeft(find.byKey(_map));
         const inset = kConstellationMinimapInset;
-        final scheme = Theme.of(
-          tester.element(find.byKey(_map)),
-        ).colorScheme;
+        final field = tester.element(find.byKey(_map)).fieldColors;
         final capture = await _Pixels.capture(tester);
 
         int c8(double ch) => (ch * 255.0).round().clamp(0, 255);
@@ -620,7 +618,7 @@ void main() {
           final screen = origin + Offset(dot.x, dot.y);
           final px = capture._at(screen);
           expect(
-            isNearColor(px, scheme.tertiary) || isNearColor(px, scheme.primary),
+            isNearColor(px, field.viewer) || isNearColor(px, field.minimapDot),
             isTrue,
             reason: 'expected person dot ink at ($id) $screen',
           );
@@ -630,10 +628,10 @@ void main() {
         expect(
           isNearColor(
             capture._at(origin + Offset(viewerDot.x, viewerDot.y)),
-            scheme.tertiary,
+            field.viewer,
           ),
           isTrue,
-          reason: 'viewer should paint with tertiary',
+          reason: 'viewer should paint with the Field viewer colour',
         );
 
         final frame = _within(tester, find.byKey(_frameKey), find.byKey(_map));

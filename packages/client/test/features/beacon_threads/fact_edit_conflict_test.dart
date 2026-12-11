@@ -210,6 +210,43 @@ Future<_FactEditRoomCubit> _reachConflict(WidgetTester tester) async {
 }
 
 void main() {
+  for (final edited in [false, true]) {
+    testWidgets(
+      edited
+          ? 'Closing a changed fact asks before discarding the draft'
+          : 'Closing an unchanged fact dismisses without saving',
+      (tester) async {
+        final cubit = await _pumpHost(tester, fact: _fact(pinnedBy: _kMe));
+        final l10n = await _openEditor(tester);
+        if (edited) {
+          await tester.enterText(_editorField(), _kMyText);
+          await tester.pumpAndSettle();
+        }
+
+        final close = find.byTooltip(l10n.buttonClose).hitTestable();
+        expect(close, findsOneWidget);
+        await tester.tap(close);
+        await tester.pumpAndSettle();
+
+        final prompt = find.text(l10n.composerDiscardTitle);
+        if (edited) {
+          expect(prompt, findsOneWidget);
+          expect(_editorField(), findsOneWidget);
+          expect(
+            tester.widget<TextField>(_editorField()).controller!.text,
+            _kMyText,
+          );
+        } else {
+          expect(prompt, findsNothing);
+          expect(find.text(l10n.beaconRoomFactCardEditTitle), findsNothing);
+          expect(_editorField(), findsNothing);
+          expect(find.text('open').hitTestable(), findsOneWidget);
+        }
+        expect(cubit.correctCalls, isEmpty);
+      },
+    );
+  }
+
   group('edit sheet "Pinned by …" banner (tentura-617.32)', () {
     testWidgets("is shown when editing another user's fact", (tester) async {
       await _pumpHost(tester, fact: _fact());
@@ -267,7 +304,8 @@ void main() {
         expect(
           retry.baseSeq,
           _kServerSeq,
-          reason: 'retry must use factEditConflict.revisionSeq, not the '
+          reason:
+              'retry must use factEditConflict.revisionSeq, not the '
               'seq the edit sheet opened with',
         );
         expect(find.text(_kSaveMine), findsNothing);

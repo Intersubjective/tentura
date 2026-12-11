@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:blurhash_shader/blurhash_shader.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -10,6 +9,7 @@ import 'package:tentura/domain/entity/room_message_attachment.dart';
 
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
 
 /// Inline PageView height for multi-image room messages, keyed to window class.
 double roomMessageInlineImageAlbumHeight(BuildContext context) =>
@@ -244,7 +244,7 @@ class _RoomMessageInlineImageAlbumState
                           shape: BoxShape.circle,
                           color: _currentPage == index
                               ? theme.colorScheme.primary
-                              : theme.colorScheme.outlineVariant,
+                              : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
@@ -283,7 +283,8 @@ class _RoomInlineImageNavButton extends StatelessWidget {
         child: IconButton(
           tooltip: tooltip,
           icon: Icon(icon, size: 22),
-          color: enabled ? scheme.onSurfaceVariant : scheme.outlineVariant,
+          color: scheme.onSurfaceVariant,
+          disabledColor: scheme.outlineVariant,
           onPressed: enabled ? onPressed : null,
           visualDensity: VisualDensity.compact,
           constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
@@ -298,179 +299,68 @@ Future<void> openRoomAttachmentImageAlbum(
   BuildContext context,
   List<RoomMessageAttachment> items,
   int initialIndex,
-) async {
-  if (items.isEmpty) {
-    return;
-  }
-  final i = initialIndex.clamp(0, items.length - 1);
-  await Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
-      builder: (_) => RoomAttachmentFullscreenGallery(
-        attachments: items,
-        initialIndex: i,
-      ),
-    ),
+) {
+  final l10n = L10n.of(context);
+  return TenturaFullscreenImageViewer.show(
+    context,
+    images: [
+      for (final item in items)
+        TenturaGalleryImage(
+          url: roomAttachmentImageUrl(item),
+          blurHash: item.blurHash,
+          alt: l10n == null ? null : roomAttachmentImageAlt(l10n, item),
+        ),
+    ],
+    initialIndex: initialIndex,
   );
 }
 
-/// Full-screen swipe gallery for room message image attachments.
-class RoomAttachmentFullscreenGallery extends StatefulWidget {
-  const RoomAttachmentFullscreenGallery({
-    required this.attachments,
-    required this.initialIndex,
+/// Download chips for room files, with a filename that yields to the size.
+///
+/// Unlike the read-only [TenturaToneChip], these themed [ActionChip]s can
+/// open a file and need a trailing label that stays visible.
+class RoomFileAttachmentChips extends StatelessWidget {
+  const RoomFileAttachmentChips({
+    required this.files,
+    required this.l10n,
+    this.onOpenFileAttachment,
     super.key,
   });
 
-  final List<RoomMessageAttachment> attachments;
-  final int initialIndex;
+  final List<RoomMessageAttachment> files;
+  final L10n l10n;
+  final Future<void> Function(RoomMessageAttachment attachment)?
+  onOpenFileAttachment;
 
   @override
-  State<RoomAttachmentFullscreenGallery> createState() =>
-      _RoomAttachmentFullscreenGalleryState();
-}
+  Widget build(BuildContext context) => Wrap(
+    spacing: TenturaSpacing.iconTextGap,
+    runSpacing: TenturaSpacing.iconTextGap,
+    children: [for (final file in files) _buildChip(context, file)],
+  );
 
-class _RoomAttachmentFullscreenGalleryState
-    extends State<RoomAttachmentFullscreenGallery> {
-  late final PageController _controller;
-  late int _index;
-  final _focusNode = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    final last = widget.attachments.length - 1;
-    final clamped = widget.initialIndex.clamp(0, last < 0 ? 0 : last);
-    _index = clamped;
-    _controller = PageController(initialPage: _index);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  void _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent) return;
-    if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-      _goTo(_index - 1);
-    } else if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-      _goTo(_index + 1);
-    } else if (event.logicalKey == LogicalKeyboardKey.escape) {
-      Navigator.of(context).maybePop();
-    }
-  }
-
-  void _goTo(int index) {
-    final clamped = index.clamp(0, widget.attachments.length - 1);
-    if (clamped != _index) {
-      _controller.animateToPage(
-        clamped,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeInOut,
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = widget.attachments;
-    final tt = context.tt;
-    final chromeBg = tt.bg;
-    final chromeFg = tt.text;
-    final chromeMuted = tt.textMuted;
-    final materialL10n = MaterialLocalizations.of(context);
-    return KeyboardListener(
-      focusNode: _focusNode,
-      autofocus: true,
-      onKeyEvent: _onKey,
-      child: Scaffold(
-        backgroundColor: chromeBg,
-        appBar: AppBar(
-          backgroundColor: chromeBg,
-          foregroundColor: chromeFg,
-          leading: IconButton(
-            icon: const Icon(Icons.close),
-            tooltip: materialL10n.closeButtonTooltip,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          title: items.length > 1
-              ? Text(
-                  '${_index + 1} / ${items.length}',
-                  style: TenturaText.body(chromeFg),
-                )
-              : null,
-        ),
-        body: Stack(
-          alignment: Alignment.center,
-          children: [
-            PageView.builder(
-              controller: _controller,
-              onPageChanged: (i) => setState(() => _index = i),
-              itemCount: items.length,
-              itemBuilder: (ctx, i) {
-                final a = items[i];
-                final url = roomAttachmentImageUrl(a);
-                final img = Image.network(
-                  url,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Icon(
-                    Icons.broken_image_outlined,
-                    color: chromeMuted,
-                    size: 64,
-                  ),
-                );
-                return InteractiveViewer(
-                  minScale: 0.5,
-                  maxScale: 4,
-                  child: Center(
-                    child: a.blurHash.isEmpty
-                        ? img
-                        : BlurHash(a.blurHash, child: img),
-                  ),
-                );
-              },
+  Widget _buildChip(BuildContext context, RoomMessageAttachment file) {
+    final size = formatRoomAttachmentSize(file.sizeBytes);
+    final onOpen = onOpenFileAttachment;
+    return ActionChip(
+      avatar: const Icon(Icons.insert_drive_file_outlined, size: 22),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: context.tt.iconTextGap,
+        children: [
+          Flexible(
+            child: Text(
+              file.fileName.trim().isNotEmpty
+                  ? file.fileName
+                  : l10n.beaconRoomAttachmentUntitled,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            if (items.length > 1) ...[
-              Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.chevron_left,
-                      color: chromeMuted,
-                      size: 40,
-                    ),
-                    tooltip: materialL10n.previousPageTooltip,
-                    onPressed: _index > 0 ? () => _goTo(_index - 1) : null,
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: IconButton(
-                    icon: Icon(
-                      Icons.chevron_right,
-                      color: chromeMuted,
-                      size: 40,
-                    ),
-                    tooltip: materialL10n.nextPageTooltip,
-                    onPressed: _index < items.length - 1
-                        ? () => _goTo(_index + 1)
-                        : null,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
+          ),
+          if (size.isNotEmpty) Text(size, maxLines: 1),
+        ],
       ),
+      onPressed: onOpen == null ? null : () => unawaited(onOpen(file)),
     );
   }
 }
@@ -509,42 +399,10 @@ class RoomPinnedStyleAttachments extends StatelessWidget {
             padding: EdgeInsets.only(
               top: imageAttachments.isNotEmpty ? kSpacingSmall : 0,
             ),
-            child: Wrap(
-              spacing: kSpacingSmall,
-              runSpacing: kSpacingSmall,
-              children: [
-                for (final a in fileAttachments)
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.insert_drive_file_outlined,
-                      size: 22,
-                    ),
-                    // The name gives way, the size does not: as one string
-                    // a long name clipped the size and left a stray "·".
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            a.fileName.trim().isNotEmpty
-                                ? a.fileName
-                                : l10n.beaconRoomAttachmentUntitled,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (formatRoomAttachmentSize(a.sizeBytes).isNotEmpty)
-                          Text(
-                            ' · ${formatRoomAttachmentSize(a.sizeBytes)}',
-                            maxLines: 1,
-                          ),
-                      ],
-                    ),
-                    onPressed: onOpenFileAttachment == null
-                        ? null
-                        : () => unawaited(onOpenFileAttachment!(a)),
-                  ),
-              ],
+            child: RoomFileAttachmentChips(
+              files: fileAttachments,
+              l10n: l10n,
+              onOpenFileAttachment: onOpenFileAttachment,
             ),
           ),
       ],

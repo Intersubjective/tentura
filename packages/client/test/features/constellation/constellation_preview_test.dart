@@ -8,8 +8,10 @@ import 'package:tentura/features/constellation/domain/entity/constellation_ancho
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_post_preview_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_label.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_preview_sheet.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_request_status_marker.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
@@ -18,11 +20,15 @@ import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/field_sheet_checks.dart';
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/phone_surface.dart';
+import 'fixtures/constellation_reference_fixture.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
     implements GraphPersonContextCubit {
@@ -56,21 +62,26 @@ class _StubContextCubit extends Cubit<GraphPersonContextState>
 const _ego = Profile(id: 'ego', displayName: 'Ego');
 
 final class _StubRepository implements ConstellationRepositoryPort {
+  _StubRepository([this.field]);
+  final ConstellationField? field;
+
   @override
   Future<ConstellationField> fetch({
     ConstellationFieldMembershipFilters membershipFilters =
         ConstellationFieldMembershipFilters.defaults,
     ConstellationProjection projection = ConstellationProjection.full,
-  }) async => ConstellationField(
-    loadedAt: DateTime.utc(2026, 9, 13),
-    context: '',
-  );
+  }) async =>
+      field ??
+      ConstellationField(
+        loadedAt: DateTime.utc(2026, 9, 13),
+        context: '',
+      );
 }
 
-Future<ConstellationCubit> _previewCubit() async {
+Future<ConstellationCubit> _previewCubit([ConstellationField? field]) async {
   final cubit = ConstellationCubit(
     case_: ConstellationStoreFixture(
-      _StubRepository(),
+      _StubRepository(field),
       accountId: 'ego',
     ).store,
     viewer: _ego,
@@ -117,11 +128,32 @@ Future<void> _pumpPreview(
   WidgetTester tester, {
   required ConstellationRequest request,
   String connectionThroughName = 'Bob',
+}) => _pumpPreviewSheet(
+  tester,
+  ConstellationRequestPreviewSheet(
+    request: request,
+    authorDisplayName: 'Ann',
+    connectionThroughName: connectionThroughName,
+    onOpen: () {},
+    onPrimaryAction: () {},
+    onForward: () {},
+    onClose: () {},
+    now: DateTime.utc(2026, 9, 13, 12),
+  ),
+);
+
+Future<void> _pumpPreviewSheet(
+  WidgetTester tester,
+  Widget sheet, {
+  Locale locale = const Locale('en'),
+  double? innerHeight,
+  ConstellationField? field,
 }) async {
-  final cubit = await _previewCubit();
+  final cubit = await _previewCubit(field);
+  addTearDown(cubit.close);
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -130,20 +162,15 @@ Future<void> _pumpPreview(
           value: cubit,
           child: Scaffold(
             body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: 320,
-                  maxHeight: 600,
-                ),
-                child: ConstellationRequestPreviewSheet(
-                  request: request,
-                  authorDisplayName: 'Ann',
-                  connectionThroughName: connectionThroughName,
-                  onOpen: () {},
-                  onPrimaryAction: () {},
-                  onForward: () {},
-                  onClose: () {},
-                  now: DateTime.utc(2026, 9, 13, 12),
+              child: Builder(
+                builder: (context) => ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 320,
+                    maxHeight: innerHeight == null
+                        ? 600
+                        : innerHeight + context.tt.cardPadding.vertical,
+                  ),
+                  child: sheet,
                 ),
               ),
             ),
@@ -186,8 +213,240 @@ void _assertNoForbiddenCopy(Iterable<String> strings) {
   }
 }
 
+Finder _previewHeader(Finder sheet, String title) {
+  final header = find.descendant(
+    of: sheet,
+    matching: find.byType(TenturaSheetHeader),
+  );
+  expect(header, findsOneWidget);
+  expect(
+    find.descendant(of: header, matching: find.text(title)),
+    findsOneWidget,
+  );
+  return header;
+}
+
+Finder _previewClose(WidgetTester tester, Finder header) {
+  final close = find.descendant(
+    of: header,
+    matching: find.byType(TenturaDismissButton),
+  );
+  expect(close, findsOneWidget);
+  final size = tester.getSize(close);
+  expect(size.width, greaterThanOrEqualTo(48));
+  expect(size.height, greaterThanOrEqualTo(48));
+  return close;
+}
+
+void _expectPreviewGeometry(WidgetTester tester, Finder sheet, Finder action) {
+  // Measured before the header migration at 375×667, Russian, in the
+  // centred 320×600 preview constraint supplied by this harness.
+  expect(tester.getRect(sheet), const Rect.fromLTRB(27.5, 33.5, 347.5, 633.5));
+  expect(
+    tester.getRect(action),
+    const Rect.fromLTRB(43.5, 339.5, 331.5, 387.5),
+  );
+  expect(action.hitTestable(), findsOneWidget);
+}
+
 void main() {
+  group('Field preview frame', () {
+    for (final post in [true, false]) {
+      for (final height in [167.0, 168.0, 169.0]) {
+        testWidgets(
+          '${post ? 'Post' : 'Request'} footer ${height >= 168 ? 'pins' : 'scrolls with the body'} at $height logical pixels',
+          (tester) async {
+            await exercisePreviewFooter(tester, post: post, height: height);
+          },
+        );
+      }
+      testWidgets(
+        'opens the ${post ? 'Post' : 'Request'} preview from its Field node',
+        (tester) async {
+          final cubit = await _previewCubit(
+            ConstellationField(
+              loadedAt: DateTime.now().toUtc(),
+              context: '',
+              peers: const [ConstellationPerson(id: 'am', displayName: 'Анна')],
+              edges: const [
+                ConstellationTrustEdgeEntity(src: 'ego', dst: 'am', tier: 1),
+              ],
+              directContactIds: const ['am'],
+              requests: post
+                  ? []
+                  : [
+                      const ConstellationRequest(
+                        id: _previewId,
+                        authorId: 'am',
+                        title: 'Починить забор',
+                        status: 0,
+                      ),
+                    ],
+              posts: post
+                  ? [
+                      ConstellationPost(
+                        id: _previewId,
+                        authorId: 'am',
+                        rootExcerpt: 'Собрание во дворе',
+                        lastActivityAt: DateTime.now().toUtc(),
+                      ),
+                    ]
+                  : [],
+            ),
+          );
+          addTearDown(cubit.close);
+          await pumpConstellationBody(
+            tester,
+            cubit,
+            size: kPhoneSurface,
+            disableAnimations: true,
+          );
+          final node = find.byKey(TestIds.key(TestIds.graphNode(_previewId)));
+          expect(node, findsOneWidget);
+          expect(node.hitTestable(), findsOneWidget);
+          await tester.tap(node);
+          await tester.pumpAndSettle();
+          final sheet = _sheet(post);
+          expect(sheet, findsOneWidget);
+          expect(
+            _sharedPreviewFrame(post),
+            findsOneWidget,
+          );
+        },
+      );
+      testWidgets(
+        '${post ? 'Post' : 'Request'} preserves keyed phone controls and their layout',
+        (tester) async {
+          await exercisePreviewControls(tester, post: post);
+        },
+      );
+    }
+  });
+
   final l10n = lookupL10n(const Locale('en'));
+  const ru = Locale('ru');
+  final russian = lookupL10n(ru);
+
+  testWidgets(
+    'post preview header keeps the lifetime and Open post in place and dismisses once',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final now = DateTime.utc(2026, 9, 13, 12);
+      RelativeTimestampTicker.debugClock = () => now;
+      addTearDown(() => RelativeTimestampTicker.debugClock = null);
+      var closes = 0;
+      await _pumpPreviewSheet(
+        tester,
+        ConstellationPostPreviewSheet(
+          post: ConstellationPost(
+            id: 'Bpost',
+            authorId: 'author',
+            rootExcerpt: 'Собрание во дворе',
+            lastActivityAt: now,
+            expiresAt: now.add(const Duration(hours: 3)),
+          ),
+          authorDisplayName: 'Анна',
+          onOpen: () {},
+          onClose: () => closes++,
+        ),
+        locale: ru,
+      );
+
+      final sheet = find.byKey(const Key('constellation.post_preview'));
+      expect(sheet, findsOneWidget);
+      expect(
+        find.byKey(const Key('constellation.post_preview.lifetime')),
+        findsOneWidget,
+      );
+      final open = find.widgetWithText(
+        FilledButton,
+        russian.constellationOpenPost,
+      );
+      _expectPreviewGeometry(tester, sheet, open);
+      final header = _previewHeader(sheet, russian.postCreateMenuPost);
+      final close = _previewClose(tester, header);
+      await tester.tap(close);
+      await tester.pump();
+      expect(closes, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final hasClose in [true, false]) {
+    testWidgets(
+      hasClose
+          ? 'request preview header keeps status before Close and the primary action in place'
+          : 'request preview header omits Close without a callback',
+      (tester) async {
+        await usePhoneSurface(tester);
+        var closes = 0;
+        await _pumpPreviewSheet(
+          tester,
+          ConstellationRequestPreviewSheet(
+            request: _request(id: 'Brequest', title: '  Починить забор  '),
+            authorDisplayName: 'Анна',
+            onPrimaryAction: () {},
+            onShowForwardTreeOnField: () {},
+            onClose: hasClose ? () => closes++ : null,
+            now: DateTime.utc(2026, 9, 13, 12),
+          ),
+          locale: ru,
+        );
+
+        final sheet = find.byKey(const Key('constellation.request_preview'));
+        final primary = find.byKey(
+          const Key('constellation.request_preview.primary'),
+        );
+        expect(sheet, findsOneWidget);
+        expect(primary, findsOneWidget);
+        expect(
+          find.byKey(const Key('constellation.request_preview.forward_tree')),
+          findsOneWidget,
+        );
+        _expectPreviewGeometry(tester, sheet, primary);
+        if (!hasClose) {
+          expect(
+            find.descendant(
+              of: sheet,
+              matching: find.byType(TenturaDismissButton),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(of: sheet, matching: find.byIcon(Icons.close)),
+            findsNothing,
+          );
+        }
+        final header = _previewHeader(sheet, 'Починить забор');
+        final status = find.descendant(
+          of: header,
+          matching: find.byType(ConstellationRequestStatusMarker),
+        );
+        expect(status, findsOneWidget);
+        if (hasClose) {
+          final close = _previewClose(tester, header);
+          expect(
+            tester.getRect(status).right,
+            lessThanOrEqualTo(tester.getRect(close).left),
+          );
+          expect(
+            tester.getRect(status).bottom,
+            greaterThan(tester.getRect(close).top),
+          );
+          expect(
+            tester.getRect(status).top,
+            lessThan(tester.getRect(close).bottom),
+          );
+          await tester.tap(close);
+          await tester.pump();
+          expect(closes, 1);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   group('constellationPreviewPrimaryActionLabel', () {
     const statuses = <int, String>{
@@ -375,6 +634,11 @@ void main() {
     );
   });
 
+  testWidgets('Field preview uses the Open lifecycle label', (tester) async {
+    await _pumpPreview(tester, request: _request(id: 'open'));
+    expect(find.text(l10n.constellationRequestStatusOpen), findsOneWidget);
+  });
+
   group('forbidden copy', () {
     testWidgets('preview sheet renders no forbidden strings', (tester) async {
       await _pumpPreview(
@@ -531,4 +795,223 @@ void main() {
       );
     });
   });
+}
+
+const _previewLocale = Locale('ru');
+const _previewId = 'preview';
+final _previewNow = DateTime.utc(2026, 9, 13, 12);
+Finder _sheet(bool post) =>
+    find.byKey(Key('constellation.${post ? 'post' : 'request'}_preview'));
+Finder _sharedPreviewFrame(bool post) => sheetPart(
+  'ConstellationPreviewSheetFrame',
+  find.byType(
+    post ? ConstellationPostPreviewSheet : ConstellationRequestPreviewSheet,
+  ),
+);
+Finder _leadingAction(bool post) => post
+    ? find.widgetWithText(
+        FilledButton,
+        lookupL10n(_previewLocale).constellationOpenPost,
+      )
+    : find.byKey(const Key('constellation.request_preview.primary'));
+
+Future<void> exercisePreviewFooter(
+  WidgetTester tester, {
+  required bool post,
+  required double height,
+  Future<void> Function(WidgetTester, Offset, double)? scroll,
+  Future<void> Function(WidgetTester, Finder)? tapAction,
+}) async {
+  await usePhoneSurface(tester);
+  var opens = 0;
+  await _pumpPreviewSheet(
+    tester,
+    post
+        ? ConstellationPostPreviewSheet(
+            post: ConstellationPost(
+              id: _previewId,
+              authorId: 'am',
+              rootExcerpt: List.filled(12, 'Собрание во дворе').join(' '),
+              lastActivityAt: _previewNow,
+            ),
+            authorDisplayName: 'Анна',
+            onOpen: () => opens++,
+            onClose: () {},
+          )
+        : ConstellationRequestPreviewSheet(
+            request: _request(
+              id: _previewId,
+              title: 'Починить забор',
+              needs: ['tools'],
+            ),
+            authorDisplayName: 'Анна',
+            connectionThroughName: 'Борис',
+            onPrimaryAction: () => opens++,
+            onClose: () {},
+            now: _previewNow,
+          ),
+    locale: _previewLocale,
+    innerHeight: height,
+  );
+  expect(_sheet(post), findsOneWidget);
+  final primary = _leadingAction(post);
+  final header = find.byType(TenturaSheetHeader);
+  final viewport = find.ancestor(of: header, matching: find.byType(Scrollable));
+  final footerViewport = find.ancestor(
+    of: primary,
+    matching: find.byType(Scrollable),
+  );
+  expect(viewport, findsOneWidget);
+  expect(footerViewport, findsOneWidget);
+  final pinned = height >= 168;
+  expect(
+    identical(tester.element(viewport), tester.element(footerViewport)),
+    !pinned,
+  );
+  final initialAction = tester.getRect(primary);
+  final initialHeader = tester.getTopLeft(header);
+  expect(primary.hitTestable(), pinned ? findsOneWidget : findsNothing);
+  if (!pinned) {
+    expect(initialAction.top, greaterThan(tester.getRect(viewport).bottom));
+  }
+  if (scroll != null) {
+    await scroll(
+      tester,
+      tester.getCenter(viewport),
+      pinned ? 38 : initialAction.center.dy - tester.getCenter(viewport).dy,
+    );
+    expect(tester.getTopLeft(header).dy, lessThan(initialHeader.dy));
+    if (pinned) expect(tester.getRect(primary), initialAction);
+    expect(primary.hitTestable(), findsOneWidget);
+    await tapAction!(tester, primary);
+    expect(opens, 1);
+  }
+  expect(tester.takeException(), isNull);
+  expect(_sharedPreviewFrame(post), findsOneWidget);
+}
+
+Future<void> exercisePreviewControls(
+  WidgetTester tester, {
+  required bool post,
+  Future<void> Function(WidgetTester, Finder)? tapAction,
+}) async {
+  await usePhoneSurface(tester);
+  RelativeTimestampTicker.debugClock = () => _previewNow;
+  addTearDown(() => RelativeTimestampTicker.debugClock = null);
+  final taps = <String>[];
+  final request = _request(id: _previewId, title: 'Починить забор');
+  final postItem = ConstellationPost(
+    id: _previewId,
+    authorId: 'am',
+    rootExcerpt: 'Собрание во дворе',
+    lastActivityAt: _previewNow,
+    expiresAt: _previewNow.add(const Duration(hours: 3)),
+  );
+  await _pumpPreviewSheet(
+    tester,
+    post
+        ? ConstellationPostPreviewSheet(
+            post: postItem,
+            authorDisplayName: 'Анна',
+            onOpen: () => taps.add('open'),
+            onClose: () => taps.add('close'),
+            onOpenParticipants: () => taps.add('participants'),
+            onOpenForwardedThrough: () => taps.add('forwarded'),
+          )
+        : ConstellationRequestPreviewSheet(
+            request: request,
+            authorDisplayName: 'Анна',
+            onPrimaryAction: () => taps.add('open'),
+            onClose: () => taps.add('close'),
+            onShowForwardTreeOnField: () => taps.add('tree'),
+            onOpenParticipants: () => taps.add('participants'),
+            onOpenForwardedThrough: () => taps.add('forwarded'),
+            now: _previewNow,
+          ),
+    locale: _previewLocale,
+    field: ConstellationField(
+      loadedAt: _previewNow,
+      context: '',
+      peers: const [
+        ConstellationPerson(id: 'am', displayName: 'Анна'),
+        ConstellationPerson(id: 'bm', displayName: 'Борис'),
+      ],
+      requests: post ? [] : [request],
+      posts: post ? [postItem] : [],
+      memberWebs: const [
+        ConstellationMemberWeb(
+          beaconId: _previewId,
+          personId: 'am',
+          state: ConstellationMemberWebState.inside,
+        ),
+        ConstellationMemberWeb(
+          beaconId: _previewId,
+          personId: 'bm',
+          state: ConstellationMemberWebState.forwarded,
+        ),
+      ],
+    ),
+  );
+  final sheet = _sheet(post);
+  final header = find.byType(TenturaSheetHeader);
+  final actions = <String, Finder>{
+    'open': _leadingAction(post),
+    'participants': find.byKey(
+      const Key('constellation.field_preview.participants'),
+    ),
+    'forwarded': find.byKey(const Key('constellation.field_preview.forwarded')),
+    if (!post)
+      'tree': find.byKey(
+        const Key('constellation.request_preview.forward_tree'),
+      ),
+    'close': find.byType(TenturaDismissButton),
+  };
+  if (post) {
+    expect(
+      find.byKey(const Key('constellation.post_preview.lifetime')),
+      findsOneWidget,
+    );
+  }
+  final pin = find.byKey(TestIds.key(TestIds.constellationPinTarget));
+  final hide = find.byKey(TestIds.key(TestIds.constellationHideFromField));
+  expect(pin, findsOneWidget);
+  expect(hide, findsOneWidget);
+  final targets = [sheet, header, ...actions.values, pin, hide];
+  // Chrome and the widget-test font differ in how Pin and Hide wrap.
+  expectSheetBounds(tester, targets, [
+    const Rect.fromLTRB(27.5, 33.5, 347.5, 633.5),
+    const Rect.fromLTRB(43.5, 49.5, 331.5, 97.5),
+    const Rect.fromLTRB(43.5, 339.5, 331.5, 387.5),
+    if (post) ...const [
+      Rect.fromLTRB(43.5, 191.5, 331.5, 237.5),
+      Rect.fromLTRB(43.5, 249.5, 331.5, 295.5),
+    ] else ...const [
+      Rect.fromLTRB(43.5, 241.5, 331.5, 287.5),
+      Rect.fromLTRB(43.5, 299.5, 331.5, 345.5),
+      Rect.fromLTRB(43.5, 399.5, 331.5, 447.5),
+    ],
+    const Rect.fromLTRB(283.5, 49.5, 331.5, 97.5),
+    if (kIsWeb) ...[
+      Rect.fromLTRB(43.5, post ? 399.5 : 459.5, 181.5, post ? 447.5 : 507.5),
+      Rect.fromLTRB(193.5, post ? 399.5 : 459.5, 331.5, post ? 447.5 : 507.5),
+    ] else if (post) ...const [
+      Rect.fromLTRB(43.5, 409.5, 181.5, 469.5),
+      Rect.fromLTRB(193.5, 399.5, 331.5, 479.5),
+    ] else ...const [
+      Rect.fromLTRB(43.5, 469.5, 181.5, 529.5),
+      Rect.fromLTRB(193.5, 459.5, 331.5, 539.5),
+    ],
+  ]);
+  for (final action in actions.values) {
+    expect(action.hitTestable(), findsOneWidget);
+    if (tapAction == null) {
+      await tester.tap(action);
+    } else {
+      await tapAction(tester, action);
+    }
+    await tester.pump();
+  }
+  expect(taps, actions.keys.toList());
+  expect(tester.takeException(), isNull);
+  expect(_sharedPreviewFrame(post), findsOneWidget);
 }

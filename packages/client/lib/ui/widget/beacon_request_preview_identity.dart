@@ -10,7 +10,6 @@ import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
-import 'package:tentura/domain/entity/beacon_involved_profiles.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -19,7 +18,7 @@ import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/beacon_image.dart';
-import 'package:tentura/ui/widget/overlapping_people_avatars.dart';
+import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 
 /// Typed list-card preview — not an action-capable [Beacon].
 class BeaconRequestPreviewData {
@@ -325,9 +324,9 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
                 if (authorName.isNotEmpty && _hasFacePile)
                   SizedBox(width: tt.iconTextGap),
                 if (_hasFacePile)
-                  _PreviewFacePile(
+                  BeaconInvolvedPeopleFacePile(
                     author: author,
-                    helpers: helpers,
+                    involvedProfiles: helpers,
                     helperCount: data.admittedHelperCount,
                     currentUserId: currentUserId,
                   ),
@@ -348,16 +347,10 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     );
   }
 
-  bool get _hasFacePile {
-    final author = data.author;
-    if (author == null) return data.admittedHelpers.isNotEmpty;
-    final display = beaconInvolvedPeopleDisplay(
-      author: author,
-      helpOfferUsers: data.admittedHelpers,
-      helpOfferCount: data.admittedHelperCount,
-    );
-    return display.visible.isNotEmpty;
-  }
+  bool get _hasFacePile => BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
+    author: data.author,
+    involvedProfiles: data.admittedHelpers,
+  );
 }
 
 class _PreviewIdentityTile extends StatelessWidget {
@@ -383,6 +376,7 @@ class _PreviewIdentityTile extends StatelessWidget {
     return TenturaIdentityTileFrame(
       size: size,
       semanticsLabel: label,
+      showFrame: identity is! BeaconIdentitySymbol,
       child: _content(context, identity),
     );
   }
@@ -390,9 +384,10 @@ class _PreviewIdentityTile extends StatelessWidget {
   Widget _content(BuildContext context, BeaconIdentity identity) =>
       switch (identity) {
         BeaconIdentityPhoto(:final image) => _photo(context, image),
-        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph(
+        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph.category(
           tag: tag,
           size: size,
+          finished: data.status.isFinished,
         ),
         BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(size: size),
       };
@@ -430,57 +425,6 @@ class _PreviewIdentityTile extends StatelessWidget {
     return _content(
       context,
       resolveRequestPreviewIdentity(data, allowPhoto: false),
-    );
-  }
-}
-
-class _PreviewFacePile extends StatelessWidget {
-  const _PreviewFacePile({
-    required this.author,
-    required this.helpers,
-    required this.helperCount,
-    required this.currentUserId,
-  });
-
-  final Profile? author;
-  final List<Profile> helpers;
-  final int helperCount;
-  final String currentUserId;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final metaAvatar = context.tt.metadataAvatarSize;
-    if (author == null) {
-      final visible = helpers.take(kBeaconInvolvedPeopleMaxVisible).toList();
-      if (visible.isEmpty) return const SizedBox.shrink();
-      final overflow = helperCount > visible.length
-          ? helperCount - visible.length
-          : 0;
-      return OverlappingPeopleAvatars(
-        profiles: visible,
-        overflowCount: overflow,
-        size: metaAvatar,
-        selfUserId: currentUserId,
-        semanticsLabel: l10n.facepileSemantics(visible.length, overflow),
-      );
-    }
-    final display = beaconInvolvedPeopleDisplay(
-      author: author!,
-      helpOfferUsers: helpers,
-      helpOfferCount: helperCount,
-    );
-    if (display.visible.isEmpty) return const SizedBox.shrink();
-    return OverlappingPeopleAvatars(
-      profiles: display.visible,
-      overflowCount: display.overflow,
-      size: metaAvatar,
-      starredProfileId: author!.id,
-      selfUserId: currentUserId,
-      semanticsLabel: l10n.facepileSemantics(
-        display.visible.length,
-        display.overflow,
-      ),
     );
   }
 }

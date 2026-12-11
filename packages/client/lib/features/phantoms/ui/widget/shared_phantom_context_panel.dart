@@ -39,20 +39,10 @@ class SharedPhantomContextPanel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    person.displayName,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  tooltip: l10n.buttonClose,
-                  onPressed: onClose,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            TenturaSheetHeader(
+              title: person.displayName,
+              padding: EdgeInsets.zero,
+              onClose: onClose,
             ),
             TenturaStatusText(l10n.constellationPhantomStatus, maxLines: null),
             TenturaStatusText(

@@ -33,6 +33,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/popup_menu_geometry.dart';
 import '../../support/beacon_create_case_factory.dart';
 import '../auth/auth_test_helpers.dart';
 import '../block/support/controllable_block_case.dart';
@@ -517,6 +518,29 @@ void main() {
       await tester.tap(item);
       await settle(tester);
     }
+
+    testWidgets('the Draft menu follows its trigger and saves the draft', (
+      tester,
+    ) async {
+      await pumpFormWithDraft(tester);
+      final copy = l10nOf(tester);
+      final trigger = draftAction(tester);
+      final anchor = tester.getRect(trigger);
+      final overlay = tester.getRect(find.byType(Overlay).first);
+      await tester.tap(trigger);
+      await settle(tester);
+
+      final save = find.text(copy.buttonSaveDraft);
+      final menu = popupMenuRect(tester, save);
+      expect(find.text(copy.deleteBeacon), findsOneWidget);
+      expectPopupAtAnchor(menu, anchor, overlay);
+      await tester.tap(save);
+      await settle(tester);
+      expect(write.updateDraftCalls, 1);
+      write.updateHold.complete();
+      await settle(tester);
+      expect(write.updatedDraftFields, hasLength(1));
+    });
 
     testWidgets(
       'choosing Save draft twice while the first save is in flight writes the '

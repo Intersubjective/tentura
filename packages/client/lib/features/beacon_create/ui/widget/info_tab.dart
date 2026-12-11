@@ -11,6 +11,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/domain/entity/coordinates.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/string_input_validator.dart';
@@ -30,7 +31,6 @@ import '../bloc/beacon_create_cubit.dart';
 import 'brought_facts_section.dart';
 import 'cover_block.dart';
 import 'cover_symbol_sheet.dart';
-import 'create_details_row.dart';
 import 'image_tab.dart';
 import 'post_bud_invite_step.dart';
 
@@ -282,34 +282,13 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                       maxChildSize: 0.95,
                       builder: (_, scrollController) => Column(
                         children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              tt.screenHPadding,
-                              tt.sectionGap,
-                              tt.screenHPadding,
-                              tt.tightGap * 2,
+                          TenturaSheetHeader(
+                            title: l10n.beaconRequirementsTitle,
+                            trailing: FilledButton(
+                              onPressed: saveAndClose,
+                              child: Text(l10n.buttonSave),
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    l10n.beaconRequirementsTitle,
-                                    style: Theme.of(ctx).textTheme.titleMedium,
-                                  ),
-                                ),
-                                FilledButton(
-                                  onPressed: saveAndClose,
-                                  child: Text(l10n.buttonSave),
-                                ),
-                                // Asks first when there are unsaved changes,
-                                // like Escape and the scrim (#444).
-                                IconButton(
-                                  tooltip: l10n.buttonClose,
-                                  onPressed: () => unawaited(requestClose(ctx)),
-                                  icon: const Icon(Icons.close_rounded),
-                                ),
-                              ],
-                            ),
+                            onClose: () => unawaited(requestClose(ctx)),
                           ),
                           Expanded(
                             // The groups overflow the sheet on desktop zoom
@@ -400,22 +379,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.beaconTimingWhenTitle,
-                            style: Theme.of(ctx).textTheme.titleMedium,
-                          ),
-                        ),
-                        // A way out besides the scrim (#444).
-                        IconButton(
-                          tooltip: l10n.buttonClose,
-                          onPressed: () => Navigator.of(ctx).pop(),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                      ],
-                    ),
+                    TenturaSheetHeader(title: l10n.beaconTimingWhenTitle),
                     SizedBox(height: tt.rowGap),
                     SegmentedButton<BeaconScheduleKind>(
                       // Filled + checked so the choice in use is clear (#434).
@@ -480,12 +444,11 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                             ),
                       ),
                     SizedBox(height: tt.sectionGap),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(ctx).pop(true),
-                        child: Text(l10n.buttonOk),
-                      ),
+                    TenturaSheetActions(
+                      cancelLabel: l10n.buttonCancel,
+                      onCancel: () => Navigator.of(ctx).pop(),
+                      primaryLabel: l10n.buttonOk,
+                      onPrimary: () => Navigator.of(ctx).pop(true),
                     ),
                   ],
                 );
@@ -524,29 +487,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
           maxChildSize: 0.95,
           builder: (ctx, _) => Column(
             children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  tt.screenHPadding,
-                  tt.sectionGap,
-                  tt.screenHPadding,
-                  tt.tightGap * 2,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.beaconCreateCoverRow,
-                        style: Theme.of(ctx).textTheme.titleMedium,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.buttonClose,
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-              ),
+              TenturaSheetHeader(title: l10n.beaconCreateCoverRow),
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
                 child: BlocProvider<BeaconCreateCubit>.value(
@@ -651,7 +592,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
             SizedBox(height: tt.sectionGap + tt.rowGap),
             _descriptionField(context, tt),
             SizedBox(height: tt.sectionGap + tt.rowGap),
-            _detailsCard(context, tt),
+            _detailsCard(tt),
           ],
         ),
       ),
@@ -906,14 +847,6 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     );
   }
 
-  // Inset to the rows' text keyline (after the icon column).
-  Widget _detailsHairline(TenturaTokens tt) => Padding(
-    padding: EdgeInsets.only(
-      left: tt.cardPadding.left + tt.iconSize + tt.avatarTextGap,
-    ),
-    child: const TenturaHairlineDivider(),
-  );
-
   String _requirementsSummary(Set<String> needs) {
     final labels = [
       for (final slug in needs)
@@ -949,22 +882,15 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     return countPart ?? _l10n.beaconCreateImagesNone;
   }
 
-  Widget _detailsCard(BuildContext context, TenturaTokens tt) {
+  Widget _detailsCard(TenturaTokens tt) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _l10n.beaconCreateDetailsLabel,
-          style: TenturaText.typeLabel(tt.textMuted),
-        ),
-        SizedBox(height: tt.rowGap),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: tt.surface,
-            borderRadius: BorderRadius.circular(tt.cardRadius),
-            border: Border.all(color: tt.borderSubtle),
-          ),
-          child: Column(
+        BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
+          bloc: _cubit,
+          selector: (state) => state.isPostBud,
+          builder: (context, isPostBud) => TenturaMenuGroup(
+            title: _l10n.beaconCreateDetailsLabel,
             children: [
               ValueListenableBuilder<BeaconScheduleKind>(
                 valueListenable: _timingKindNotifier,
@@ -979,12 +905,15 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                             : (summary.isEmpty
                                   ? _l10n.beaconTimingPickDate
                                   : summary);
-                        return CreateDetailsRow(
-                          keyId: const Key('BeaconCreate.TimingRow'),
+                        return TenturaMenuTile(
+                          key: const Key('BeaconCreate.TimingRow'),
                           icon: TenturaIcons.calendar,
                           title: _l10n.beaconTimingWhenTitle,
                           subtitle: subtitle,
-                          filled: !empty && summary.isNotEmpty,
+                          subtitleTone: !empty && summary.isNotEmpty
+                              ? TenturaTone.emphasis
+                              : TenturaTone.neutral,
+                          canRequestFocus: false,
                           onTap: () => unawaited(
                             _openOverlay(() => _showTimingSheet(context)),
                           ),
@@ -992,12 +921,11 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                       },
                     ),
               ),
-              _detailsHairline(tt),
               BlocSelector<BeaconCreateCubit, BeaconCreateState, Set<String>>(
                 bloc: _cubit,
                 selector: (s) => s.needs,
-                builder: (context, needs) => CreateDetailsRow(
-                  keyId: const Key('BeaconCreate.RequirementsRow'),
+                builder: (context, needs) => TenturaMenuTile(
+                  key: const Key('BeaconCreate.RequirementsRow'),
                   icon: Icons.checklist_outlined,
                   title: _l10n.beaconRequirementsTitle,
                   // Name the picks ("Calls, Translation") rather than
@@ -1005,49 +933,46 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                   subtitle: needs.isEmpty
                       ? _l10n.beaconRequirementsNone
                       : _requirementsSummary(needs),
-                  filled: needs.isNotEmpty,
+                  subtitleTone: needs.isNotEmpty
+                      ? TenturaTone.emphasis
+                      : TenturaTone.neutral,
+                  canRequestFocus: false,
                   onTap: () => unawaited(
                     _openOverlay(() => _showRequirementsSheet(context)),
                   ),
                 ),
               ),
-              // A bud takes no cover (plan D1): the pipeline never sets one.
-              BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
-                bloc: _cubit,
-                buildWhen: (p, c) =>
-                    p.isPostBud != c.isPostBud ||
-                    p.images != c.images ||
-                    p.coverKey != c.coverKey ||
-                    p.coverSource != c.coverSource ||
-                    p.needs != c.needs ||
-                    p.primaryNeedSlug != c.primaryNeedSlug,
-                builder: (context, state) {
-                  final subtitle = _coverSubtitle(state);
-                  if (state.isPostBud) return const SizedBox.shrink();
-                  final filled =
-                      state.coverImage != null ||
-                      state.coverSource == BeaconCoverSource.symbol ||
-                      state.images.isNotEmpty;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _detailsHairline(tt),
-                      CreateDetailsRow(
-                        keyId: const Key('BeaconCreate.CoverRow'),
-                        icon: Icons.image_outlined,
-                        title: _l10n.beaconCreateCoverRow,
-                        subtitle: subtitle,
-                        filled: filled,
-                        onTap: () => unawaited(
-                          _openOverlay(() => _showCoverSheet(context)),
-                        ),
+              // A bud takes no cover (plan D1).
+              if (!isPostBud)
+                BlocBuilder<BeaconCreateCubit, BeaconCreateState>(
+                  bloc: _cubit,
+                  buildWhen: (p, c) =>
+                      p.images != c.images ||
+                      p.coverKey != c.coverKey ||
+                      p.coverSource != c.coverSource ||
+                      p.needs != c.needs ||
+                      p.primaryNeedSlug != c.primaryNeedSlug,
+                  builder: (context, state) {
+                    final filled =
+                        state.coverImage != null ||
+                        state.coverSource == BeaconCoverSource.symbol ||
+                        state.images.isNotEmpty;
+                    return TenturaMenuTile(
+                      key: const Key('BeaconCreate.CoverRow'),
+                      icon: Icons.image_outlined,
+                      title: _l10n.beaconCreateCoverRow,
+                      subtitle: _coverSubtitle(state),
+                      subtitleTone: filled
+                          ? TenturaTone.emphasis
+                          : TenturaTone.neutral,
+                      canRequestFocus: false,
+                      onTap: () => unawaited(
+                        _openOverlay(() => _showCoverSheet(context)),
                       ),
-                    ],
-                  );
-                },
-              ),
-              if (_env.isGoogleMapsConfigured) ...[
-                _detailsHairline(tt),
+                    );
+                  },
+                ),
+              if (_env.isGoogleMapsConfigured)
                 BlocSelector<
                   BeaconCreateCubit,
                   BeaconCreateState,
@@ -1066,12 +991,16 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                         : (showsUnnamed
                               ? _l10n.locationNameUnavailable
                               : data.location);
-                    return CreateDetailsRow(
-                      keyId: const Key('BeaconCreate.LocationRow'),
+                    return TenturaMenuTile(
+                      key: const Key('BeaconCreate.LocationRow'),
                       icon: TenturaIcons.location,
                       title: _l10n.addLocation,
                       subtitle: subtitle,
-                      filled: !empty,
+                      subtitleTone: empty
+                          ? TenturaTone.neutral
+                          : TenturaTone.emphasis,
+                      canRequestFocus: false,
+                      keepChevron: true,
                       trailing: hasCoordinates
                           ? IconButton(
                               key: const Key(
@@ -1091,42 +1020,44 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
                     );
                   },
                 ),
-              ],
-              if (kShowBeaconCreateContextSelector) ...[
-                _detailsHairline(tt),
+              if (kShowBeaconCreateContextSelector)
                 Padding(
                   padding: tt.cardPadding,
                   child: const ContextDropDown(),
                 ),
-              ],
-              _detailsHairline(tt),
-              BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
-                bloc: _cubit,
-                selector: (s) => s.isDiscoverable,
-                builder: (context, isDiscoverable) =>
-                    BeaconDiscoverabilityControl(
-                      isAuthor: true,
-                      isDiscoverable: isDiscoverable,
-                      onChanged: _cubit.setDiscoverable,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
+                    bloc: _cubit,
+                    selector: (s) => s.isDiscoverable,
+                    builder: (context, isDiscoverable) =>
+                        BeaconDiscoverabilityControl(
+                          isAuthor: true,
+                          isDiscoverable: isDiscoverable,
+                          onChanged: _cubit.setDiscoverable,
+                        ),
+                  ),
+                  BlocSelector<
+                    BeaconCreateCubit,
+                    BeaconCreateState,
+                    ({bool bud, bool discoverable, bool forwardingClosed})
+                  >(
+                    bloc: _cubit,
+                    selector: (s) => (
+                      bud: s.isPostBud,
+                      discoverable: s.isDiscoverable,
+                      forwardingClosed:
+                          s.postBud?.postForwardingClosed ?? false,
                     ),
-              ),
-              BlocSelector<
-                BeaconCreateCubit,
-                BeaconCreateState,
-                ({bool bud, bool discoverable, bool forwardingClosed})
-              >(
-                bloc: _cubit,
-                selector: (s) => (
-                  bud: s.isPostBud,
-                  discoverable: s.isDiscoverable,
-                  forwardingClosed: s.postBud?.postForwardingClosed ?? false,
-                ),
-                builder: (context, v) => v.bud
-                    ? PostBudFormWarnings(
-                        showDiscoverable: v.discoverable,
-                        showForwarding: v.forwardingClosed,
-                      )
-                    : const SizedBox.shrink(),
+                    builder: (context, v) => v.bud
+                        ? PostBudFormWarnings(
+                            showDiscoverable: v.discoverable,
+                            showForwarding: v.forwardingClosed,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1287,10 +1218,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
     );
     _clearFocusAfterOverlay();
     if (dateRange != null) {
-      final sameDay =
-          dateRange.start.year == dateRange.end.year &&
-          dateRange.start.month == dateRange.end.month &&
-          dateRange.start.day == dateRange.end.day;
+      final sameDay = isSameLocalDay(dateRange.start, dateRange.end);
       _cubit.setEventDates(
         startAt: dateRange.start,
         endAt: sameDay ? null : dateRange.end,

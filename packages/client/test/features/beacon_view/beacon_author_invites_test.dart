@@ -15,6 +15,7 @@ import 'package:tentura/domain/entity/post_bud_invite_outcome.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/author_invite_port.dart';
 import 'package:tentura/domain/use_case/author_invite_case.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_lineage_parent_link.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_hierarchy_parent_link.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_author_invites_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
@@ -24,10 +25,15 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/fake_app_navigator.dart';
+import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../inbox/author_invite_test_support.dart' show buildActorProfiles;
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/person_list_row_expectations.dart';
+import '../../support/typography_expectations.dart';
 
 const _author = Profile(id: 'auth', displayName: 'Author');
 const _ann = Profile(id: 'Uann', displayName: 'Ann');
@@ -129,15 +135,18 @@ AuthorInvite _invite(
   createdAt: _t.add(Duration(hours: hour)),
 );
 
-BeaconAuthorInvitesCubit _cubit(_Port port, FakeUiEffectPort effects) =>
-    BeaconAuthorInvitesCubit(
-      beaconId: 'B1',
-      authorInviteCase: AuthorInviteCase(
-        port,
-      ),
-      actorProfiles: buildActorProfiles(const [_ann, _bob, _cat, _dan]),
-      effects: effects,
-    );
+BeaconAuthorInvitesCubit _cubit(
+  _Port port,
+  FakeUiEffectPort effects, {
+  List<Profile> profiles = const [_ann, _bob, _cat, _dan],
+}) => BeaconAuthorInvitesCubit(
+  beaconId: 'B1',
+  authorInviteCase: AuthorInviteCase(
+    port,
+  ),
+  actorProfiles: buildActorProfiles(profiles),
+  effects: effects,
+);
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -169,18 +178,24 @@ BeaconViewState _viewState({required String myId}) => BeaconViewState(
   myProfile: Profile(id: myId, displayName: 'Me'),
 );
 
-Widget _app(Widget child) => MaterialApp(
-  theme: TenturaTheme.light(),
-  localizationsDelegates: L10n.localizationsDelegates,
-  supportedLocales: L10n.supportedLocales,
-  locale: const Locale('ru'),
-  home: Scaffold(body: child),
-);
+Widget _app(Widget child, {TextScaler textScaler = TextScaler.noScaling}) =>
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      locale: const Locale('ru'),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: child!,
+      ),
+      home: Scaffold(body: child),
+    );
 
 Widget _surface(
   BeaconViewState state, {
   BeaconAuthorInvitesCubit? invites,
   bool gate = true,
+  TextScaler textScaler = TextScaler.noScaling,
 }) {
   final cubit = _MockBeaconViewCubit()..state = state;
   return _app(
@@ -199,6 +214,7 @@ Widget _surface(
         authorInvitesCubit: invites,
       ),
     ),
+    textScaler: textScaler,
   );
 }
 
@@ -232,6 +248,8 @@ void main() {
     });
 
     testWidgets('a Request parent keeps its plain title link', (tester) async {
+      await usePhoneSurface(tester);
+      final navigator = registerFakeAppNavigator();
       await tester.pumpPeopleTagsWidget(
         _app(
           const BeaconHierarchyParentLink(
@@ -247,11 +265,34 @@ void main() {
 
       expect(find.text('Parent title'), findsOneWidget);
       expect(find.text('Вырос из поста'), findsNothing);
+      final link = find.byKey(TestIds.key(TestIds.childRequestParentLink));
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      await tester.tap(link);
+      expect(navigator.named('openBeacon'), [
+        const NavIntent('openBeacon', {'id': 'Bparent'}),
+      ]);
+    });
+
+    testWidgets('the lineage link opens its parent', (tester) async {
+      await usePhoneSurface(tester);
+      final navigator = registerFakeAppNavigator();
+      await tester.pumpWidget(
+        _app(const BeaconLineageParentLink(parentBeaconId: 'Blineage')),
+      );
+      final l10n = await L10n.delegate.load(const Locale('ru'));
+      expect(find.text(l10n.beaconLineageParentLinkLabel), findsOneWidget);
+      final link = find.byType(InkWell);
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      await tester.tap(link);
+      expect(navigator.named('openBeacon'), [
+        const NavIntent('openBeacon', {'id': 'Blineage'}),
+      ]);
     });
 
     testWidgets('an unreadable parent shows the generic reference', (
       tester,
     ) async {
+      await usePhoneSurface(tester);
       await tester.pumpPeopleTagsWidget(
         _app(
           const BeaconHierarchyParentLink(
@@ -264,6 +305,7 @@ void main() {
 
       expect(find.text(l10n.beaconParentUnavailable), findsOneWidget);
       expect(find.text('Вырос из поста'), findsNothing);
+      expect(find.byType(InkWell), findsNothing);
     });
   });
 
@@ -348,6 +390,79 @@ void main() {
           _invite('Ubob', AuthorInviteStatus.declined),
         ];
       effects = FakeUiEffectPort();
+    });
+
+    testWidgets('person list row fits an invite and omits a missing avatar', (
+      tester,
+    ) async {
+      await tester.runAsync(loadBundledBodyFont);
+      await usePersonRowPhone(tester);
+      const note = 'У вас есть фургон для перевозки мебели в воскресенье?';
+      port.invites = [
+        _invite('Uann', AuthorInviteStatus.pending, note: note),
+        _invite('Uunknown', AuthorInviteStatus.declined),
+      ];
+      final cubit = _cubit(
+        port,
+        effects,
+        profiles: const [
+          Profile(id: 'Uann', displayName: longRussianPersonName),
+          _bob,
+          _cat,
+        ],
+      );
+      addTearDown(cubit.close);
+      await tester.pumpPeopleTagsWidget(
+        _surface(
+          _viewState(myId: 'auth'),
+          invites: cubit,
+          textScaler: personRowTextScaler,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final pending = _row('Uann');
+      final title = _inRow('Uann', find.text(longRussianPersonName));
+      final avatar = _inRow('Uann', find.byType(TenturaAvatar));
+      final subtitle = _inRow('Uann', find.text('приглашён(а)'));
+      final supporting = _inRow('Uann', find.text(note));
+      final action = _inRow('Uann', find.byType(TenturaTextAction));
+      final titleBox = tester.getRect(title);
+      expect(tester.getTopLeft(avatar).dx, tester.getTopLeft(pending).dx);
+      expect(
+        titleBox.left - tester.getTopRight(avatar).dx,
+        tester.element(title).tt.avatarTextGap,
+      );
+      expect(
+        tester.getTopLeft(subtitle).dy,
+        greaterThanOrEqualTo(titleBox.bottom),
+      );
+      expect(
+        tester.getTopLeft(supporting).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(subtitle).dy),
+      );
+      expect(
+        tester.getTopLeft(action).dx,
+        greaterThanOrEqualTo(titleBox.right),
+      );
+      expect(tester.widget<Text>(supporting).maxLines, 2);
+
+      final noProfile = _row('Uunknown');
+      final fallback = _inRow(
+        'Uunknown',
+        find.text(lookupL10n(const Locale('ru')).unknownPerson),
+      );
+      expect(noProfile, findsOneWidget);
+      expect(_inRow('Uunknown', find.byType(TenturaAvatar)), findsNothing);
+      expect(_inRow('Uunknown', find.byType(TenturaTextAction)), findsNothing);
+      expect(tester.getTopLeft(fallback).dx, tester.getTopLeft(noProfile).dx);
+      expect(tester.takeException(), isNull);
+
+      final inviteCaller = find.ancestor(
+        of: title,
+        matching: personRowType('_InviteRow'),
+      );
+      expect(sharedPersonRow(inviteCaller), findsExactly(1));
     });
 
     testWidgets('the author sees statuses, notes, withdraw and «Позвать»', (

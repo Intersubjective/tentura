@@ -62,7 +62,7 @@ Rule (owner, twice): **every layer needs a visible tonal step in both themes** �
 |---|---|---|---|
 | `text` (`onSurface`) | `#181C20` | `#E0E2E8` | primary text |
 | `textMuted` (`onSurfaceVariant`) | `#465563` | `#BBC7D2` | metadata, secondary text, captions |
-| `textFaint` | `#5A6875` (verify ≥4.5:1 on `bg`, `card`, `inset`) | `#A7B4C0` (verify) | tertiary text (timestamps) |
+| `textFaint` | `#586673` (verify ≥4.5:1 on `bg`, `card`, `inset`) | `#A7B4C0` (verify) | tertiary text (timestamps) |
 | `icon` | `#46515B` | `#C0CBD4` | neutral icons (nav, top bar, row icons); primary only on actions |
 | `outline` | `#71787E` | `#8B9198` | outlined buttons/controls frame |
 | `outlineVariant` | `#C1C7CE` | `#41474D` | decorative outlines |

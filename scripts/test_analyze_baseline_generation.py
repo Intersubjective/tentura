@@ -149,7 +149,7 @@ class AnalyzerBaselineGenerationTest(unittest.TestCase):
         (self.scripts / INVENTORY).write_text(
             HEADERS + SERVER + "\t   info - lib/stale.dart:1:1 - Old debt. - avoid_print\n")
         (self.scripts / "custom-lint-baseline.txt").write_text(
-            f"{CLIENT} 99\n{SERVER} 99\n")
+            f"{CLIENT} no_raw_edge_insets 1\n")
         for package in (CLIENT, SERVER):
             for relative in ("lib/ui/l10n/l10n.dart", "lib/app/router/root_router.gr.dart",
                              "lib/domain/entity/jwt_entity.freezed.dart",

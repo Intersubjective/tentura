@@ -6,6 +6,7 @@ import 'package:tentura/features/contacts/ui/widget/contact_import_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../domain/constellation_layout.dart';
@@ -129,14 +130,9 @@ Future<void> showConstellationCreateMenu(
   required Offset globalPosition,
   Offset? scenePosition,
 }) async {
-  final overlay = Overlay.of(context).context.findRenderObject();
-  if (overlay is! RenderBox) return;
-  final action = await showMenu<ConstellationCreateAction>(
+  final action = await showPointerPopupMenu<ConstellationCreateAction>(
     context: context,
-    position: RelativeRect.fromRect(
-      overlay.globalToLocal(globalPosition) & Size.zero,
-      Offset.zero & overlay.size,
-    ),
+    globalPosition: globalPosition,
     items: constellationCreateMenuItems(
       L10n.of(context)!,
       phantomsEnabled: cubit.phantomsEnabled,

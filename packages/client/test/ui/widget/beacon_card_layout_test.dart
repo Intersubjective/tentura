@@ -12,6 +12,8 @@ import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
+const _metadataFixtureLineHeight = 1.15;
+
 class _TestProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState();
@@ -292,13 +294,13 @@ void main() {
                     baseStyle: TextStyle(
                       color: Color(0xFF666666),
                       fontSize: 11,
-                      height: 1.15,
+                      height: _metadataFixtureLineHeight,
                       fontWeight: FontWeight.w400,
                     ),
                     updatedLineStyle: TextStyle(
                       color: Color(0xFF94A3B8),
                       fontSize: 11,
-                      height: 1.15,
+                      height: _metadataFixtureLineHeight,
                       fontWeight: FontWeight.w400,
                     ),
                     category: category,
@@ -350,13 +352,13 @@ void main() {
                   baseStyle: TextStyle(
                     color: Color(0xFF666666),
                     fontSize: 11,
-                    height: 1.15,
+                    height: _metadataFixtureLineHeight,
                     fontWeight: FontWeight.w400,
                   ),
                   updatedLineStyle: TextStyle(
                     color: Color(0xFF94A3B8),
                     fontSize: 11,
-                    height: 1.15,
+                    height: _metadataFixtureLineHeight,
                     fontWeight: FontWeight.w400,
                   ),
                   category: 'General',

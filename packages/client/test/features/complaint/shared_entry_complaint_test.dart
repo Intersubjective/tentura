@@ -1,7 +1,4 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/enums.dart';
@@ -20,6 +17,7 @@ import 'package:tentura/features/credentials/domain/use_case/credentials_case.da
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -47,12 +45,7 @@ final _now = DateTime.utc(2026, 12);
 void main() {
   setUpAll(() async {
     // Measure the narrow Russian form with the font the app ships.
-    final loader = FontLoader('Inter');
-    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-      final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-      loader.addFont(Future.value(ByteData.sublistView(bytes)));
-    }
-    await loader.load();
+    await loadBundledBodyFont();
   });
 
   group('Reporting and hiding shared Field entries', () {

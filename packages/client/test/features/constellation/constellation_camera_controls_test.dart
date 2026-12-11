@@ -554,14 +554,23 @@ void main() {
 
       final label = find.byKey(const ValueKey('constellation.label.fp:sm'));
       expect(label, findsOneWidget);
+      final context = tester.element(label);
+      final role = Theme.of(context).textTheme.labelSmall;
+      expect(role, isNotNull);
+      final painter = TextPainter(
+        text: TextSpan(style: role),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      );
+      addTearDown(painter.dispose);
       expect(
         tester.getSize(label).height,
-        greaterThanOrEqualTo(13 * 1.35 - 0.01),
+        greaterThanOrEqualTo(painter.preferredLineHeight - 0.01),
       );
       final text = tester.widget<Text>(
         find.descendant(of: label, matching: find.byType(Text)),
       );
-      expect(text.style?.fontSize, 13);
+      expect(text.style?.fontSize, role?.fontSize);
     });
 
     testWidgets('ego overflow chip tracks body pan', (tester) async {
@@ -738,12 +747,20 @@ void main() {
     await tester.pump();
     expect(cubit.labelBudgetTextScaleForTest, closeTo(1.3, 1e-9));
 
+    final nonlinear = _NonLinearTextScaler();
     await pumpConstellationBody(
       tester,
       cubit,
-      textScaler: _NonLinearTextScaler(),
+      textScaler: nonlinear,
     );
     await tester.pump();
-    expect(cubit.labelBudgetTextScaleForTest, closeTo(19 / 13, 1e-9));
+    final context = tester.element(find.byType(ConstellationBody));
+    final reference =
+        Theme.of(context).textTheme.labelSmall?.fontSize ??
+        fail('The labelSmall role must declare a font size');
+    expect(
+      cubit.labelBudgetTextScaleForTest,
+      closeTo(nonlinear.scale(reference) / reference, 1e-9),
+    );
   });
 }

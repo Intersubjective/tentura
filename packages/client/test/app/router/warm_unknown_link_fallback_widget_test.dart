@@ -69,10 +69,23 @@ void main() {
   late RootRouter router;
   late PageInfo homePage;
   late PageInfo workPage;
+  late PageInfo conversationsPage;
+  late PageInfo inboxPage;
+  late PageInfo constellationPage;
+  late PageInfo friendsPage;
+  late PageInfo profilePage;
+  late PageInfo authLoginPage;
 
   setUpAll(() {
+    // Bundled tests share the generated route classes and their page builders.
     homePage = HomeRoute.page;
     workPage = MyWorkRoute.page;
+    conversationsPage = ConversationsRoute.page;
+    inboxPage = InboxRoute.page;
+    constellationPage = ConstellationRoute.page;
+    friendsPage = FriendsRoute.page;
+    profilePage = ProfileRoute.page;
+    authLoginPage = AuthLoginRoute.page;
 
     HomeRoute.page = PageInfo(
       HomeRoute.name,
@@ -108,6 +121,12 @@ void main() {
   tearDownAll(() {
     HomeRoute.page = homePage;
     MyWorkRoute.page = workPage;
+    ConversationsRoute.page = conversationsPage;
+    InboxRoute.page = inboxPage;
+    ConstellationRoute.page = constellationPage;
+    FriendsRoute.page = friendsPage;
+    ProfileRoute.page = profilePage;
+    AuthLoginRoute.page = authLoginPage;
   });
 
   setUp(() {

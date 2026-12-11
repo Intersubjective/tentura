@@ -14,10 +14,12 @@ class TenturaGalleryImage {
   const TenturaGalleryImage({
     required this.url,
     this.blurHash = '',
+    this.alt,
   });
 
   final String url;
   final String blurHash;
+  final String? alt;
 }
 
 /// Full-screen image gallery with pinch/zoom ([BoxFit.contain], uncropped).
@@ -35,15 +37,17 @@ class TenturaFullscreenImageViewer extends StatefulWidget {
     BuildContext context, {
     required List<TenturaGalleryImage> images,
     int initialIndex = 0,
-  }) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => TenturaFullscreenImageViewer(
-            images: images,
-            initialIndex: initialIndex,
-          ),
+  }) async {
+    if (images.isEmpty) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TenturaFullscreenImageViewer(
+          images: images,
+          initialIndex: initialIndex,
         ),
-      );
+      ),
+    );
+  }
 
   @override
   State<TenturaFullscreenImageViewer> createState() =>
@@ -72,7 +76,9 @@ class _TenturaFullscreenImageViewerState
   @override
   void initState() {
     super.initState();
-    _currentIndex = widget.initialIndex;
+    _currentIndex = widget.images.isEmpty
+        ? 0
+        : widget.initialIndex.clamp(0, widget.images.length - 1);
     _pageController = PageController(initialPage: _currentIndex);
   }
 
@@ -196,7 +202,17 @@ class _TenturaFullscreenImageViewerState
                   panEnabled: zoomed,
                   minScale: 1,
                   maxScale: 4,
-                  child: Center(child: networkImage),
+                  child: Center(
+                    child: image.alt == null
+                        ? networkImage
+                        : Semantics(
+                            container: true,
+                            image: true,
+                            label: image.alt,
+                            excludeSemantics: true,
+                            child: networkImage,
+                          ),
+                  ),
                 );
               },
             ),

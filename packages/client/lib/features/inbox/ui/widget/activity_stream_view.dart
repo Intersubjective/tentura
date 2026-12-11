@@ -23,6 +23,7 @@ import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
 import 'package:tentura/features/updates/ui/widget/prompt_batch_sheet.dart';
 import 'package:tentura/features/updates/ui/widget/updates_day_groups.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_day_header.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -51,9 +52,10 @@ import 'for_you_empty_state.dart';
 
 /// Activity redesign body: pinned offers, then activity-surface stream (§5).
 class ActivityStreamView extends StatefulWidget {
-  const ActivityStreamView({this.scrollController, super.key});
+  const ActivityStreamView({this.scrollController, this.pageTitle, super.key});
 
   final ScrollController? scrollController;
+  final Widget? pageTitle;
 
   /// One bounded offer card height (UNIT 15); scroll past → held-back live arrivals.
   static const scrolledAwayThreshold = 180.0;
@@ -382,6 +384,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                   children: [
                     _ActivityStreamScrollBody(
                       scrollController: _scrollController,
+                      pageTitle: widget.pageTitle,
                       offersState: offersState,
                       streamState: streamState,
                       onRefresh: _refreshBoth,
@@ -420,7 +423,6 @@ class _ActivityNewItemsPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
 
     return Positioned(
       top: tt.tightGap,
@@ -428,7 +430,7 @@ class _ActivityNewItemsPill extends StatelessWidget {
       right: tt.listRowPadding.right,
       child: Center(
         child: Material(
-          color: scheme.primaryContainer,
+          color: tt.neutralCounter,
           elevation: 2,
           borderRadius: BorderRadius.circular(tt.cardRadius),
           child: InkWell(
@@ -438,14 +440,21 @@ class _ActivityNewItemsPill extends StatelessWidget {
               identifier: TestIds.activityNewItemsPill,
               button: true,
               label: l10n.activityNewItemsPill(count),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.rowGap,
-                  vertical: tt.tightGap,
-                ),
-                child: Text(
-                  l10n.activityNewItemsPill(count),
-                  style: TenturaText.labelLarge(scheme.onPrimaryContainer),
+              child: ConstrainedBox(
+                constraints: TenturaSpacing.interactiveMinConstraints,
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tt.rowGap,
+                      vertical: tt.tightGap,
+                    ),
+                    child: Text(
+                      l10n.activityNewItemsPill(count),
+                      style: TenturaText.labelLarge(tt.onNeutralCounter),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -459,6 +468,7 @@ class _ActivityNewItemsPill extends StatelessWidget {
 class _ActivityStreamScrollBody extends StatelessWidget {
   const _ActivityStreamScrollBody({
     required this.scrollController,
+    required this.pageTitle,
     required this.offersState,
     required this.streamState,
     required this.onRefresh,
@@ -470,6 +480,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   });
 
   final ScrollController scrollController;
+  final Widget? pageTitle;
   final ActivityOffersState offersState;
   final UpdatesFeedState streamState;
   final Future<void> Function() onRefresh;
@@ -522,6 +533,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
     );
 
     final slivers = <Widget>[
+      ?pageTitle,
       if (pinnedZoneHasRows)
         SliverToBoxAdapter(
           child: Padding(
@@ -1077,26 +1089,9 @@ class _ActivityStreamCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
     switch (cell.kind) {
       case UpdatesFeedCellKind.header:
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            context.tt.listRowPadding.left,
-            context.tt.rowGap,
-            context.tt.listRowPadding.right,
-            context.tt.tightGap,
-          ),
-          child: Text(
-            updatesDayHeaderLabel(
-              day: cell.day!,
-              now: DateTime.now(),
-              l10n: l10n,
-              locale: Localizations.localeOf(context),
-            ).toUpperCase(),
-            style: TenturaText.typeLabel(context.tt.textFaint),
-          ),
-        );
+        return UpdatesFeedDayHeader(day: cell.day!);
       case UpdatesFeedCellKind.loadMore:
         return const UpdatesLoadMoreIndicator();
       case UpdatesFeedCellKind.row:

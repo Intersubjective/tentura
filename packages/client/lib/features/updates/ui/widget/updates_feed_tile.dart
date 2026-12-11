@@ -17,6 +17,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 class UpdatesFeedGlyph {
   const UpdatesFeedGlyph({required this.icon, required this.color});
@@ -182,41 +183,27 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
 
   void _markUnseen() => widget.onMarkUnseen();
 
-  void _showMarkMenu() {
+  List<PopupMenuEntry<void>> _buildMarkMenu(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(Offset.zero, ancestor: overlay);
-    final position = RelativeRect.fromLTRB(
-      origin.dx,
-      origin.dy,
-      overlay.size.width - origin.dx - box.size.width,
-      overlay.size.height - origin.dy - box.size.height,
-    );
+    final isUnread = _isUnread;
+    return [
+      if (_canDismissRead)
+        PopupMenuItem<void>(
+          onTap: _markSeen,
+          child: Text(l10n.attentionEventDismiss),
+        ),
+      PopupMenuItem<void>(
+        onTap: isUnread ? _markSeen : _markUnseen,
+        child: Text(isUnread ? l10n.updatesMarkSeen : l10n.updatesMarkUnseen),
+      ),
+    ];
+  }
+
+  void _showMarkMenu() {
     unawaited(
-      showMenu<void>(
-        context: context,
-        position: position,
-        items: [
-          if (_isUnread)
-            PopupMenuItem<void>(
-              onTap: _markSeen,
-              child: Text(l10n.updatesMarkSeen),
-            )
-          else ...[
-            if (_canDismissRead)
-              PopupMenuItem<void>(
-                onTap: _markSeen,
-                child: Text(l10n.attentionEventDismiss),
-              ),
-            PopupMenuItem<void>(
-              onTap: _markUnseen,
-              child: Text(l10n.updatesMarkUnseen),
-            ),
-          ],
-        ],
+      showAnchoredPopupMenu<void>(
+        anchorContext: context,
+        items: _buildMarkMenu(context),
       ),
     );
   }
@@ -252,7 +239,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
     // feed stays open (#532); only the age label rebuilds on a tick.
     String ageLabel() {
       final now = RelativeTimestampTicker.now();
-      return cardRelativeAge(
+      return relativeOrDate(
         when: widget.receipt.createdAt,
         now: now,
         l10n: l10n,
@@ -326,6 +313,7 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
         Row(
           children: [
             Expanded(
+              flex: 2,
               child: Text.rich(
                 TextSpan(
                   style: TenturaText.titleSmall(tt.text).copyWith(
@@ -351,15 +339,18 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
               ),
             ),
             SizedBox(width: tt.iconTextGap),
-            Tooltip(
-              message: absoluteTime,
-              child: RelativeTimestampTicker(
-                builder: (_) => Text(
-                  ageLabel(),
-                  style: TenturaText.withTabular(
-                    TenturaText.bodySmall(tt.textMuted),
+            Flexible(
+              child: Tooltip(
+                message: absoluteTime,
+                child: RelativeTimestampTicker(
+                  builder: (_) => Text(
+                    ageLabel(),
+                    style: TenturaText.withTabular(
+                      TenturaText.bodySmall(tt.textMuted),
+                    ),
+                    textAlign: TextAlign.end,
+                    semanticsLabel: ageSpoken(),
                   ),
-                  semanticsLabel: ageSpoken(),
                 ),
               ),
             ),
@@ -439,22 +430,13 @@ class _UpdatesFeedTileState extends State<UpdatesFeedTile> {
                   child: bodyColumn,
                 ),
               ),
-              if (widget.onDismiss != null)
-                _ActivityDismissControl(
+              if (widget.onDismiss case final dismiss?)
+                TenturaDismissButton(
                   label: l10n.attentionEventDismiss,
-                  onPressed: widget.onDismiss!,
+                  onPressed: dismiss,
                 )
               else if (!widget.activityRow)
-                _UpdatesFeedRowOverflow(
-                  isUnread: isUnread,
-                  dismissReadLabel: _canDismissRead
-                      ? l10n.attentionEventDismiss
-                      : null,
-                  markSeenLabel: l10n.updatesMarkSeen,
-                  markUnseenLabel: l10n.updatesMarkUnseen,
-                  onMarkSeen: _markSeen,
-                  onMarkUnseen: _markUnseen,
-                ),
+                _UpdatesFeedRowOverflow(itemBuilder: _buildMarkMenu),
             ],
           ),
         ),
@@ -622,24 +604,9 @@ class _UpdatesFeedRowHoverToolbar extends StatelessWidget {
 }
 
 class _UpdatesFeedRowOverflow extends StatelessWidget {
-  const _UpdatesFeedRowOverflow({
-    required this.isUnread,
-    required this.markSeenLabel,
-    required this.markUnseenLabel,
-    required this.onMarkSeen,
-    required this.onMarkUnseen,
-    this.dismissReadLabel,
-  });
+  const _UpdatesFeedRowOverflow({required this.itemBuilder});
 
-  final bool isUnread;
-
-  /// #711: set on a read row that is still on Unread; it then offers the
-  /// clear ([onMarkSeen]) beside "Mark unread".
-  final String? dismissReadLabel;
-  final String markSeenLabel;
-  final String markUnseenLabel;
-  final VoidCallback onMarkSeen;
-  final VoidCallback onMarkUnseen;
+  final PopupMenuItemBuilder<void> itemBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -653,54 +620,7 @@ class _UpdatesFeedRowOverflow extends StatelessWidget {
         minHeight: kMinInteractiveDimension,
       ),
       icon: const Icon(Icons.more_vert),
-      itemBuilder: (context) => [
-        if (isUnread)
-          PopupMenuItem<void>(
-            onTap: onMarkSeen,
-            child: Text(markSeenLabel),
-          )
-        else ...[
-          if (dismissReadLabel != null)
-            PopupMenuItem<void>(
-              onTap: onMarkSeen,
-              child: Text(dismissReadLabel!),
-            ),
-          PopupMenuItem<void>(
-            onTap: onMarkUnseen,
-            child: Text(markUnseenLabel),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// #476: the same × the Activity tombstones and cards wear (48 dp target).
-class _ActivityDismissControl extends StatelessWidget {
-  const _ActivityDismissControl({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return SizedBox(
-      width: kMinInteractiveDimension,
-      height: kMinInteractiveDimension,
-      // #416: the icon label is the one announcement; the tooltip is for
-      // the mouse only.
-      child: Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: IconButton(
-          onPressed: onPressed,
-          iconSize: tt.iconSize,
-          padding: EdgeInsets.zero,
-          color: tt.textFaint,
-          icon: Icon(Icons.close, semanticLabel: label),
-        ),
-      ),
+      itemBuilder: itemBuilder,
     );
   }
 }
@@ -737,14 +657,9 @@ class _LeadingGlyph extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: DecoratedBox(
+              child: TenturaUnreadDot(
                 key: UpdatesFeedTile.unreadDotKey,
-                decoration: BoxDecoration(
-                  color: tt.info,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tt.bg, width: tt.tightGap),
-                ),
-                child: SizedBox.square(dimension: tt.unreadDotSize),
+                ringColor: tt.bg,
               ),
             ),
         ],
@@ -775,14 +690,9 @@ class _LeadingAvatar extends StatelessWidget {
             Positioned(
               right: 0,
               top: 0,
-              child: DecoratedBox(
+              child: TenturaUnreadDot(
                 key: UpdatesFeedTile.unreadDotKey,
-                decoration: BoxDecoration(
-                  color: tt.info,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: tt.bg, width: tt.tightGap),
-                ),
-                child: SizedBox.square(dimension: tt.unreadDotSize),
+                ringColor: tt.bg,
               ),
             ),
         ],

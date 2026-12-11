@@ -11,7 +11,7 @@ import 'package:tentura_root/domain/entity/beacon_creation_context.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
+import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/plan_fork_copy.dart';
 import 'package:tentura/features/context/ui/bloc/context_cubit.dart';
 import 'package:tentura/features/forward/domain/forward_target_profile.dart';
@@ -20,6 +20,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import '../dialog/beacon_send_confirmation_dialog.dart';
@@ -516,7 +517,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       return;
     }
     if (value == 'delete') {
-      final confirmed = await BeaconDeleteDialog.show(
+      final confirmed = await confirmBeaconDelete(
         context,
         status: BeaconStatus.draft,
         hasEverHadCommitter: false,
@@ -536,20 +537,8 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     L10n l10n, {
     required bool hasDraft,
   }) async {
-    final box = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final position = RelativeRect.fromRect(
-      Rect.fromPoints(
-        box.localToGlobal(Offset.zero, ancestor: overlay),
-        box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
-      ),
-      Offset.zero & overlay.size,
-    );
-    final selected = await showMenu<String>(
-      context: context,
-      position: position,
+    final selected = await showAnchoredPopupMenu<String>(
+      anchorContext: context,
       items: [
         PopupMenuItem(value: 'save', child: Text(l10n.buttonSaveDraft)),
         if (hasDraft)

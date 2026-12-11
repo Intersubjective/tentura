@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/forward_band_row.dart';
@@ -1151,7 +1152,12 @@ void main() {
     cubit.emit(
       ForwardState(
         beaconId: 'draft-1',
-        beacon: Beacon.empty.copyWith(id: 'b1', title: 'Open request'),
+        beacon: Beacon.empty.copyWith(
+          id: 'b1',
+          title: 'Open request',
+          status: BeaconStatus.open,
+          admittedHelperCount: 1,
+        ),
         candidates: const [
           ForwardCandidate(
             profile: Profile(
@@ -1177,6 +1183,7 @@ void main() {
     );
 
     await pumpPicker(tester, cubit: cubit);
+    expect(find.text('Open request · Open'), findsOneWidget);
     await tester.tap(find.text('Forward to 2'));
     await tester.pumpAndSettle();
 

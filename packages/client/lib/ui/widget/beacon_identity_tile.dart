@@ -12,13 +12,15 @@ import 'package:tentura/ui/widget/beacon_image.dart';
 class BeaconIdentityTile extends StatelessWidget {
   const BeaconIdentityTile({
     required this.beacon,
-    this.size = 48,
+    this.size,
     this.semanticsIncludeTitle = true,
     super.key,
   });
 
   final Beacon beacon;
-  final double size;
+
+  /// Sizing override for callers that place the tile in a fixed-size slot.
+  final double? size;
 
   /// False where the title is printed beside the tile (card header rows):
   /// the tile then names only its capability, so the title is said once
@@ -28,10 +30,13 @@ class BeaconIdentityTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final identity = beacon.resolveIdentity(allowPhoto: true);
+    final isCategory = identity is BeaconIdentitySymbol;
+    final tileSize = size ?? (isCategory ? context.tt.categoryTileSize : 48);
     return TenturaIdentityTileFrame(
-      size: size,
+      size: tileSize,
       semanticsLabel: _semanticsLabel(context, identity),
-      child: _content(context, identity),
+      showFrame: !isCategory,
+      child: _content(context, identity, tileSize),
     );
   }
 
@@ -44,18 +49,19 @@ class BeaconIdentityTile extends StatelessWidget {
     return title == null ? tag : '$title, $tag';
   }
 
-  Widget _content(BuildContext context, BeaconIdentity identity) =>
+  Widget _content(BuildContext context, BeaconIdentity identity, double size) =>
       switch (identity) {
-        BeaconIdentityPhoto(:final image) => _photo(context, image),
-        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph(
+        BeaconIdentityPhoto(:final image) => _photo(context, image, size),
+        BeaconIdentitySymbol(:final tag) => TenturaCapabilityGlyph.category(
           tag: tag,
           size: size,
+          finished: beacon.isFinished,
         ),
         BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(size: size),
       };
 
   /// Photo failure: thumb → full cover → symbol/neutral.
-  Widget _photo(BuildContext context, ImageEntity image) {
+  Widget _photo(BuildContext context, ImageEntity image, double size) {
     final cacheExtent = (size * MediaQuery.devicePixelRatioOf(context)).round();
     final bytes = image.imageBytes;
     if (bytes != null) {
@@ -66,7 +72,7 @@ class BeaconIdentityTile extends StatelessWidget {
         height: size,
         cacheWidth: cacheExtent,
         cacheHeight: cacheExtent,
-        errorBuilder: (_, _, _) => _photoErrorFallback(context, image),
+        errorBuilder: (_, _, _) => _photoErrorFallback(context, image, size),
       );
     }
     return Image.network(
@@ -78,20 +84,24 @@ class BeaconIdentityTile extends StatelessWidget {
       cacheHeight: cacheExtent,
       // #816: a token-coloured tile until the photo decodes.
       frameBuilder: beaconImageFadeInOverPlaceholder,
-      errorBuilder: (_, _, _) => _photoErrorFallback(context, image),
+      errorBuilder: (_, _, _) => _photoErrorFallback(context, image, size),
     );
   }
 
-  Widget _photoErrorFallback(BuildContext context, ImageEntity failed) {
+  Widget _photoErrorFallback(
+    BuildContext context,
+    ImageEntity failed,
+    double size,
+  ) {
     final thumb = beacon.coverThumb;
     final cover = beacon.coverImage;
     if (thumb != null &&
         failed.key == thumb.key &&
         cover != null &&
         cover.key != thumb.key) {
-      return _photo(context, cover);
+      return _photo(context, cover, size);
     }
-    return _content(context, beacon.resolveIdentity(allowPhoto: false));
+    return _content(context, beacon.resolveIdentity(allowPhoto: false), size);
   }
 }
 

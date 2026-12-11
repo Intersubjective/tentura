@@ -34,6 +34,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import 'room_cubit_fakes.dart';
 import 'support/room_body_harness.dart';
 
@@ -297,6 +298,7 @@ Finder _joinOwnedBy(WidgetTester tester, String prompt) {
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   group('Partner card on the room screen', () {
     testWidgets('shows the prompt from the recorded response', (tester) async {
       await _pumpRoom(

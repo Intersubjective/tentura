@@ -72,7 +72,6 @@ class _BeaconPagedListState extends State<BeaconPagedList> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
     final beacons = widget.beacons;
 
@@ -82,22 +81,13 @@ class _BeaconPagedListState extends State<BeaconPagedList> {
       );
     }
     if (widget.hasError && beacons.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 48,
-              color: scheme.error,
-            ),
-            const SizedBox(height: kSpacingMedium),
-            FilledButton(
-              onPressed: () => unawaited(widget.onReload()),
-              child: Text(L10n.of(context)!.myWorkRetry),
-            ),
-          ],
-        ),
+      final l10n = L10n.of(context)!;
+      return TenturaEmptyState(
+        icon: Icons.error_outline,
+        iconTone: TenturaTone.danger,
+        title: l10n.screenLoadErrorUnknownTitle,
+        actionLabel: l10n.myWorkRetry,
+        onAction: () => unawaited(widget.onReload()),
       );
     }
     if (beacons.isEmpty) {

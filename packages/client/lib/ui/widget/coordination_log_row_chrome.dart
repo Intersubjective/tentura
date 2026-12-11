@@ -5,8 +5,7 @@ import 'package:intl/intl.dart';
 
 import 'package:tentura/domain/entity/beacon_activity_event.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
-import 'package:tentura/domain/entity/image_entity.dart';
-import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 
@@ -16,25 +15,11 @@ const kCoordinationLogEventIconSize = 22.0;
 /// Log tab row — avatar diameter (matches [TenturaAvatarSize.tiny] on expanded).
 const kCoordinationLogAvatarSize = 20.0;
 
-Profile profileFromBeaconParticipant(BeaconParticipant p) => Profile(
-  id: p.userId,
-  displayName: p.userTitle,
-  image: p.userHasPicture
-      ? ImageEntity(
-          id: p.userImageId,
-          authorId: p.userId,
-          blurHash: p.userBlurHash,
-          height: p.userPicHeight,
-          width: p.userPicWidth,
-        )
-      : null,
-);
-
 Widget coordinationLogParticipantAvatar(
   BeaconParticipant participant, {
   double? size,
 }) {
-  final profile = profileFromBeaconParticipant(participant);
+  final profile = profileForBeaconParticipant(participant);
   if (size != null) {
     return TenturaAvatar(profile: profile, size: size);
   }

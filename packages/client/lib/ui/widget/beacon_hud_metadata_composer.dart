@@ -51,7 +51,6 @@ List<BeaconHudMetadataEntry> buildMyWorkHudMetadataEntries(
       BeaconCompactMetadataStrip.hasVisibleContent(
         beacon: beacon,
         involvedProfiles: beacon.admittedHelperUsers,
-        helperCount: beacon.admittedHelperCount,
       )) {
     entries.add(
       BeaconHudMetadataEntry(

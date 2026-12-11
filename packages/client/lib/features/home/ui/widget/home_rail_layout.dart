@@ -1,21 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
+
+import 'home_nav_destinations.dart';
+import 'home_rail_account_footer.dart';
 
 /// Home's side rail beside the page, shared by Home and `HomeRailFrame`.
 ///
-/// The [rail] is one named navigation landmark, and a «Skip to content»
+/// The rail is one named navigation landmark, and a «Skip to content»
 /// button comes before it — first for screen readers and the first Tab stop —
 /// hidden until it has focus, as on the web. Enter on it moves focus to the
 /// page, so the next Tab lands on the page's first control (#500).
 class HomeRailLayout extends StatefulWidget {
   const HomeRailLayout({
-    required Widget this.rail,
+    required int this.selectedTabIndex,
+    required ValueChanged<int> this.onTabSelected,
     required this.child,
+    this.badged = true,
     super.key,
   }) : bottomBar = null,
        _compact = false;
@@ -28,10 +38,19 @@ class HomeRailLayout extends StatefulWidget {
     required this.bottomBar,
     required this.child,
     super.key,
-  }) : rail = null,
+  }) : selectedTabIndex = null,
+       onTabSelected = null,
+       badged = false,
        _compact = true;
 
-  final Widget? rail;
+  // Reserve the extended rail for desktops with room for its labels beside
+  // the content panes. The pane density still follows WindowClass.
+  static bool usesExtendedRail(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= 1200;
+
+  final int? selectedTabIndex;
+  final ValueChanged<int>? onTabSelected;
+  final bool badged;
 
   final Widget? bottomBar;
 
@@ -106,6 +125,77 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
     child: FocusTraversalGroup(child: nav),
   );
 
+  Widget _rail(L10n l10n) {
+    final extended = HomeRailLayout.usesExtendedRail(context);
+    final meIndex = HomeTabSpec.forTab(HomeTab.me).index;
+    final selectedTabIndex = widget.selectedTabIndex;
+    final onTabSelected = widget.onTabSelected;
+    final tt = context.tt;
+    final scheme = Theme.of(context).colorScheme;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // At short heights put both end controls inside the scrollable group.
+        // On tall windows keep the account anchored at the foot of the rail.
+        final short = constraints.maxHeight < 500;
+        return SizedBox(
+          width: extended ? tt.extendedRailWidth : tt.railWidth,
+          child: NavigationRail(
+            extended: extended,
+            selectedIndex: selectedTabIndex == null
+                ? null
+                : HomeTabSpec.destinationIndexFor(selectedTabIndex),
+            onDestinationSelected: (index) {
+              final tab = HomeTabSpec.destinations[index];
+              onTabSelected?.call(tab.index);
+            },
+            labelType: extended
+                ? NavigationRailLabelType.none
+                : NavigationRailLabelType.all,
+            destinations: homeRailDestinations(
+              l10n,
+              padding: extended ? null : EdgeInsets.zero,
+              badged: widget.badged,
+            ),
+            scrollable: true,
+            leadingAtTop: !short,
+            trailingAtBottom: !short,
+            leading: Tooltip(
+              message: l10n.newBeacon,
+              excludeFromSemantics: true,
+              child: Semantics(
+                label: l10n.newBeacon,
+                child: SizedBox.square(
+                  dimension: tt.railFabSize,
+                  child: FloatingActionButton(
+                    heroTag: null,
+                    backgroundColor: scheme.primaryContainer,
+                    foregroundColor: scheme.onPrimaryContainer,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(TenturaRadii.railFab),
+                    ),
+                    onPressed: () =>
+                        unawaited(GetIt.I<AppNavigator>().createBeacon()),
+                    child: const Icon(Icons.add),
+                  ),
+                ),
+              ),
+            ),
+            trailing: Padding(
+              padding: EdgeInsets.only(bottom: tt.cardGap),
+              child: HomeRailAccountFooter(
+                extended: extended,
+                selected: selectedTabIndex == meIndex,
+                tapOpensProfile: short,
+                onPressed: () => onTabSelected?.call(meIndex),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _arranged(L10n l10n) {
     if (widget._compact) {
       final bar = widget.bottomBar;
@@ -134,7 +224,7 @@ class _HomeRailLayoutState extends State<HomeRailLayout> {
             label: l10n.homeNavLandmark,
             container: true,
             explicitChildNodes: true,
-            child: widget.rail,
+            child: _rail(l10n),
           ),
         ),
         const TenturaVerticalHairline(),

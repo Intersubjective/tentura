@@ -11,6 +11,7 @@ import 'package:readmore/readmore.dart' show Annotation;
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
 import 'package:tentura/design_system/components/tentura_avatar.dart';
+import 'package:tentura/design_system/components/tentura_avatar_stack.dart';
 import 'package:tentura/design_system/components/tentura_focus_ring.dart';
 import 'package:tentura/design_system/components/tentura_type_label.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
@@ -26,6 +27,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_baton_data.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
+import 'package:tentura/domain/entity/room_message_mention_span.dart';
 import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/domain/entity/room_request_edit.dart';
 import 'package:tentura/domain/entity/room_status_change.dart';
@@ -54,6 +56,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_message_trailing_
 import 'package:tentura/features/beacon_threads/ui/widget/room_pinned_fact_visibility_mark.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_plan_line.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_poll_card.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/room_system_line.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -63,7 +66,6 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/coordination_item_card_chrome.dart';
 import 'package:tentura/ui/widget/coordination_item_presenter.dart';
-import 'package:tentura/ui/widget/coordination_log_row_chrome.dart';
 import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
@@ -120,6 +122,7 @@ class RoomMessageTile extends StatelessWidget {
     this.pollsClosed = false,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     this.requestAuthorId = '',
+    this.requestAuthor,
     super.key,
   });
 
@@ -128,6 +131,7 @@ class RoomMessageTile extends StatelessWidget {
   /// The Request author: their messages carry the "Author" mark when the
   /// room's capabilities ask for it ([RoomCapabilities.authorMark]).
   final String requestAuthorId;
+  final Profile? requestAuthor;
 
   /// Offers the author menu (Profile, "Add to tag…") on other people's
   /// messages; off with the feature gate.
@@ -469,28 +473,6 @@ class RoomMessageTile extends StatelessWidget {
       ? text
       : '${text.substring(0, _factExcerptMaxChars).trimRight()}…';
 
-  static String _participantDisplayName({
-    required List<BeaconParticipant> participants,
-    required String userId,
-    required Profile viewer,
-    required L10n l10n,
-  }) {
-    final row = participants.where((p) => p.userId == userId).firstOrNull;
-    if (row != null && row.userTitle.trim().isNotEmpty) {
-      return SelfUserHighlight.displayName(
-        l10n,
-        profileFromBeaconParticipant(row),
-        viewer.id,
-      );
-    }
-    if (userId == viewer.id) {
-      return l10n.labelYou;
-    }
-    // #742: no participant row yet (a live admission line lands before the
-    // list refreshes). Never show the raw user ID.
-    return l10n.beaconRoomUnknownParticipant;
-  }
-
   /// Centered coordination timeline row pointing at a source message.
   @visibleForTesting
   static bool isCoordinationTimelineNotifyRow(RoomMessage m) {
@@ -663,9 +645,6 @@ class RoomMessageTile extends StatelessWidget {
     return entries;
   }
 
-  static String _formatAttachmentSize(int bytes) =>
-      formatRoomAttachmentSize(bytes);
-
   static String _formatTime(DateTime t) {
     final l = t.toLocal();
     return '${l.hour.toString().padLeft(2, '0')}:'
@@ -685,6 +664,46 @@ class RoomMessageTile extends StatelessWidget {
     return _linkedCoordinationItemOnTap(context, item);
   }
 
+  (String, List<RoomMessageMentionSpan>) _resolveMentions(String body) {
+    final spans = usableRoomMessageMentionSpans(
+      spans: message.mentionSpans,
+      body: body,
+    );
+    final author = requestAuthor;
+    if (author == null || !spans.any((span) => span.userId == author.id)) {
+      return (body, spans);
+    }
+    if (participants.any((participant) => participant.userId == author.id)) {
+      return (body, spans);
+    }
+    final label = participantDisplayLabel(
+      participants,
+      author.id,
+      '',
+      viewerProfile: myProfile,
+      authorProfile: author,
+    );
+    if (label.isEmpty) return (body, spans);
+
+    // Keep the stored body and its offsets intact. Rebase display spans after
+    // substituting the visible name so styling and bubble measurement agree.
+    final text = StringBuffer();
+    final rebased = <RoomMessageMentionSpan>[];
+    var cursor = 0;
+    for (final span in spans) {
+      final end = span.offset + span.length;
+      text.write(body.substring(cursor, span.offset));
+      final mention = span.userId == author.id
+          ? label
+          : body.substring(span.offset, end);
+      rebased.add(span.copyWith(offset: text.length, length: mention.length));
+      text.write(mention);
+      cursor = end;
+    }
+    text.write(body.substring(cursor));
+    return (text.toString(), rebased);
+  }
+
   /// Card inside the bubble (like the poll card): the viewer's answer card,
   /// the author's list of answers, or the status everyone else sees. The
   /// message body is the ask and is shown as the card's title.
@@ -701,6 +720,7 @@ class RoomMessageTile extends StatelessWidget {
       participants: participants,
       viewerUserId: myProfile.id,
       batonAuthorUserId: message.authorId,
+      requestAuthor: requestAuthor,
       onPartnerRespond: partnerRespond == null
           ? null
           : (inviterUserId, {required accept}) =>
@@ -728,6 +748,15 @@ class RoomMessageTile extends StatelessWidget {
             ? TenturaTokens.dark
             : TenturaTokens.light);
     final isMine = message.authorId == myProfile.id;
+    String participantLabel(String id) => id.isNotEmpty && id == myProfile.id
+        ? l10n.labelYou
+        : participantDisplayLabel(
+            participants,
+            id,
+            l10n.beaconRoomUnknownParticipant,
+            viewerProfile: myProfile,
+            authorProfile: requestAuthor,
+          );
     final authorMark =
         capabilities.authorMark &&
             requestAuthorId.isNotEmpty &&
@@ -736,9 +765,11 @@ class RoomMessageTile extends StatelessWidget {
         : null;
     final semantic = _semanticShortLabel(l10n, message.semanticMarker);
     // A baton message's body is the ask, shown as the baton card's title.
-    final display = _isBatonMessage(message) && message.baton != null
-        ? ''
-        : _bodyForDisplay(message);
+    final (display, explicitMentionSpans) = _resolveMentions(
+      _isBatonMessage(message) && message.baton != null
+          ? ''
+          : _bodyForDisplay(message),
+    );
     final linkedCoord = message.linkedCoordinationItem;
     final linkedEv = message.linkedEventKind;
     final linkedEventKind = linkedEv != null && linkedCoord != null
@@ -767,12 +798,7 @@ class RoomMessageTile extends StatelessWidget {
         message: message,
         actorName: authorName.isNotEmpty
             ? authorName
-            : _participantDisplayName(
-                participants: participants,
-                userId: message.authorId,
-                viewer: myProfile,
-                l10n: l10n,
-              ),
+            : participantLabel(message.authorId),
       );
     }
 
@@ -784,13 +810,7 @@ class RoomMessageTile extends StatelessWidget {
     if (message.systemMessageKind == BeaconRoomSystemMessageKind.plan) {
       String planNameOf(String? userId) {
         if (userId == null) return l10n.planNoAssignee;
-        final name = _participantDisplayName(
-          participants: participants,
-          userId: userId,
-          viewer: myProfile,
-          l10n: l10n,
-        );
-        return name == userId ? l10n.planDeletedUser : name;
+        return participantLabel(userId);
       }
 
       final authorName = SelfUserHighlight.displayName(
@@ -807,19 +827,22 @@ class RoomMessageTile extends StatelessWidget {
       );
     }
 
+    Widget textOnlySystemLine(String text) => Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: tt.screenHPadding,
+        vertical: tt.tightGap,
+      ),
+      child: RoomSystemLine(text: text),
+    );
+
     if (message.systemMessageKind ==
         BeaconRoomSystemMessageKind.convertedToRequest) {
       final authorName = message.author.shownName.trim();
-      return _CenteredSystemNotice(
-        text: l10n.roomConvertedToRequestNotice(
+      return textOnlySystemLine(
+        l10n.roomConvertedToRequestNotice(
           authorName.isNotEmpty
               ? authorName
-              : _participantDisplayName(
-                  participants: participants,
-                  userId: message.authorId,
-                  viewer: myProfile,
-                  l10n: l10n,
-                ),
+              : participantLabel(message.authorId),
         ),
       );
     }
@@ -833,8 +856,8 @@ class RoomMessageTile extends StatelessWidget {
       if (message.authorId.isNotEmpty && message.authorId == myProfile.id) {
         // Own change: a dedicated string, so RU reads «Вы изменили», not
         // «Вы изменил(а)».
-        return _CenteredSystemNotice(
-          text: l10n.roomStatusChangedBySelf(from, to),
+        return textOnlySystemLine(
+          l10n.roomStatusChangedBySelf(from, to),
         );
       }
       final actorName = message.authorId.isEmpty
@@ -846,14 +869,9 @@ class RoomMessageTile extends StatelessWidget {
             ).trim();
       final actor = actorName.isNotEmpty || message.authorId.isEmpty
           ? actorName
-          : _participantDisplayName(
-              participants: participants,
-              userId: message.authorId,
-              viewer: myProfile,
-              l10n: l10n,
-            );
-      return _CenteredSystemNotice(
-        text: actor.isNotEmpty
+          : participantLabel(message.authorId);
+      return textOnlySystemLine(
+        actor.isNotEmpty
             ? l10n.roomStatusChangedByActor(actor, from, to)
             : change.isAutomatic
             ? l10n.roomStatusChangedAutomatic(from, to)
@@ -873,18 +891,13 @@ class RoomMessageTile extends StatelessWidget {
               message.author,
               myProfile.id,
             ).trim();
-      return _CenteredSystemNotice(
-        text: requestEditLine(
+      return textOnlySystemLine(
+        requestEditLine(
           l10n,
           edit,
           actorName: shown.isNotEmpty || message.authorId.isEmpty
               ? shown
-              : _participantDisplayName(
-                  participants: participants,
-                  userId: message.authorId,
-                  viewer: myProfile,
-                  l10n: l10n,
-                ),
+              : participantLabel(message.authorId),
           isSelf:
               message.authorId.isNotEmpty && message.authorId == myProfile.id,
         ),
@@ -907,24 +920,12 @@ class RoomMessageTile extends StatelessWidget {
       if (sourceId != null && previousMessage?.id == sourceId) {
         return const SizedBox.shrink();
       }
-      final name = _participantDisplayName(
-        participants: participants,
-        userId: first,
-        viewer: myProfile,
-        l10n: l10n,
-      );
+      final name = participantLabel(first);
       // Further down the room, say what was taken.
       final ask = sourceId == null ? null : _batonAskExcerpt(context, sourceId);
-      final coName = second == null
-          ? null
-          : _participantDisplayName(
-              participants: participants,
-              userId: second,
-              viewer: myProfile,
-              l10n: l10n,
-            );
-      return _CenteredSystemNotice(
-        text: coName != null
+      final coName = second == null ? null : participantLabel(second);
+      return textOnlySystemLine(
+        coName != null
             ? (ask == null
                   ? l10n.batonTookItPair(name, coName)
                   : l10n.batonTookItPairAsk(name, coName, ask))
@@ -939,12 +940,7 @@ class RoomMessageTile extends StatelessWidget {
       if (payload != null) {
         final joinedId = payload['joinedUserId']!;
         final reason = payload['admissionReason'] ?? '';
-        final joinedName = _participantDisplayName(
-          participants: participants,
-          userId: joinedId,
-          viewer: myProfile,
-          l10n: l10n,
-        );
+        final joinedName = participantLabel(joinedId);
         final actorName = SelfUserHighlight.displayName(
           l10n,
           message.author,
@@ -973,29 +969,9 @@ class RoomMessageTile extends StatelessWidget {
         // so it neither depends on the live participant list nor changes when
         // the offer is edited or withdrawn.
         final offerNote = payload['offerNote'] ?? '';
-        final joinedRow = Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.person_add_alt_1_outlined,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap / 2),
-            Flexible(
-              child: Text(
-                line,
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
+        final joinedRow = RoomSystemLine(
+          text: line,
+          icon: Icons.person_add_alt_1_outlined,
         );
         return Padding(
           padding: EdgeInsets.fromLTRB(
@@ -1015,11 +991,13 @@ class RoomMessageTile extends StatelessWidget {
                       text: l10n.beaconRoomParticipantJoinedOfferQuote(
                         offerNote,
                       ),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
-                        height: 1.15,
-                      ),
+                      style:
+                          TenturaText.roomSystemLabel(
+                            scheme.onSurfaceVariant,
+                          ).copyWith(
+                            fontWeight: theme.textTheme.labelSmall?.fontWeight,
+                            fontStyle: FontStyle.italic,
+                          ),
                     ),
                   ],
                 ),
@@ -1033,12 +1011,7 @@ class RoomMessageTile extends StatelessWidget {
       // name even when they are no longer in the participant list.
       final name = message.authorId == leftPayload.leftUserId
           ? SelfUserHighlight.displayName(l10n, message.author, myProfile.id)
-          : _participantDisplayName(
-              participants: participants,
-              userId: leftPayload.leftUserId,
-              viewer: myProfile,
-              l10n: l10n,
-            );
+          : participantLabel(leftPayload.leftUserId);
       final reason =
           withdrawReasonLabel(l10n, leftPayload.withdrawReason) ??
           l10n.withdrawOther;
@@ -1064,29 +1037,10 @@ class RoomMessageTile extends StatelessWidget {
           tt.screenHPadding,
           bottomPad / 2,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.person_remove_outlined,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap / 2),
-            Flexible(
-              child: Text(
-                line,
-                textAlign: TextAlign.center,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
+        child: RoomSystemLine(
+          text: line,
+          icon: Icons.person_remove_outlined,
+          maxLines: 4,
         ),
       );
     }
@@ -1097,12 +1051,7 @@ class RoomMessageTile extends StatelessWidget {
       // them (the message author may be the author) or why.
       final name = message.authorId == removedUserId
           ? SelfUserHighlight.displayName(l10n, message.author, myProfile.id)
-          : _participantDisplayName(
-              participants: participants,
-              userId: removedUserId,
-              viewer: myProfile,
-              l10n: l10n,
-            );
+          : participantLabel(removedUserId);
       return Padding(
         padding: EdgeInsets.fromLTRB(
           tt.screenHPadding,
@@ -1110,29 +1059,9 @@ class RoomMessageTile extends StatelessWidget {
           tt.screenHPadding,
           bottomPad / 2,
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.person_remove_outlined,
-              size: 14,
-              color: scheme.onSurfaceVariant,
-            ),
-            SizedBox(width: tt.iconTextGap / 2),
-            Flexible(
-              child: Text(
-                l10n.beaconRoomParticipantRemoved(name),
-                textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                  height: 1.15,
-                ),
-              ),
-            ),
-          ],
+        child: RoomSystemLine(
+          text: l10n.beaconRoomParticipantRemoved(name),
+          icon: Icons.person_remove_outlined,
         ),
       );
     }
@@ -1204,14 +1133,7 @@ class RoomMessageTile extends StatelessWidget {
         );
         final ownFact =
             payload.pinnedBy.isEmpty || payload.pinnedBy == message.authorId;
-        final pinnerName = ownFact
-            ? ''
-            : _participantDisplayName(
-                participants: participants,
-                userId: payload.pinnedBy,
-                viewer: myProfile,
-                l10n: l10n,
-              );
+        final pinnerName = ownFact ? '' : participantLabel(payload.pinnedBy);
         final line = switch ((isEdit, ownFact)) {
           (true, true) => l10n.beaconRoomFactEditedOwnLine(actorName),
           (true, false) => l10n.beaconRoomFactEditedOtherLine(
@@ -1280,9 +1202,6 @@ class RoomMessageTile extends StatelessWidget {
             : () => onScrollToPromoteSource!(srcId),
         accessibilityHint: l10n.beaconRoomPromotePinAccessibilityHint,
         borderRadius: tt.cardRadius,
-        scheme: scheme,
-        theme: theme,
-        iconTextGap: tt.iconTextGap,
       );
     }
 
@@ -1325,9 +1244,6 @@ class RoomMessageTile extends StatelessWidget {
               ? null
               : l10n.beaconRoomPromotePinAccessibilityHint,
           borderRadius: tt.cardRadius,
-          scheme: scheme,
-          theme: theme,
-          iconTextGap: tt.iconTextGap,
         );
       }
       return _CenteredTimelineBar(
@@ -1354,7 +1270,7 @@ class RoomMessageTile extends StatelessWidget {
                 eventKind: eventKind,
                 isPlanStep: isPlanStep,
                 tt: tt,
-                size: 14,
+                size: tt.roomSystemIconSize,
               ),
         lineBuilder: (authorName) {
           if (eventKind == CoordinationItemEventKind.created) {
@@ -1374,9 +1290,6 @@ class RoomMessageTile extends StatelessWidget {
             ? null
             : l10n.beaconRoomPromotePinAccessibilityHint,
         borderRadius: tt.cardRadius,
-        scheme: scheme,
-        theme: theme,
-        iconTextGap: tt.iconTextGap,
       );
     }
 
@@ -1397,9 +1310,6 @@ class RoomMessageTile extends StatelessWidget {
         onTap: null,
         accessibilityHint: null,
         borderRadius: tt.cardRadius,
-        scheme: scheme,
-        theme: theme,
-        iconTextGap: tt.iconTextGap,
       );
     }
 
@@ -1439,10 +1349,6 @@ class RoomMessageTile extends StatelessWidget {
       ),
     ];
     final mentionAnnotations = annotationsFor(null);
-    final explicitMentionSpans = usableRoomMessageMentionSpans(
-      spans: message.mentionSpans,
-      body: display,
-    );
 
     final editedSuffix = message.editedAt != null
         ? l10n.beaconRoomMessageEdited
@@ -1669,8 +1575,7 @@ class RoomMessageTile extends StatelessWidget {
             child: Text(
               semantic,
               textAlign: TextAlign.start,
-              // Brand, not tertiary: a fact marker is a label, not a
-              // success state (UI review #199).
+              // Fact markers use the brand label color (UI review #199).
               style: theme.textTheme.labelMedium?.copyWith(
                 color: scheme.primary,
                 fontWeight: FontWeight.w600,
@@ -1727,42 +1632,10 @@ class RoomMessageTile extends StatelessWidget {
         if (fileAttachments.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(top: tt.rowGap / 2),
-            child: Wrap(
-              spacing: kSpacingSmall,
-              runSpacing: kSpacingSmall,
-              children: [
-                for (final a in fileAttachments)
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.insert_drive_file_outlined,
-                      size: 22,
-                    ),
-                    // The name gives way, the size does not: as one string
-                    // a long name clipped the size and left a stray "·".
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            a.fileName.trim().isNotEmpty
-                                ? a.fileName
-                                : l10n.beaconRoomAttachmentUntitled,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (_formatAttachmentSize(a.sizeBytes).isNotEmpty)
-                          Text(
-                            ' · ${_formatAttachmentSize(a.sizeBytes)}',
-                            maxLines: 1,
-                          ),
-                      ],
-                    ),
-                    onPressed: onOpenFileAttachment == null
-                        ? null
-                        : () => unawaited(onOpenFileAttachment!(a)),
-                  ),
-              ],
+            child: RoomFileAttachmentChips(
+              files: fileAttachments,
+              l10n: l10n,
+              onOpenFileAttachment: onOpenFileAttachment,
             ),
           ),
         if (message.linkedPollingId != null)
@@ -2014,7 +1887,7 @@ class RoomMessageTile extends StatelessWidget {
               final markPainter = TextPainter(
                 text: TextSpan(
                   text: authorMark.toUpperCase(),
-                  style: TenturaText.typeLabel(tt.textMuted),
+                  style: TenturaText.eyebrow(tt.textMuted),
                 ),
                 textDirection: textDirection,
                 textScaler: textScaler,
@@ -2370,32 +2243,12 @@ class _FactSystemLine extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tt = context.tt;
-    final labelStyle = theme.textTheme.labelSmall?.copyWith(
-      color: scheme.onSurfaceVariant,
-      fontWeight: FontWeight.w500,
-      height: 1.15,
-    );
     final body = Padding(
       padding: padding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 14, color: scheme.onSurfaceVariant),
-              SizedBox(width: tt.iconTextGap / 2),
-              Flexible(
-                child: Text(
-                  line,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: labelStyle,
-                ),
-              ),
-            ],
-          ),
+          RoomSystemLine(text: line, icon: icon, maxLines: 2),
           if (excerpt.isNotEmpty) ...[
             SizedBox(height: tt.tightGap),
             Text(
@@ -2434,9 +2287,6 @@ class _CenteredTimelineBar extends StatelessWidget {
     required this.onTap,
     required this.accessibilityHint,
     required this.borderRadius,
-    required this.scheme,
-    required this.theme,
-    required this.iconTextGap,
     this.leading,
     this.leadingAvatarTrail,
   });
@@ -2450,9 +2300,6 @@ class _CenteredTimelineBar extends StatelessWidget {
   final VoidCallback? onTap;
   final String? accessibilityHint;
   final double borderRadius;
-  final ColorScheme scheme;
-  final ThemeData theme;
-  final double iconTextGap;
 
   static const double _innerV = 4;
   static const double _innerH = 8;
@@ -2476,42 +2323,15 @@ class _CenteredTimelineBar extends StatelessWidget {
               horizontal: _innerH,
               vertical: _innerV,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (leadingAvatarTrail != null) ...[
-                  leadingAvatarTrail!,
-                  SizedBox(width: iconTextGap / 2),
-                ],
-                leading ??
-                    Icon(
-                      icon,
-                      size: 14,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                SizedBox(width: iconTextGap / 2),
-                Flexible(
-                  child: Text(
-                    line,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                      height: 1.15,
-                    ),
-                  ),
-                ),
-              ],
+            child: RoomSystemLine(
+              text: line,
+              maxLines: 2,
+              icon: leading == null ? icon : null,
+              leading: leading,
+              leadingAvatarTrail: leadingAvatarTrail,
             ),
           );
-          if (onTap == null) {
-            return Semantics(
-              label: line,
-              child: ExcludeSemantics(child: content),
-            );
-          }
+          if (onTap == null) return content;
           return Material(
             color: Colors.transparent,
             child: InkWell(
@@ -2837,35 +2657,45 @@ class _MessageLifecycleFooter extends StatelessWidget {
                             borderRadius: BorderRadius.circular(
                               TenturaRadii.avatar,
                             ),
-                            child: Padding(
-                              padding: kPaddingSmallH.add(
-                                EdgeInsets.symmetric(
-                                  vertical: tokens.iconTextGap,
-                                ),
-                              ),
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: viewerReactions.contains(entry.key)
-                                      ? scheme.primaryContainer
-                                      : scheme.surfaceContainerHighest
-                                            .withValues(alpha: 0.75),
-                                  borderRadius: BorderRadius.circular(
-                                    TenturaRadii.avatar,
-                                  ),
-                                  border: viewerReactions.contains(entry.key)
-                                      ? Border.all(color: scheme.primary)
-                                      : null,
-                                ),
+                            child: ConstrainedBox(
+                              constraints:
+                                  TenturaSpacing.interactiveMinConstraints,
+                              child: Center(
+                                widthFactor: 1,
+                                heightFactor: 1,
                                 child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: kSpacingSmall,
-                                    vertical: tokens.tightGap,
+                                  padding: kPaddingSmallH.add(
+                                    EdgeInsets.symmetric(
+                                      vertical: tokens.iconTextGap,
+                                    ),
                                   ),
-                                  child: _RoomReactionChipPill(
-                                    emoji: entry.key,
-                                    count: entry.value,
-                                    reactors:
-                                        message.reactors[entry.key] ?? const [],
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: viewerReactions.contains(entry.key)
+                                          ? scheme.primaryContainer
+                                          : scheme.surfaceContainerHighest
+                                                .withValues(alpha: 0.75),
+                                      borderRadius: BorderRadius.circular(
+                                        TenturaRadii.avatar,
+                                      ),
+                                      border:
+                                          viewerReactions.contains(entry.key)
+                                          ? Border.all(color: scheme.primary)
+                                          : null,
+                                    ),
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: kSpacingSmall,
+                                        vertical: tokens.tightGap,
+                                      ),
+                                      child: _RoomReactionChipPill(
+                                        emoji: entry.key,
+                                        count: entry.value,
+                                        reactors:
+                                            message.reactors[entry.key] ??
+                                            const [],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -3069,107 +2899,36 @@ class _RoomReactionChipPill extends StatelessWidget {
           emoji,
           style: theme.textTheme.titleMedium?.copyWith(height: 1),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: kReactionChipEmojiGap),
         if (reactors.isNotEmpty)
-          _ReactorAvatarStrip(profiles: reactors)
+          BlocSelector<ProfileCubit, ProfileState, String>(
+            selector: (state) => state.profile.id,
+            builder: (context, viewerId) => SizedBox(
+              height:
+                  kReactorAvatarStripSize + kReactorAvatarStripRingAllowance,
+              child: Center(
+                widthFactor: 1,
+                child: TenturaAvatarStack(
+                  profiles: reactors,
+                  size: kReactorAvatarStripSize,
+                  overlap: kReactorAvatarStripOverlap,
+                  max: kReactorAvatarStripMaxVisible,
+                  selfUserId: viewerId,
+                  faceBuilder: (context, profile) => TenturaAvatar.tiny(
+                    profile: profile,
+                    size: kReactorAvatarStripSize,
+                    isSelf: SelfUserHighlight.profileIsSelf(profile, viewerId),
+                  ),
+                ),
+              ),
+            ),
+          )
         else
           Text(
             '$count',
             style: theme.textTheme.labelMedium?.copyWith(height: 1),
           ),
       ],
-    );
-  }
-}
-
-class _ReactorAvatarStrip extends StatelessWidget {
-  const _ReactorAvatarStrip({required this.profiles});
-
-  final List<Profile> profiles;
-
-  static const double _size = 16;
-
-  static const double _overlap = 4;
-
-  static const int _maxVisible = 3;
-
-  static const double _step = _size - _overlap;
-
-  /// Stack height: room for `AvatarRated` plus up to 2px ring (self highlight).
-  static const double _stackCross = _size + 4;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final n = profiles.length;
-    if (n == 0) {
-      return const SizedBox.shrink();
-    }
-
-    final overflow = n > _maxVisible ? n - _maxVisible : 0;
-    final visible = profiles.take(_maxVisible).toList();
-    final extraSlots = overflow > 0 ? 1 : 0;
-    final width = _size + (visible.length + extraSlots - 1) * _step;
-
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      buildWhen: (p, c) => p.profile.id != c.profile.id,
-      builder: (context, state) {
-        final theme = Theme.of(context);
-        final ringColor = scheme.outlineVariant;
-
-        return SizedBox(
-          width: width,
-          height: _stackCross,
-          child: Stack(
-            alignment: Alignment.centerLeft,
-            clipBehavior: Clip.none,
-            children: [
-              for (var i = 0; i < visible.length; i++)
-                Positioned(
-                  left: i * _step,
-                  top: 0,
-                  bottom: 0,
-                  child: Align(
-                    child: TenturaAvatar.tiny(
-                      profile: visible[i],
-                      size: _size,
-                      isSelf: SelfUserHighlight.profileIsSelf(
-                        visible[i],
-                        state.profile.id,
-                      ),
-                    ),
-                  ),
-                ),
-              if (overflow > 0)
-                Positioned(
-                  left: visible.length * _step,
-                  top: 0,
-                  bottom: 0,
-                  child: Align(
-                    child: Container(
-                      width: _size,
-                      height: _size,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: scheme.surfaceContainerHigh,
-                        border: Border.all(color: ringColor),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '+$overflow',
-                        style: theme.textTheme.labelMedium!.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurfaceVariant,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
     );
   }
 }
@@ -3790,9 +3549,9 @@ class _AuthorRoleLabel extends StatelessWidget {
     final display = roleLabel.trim().isEmpty
         ? l10n.helpOfferRoleLabelPlaceholder
         : roleLabel.trim();
-    final name = author.shownName.trim().isEmpty
-        ? participant.displayLabel(l10n.unknownPerson)
-        : author.shownName;
+    final name = author.shownNameOr(
+      participant.displayLabel(l10n.unknownPerson),
+    );
     final semanticLabel = l10n.roomAuthorRoleLabelSemantic(name, display);
 
     return Tooltip(
@@ -3838,38 +3597,6 @@ class _AuthorRoleLabel extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One-line centered system notice (Post turned into a Request, a status
-/// change, …).
-class _CenteredSystemNotice extends StatelessWidget {
-  const _CenteredSystemNotice({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: tt.screenHPadding,
-        vertical: tt.tightGap,
-      ),
-      // excludeSemantics: the Text would add its own copy of the line, and a
-      // screen reader announced it twice (#702).
-      child: Semantics(
-        label: text,
-        excludeSemantics: true,
-        child: Text(
-          text,
-          textAlign: TextAlign.center,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: TenturaText.bodySmall(tt.textMuted),
         ),
       ),
     );

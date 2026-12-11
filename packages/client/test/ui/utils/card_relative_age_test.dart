@@ -20,7 +20,7 @@ void main() {
   });
 
   String age(L10n l10n, Duration ago) =>
-      cardRelativeAge(when: now.subtract(ago), now: now, l10n: l10n);
+      relativeOrDate(when: now.subtract(ago), now: now, l10n: l10n);
 
   test('RU card ages are short and never say «назад»', () {
     expect(age(ru, const Duration(seconds: 10)), 'сейчас');
@@ -44,27 +44,27 @@ void main() {
       'for an earlier year — never a numeric yMd date', () {
     final when = DateTime(2025, 3, 4, 9);
     expect(
-      cardRelativeAge(when: when, now: now, l10n: ru),
+      relativeOrDate(when: when, now: now, l10n: ru),
       'вт, 4 мар. 2025\u202Fг.',
     );
-    expect(cardRelativeAge(when: when, now: now, l10n: en), 'Tue, Mar 4, 2025');
+    expect(relativeOrDate(when: when, now: now, l10n: en), 'Tue, Mar 4, 2025');
     expect(
-      cardRelativeAge(when: when, now: now, l10n: en),
+      relativeOrDate(when: when, now: now, l10n: en),
       dateFormatDay(when, locale: 'en', now: now),
     );
     expect(
-      cardRelativeAge(when: when, now: now, l10n: en),
+      relativeOrDate(when: when, now: now, l10n: en),
       isNot(DateFormat.yMd('en').format(when)),
     );
     // The QA repro: a card from Oct 31 read in January of the next year.
     final oct31 = DateTime(2026, 10, 31, 23, 10);
     final jan20 = DateTime(2027, 1, 20, 12);
     expect(
-      cardRelativeAge(when: oct31, now: jan20, l10n: en),
+      relativeOrDate(when: oct31, now: jan20, l10n: en),
       'Sat, Oct 31, 2026',
     );
     expect(
-      cardRelativeAge(when: oct31, now: jan20, l10n: ru),
+      relativeOrDate(when: oct31, now: jan20, l10n: ru),
       'сб, 31 окт. 2026\u202Fг.',
     );
     // Past a week the spoken form is the same date the eye reads.

@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../tentura_radii.dart';
+import '../tentura_spacing.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import '../tentura_tone.dart';
 
 /// Resolves a semantic [TenturaTone] to a theme token color.
 Color tenturaToneColor(TenturaTokens tt, TenturaTone tone) => switch (tone) {
-      TenturaTone.neutral => tt.textMuted,
-      TenturaTone.info => tt.info,
-      TenturaTone.good => tt.good,
-      TenturaTone.warn => tt.warn,
-      TenturaTone.danger => tt.danger,
-    };
+  TenturaTone.neutral => tt.textMuted,
+  TenturaTone.info => tt.info,
+  TenturaTone.attention => tt.attention,
+  TenturaTone.good => tt.good,
+  TenturaTone.warn => tt.warn,
+  TenturaTone.danger => tt.danger,
+  TenturaTone.emphasis => tt.text,
+};
 
 /// Colored status line: compact sans (see [TenturaText.status]), no Container/Chip.
 class TenturaStatusText extends StatelessWidget {
@@ -31,6 +35,7 @@ class TenturaStatusText extends StatelessWidget {
   /// When null, the line wraps freely (list cards). App bars keep [maxLines] = 1.
   final int? maxLines;
   final TextAlign? textAlign;
+
   /// Defaults to [TextOverflow.clip] when [maxLines] is null (free
   /// wrapping: an ellipsis would still cut after the first line, #267) and
   /// to [TextOverflow.ellipsis] otherwise.
@@ -54,12 +59,60 @@ class TenturaStatusText extends StatelessWidget {
   }
 }
 
+/// The detail-header variant of [TenturaStatusText], with an inset surface
+/// and a dot in the same tone as the label.
+class TenturaStatusPill extends StatelessWidget {
+  const TenturaStatusPill(
+    this.text, {
+    this.tone = TenturaTone.neutral,
+    super.key,
+  });
+
+  final String text;
+  final TenturaTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: TenturaSpacing.statusPillHeight,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tt.inset,
+          borderRadius: BorderRadius.circular(TenturaRadii.pill),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox.square(
+                dimension: TenturaSpacing.statusPillDot,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: tenturaToneColor(tt, tone),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              SizedBox(width: tt.iconTextGap),
+              Flexible(child: TenturaStatusText(text, tone: tone)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Dual-slot operational STATUS (`slot1 · slot2`) with independent tones.
 class TenturaStatusLine extends StatelessWidget {
   const TenturaStatusLine({
     required this.slot1,
-    this.slot2,
     required this.slot1Tone,
+    this.slot2,
     this.slot2Tone,
     this.maxLines,
     this.overflow = TextOverflow.ellipsis,
@@ -72,6 +125,7 @@ class TenturaStatusLine extends StatelessWidget {
   final TenturaTone slot1Tone;
   final TenturaTone? slot2Tone;
   final int? maxLines;
+
   /// Unlike [TenturaStatusText], the default stays [TextOverflow.ellipsis]
   /// even with a null [maxLines]: app bars and card headers rely on it to
   /// keep the status on one line.
@@ -101,7 +155,9 @@ class TenturaStatusLine extends StatelessWidget {
           TextSpan(text: slot1),
           TextSpan(
             text: ' · ',
-            style: TenturaText.status(tenturaToneColor(tt, TenturaTone.neutral)),
+            style: TenturaText.status(
+              tenturaToneColor(tt, TenturaTone.neutral),
+            ),
           ),
           TextSpan(
             text: s2,

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/consts.dart';
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -29,8 +29,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 // anyway.
 //
 // Rule: the invite is kept whenever it was copied, shared, or its QR was ever
-// on screen (someone may have scanned it); it is discarded — silently, with
-// no bar — only when the dialog closes with none of those. When kept, the
+// on screen (someone may have scanned it). Otherwise closing asks before
+// discarding the link. When kept, the
 // "Invite saved" bar shows and goes away on its own (#470).
 
 const _inviteSaved = 'Invite saved — find it in the Invitations tab';
@@ -259,9 +259,8 @@ Future<void> _closeAndSettle(WidgetTester tester) async {
   expect(find.byType(ShareCodeDialog), findsNothing);
 }
 
-/// Selects the whole link text by hand with a mouse drag (desktop), then
-/// presses Ctrl+C — the person copies it without the Copy button (#605).
-Future<void> _handCopyLink(WidgetTester tester) async {
+/// Selects the link by hand, without clicking Copy or using Ctrl+C (#605).
+Future<void> _selectLink(WidgetTester tester) async {
   final linkText = _inDialog(find.textContaining('/invite/'));
   expect(linkText, findsOneWidget);
   await tester.ensureVisible(linkText);
@@ -278,11 +277,6 @@ Future<void> _handCopyLink(WidgetTester tester) async {
   await tester.pump();
   await gesture.up();
   await tester.pumpAndSettle();
-
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-  await tester.pumpAndSettle();
 }
 
 /// The person did use the invite: it stays, nothing was deleted, and they
@@ -296,6 +290,7 @@ void _expectKept(_Harness h) {
         'invite must stay saved',
   );
   expect(h.server.deleted, isEmpty);
+  expect(find.byType(TenturaConfirmDialog), findsNothing);
   expect(_inviteSavedBar, findsOneWidget);
 }
 
@@ -316,6 +311,27 @@ void _expectDiscardedSilently(_Harness h) {
 }
 
 void main() {
+  Finder discardPrompt() => find.widgetWithText(
+    TenturaConfirmDialog,
+    'Not shared — discard this link?',
+  );
+
+  testWidgets('Cancel keeps an unshared invite', (tester) async {
+    final h = await _openInviteDialog(tester);
+    await _closeAndSettle(tester);
+    expect(discardPrompt(), findsOneWidget);
+    expect(h.server.deleted, isEmpty);
+    await tester.tap(
+      find.descendant(
+        of: discardPrompt(),
+        matching: find.text('Cancel'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(discardPrompt(), findsNothing);
+    _expectKept(h);
+  });
+
   testWidgets(
     'Forward invite: Close without Copy or Share leaves no invite and no '
     'Invite saved bar',
@@ -324,6 +340,17 @@ void main() {
 
       await _closeAndSettle(tester);
 
+      expect(discardPrompt(), findsOneWidget);
+      expect(h.server.deleted, isEmpty);
+      await tester.tap(
+        find.descendant(
+          of: discardPrompt(),
+          matching: find.text('Discard'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(discardPrompt(), findsNothing);
+      expect(h.server.deleted, h.server.created);
       _expectDiscardedSilently(h);
     },
   );
@@ -340,6 +367,17 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ShareCodeDialog), findsNothing);
+      expect(discardPrompt(), findsOneWidget);
+      expect(h.server.deleted, isEmpty);
+      await tester.tap(
+        find.descendant(
+          of: discardPrompt(),
+          matching: find.text('Discard'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(discardPrompt(), findsNothing);
+      expect(h.server.deleted, h.server.created);
       _expectDiscardedSilently(h);
     },
   );
@@ -419,17 +457,14 @@ void main() {
       _expectKept(h);
     },
   );
-  // #605: on desktop the link is selectable text, so a person may copy it by
-  // hand (select + Ctrl+C) instead of tapping Copy. That link must keep
-  // working: closing the dialog keeps the invite.
+  // #605: selection counts by itself because the person may copy by hand.
   testWidgets(
-    'Forward invite: on desktop, copying the link by hand then Close keeps '
+    'Forward invite: on desktop, selecting the link by hand then Close keeps '
     'the invite and shows Invite saved',
     (tester) async {
-      _mockClipboard(tester);
       final h = await _openInviteDialog(tester);
 
-      await _handCopyLink(tester);
+      await _selectLink(tester);
       await _closeAndSettle(tester);
 
       _expectKept(h);

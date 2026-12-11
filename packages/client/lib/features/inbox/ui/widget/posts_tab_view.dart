@@ -32,6 +32,7 @@ class PostsTabView extends StatelessWidget {
     this.onOpenPost,
     this.onOpenPostParticipants,
     this.scrollController,
+    this.pageTitle,
     super.key,
   });
 
@@ -48,6 +49,7 @@ class PostsTabView extends StatelessWidget {
   final ValueChanged<String>? onOpenPostParticipants;
 
   final ScrollController? scrollController;
+  final Widget? pageTitle;
 
   Future<void> _deleteDraft(BuildContext context, String id) async {
     final l10n = L10n.of(context)!;
@@ -89,7 +91,7 @@ class PostsTabView extends StatelessWidget {
         void showDrafts() =>
             context.read<PostsCubit>().setFilter(PostsFilter.drafts);
         if (state.isEmpty) {
-          return TenturaEmptyState(
+          final empty = TenturaEmptyState(
             icon: Icons.forum_outlined,
             title: l10n.postsTabEmpty,
             actionLabel: showDraftsShortcut
@@ -102,6 +104,15 @@ class PostsTabView extends StatelessWidget {
                 : canCreatePost
                 ? onCreatePost
                 : null,
+          );
+          final pageTitle = this.pageTitle;
+          if (pageTitle == null) return empty;
+          return CustomScrollView(
+            controller: scrollController,
+            slivers: [
+              SliverToBoxAdapter(child: pageTitle),
+              SliverFillRemaining(hasScrollBody: false, child: empty),
+            ],
           );
         }
         final now = state.now ?? DateTime.now();
@@ -129,6 +140,7 @@ class PostsTabView extends StatelessWidget {
         return ListView(
           controller: scrollController,
           children: [
+            ?pageTitle,
             if (showDraftsShortcut)
               ListTile(
                 title: Text(l10n.postsDraftsCount(state.drafts.length)),

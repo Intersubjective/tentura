@@ -23,7 +23,6 @@ import 'package:tentura/features/my_work/domain/my_work_offer_accepted.dart';
 import 'package:tentura/ui/widget/offer_accepted_event_subcard.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_close_confirm_dialog.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
 import 'package:tentura/features/beacon_view/ui/sheet/help_offer_tile_sheet.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_author_confirm_sheets.dart';
@@ -38,7 +37,6 @@ import 'package:tentura/domain/attention/request_card_room_attention.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_card_attention_indicators.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_last_event_row.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_latest_message_line.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
@@ -55,6 +53,32 @@ bool myWorkCloseBeaconEnabled(MyWorkCardViewModel vm) =>
 bool myWorkNeedsForwardCta(MyWorkCardViewModel vm) =>
     vm.beacon.viewerCanForward;
 
+Future<void> _confirmAndCloseMyWorkBeacon(
+  BuildContext context,
+  ClosureRepository repository,
+  String beaconId,
+) async {
+  await Future<void>.delayed(Duration.zero);
+  if (!context.mounted) return;
+  final l10n = L10n.of(context)!;
+  final confirmed = await TenturaConfirmDialog.show(
+    context: context,
+    title: l10n.confirmBeaconClose,
+    useRootNavigator: true,
+    confirmLabel: l10n.closeBeacon,
+    cancelLabel: l10n.buttonCancel,
+    confirmKey: TestIds.key(TestIds.beaconCloseConfirm),
+  );
+  if (confirmed != true || !context.mounted) return;
+  try {
+    await repository.beaconClose(beaconId: beaconId);
+  } catch (e) {
+    if (context.mounted) {
+      showSnackBar(context, isError: true, text: e.toString(), error: e);
+    }
+  }
+}
+
 Future<void> _confirmAndDeleteMyWorkBeacon(
   BuildContext context, {
   required MyWorkCardViewModel vm,
@@ -64,7 +88,7 @@ Future<void> _confirmAndDeleteMyWorkBeacon(
   final cubit = context.read<MyWorkCubit>();
   await Future<void>.delayed(Duration.zero);
   if (!context.mounted) return;
-  if (await BeaconDeleteDialog.show(
+  if (await confirmBeaconDelete(
         context,
         status: b.status,
         hasEverHadCommitter: beaconDeleteBlockedByCommitters(
@@ -708,27 +732,8 @@ class _AuthoredActiveCard extends StatelessWidget {
             menu: BeaconOverflowMenu(
               beacon: b,
               onCloseBeacon: myWorkCloseBeaconEnabled(vm)
-                  ? () async {
-                      await Future<void>.delayed(Duration.zero);
-                      if (!context.mounted) return;
-                      if (await BeaconCloseConfirmDialog.show(context) !=
-                          true) {
-                        return;
-                      }
-                      if (!context.mounted) return;
-                      try {
-                        await closureRepo.beaconClose(beaconId: b.id);
-                      } catch (e) {
-                        if (context.mounted) {
-                          showSnackBar(
-                            context,
-                            isError: true,
-                            text: e.toString(),
-                            error: e,
-                          );
-                        }
-                      }
-                    }
+                  ? () =>
+                        _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
                   : null,
               onCancelBeacon:
                   beaconAllowsCancel(
@@ -1031,27 +1036,8 @@ class _FinishedAuthoredCard extends StatelessWidget {
             menu: BeaconOverflowMenu(
               beacon: b,
               onCloseBeacon: myWorkCloseBeaconEnabled(vm)
-                  ? () async {
-                      await Future<void>.delayed(Duration.zero);
-                      if (!context.mounted) return;
-                      if (await BeaconCloseConfirmDialog.show(context) !=
-                          true) {
-                        return;
-                      }
-                      if (!context.mounted) return;
-                      try {
-                        await closureRepo.beaconClose(beaconId: b.id);
-                      } catch (e) {
-                        if (context.mounted) {
-                          showSnackBar(
-                            context,
-                            isError: true,
-                            text: e.toString(),
-                            error: e,
-                          );
-                        }
-                      }
-                    }
+                  ? () =>
+                        _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
                   : null,
               onCancelBeacon:
                   beaconAllowsCancel(

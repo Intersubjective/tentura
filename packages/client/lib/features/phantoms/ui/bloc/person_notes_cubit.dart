@@ -17,9 +17,11 @@ final class PersonNotesCubit extends Cubit<PersonNotesState> {
   final PersonNoteSubject _subject;
 
   List<PersonNoteSection> _withEmptyDraft(List<PersonNoteSection> sections) =>
-      sections.isEmpty
-      ? const [(body: '', mergedFrom: null)]
-      : List.unmodifiable(sections);
+      List.unmodifiable([
+        if (!sections.any((section) => section.mergedFrom == null))
+          (body: '', mergedFrom: null),
+        ...sections,
+      ]);
 
   Future<void> load() async {
     if (state.busy) return;

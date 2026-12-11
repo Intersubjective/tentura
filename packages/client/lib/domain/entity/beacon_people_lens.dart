@@ -2,6 +2,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_people_row.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
+import 'package:tentura/domain/entity/coordination_participant_profile.dart';
 import 'package:tentura/domain/entity/help_offer_end.dart';
 import 'package:tentura/domain/entity/profile.dart';
 
@@ -85,7 +86,7 @@ List<BeaconPeopleRow> activeHelpersFromAdmittedRoster({
     }
     final p = participantByUserId[userId];
     if (p != null && p.userTitle.trim().isNotEmpty) {
-      return Profile(id: userId, displayName: p.userTitle.trim());
+      return profileForBeaconParticipant(p);
     }
     return rosterProfile ?? Profile(id: userId);
   }
@@ -176,7 +177,7 @@ BeaconPeopleSections classifyBeaconPeopleSections({
     }
     final p = participantByUserId[userId];
     if (p != null && p.userTitle.trim().isNotEmpty) {
-      return Profile(id: userId, displayName: p.userTitle.trim());
+      return profileForBeaconParticipant(p);
     }
     return Profile(id: userId);
   }

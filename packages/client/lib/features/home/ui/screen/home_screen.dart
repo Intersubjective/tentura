@@ -27,7 +27,6 @@ import '../widget/home_bottom_nav_listener.dart';
 import '../widget/home_bottom_navigation_bar.dart';
 import '../widget/home_nav_destinations.dart';
 import '../widget/home_post_join_listener.dart';
-import '../widget/home_rail_account_footer.dart';
 import '../widget/home_rail_layout.dart';
 import '../widget/home_shell_chrome_listenable.dart';
 import '../widget/inbox_needs_me_reporter.dart';
@@ -78,7 +77,6 @@ class HomeScreen extends StatelessWidget implements AutoRouteWrapper {
     return _ShellOnceShown(
       child: _HomeShell(
         l10n: l10n,
-        windowClass: windowClass,
         useSideNav: windowClass != WindowClass.compact,
         homeTabRoutes: _homeTabRoutes,
       ),
@@ -142,13 +140,11 @@ void _onDestinationSelected(
 class _HomeShell extends StatefulWidget {
   const _HomeShell({
     required this.l10n,
-    required this.windowClass,
     required this.useSideNav,
     required this.homeTabRoutes,
   });
 
   final L10n l10n;
-  final WindowClass windowClass;
   final bool useSideNav;
   final List<PageRouteInfo> homeTabRoutes;
 
@@ -197,7 +193,6 @@ class _HomeShellState extends State<_HomeShell> {
           builder: (context, _) => _buildChrome(
             context,
             l10n: widget.l10n,
-            windowClass: widget.windowClass,
             useSideNav: widget.useSideNav,
             tabsRouter: tabsRouter,
             content: content,
@@ -210,56 +205,24 @@ class _HomeShellState extends State<_HomeShell> {
   Widget _buildChrome(
     BuildContext context, {
     required L10n l10n,
-    required WindowClass windowClass,
     required bool useSideNav,
     required TabsRouter tabsRouter,
     required Widget content,
   }) {
-    final meIndex = HomeTabSpec.forTab(HomeTab.me).index;
-    final meActive = tabsRouter.activeIndex == meIndex;
     if (useSideNav) {
-      final extendedRail = windowClass == WindowClass.expanded;
       // The rail sits OUTSIDE the Scaffold (as in HomeRailFrame): the app
       // messenger draws SnackBars over its root Scaffold, so keeping the rail
       // out confines every bar to the content area beside it (#495).
       return Material(
-        color: Theme.of(context).scaffoldBackgroundColor,
+        color: context.tt.frame,
         child: HomeBottomNavListener(
           tabsRouter: tabsRouter,
           child: HomeRailLayout(
-            rail: NavigationRail(
-              extended: extendedRail,
-              selectedIndex: HomeTabSpec.destinationIndexFor(
-                tabsRouter.activeIndex,
-              ),
-              onDestinationSelected: (index) => _onDestinationSelected(
-                context,
-                tabsRouter,
-                index,
-              ),
-              labelType: extendedRail
-                  ? NavigationRailLabelType.none
-                  : NavigationRailLabelType.all,
-              destinations: homeRailDestinations(l10n),
-              // The account sits at the rail's foot, not among the
-              // destinations.
-              trailing: Expanded(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: context.tt.cardGap),
-                    child: HomeRailAccountFooter(
-                      extended: extendedRail,
-                      selected: meActive,
-                      onPressed: () => _onDestinationSelected(
-                        context,
-                        tabsRouter,
-                        meIndex,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            selectedTabIndex: tabsRouter.activeIndex,
+            onTabSelected: (index) => _onDestinationSelected(
+              context,
+              tabsRouter,
+              index,
             ),
             child: Scaffold(
               resizeToAvoidBottomInset: false,

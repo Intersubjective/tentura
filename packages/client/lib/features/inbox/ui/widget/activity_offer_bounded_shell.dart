@@ -61,21 +61,11 @@ class ActivityOfferBoundedShell extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (onDismiss != null)
-                  Semantics(
-                    button: true,
+                if (onDismiss case final dismiss?)
+                  TenturaDismissButton(
+                    key: TestIds.key(TestIds.inboxDismiss),
                     label: l10n.inboxDismissTooltip,
-                    child: IconButton(
-                      key: TestIds.key(TestIds.inboxDismiss),
-                      onPressed: onDismiss,
-                      tooltip: l10n.inboxDismissTooltip,
-                      icon: Icon(Icons.close, size: tt.iconSize),
-                      style: IconButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        minimumSize: Size(tt.buttonHeight, tt.buttonHeight),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
+                    onPressed: dismiss,
                   ),
                 Padding(
                   padding: EdgeInsets.only(top: tt.tightGap),
@@ -114,18 +104,8 @@ class ActivityOfferBoundedShell extends StatelessWidget {
                                 ),
                                 if (showUnseenDot) ...[
                                   SizedBox(width: tt.iconTextGap),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      color: tt.info,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: scheme.surfaceContainerLow,
-                                        width: tt.tightGap,
-                                      ),
-                                    ),
-                                    child: SizedBox.square(
-                                      dimension: tt.unreadDotSize,
-                                    ),
+                                  TenturaUnreadDot(
+                                    ringColor: scheme.surfaceContainerLow,
                                   ),
                                 ],
                                 SizedBox(width: tt.iconTextGap),
@@ -146,7 +126,7 @@ class ActivityOfferBoundedShell extends StatelessWidget {
                                         final now =
                                             RelativeTimestampTicker.now();
                                         return Text(
-                                          cardRelativeAge(
+                                          relativeOrDate(
                                             when: createdAt,
                                             now: now,
                                             l10n: l10n,

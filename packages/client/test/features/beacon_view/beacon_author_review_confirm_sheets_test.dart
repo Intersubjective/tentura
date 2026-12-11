@@ -16,6 +16,9 @@ import 'package:tentura/features/closure/domain/entity/closure_role.dart';
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
+import '../../support/shared_confirm_expectations.dart';
+
 final _l10n = lookupL10n(const Locale('en'));
 
 BeaconViewState _state({BeaconStatus status = BeaconStatus.reviewOpen}) =>
@@ -47,6 +50,8 @@ class _MockBeaconViewCubit extends Mock implements BeaconViewCubit {
   final BeaconViewState _state;
   int closeCalls = 0;
   int reopenCalls = 0;
+  int cancelCalls = 0;
+  final statusChanges = <BeaconStatus>[];
 
   @override
   BeaconViewState get state => _state;
@@ -59,13 +64,25 @@ class _MockBeaconViewCubit extends Mock implements BeaconViewCubit {
 
   @override
   Future<void> reopenBeacon() async => reopenCalls++;
+
+  @override
+  Future<void> cancelBeacon() async => cancelCalls++;
+
+  @override
+  Future<bool> setBeaconStatus(BeaconStatus status) async {
+    statusChanges.add(status);
+    return true;
+  }
 }
 
-Future<BuildContext> _pumpHost(WidgetTester tester) async {
+Future<BuildContext> _pumpHost(
+  WidgetTester tester, {
+  Locale locale = const Locale('en'),
+}) async {
   late BuildContext captured;
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -171,6 +188,70 @@ void main() {
       await done;
       expect(cubit.closeCalls, 0);
     });
+
+    for (final cancelRequest in [false, true]) {
+      final name = cancelRequest ? 'cancel Request' : 'needs more help';
+      testWidgets('status sheet $name uses shared actions before mutating', (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final context = await _pumpHost(tester, locale: locale);
+        final state = _state(
+          status: cancelRequest ? BeaconStatus.open : BeaconStatus.reviewOpen,
+        );
+        final cubit = _MockBeaconViewCubit(state);
+        final action = cancelRequest
+            ? BeaconStatusMenuAction.cancel
+            : BeaconStatusMenuAction.setCoordinationMoreHelp;
+        final label = cancelRequest
+            ? l10n.beaconStatusCancelConfirm
+            : l10n.beaconNeedsMoreHelpRevertConfirm;
+        for (final confirm in [false, true]) {
+          final done = beaconViewDispatchStatusMenuAction(
+            context,
+            action: action,
+            state: state,
+            cubit: cubit,
+            l10n: l10n,
+          );
+          await tester.pumpAndSettle();
+          await expectSharedConfirm(
+            tester,
+            title: cancelRequest
+                ? l10n.beaconStatusCancelTitle
+                : l10n.beaconNeedsMoreHelpRevertTitle,
+            cancelLabel: l10n.buttonCancel,
+            confirmLabel: label,
+            destructive: cancelRequest,
+          );
+          expect(cubit.cancelCalls, 0);
+          expect(cubit.statusChanges, isEmpty);
+          await tester.tap(
+            confirm
+                ? find.widgetWithText(FilledButton, label)
+                : find.widgetWithText(TextButton, l10n.buttonCancel),
+          );
+          await tester.pumpAndSettle();
+          expect(find.byType(TenturaConfirmDialog), findsNothing);
+          await done;
+          final tapped = confirm ? label : l10n.buttonCancel;
+          expect(
+            cubit.cancelCalls,
+            confirm && cancelRequest ? 1 : 0,
+            reason: 'after tapping $tapped',
+          );
+          expect(
+            cubit.statusChanges,
+            confirm && !cancelRequest
+                ? [BeaconStatus.needsMoreHelp]
+                : <BeaconStatus>[],
+            reason: 'after tapping $tapped',
+          );
+        }
+      });
+    }
 
     testWidgets('status sheet reopen confirms before reopening', (
       tester,

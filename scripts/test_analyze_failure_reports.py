@@ -30,9 +30,7 @@ class AnalyzerFailureReportsTest(unittest.TestCase):
         (scripts / "analyze-baseline.txt").write_text(
             "packages/client 1946\npackages/server 1946\n"
         )
-        (scripts / "custom-lint-baseline.txt").write_text(
-            "packages/client 0\npackages/server 0\n"
-        )
+        (scripts / "custom-lint-baseline.txt").write_text("")
         # Match the gate's generated-source preflight, as the other gate tests do.
         for relative in (
             "lib/ui/l10n/l10n.dart",

@@ -14,13 +14,13 @@ When bumping package versions (`pubspec.yaml` per package in this monorepo):
 
 Apply the bump in each affected package's `pubspec.yaml` when releasing that package.
 
-## Client version bumps (mandatory)
+## Client version at push time
 
-Any **user-visible** client change (UI, copy, navigation, client-side behavior) **must** include a semver bump in `packages/client/pubspec.yaml` using the patch/minor/major rules above. Do not merge client feature/fix work without bumping the client version.
+Beads, including Alloy beads, must not change the `version:` line in `packages/client/pubspec.yaml`. Leave the version untouched when landing individual changes, including direct commits.
+
+The client version is bumped once at push time by `scripts/bump_client_version.sh`. The push operator uses the current remote tip as `<base-ref>`: `scripts/bump_client_version.sh --push <base-ref>` applies a patch bump if the batch does not already have a higher version. The resulting pubspec change is committed with the batch. The read-only `--check <base-ref>` mode verifies the result before pushing; CI checks the pushed batch, not individual beads.
 
 **Keep the source bootstrap placeholder fixed.** `packages/client/web/index.html` carries `flutter_bootstrap.js?v=0.0.0-dev`, independent of `pubspec.yaml`. The compile hook preserves source `web/` files. After `flutter build web`, run `tool/trim_web_deploy_artifact.dart`, `tool/apply_versioned_web_assets.dart`, then `tool/generate_wasm_preload_artifacts.dart` under the same `WEB_BUILD_ID`. The last tool stamps the resolved package version (plus the build id when set) into `build/web/index.html`, the PWA manifest, preload manifest and service worker. `dart run tool/verify_web_version_consistency.dart` validates the source placeholder; pass `build/web` to validate the deployed versions and assets.
-
-**Agent branches do not bump (cloud agents, local workers, PR authors outside the lander).** The version is bumped exactly once, by the lander, when the PR merges (origin/main version + 1, in `pubspec.yaml` only). A branch brief that says «the maintainer bumps» overrides the «mandatory» rule above; leave the package version as on `origin/main`. Alloy beads and the manager's own direct commits still bump themselves.
 
 ## Client version gate (`MIN_CLIENT_VERSION`)
 

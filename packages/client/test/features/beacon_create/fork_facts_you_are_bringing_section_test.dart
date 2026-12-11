@@ -37,6 +37,7 @@ import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
+import 'package:tentura/features/beacon_create/ui/widget/brought_facts_section.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/plan_fork_copy.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura/features/context/data/repository/context_repository.dart';
@@ -608,6 +609,76 @@ void main() {
       expect(_headerFinder, findsNothing);
     });
   });
+
+  testWidgets(
+    'brought facts have labelled dismiss controls that remove only their own row',
+    (tester) async {
+      facts.byBeacon[_sourceId] = [
+        for (final i in [1, 2, 3]) _fact('f$i', 'Source fact $i', _sourceId),
+      ];
+      facts.byBeacon[_forkedId] = [
+        _fact('g1', 'Copied fact 1', _forkedId),
+        _fact('g2', 'Copied fact 2', _forkedId),
+      ];
+      final cubit = forkCubit(_RecordingForkPort(source: _source), [
+        'f1',
+        'f2',
+        'f3',
+      ]);
+      await openEditor(tester, cubit);
+      await runFork(tester, cubit);
+
+      final l10n = lookupL10n(const Locale('en'));
+      final section = find.byType(BroughtFactsSection);
+      Finder inSection(Finder finder) =>
+          find.descendant(of: section, matching: finder);
+      expect(
+        inSection(find.text(l10n.beaconCreateBroughtFactsTitle(2))),
+        findsOneWidget,
+      );
+      final notBrought = inSection(
+        find.text(l10n.beaconCreateFactsNotBrought(1)),
+      );
+      expect(notBrought, findsOneWidget);
+      final dismiss = inSection(find.byType(TenturaDismissButton));
+      expect(dismiss, findsNWidgets(2));
+      expect(
+        inSection(find.byTooltip(l10n.beaconCreateBroughtFactsRemove)),
+        findsNWidgets(2),
+      );
+      // Any close icons must belong to the shared dismiss controls.
+      final closeIcons = find.widgetWithIcon(IconButton, Icons.close);
+      expect(
+        inSection(closeIcons).evaluate(),
+        unorderedEquals(
+          find.descendant(of: dismiss, matching: closeIcons).evaluate(),
+        ),
+      );
+
+      final secondRow = find
+          .ancestor(of: find.text('Copied fact 2'), matching: find.byType(Row))
+          .first;
+      final secondDismiss = find.descendant(of: secondRow, matching: dismiss);
+      await tester.ensureVisible(secondDismiss);
+      await tester.tap(secondDismiss);
+      await _settle(tester);
+      expect(facts.removeCalls, [(beaconId: _forkedId, factCardId: 'g2')]);
+      expect(cubit.state.broughtFacts.map((fact) => fact.id), ['g1']);
+      expect(inSection(find.text('Copied fact 1')), findsOneWidget);
+      expect(inSection(find.text('Copied fact 2')), findsNothing);
+      expect(
+        inSection(find.text(l10n.beaconCreateBroughtFactsTitle(1))),
+        findsOneWidget,
+      );
+      expect(
+        notBrought,
+        findsOneWidget,
+        reason:
+            'Removing a copied fact must not change the skipped-fact notice',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   group('could-not-be-brought notice', () {
     /// Counts every showing of a notice whose text satisfies [matches] over

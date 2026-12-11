@@ -7930,7 +7930,7 @@ what was missing was any assertion of it, and of the vanish direction. Both now 
 | `MyWorkNavbarItem` / `InboxNavbarItem` | `features/home/ui/widget/*_navbar_item.dart` | public | Read `HomeAttentionState` redesign getters | Wire to M1 predicate outputs (after state fix) |
 | `HomeAttentionState` / `HomeAttentionCubit` | `features/home/ui/bloc/` | public | **Suppressions:** `hasInboxDot` / `hasMyWorkDot` hide on active tab (50–54); `showRedesignMyWorkUnreadDot` requires `surfaceNeedsYouTotal == 0` (67–71); Activity dot uses `activityUnreadTotal` + active-tab gate (57–60) | Remove gates per D09/§6; independent dot vs count; indicators visible on selected tab; one shared predicate with list eligibility (domain helper + test) |
 | `UpdatesFeedTile` + `_UpdatesFeedRowInteraction` | `features/updates/ui/widget/updates_feed_tile.dart` | public / private | **Reference** for hover toolbar, secondary tap, long-press opens menu (not sole path), `kMinInteractiveDimension` on mark controls — **read axis**, not clear | Reuse interaction **patterns** for mini-card × (§11); clearing calls `AttentionCase.clearReceipt`, not `markSeen` |
-| `ForwardCapabilityChips` | `features/capability/ui/widget/forward_capability_chips.dart` | public | `RawChip` + raw `spacing: 4`, `size: 14` in feature tree | Stays for forward mini-cards; new **`TenturaRelationChip`** in DS for «Помогаю»/«Слежу» (§6.1) — not capability tags |
+| `ForwardCapabilityChips` | `features/capability/ui/widget/forward_capability_chips.dart` | public | `RawChip` + raw `spacing: 4`, `size: 14` in feature tree | Stays for forward mini-cards; a new design-system relation chip for «Помогаю»/«Слежу» (§6.1) — not capability tags |
 
 **Consumers (U15/U16 — do not integrate in U14):** `activity_stream_view.dart`, `activity_offer_card.dart`, `activity_forward_row.dart` import `ActivityEventSubcardBlock` today with **`markSeen`**, not `clearReceipt`.
 
@@ -7938,7 +7938,7 @@ what was missing was any assertion of it, and of the vanish direction. Both now 
 
 **Already exported** (`design_system/tentura_design_system.dart`): `TenturaAvatar`, `TenturaTechCardStatic`, `TenturaTextAction`, `TenturaPresenceDot`, `TenturaCountBadge`, `TenturaHairlineDivider`, `TenturaVerticalHairline` (2px rule candidate), tokens via `context.tt`, radii `TenturaRadii.*`.
 
-**Missing (§5):** `TenturaRelationChip` — no generic chip primitive; `ForwardCapabilityChips` uses `RawChip` directly (lint allows capability feature path but §5 mandates DS chip for relation labels).
+**Missing (§5):** a design-system relation chip — no generic chip primitive; `ForwardCapabilityChips` uses `RawChip` directly (lint allows capability feature path but §5 mandates DS chip for relation labels).
 
 **Lint traps for new feature UI:** `no_raw_edge_insets`, `no_raw_border_radius`, `no_operational_raw_color`, `no_inline_font_size` under `features/**` / `ui/**`. `_EventSubcard` already uses `TenturaRadii.cardDense` and `tt.*`; obligation block uses `FilledButton` with `kMinInteractiveDimension`. Any new × row must use `tt.buttonHeight` / `kMinInteractiveDimension` (48) — not compact `IconButton` like updates hover toolbar unless wrapped to 48dp hit target.
 
@@ -8012,7 +8012,7 @@ what was missing was any assertion of it, and of the vanish direction. Both now 
 
 **One manifest unit, three commit-sized tracks** (overseer may parallelize):
 
-1. **DS + mini-card** — `TenturaRelationChip`, `AttentionMiniCard` (+ forward kind), E32 dismiss shell, goldens EN/RU light/dark 360/390 + 1.3×.
+1. **DS + mini-card** — a relation chip, `AttentionMiniCard` (+ forward kind), E32 dismiss shell, goldens EN/RU light/dark 360/390 + 1.3×.
 2. **Active-event block** — refactor `ActivityEventSubcardBlock` → paginated expand/collapse block; wire `clearReceipt`; overflow policy; widget tests for pagination and totals.
 3. **Indicators + M1** — domain predicate helper + test; fix `HomeAttentionState` getters; update `work_activity_nav_indicators_test.dart` / navbar semantics.
 
@@ -8048,11 +8048,11 @@ STATUS: complete
 ## UNIT U14a — primitives · INNER (2026-09-19)
 
 **Layer:** inner (implementer). **UNIT_BASE:** `c95ec646e`. **Scope:** steps 1–2 of the U14 scout brief —
-`TenturaRelationChip` in the design system and `AttentionMiniCard` promoted out of the private `_EventSubcard`
+a relation chip in the design system and `AttentionMiniCard` promoted out of the private `_EventSubcard`
 with the `forward` kind and full E32 dismiss mechanics. No surface wiring (U15/U16), no block pagination or
 clearing (U14b), no indicators (U14c).
 
-### Step 1 — `TenturaRelationChip` (`acd77e79d`)
+### Step 1 — Design-system relation chip (`acd77e79d`)
 
 RED — `flutter test test/design_system/tentura_relation_chip_test.dart`:
 
@@ -9981,7 +9981,7 @@ assert the target's own value, not only its agreement with the thing under test.
 | `request_attention_card.dart` | **missing** — greenfield |
 | `tombstone_row.dart` | **missing** — greenfield |
 | `AttentionMiniCard` + `AttentionMiniCardKind.forward` | **U14a** — forward line, left-aligned quote, chips under note |
-| `TenturaRelationChip` | **U14a** — `attentionRelationHelping`; following label reuses `inboxWatching` |
+| Design-system relation chip | **U14a** — `attentionRelationHelping`; following label reuses `inboxWatching` |
 | `InboxProvenance.latestNoteForward` | **U15R-b** — parsed; `withoutViewer` drops self from pinned slot |
 | `AttentionBlockOverflowPolicy.timeline` | **U14b** — `activity_event_subcard_block.dart:17–24`, default `timeline`; card must pass **`timeline`**, not `paginate` (stream today uses `paginate` at `activity_stream_view.dart:928` — **U16b** fixes wiring) |
 | Chip height ceiling | **U14a** — `attention_mini_card_test.dart` `kMiniCardCeiling360Scale13 = 224`; journal U14a measured **251 dp** with a **fourth** long RU chip — **cap/coalesce not implemented** in `ForwardCapabilityChips` yet |

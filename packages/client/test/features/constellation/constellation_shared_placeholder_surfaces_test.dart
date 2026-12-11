@@ -56,6 +56,79 @@ typedef _Entry = ({String id, String name});
 
 void main() {
   testWidgets(
+    'shared placeholder header keeps attribution below the name and closes its panel',
+    (
+      tester,
+    ) async {
+      await _withField(tester, (cubit, _) async {
+        await _openSearch(tester, 'Ree');
+        await _tap(tester, _suggestion(_anna));
+        expect(cubit.state.selectedPhantomId, _anna.id);
+        final panel = find.byType(SharedPhantomContextPanel);
+        expect(panel, findsOneWidget);
+        Finder inPanel(Finder finder) =>
+            find.descendant(of: panel, matching: finder);
+        final l10n = lookupL10n(_ru);
+        final status = inPanel(find.text(l10n.constellationPhantomStatus));
+        final owner = inPanel(
+          find.text(l10n.sharedPlaceholderAttribution(_owner.name, 0)),
+        );
+        expect(status, findsOneWidget);
+        expect(owner, findsOneWidget);
+        final header = inPanel(find.byType(TenturaSheetHeader));
+        expect(header, findsOneWidget);
+        expect(tester.widget<TenturaSheetHeader>(header).title, _anna.name);
+        expect(
+          tester.getBottomLeft(header).dy,
+          lessThanOrEqualTo(tester.getTopLeft(status).dy),
+        );
+        expect(
+          tester.getBottomLeft(status).dy,
+          lessThanOrEqualTo(tester.getTopLeft(owner).dy),
+        );
+        final close = find.descendant(
+          of: header,
+          matching: find.byType(TenturaDismissButton),
+        );
+        final openedPanel = tester.widget<SharedPhantomContextPanel>(panel);
+        await _tap(tester, close);
+        expect(cubit.state.selectedPhantomId, isNull);
+        expect(panel, findsNothing);
+
+        // The real Field closes idempotently, so a rendered-state assertion
+        // cannot count callback calls. Count at the panel's public callback
+        // boundary and forward to the actual Field callback.
+        cubit.selectPhantom(_anna.id);
+        var closes = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: _ru,
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: Scaffold(
+              body: SharedPhantomContextPanel(
+                person: openedPanel.person,
+                cubit: cubit,
+                onChanged: openedPanel.onChanged,
+                onClose: () {
+                  closes++;
+                  expect(cubit.state.selectedPhantomId, _anna.id);
+                  openedPanel.onClose();
+                },
+              ),
+            ),
+          ),
+        );
+        await _tap(tester, close);
+        expect(closes, 1);
+        expect(cubit.state.selectedPhantomId, isNull);
+        expect(tester.takeException(), isNull);
+      }, locale: _ru);
+    },
+  );
+
+  testWidgets(
     'only a successful report removes a shared placeholder from the Field',
     (
       tester,

@@ -116,6 +116,7 @@ class BasicChatBody extends StatefulWidget {
     this.receiptIndex,
     this.capabilities = const RoomCapabilities.request(),
     this.requestAuthorId = '',
+    this.requestAuthor,
     this.pollsClosed = false,
     this.hideUntilViewportPositioned = false,
     this.messageListHeader,
@@ -311,6 +312,7 @@ class BasicChatBody extends StatefulWidget {
 
   /// The Request author, for the "Author" mark of rooms that show it.
   final String requestAuthorId;
+  final Profile? requestAuthor;
 
   /// The Request is final (read-only): polls show their results to
   /// everyone and take no votes (#609).
@@ -769,7 +771,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                                 : visibleMessages[msgIndex + 1];
                             final dateChanged =
                                 prev == null ||
-                                !roomMessageSameLocalDay(
+                                !isSameLocalDay(
                                   prev.createdAt,
                                   m.createdAt,
                                 );
@@ -869,6 +871,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                               receipt: widget.receiptIndex?.receiptFor(m),
                               capabilities: widget.capabilities,
                               requestAuthorId: widget.requestAuthorId,
+                              requestAuthor: widget.requestAuthor,
                               pollsClosed: widget.pollsClosed,
                             );
 
@@ -1789,6 +1792,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     final isCompact = context.windowClass == WindowClass.compact;
     final showAttach =
         widget.enableAttachments && !readOnly && !(isCompact && _hasText);
+    final onSend = _composerCanSend ? () => unawaited(_submit()) : null;
     final showUnsent =
         (widget.sendFailedOffline || widget.sendUnconfirmed) &&
         !readOnly &&
@@ -1799,10 +1803,28 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        // Keep the reason and Retry above the field that still holds the text.
         if (showUnsent)
-          _ComposerUnsentNotice(
-            unconfirmed: !widget.sendFailedOffline,
-            onRetry: _composerCanSend ? () => unawaited(_submit()) : null,
+          Padding(
+            padding: EdgeInsets.only(bottom: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              tone: TenturaTone.warn,
+              icon: widget.sendFailedOffline
+                  ? Icons.cloud_off_outlined
+                  : Icons.sync_problem_outlined,
+              message: widget.sendFailedOffline
+                  ? l10n.beaconRoomSendFailedOffline
+                  : l10n.beaconRoomSendUnconfirmed,
+              actionLabel: l10n.beaconRoomSendRetry,
+              onAction: onSend,
+              child: onSend == null
+                  ? TenturaTextAction(
+                      label: l10n.beaconRoomSendRetry,
+                      flushStart: true,
+                      minInteractive: true,
+                    )
+                  : null,
+            ),
           ),
         if (widget.replyTarget != null)
           _ComposerReplyBanner(
@@ -1929,69 +1951,20 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
               // added `button` showed «Send» twice, nested (#723).
               child: OneNodeButton(
                 identifier: TestIds.roomMessageSend,
-                enabled: _composerCanSend,
+                enabled: onSend != null,
                 label: l10n.tooltipSendMessage,
-                onTap: _composerCanSend ? () => unawaited(_submit()) : null,
+                onTap: onSend,
                 child: IconButton(
                   key: TestIds.key(TestIds.roomMessageSend),
                   icon: const Icon(Icons.send_rounded),
                   tooltip: l10n.tooltipSendMessage,
-                  onPressed: _composerCanSend
-                      ? () => unawaited(_submit())
-                      : null,
+                  onPressed: onSend,
                 ),
               ),
             ),
           ],
         ),
       ],
-    );
-  }
-}
-
-/// «Not sent — you're offline» (#513) or, after a timeout, «Not confirmed»
-/// (#654), with Retry, above the field that still holds the text.
-class _ComposerUnsentNotice extends StatelessWidget {
-  const _ComposerUnsentNotice({
-    required this.onRetry,
-    required this.unconfirmed,
-  });
-
-  /// Null while a send is in flight.
-  final VoidCallback? onRetry;
-
-  final bool unconfirmed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: kSpacingSmall),
-      child: Row(
-        children: [
-          Icon(
-            unconfirmed
-                ? Icons.sync_problem_outlined
-                : Icons.cloud_off_outlined,
-            size: 18,
-            color: tt.warn,
-          ),
-          SizedBox(width: tt.iconTextGap),
-          Expanded(
-            child: Text(
-              unconfirmed
-                  ? l10n.beaconRoomSendUnconfirmed
-                  : l10n.beaconRoomSendFailedOffline,
-              style: TenturaText.bodySmall(tt.warn),
-            ),
-          ),
-          TextButton(
-            onPressed: onRetry,
-            child: Text(l10n.beaconRoomSendRetry),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -2100,7 +2073,7 @@ class _ComposerQuotedFactBanner extends StatelessWidget {
           children: [
             DecoratedBox(
               decoration: BoxDecoration(
-                color: scheme.tertiary,
+                color: tt.good,
                 borderRadius: BorderRadius.circular(TenturaRadii.accentBar),
               ),
               child: const SizedBox(width: _accentWidth),
@@ -2114,7 +2087,7 @@ class _ComposerQuotedFactBanner extends StatelessWidget {
                   Text(
                     l10n.beaconRoomQuotedFactFrom(fact.pinnedByTitle),
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: scheme.tertiary,
+                      color: tt.good,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

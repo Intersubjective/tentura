@@ -321,6 +321,43 @@ class _QuoteWatch {
 }
 
 void main() {
+  testWidgets('bring picker shows the localized title above available facts', (
+    tester,
+  ) async {
+    _registerLogger();
+    const locale = Locale('ru');
+    final wire = await _SavedWire.start(tester);
+    registerFactRepository(wire.repository);
+    await pumpOpener(
+      tester,
+      locale: locale,
+      size: const Size(375, 667),
+      open: (context) => unawaited(
+        showFactPickFromAvailableSheet(
+          context,
+          beaconId: _room,
+          isPost: false,
+          onBrought: () async {},
+        ),
+      ),
+    );
+    await pumpRealAsync(tester);
+
+    expect(wire.sent, contains('BeaconFactCardSavedList'));
+    expect(_inSheet(find.text(_elsewhereText)).hitTestable(), findsOneWidget);
+    final l10n = await L10n.delegate.load(locale);
+    final header = _inSheet(find.byType(TenturaSheetHeader));
+    expect(header, findsOneWidget);
+    expect(_inSheet(find.byType(TenturaSheetBody)), findsOneWidget);
+    expect(
+      find.descendant(
+        of: header,
+        matching: find.text(l10n.factPickerTitleBring),
+      ),
+      findsOneWidget,
+    );
+  });
+
   group('phone feedback from the fact picker', () {
     testWidgets(
       'saved fact confirmations and failures stay visible across picker dismissal in EN and RU',
@@ -915,6 +952,8 @@ void main() {
           const Locale('en'),
         )).errorGenericAction;
         final cubit = await _openWirePicker(tester, wire);
+        expect(_inSheet(find.byType(TenturaSheetHeader)), findsOneWidget);
+        expect(_inSheet(find.byType(TenturaSheetBody)), findsOneWidget);
 
         await tester.tap(_inSheet(find.text(_elsewhereText)));
         await pumpRealAsync(tester);

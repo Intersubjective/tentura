@@ -163,11 +163,11 @@ class _BlockUserSheetBodyState extends State<BlockUserSheetBody> {
             ),
             if (preview?.willWithdrawEdge ?? false) ...[
               SizedBox(height: tt.sectionGap),
-              _WithdrawalNotice(
-                text: l10n.blockWithdrawNotice,
-                color: scheme.onSurfaceVariant,
-                style: textTheme.bodySmall,
-                iconGap: tt.iconTextGap,
+              TenturaNotice(
+                key: const ValueKey('block_withdraw_notice'),
+                tone: TenturaTone.info,
+                icon: Icons.info_outline,
+                message: l10n.blockWithdrawNotice,
               ),
             ],
             SizedBox(height: tt.sectionGap),
@@ -194,55 +194,17 @@ class _BlockUserSheetBodyState extends State<BlockUserSheetBody> {
                 ),
             ],
             SizedBox(height: tt.sectionGap),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: _blocking ? null : () => Navigator.of(context).pop(),
-                  child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-                ),
-                SizedBox(width: tt.rowGap),
-                FilledButton(
-                  key: const Key('block_confirm_button'),
-                  style: ButtonStyle(
-                    backgroundColor: WidgetStatePropertyAll(scheme.error),
-                    foregroundColor: WidgetStatePropertyAll(scheme.onError),
-                  ),
-                  onPressed: _blocking || _previewLoading ? null : _confirmBlock,
-                  child: Text(l10n.blockConfirmButton),
-                ),
-              ],
+            TenturaSheetActions(
+              cancelLabel: MaterialLocalizations.of(context).cancelButtonLabel,
+              onCancel: _blocking ? null : () => Navigator.of(context).pop(),
+              primaryKey: const Key('block_confirm_button'),
+              primaryLabel: l10n.blockConfirmButton,
+              onPrimary: _blocking || _previewLoading ? null : _confirmBlock,
+              destructive: true,
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _WithdrawalNotice extends StatelessWidget {
-  const _WithdrawalNotice({
-    required this.text,
-    required this.color,
-    required this.style,
-    required this.iconGap,
-  });
-
-  final String text;
-  final Color color;
-  final TextStyle? style;
-  final double iconGap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      key: const Key('block_withdraw_notice'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(Icons.info_outline, color: color, size: context.tt.iconSize),
-        SizedBox(width: iconGap),
-        Expanded(child: Text(text, style: style?.copyWith(color: color))),
-      ],
     );
   }
 }

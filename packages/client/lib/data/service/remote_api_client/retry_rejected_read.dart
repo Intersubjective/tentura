@@ -95,5 +95,5 @@ Duration? _busyHint(OperationResponse<dynamic, dynamic> response) =>
 Duration? _busyHintOf(Object? failure) {
   final mapped = mapRemoteFailure(failure);
   if (mapped is! RemoteApiRetryLaterException) return null;
-  return mapped.retryAfter;
+  return mapped.retryAfter > Duration.zero ? mapped.retryAfter : null;
 }

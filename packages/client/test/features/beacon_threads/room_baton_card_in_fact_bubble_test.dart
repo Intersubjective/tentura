@@ -3,10 +3,7 @@
 // line (ellipsis), the name column does not collapse, and the answer status
 // sits at the right. Phone 375x667, Russian, app font.
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/enums.dart';
@@ -27,6 +24,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/phone_surface.dart';
 
 const _author = Profile(id: 'u-anna', displayName: 'Anna Author');
@@ -129,15 +127,6 @@ Widget _harness(_Bubble bubble, RoomBatonAuthorData baton) => MultiBlocProvider(
     ),
   ),
 );
-
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
 
 Future<void> _pump(
   WidgetTester tester,
@@ -374,7 +363,7 @@ void _expectPairRowOnOneLine(WidgetTester tester, _Reference ref, L10n l10n) {
 }
 
 void main() {
-  setUpAll(_loadInter);
+  setUpAll(loadBundledBodyFont);
   final l10n = lookupL10n(const Locale('ru'));
 
   group('RoomBatonCard inside a pinned-fact bubble', () {

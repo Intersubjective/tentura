@@ -131,9 +131,8 @@ class BeaconViewAppBarTitle extends StatelessWidget {
         children: [
           Expanded(child: row),
           SizedBox(width: context.tt.iconTextGap),
-          TenturaCountBadge(
+          TenturaCountBadge.neutral(
             count: unread,
-            backgroundColor: context.tt.info,
           ),
         ],
       );

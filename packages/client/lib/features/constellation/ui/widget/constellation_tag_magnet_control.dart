@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 /// One magnet action, reachable by button, touch hold or secondary click.
 /// A held source can also be dragged; releasing it without moving opens its
@@ -30,15 +31,9 @@ class _ConstellationTagMagnetControlState
   Offset? _start;
 
   Future<void> _menu(Offset at) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final local = overlay.globalToLocal(at);
-    final selected = await showMenu<bool>(
+    final selected = await showPointerPopupMenu<bool>(
       context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(local.dx, local.dy, 0, 0),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: at,
       items: [
         PopupMenuItem(value: true, child: Text(widget.actionLabel)),
       ],

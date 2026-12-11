@@ -19,9 +19,6 @@ String beaconStatusMenuOpenRowLabel(L10n l10n, Beacon beacon) {
   return switch (beacon.status) {
     BeaconStatus.draft => l10n.beaconStatusRowPublish,
     BeaconStatus.reviewOpen => l10n.beaconReviewReopenAction,
-    // B075: "Coordinating" starts with the first accepted helper.
-    BeaconStatus.open when beacon.admittedHelperCount > 0 =>
-      l10n.beaconPhaseCoordinating,
     _ => l10n.beaconStatusRowOpen,
   };
 }
@@ -101,9 +98,6 @@ String beaconSituationStateLine(L10n l10n, Beacon beacon) {
     BeaconStatus.deleted => l10n.beaconHudBeaconUnavailable,
     BeaconStatus.needsMoreHelp => l10n.coordinationMoreHelpNeeded,
     BeaconStatus.enoughHelp => l10n.coordinationEnoughHelp,
-    BeaconStatus.open =>
-      beacon.admittedHelperCount > 0
-          ? l10n.beaconPhaseCoordinating
-          : l10n.beaconStatusRowOpen,
+    BeaconStatus.open => l10n.beaconStatusRowOpen,
   };
 }

@@ -148,7 +148,7 @@ class _BeaconImageGalleryState extends State<BeaconImageGallery> {
                         shape: BoxShape.circle,
                         color: _currentPage == index
                             ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.outlineVariant,
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),

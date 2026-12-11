@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_root/domain/entity/localizable.dart';
 
 import 'package:get_it/get_it.dart';
 import 'package:tentura/consts.dart' show kPhantomsEnabled;
@@ -44,9 +45,11 @@ import 'package:tentura/features/closure/domain/entity/beacon_close_result.dart'
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 
 import '../../domain/help_offer_row_record.dart';
+import '../../domain/help_offer_submission.dart';
 import '../../domain/use_case/beacon_view_case.dart';
 import 'package:tentura/features/beacon/domain/exception.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/domain/exception/server_error_copy.dart';
 import 'package:tentura/features/beacon_threads/domain/exception/beacon_fact_already_pinned_exception.dart';
 import 'package:tentura/features/beacon_threads/domain/exception/beacon_fact_pin_after_message_exception.dart';
 import 'package:tentura/features/beacon_threads/ui/message/discussion_read_only_message.dart';
@@ -681,48 +684,66 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     }
   }
 
-  Future<void> offerHelp({
+  Future<HelpOfferSubmission> offerHelp({
     required String message,
     List<String>? helpTypes,
   }) async {
+    if (isClosed || !state.beacon.canCommitAsViewer) {
+      return HelpOfferRefused.closed;
+    }
     final wasAlreadyHelpOffered = state.isHelpOffered;
     final wasEnoughHelp = state.beacon.status == BeaconStatus.enoughHelp;
     emit(state.copyWith(status: StateStatus.isLoading));
+    final bool accepted;
     try {
-      await _case.forwardOfferHelp(
+      accepted = await _case.forwardOfferHelp(
         beaconId: state.beacon.id,
         message: message,
         helpTypes: helpTypes,
         notifyHelpOfferListeners: !wasAlreadyHelpOffered,
       );
-      if (isClosed) return;
-      // The write succeeded. Show that offer now; a refetch that still has
-      // the withdrawn row is behind the write.
-      _publishOwnOffer(
-        _ownOfferRow(
-          message: message,
-          helpTypes: helpTypes,
-          offerKind: wasEnoughHelp
-              ? TimelineHelpOffer.offerKindBackup
-              : TimelineHelpOffer.offerKindRegular,
-        ),
-      );
-      await _fetchBeaconByIdWithTimeline();
-      if (!state.hasError && !wasAlreadyHelpOffered) {
-        _effects.emit(
-          ShowMessage(
-            wasEnoughHelp
-                ? const BackupOfferSentMessage()
-                : HelpOfferSentMessage(state.beacon.author.shownName),
-          ),
-        );
-      }
     } catch (e) {
       _showSnackError(e);
       // The offer may have raced the author (final check, close): show the
       // Request as it is now, so the page matches the message.
       if (!isClosed) await _fetchBeaconByIdWithTimeline(background: true);
+      if (!state.beacon.canCommitAsViewer ||
+          e is RemoteApiException &&
+              e.code == HelpOfferRefused.closedError.code) {
+        return HelpOfferRefused.closed;
+      }
+      return HelpOfferRefused(
+        error: e is LocalizableException ? e : null,
+        canRetry: e is! RequestTimeoutException,
+      );
     }
+    if (!accepted) {
+      if (!isClosed) emit(state.copyWith(status: const StateIsSuccess()));
+      return const HelpOfferRefused();
+    }
+    if (isClosed) return const HelpOfferAccepted();
+    // The write succeeded. Show that offer now; a refetch that still has
+    // the withdrawn row is behind the write.
+    _publishOwnOffer(
+      _ownOfferRow(
+        message: message,
+        helpTypes: helpTypes,
+        offerKind: wasEnoughHelp
+            ? TimelineHelpOffer.offerKindBackup
+            : TimelineHelpOffer.offerKindRegular,
+      ),
+    );
+    await _fetchBeaconByIdWithTimeline();
+    if (!state.hasError && !wasAlreadyHelpOffered) {
+      _effects.emit(
+        ShowMessage(
+          wasEnoughHelp
+              ? const BackupOfferSentMessage()
+              : HelpOfferSentMessage(state.beacon.author.shownName),
+        ),
+      );
+    }
+    return const HelpOfferAccepted();
   }
 
   Future<void> withdraw({
@@ -1048,6 +1069,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   Future<bool> setBeaconStatus(
     BeaconStatus status,
   ) async {
+    final statusAtSubmission = state.beacon.status;
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       await _case.setBeaconStatus(
@@ -1058,6 +1080,14 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       return true;
     } catch (e) {
       _showSnackError(e);
+      // A server update may already have replaced the stale lifecycle while
+      // this write was in flight. Still show the rejection, but reuse that read.
+      if (!isClosed &&
+          e is RemoteApiException &&
+          e.code?.trim() == kStaleBeaconStatusCode &&
+          state.beacon.status == statusAtSubmission) {
+        await _fetchBeaconByIdWithTimeline(background: true);
+      }
       return false;
     }
   }

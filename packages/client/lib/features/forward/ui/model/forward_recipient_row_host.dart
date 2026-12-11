@@ -11,6 +11,7 @@ import 'package:tentura_root/domain/enums.dart';
 import '../../domain/entity/candidate_involvement.dart';
 import '../../domain/entity/forward_candidate.dart';
 import '../../domain/entity/forward_reach.dart';
+import 'forward_reach_label.dart';
 
 /// D19 host inventory — every [ForwardRecipientRow] must pass one explicitly.
 enum ForwardRecipientRowHost {
@@ -122,34 +123,12 @@ String forwardReachReasonLabel(L10n l10n, ForwardCandidate candidate) {
   final reach = candidate.reach!;
   return switch (reach.kind) {
     ForwardReachKind.direct => l10n.forwardReachYouTrustThem,
-    ForwardReachKind.viaConnection => _forwardReachViaLabel(l10n, candidate),
+    ForwardReachKind.viaConnection => forwardReachVouchedLabel(l10n, candidate),
     ForwardReachKind.sharedRequest => l10n.forwardReachSharedRequest(
       reach.sharedRequest?.title ?? '',
     ),
     ForwardReachKind.wider => l10n.forwardReachDistantConnection,
   };
-}
-
-String _forwardReachViaLabel(L10n l10n, ForwardCandidate candidate) {
-  final via = candidate.reachViaProfiles;
-  final total = candidate.reachViaCount;
-  if (via.isEmpty || total <= 0) {
-    return l10n.forwardReachDistantConnection;
-  }
-  final first = via.first.shownName.trim().isEmpty
-      ? via.first.displayName
-      : via.first.shownName;
-  if (total == 1) {
-    return l10n.forwardReachVouchedByOne(first);
-  }
-  if (total == 2 && via.length >= 2) {
-    final second = via[1].shownName.trim().isEmpty
-        ? via[1].displayName
-        : via[1].shownName;
-    return l10n.forwardReachVouchedByTwo(first, second);
-  }
-  final others = total - 1;
-  return l10n.forwardReachVouchedByOneAndOthers(first, others);
 }
 
 ForwardRecipientLine2? _forwardReachReasonLine2({

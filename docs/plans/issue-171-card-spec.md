@@ -116,7 +116,7 @@ DTO.
 | `RequestAttentionCard` | `features/inbox/ui/widget/request_attention_card.dart` | the unified card (§6); one widget, variants by state (§9) |
 | `AttentionMiniCard` | `features/inbox/ui/widget/attention_mini_card.dart` | promote the private `_EventSubcard` out of `activity_event_subcard_block.dart` into a public widget and add the `forward` kind (§7) |
 | `TombstoneRow` | `features/inbox/ui/widget/tombstone_row.dart` | §8; replaces `ActivityForwardRow` |
-| `TenturaRelationChip` | `design_system/components/tentura_relation_chip.dart` | there is no generic chip primitive today (`ForwardCapabilityChips` uses `RawChip` directly). Raw visual constants in feature UI are lint-forbidden, so the chip belongs in the design system. Build it through the `material-3-flutter` skill. |
+| Design-system relation chip | `design_system/components/tentura_relation_chip.dart` | there is no generic chip primitive today (`ForwardCapabilityChips` uses `RawChip` directly). Raw visual constants in feature UI are lint-forbidden, so the chip belongs in the design system. Build it through the `material-3-flutter` skill. |
 
 ### Reuse unchanged
 
@@ -166,7 +166,7 @@ All spacing, colour and type through `context.tt` and `TenturaText.*`. No raw co
 | leading | `BeaconIdentityTile(beacon:, size: tt.avatarSize)`, then `SizedBox(width: tt.avatarTextGap)` |
 | title | `TenturaText.titleSmall(tt.text)`, `maxLines: 2`, ellipsis. Rendered per `headlineTreatment`: `beacon` ⇒ «…» (ru) / “…” (en); `user` ⇒ bare name; `system` ⇒ bare label |
 | sub-line | `TenturaText.bodySmall(tt.textMuted)`: `<author>` + ` · ` + deadline. Deadline is rendered **only when near or overdue**; overdue uses `TenturaStatusText` with `tt.danger` |
-| relation chip | `TenturaRelationChip` on the title row's trailing side when the viewer has a relation — «Помогаю» / «Слежу». Not rendered on the pinned variant (no relation yet) |
+| relation chip | The design-system relation chip on the title row's trailing side when the viewer has a relation — «Помогаю» / «Слежу». Not rendered on the pinned variant (no relation yet) |
 | unread dot | `TenturaPresenceDot`-style, `tt.unreadDotSize`, trailing; present iff ≥1 undismissed optional event (E19) |
 | overflow | `BeaconOverflowMenu` — «Не могу помочь», «Граф пересылок», «Хронология», «Пожаловаться». This also restores the forwards-graph entry point, which the current `ActivityOfferCard` dropped entirely |
 

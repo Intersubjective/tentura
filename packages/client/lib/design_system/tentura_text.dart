@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// Named text styles for operational UI. Use via [TenturaTheme] [TextTheme] or
-/// these helpers with an explicit [Color]. Font: **Inter** (bundled).
+import 'tentura_window_class.dart';
+
+/// Named Roboto Flex text styles for the Tentura type scale.
 abstract final class TenturaText {
-  static const String _kFontFamily = 'Inter';
+  static const String _kFontFamily = 'Roboto Flex';
 
   static const FontFeature tabularFigures = FontFeature.tabularFigures();
 
@@ -12,94 +13,117 @@ abstract final class TenturaText {
 
   static TextStyle _style(
     Color color, {
-    required double fontSize,
-    required FontWeight fontWeight,
-    required double height,
-    double letterSpacing = 0.0,
-  }) =>
-      TextStyle(
-        color: color,
-        fontFamily: _kFontFamily,
-        fontSize: fontSize,
-        fontWeight: fontWeight,
-        height: height,
-        letterSpacing: letterSpacing,
-      );
-
-  /// Card / beacon title (`TextTheme.titleMedium`).
-  static TextStyle title(Color color) =>
-      _style(color, fontSize: 18, fontWeight: FontWeight.w700, height: 1.22);
-
-  static TextStyle body(Color color) =>
-      _style(color, fontSize: 15, fontWeight: FontWeight.w400, height: 1.40);
-
-  static TextStyle bodySmall(Color color) =>
-      _style(color, fontSize: 13, fontWeight: FontWeight.w500, height: 1.35);
-
-  /// Dense metadata for HUD multiline rows (NOW / definition fold).
-  static TextStyle hudBodySmall(Color color) =>
-      bodySmall(color).copyWith(height: 1.25);
-
-  /// Status line on cards; prefer `TenturaStatusText` for semantic color only.
-  static TextStyle status(Color color) =>
-      _style(color, fontSize: 13, fontWeight: FontWeight.w500, height: 1.35);
-
-  static TextStyle command(Color color) =>
-      _style(color, fontSize: 15, fontWeight: FontWeight.w700, height: 1.20);
-
-  static TextStyle typeLabel(Color color) => _style(
-    color,
-    fontSize: 13,
-    fontWeight: FontWeight.w700,
-    height: 1.35,
-    letterSpacing: 0.3,
+    required double size,
+    required double lineHeight,
+    required int weight,
+    double letterSpacing = 0,
+  }) => TextStyle(
+    color: color,
+    fontFamily: _kFontFamily,
+    fontSize: size,
+    height: lineHeight / size,
+    fontWeight: FontWeight(weight),
+    fontVariations: [
+      FontVariation('wght', weight.toDouble()),
+      const FontVariation('wdth', 100),
+    ],
+    letterSpacing: letterSpacing,
   );
 
-  static TextStyle tabLabel(Color color) =>
-      _style(color, fontSize: 13, fontWeight: FontWeight.w600, height: 1.20);
+  static TextStyle pageTitle(BuildContext context) => displaySmall(
+    Theme.of(context).colorScheme.onSurface,
+    windowClass: context.windowClass,
+  );
 
-  /// Bottom navigation labels (only role allowed below 13 logical px).
-  static TextStyle navLabel(Color color) =>
-      _style(color, fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.20);
+  static TextStyle detailTitle(BuildContext context) => headlineSmall(
+    Theme.of(context).colorScheme.onSurface,
+    windowClass: context.windowClass,
+  );
 
-  // --- Material TextTheme roles (used by TenturaTheme.baseTextTheme) ---
+  static TextStyle sectionTitle(Color color) =>
+      _style(color, size: 20, lineHeight: 26, weight: 650);
+
+  static TextStyle cardTitle(Color color) =>
+      _style(color, size: 18, lineHeight: 24, weight: 600);
+
+  static TextStyle body(Color color) =>
+      _style(color, size: 16, lineHeight: 24, weight: 400);
+
+  static TextStyle meta(Color color) =>
+      _style(color, size: 14, lineHeight: 20, weight: 400);
+
+  static TextStyle command(Color color) => labelLarge(color);
+
+  static TextStyle eyebrow(Color color) =>
+      _style(color, size: 12, lineHeight: 16, weight: 650, letterSpacing: 0.5);
+
+  static TextStyle title(Color color) => cardTitle(color);
+
+  static TextStyle bodySmall(Color color) => meta(color);
+
+  /// Dense metadata for HUD multiline rows.
+  static TextStyle hudBodySmall(Color color) =>
+      meta(color).copyWith(height: 1.25);
+
+  /// Status line on cards. Prefer TenturaStatusText for semantic color.
+  static TextStyle status(Color color) => meta(color);
+
+  static TextStyle tabLabel(Color color, {bool selected = true}) => labelLarge(
+    color,
+    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+  );
 
   static TextStyle displayLarge(Color color) =>
-      _style(color, fontSize: 32, fontWeight: FontWeight.w700, height: 1.20);
+      _style(color, size: 57, lineHeight: 64, weight: 400);
 
   static TextStyle displayMedium(Color color) =>
-      _style(color, fontSize: 28, fontWeight: FontWeight.w700, height: 1.20);
+      _style(color, size: 45, lineHeight: 52, weight: 400);
 
-  static TextStyle displaySmall(Color color) =>
-      _style(color, fontSize: 24, fontWeight: FontWeight.w700, height: 1.22);
+  static TextStyle displaySmall(
+    Color color, {
+    WindowClass windowClass = WindowClass.compact,
+  }) => windowClass == WindowClass.compact
+      ? _style(color, size: 36, lineHeight: 40, weight: 700)
+      : _style(color, size: 44, lineHeight: 48, weight: 700);
 
   static TextStyle headlineLarge(Color color) =>
-      _style(color, fontSize: 22, fontWeight: FontWeight.w700, height: 1.22);
+      _style(color, size: 32, lineHeight: 40, weight: 650);
 
   static TextStyle headlineMedium(Color color) =>
-      _style(color, fontSize: 20, fontWeight: FontWeight.w600, height: 1.25);
+      _style(color, size: 28, lineHeight: 36, weight: 650);
 
-  static TextStyle headlineSmall(Color color) =>
-      _style(color, fontSize: 18, fontWeight: FontWeight.w600, height: 1.30);
+  static TextStyle headlineSmall(
+    Color color, {
+    WindowClass windowClass = WindowClass.compact,
+  }) => windowClass == WindowClass.compact
+      ? _style(color, size: 28, lineHeight: 34, weight: 650)
+      : _style(color, size: 36, lineHeight: 42, weight: 650);
 
-  static TextStyle titleLarge(Color color) =>
-      _style(color, fontSize: 20, fontWeight: FontWeight.w700, height: 1.22);
+  static TextStyle titleLarge(Color color) => sectionTitle(color);
 
   static TextStyle titleSmall(Color color) =>
-      _style(color, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25);
+      _style(color, size: 16, lineHeight: 22, weight: 600);
 
   static TextStyle bodyLarge(Color color) =>
-      _style(color, fontSize: 16, fontWeight: FontWeight.w400, height: 1.40);
+      _style(color, size: 18, lineHeight: 26, weight: 400);
 
-  static TextStyle bodyMedium(Color color) =>
-      _style(color, fontSize: 15, fontWeight: FontWeight.w400, height: 1.40);
+  static TextStyle bodyMedium(Color color) => body(color);
 
-  static TextStyle labelLarge(Color color) =>
-      _style(color, fontSize: 15, fontWeight: FontWeight.w700, height: 1.20);
+  static TextStyle labelLarge(
+    Color color, {
+    FontWeight fontWeight = FontWeight.w600,
+  }) => _style(color, size: 14, lineHeight: 20, weight: fontWeight.value);
 
-  static TextStyle labelMedium(Color color) =>
-      _style(color, fontSize: 13, fontWeight: FontWeight.w600, height: 1.20);
+  static TextStyle labelMedium(
+    Color color, {
+    FontWeight fontWeight = FontWeight.w600,
+  }) => _style(color, size: 12, lineHeight: 16, weight: fontWeight.value);
 
-  static TextStyle labelSmall(Color color) =>
-      _style(color, fontSize: 13, fontWeight: FontWeight.w500, height: 1.35);
+  static TextStyle labelSmall(Color color) => eyebrow(color);
+
+  /// Compact label for in-chat system lines with leading chrome.
+  static TextStyle roomSystemLabel(Color color) => labelSmall(color).copyWith(
+    fontWeight: FontWeight.w500,
+    height: 1.15,
+  );
 }

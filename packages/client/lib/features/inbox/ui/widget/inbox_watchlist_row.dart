@@ -80,7 +80,7 @@ class InboxWatchlistRow extends StatelessWidget {
       onDismissFromInbox != null || onCantHelp != null;
 
   String? _secondaryLabel(L10n l10n) {
-    // Icon-only tertiary button for dismiss (see _secondaryIcon()).
+    // Dismiss uses an icon-only button (see _secondaryIcon()).
     if (_hasDismissAction) return null;
     if (onStopWatching != null) return l10n.actionStopWatching;
     if (onMoveToInbox != null) return l10n.actionMoveToInbox;

@@ -103,50 +103,18 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
   }
 
   Future<bool> _rename(Phantom person) async {
-    final formKey = GlobalKey<FormState>();
-    String? editedName;
-    final name = await showDialog<String>(
+    final l10n = L10n.of(context)!;
+    final name = await TenturaTextPromptDialog.show<String>(
       context: context,
-      builder: (context) {
-        final l10n = L10n.of(context)!;
-        final tt = context.tt;
-        void save() {
-          final form = formKey.currentState;
-          if (form == null || !form.validate()) return;
-          form.save();
-          Navigator.of(context).pop(editedName);
-        }
-
-        return AlertDialog(
-          scrollable: true,
-          insetPadding: EdgeInsets.symmetric(
-            horizontal: tt.screenHPadding,
-            vertical: tt.sectionGap,
-          ),
-          title: Text(l10n.renameContactMenuItem),
-          content: Form(
-            key: formKey,
-            child: TextFormField(
-              initialValue: person.displayName,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: l10n.renameContactFieldLabel,
-                errorMaxLines: 3,
-              ),
-              validator: (value) => displayNameValidator(l10n, value?.trim()),
-              onSaved: (value) => editedName = value?.trim(),
-              onFieldSubmitted: (_) => save(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.buttonCancel),
-            ),
-            FilledButton(onPressed: save, child: Text(l10n.buttonSave)),
-          ],
-        );
-      },
+      title: l10n.renameContactMenuItem,
+      initialValue: person.displayName,
+      decoration: InputDecoration(
+        labelText: l10n.renameContactFieldLabel,
+        errorMaxLines: 3,
+      ),
+      validator: (value) => displayNameValidator(l10n, value?.trim()),
+      confirmLabel: l10n.buttonSave,
+      onSubmit: (value) async => value.trim(),
     );
     if (!mounted || name == null) return false;
     return _saveIdentity(person, name: name, emoji: person.emoji);
@@ -246,53 +214,41 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                PrivatePersonAvatar(
-                  objectKey: person?.privateAvatarObjectKey,
-                  size: tt.avatarSize,
-                  fallback: CircleAvatar(
-                    radius: tt.avatarSize / 2,
-                    backgroundColor: theme.colorScheme.surfaceContainer,
-                    child: switch (person?.emoji) {
-                      final emoji? when emoji.isNotEmpty => Text(emoji),
-                      _ => const Icon(Icons.person_outline),
-                    },
-                  ),
-                ),
-                SizedBox(width: tt.avatarTextGap),
-                Expanded(
-                  child: Text(
-                    displayName,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                if (editable != null && person != null)
-                  PrivateAvatarActions(
-                    subject: PhantomNoteSubject(person.id),
-                    hasPhoto: person.hasPrivateAvatar,
-                    onChanged: editable.onChanged,
-                    enabled: !_busy,
-                    emojiActions: (
-                      choose: () => _run(editable, () => _chooseEmoji(person)),
-                      remove: person.emoji?.isNotEmpty ?? false
-                          ? () => _run(
-                              editable,
-                              () => _saveIdentity(
-                                person,
-                                name: person.displayName,
-                                emoji: null,
-                              ),
-                            )
-                          : null,
-                    ),
-                  ),
-                IconButton(
-                  tooltip: l10n.buttonClose,
-                  onPressed: widget.onClose,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            TenturaSheetHeader(
+              title: displayName,
+              padding: EdgeInsets.zero,
+              leadingGap: tt.avatarTextGap,
+              leading: PrivatePersonAvatar.phantom(
+                objectKey: person?.privateAvatarObjectKey,
+                size: tt.avatarSize,
+                displayName: displayName,
+                emoji: person?.emoji,
+                backgroundColor: theme.colorScheme.surfaceContainer,
+              ),
+              trailingGap: 0,
+              trailing: editable != null && person != null
+                  ? PrivateAvatarActions(
+                      subject: PhantomNoteSubject(person.id),
+                      hasPhoto: person.hasPrivateAvatar,
+                      onChanged: editable.onChanged,
+                      enabled: !_busy,
+                      emojiActions: (
+                        choose: () =>
+                            _run(editable, () => _chooseEmoji(person)),
+                        remove: person.emoji?.isNotEmpty ?? false
+                            ? () => _run(
+                                editable,
+                                () => _saveIdentity(
+                                  person,
+                                  name: person.displayName,
+                                  emoji: null,
+                                ),
+                              )
+                            : null,
+                      ),
+                    )
+                  : null,
+              onClose: widget.onClose,
             ),
             TenturaStatusText(status, maxLines: null),
             if (editable != null) ..._details(context, editable),

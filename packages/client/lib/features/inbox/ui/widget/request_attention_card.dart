@@ -27,7 +27,6 @@ import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
-import 'package:tentura/features/my_work/ui/widget/compact_forwarder_avatars.dart';
 
 import '../../domain/entity/inbox_provenance.dart';
 import 'attention_mini_card.dart';
@@ -598,25 +597,23 @@ class RequestAttentionCard extends StatelessWidget {
     BuildContext context,
     L10n l10n,
     List<_NoteForward> notes,
-  ) => showModalBottomSheet<void>(
+  ) => showTenturaAdaptiveSheet<void>(
     context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+    useRootNavigator: true,
+    useBottomSafeArea: true,
     builder: (sheetContext) {
       final tt = sheetContext.tt;
-      return SafeArea(
-        child: ListView(
-          key: notesSheetKey,
-          shrinkWrap: true,
-          padding: tt.cardPadding,
-          children: [
-            Text(
-              l10n.attentionCardNotesSheetTitle,
-              style: TenturaText.titleSmall(tt.text),
-            ),
-            for (final note in notes) _noteRow(l10n, note),
-          ],
-        ),
+      return ListView(
+        key: notesSheetKey,
+        shrinkWrap: true,
+        padding: tt.cardPadding,
+        children: [
+          Text(
+            l10n.attentionCardNotesSheetTitle,
+            style: TenturaText.titleSmall(tt.text),
+          ),
+          for (final note in notes) _noteRow(l10n, note),
+        ],
       );
     },
   );
@@ -835,7 +832,8 @@ class RequestAttentionCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CompactForwarderAvatars(
+          TenturaAvatarStack(
+            max: noteLess.length,
             profiles: [
               for (final sender in noteLess)
                 _profileOf(sender.id, sender.displayName, sender.imageId),
@@ -1084,7 +1082,7 @@ class _ChangeLine extends StatelessWidget {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     final now = RelativeTimestampTicker.now();
-    final age = cardRelativeAge(when: receipt.createdAt, now: now, l10n: l10n);
+    final age = relativeOrDate(when: receipt.createdAt, now: now, l10n: l10n);
     final spoken = cardRelativeAgeSpoken(
       when: receipt.createdAt,
       now: now,

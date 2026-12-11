@@ -9,6 +9,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_tag_hull_drag_harness.dart';
+import '../../support/popup_menu_geometry.dart';
 
 Finder _node(String id) => find.byKey(TestIds.key(TestIds.graphNode(id)));
 
@@ -30,7 +31,7 @@ Finder _hull(String id) => find.byKey(ConstellationTagHullLayer.hullKey(id));
   return (path: path!, box: box);
 }
 
-Offset _emptyHullPoint(WidgetTester tester) {
+Offset _emptyHullPoint(WidgetTester tester, {double? rightOf}) {
   final hull = _paintedHull(tester, 'tag-a');
   final viewport = tester.getRect(find.byType(InteractiveViewer)).deflate(40);
   final nodes = [
@@ -39,6 +40,7 @@ Offset _emptyHullPoint(WidgetTester tester) {
   for (var y = viewport.top + 4; y < viewport.bottom; y += 4) {
     for (var x = viewport.left + 4; x < viewport.right; x += 4) {
       final point = Offset(x, y);
+      if (rightOf != null && x <= rightOf) continue;
       if (nodes.any((rect) => rect.contains(point))) continue;
       if (hull.path.contains(hull.box.globalToLocal(point))) return point;
     }
@@ -91,6 +93,40 @@ Future<void> _mouseDragBy(
 }
 
 void main() {
+  testWidgets('a tag area right-click opens Move area at the pointer', (
+    tester,
+  ) async {
+    const surface = Size(1200, 900);
+    await withHullDragField(
+      tester,
+      (h) async {
+        final l10n = L10n.of(tester.element(find.byType(ConstellationBody)))!;
+        final point = _emptyHullPoint(tester, rightOf: surface.width / 2);
+        final positions = _positions(h);
+        await _secondaryTapAt(tester, point);
+        final move = find.text(l10n.constellationTagHullMoveArea('Соседи'));
+        final menu = popupMenuRect(tester, move);
+        expect(_positions(h), positions);
+
+        await tester.tap(move);
+        await tester.pumpAndSettle();
+        await _mouseDragBy(tester, point, point + const Offset(56, 28));
+        await flushHullDragWrites(tester);
+        expect(h.server.applies, hasLength(1));
+        expect(
+          h.server.applies.single.map((op) => op.target),
+          unorderedEquals([
+            for (final id in hullDragMembers)
+              ConstellationAnchorTarget.person(id),
+          ]),
+        );
+        expectPopupAtPointer(menu, point);
+      },
+      arranging: false,
+      surface: surface,
+    );
+  });
+
   testWidgets(
     'RU 375×667 mouse: secondary tap in tag hull opens move-area menu, '
     'hover moves members, click drops one batch with Undo; Esc cancels',

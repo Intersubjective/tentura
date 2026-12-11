@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../tentura_radii.dart';
+import '../tentura_spacing.dart';
 import '../tentura_tag_colors.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
@@ -145,6 +146,10 @@ class PersonTagChip extends StatelessWidget {
       excludeSemantics: true,
       child: labelRow,
     );
+    Widget actionTarget(Widget child) => ConstrainedBox(
+      constraints: TenturaSpacing.interactiveMinConstraints,
+      child: Center(widthFactor: 1, heightFactor: 1, child: child),
+    );
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -160,11 +165,13 @@ class PersonTagChip extends StatelessWidget {
             child: InkResponse(
               onTap: onKeep,
               radius: 14,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
-                child: Text(
-                  keepLabel ?? '',
-                  style: TenturaText.labelSmall(swatch.onContainer),
+              child: actionTarget(
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
+                  child: Text(
+                    keepLabel ?? '',
+                    style: TenturaText.labelSmall(swatch.onContainer),
+                  ),
                 ),
               ),
             ),
@@ -177,7 +184,9 @@ class PersonTagChip extends StatelessWidget {
             child: InkResponse(
               onTap: onRemove,
               radius: 14,
-              child: Icon(Icons.close, size: 16, color: swatch.onContainer),
+              child: actionTarget(
+                Icon(Icons.close, size: 16, color: swatch.onContainer),
+              ),
             ),
           ),
       ],
@@ -277,10 +286,14 @@ class AutoTagChip extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: tt.iconTextGap),
-                Text(
-                  name,
-                  style: TenturaText.labelSmall(
-                    selected ? scheme.primary : foreground,
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TenturaText.labelSmall(
+                      selected ? scheme.primary : foreground,
+                    ),
                   ),
                 ),
               ],

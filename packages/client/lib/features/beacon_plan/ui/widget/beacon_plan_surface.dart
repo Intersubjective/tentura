@@ -8,6 +8,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../../domain/use_case/beacon_plan_case.dart';
 import '../bloc/plan_cubit.dart';
@@ -235,10 +236,19 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
           );
         }
         if (plan.isEmpty) {
-          return _PlanEmpty(
-            plan: plan,
-            onCreate: plan.editable ? () => _openEditor(plan) : null,
-            onHistory: () => _openHistory(plan),
+          return TenturaEmptyState(
+            key: BeaconPlanView.emptyKey,
+            icon: Icons.checklist_outlined,
+            title: l10n.planEmptyTitle,
+            body: l10n.planEmptyBody,
+            actionLabel: plan.editable ? l10n.planEmptyCta : null,
+            onAction: plan.editable ? () => _openEditor(plan) : null,
+            secondaryActionLabel: plan.hasHistory
+                ? l10n.planEmptyHistoryLink
+                : null,
+            onSecondaryAction: plan.hasHistory
+                ? () => _openHistory(plan)
+                : null,
           );
         }
         final people = _people(plan);
@@ -315,7 +325,10 @@ class _BeaconPlanViewState extends State<BeaconPlanView> {
         ),
       for (final item in items)
         switch (item) {
-          PlanListDay(:final day) => PlanDayHeader(day: day),
+          PlanListDay(:final day) => TenturaSectionHeader(
+            label: planDayLabel(day, l10n.localeName),
+            inset: true,
+          ),
           PlanListNow(:final now) => PlanNowLine(now: now),
           PlanListStep(:final step, :final dimmed) => PlanStepRow(
             step: step,
@@ -410,7 +423,7 @@ class _PlanHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(title, style: TenturaText.typeLabel(tt.textMuted)),
+            child: Text(title, style: TenturaText.eyebrow(tt.textMuted)),
           ),
           if (overdue > 0)
             Semantics(
@@ -457,6 +470,30 @@ class _PlanControls extends StatelessWidget {
       PlanFilterKind.unassigned => l10n.planFilterUnassigned,
       _ => l10n.planFilterAll,
     };
+
+    Future<void> showPersonFilter(BuildContext anchorContext) async {
+      final selected = await showAnchoredPopupMenu<PlanFilter>(
+        anchorContext: anchorContext,
+        items: [
+          PopupMenuItem(
+            value: const PlanFilter.all(),
+            child: Text(l10n.planFilterAll),
+          ),
+          for (final id in assigneeIds)
+            PopupMenuItem(
+              value: PlanFilter.person(id),
+              child: Text(people.nameOf(id, l10n)),
+            ),
+          if (hasUnassigned)
+            PopupMenuItem(
+              value: const PlanFilter.unassigned(),
+              child: Text(l10n.planFilterUnassigned),
+            ),
+        ],
+      );
+      if (selected != null && anchorContext.mounted) cubit.setFilter(selected);
+    }
+
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
       // #448: the filter buttons give way (their labels wrap) at narrow
@@ -467,33 +504,16 @@ class _PlanControls extends StatelessWidget {
             child: Row(
               children: [
                 Flexible(
-                  child: PopupMenuButton<PlanFilter>(
-                    key: BeaconPlanView.personFilterKey,
-                    tooltip: l10n.planFilterAll,
-                    onSelected: cubit.setFilter,
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: const PlanFilter.all(),
-                        child: Text(l10n.planFilterAll),
-                      ),
-                      for (final id in assigneeIds)
-                        PopupMenuItem(
-                          value: PlanFilter.person(id),
-                          child: Text(people.nameOf(id, l10n)),
-                        ),
-                      if (hasUnassigned)
-                        PopupMenuItem(
-                          value: const PlanFilter.unassigned(),
-                          child: Text(l10n.planFilterUnassigned),
-                        ),
-                    ],
-                    child: IgnorePointer(
+                  child: Builder(
+                    builder: (anchorContext) => Tooltip(
+                      message: l10n.planFilterAll,
                       child: TenturaCommandButton(
+                        key: BeaconPlanView.personFilterKey,
                         label: '$personLabel ▾',
                         selected:
                             filter.kind == PlanFilterKind.person ||
                             filter.kind == PlanFilterKind.unassigned,
-                        onPressed: () {},
+                        onPressed: () => showPersonFilter(anchorContext),
                       ),
                     ),
                   ),
@@ -574,7 +594,7 @@ class _PlanPendingCard extends StatelessWidget {
           children: [
             Text(
               l10n.planPendingTitle,
-              style: TenturaText.typeLabel(tt.info),
+              style: TenturaText.eyebrow(tt.info),
             ),
             SizedBox(height: tt.tightGap),
             for (final line in lines)
@@ -593,43 +613,6 @@ class _PlanPendingCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _PlanEmpty extends StatelessWidget {
-  const _PlanEmpty({
-    required this.plan,
-    required this.onHistory,
-    this.onCreate,
-  });
-
-  final BeaconPlan plan;
-  final VoidCallback? onCreate;
-  final VoidCallback onHistory;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    return Column(
-      key: BeaconPlanView.emptyKey,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Flexible(
-          child: TenturaEmptyState(
-            icon: Icons.checklist_outlined,
-            title: l10n.planEmptyTitle,
-            body: l10n.planEmptyBody,
-            actionLabel: onCreate == null ? null : l10n.planEmptyCta,
-            onAction: onCreate,
-          ),
-        ),
-        if (plan.hasHistory)
-          TenturaTextAction(
-            label: l10n.planEmptyHistoryLink,
-            onPressed: onHistory,
-          ),
-      ],
     );
   }
 }

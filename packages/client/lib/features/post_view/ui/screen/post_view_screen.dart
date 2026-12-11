@@ -18,6 +18,7 @@ import 'package:tentura/features/beacon_threads/ui/room_fact_authoring.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_fact_composer_sheet.dart';
 import 'package:tentura/ui/beacon/beacon_room_lease.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_unavailable_body.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_focus_request.dart';
 import 'package:tentura/features/forward/ui/widget/beacon_invite_flow.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
@@ -89,9 +90,7 @@ class PostViewScreen extends StatefulWidget {
 }
 
 class _PostViewScreenState extends State<PostViewScreen> {
-  late final BeaconRoomLease _roomLease = BeaconRoomLease(
-    host: context.read<ThreadHostCubit>(),
-  );
+  late final BeaconRoomLease _roomLease;
 
   // Re-evaluates the countdown and the author's lifetime actions at the
   // deadline and during the last hour, with no network event.
@@ -105,6 +104,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
   @override
   void initState() {
     super.initState();
+    _roomLease = BeaconRoomLease(host: context.read<ThreadHostCubit>());
     _watchDeadline(context.read<PostViewCubit>().state);
   }
 
@@ -120,6 +120,14 @@ class _PostViewScreenState extends State<PostViewScreen> {
     super.dispose();
   }
 
+  void _leave() => unawaited(
+    leavePostDetailScreen(
+      context,
+      beaconId: widget.id,
+      retargetOwnerHomeTab: widget.retargetOwnerHomeTabOnLeave,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<PostViewCubit>();
@@ -127,58 +135,68 @@ class _PostViewScreenState extends State<PostViewScreen> {
     return BlocConsumer<PostViewCubit, PostViewState>(
       listenWhen: (p, c) => p.beacon.expiresAt != c.beacon.expiresAt,
       listener: (_, state) => _watchDeadline(state),
-      builder: (context, state) => Scaffold(
-        appBar: TenturaTopBar.of(
-          context,
-          title: _Title(
-            state: state,
-            now: cubit.now(),
-            onTap: () => unawaited(_run(context, PostAction.info)),
-          ),
-          leading: widget.inPane
-              ? null
-              : BackButton(
-                  onPressed: () => unawaited(
-                    leavePostDetailScreen(
-                      context,
-                      beaconId: widget.id,
-                      retargetOwnerHomeTab: widget.retargetOwnerHomeTabOnLeave,
-                    ),
-                  ),
-                ),
-          actions: [
-            if (state.beacon.viewerCanForwardAt(cubit.now()))
-              IconButton(
-                icon: const Icon(Icons.north_east),
-                tooltip: l10n.labelForward,
-                onPressed: () => unawaited(_run(context, PostAction.forward)),
-              ),
-            _Overflow(
-              state: state,
-              lifetimeNow: cubit.now(),
-              postBuddingEnabled: widget.postBuddingEnabled,
-              onSelected: (action) => unawaited(_run(context, action)),
+      builder: (context, state) {
+        if (state is PostViewUnavailable) {
+          return Scaffold(
+            body: BeaconUnavailableBody.post(
+              authorName: state.authorName,
+              onRetry: () => unawaited(cubit.fetch()),
+              onGoBack: cubit.onClose ?? _leave,
             ),
-          ],
-        ),
-        // The Chat's Add-fact hand-off (plan §6.6), over the room's cubit.
-        body: RepositoryProvider<RoomFactAuthoring>.value(
-          value: const PostRoomFactAuthoring(),
-          child: BeaconRoomSurface(
-            host: cubit,
-            roomLease: _roomLease,
-            // The Post identifies which message lives in the header.
-            messageId: state.isSuccess ? widget.messageId : null,
-            messageLinkToken: state.isSuccess ? widget.messageLinkToken : null,
-            postRoot: _postRoot(state),
-            postArchived: state.beacon.isPostArchivedAt(cubit.now()),
-            postExpiresAt: state.beacon.expiresAt,
-            postForwardPolicyOpen:
-                state.beacon.forwardPolicy == BeaconForwardPolicyValue.open,
-            postNow: cubit.now,
+          );
+        }
+        final now = cubit.now();
+        final title = _Title(
+          state: state,
+          now: now,
+          onTap: () => unawaited(_run(context, PostAction.info)),
+        );
+        return Scaffold(
+          appBar: TenturaTopBar.of(
+            context,
+            title: title,
+            minimumToolbarHeight: title.heightFor(context),
+            leading: widget.inPane
+                ? null
+                : BackButton(
+                    onPressed: _leave,
+                  ),
+            actions: [
+              if (state.beacon.viewerCanForwardAt(now))
+                IconButton(
+                  icon: const Icon(Icons.north_east),
+                  tooltip: l10n.labelForward,
+                  onPressed: () => unawaited(_run(context, PostAction.forward)),
+                ),
+              _Overflow(
+                state: state,
+                lifetimeNow: now,
+                postBuddingEnabled: widget.postBuddingEnabled,
+                onSelected: (action) => unawaited(_run(context, action)),
+              ),
+            ],
           ),
-        ),
-      ),
+          // The Chat's Add-fact hand-off (plan §6.6), over the room's cubit.
+          body: RepositoryProvider<RoomFactAuthoring>.value(
+            value: const PostRoomFactAuthoring(),
+            child: BeaconRoomSurface(
+              host: cubit,
+              roomLease: _roomLease,
+              // The Post identifies which message lives in the header.
+              messageId: state.isSuccess ? widget.messageId : null,
+              messageLinkToken: state.isSuccess
+                  ? widget.messageLinkToken
+                  : null,
+              postRoot: _postRoot(state),
+              postArchived: state.beacon.isPostArchivedAt(now),
+              postExpiresAt: state.beacon.expiresAt,
+              postForwardPolicyOpen:
+                  state.beacon.forwardPolicy == BeaconForwardPolicyValue.open,
+              postNow: cubit.now,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -353,94 +371,58 @@ class _PostViewScreenState extends State<PostViewScreen> {
 
   Future<bool> _confirmCloseNow(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postCloseNowConfirmTitle),
-            content: Text(l10n.postCloseNowConfirmBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(ctx).colorScheme.error,
-                ),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.postActionCloseNow),
-              ),
-            ],
-          ),
+          title: l10n.postCloseNowConfirmTitle,
+          content: l10n.postCloseNowConfirmBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postActionCloseNow,
+          destructive: true,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }
 
   Future<bool> _confirmLeave(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postLeaveConfirmTitle),
-            content: Text(l10n.postLeaveConfirmBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.postLeaveConfirmAction),
-              ),
-            ],
-          ),
+          title: l10n.postLeaveConfirmTitle,
+          content: l10n.postLeaveConfirmBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postLeaveConfirmAction,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }
 
   Future<bool> _confirmAllowForwarding(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postAllowForwardingTitle),
-            content: Text(l10n.postAllowForwardingBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.postAllowForwardingAction),
-              ),
-            ],
-          ),
+          title: l10n.postAllowForwardingTitle,
+          content: l10n.postAllowForwardingBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.postAllowForwardingAction,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }
 
   Future<bool> _confirmDelete(BuildContext context) async {
     final l10n = L10n.of(context)!;
-    return await showDialog<bool>(
+    return await TenturaConfirmDialog.show(
           context: context,
-          builder: (ctx) => AlertDialog(
-            title: Text(l10n.postDeleteConfirmTitle),
-            content: Text(l10n.postDeleteConfirmBody),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(l10n.buttonCancel),
-              ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(ctx).colorScheme.error,
-                ),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(l10n.beaconRoomDeleteMessageConfirmAction),
-              ),
-            ],
-          ),
+          title: l10n.postDeleteConfirmTitle,
+          content: l10n.postDeleteConfirmBody,
+          cancelLabel: l10n.buttonCancel,
+          confirmLabel: l10n.beaconRoomDeleteMessageConfirmAction,
+          destructive: true,
+          adaptive: false,
+          useRootNavigator: true,
         ) ??
         false;
   }
@@ -450,11 +432,43 @@ class _PostViewScreenState extends State<PostViewScreen> {
 /// «О посте». The excerpt is the subject, so it gets the title line alone
 /// (two lines beside a wide window) and the author moves under it (#667).
 class _Title extends StatelessWidget {
-  const _Title({required this.state, required this.now, required this.onTap});
+  _Title({required this.state, required this.now, required this.onTap})
+    : muted = state.summary?.isMutedAt(DateTime.now()) ?? false;
 
   final PostViewState state;
   final DateTime now;
   final VoidCallback onTap;
+  final bool muted;
+
+  bool get _pinned => state.summary?.isPinned ?? false;
+  bool get _hasLifetime =>
+      state.beacon.expiresAt != null || state.beacon.isPostArchivedAt(now);
+
+  TextStyle _titleStyle(BuildContext context) =>
+      TenturaText.titleSmall(context.tt.text);
+
+  TextStyle _metaStyle(BuildContext context) =>
+      TenturaText.meta(context.tt.textMuted);
+
+  double _lineHeight(BuildContext context, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final height = painter.preferredLineHeight.ceilToDouble();
+    painter.dispose();
+    return height;
+  }
+
+  double heightFor(BuildContext context) {
+    final compact = context.windowClass == WindowClass.compact;
+    final titleLines = compact ? 1 : 2;
+    final metaLines = 1 + (compact && _hasLifetime ? 1 : 0);
+    final iconRow = compact && (muted || _pinned) ? 1 : 0;
+    return titleLines * _lineHeight(context, _titleStyle(context)) +
+        (metaLines + iconRow) * _lineHeight(context, _metaStyle(context));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -464,11 +478,9 @@ class _Title extends StatelessWidget {
         ? state.beacon.author.shownName
         : state.summary?.authorName ?? '';
     final excerpt = state.summary?.rootExcerpt.trim() ?? '';
-    final muted = state.summary?.isMutedAt(DateTime.now()) ?? false;
     final title = excerpt.isEmpty ? author : excerpt;
-    final metaStyle = TenturaText.bodySmall(tt.textMuted);
-    // Status glyphs match the meta line so two title lines fit the bar.
-    final metaIconSize = metaStyle.fontSize! * (metaStyle.height ?? 1);
+    final metaStyle = _metaStyle(context);
+    final metaIconSize = _lineHeight(context, metaStyle);
     return Semantics(
       button: true,
       hint: l10n.postHeaderOpenInfo,
@@ -482,7 +494,7 @@ class _Title extends StatelessWidget {
               title,
               maxLines: context.windowClass == WindowClass.compact ? 1 : 2,
               overflow: TextOverflow.ellipsis,
-              style: TenturaText.titleSmall(tt.text),
+              style: _titleStyle(context),
             ),
             if (context.windowClass == WindowClass.compact) ...[
               _MembersLine(
@@ -492,7 +504,7 @@ class _Title extends StatelessWidget {
                 style: metaStyle,
                 wrapMemberAndLifetime: true,
               ),
-              if (muted || (state.summary?.isPinned ?? false))
+              if (muted || _pinned)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -503,9 +515,8 @@ class _Title extends StatelessWidget {
                         color: tt.textMuted,
                         semanticLabel: l10n.postConversationMuted,
                       ),
-                    if (muted && (state.summary?.isPinned ?? false))
-                      SizedBox(width: tt.tightGap),
-                    if (state.summary?.isPinned ?? false)
+                    if (muted && _pinned) SizedBox(width: tt.tightGap),
+                    if (_pinned)
                       Icon(
                         Icons.push_pin_outlined,
                         size: metaIconSize,
@@ -534,7 +545,7 @@ class _Title extends StatelessWidget {
                       semanticLabel: l10n.postConversationMuted,
                     ),
                   ],
-                  if (state.summary?.isPinned ?? false) ...[
+                  if (_pinned) ...[
                     SizedBox(width: tt.tightGap),
                     Icon(
                       Icons.push_pin_outlined,
@@ -719,7 +730,11 @@ class _Overflow extends StatelessWidget {
       bool destructive = false,
     }) => PopupMenuItem(
       value: value,
-      child: _MenuRow(icon: icon, label: label, destructive: destructive),
+      child: TenturaMenuItemLabel(
+        icon: icon,
+        label: label,
+        destructive: destructive,
+      ),
     );
 
     return PopupMenuButton<PostAction>(
@@ -813,33 +828,3 @@ class _Overflow extends StatelessWidget {
 /// server rejects them too). Leaving stays (personal state).
 bool _isClosed(PostViewState state) =>
     state.beacon.status == BeaconStatus.closed;
-
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({
-    required this.icon,
-    required this.label,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = context.tt;
-    final fg = destructive ? scheme.error : scheme.onSurface;
-    return Row(
-      children: [
-        Icon(
-          icon,
-          size: tt.iconSize,
-          color: destructive ? fg : scheme.onSurfaceVariant,
-        ),
-        SizedBox(width: tt.avatarTextGap),
-        Expanded(child: Text(label, style: TenturaText.bodyMedium(fg))),
-      ],
-    );
-  }
-}

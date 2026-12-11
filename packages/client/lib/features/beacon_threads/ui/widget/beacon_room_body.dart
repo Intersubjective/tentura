@@ -17,13 +17,13 @@ import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_status_change.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/reaction_quick_picker.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import 'package:tentura/ui/bloc/state_base.dart';
 
@@ -249,19 +249,19 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
   }
 
   /// «Ben is typing…» / «N people are typing…» above the composer; null when
-  /// nobody is typing. A typist without a name on hand (the Request's author
-  /// has no participant row) counts as a person.
+  /// nobody is typing. A typist without a visible name counts as a person.
   Widget? _typingLine(BuildContext context, RoomState state, L10n l10n) {
     final ids = state.typingUserIds;
     if (ids.isEmpty) return null;
     String? name;
     if (ids.length == 1) {
-      for (final p in state.participants) {
-        if (p.userId == ids.single) {
-          final label = p.displayLabel('');
-          if (label.isNotEmpty) name = label;
-        }
-      }
+      final label = participantDisplayLabel(
+        state.participants,
+        ids.single,
+        '',
+        authorProfile: widget.beaconAuthor,
+      );
+      if (label.isNotEmpty) name = label;
       if (name == null) {
         for (final m in state.messages) {
           if (m.authorId == ids.single && m.author.shownName.isNotEmpty) {
@@ -536,7 +536,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             p.unreadBandCount != c.unreadBandCount ||
             p.pendingMarkSeen != c.pendingMarkSeen ||
             p.status != c.status ||
-            p.hasError != c.hasError ||
+            p.loadError != c.loadError ||
             p.replyTarget?.id != c.replyTarget?.id ||
             p.pendingQuotedFact?.factCardId !=
                 c.pendingQuotedFact?.factCardId ||
@@ -553,8 +553,14 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 _readWatermarksFingerprint(c.readWatermarks),
         builder: (context, state) {
           final cubit = context.read<RoomCubit>();
+          final loadError = state.loadError;
+          if (!state.isLoading && loadError != null && state.messages.isEmpty) {
+            return ScreenLoadErrorPanel(
+              details: describeScreenLoadError(error: loadError, l10n: l10n),
+              onRetry: () => unawaited(cubit.load()),
+            );
+          }
           final isThreadMode = state.threadItemId != null;
-          final err = state.loadError?.toString() ?? '';
           final canWrite = _canWrite(state);
           final archivedPost = _isArchivedPost(state);
           // The next step stays on the Now tab; the chat pins only an open
@@ -637,8 +643,6 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             myProfile: myProfile,
             participants: state.participants,
             isLoading: state.isLoading,
-            hasError: state.hasError && state.messages.isEmpty,
-            errorText: err,
             firstUnreadIndex: state.firstUnreadIndex,
             firstUnreadMessageId: state.firstUnreadMessageId,
             unreadCount: state.unreadCount,
@@ -803,6 +807,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             pendingJumpMessageId: state.scrollToMessageId,
             capabilities: widget.capabilities,
             requestAuthorId: widget.beaconAuthorId,
+            requestAuthor: widget.beaconAuthor,
             // Final (read-only) Request; unknown status is not "closed".
             pollsClosed:
                 state.beaconStatus?.allowsDiscussionWrites == false ||
@@ -910,24 +915,16 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
 
   String _readBySubtitle(
     L10n l10n,
-    List<BeaconParticipant> participants,
-    List<String> readerIds,
-    Profile viewer,
+    List<Profile> readers,
   ) {
     const maxNames = 3;
-    final names = readerIds
+    final names = readers
         .take(maxNames)
         .map(
-          (id) => participantDisplayLabel(
-            participants,
-            id,
-            l10n.unknownPerson,
-            viewerProfile: viewer,
-          ),
-        )
-        .toList(growable: false);
+          (profile) => profile.displayLabel(l10n.unknownPerson),
+        );
     final joined = names.join(', ');
-    final extra = readerIds.length - maxNames;
+    final extra = readers.length - maxNames;
     if (extra > 0) {
       return '$joined, ${l10n.beaconRoomReadByMore(extra)}';
     }
@@ -967,46 +964,33 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     }
 
     final readerIds = receipt.readerIds;
-    final stackProfiles = readerIds
-        .take(3)
-        .map(
-          (id) => profileForParticipant(
-            participants,
-            id,
-            viewerProfile: viewer,
-          ),
-        )
-        .toList(growable: false);
+    final readerProfiles = [
+      for (final id in readerIds)
+        profileForParticipant(
+          participants,
+          id,
+          viewerProfile: viewer,
+          authorProfile: widget.beaconAuthor,
+        ),
+    ];
 
     return [
       ListTile(
         leading: Icon(Icons.done_all, color: tt.info),
         title: Text(l10n.beaconRoomReadByTitle),
         subtitle: Text(
-          _readBySubtitle(l10n, participants, readerIds, viewer),
+          _readBySubtitle(l10n, readerProfiles),
         ),
-        trailing: TenturaAvatarStack(profiles: stackProfiles),
+        trailing: TenturaAvatarStack(
+          profiles: readerProfiles.take(3).toList(growable: false),
+        ),
         onTap: () {
-          final readers = readerIds
-              .map((id) {
-                final readAt = receiptIndex.readerLastSeenAt(
-                  id,
-                  message.createdAt,
-                );
-                if (readAt == null) {
-                  return null;
-                }
-                return RoomReaderEntry(
-                  profile: profileForParticipant(
-                    participants,
-                    id,
-                    viewerProfile: viewer,
-                  ),
-                  readAt: readAt,
-                );
-              })
-              .whereType<RoomReaderEntry>()
-              .toList(growable: false);
+          final readers = [
+            for (final profile in readerProfiles)
+              if (receiptIndex.readerLastSeenAt(profile.id, message.createdAt)
+                  case final readAt?)
+                RoomReaderEntry(profile: profile, readAt: readAt),
+          ];
           Navigator.pop(sheetContext);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!hostContext.mounted) {
@@ -1573,26 +1557,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     L10n l10n,
     BeaconFactCard fact,
   ) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.beaconRoomFactCardRemoveConfirmTitle),
-        content: Text(l10n.beaconRoomFactCardRemoveConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.beaconRoomFactCardRemoveConfirmAction),
-          ),
-        ],
-      ),
-    );
+    final ok = await confirmRemoveRoomFact(context, l10n);
     if (ok == true && context.mounted) {
       await cubit.removeFact(factCardId: fact.id);
     }
@@ -1605,33 +1570,18 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     RoomMessage message,
   ) async {
     final isPostRoot = widget.postRoot?.messageId == message.id;
-    final ok = await showDialog<bool>(
+    final ok = await TenturaConfirmDialog.show(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          isPostRoot
-              ? l10n.postDeleteConfirmTitle
-              : l10n.beaconRoomDeleteMessageConfirmTitle,
-        ),
-        content: Text(
-          isPostRoot
-              ? l10n.postDeleteConfirmBody
-              : l10n.beaconRoomDeleteMessageConfirmBody,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.beaconRoomDeleteMessageConfirmAction),
-          ),
-        ],
-      ),
+      title: isPostRoot
+          ? l10n.postDeleteConfirmTitle
+          : l10n.beaconRoomDeleteMessageConfirmTitle,
+      content: isPostRoot
+          ? l10n.postDeleteConfirmBody
+          : l10n.beaconRoomDeleteMessageConfirmBody,
+      confirmLabel: l10n.beaconRoomDeleteMessageConfirmAction,
+      destructive: true,
+      adaptive: false,
+      useRootNavigator: true,
     );
     if (ok == true && context.mounted) {
       await cubit.deleteMessage(messageId: message.id);

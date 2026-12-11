@@ -14,6 +14,9 @@ import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_attachment_widgets.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_fact_quote.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
+
+import '../../support/fullscreen_photo_viewer_expectations.dart';
 
 const _kText =
     'The venue moved to 221B Baker Street, second floor, use the side '
@@ -61,8 +64,21 @@ Widget _harness(Widget child, {Size size = const Size(375, 667)}) =>
     );
 
 final _album = find.byType(RoomMessageInlineImageAlbum);
-final _gallery = find.byType(RoomAttachmentFullscreenGallery);
+final _gallery = find.byType(TenturaFullscreenImageViewer);
 final _open = find.text('Open');
+
+Finder _galleryTitle(String counter) =>
+    find.descendant(of: find.byType(AppBar), matching: find.text(counter));
+
+Future<void> _closeGallery(WidgetTester tester) async {
+  expect(find.byIcon(Icons.close), findsNothing);
+  await tester.tap(
+    find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byType(BackButton),
+    ),
+  );
+}
 
 Future<void> _pump(WidgetTester tester, int images) async {
   await tester.pumpWidget(
@@ -173,31 +189,29 @@ void main() {
     _expectCollapsed();
   });
 
-  testWidgets('tapping the second photo opens the viewer at index 1 titled '
+  testWidgets('tapping the second photo opens the viewer with top-bar counter '
       '2 / 3', (tester) async {
     await _pump(tester, 3);
     await tester.tap(find.byIcon(Icons.chevron_right));
     await tester.pumpAndSettle();
     await _tapPhoto(tester);
-    expect(_gallery, findsOneWidget);
-    expect(
-      tester.widget<RoomAttachmentFullscreenGallery>(_gallery).initialIndex,
-      1,
-    );
-    expect(find.text('2 / 3'), findsOneWidget);
+    expectOnlySharedFullscreenPhotoViewer();
+    expect(_galleryTitle('2 / 3'), findsOneWidget);
+    await _closeGallery(tester);
+    await tester.pumpAndSettle();
+    expect(_gallery, findsNothing);
+    expect(_album, findsOneWidget);
+    _expectCollapsed();
   });
 
-  testWidgets('photo tap leaves the quote collapsed after closing the viewer',
-      (tester) async {
+  testWidgets('photo tap leaves the quote collapsed after closing the viewer', (
+    tester,
+  ) async {
     await _pump(tester, 3);
     await _tapPhoto(tester);
     expect(_gallery, findsOneWidget);
-    expect(
-      tester.widget<RoomAttachmentFullscreenGallery>(_gallery).initialIndex,
-      0,
-    );
-    expect(find.text('1 / 3'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.close));
+    expect(_galleryTitle('1 / 3'), findsOneWidget);
+    await _closeGallery(tester);
     await tester.pumpAndSettle();
     expect(_gallery, findsNothing);
     expect(_album, findsOneWidget);
@@ -205,7 +219,7 @@ void main() {
   });
 
   testWidgets('single-image quote has no counter and no dots and opens the '
-      'viewer at 0', (tester) async {
+      'viewer with one photo', (tester) async {
     await _pump(tester, 1);
     expect(_album, findsOneWidget);
     expect(find.textContaining(RegExp(r'^\d+/\d+$')), findsNothing);
@@ -213,8 +227,8 @@ void main() {
     await _tapPhoto(tester);
     expect(_gallery, findsOneWidget);
     expect(
-      tester.widget<RoomAttachmentFullscreenGallery>(_gallery).initialIndex,
-      0,
+      find.descendant(of: _gallery, matching: find.byType(Image)),
+      findsOneWidget,
     );
     expect(find.textContaining(RegExp(r'^\d+ / \d+$')), findsNothing);
   });

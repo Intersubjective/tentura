@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/components/tentura_sheet_snack_bar_host.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
@@ -39,6 +40,18 @@ class _HistoryRepository extends Fake implements BeaconFactCardRepository {
     required String factCardId,
     String? before,
   }) => page;
+}
+
+class _RestorableHistoryRepository extends _HistoryRepository {
+  _RestorableHistoryRepository(super.entries) : super.withEntries();
+
+  @override
+  Future<int> restore({
+    required String beaconId,
+    required String factCardId,
+    required int fromSeq,
+    required int baseRevisionSeq,
+  }) async => baseRevisionSeq + 1;
 }
 
 BeaconFactHistoryEdited _revision(int seq, String author, String body) =>
@@ -596,6 +609,180 @@ void _testReadOnlyCopiedHistory() {
 
 void main() {
   _testReadOnlyCopiedHistory();
+
+  group('Fact history sheet anatomy', () {
+    testWidgets('announces its heading and offers a 48 px close target', (
+      tester,
+    ) async {
+      await _openHistory(tester, _HistoryRepository.withEntries(_shortHistory));
+
+      final title = find.text(_title);
+      final close = find.byTooltip(lookupL10n(const Locale('ru')).buttonClose);
+      final closeButton = find.descendant(
+        of: close,
+        matching: find.byType(IconButton),
+      );
+      final sheet = _sheetRect(tester);
+      _expectFullyVisible(tester, title, sheet);
+      _expectFullyVisible(tester, closeButton.hitTestable(), sheet);
+      final target = tester.getSize(closeButton);
+      expect(target.width, greaterThanOrEqualTo(48));
+      expect(target.height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getSemantics(title).getSemanticsData().flagsCollection.isHeader,
+        isTrue,
+        reason:
+            'Assistive technology should expose the history title as a heading.',
+      );
+      final header = find.byType(TenturaSheetHeader);
+      expect(header, findsOneWidget);
+      expect(find.descendant(of: header, matching: title), findsOneWidget);
+      expect(
+        find.descendant(of: header, matching: closeButton),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('keeps the restore Undo action above a 300 px keyboard', (
+      tester,
+    ) async {
+      await _openHistory(
+        tester,
+        _RestorableHistoryRepository(_longHistory),
+        surface: const Size(390, 800),
+        canMutate: true,
+      );
+
+      final restore = find.text(_restoreLabel).hitTestable().first;
+      expect(restore, findsOneWidget);
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      final undo = find.widgetWithText(
+        SnackBarAction,
+        lookupL10n(const Locale('ru')).beaconRoomFactHistoryUndo,
+      );
+      _expectFullyVisible(tester, undo.hitTestable(), _sheetRect(tester));
+      expect(_author('Автор 1').hitTestable(), findsNothing);
+      expect(
+        find.ancestor(of: undo, matching: find.byType(Scrollable)),
+        findsNothing,
+      );
+      expect(tester.getRect(undo).bottom, greaterThan(500));
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      _expectFullyVisible(tester, undo.hitTestable(), _sheetRect(tester));
+      expect(tester.getRect(undo).bottom, lessThanOrEqualTo(500));
+
+      final host = find.byType(TenturaSheetSnackBarHost);
+      expect(host, findsOneWidget);
+      expect(find.descendant(of: host, matching: undo), findsOneWidget);
+    });
+
+    for (final (name, surface) in [
+      ('phone', const Size(390, 800)),
+      ('desktop', const Size(1440, 800)),
+    ]) {
+      testWidgets('uses the route safe area on $name', (tester) async {
+        await _openHistory(
+          tester,
+          _HistoryRepository.withEntries(_shortHistory),
+          surface: surface,
+        );
+
+        final history = find.byType(FactHistorySheet);
+        _expectShortHistory(
+          tester,
+          _sheetRect(tester, desktop: name == 'desktop'),
+        );
+        expect(
+          find.descendant(of: history, matching: find.byType(SafeArea)),
+          findsNothing,
+          reason: 'The adaptive sheet route owns the safe area.',
+        );
+        final body = find.byType(TenturaSheetBody);
+        expect(body, findsOneWidget);
+        expect(
+          find.descendant(of: body, matching: find.byType(SafeArea)),
+          findsNothing,
+        );
+      });
+    }
+
+    testWidgets('shows fetched revisions in one scrolling sheet body', (
+      tester,
+    ) async {
+      final wire = (await tester.runAsync(
+        () => OriginWire.start(
+          origin: const {},
+          revisions: [
+            for (final entry in _longHistory)
+              {
+                ...wireRevisionRow(entry.seq),
+                'actorTitle': entry.actorTitle,
+                'factText': entry.factText,
+              },
+          ],
+        ),
+      ))!;
+      addTearDown(wire.close);
+      await _openHistory(tester, wire.repository);
+      for (var attempt = 0; attempt < 10; attempt++) {
+        if (_author('Автор 6').evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      expect(wire.sent, ['BeaconFactCardRevisions']);
+      final history = find.byType(FactHistorySheet);
+      final scrollView = find.descendant(
+        of: history,
+        matching: find.byType(CustomScrollView),
+      );
+      expect(scrollView, findsOneWidget);
+      final scrollable = find.descendant(
+        of: history,
+        matching: find.byType(Scrollable),
+      );
+      expect(scrollable, findsOneWidget);
+      expect(
+        find.descendant(of: scrollView, matching: scrollable),
+        findsOneWidget,
+      );
+      final oldestRevision = _author('Автор 1');
+      expect(oldestRevision.hitTestable(), findsNothing);
+      await tester.scrollUntilVisible(
+        oldestRevision,
+        160,
+        scrollable: scrollable,
+      );
+      await tester.pumpAndSettle();
+      _expectFullyVisible(tester, oldestRevision, _sheetRect(tester));
+      await _reachOrigin(tester);
+
+      final header = find.byType(TenturaSheetHeader);
+      final body = find.byType(TenturaSheetBody);
+      expect(header, findsOneWidget);
+      expect(
+        find.descendant(of: header, matching: find.text(_title)),
+        findsOneWidget,
+      );
+      expect(body, findsOneWidget);
+      expect(find.descendant(of: body, matching: scrollView), findsOneWidget);
+      expect(
+        find.descendant(of: body, matching: find.byType(Scrollable)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: body, matching: find.byType(SliverList)),
+        findsOneWidget,
+      );
+    });
+  });
 
   testWidgets('two short revisions and the origin fit on a phone', (
     tester,

@@ -381,6 +381,59 @@ Future<void> _pumpDeskDebounce(WidgetTester tester, {int frames = 8}) async {
 }
 
 void main() {
+  group('Component styling', () {
+    testWidgets('the Activity new-items counter has a 48 px reveal target', (
+      tester,
+    ) async {
+      final forwardRepo = _ControllableForwardRepo();
+      final inboxRepo = FakeInboxRepository();
+      final feedRepo = _MotionFeedRepo();
+      wireActivityOffersV2(
+        inbox: inboxRepo,
+        attention: feedRepo,
+        items: [for (var index = 0; index < 12; index++) _offerItem('B$index')],
+        totalCount: 12,
+      );
+      final boot = await _boot(
+        inboxRepo: inboxRepo,
+        feedRepo: feedRepo,
+        forwardRepo: forwardRepo,
+      );
+      addTearDown(boot.dispose);
+      await _pumpMotionView(
+        tester,
+        boot: boot,
+        locale: const Locale('ru'),
+        logicalSize: const Size(375, 667),
+      );
+
+      await tester.drag(
+        find.byType(CustomScrollView),
+        const Offset(0, -ActivityStreamView.scrolledAwayThreshold - 40),
+      );
+      await _pumpDeskDebounce(tester);
+      final arrival = _offerItem('B-held');
+      feedRepo.offerRows = [
+        ...feedRepo.offerRows,
+        activityOfferSortRow(arrival),
+      ];
+      inboxRepo.inboxItemsByBeacon[arrival.beaconId] = arrival;
+      forwardRepo.emitDeskChange(arrival.beaconId);
+      await _pumpDeskDebounce(tester);
+      expect(boot.offers.state.heldBackIds, {arrival.beaconId});
+
+      final counter = find.bySemanticsIdentifier(TestIds.activityNewItemsPill);
+      final target = find.ancestor(of: counter, matching: find.byType(InkWell));
+      expect(target, findsOneWidget);
+      final region = tester.getRect(target);
+      await tester.tapAt(region.topCenter + const Offset(0, 1));
+      await _pumpDeskDebounce(tester);
+      expect(boot.offers.state.heldBackIds, isEmpty);
+      expect(counter, findsNothing);
+      expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+    });
+  });
+
   testWidgets('arrival at scroll offset 0 inserts offer with no pill', (
     tester,
   ) async {

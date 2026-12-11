@@ -2,24 +2,29 @@
 // the author's invitation there — «‹inviter› invites you to help», the note,
 // and Accept / Can't make it above Offer help — not only in Activity.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_actor_profiles_case.dart';
 import 'package:tentura/domain/entity/author_invite.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/use_case/author_invite_case.dart';
+import 'package:tentura/features/beacon/data/repository/author_invite_repository.dart';
 import 'package:tentura/features/beacon/domain/beacon_hierarchy_exception.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_my_invite_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_my_invite_banner.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_invite_card.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -31,6 +36,7 @@ import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/ui/message/action_message_base.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../inbox/author_invite_test_support.dart';
 import '../inbox/inbox_case_test.dart'
@@ -354,8 +360,17 @@ void main() {
       expect(accept, findsOneWidget);
       expect(decline, findsOneWidget);
       expect(
-        find.descendant(of: accept, matching: find.text('Accept')),
+        find.descendant(of: accept, matching: find.text('Join as helper')),
         findsOneWidget,
+      );
+      final card = find.ancestor(
+        of: accept,
+        matching: find.byType(ActivityInviteCard),
+      );
+      expect(card, findsOneWidget);
+      expect(
+        find.ancestor(of: card, matching: find.byType(TenturaTechCard)),
+        findsNothing,
       );
       expect(
         find.descendant(of: decline, matching: find.text("Can't make it")),
@@ -412,6 +427,7 @@ void main() {
       WidgetTester tester, {
       Locale locale = const Locale('en'),
       Size size = const Size(390, 844),
+      Future<void> Function({bool accepted})? onAnswered,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -425,9 +441,12 @@ void main() {
           supportedLocales: L10n.supportedLocales,
           home: UiEffectHandler(
             effects: effects,
-            child: const Scaffold(
+            child: Scaffold(
               body: SingleChildScrollView(
-                child: BeaconMyInviteBanner(beaconId: 'B1'),
+                child: BeaconMyInviteBanner(
+                  beaconId: 'B1',
+                  onAnswered: onAnswered,
+                ),
               ),
             ),
           ),
@@ -455,6 +474,90 @@ void main() {
     }
 
     final banner = find.byKey(BeaconMyInviteBanner.acceptKey);
+    testWidgets('joining on a Russian phone sends the invite accept directly', (
+      tester,
+    ) async {
+      final sent = <WireSent>[];
+      final acceptResponse = Completer<Map<String, dynamic>>();
+      final answers = <bool>[];
+      await withRemoteWire(
+        const {},
+        sent,
+        (remote) async {
+          await GetIt.I.unregister<AuthorInviteCase>();
+          GetIt.I.registerSingleton(
+            AuthorInviteCase(AuthorInviteRepository(remote)),
+          );
+          await pumpBanner(
+            tester,
+            locale: const Locale('ru'),
+            size: kPhoneSurface,
+            onAnswered: ({accepted = false}) async => answers.add(accepted),
+          );
+          expect(find.text('You know the van'), findsOneWidget);
+          final label = find.descendant(
+            of: banner,
+            matching: find.text('Присоединиться как помощник'),
+          );
+          expect(label, findsOneWidget);
+          expect(
+            tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+            isFalse,
+          );
+
+          await tester.tap(banner);
+          await tester.pump();
+          expect(tester.widget<FilledButton>(banner).onPressed, isNull);
+          expect(
+            tester
+                .widget<TextButton>(
+                  find.byKey(BeaconMyInviteBanner.declineKey),
+                )
+                .onPressed,
+            isNull,
+          );
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(sent.map((request) => request.operationName), [
+            'MyPendingAuthorInvites',
+            'AuthorInviteAccept',
+          ]);
+          expect(sent.last.variables, {'inviteId': 'I1'});
+          acceptResponse.complete({
+            '__typename': 'mutation_root',
+            'beaconAuthorInviteAccept': {
+              '__typename': 'AuthorInviteResult',
+              'inviteId': 'I1',
+              'beaconId': 'B1',
+              'status': 'accepted',
+            },
+          });
+          await tester.pumpAndSettle();
+          expect(answers, [true]);
+          expect(banner, findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+        responseFor: (request) async => switch (request.operationName) {
+          'MyPendingAuthorInvites' => {
+            '__typename': 'query_root',
+            'myPendingAuthorInvites': [
+              {
+                '__typename': 'PendingAuthorInvite',
+                'inviteId': 'I1',
+                'beaconId': 'B1',
+                'beaconTitle': 'Move on Saturday',
+                'inviterId': _mira.id,
+                'sourcePostId': null,
+                'note': 'You know the van',
+                'createdAt': _t.toIso8601String(),
+              },
+            ],
+          },
+          'AuthorInviteAccept' => acceptResponse.future,
+          _ => throw StateError(request.operationName),
+        },
+      );
+    });
+
     final undo = find.descendant(
       of: find.byType(SnackBar),
       matching: find.byType(SnackBarAction),
@@ -578,7 +681,7 @@ void main() {
 
       expect(port.revertedDeclines, ['I1']);
       expect(banner, findsOneWidget);
-      expect(find.text('Принять'), findsOneWidget);
+      expect(find.text('Присоединиться как помощник'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

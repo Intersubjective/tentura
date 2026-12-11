@@ -6,7 +6,6 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/domain/entity/coordination_item.dart';
-import 'package:tentura/features/beacon/ui/dialog/beacon_delete_dialog.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
@@ -23,7 +22,7 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/decline_remaining_offers_flow.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_closure_readiness.dart';
-import 'package:tentura/features/beacon_view/ui/util/help_offer_types_wire.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/features/inbox/ui/widget/rejection_dialog.dart';
@@ -37,58 +36,6 @@ import 'beacon_hud_author_confirm_sheets.dart';
 import 'package:tentura/ui/beacon/beacon_surface.dart';
 import 'package:tentura/features/beacon/ui/sheet/beacon_close_confirm_sheet.dart'
     show showBeaconCloseConfirmSheet;
-
-/// Initial help offer dialog + [BeaconViewCubit.offerHelp].
-Future<void> beaconViewRunInitialHelpOfferDialog(
-  BuildContext context,
-  BeaconViewCubit cubit,
-  L10n l10n,
-) async {
-  if (!context.mounted) return;
-  final useOfferHelpAnyway =
-      cubit.state.beacon.status == BeaconStatus.enoughHelp;
-  final outcome = await HelpOfferMessageDialog.show(
-    context,
-    title: useOfferHelpAnyway
-        ? l10n.dialogOfferHelpAnywayTitle
-        : l10n.dialogOfferHelpTitle,
-    hintText: l10n.hintOfferHelpMessage,
-    showHelpTypeChips: true,
-    automaticSlugs: cubit.state.beacon.needs,
-  );
-  if (outcome != null && context.mounted) {
-    await cubit.offerHelp(
-      message: outcome.message,
-      helpTypes: outcome.helpTypesWire,
-    );
-  }
-}
-
-/// Edit active help offer dialog + [BeaconViewCubit.offerHelp].
-Future<void> beaconViewRunEditHelpOfferDialog(
-  BuildContext context,
-  BeaconViewCubit cubit,
-  L10n l10n,
-) async {
-  if (!context.mounted) return;
-  final offer = cubit.state.myActiveHelpOffer;
-  if (offer == null) return;
-  final outcome = await HelpOfferMessageDialog.show(
-    context,
-    title: l10n.beaconHeaderUpdateHelpOffer,
-    hintText: l10n.hintOfferHelpMessage,
-    initialText: offer.message,
-    showHelpTypeChips: true,
-    initialHelpTypeSlugs: helpOfferStoredHelpTypeSlugs(offer.helpType),
-    automaticSlugs: cubit.state.beacon.needs,
-  );
-  if (outcome != null && context.mounted) {
-    await cubit.offerHelp(
-      message: outcome.message,
-      helpTypes: normalizeOfferHelpTypesWire(outcome.helpTypesWire),
-    );
-  }
-}
 
 /// Withdraw dialog (reason required) + [BeaconViewCubit.withdraw]; shared by
 /// More actions and the showcase's "Withdraw offer" (#527).
@@ -167,46 +114,31 @@ String beaconViewRoomAppBarTooltip(BeaconViewState state, L10n l10n) {
 Future<void> beaconViewRunAuthorCloseSheet({
   required BuildContext context,
   required BeaconViewCubit cubit,
-  required L10n l10n,
-  required void Function() onOpenPeopleTab,
-  required void Function() onOpenGeneralThread,
+  VoidCallback? onOpenPeopleTab,
+  VoidCallback? onOpenGeneralThread,
 }) async {
-  if (!context.mounted) return;
-  if (!closeReviewWindowExpectationKnown(cubit.state)) return;
-  var summary = buildClosureConfirmationSummary(cubit.state);
-
-  Future<bool> attemptClose(bool expected) async {
-    final result = await cubit.closeBeacon(
-      expectedRequiresReviewWindow: expected,
-    );
-    if (!context.mounted || result == null) return false;
-    if (result.branchMismatch) {
-      if (!context.mounted) return false;
-      summary = buildClosureConfirmationSummary(cubit.state);
-      return showBeaconCloseConfirmSheet(
-        context: context,
-        summary: summary,
-        isLoading: cubit.state.isLoading,
-        onCloseBeacon: attemptClose,
-        onOpenPeople: onOpenPeopleTab,
-        onResolveRoom: cubit.state.canNavigateBeaconRoom
-            ? onOpenGeneralThread
-            : null,
-      );
-    }
-    return true;
+  if (!context.mounted || !closeReviewWindowExpectationKnown(cubit.state)) {
+    return;
   }
 
-  await showBeaconCloseConfirmSheet(
+  Future<bool> confirm() => showBeaconCloseConfirmSheet(
     context: context,
-    summary: summary,
+    summary: buildClosureConfirmationSummary(cubit.state),
     isLoading: cubit.state.isLoading,
-    onCloseBeacon: attemptClose,
-    onOpenPeople: onOpenPeopleTab,
+    onCloseBeacon: (expected) async {
+      final result = await cubit.closeBeacon(
+        expectedRequiresReviewWindow: expected,
+      );
+      if (!context.mounted || result == null) return false;
+      return result.branchMismatch ? confirm() : true;
+    },
+    onOpenPeople: onOpenPeopleTab ?? () {},
     onResolveRoom: cubit.state.canNavigateBeaconRoom
         ? onOpenGeneralThread
         : null,
   );
+
+  await confirm();
 }
 
 Future<void> beaconViewHandleAuthorHudAction({
@@ -255,7 +187,6 @@ Future<void> beaconViewHandleAuthorHudAction({
       await beaconViewRunAuthorCloseSheet(
         context: context,
         cubit: cubit,
-        l10n: l10n,
         onOpenPeopleTab: onOpenPeopleTab,
         onOpenGeneralThread: onOpenGeneralThread,
       );
@@ -486,7 +417,7 @@ Widget _beaconViewAppBarOverflowMenu({
       onDelete: showBeaconManagementOverflow
           ? () async {
               if (!context.mounted) return;
-              if (await BeaconDeleteDialog.show(
+              if (await confirmBeaconDelete(
                     context,
                     status: b.status,
                     hasEverHadCommitter: beaconDeleteBlockedByCommitters(
@@ -527,7 +458,7 @@ Widget _beaconViewAppBarOverflowMenu({
             !state.isHelpOffered &&
             b.allowsNewHelpOfferAsNonAuthor
         ? () async {
-            await beaconViewRunInitialHelpOfferDialog(context, cubit, l10n);
+            await beaconViewRunOfferHelpDialog(context, cubit, l10n);
           }
         : null,
     onWithdraw:

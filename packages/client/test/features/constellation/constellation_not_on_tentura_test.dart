@@ -684,6 +684,17 @@ void main() {
         expect(onMap, unorderedEquals(phantoms));
         expect(count, '3');
         for (final name in names) {
+          await tester.scrollUntilVisible(
+            _listText(name),
+            120,
+            scrollable: find.descendant(
+              of: find.byKey(
+                const PageStorageKey<String>('constellation.text.list'),
+              ),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
           expect(_listText(name), findsOneWidget);
         }
         expect(_listText(status), findsNWidgets(3));

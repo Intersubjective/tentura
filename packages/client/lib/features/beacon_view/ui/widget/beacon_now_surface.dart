@@ -14,6 +14,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_child_requests_sec
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_hierarchy_parent_link.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_current_line_sheet.dart';
@@ -198,7 +199,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
   }
 
   Future<void> _runOfferHelpFlow(BuildContext context, L10n l10n) async {
-    await beaconViewRunInitialHelpOfferDialog(
+    await beaconViewRunOfferHelpDialog(
       context,
       beaconViewCubit,
       l10n,
@@ -385,10 +386,11 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                                 state.isRoomAdmissionBlocked &&
                                 !state.coordinationDeniesRoomAdmission
                             ? () => unawaited(
-                                beaconViewRunEditHelpOfferDialog(
+                                beaconViewRunOfferHelpDialog(
                                   context,
                                   beaconViewCubit,
                                   l10n,
+                                  edit: true,
                                 ),
                               )
                             : null,

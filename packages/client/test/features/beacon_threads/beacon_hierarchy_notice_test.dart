@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,8 @@ import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../features/beacon_create/fake_beacon_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/fake_app_navigator.dart';
+import 'support/room_system_line_finder.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -90,6 +93,124 @@ void main() {
 
   tearDown(() async {
     await GetIt.I.reset();
+  });
+
+  group('shared notice lines', () {
+    testWidgets('a lifecycle notice shows an info icon and a localized line', (
+      tester,
+    ) async {
+      final year = DateTime.now().year;
+      const label = 'A child request was closed on Mar 15';
+      await tester.pumpWidget(
+        _harness(
+          _message(
+            body: 'Unlocalized notice',
+            systemMessageKind: BeaconRoomSystemMessageKind.hierarchyLifecycle,
+            payload: _lifecyclePayload(
+              direction: 'child',
+              toStatus: 'closed',
+              occurredAt: '$year-03-15T12:00:00Z',
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text(label), findsOneWidget);
+      expect(find.semantics.byLabel(label), findsOne);
+      _expectNoticeLine(
+        find.byType(BeaconHierarchyNotice),
+        label,
+        Icons.info_outline,
+      );
+    });
+
+    const childId = 'child-1';
+    const title = 'Ladder for Saturday';
+    final l10n = lookupL10n(const Locale('en'));
+    for (final (name, kind, key, payload, line, icon) in [
+      (
+        'a Post closed by budding',
+        BeaconRoomSystemMessageKind.postClosed,
+        const Key('Room.PostClosedNotice'),
+        {'childBeaconId': childId, 'title': title},
+        l10n.roomPostClosedNotice(title),
+        Icons.lock_outline,
+      ),
+      (
+        'a bud announcement',
+        BeaconRoomSystemMessageKind.childCreated,
+        const Key('Room.BudNotice'),
+        {
+          'version': 1,
+          'kind': 'childCreated',
+          'childBeaconId': childId,
+          'title': title,
+          'invitedCount': 2,
+        },
+        l10n.roomBudNotice('System actor', title, 2),
+        Icons.subdirectory_arrow_right_outlined,
+      ),
+      (
+        'a child creation announcement',
+        BeaconRoomSystemMessageKind.childCreated,
+        null,
+        {'version': 1, 'kind': 'childCreated', 'childBeaconId': childId},
+        l10n.beaconHierarchyNoticeChildCreated,
+        Icons.subdirectory_arrow_right_outlined,
+      ),
+    ]) {
+      testWidgets('$name is one named button that opens the child request', (
+        tester,
+      ) async {
+        final navigator = registerFakeAppNavigator();
+        if (key == null) {
+          final port = FakeBeaconHierarchyRepositoryPort()
+            ..childPreviews[childId] = BeaconHierarchySummary(
+              beaconId: childId,
+              title: title,
+              owner: const BeaconHierarchyOwnerSummary(
+                id: 'u1',
+                displayName: 'System actor',
+              ),
+              status: BeaconStatus.open,
+              publishedAt: DateTime.utc(2026),
+              isTombstone: false,
+            );
+          GetIt.I.registerSingleton<BeaconHierarchyCase>(
+            buildBeaconHierarchyCaseForTest(
+              port,
+              createCase: buildBeaconCreateCase(),
+              beacons: FakeBeaconWritePort(),
+              commandStore: InMemoryBeaconChildCommandStore(),
+            ),
+          );
+        }
+        await tester.pumpWidget(
+          _harness(
+            _message(body: '', systemMessageKind: kind, payload: payload),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final notice = key == null
+            ? find.byType(BeaconHierarchyNotice)
+            : find.byKey(key);
+        expect(notice, findsOneWidget);
+        final spoken = find.semantics.byLabel(RegExp(RegExp.escape(line)));
+        expect(spoken, findsOne);
+        final node = spoken.evaluate().single;
+        expect(node.label, key == null ? '$line. $title' : line);
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        expect(navigator.intents, isEmpty);
+        await tester.tap(find.text(line));
+        await tester.pumpAndSettle();
+        expect(navigator.intents, [
+          const NavIntent('openBeacon', {'id': childId}),
+        ]);
+        _expectNoticeLine(notice, line, icon);
+      });
+    }
   });
 
   group('isHierarchyNoticeRow', () {
@@ -414,4 +535,14 @@ void main() {
       expect(find.text('System actor'), findsNothing);
     });
   });
+}
+
+void _expectNoticeLine(Finder notice, String label, IconData icon) {
+  final line = find.descendant(of: notice, matching: roomSystemLine);
+  expect(line, findsOneWidget);
+  expect(find.descendant(of: line, matching: find.text(label)), findsOneWidget);
+  expect(
+    find.descendant(of: line, matching: find.byIcon(icon)),
+    findsOneWidget,
+  );
 }

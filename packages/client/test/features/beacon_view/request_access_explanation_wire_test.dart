@@ -18,7 +18,9 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.d
 import 'package:tentura/features/beacon_view/ui/widget/request_access_reason_banner.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -174,6 +176,48 @@ Future<(BeaconViewCubit, List<WireSent>)> _loadRequest(
 }
 
 void main() {
+  testWidgets(
+    'the Request response renders a neutral access card notice on a Russian phone',
+    (tester) async {
+      await tester.runAsync(loadBundledBodyFont);
+      final (cubit, sent) = await _loadRequest(tester);
+      final host = beaconViewHarnessHost(beaconId: _requestId);
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        final closing = host.close();
+        await tester.pump();
+        await closing;
+        await unregisterBeaconViewHarnessGetIt();
+      });
+      await pumpBeaconViewHarness(
+        tester,
+        size: kPhoneSurface,
+        locale: const Locale('ru'),
+        textScaler: const TextScaler.linear(1.3),
+        beaconState: cubit.state,
+        beaconViewCubit: cubit,
+        threadsState: beaconViewHarnessThreadsState(authorId: _author.id),
+        host: host,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        sent.map((call) => call.operationName),
+        contains('BeaconFetchById'),
+      );
+      expect(find.text(_requestTitle), findsWidgets);
+      expect(find.text(_relatedText), findsOneWidget);
+      expectRussianPhoneTypography(tester, find.byType(BeaconViewScreen));
+      expectWrappedNotice(
+        tester,
+        message: find.text(_relatedText),
+        wrapper: TenturaTechCard,
+        tone: TenturaTone.neutral,
+        icon: Icons.info_outline,
+      );
+    },
+  );
+
   testWidgets(
     'an observer opens a Request without looking up its access parent',
     (

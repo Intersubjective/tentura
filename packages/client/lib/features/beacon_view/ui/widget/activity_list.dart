@@ -240,7 +240,7 @@ class _ActivityEntryTile extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final iconData = _icon(entry);
-    final iconColor = _iconColor(theme, entry, tier);
+    final iconColor = _iconColor(context, entry, tier);
 
     return Padding(
       padding: EdgeInsets.symmetric(vertical: context.tt.tightGap * 2),
@@ -279,15 +279,16 @@ IconData _icon(TimelineEntry e) => switch (e) {
   TimelineAuthorCoordinationResponse() => Icons.reply_rounded,
 };
 
-Color _iconColor(ThemeData theme, TimelineEntry e, _ActivityTier tier) {
+Color _iconColor(BuildContext context, TimelineEntry e, _ActivityTier tier) {
+  final scheme = Theme.of(context).colorScheme;
   if (tier == _ActivityTier.high) {
-    return theme.colorScheme.primary;
+    return scheme.primary;
   }
   return switch (e) {
-    TimelineHelpOfferWithdrawn() => theme.colorScheme.error,
-    TimelineHelpOfferCreated() => theme.colorScheme.tertiary,
-    TimelineAuthorCoordinationResponse() => theme.colorScheme.secondary,
-    _ => theme.colorScheme.onSurfaceVariant,
+    TimelineHelpOfferWithdrawn() => scheme.error,
+    TimelineHelpOfferCreated() => context.tt.good,
+    TimelineAuthorCoordinationResponse() => context.tt.info,
+    _ => scheme.onSurfaceVariant,
   };
 }
 

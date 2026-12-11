@@ -190,7 +190,7 @@ class _PlanPeopleMatrixState extends State<PlanPeopleMatrix> {
           child: Text(
             day == null ? '' : planDayLabel(day, l10n.localeName),
             textAlign: TextAlign.center,
-            style: TenturaText.typeLabel(tt.text),
+            style: TenturaText.eyebrow(tt.text),
           ),
         ),
         IconButton(
@@ -514,7 +514,7 @@ class _UntimedList extends StatelessWidget {
       children: [
         Text(
           l10n.planMatrixUntimedColumn,
-          style: TenturaText.typeLabel(tt.textMuted),
+          style: TenturaText.eyebrow(tt.textMuted),
         ),
         for (final s in steps)
           InkWell(

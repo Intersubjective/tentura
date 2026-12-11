@@ -10,24 +10,33 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
+import '../../support/phone_surface.dart';
+
 const _hint = 'How will you help?';
 
-Future<void> _pumpDialog(WidgetTester tester) async {
+Future<void> _pumpDialog(
+  WidgetTester tester, {
+  Locale locale = const Locale('en'),
+  ValueChanged<HelpOfferDialogOutcome?>? onResult,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       theme: TenturaTheme.light(),
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => HelpOfferMessageDialog.show(
-              context,
-              title: 'Offer Help',
-              hintText: _hint,
-              showHelpTypeChips: true,
-            ),
+            onPressed: () async {
+              final result = await HelpOfferMessageDialog.show(
+                context,
+                title: 'Offer Help',
+                hintText: _hint,
+                showHelpTypeChips: true,
+              );
+              onResult?.call(result);
+            },
             child: const Text('open'),
           ),
         ),
@@ -147,6 +156,53 @@ void main() {
       isSemantics(isButton: true, isFocusable: true, hasTapAction: true),
     );
     handle.dispose();
+  });
+
+  testWidgets('Submit identifier targets only the primary action on RU phone', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    HelpOfferDialogOutcome? outcome;
+    await _pumpDialog(
+      tester,
+      locale: const Locale('ru'),
+      onResult: (result) => outcome = result,
+    );
+    final l10n = _l10n(tester);
+    final submit = find.semantics.byPredicate(
+      (node) => node.identifier == TestIds.helpOfferSubmit,
+    );
+    expect(
+      _nodeById(TestIds.helpOfferSubmit),
+      isSemantics(
+        label: l10n.helpOfferSubmitAction,
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: false,
+        hasTapAction: false,
+      ),
+    );
+    expect(find.text('Предложить помощь'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Могу помочь');
+    await tester.pumpAndSettle();
+
+    expect(
+      _nodeById(TestIds.helpOfferSubmit),
+      isSemantics(
+        label: l10n.helpOfferSubmitAction,
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
+    );
+    tester.semantics.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(outcome?.message, 'Могу помочь');
+    expect(find.text(l10n.composerDiscardTitle), findsNothing);
+    expect(find.byType(HelpOfferMessageDialog), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('search field and category chips are labelled and tappable', (

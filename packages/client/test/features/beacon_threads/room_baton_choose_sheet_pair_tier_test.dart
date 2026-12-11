@@ -13,6 +13,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_baton_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 
 const _a = 'Alex Anders';
 const _x = 'Xenia Partner';
@@ -104,6 +105,7 @@ double _top(WidgetTester tester, String text) =>
     tester.getTopLeft(_inSheet(text)).dy;
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   group('Choose sheet groups a confirmed pair under the pair tier', () {
     testWidgets('EN: pair of tier 2 + tier 1 members sits under Priority 1, '
         'solo helper under Priority 2', (tester) async {

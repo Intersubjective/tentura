@@ -8,7 +8,7 @@
 //    returns the decoded `data` map (throws on GraphQL errors).
 
 import 'package:ferry/ferry.dart' show OperationRequest;
-import 'package:flutter/material.dart' show Card, IconData, Icons, Row;
+import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
@@ -23,7 +23,10 @@ import 'package:tentura/features/closure/data/gql/_g/closure_set_mark.req.gql.da
 import 'package:tentura/features/closure/data/gql/_g/closure_skip.req.gql.dart';
 import 'package:tentura/features/closure/data/gql/_g/closure_state.req.gql.dart';
 import 'package:tentura/features/closure/data/gql/_g/closure_toggle_support.req.gql.dart';
+import 'package:tentura/features/closure/ui/widget/closure_result_card.dart';
+import 'package:tentura/features/profile/data/gql/_g/profile_update.req.gql.dart';
 import 'package:tentura/main.dart' as app;
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'support/e2e_test_helpers.dart';
 
@@ -314,7 +317,18 @@ Future<void> _reopenKeepsDrafts(WidgetTester tester) async {
 Future<void> _bookmarkToggle(WidgetTester tester) async {
   final f = await bootstrapClosureFixture(runId: uniqueRunId('closure-c'));
   final h1 = f.helperEmails.first;
+  const authorName = 'Closure Author';
 
+  // Fresh QA accounts share the same default display name.
+  final updated = await _as(
+    f,
+    f.authorEmail,
+    GProfileUpdateReq((b) => b.vars.displayName = authorName),
+  );
+  expect(
+    updated,
+    containsPair('userUpdate', containsPair('id', f.authorUserId)),
+  );
   await _as(
     f,
     f.authorEmail,
@@ -329,26 +343,24 @@ Future<void> _bookmarkToggle(WidgetTester tester) async {
   await openRequestFromMyWork(tester, requestTitle: f.beaconTitle);
   final card = find.ancestor(
     of: find.text('Results for you'),
-    matching: find.byType(Card),
+    matching: find.byType(ClosureResultCard),
   );
   await pumpUntilVisible(tester, card);
 
-  // The bookmark control of the author's row inside the results card.
-  final authorRow = find.descendant(
+  final label = L10n.of(tester.element(card))!.closureAuthorBookmarkLabel(
+    authorName,
+  );
+  final authorBookmark = find.descendant(
     of: card,
-    matching: find.ancestor(
-      of: find.text(f.authorName),
-      matching: find.byType(Row),
-    ),
+    matching: find.bySemanticsLabel(label),
   );
   Finder icon(IconData d) =>
-      find.descendant(of: authorRow, matching: find.byIcon(d));
+      find.descendant(of: authorBookmark, matching: find.byIcon(d));
 
   Future<void> tapAndExpect({required bool on}) async {
-    await tapAndSettle(
-      tester,
-      icon(on ? Icons.bookmark_border : Icons.bookmark).first,
-    );
+    final before = icon(on ? Icons.bookmark_border : Icons.bookmark);
+    expect(before, findsOneWidget);
+    await tapAndSettle(tester, before);
     await pumpUntilVisible(
       tester,
       icon(on ? Icons.bookmark : Icons.bookmark_border),
@@ -362,10 +374,17 @@ Future<void> _bookmarkToggle(WidgetTester tester) async {
     );
   }
 
-  await pumpUntilVisible(tester, icon(Icons.bookmark_border));
-  await tapAndExpect(on: true);
-  await tapAndExpect(on: false);
-  await tapAndExpect(on: true);
+  final semantics = tester.ensureSemantics();
+  try {
+    await pumpUntilVisible(tester, authorBookmark);
+    expect(authorBookmark, findsOneWidget);
+    await pumpUntilVisible(tester, icon(Icons.bookmark_border));
+    await tapAndExpect(on: true);
+    await tapAndExpect(on: false);
+    await tapAndExpect(on: true);
+  } finally {
+    semantics.dispose();
+  }
 }
 
 void main() {

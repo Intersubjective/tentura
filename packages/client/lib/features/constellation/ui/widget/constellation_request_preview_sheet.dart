@@ -17,10 +17,7 @@ import 'constellation_request_status_marker.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import '../bloc/constellation_cubit.dart';
-
-/// Below this peek height the preview scrolls body and actions together so the
-/// layout never overflows; at phone peek sizes Pin / Hide stay pinned (#255).
-const _kFieldPreviewPinnedFooterMinHeight = 168.0;
+import 'constellation_preview_sheet_frame.dart';
 
 /// Primary action label for the preview action matrix (held state × coverage).
 String constellationPreviewPrimaryActionLabel(
@@ -155,37 +152,26 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
+        TenturaSheetHeader(
+          title: _titleLine(l10n),
+          padding: EdgeInsets.zero,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                _titleLine(l10n),
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            SizedBox(width: tt.tightGap),
-            BlocBuilder<ConstellationCubit, ConstellationState>(
-              buildWhen: (previous, current) =>
-                  previous.graphRevision != current.graphRevision ||
-                  previous.field != current.field,
-              builder: (context, _) {
-                final cubit = context.read<ConstellationCubit>();
-                return ConstellationRequestStatusMarker(
-                  rawStatus: request.status,
-                  isPinned: cubit.isAnchored(
-                    ConstellationAnchorTarget.beacon(request.id),
-                  ),
-                );
-              },
-            ),
-            if (onClose != null)
-              IconButton(
-                tooltip: l10n.buttonClose,
-                onPressed: onClose,
-                icon: const Icon(Icons.close),
-              ),
-          ],
+          showClose: onClose != null,
+          onClose: onClose,
+          trailing: BlocBuilder<ConstellationCubit, ConstellationState>(
+            buildWhen: (previous, current) =>
+                previous.graphRevision != current.graphRevision ||
+                previous.field != current.field,
+            builder: (context, _) {
+              final cubit = context.read<ConstellationCubit>();
+              return ConstellationRequestStatusMarker(
+                rawStatus: request.status,
+                isPinned: cubit.isAnchored(
+                  ConstellationAnchorTarget.beacon(request.id),
+                ),
+              );
+            },
+          ),
         ),
         if (heldAnnotation != null) ...[
           SizedBox(height: tt.tightGap),
@@ -211,7 +197,10 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
           title: l10n.constellationPreviewCoverageTitle,
           body: [
             ?_needsLine(l10n),
-            coordinationStatusLabel(l10n, status),
+            if (status == BeaconStatus.open)
+              l10n.constellationRequestStatusOpen
+            else
+              coordinationStatusLabel(l10n, status),
           ].join('\n'),
         ),
         if (connectionLabel != null) ...[
@@ -247,59 +236,10 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
       ],
     );
 
-    return Material(
-      key: const Key('constellation.request_preview'),
-      color: scheme.surfaceContainerHigh,
-      elevation: 4,
-      borderRadius: BorderRadius.circular(tt.cardRadius),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: tt.cardPadding,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final pinFooter =
-                constraints.maxHeight.isFinite &&
-                constraints.maxHeight >= _kFieldPreviewPinnedFooterMinHeight;
-            if (!constraints.maxHeight.isFinite) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SingleChildScrollView(child: body),
-                  SizedBox(height: tt.rowGap),
-                  footer,
-                ],
-              );
-            }
-            if (!pinFooter) {
-              return SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    body,
-                    SizedBox(height: tt.rowGap),
-                    footer,
-                  ],
-                ),
-              );
-            }
-            // Peek-height compact sheets: keep Pin / Hide on screen (#255, #974).
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: SingleChildScrollView(child: body)),
-                SizedBox(height: tt.rowGap),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: footer,
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+    return ConstellationPreviewSheetFrame(
+      surfaceKey: const Key('constellation.request_preview'),
+      body: body,
+      footer: footer,
     );
   }
 

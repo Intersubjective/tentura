@@ -143,10 +143,13 @@ class PostConversationRow extends StatelessWidget {
                           ),
                           if (lifetime != null) ...[
                             SizedBox(width: tt.iconTextGap),
-                            TenturaStatusText(
-                              lifetime,
-                              key: const Key('PostConversation.Lifetime'),
-                              tone: lifetimeMetadata!.tone,
+                            Flexible(
+                              child: TenturaStatusText(
+                                lifetime,
+                                key: const Key('PostConversation.Lifetime'),
+                                tone: lifetimeMetadata!.tone,
+                                maxLines: null,
+                              ),
                             ),
                           ],
                           if (muted) ...[
@@ -195,7 +198,7 @@ class PostConversationRow extends StatelessWidget {
                             // Request cards and Post rows beside it read.
                             RelativeTimestampTicker(
                               builder: (_) => Text(
-                                cardRelativeAge(
+                                relativeOrDate(
                                   when: post.lastActivityAt,
                                   now: RelativeTimestampTicker.now(),
                                   l10n: l10n,
@@ -250,9 +253,8 @@ class PostConversationRow extends StatelessWidget {
                 if (!post.isDraft && post.unreadCount > 0) ...[
                   SizedBox(width: tt.iconTextGap),
                   // Neutral, not accent: a conversation list is not a feed.
-                  TenturaCountBadge(
+                  TenturaCountBadge.neutral(
                     count: post.unreadCount,
-                    backgroundColor: tt.textMuted,
                   ),
                 ],
               ],

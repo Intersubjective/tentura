@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
-import 'package:tentura/domain/entity/beacon_involved_profiles.dart';
 import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -41,23 +40,13 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
   static bool hasVisibleContent({
     required Beacon beacon,
     required List<Profile> involvedProfiles,
-    int? helperCount,
     bool includeScheduleAndLocation = true,
   }) {
-    final count = helperCount ?? involvedProfiles.length;
-    final display = beaconInvolvedPeopleDisplay(
+    final hasPile = BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
       author: beacon.author,
-      helpOfferUsers: involvedProfiles,
-      helpOfferCount: count,
+      involvedProfiles: involvedProfiles,
     );
-    if (!includeScheduleAndLocation) {
-      return BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
-        beacon: beacon,
-        involvedProfiles: involvedProfiles,
-        helperCount: count,
-      );
-    }
-    final hasPile = display.visible.isNotEmpty;
+    if (!includeScheduleAndLocation) return hasPile;
     final hasSchedule = beacon.hasScheduleDates;
     final hasLocation = beacon.coordinates?.isNotEmpty ?? false;
     return hasPile || hasSchedule || hasLocation;
@@ -68,23 +57,21 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
     if (!hasVisibleContent(
       beacon: beacon,
       involvedProfiles: involvedProfiles,
-      helperCount: helperCount,
       includeScheduleAndLocation: includeScheduleAndLocation,
     )) {
       return const SizedBox.shrink();
     }
 
     final pile = BeaconInvolvedPeopleFacePile(
-      beacon: beacon,
+      author: beacon.author,
       involvedProfiles: involvedProfiles,
       helperCount: helperCount,
       currentUserId: currentUserId,
       onTap: onFacePileTap,
     );
     final hasPile = BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
-      beacon: beacon,
+      author: beacon.author,
       involvedProfiles: involvedProfiles,
-      helperCount: helperCount,
     );
     final hasSchedule =
         includeScheduleAndLocation && beacon.hasScheduleDates;

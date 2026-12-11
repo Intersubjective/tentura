@@ -2195,14 +2195,14 @@ class RoomCubit extends Cubit<RoomState> {
 
   /// Saves the plan step the author accepted from a [BatonPlanStepOffer]
   /// (with their edited [title]), creating the plan when there is none.
-  /// Returns whether it is in the plan now; on `false` the error has been
-  /// shown and the caller may try again (same step id, so never twice).
-  Future<bool> createBatonPlanStep(
+  /// Returns a typed failure for the sheet, or null when the step is present.
+  /// Retrying uses the same step id and reads the plan before any write.
+  Future<Exception?> createBatonPlanStep(
     BatonPlanStepOffer offer, {
     required String title,
   }) async {
     final trimmed = title.trim();
-    if (trimmed.isEmpty) return false;
+    if (trimmed.isEmpty) return const PlanInvalidException();
     try {
       await _planCase.appendStep(
         beaconId: offer.beaconId,
@@ -2213,13 +2213,11 @@ class RoomCubit extends Cubit<RoomState> {
         ),
       );
       _showMessage(const BatonPlanStepCreatedMessage());
-      return true;
+      return null;
     } on PlanAssigneeNotAdmittedException {
-      _showMessage(BatonPlanStepAssigneeLeftMessage(name: offer.assigneeName));
-      return false;
-    } on Object catch (e) {
-      _showSnackError(e);
-      return false;
+      return BatonPlanStepAssigneeLeftMessage(name: offer.assigneeName);
+    } on Exception catch (e) {
+      return e;
     }
   }
 

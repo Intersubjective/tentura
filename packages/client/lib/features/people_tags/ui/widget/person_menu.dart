@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import 'add_to_tag_sheet.dart';
 
@@ -66,15 +67,10 @@ class PersonMenuGestures extends StatelessWidget {
   };
 
   void _showMenuAt(BuildContext context, Offset globalPosition) {
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
     unawaited(
-      showMenu<void>(
+      showPointerPopupMenu<void>(
         context: context,
-        position: RelativeRect.fromRect(
-          globalPosition & const Size(1, 1),
-          Offset.zero & overlay.size,
-        ),
+        globalPosition: globalPosition,
         items: personMenuEntries(context, personId: personId, leading: leading),
       ),
     );

@@ -11,7 +11,6 @@ import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 import 'package:tentura/design_system/components/tentura_presence_dot.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -37,7 +36,7 @@ class _PresenceCubit extends Mock implements PresenceCubit {
 
 Widget _pile({PresenceCubit? presence, bool showPresence = true}) {
   final pile = BeaconInvolvedPeopleFacePile(
-    beacon: Beacon.empty.copyWith(id: 'B1', author: _author),
+    author: _author,
     involvedProfiles: const [_nina, _omar],
     currentUserId: 'viewer',
     showPresence: showPresence,
@@ -145,11 +144,10 @@ void main() {
             onlineIds: {_nina.id},
             starredProfileId: _nina.id,
           );
-          final faceFinder = _faceFor(_nina);
-          final face = tester.getRect(faceFinder);
+          final face = tester.getRect(_faceFor(_nina));
           final star = tester.getRect(
             find.descendant(
-              of: faceFinder,
+              of: find.byType(OverlappingPeopleAvatars),
               matching: find.byType(ProfileAuthorStarBadge),
             ),
           );
@@ -158,6 +156,13 @@ void main() {
             [star.overlaps(dot), star.center.dy >= face.center.dy],
             [false, false],
             reason: 'The author star belongs above the online dot.',
+          );
+          expect(
+            direction == TextDirection.ltr ? star.right : star.left,
+            closeTo(
+              direction == TextDirection.ltr ? face.right + 2 : face.left - 2,
+              0.01,
+            ),
           );
           expect(
             _bottomEnd(face, direction).contains(dot.center),

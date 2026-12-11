@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -16,9 +18,81 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../../../support/confirm_flow.dart';
+import '../../../../support/notice_expectations.dart';
+import '../../../../support/phone_surface.dart';
 import '../../../../ui/effect/fake_ui_effect_port.dart';
 
 void main() {
+  testWidgets('a trust withdrawal is explained in a keyed shared notice', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    await pumpBlockUserSheet(
+      tester,
+      fakeCase: FakeBlockCase()
+        ..previewResults = [const BlockPreview(willWithdrawEdge: true)],
+    );
+
+    final copy = lookupL10n(const Locale('en')).blockWithdrawNotice;
+    final message = find.text(copy);
+    final keyed = find.byKey(const ValueKey('block_withdraw_notice'));
+    expect(message, findsOneWidget);
+    expect(keyed, findsOneWidget);
+    expectNoticeMessageSemantics(copy);
+    final notice = expectWrappedNotice(
+      tester,
+      message: message,
+      wrapper: null,
+      tone: TenturaTone.info,
+    );
+    expect(
+      find.descendant(of: notice, matching: keyed, matchRoot: true),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'the keyed block action is wider and disables Cancel while busy',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      const locale = Locale('ru');
+      final block = Completer<void>();
+      await pumpBlockUserSheet(
+        tester,
+        fakeCase: FakeBlockCase()..pendingBlock = block.future,
+        locale: locale,
+      );
+      final primary = find.byKey(const Key('block_confirm_button'));
+      final material = MaterialLocalizations.of(tester.element(primary));
+      final cancel = find.widgetWithText(
+        TextButton,
+        material.cancelButtonLabel,
+      );
+      final colors = captureDestructiveColors(
+        tester,
+        lookupL10n(locale).blockConfirmButton,
+      );
+      expect(colors.actual, colors.expected);
+      expect(tester.getCenter(cancel).dy, tester.getCenter(primary).dy);
+      expect(
+        tester.getSize(primary).width,
+        greaterThan(tester.getSize(cancel).width),
+      );
+      expect(tester.widget<TextButton>(cancel).onPressed, isNotNull);
+
+      await tester.tap(primary);
+      await tester.pump();
+      expect(tester.widget<TextButton>(cancel).onPressed, isNull);
+      expect(tester.widget<FilledButton>(primary).onPressed, isNull);
+      expect(tester.takeException(), isNull);
+      block.complete();
+      await tester.pumpAndSettle();
+    },
+  );
+
   group('BlockUserSheetBody C3', () {
     testWidgets('cascade switch off by default; on always sends mode 1 and re-fetches', (
       tester,
@@ -308,6 +382,7 @@ void main() {
 Future<void> pumpBlockUserSheet(
   WidgetTester tester, {
   required FakeBlockCase fakeCase,
+  Locale locale = const Locale('en'),
   Profile profile = const Profile(
     id: 'user-blocked',
     displayName: 'Bob Blocked',
@@ -315,7 +390,7 @@ Future<void> pumpBlockUserSheet(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
@@ -340,6 +415,7 @@ class FakeBlockCase implements BlockCase {
   List<BlockPreview> previewResults = [const BlockPreview()];
   final List<int> previewCalls = [];
   final List<int> blockCalls = [];
+  Future<void>? pendingBlock;
 
   @override
   Future<void> block({
@@ -347,6 +423,7 @@ class FakeBlockCase implements BlockCase {
     required int cascadeMode,
   }) async {
     blockCalls.add(cascadeMode);
+    await pendingBlock;
   }
 
   @override

@@ -32,6 +32,7 @@ import 'package:tentura/features/closure/domain/entity/beacon_close_result.dart'
 import 'package:tentura/features/closure/domain/entity/closure_role.dart';
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import 'package:tentura/ui/util/beacon_activity_event_presenter.dart';
 
 import '../../support/beacon_activity_event_visibility_bits.dart';
@@ -193,7 +194,11 @@ void main() {
       return cubit;
     }
 
-    Future<void> openSheet(WidgetTester tester, BeaconViewCubit cubit) async {
+    Future<void> openSheet(
+      WidgetTester tester,
+      BeaconViewCubit cubit, {
+      Locale locale = const Locale('en'),
+    }) async {
       await tester.binding.setSurfaceSize(const Size(390, 1400));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
@@ -201,7 +206,7 @@ void main() {
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          locale: const Locale('en'),
+          locale: locale,
           home: MediaQuery(
             data: const MediaQueryData(size: Size(390, 1400)),
             child: TenturaResponsiveScope(
@@ -223,6 +228,32 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+    }
+
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'status sheet date copy includes the new local day and time ($language)',
+        (tester) async {
+          final locale = Locale(language);
+          final l10n = lookupL10n(locale);
+          final cubit = await loadCubit(
+            tester,
+            _ClosureRepo(_closure(closesAt: _firstEnd)),
+          );
+          await tester.runAsync(cubit.extendReview);
+          await openSheet(tester, cubit, locale: locale);
+          // The server adds elapsed days in UTC; a DST change can shift the
+          // viewer's clock time between the two dates.
+          final date = dates.formatShortDateTime(
+            _firstEnd.toUtc().add(const Duration(days: 7)),
+            locale: language,
+          );
+          expect(
+            find.textContaining(l10n.beaconFinalCheckEndsAt(date)),
+            findsWidgets,
+          );
+        },
+      );
     }
 
     testWidgets('after one extension: new end date and «1 of 2»', (
@@ -284,13 +315,17 @@ void main() {
   });
 
   group('#380 Overview shows the final check end date', () {
-    Future<void> pumpBlock(WidgetTester tester, BeaconViewState state) async {
+    Future<void> pumpBlock(
+      WidgetTester tester,
+      BeaconViewState state, {
+      Locale locale = const Locale('en'),
+    }) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          locale: const Locale('en'),
+          locale: locale,
           home: TenturaResponsiveScope(
             child: Scaffold(
               body: BeaconHudPinnedBlock(
@@ -324,6 +359,30 @@ void main() {
       myProfile: viewer,
       closureState: closure,
     );
+
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'overview date copy includes the final check local day and time ($language)',
+        (tester) async {
+          final locale = Locale(language);
+          final l10n = lookupL10n(locale);
+          final end = DateTime(2035, 11, 21, 18, 7);
+          await pumpBlock(
+            tester,
+            reviewState(
+              viewer: _author,
+              closure: _closure(closesAt: end),
+            ),
+            locale: locale,
+          );
+          final date = dates.formatShortDateTime(end.toUtc(), locale: language);
+          expect(
+            find.text('${l10n.beaconHudFinalCheckEndsLabel}  $date'),
+            findsOneWidget,
+          );
+        },
+      );
+    }
 
     testWidgets('author sees the (extended) end date', (tester) async {
       await pumpBlock(

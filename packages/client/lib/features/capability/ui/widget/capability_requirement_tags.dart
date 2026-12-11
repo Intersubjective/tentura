@@ -64,7 +64,7 @@ class CapabilityRequirementTags extends StatelessWidget {
         if (showHeading) ...[
           Text(
             l10n.beaconRequirementsSubheading,
-            style: TenturaText.typeLabel(scheme.onSurface),
+            style: TenturaText.eyebrow(scheme.onSurface),
           ),
           SizedBox(height: tt.tightGap),
         ],

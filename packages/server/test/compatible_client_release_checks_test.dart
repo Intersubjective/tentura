@@ -232,6 +232,97 @@ void main() {
     }
   }
 
+  test(
+    'release checks accept an unbumped lane change and its pushed patch',
+    () async {
+      Future<String> runCommand(String command, List<String> args) async {
+        final result = await Process.run(
+          'timeout',
+          ['--kill-after=2s', '10s', command, ...args],
+          workingDirectory: release.path,
+          environment: {
+            'GIT_CONFIG_NOSYSTEM': '1',
+            'GIT_CONFIG_GLOBAL': '/dev/null',
+            'GIT_AUTHOR_NAME': 'Fixture',
+            'GIT_AUTHOR_EMAIL': 'fixture@example.invalid',
+            'GIT_COMMITTER_NAME': 'Fixture',
+            'GIT_COMMITTER_EMAIL': 'fixture@example.invalid',
+          },
+        );
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        return (result.stdout as String).trim();
+      }
+
+      // Use physical files for Git and for the script's writes. The other
+      // release checks use symlinks to read shared inputs from the checkout.
+      for (final (directory, files) in [
+        ('packages/client/lib', <String>[]),
+        ('packages/client/web', ['index.html', 'manifest.json']),
+        ('scripts', ['bump_client_version.sh']),
+      ]) {
+        Link(stagedFile(directory).path).deleteSync();
+        Directory(stagedFile(directory).path).createSync();
+        for (final file in files) {
+          final path = '$directory/$file';
+          File.fromUri(repo.uri.resolve(path)).copySync(stagedFile(path).path);
+        }
+      }
+      final pubspec = stagedFile(_clientPubspecPath);
+      final original = pubspec.readAsStringSync();
+      final version = Pubspec.parse(original).version!;
+      final patch = Version(version.major, version.minor, version.patch + 1);
+      final library = stagedFile('packages/client/lib/value.dart')
+        ..writeAsStringSync('const value = 1;\n');
+      await runCommand('git', ['init', '-q', '-b', 'lane-client']);
+      await runCommand('git', [
+        'add',
+        '.env.example',
+        'packages/client',
+        'packages/server/lib/env.dart',
+        'scripts/bump_client_version.sh',
+      ]);
+      await runCommand('git', ['commit', '-qm', 'tentura-fixture: Lane base']);
+      final base = await runCommand('git', [
+        'log',
+        '-1',
+        '--format=%H',
+        '--grep=^tentura-',
+      ]);
+      library.writeAsStringSync('const value = 2;\n');
+      await runCommand('git', ['commit', '-qam', 'Change the client library']);
+      expect(
+        await runCommand('git', ['show', '$base:$_clientPubspecPath']),
+        original.trim(),
+      );
+      expect(pubspec.readAsStringSync(), original);
+
+      const trackers = 'client_version_trackers_agreement_test.dart';
+      for (final testPath in [
+        trackers,
+        'client_release_version_agreement_test.dart',
+        'min_client_version_gate_test.dart',
+      ]) {
+        await expectReleaseCheckExit('server', testPath, boundProcess: true);
+      }
+      expect(pubspec.readAsStringSync(), original);
+      expect(
+        await runCommand('bash', [
+          'scripts/bump_client_version.sh',
+          '--push',
+          base,
+        ]),
+        '$version -> $patch',
+      );
+      expect(Pubspec.parse(pubspec.readAsStringSync()).version, patch);
+      await expectReleaseCheckExit('server', trackers, boundProcess: true);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
   group('release checks follow the declared client version', () {
     final baseline = Version(7, 78, 0);
     final patch = Version(7, 78, 1);

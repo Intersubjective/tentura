@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/field_hidden_items_sheet_frame.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -100,96 +101,22 @@ class _SharedPhantomHiddenSheetBodyState
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final media = MediaQuery.of(context);
-    final maxHeight = media.size.height * 0.85;
-
-    Widget body;
-    if (_loading) {
-      body = const Center(child: TenturaCircularProgress());
-    } else if (_loadError != null) {
-      body = TenturaEmptyState(
-        icon: Icons.error_outline,
-        title: l10n.errorGenericAction,
-      );
-    } else if (_items.isEmpty) {
-      body = TenturaEmptyState(
-        icon: Icons.visibility_off_outlined,
-        title: l10n.sharedPlaceholderHiddenEmpty,
-      );
-    } else {
-      body = ListView.separated(
-        padding: EdgeInsets.fromLTRB(
-          tt.screenHPadding,
-          tt.tightGap,
-          tt.screenHPadding,
-          media.padding.bottom + tt.rowGap,
-        ),
-        itemCount: _items.length,
-        separatorBuilder: (_, _) => SizedBox(height: tt.tightGap),
-        itemBuilder: (context, index) {
-          final item = _items[index];
-          return Card(
-            child: Padding(
-              padding: tt.cardPadding,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.person_outline,
-                    size: tt.iconSize,
-                    color: tt.textMuted,
-                  ),
-                  SizedBox(width: tt.avatarTextGap),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          item.displayName,
-                          style: TenturaText.bodyMedium(tt.text),
-                        ),
-                        Text(
-                          l10n.sharedPlaceholderAttribution(
-                            item.ownerDisplayName,
-                            0,
-                          ),
-                          style: TenturaText.bodySmall(tt.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _showing
-                        ? null
-                        : () => unawaited(_onShow(item.id)),
-                    child: Text(l10n.constellationShowAgain),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    }
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-            child: Text(
-              l10n.sharedPlaceholderHiddenTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          SizedBox(height: tt.rowGap),
-          Flexible(child: body),
-        ],
-      ),
+    return FieldHiddenItemsSheetFrame(
+      title: l10n.sharedPlaceholderHiddenTitle,
+      emptyTitle: l10n.sharedPlaceholderHiddenEmpty,
+      loading: _loading,
+      hasError: _loadError != null,
+      itemCount: _items.length,
+      itemBuilder: (context, index) {
+        final item = _items[index];
+        return HiddenItemRow(
+          icon: Icons.person_outline,
+          title: item.displayName,
+          subtitle: l10n.sharedPlaceholderAttribution(item.ownerDisplayName, 0),
+          actionLabel: l10n.constellationShowAgain,
+          onShow: _showing ? null : () => unawaited(_onShow(item.id)),
+        );
+      },
     );
   }
 }

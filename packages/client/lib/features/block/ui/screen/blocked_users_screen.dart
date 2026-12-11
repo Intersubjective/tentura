@@ -184,14 +184,16 @@ class _InheritedBlockRow extends StatelessWidget {
     final cubit = context.read<BlockedUsersCubit>();
     final tt = context.tt;
 
-    return ListTile(
-      contentPadding: EdgeInsets.only(
-        left: tt.screenHPadding * 2,
-        right: tt.screenHPadding,
-      ),
+    return TenturaListRow(
+      inset: TenturaListRowInset.indented,
       leading: TenturaAvatar.medium(profile: profile),
-      title: Text(profile.shownName),
+      title: Text(
+        profile.shownName,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
       trailing: Wrap(
+        alignment: WrapAlignment.end,
         spacing: tt.rowGap,
         children: [
           TenturaTextAction(

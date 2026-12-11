@@ -27,7 +27,6 @@ import 'package:tentura/features/constellation/ui/util/field_arranging_browser_b
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_addressee_dialog.dart';
-import 'package:tentura/features/invitation/ui/dialog/invitation_remove_dialog.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -38,7 +37,6 @@ import '../invite_pending_subtitle.dart';
 import '../invite_pending_title.dart';
 import '../widget/accepted_invite_list_tile.dart';
 import '../widget/friends_app_bar_actions.dart';
-import '../widget/pending_invites_empty_state.dart';
 import '../widget/people_ordered_list.dart';
 import '../widget/people_without_accounts.dart';
 
@@ -64,6 +62,9 @@ class _FriendsScreenState extends State<FriendsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   late final InvitationCubit _invitationCubit;
+  final _pageTitleKey = GlobalKey();
+  var _titleScrolledOff = false;
+  late int _titleTab;
 
   late final StreamSubscription<String> _authChanges;
 
@@ -85,6 +86,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       initialIndex: widget.initialTab == kHomeTabInvitations ? 1 : 0,
       vsync: this,
     );
+    _titleTab = _tabController.index;
     _invitationCubit = InvitationCubit(
       serverChanges: GetIt.I<FriendsCase>().invitationServerChanges,
     );
@@ -102,6 +104,9 @@ class _FriendsScreenState extends State<FriendsScreen>
   }
 
   void _syncPeopleSearchBrowserBack() {
+    if (_titleTab != _tabController.index) {
+      setState(() => _titleTab = _tabController.index);
+    }
     final blocking = _peopleSearchOpen && _tabController.index == 0 && mounted;
     syncFieldArrangingBrowserBackSentinel(
       arranging: blocking,
@@ -205,6 +210,17 @@ class _FriendsScreenState extends State<FriendsScreen>
     );
   }
 
+  Widget _watchPageTitle(Widget child) => TenturaPageTitle.watchScroll(
+    context,
+    titleKey: _pageTitleKey,
+    onScrolledOff: (scrolled) {
+      if (scrolled != _titleScrolledOff) {
+        setState(() => _titleScrolledOff = scrolled);
+      }
+    },
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
     final friendsCubit = GetIt.I<FriendsCubit>();
@@ -238,24 +254,14 @@ class _FriendsScreenState extends State<FriendsScreen>
       appBar: TenturaTopBar.of(
         context,
         tone: TenturaTopBarTone.primary,
-        // Wide bars hold the tabs in the title slot. Compact ones cannot
-        // fit tabs, actions and the account side by side: they get the
-        // standard Material layout — the screen's name in the bar, tabs
-        // in a row of their own under it.
-        title: compact
-            ? Text(
-                l10n.network,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.titleLarge(scheme.onSurface),
-              )
-            : tabBar,
-        bottom: compact
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(kTextTabBarHeight),
-                child: tabBar,
-              )
-            : null,
+        title: TenturaPageTitle.toolbarTitle(
+          context,
+          _titleTab == 0 && _titleScrolledOff ? l10n.network : null,
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(kTextTabBarHeight),
+          child: tabBar,
+        ),
         actions: [
           FriendsAppBarActions(
             compact: compact,
@@ -303,28 +309,34 @@ class _FriendsScreenState extends State<FriendsScreen>
               return TabBarView(
                 controller: _tabController,
                 children: [
-                  FriendsListBody(
-                    friendsCubit: friendsCubit,
-                    peopleSearchOpen: _peopleSearchOpen,
-                    peopleSearchController: _peopleSearchController,
-                    peopleSearchFocusNode: _peopleSearchFocusNode,
-                    onClosePeopleSearch: _closePeopleSearch,
-                    onCreateInvitation: () =>
-                        unawaited(_addPerson(context, friendsCubit)),
-                    onAdditionalPeopleReady:
-                        widget.initialTab == kHomeTabPeopleWithoutAccounts
-                        ? _schedulePeopleWithoutAccountsReveal
-                        : null,
-                    additionalPeople: people.isEmpty
-                        ? null
-                        : PeopleWithoutAccounts(
-                            key: _peopleWithoutAccountsKey,
-                            people: people,
-                            onInviteChanged: _refreshPeopleWithoutAccounts,
-                            onOpenPerson: (person) => unawaited(
-                              _showPersonWithoutAccount(context, person),
+                  _watchPageTitle(
+                    FriendsListBody(
+                      friendsCubit: friendsCubit,
+                      pageTitle: TenturaPageTitle.sliver(
+                        key: _pageTitleKey,
+                        title: l10n.network,
+                      ),
+                      peopleSearchOpen: _peopleSearchOpen,
+                      peopleSearchController: _peopleSearchController,
+                      peopleSearchFocusNode: _peopleSearchFocusNode,
+                      onClosePeopleSearch: _closePeopleSearch,
+                      onCreateInvitation: () =>
+                          unawaited(_addPerson(context, friendsCubit)),
+                      onAdditionalPeopleReady:
+                          widget.initialTab == kHomeTabPeopleWithoutAccounts
+                          ? _schedulePeopleWithoutAccountsReveal
+                          : null,
+                      additionalPeople: people.isEmpty
+                          ? null
+                          : PeopleWithoutAccounts(
+                              key: _peopleWithoutAccountsKey,
+                              people: people,
+                              onInviteChanged: _refreshPeopleWithoutAccounts,
+                              onOpenPerson: (person) => unawaited(
+                                _showPersonWithoutAccount(context, person),
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                   _InvitesTabBody(
                     invitationCubit: _invitationCubit,
@@ -385,6 +397,7 @@ class FriendsListBody extends StatelessWidget {
     this.onCreateInvitation,
     this.additionalPeople,
     this.onAdditionalPeopleReady,
+    this.pageTitle,
     this.peopleSearchOpen = false,
     this.peopleSearchController,
     this.peopleSearchFocusNode,
@@ -400,6 +413,7 @@ class FriendsListBody extends StatelessWidget {
   final VoidCallback? onCreateInvitation;
   final Widget? additionalPeople;
   final VoidCallback? onAdditionalPeopleReady;
+  final Widget? pageTitle;
   final bool peopleSearchOpen;
   final TextEditingController? peopleSearchController;
   final FocusNode? peopleSearchFocusNode;
@@ -434,13 +448,12 @@ class FriendsListBody extends StatelessWidget {
           child: RefreshIndicator.adaptive(
             onRefresh: friendsCubit.fetch,
             child: listEmpty && !searchActive
-                ? LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
+                ? CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      ?pageTitle,
+                      SliverFillRemaining(
+                        hasScrollBody: false,
                         child: TenturaEmptyState(
                           icon: Icons.people_outline,
                           title: l10n.friendsEmptyTitle,
@@ -449,11 +462,12 @@ class FriendsListBody extends StatelessWidget {
                           onAction: onCreateInvitation,
                         ),
                       ),
-                    ),
+                    ],
                   )
                 : CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
+                      ?pageTitle,
                       SliverList.list(
                         children: [
                           if (showSearchField)
@@ -734,24 +748,23 @@ class _InvitesSegmentList extends StatelessWidget {
         if (segmentInvites.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Padding(
-              padding: tt.cardPadding,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: tt.contentMaxWidth ?? 320,
+            child: isAccepted
+                ? TenturaEmptyState(
+                    icon: Icons.check_circle_outline,
+                    title: l10n.friendsInvitesAcceptedEmptyTitle,
+                    body: l10n.friendsInvitesAcceptedEmptyBody,
+                    secondaryActionLabel:
+                        l10n.friendsInvitesAcceptedEmptyBackToPending,
+                    onSecondaryAction: onSwitchToPending,
+                  )
+                : TenturaEmptyState(
+                    icon: Icons.person_add_alt_1_outlined,
+                    title: l10n.friendsInvitesPendingEmptyTitle,
+                    body: l10n.friendsInvitesPendingEmptyBody,
+                    actionLabel: l10n.personCreateEntry,
+                    actionIcon: Icons.person_add_alt_1,
+                    onAction: onCreateInvitation,
                   ),
-                  child: isAccepted
-                      ? _AcceptedEmptyState(
-                          l10n: l10n,
-                          onSwitchToPending: onSwitchToPending,
-                        )
-                      : PendingInvitesEmptyState(
-                          onCreateInvitation: onCreateInvitation,
-                        ),
-                ),
-              ),
-            ),
           )
         else ...[
           if (peopleInvites.isNotEmpty &&
@@ -897,7 +910,16 @@ class _InvitesSegmentList extends StatelessWidget {
                 );
               },
         onDelete: () async {
-          if (await InvitationRemoveDialog.show(context) ?? false) {
+          final confirmed = await TenturaConfirmDialog.show(
+            context: context,
+            title: l10n.confirmInvitationRemovalTitle,
+            content: l10n.confirmInvitationRemovalBody,
+            useRootNavigator: true,
+            confirmLabel: l10n.buttonRemoveInvite,
+            cancelLabel: l10n.buttonKeepInvite,
+            destructive: true,
+          );
+          if (confirmed == true && context.mounted) {
             await invitationCubit.deleteInvitationById(
               invitation.id,
               onDeleted: isPersonal ? _refreshPeopleWithoutAccounts : null,
@@ -925,55 +947,6 @@ class _InvitesSegmentList extends StatelessWidget {
         link: inviteShareUri(invitation.id),
         caption: forBeacon ? null : l10n.invitationDualPurposeBody,
       ),
-    );
-  }
-}
-
-class _AcceptedEmptyState extends StatelessWidget {
-  const _AcceptedEmptyState({
-    required this.l10n,
-    required this.onSwitchToPending,
-  });
-
-  final L10n l10n;
-  final VoidCallback onSwitchToPending;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tt = context.tt;
-    final onSurfaceVariant = theme.colorScheme.onSurfaceVariant;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.check_circle_outline,
-          size: tt.iconSize * 3,
-          color: onSurfaceVariant,
-        ),
-        SizedBox(height: tt.sectionGap),
-        Text(
-          l10n.friendsInvitesAcceptedEmptyTitle,
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: onSurfaceVariant,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        SizedBox(height: tt.rowGap),
-        Text(
-          l10n.friendsInvitesAcceptedEmptyBody,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: onSurfaceVariant,
-          ),
-          textAlign: TextAlign.center,
-        ),
-        SizedBox(height: tt.sectionGap),
-        TenturaTextAction(
-          label: l10n.friendsInvitesAcceptedEmptyBackToPending,
-          onPressed: onSwitchToPending,
-        ),
-      ],
     );
   }
 }

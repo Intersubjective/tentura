@@ -149,6 +149,8 @@ DateTime? _payloadDate(String presentationPayloadJson, String key) {
 
 /// «21 Nov, 18:00» / «21 ноября, 18:00» in the device's time zone; the year
 /// only when it is not the current one (notification identity spec §4.4).
+/// Keep the receipt-specific month copy: Russian uses the full genitive
+/// («ноября»), not the abbreviated month of the shared short date formats.
 String _formatDate(
   L10n l10n,
   DateTime at, {

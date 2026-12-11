@@ -24,7 +24,8 @@ class BeaconRecipientsTab extends StatelessWidget {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
 
-    return Column(
+    final header = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         BlocSelector<ForwardCubit, ForwardState, bool>(
@@ -133,43 +134,42 @@ class BeaconRecipientsTab extends StatelessWidget {
             );
           },
         ),
-        Expanded(
-          child:
-              BlocSelector<
-                BeaconCreateCubit,
-                BeaconCreateState,
-                ({bool canTryToPublish, bool isLoading, bool isLive})
-              >(
-                selector: (s) => (
-                  canTryToPublish: s.canTryToPublish,
-                  isLoading: s.isLoading,
-                  isLive: s.isLive,
-                ),
-                builder: (context, createState) {
-                  return BlocSelector<ForwardCubit, ForwardState, bool>(
-                    selector: (s) => s.selectedIds.isNotEmpty,
-                    builder: (context, hasRecipients) {
-                      final sendEnabled =
-                          createState.canTryToPublish &&
-                          hasRecipients &&
-                          !createState.isLoading;
-                      return ForwardRecipientPicker(
-                        key: ValueKey(beaconId),
-                        beaconId: beaconId,
-                        embedded: true,
-                        isLive: createState.isLive,
-                        onSendPressed: onSendRequest,
-                        sendEnabled: sendEnabled,
-                        externalActionLoading: createState.isLoading,
-                        sendLabel: l10n.beaconCreateSendToCount,
-                        recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
-                      );
-                    },
-                  );
-                },
-              ),
-        ),
       ],
+    );
+
+    return BlocSelector<
+      BeaconCreateCubit,
+      BeaconCreateState,
+      ({bool canTryToPublish, bool isLoading, bool isLive})
+    >(
+      selector: (s) => (
+        canTryToPublish: s.canTryToPublish,
+        isLoading: s.isLoading,
+        isLive: s.isLive,
+      ),
+      builder: (context, createState) {
+        return BlocSelector<ForwardCubit, ForwardState, bool>(
+          selector: (s) => s.selectedIds.isNotEmpty,
+          builder: (context, hasRecipients) {
+            final sendEnabled =
+                createState.canTryToPublish &&
+                hasRecipients &&
+                !createState.isLoading;
+            return ForwardRecipientPicker(
+              key: ValueKey(beaconId),
+              beaconId: beaconId,
+              embedded: true,
+              header: header,
+              isLive: createState.isLive,
+              onSendPressed: onSendRequest,
+              sendEnabled: sendEnabled,
+              externalActionLoading: createState.isLoading,
+              sendLabel: l10n.beaconCreateSendToCount,
+              recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -185,47 +185,15 @@ class BeaconRecipientsBlockedTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Material(
-          color: scheme.errorContainer,
-          borderRadius: BorderRadius.circular(tt.cardRadius),
-          child: Padding(
-            padding: EdgeInsets.all(tt.cardPadding.top),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  Icons.error_outline,
-                  size: tt.iconSize,
-                  color: scheme.onErrorContainer,
-                ),
-                SizedBox(width: tt.tightGap * 2),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.beaconRecipientsBlockedBannerTitle,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: scheme.onErrorContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      SizedBox(height: tt.tightGap),
-                      Text(
-                        l10n.beaconRecipientsBlockedBannerBody,
-                        style: TenturaText.bodySmall(scheme.onErrorContainer),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+        TenturaNotice.inset(
+          tone: TenturaTone.danger,
+          icon: Icons.error_outline,
+          title: l10n.beaconRecipientsBlockedBannerTitle,
+          message: l10n.beaconRecipientsBlockedBannerBody,
         ),
         SizedBox(height: tt.rowGap),
         Expanded(

@@ -16,11 +16,13 @@ import 'package:tentura/features/forward/domain/entity/forward_recipient_offer_s
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/field_colour_theme.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_forward_case.dart';
 import '../graph/scene_layout_test_support.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/field_edge_paint.dart';
 
 const _viewer = Profile(id: 'ego', displayName: 'Ego');
 
@@ -200,6 +202,45 @@ Future<void> _pumpPreview(
 }
 
 void main() {
+  for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
+    testWidgets('semantic Field edge roles colour the help path '
+        '(${theme.brightness.name})', (tester) async {
+      const helpInk = Color(0xFFC52A2A);
+      final cubit = (await tester.runAsync(
+        () => _cubit(
+          forwardRepo: _GraphForwardRepo(_sixEdgeGraph()),
+          reduceMotionOverride: true,
+        ),
+      ))!;
+      await pumpConstellationBody(
+        tester,
+        cubit,
+        size: kPhoneSurface,
+        theme: withFieldColourOverrides(theme, const {#edgeHelp: helpInk}),
+        disableAnimations: true,
+      );
+      await cubit.enterForwardTreeMode(
+        beaconId: _beaconId,
+        helpOffererFocusId: _v,
+      );
+      await tester.pumpAndSettle();
+      final helpEdges = [
+        for (final edge in cubit.graphController.edges)
+          if (cubit.edgeKindByPair[edge.semanticId] ==
+              ConstellationEdgeKind.helpBranch)
+            edge.semanticId,
+      ];
+      expect(helpEdges, hasLength(2));
+      for (final id in helpEdges) {
+        expect(
+          fieldEdgeStrokeRgb(tester, cubit, id),
+          helpInk.toARGB32() & 0x00FFFFFF,
+          reason: id,
+        );
+      }
+    });
+  }
+
   group('Forward tree overlay (#774)', () {
     test('edge kinds and markers for six-edge graph', () async {
       final cubit = await _cubit(

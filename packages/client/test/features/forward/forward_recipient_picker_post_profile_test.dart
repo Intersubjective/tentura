@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
@@ -16,13 +16,13 @@ import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/widget/forward_band_strip.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
-import 'package:tentura/features/forward/ui/widget/lineage_forward_section.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/beacon_requirements_bar.dart';
+import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/phone_surface.dart';
@@ -67,6 +67,14 @@ class _SendRecordingCubit extends ForwardCubit {
         effects: FakeUiEffectPort(),
         clock: () => DateTime.utc(2026, 10, 26, 12),
       );
+
+  int lineageClears = 0;
+
+  @override
+  void clearLineageSuggestions() {
+    lineageClears++;
+    super.clearLineageSuggestions();
+  }
 
   int inboundSourceFetches = 0;
   int forwardCalls = 0;
@@ -140,6 +148,7 @@ Future<_SendRecordingCubit> _pump(
   ForwardTargetProfile? copyProfile,
   Beacon? beacon,
   Locale locale = const Locale('en'),
+  Set<String>? selectedIds,
 }) async {
   tester.view
     ..physicalSize = const Size(1200, 2400)
@@ -147,7 +156,7 @@ Future<_SendRecordingCubit> _pump(
   addTearDown(tester.view.reset);
   final cubit = _SendRecordingCubit();
   addTearDown(cubit.close);
-  final state = _state(kind);
+  final state = _state(kind).copyWith(selectedIds: selectedIds ?? {'u1'});
   cubit.emit(beacon == null ? state : state.copyWith(beacon: beacon));
   await tester.pumpWidget(
     MaterialApp(
@@ -172,6 +181,13 @@ Future<_SendRecordingCubit> _pump(
   await tester.pumpAndSettle();
   return cubit;
 }
+
+final _lineageTitle = find.textContaining(
+  RegExp(
+    RegExp.escape(lookupL10n(const Locale('en')).beaconLineageForwardSectionTitle),
+    caseSensitive: false,
+  ),
+);
 
 void main() {
   setUp(() {
@@ -237,13 +253,76 @@ void main() {
       await _pump(tester, BeaconKind.request);
 
       expect(find.byType(ForwardBandStrip), findsOneWidget);
-      expect(find.byType(LineageForwardSectionHeader), findsOneWidget);
+      expect(_lineageTitle, findsOneWidget);
       expect(find.byType(BeaconRequirementsBar), findsOneWidget);
       expect(
         find.byTooltip('Why are you forwarding to this person?'),
         findsWidgets,
       );
     });
+
+    testWidgets(
+      'shared lineage help preserves selection until suggestions are cleared',
+      (
+        tester,
+      ) async {
+        const locale = Locale('ru');
+        final cubit = await _pump(
+          tester,
+          BeaconKind.request,
+          locale: locale,
+          selectedIds: {'u1', 'u2'},
+        );
+        final l10n = lookupL10n(locale);
+        final info = find.descendant(
+          of: find.byType(TenturaInfoHintButton),
+          matching: find.byTooltip(l10n.beaconLineageForwardSectionHelp),
+        );
+        expect(info, findsOneWidget);
+        final dialog = find.byType(AlertDialog);
+        expect(find.text(l10n.beaconLineageAutoSelectHint), findsOneWidget);
+        await tester.tap(info);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: dialog,
+            matching: find.text(l10n.beaconLineageForwardSectionHelp),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.descendant(of: dialog, matching: find.text(l10n.buttonDismiss)),
+        );
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect(find.text(l10n.beaconLineageForwardSectionHelp), findsNothing);
+        expect(cubit.state.selectedIds, {'u1', 'u2'});
+        expect(cubit.lineageClears, 0);
+
+        final heading = find.ancestor(
+          of: info,
+          matching: find.byType(TenturaSectionHeader),
+        );
+        final hasSharedHeading = find
+            .descendant(
+              of: heading,
+              matching: find.text(
+                l10n.beaconLineageForwardSectionTitle.toUpperCase(),
+              ),
+            )
+            .evaluate()
+            .length;
+        await tester.tap(find.text(l10n.beaconLineageClearSuggestions));
+        await tester.pumpAndSettle();
+        expect(cubit.lineageClears, 1);
+        expect(cubit.state.selectedIds, {'u1'});
+        expect(
+          hasSharedHeading,
+          1,
+          reason: 'the shared heading contains the title and help action',
+        );
+      },
+    );
 
     // Guard: an unloaded beacon with no host profile stays a Request.
     testWidgets('an unloaded beacon keeps the reasons button and band', (
@@ -453,7 +532,7 @@ void main() {
       await _pump(tester, null, copyProfile: ForwardTargetProfile.post);
 
       expect(find.byType(ForwardBandStrip), findsNothing);
-      expect(find.byType(LineageForwardSectionHeader), findsNothing);
+      expect(_lineageTitle, findsNothing);
     });
 
     testWidgets('hides the band strip', (tester) async {
@@ -465,7 +544,7 @@ void main() {
     testWidgets('hides the lineage suggestions header', (tester) async {
       await _pump(tester, BeaconKind.post);
 
-      expect(find.byType(LineageForwardSectionHeader), findsNothing);
+      expect(_lineageTitle, findsNothing);
     });
 
     testWidgets('offers no per-recipient reasons button', (tester) async {

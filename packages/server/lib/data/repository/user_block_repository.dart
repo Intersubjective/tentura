@@ -954,7 +954,9 @@ WHERE blocker_id = $1 AND blocked_id = $2
     blockerId: row.read<String>('blocker_id'),
     blockedId: row.read<String>('blocked_id'),
     originId: row.read<String>('origin_id'),
-    createdAt: row.read<DateTime>('created_at'),
+    createdAt: row
+        .readWithType(PgTypes.timestampWithTimezone, 'created_at')
+        .dateTime,
   );
 
   static UserBlockIntentEntity _intentToEntity(UserBlockIntent row) =>

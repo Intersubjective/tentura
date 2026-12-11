@@ -1,0 +1,129 @@
+import 'package:flutter/material.dart';
+
+import '../tentura_spacing.dart';
+import '../tentura_text.dart';
+import '../tentura_tokens.dart';
+
+/// Horizontal alignment of a row relative to its parent.
+enum TenturaListRowInset {
+  none,
+  screen,
+  indented,
+
+  /// Keeps the Material 3 list alignment on existing lists.
+  material,
+}
+
+/// A person or other list entry with independently optional content slots.
+/// `TenturaMenuTile` is for navigation menus with a fixed icon and text
+/// hierarchy, while this row accepts avatars and supporting content.
+class TenturaListRow extends StatelessWidget {
+  const TenturaListRow({
+    required this.title,
+    this.leading,
+    this.subtitle,
+    this.supporting,
+    this.trailing,
+    this.onTap,
+    this.selected = false,
+    this.semanticsLabel,
+    this.inset = TenturaListRowInset.screen,
+    this.verticalPadding,
+    this.crossAxisAlignment = CrossAxisAlignment.center,
+    super.key,
+  });
+
+  final Widget title;
+  final Widget? leading;
+  final Widget? subtitle;
+  final Widget? supporting;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool selected;
+
+  /// Replaces the spoken content of the row while leaving trailing controls
+  /// individually accessible.
+  final String? semanticsLabel;
+  final TenturaListRowInset inset;
+  final double? verticalPadding;
+
+  /// Aligns the leading and trailing slots with multi-line content.
+  final CrossAxisAlignment crossAxisAlignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    final gutter = tt.screenHPadding;
+    final horizontal = switch (inset) {
+      TenturaListRowInset.none => EdgeInsetsDirectional.zero,
+      TenturaListRowInset.screen => EdgeInsetsDirectional.symmetric(
+        horizontal: gutter,
+      ),
+      TenturaListRowInset.indented => EdgeInsetsDirectional.only(
+        start: 2 * gutter,
+        end: gutter,
+      ),
+      TenturaListRowInset.material =>
+        ListTileTheme.of(context).contentPadding ??
+            const EdgeInsetsDirectional.only(start: 16, end: 24),
+    };
+    final leading = this.leading;
+    final trailing = this.trailing;
+    Widget contentSemantics(Widget child) =>
+        semanticsLabel == null ? child : ExcludeSemantics(child: child);
+
+    Widget layout(BoxConstraints constraints) => Row(
+      crossAxisAlignment: crossAxisAlignment,
+      children: [
+        if (leading != null) ...[
+          contentSemantics(leading),
+          SizedBox(width: tt.avatarTextGap),
+        ],
+        Expanded(
+          child: contentSemantics(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DefaultTextStyle.merge(
+                  style: TenturaText.bodyMedium(tt.text),
+                  child: title,
+                ),
+                ?subtitle,
+                ?supporting,
+              ],
+            ),
+          ),
+        ),
+        if (trailing != null)
+          ConstrainedBox(
+            // Reserve room for the name when several trailing controls wrap.
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 2 / 3),
+            child: trailing,
+          ),
+      ],
+    );
+
+    final row = ConstrainedBox(
+      constraints: TenturaSpacing.interactiveMinConstraints,
+      child: Padding(
+        padding: horizontal.add(
+          EdgeInsets.symmetric(vertical: verticalPadding ?? tt.tightGap),
+        ),
+        child: LayoutBuilder(builder: (_, constraints) => layout(constraints)),
+      ),
+    );
+    final onTap = this.onTap;
+    final interactiveRow = onTap == null
+        ? row
+        : InkWell(onTap: onTap, child: row);
+    return Semantics(
+      container: true,
+      selected: selected ? true : null,
+      label: semanticsLabel,
+      child: selected
+          ? Material(color: tt.selection, child: interactiveRow)
+          : interactiveRow,
+    );
+  }
+}

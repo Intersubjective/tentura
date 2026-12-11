@@ -15,7 +15,6 @@ import 'package:tentura/domain/entity/beacon_people_row.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/help_offer_end.dart';
-import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/beacon_view/domain/plan_assignable_people.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
@@ -24,7 +23,7 @@ import 'package:tentura/features/beacon_view/ui/dialog/help_offer_admission_reas
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/help_offer_role_label_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_accordion_sections.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
 import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
@@ -41,6 +40,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
+import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 import 'package:tentura/ui/widget/offer_accepted_event_subcard.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
@@ -388,7 +388,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
                   p.roomAccess == RoomAccessBits.admitted)
                 BeaconPeopleRow(
                   userId: p.userId,
-                  profile: Profile(id: p.userId, displayName: p.userTitle),
+                  profile: profileForBeaconParticipant(p),
                   participant: p,
                 ),
           ]
@@ -524,10 +524,11 @@ class BeaconPeopleTabBody extends StatelessWidget {
         // one (the author's own card) has nothing to edit or withdraw.
         onEdit: isMine && hasHelpOffer
             ? () async {
-                await beaconViewRunEditHelpOfferDialog(
+                await beaconViewRunOfferHelpDialog(
                   context,
                   beaconViewCubit,
                   l10n,
+                  edit: true,
                 );
               }
             : null,
@@ -1131,44 +1132,30 @@ class _ObserverActiveHelperTile extends StatelessWidget {
     final slugs = row.isAuthor
         ? const <String>[]
         : helpOfferTypeSlugs(helpType);
-    final nameRow = Row(
-      children: [
-        SelfAwareAvatar.medium(
-          profile: row.profile,
-          showAuthorStar: row.isAuthor,
-        ),
-        SizedBox(width: context.tt.rowGap),
-        Expanded(
-          child: Text(
-            name,
-            style: nameStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        if (hasPersonMenu) PersonMenuButton(personId: row.userId),
-      ],
-    );
-
     return PersonMenuGestures(
       enabled: hasPersonMenu,
       personId: row.userId,
-      child: TenturaTechCardStatic(
-        showShadow: true,
-        child: InkWell(
-          onTap: onOpenProfile,
-          borderRadius: BorderRadius.circular(TenturaRadii.card),
-          child: slugs.isEmpty
-              ? nameRow
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    nameRow,
-                    SizedBox(height: context.tt.tightGap),
-                    ForwardCapabilityChips(slugs: slugs),
-                  ],
-                ),
+      child: TenturaListRow(
+        selected: TenturaListDetailSelection.of(context) == row.userId,
+        verticalPadding: context.tt.cardPadding.top,
+        onTap: onOpenProfile,
+        leading: SelfAwareAvatar.medium(
+          profile: row.profile,
+          showAuthorStar: row.isAuthor,
         ),
+        title: Text(
+          name,
+          style: nameStyle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        supporting: slugs.isEmpty
+            ? null
+            : Padding(
+                padding: EdgeInsets.only(top: context.tt.tightGap),
+                child: ForwardCapabilityChips(slugs: slugs),
+              ),
+        trailing: hasPersonMenu ? PersonMenuButton(personId: row.userId) : null,
       ),
     );
   }

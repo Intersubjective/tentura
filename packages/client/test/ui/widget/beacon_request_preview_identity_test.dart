@@ -7,6 +7,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
+import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/widget/overlapping_people_avatars.dart';
 
@@ -102,7 +103,17 @@ void main() {
 
     // «By <you>» says nothing; the starred face pile still shows the author.
     expect(find.textContaining('By '), findsNothing);
-    expect(find.byType(OverlappingPeopleAvatars), findsOneWidget);
+    final pile = find.byType(BeaconInvolvedPeopleFacePile);
+    expect(pile, findsOneWidget);
+    expect(
+      find.descendant(of: pile, matching: find.byType(ProfileAuthorStarBadge)),
+      findsOneWidget,
+    );
+    final avatar = find.descendant(
+      of: pile,
+      matching: find.byType(TenturaAvatar),
+    );
+    expect(tester.widget<TenturaAvatar>(avatar).isSelf, isTrue);
   });
 
   testWidgets('desk and child share the same identity widget type', (

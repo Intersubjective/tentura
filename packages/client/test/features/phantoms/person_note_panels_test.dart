@@ -234,11 +234,12 @@ void main() {
               await panel.tap(tester, save);
               expect(wire.writes, isEmpty);
               expect(tester.takeException(), isNull);
-              expect(
-                panel.addNoteAction,
-                findsNothing,
-                reason: 'The existing private note is the account panel’s note',
-              );
+              expect(panel.addNoteAction, findsOneWidget);
+              expect(panel.fieldWithBody(''), findsNothing);
+              await panel.tap(tester, panel.addNoteAction);
+              expect(panel.fieldWithBody(''), findsOneWidget);
+              expect(field, findsOneWidget);
+              expect(wire.writes, isEmpty);
             },
             locale: locale,
             phone: true,
@@ -280,9 +281,8 @@ void main() {
           hasLength(2),
         );
         expect(panel.fieldWithBody(_editedMergedBody), findsOneWidget);
-        final offersEmptyNoteAfterReload = panel.addNoteAction
-            .evaluate()
-            .isNotEmpty;
+        expect(panel.addNoteAction, findsOneWidget);
+        expect(panel.fieldWithBody(''), findsNothing);
 
         // The server exposes no note on the next visit.
         wire.accountlessNote = null;
@@ -305,12 +305,6 @@ void main() {
           reason: 'Opening, editing, and reopening never write an account note',
         );
         expect(wire.writes, [expectedWrite]);
-        expect(
-          offersEmptyNoteAfterReload,
-          isFalse,
-          reason:
-              'The saved private note remains the account panel’s note on reopening',
-        );
       }, phone: true);
     });
   });

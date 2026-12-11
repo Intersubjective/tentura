@@ -478,7 +478,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(contextCubit.untrustCalls, 0);
       await tester.tap(
-        find.widgetWithText(TextButton, l10n.removeFromMyField),
+        find.widgetWithText(FilledButton, l10n.removeFromMyField),
       );
       await tester.pumpAndSettle();
       expect(contextCubit.untrustCalls, 1);

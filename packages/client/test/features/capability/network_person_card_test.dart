@@ -44,8 +44,10 @@ class _FakePresenceCubit implements PresenceCubit {
 
 Widget _wrap({
   required Profile profile,
+  bool selected = false,
   Profile viewer = const Profile(id: 'me', displayName: 'Me'),
 }) {
+  final card = NetworkPersonCard(profile: profile);
   return MaterialApp(
     locale: const Locale('en'),
     theme: TenturaTheme.light(),
@@ -60,7 +62,14 @@ Widget _wrap({
             BlocProvider<PresenceCubit>.value(value: _FakePresenceCubit()),
             BlocProvider(create: (_) => ScreenCubit.local()),
           ],
-          child: Scaffold(body: NetworkPersonCard(profile: profile)),
+          child: Scaffold(
+            body: selected
+                ? TenturaListDetailSelection(
+                    selectedId: profile.id,
+                    child: card,
+                  )
+                : card,
+          ),
         ),
       ),
     ),
@@ -68,6 +77,32 @@ Widget _wrap({
 }
 
 void main() {
+  testWidgets('the selected person uses the shared row selection fill', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        profile: const Profile(id: 'U-peer', displayName: 'Alice'),
+        selected: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final row = find.byType(TenturaListRow);
+    expect(row, findsOneWidget);
+    expect(tester.widget<TenturaListRow>(row).selected, isTrue);
+    final fill = tester.element(row).tt.selection;
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.color == fill,
+        ),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('shows nickname, then canonical, then trust', (tester) async {
     await tester.pumpWidget(
       _wrap(

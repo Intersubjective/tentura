@@ -1,0 +1,5 @@
+Analyzing client...
+
+   info - lib/features/example/ui/widget/example.dart:3:7 - `_FixtureSectionHeader` looks like a second `TenturaSectionHeader`: extend `TenturaSectionHeader` (a parameter, a slot or a named constructor) instead. - no_parallel_design_system_widget
+
+1 issue found.

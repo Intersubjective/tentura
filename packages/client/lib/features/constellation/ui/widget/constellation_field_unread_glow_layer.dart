@@ -20,7 +20,7 @@ const kConstellationFieldUnreadFadeDuration = Duration(milliseconds: 300);
 /// Baked radial sprite diameter in px (no per-node [MaskFilter.blur]).
 const kConstellationFieldUnreadGlowSpriteSize = 128.0;
 
-/// Resolves glow tint: the author's first own-tag accent, else [TenturaTokens.attentionHighlight].
+/// Resolves glow tint: the author's first own-tag accent, else [TenturaTokens.info].
 Color constellationFieldUnreadGlowColor({
   required PeopleTagsCase? tags,
   required String authorId,
@@ -38,7 +38,7 @@ Color constellationFieldUnreadGlowColor({
       }
     }
   }
-  return tt.attentionHighlight;
+  return tt.info;
 }
 
 /// Shared white radial sprite, tinted at draw time: additive on dark, [BlendMode.srcIn]
@@ -234,7 +234,7 @@ class _ConstellationFieldUnreadGlowLayerState
             alphaDark: tt.fieldUnreadGlowAlphaDark,
             alphaLight: tt.fieldUnreadGlowAlphaLight,
             unreadDotSize: tt.unreadDotSize,
-            unreadDotColor: tt.info,
+            unreadDotColor: tt.onNeutralCounter,
             isDark: isDark,
             highContrast: highContrast,
             textDirection: Directionality.of(context),
@@ -410,13 +410,13 @@ class ConstellationFieldUnreadGlowSwatch extends StatelessWidget {
                 glowSites: const {
                   'swatch': (authorId: 'author', opacity: 1),
                 },
-                colorForAuthor: (_) => tt.attentionHighlight,
+                colorForAuthor: (_) => tt.info,
                 atlas: ConstellationFieldUnreadGlowAtlas.instance,
                 spread: tt.fieldUnreadGlowSpread,
                 alphaDark: tt.fieldUnreadGlowAlphaDark,
                 alphaLight: tt.fieldUnreadGlowAlphaLight,
                 unreadDotSize: tt.unreadDotSize,
-                unreadDotColor: tt.info,
+                unreadDotColor: tt.onNeutralCounter,
                 isDark: scheme.brightness == Brightness.dark,
                 highContrast: false,
                 pulseBoost: 1,

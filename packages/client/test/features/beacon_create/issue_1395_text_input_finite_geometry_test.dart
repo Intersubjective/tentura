@@ -158,6 +158,17 @@ void main() {
             of: _sheet(),
             matching: find.byKey(CapabilitySearchField.fieldKey),
           );
+          await tester.scrollUntilVisible(
+            search,
+            64,
+            scrollable: find
+                .descendant(
+                  of: _sheet(),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+          await tester.pumpAndSettle();
           await tester.tap(search);
           await tester.pump();
           assertEditableGeometryFinite(tester, search);

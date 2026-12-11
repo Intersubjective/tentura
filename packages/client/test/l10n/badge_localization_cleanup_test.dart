@@ -24,15 +24,17 @@ Iterable<File> _dartFiles(String directory) => Directory(directory)
     .where((file) => file.path.endsWith('.dart'));
 
 class _LocalizationReferences extends RecursiveAstVisitor<void> {
-  final keys = <String>{};
+  _LocalizationReferences(this.remaining);
+
+  final Set<String> remaining;
 
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (!remaining.contains(node.name)) return;
     final library = node.element?.library?.uri;
     if (library != null && library.path.startsWith('tentura/ui/l10n/l10n')) {
-      keys.add(node.name);
+      remaining.remove(node.name);
     }
-    super.visitSimpleIdentifier(node);
   }
 }
 
@@ -40,6 +42,37 @@ Future<Set<String>> _referencesUsedByApp(
   Iterable<File> sources,
   Set<String> messageKeys,
 ) async {
+  final identifier = RegExp(r'\b[a-zA-Z_]\w*\b');
+  final localizationAccess = RegExp(
+    r'\b(?:l10n|L10n\.of\([^)]*\))\s*\??\.\s*([a-zA-Z_]\w*)',
+  );
+  final candidates = <({String path, Set<String> keys, int priority})>[];
+  for (final file in sources) {
+    final source = file.readAsStringSync();
+    final keys = identifier
+        .allMatches(source)
+        .map((match) => match[0]!)
+        .where(messageKeys.contains)
+        .toSet();
+    if (keys.isEmpty) continue;
+    final likelyKeys = localizationAccess
+        .allMatches(source)
+        .map((match) => match[1]!)
+        .where(keys.contains)
+        .toSet();
+    candidates.add((
+      path: file.absolute.path,
+      keys: keys,
+      priority: likelyKeys.length,
+    ));
+  }
+  // Resolve likely localization users first so common names can be ruled out
+  // cheaply in later files. Every candidate can still prove an unseen key.
+  candidates.sort((a, b) {
+    final priority = b.priority.compareTo(a.priority);
+    return priority == 0 ? a.path.compareTo(b.path) : priority;
+  });
+
   final flutter = Process.runSync('which', ['flutter']);
   expect(flutter.exitCode, 0, reason: flutter.stderr.toString());
   final executable = File((flutter.stdout as String).trim());
@@ -50,18 +83,10 @@ Future<Set<String>> _referencesUsedByApp(
     sdkPath: '$bin/cache/dart-sdk',
   );
   try {
-    final visitor = _LocalizationReferences();
-    final identifier = RegExp(r'\b[a-zA-Z_]\w*\b');
-    for (final file in sources) {
-      // Resolve only files that could prove a use we have not seen yet.
-      final couldUseMessage = identifier
-          .allMatches(file.readAsStringSync())
-          .any((match) {
-            final name = match[0]!;
-            return messageKeys.contains(name) && !visitor.keys.contains(name);
-          });
-      if (!couldUseMessage) continue;
-      final path = file.absolute.path;
+    final remaining = {...messageKeys};
+    final visitor = _LocalizationReferences(remaining);
+    for (final (:path, :keys, priority: _) in candidates) {
+      if (!keys.any(remaining.contains)) continue;
       final result = await collection
           .contextFor(path)
           .currentSession
@@ -69,7 +94,7 @@ Future<Set<String>> _referencesUsedByApp(
       expect(result, isA<ResolvedUnitResult>(), reason: 'Resolve $path');
       (result as ResolvedUnitResult).unit.accept(visitor);
     }
-    return visitor.keys;
+    return messageKeys.difference(remaining);
   } finally {
     await collection.dispose();
   }

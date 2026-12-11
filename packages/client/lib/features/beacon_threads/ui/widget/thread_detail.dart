@@ -124,7 +124,7 @@ class ThreadDetailColumnChrome extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(
-            bottom: BorderSide(color: scheme.outlineVariant),
+            bottom: BorderSide(color: tt.divider),
           ),
         ),
         child: Padding(

@@ -24,7 +24,7 @@ class ConstellationRearrangePreviewBar extends StatelessWidget {
     final theme = Theme.of(context);
     final summary = Text(
       l10n.constellationRearrangePreview(movingCount),
-      style: TenturaText.status(theme.colorScheme.onSecondaryContainer),
+      style: TenturaText.status(theme.colorScheme.onPrimaryContainer),
     );
     final actions = [
       TextButton(
@@ -39,7 +39,7 @@ class ConstellationRearrangePreviewBar extends StatelessWidget {
       ),
     ];
     return Material(
-      color: theme.colorScheme.secondaryContainer,
+      color: theme.colorScheme.primaryContainer,
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: tt.screenHPadding,

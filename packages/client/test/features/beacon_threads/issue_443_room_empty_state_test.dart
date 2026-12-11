@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import 'support/room_body_harness.dart';
 
@@ -134,8 +136,16 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('room load failed'), findsOneWidget);
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.byType(ScreenLoadErrorPanel), findsOneWidget);
+      expect(find.text(l10n.screenLoadErrorUnknownTitle), findsOneWidget);
+      expect(find.text(l10n.myWorkRetry), findsOneWidget);
+      expect(find.text('room load failed'), findsNothing);
       expect(find.textContaining('No messages yet'), findsNothing);
+
+      await tester.tap(find.text(l10n.beaconDetailsSection));
+      await tester.pumpAndSettle();
+      expect(find.text('room load failed'), findsOneWidget);
     });
   });
 }

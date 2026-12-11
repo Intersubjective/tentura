@@ -14,7 +14,7 @@ import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_presence_dot.dart';
 
-/// Canonical avatar size buckets (responsive via [TenturaTokens] except [big]).
+/// Canonical avatar size buckets (responsive via [TenturaTokens]).
 enum TenturaAvatarSize {
   big,
   medium,
@@ -25,17 +25,11 @@ enum TenturaAvatarSize {
 /// MeritRank sector threshold for rating arcs (matches root `kRatingSector`).
 const int kAvatarRatingSector = 100 ~/ 4;
 
-/// Fixed diameter for [TenturaAvatarSize.big] (profile hero).
-///
-/// 120 rather than 160: with initials (most people have no photo) a 160 disc
-/// dominated the profile and pushed the actions below the fold (#210).
+/// Reference diameter for callers that explicitly request a fixed size.
 const double kTenturaAvatarBigSize = 120;
 
-/// Surface-coloured ring separating overlapped faces in a facepile.
-const double kTenturaAvatarStackRing = 1.5;
-
-/// Default list-row avatar diameter ([TenturaAvatarSize.medium] on compact).
-const double kTenturaAvatarDefaultMedium = 40;
+/// Card-coloured ring separating overlapped faces in a facepile.
+const double kTenturaAvatarStackRing = 2;
 
 /// Circular profile avatar with optional identity and presence decorations.
 class TenturaAvatar extends StatelessWidget {
@@ -49,6 +43,7 @@ class TenturaAvatar extends StatelessWidget {
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.showPhotoHairline = false,
     this.imageBuilder,
     this.onTap,
   });
@@ -61,10 +56,11 @@ class TenturaAvatar extends StatelessWidget {
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.showPhotoHairline = false,
     this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.big,
-       size = kTenturaAvatarBigSize;
+       size = null;
 
   const TenturaAvatar.medium({
     required this.profile,
@@ -75,6 +71,7 @@ class TenturaAvatar extends StatelessWidget {
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.showPhotoHairline = false,
     this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.medium;
@@ -88,6 +85,7 @@ class TenturaAvatar extends StatelessWidget {
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.showPhotoHairline = false,
     this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.small;
@@ -101,6 +99,7 @@ class TenturaAvatar extends StatelessWidget {
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
+    this.showPhotoHairline = false,
     this.imageBuilder,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.tiny;
@@ -115,6 +114,9 @@ class TenturaAvatar extends StatelessWidget {
   final bool meritDebugChrome;
   final bool isOnline;
   final BoxFit boxFit;
+
+  /// Adds the photo hairline when the profile has a photo.
+  final bool showPhotoHairline;
 
   /// Builds a replacement image inside the avatar, using the usual image or
   /// initials as a fallback.
@@ -136,7 +138,7 @@ class TenturaAvatar extends StatelessWidget {
   static double resolveSize(BuildContext context, TenturaAvatarSize bucket) {
     final tt = context.tt;
     return switch (bucket) {
-      TenturaAvatarSize.big => kTenturaAvatarBigSize,
+      TenturaAvatarSize.big => tt.avatarBigSize,
       TenturaAvatarSize.medium => tt.avatarSize,
       TenturaAvatarSize.small => tt.metadataAvatarSize,
       TenturaAvatarSize.tiny => tt.avatarTinySize,
@@ -148,7 +150,6 @@ class TenturaAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
     final s = _effectiveSize(context);
     final cache = s.ceil();
     final initials = initialsForProfile(profile);
@@ -167,22 +168,23 @@ class TenturaAvatar extends StatelessWidget {
           );
 
     final buildImage = imageBuilder;
-    Widget inner = ClipOval(
-      child: Container(
-        width: s,
-        height: s,
+    var content = buildImage == null
+        ? avatarCore
+        : LayoutBuilder(
+            builder: (_, constraints) =>
+                buildImage(constraints.maxWidth, avatarCore),
+          );
+    if (showPhotoHairline && profile.hasAvatar) {
+      content = DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: tt.border),
+          border: Border.all(color: context.tt.photoHairline),
         ),
-        child: buildImage == null
-            ? avatarCore
-            : LayoutBuilder(
-                builder: (_, constraints) =>
-                    buildImage(constraints.maxWidth, avatarCore),
-              ),
-      ),
-    );
+        child: content,
+      );
+    }
+    Widget inner = ClipOval(child: content);
 
     if (meritDebugChrome) {
       final scheme = Theme.of(context).colorScheme;
@@ -467,16 +469,27 @@ class ProfileAvatarInitials extends StatelessWidget {
         : context.palette.avatarHueFor(key);
     // #808: a size that changes every frame means new FreeType work every
     // frame; see kForceSingleThreadedSkwasm (hook/build/versioned_web_assets.dart).
-    final fontSize = size * 0.38;
+    final fontSize = switch (size) {
+      < 32 => size * 0.38,
+      <= 40 => 14.0,
+      _ => size * 0.35,
+    };
     return ColoredBox(
       color: swatch.container,
       child: Center(
-        child: Text(
-          lettering,
-          maxLines: 1,
-          style: TenturaText.bodySmall(swatch.onContainer).copyWith(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w600,
+        // Fit the scaled text in the square inscribed in the circle so the
+        // clip cannot cut off wide initials or combining marks at its corners.
+        child: SizedBox.square(
+          dimension: size * sqrt1_2,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              lettering,
+              maxLines: 1,
+              style: TenturaText.command(swatch.onContainer).copyWith(
+                fontSize: fontSize,
+              ),
+            ),
           ),
         ),
       ),
@@ -484,20 +497,24 @@ class ProfileAvatarInitials extends StatelessWidget {
   }
 }
 
-/// Bottom-right star badge for beacon author avatars (HUD, stacks, tiles).
+/// Top-end star badge for beacon author avatars (HUD, stacks, tiles).
 class ProfileAuthorStarBadge extends StatelessWidget {
   const ProfileAuthorStarBadge({
     required this.avatarSize,
+    this.slotEnd = 0,
     super.key,
   });
 
   final double avatarSize;
 
+  /// Distance from the avatar's end edge to the enclosing stack's end edge.
+  final double slotEnd;
+
   @override
   Widget build(BuildContext context) {
     final iconSize = avatarSize * 0.5;
     return PositionedDirectional(
-      end: -2,
+      end: slotEnd - 2,
       top: -2,
       child: Icon(
         Icons.star_rounded,
@@ -712,8 +729,7 @@ class _AvatarBadgePainter extends CustomPainter {
       oldDelegate.isMutualFriend != isMutualFriend;
 }
 
-/// Wraps a facepile slot in a ring of [ringColor], drawn outside the avatar
-/// so the stack keeps its geometry while overlapped faces stay separate.
+/// Separates overlapped faces with an inset ring of [ringColor].
 class TenturaAvatarStackRing extends StatelessWidget {
   const TenturaAvatarStackRing({
     required this.child,
@@ -732,9 +748,8 @@ class TenturaAvatarStackRing extends StatelessWidget {
     decoration: BoxDecoration(
       shape: BoxShape.circle,
       border: Border.all(
-        color: ringColor ?? context.tt.surface,
+        color: ringColor ?? context.tt.card,
         width: kTenturaAvatarStackRing,
-        strokeAlign: BorderSide.strokeAlignOutside,
       ),
     ),
     child: child,

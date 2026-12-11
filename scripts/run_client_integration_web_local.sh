@@ -5,10 +5,11 @@
 # Usage:
 #   ./scripts/run_client_integration_web_local.sh                 # all tests
 #   ./scripts/run_client_integration_web_local.sh integration_test/request_lifecycle_create_forward_inbox_test.dart
+#   ./scripts/run_client_integration_web_local.sh --browser-dimension WIDTHxHEIGHT integration_test/...
 #   TENTURA_WEB_E2E_WASM=1 ./scripts/run_client_integration_web_local.sh ...   # wasm build behind Caddy
 #
 # Two modes:
-#   default  dart2js debug build; Chrome opens the app on flutter drive's dev
+#   default  DDC debug build; Chrome opens the app on flutter drive's dev
 #            server (http://localhost:8888), which proxies the API itself.
 #            Caddy is not involved.
 #   TENTURA_WEB_E2E_WASM=1
@@ -87,6 +88,20 @@ CADDY_PORT=9443
 log() { printf '\n[integration] %s\n' "$*"; }
 die() { echo "[integration] ERROR: $*" >&2; exit 1; }
 
+if [[ "${1:-}" == --browser-dimension || "${1:-}" == --browser-dimension=* ]]; then
+  dimension_arg="$1"
+  shift
+  if [[ "$dimension_arg" == --browser-dimension ]]; then
+    [[ $# -gt 0 ]] || die "--browser-dimension expects WIDTHxHEIGHT"
+    BROWSER_DIMENSION="$1"
+    shift
+  else
+    BROWSER_DIMENSION="${dimension_arg#*=}"
+  fi
+  [[ "$BROWSER_DIMENSION" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]] ||
+    die "--browser-dimension expects WIDTHxHEIGHT"
+fi
+
 # An explicit wait lets Bash handle the deadline while a step is blocked.
 STEP_PID=""
 STEP_OUTPUT_FILE=""
@@ -115,19 +130,6 @@ cleanup_step() {
 }
 trap cleanup_step EXIT
 STEP_OUTPUT_FILE=$(mktemp)
-
-# Run inside scripts/run_with_test_cleanup.sh the wrapper points POSTGRES_* at
-# the RAM-backed `postgres-test` (127.0.0.1:5433). tentura-server would then
-# write there while the compose `hasura` keeps reading the dev `postgres`
-# (:5432), so every app read through Hasura misses rows the server just wrote
-# (tentura-zzla.25, 2026-11-14). Drop only the wrapper's own default; an
-# explicit other target (perf copies etc.) is kept, TENTURA_TEST_PG=shared
-# already means "no wrapper default".
-if [[ -n "${TENTURA_TEST_CLEANUP_RUN:-}" && "${POSTGRES_HOST:-}" == 127.0.0.1 &&
-      "${POSTGRES_PORT:-}" == 5433 && -z "${POSTGRES_DBNAME:-}" ]]; then
-  echo "[integration] ignoring the test wrapper's POSTGRES_HOST/PORT (postgres-test): Hasura reads the dev DB" >&2
-  unset POSTGRES_HOST POSTGRES_PORT
-fi
 
 # --- 0. env & QA token -------------------------------------------------------
 ENV_FILE="$ROOT/.env"
@@ -181,7 +183,10 @@ cleanup_server() {
 trap 'cleanup_server; cleanup_step' EXIT
 if ! run_step curl -sf -m 3 http://127.0.0.1:2080/health >/dev/null 2>&1; then
   log "starting tentura-server (log: $SERVER_LOG)"
-  nohup "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
+  # Hasura reads the local dev database. Use the same target from .env for
+  # the API, rather than a test database inherited from the caller.
+  nohup env -u POSTGRES_HOST -u POSTGRES_PORT -u POSTGRES_DBNAME \
+    "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
   STARTED_SERVER=$!
   for _ in $(seq 1 60); do
     run_step curl -sf -m 2 http://127.0.0.1:2080/health >/dev/null 2>&1 && break
@@ -259,6 +264,7 @@ reap_leaked_browsers() {
 
 STARTED_CADDY=""
 STARTED_CHROMEDRIVER=""
+DEBUG_ENTRYPOINT=""
 cleanup() {
   if [[ -n "$STARTED_CADDY" ]]; then
     kill "$STARTED_CADDY" >/dev/null 2>&1 || true
@@ -270,6 +276,9 @@ cleanup() {
   reap_leaked_browsers
   cleanup_server
   cleanup_step
+  if [[ -n "$DEBUG_ENTRYPOINT" ]]; then
+    rm -f -- "$DEBUG_ENTRYPOINT"
+  fi
 }
 trap cleanup EXIT
 
@@ -354,7 +363,7 @@ fi
 if [[ "$WASM_MODE" == "1" ]]; then
   log "mode: --wasm (skwasm) via Caddy $CADDY_ORIGIN/, defines $DEFINES_FILE"
 else
-  log "mode: dart2js debug on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
+  log "mode: DDC debug on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
 fi
 
 cd "$CLIENT_DIR"
@@ -370,6 +379,9 @@ for target in "${TARGETS[@]}"; do
       # Asserts the compact nested-route/browser-history contract.
       integration_test/request_threads_navigation_test.dart)
         browser_dimension="390x844" ;;
+      # Field sheet geometry is pinned to a 375x667 logical viewport.
+      integration_test/constellation_sheet_frames_web_test.dart)
+        browser_dimension="375x810" ;;
       # Asserts a 375x667 app viewport; headless Chrome's toolbar takes 139 px.
       integration_test/constellation_add_person_gestures_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
@@ -377,6 +389,10 @@ for target in "${TARGETS[@]}"; do
       integration_test/constellation_placeholder_map_accessibility_phone_test.dart | \
       integration_test/constellation_placeholder_tag_focus_phone_test.dart | \
       integration_test/constellation_trust_chain_edges_phone_test.dart)
+        browser_dimension="375x806" ;;
+      # Exercise the recipient picker and Inbox delivery at a 375x667 viewport.
+      integration_test/request_lifecycle_create_forward_inbox_test.dart | \
+      integration_test/forward_picker_capability_chips_web_test.dart)
         browser_dimension="375x806" ;;
       # Asserts a 375x667 app viewport for Russian fact history.
       integration_test/fact_history_phone_web_test.dart)
@@ -401,11 +417,37 @@ for target in "${TARGETS[@]}"; do
       die "joined-card fixture setup failed"
     fixture_defines+=(--dart-define="QA_JOINED_PHONE_OWNER=$STEP_OUTPUT")
   fi
+  driver=test_driver/integration_test.dart
+  case "$target" in
+    integration_test/tentura_text_prompt_multiline_web_test.dart)
+      driver=test_driver/tentura_text_prompt_multiline_web.dart ;;
+    integration_test/constellation_sheet_frames_web_test.dart)
+      driver=test_driver/constellation_sheet_frames_web.dart ;;
+  esac
+  drive_target="$target"
+  build_mode=()
+  if [[ "$WASM_MODE" == "0" ]]; then
+    # Flutter's debug web compiler uses the target's parent as a virtual
+    # source root. Point it at the client root so both integration_test/
+    # and test/ (including relative imports between them) are visible.
+    relative_target=$(realpath -m --relative-to="$CLIENT_DIR" -- "$target")
+    target_uri=$(jq -nr --arg path "$relative_target" '$path | split("/") | map(@uri) | join("/")')
+    DEBUG_ENTRYPOINT=$(mktemp "$CLIENT_DIR/tentura_web_e2e_XXXXXXXX.dart")
+    printf "export '%s' show main;\n" "$target_uri" >"$DEBUG_ENTRYPOINT"
+    drive_target="${DEBUG_ENTRYPOINT##*/}"
+  else
+    case "$target" in
+      integration_test/sheet_pilot_interaction_web_test.dart | \
+      integration_test/constellation_sheet_frames_web_test.dart)
+        build_mode+=(--profile) ;;
+    esac
+  fi
   log "=== flutter drive: $target (browser $browser_dimension)"
   if run_step bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
+    "${build_mode[@]}" \
     ${MODE_FLAGS[@]+"${MODE_FLAGS[@]}"} \
-    --driver=test_driver/integration_test.dart \
-    --target="$target" \
+    --driver="$driver" \
+    --target="$drive_target" \
     -d web-server \
     --browser-name=chrome \
     ${DRIVE_BROWSER_FLAGS[@]+"${DRIVE_BROWSER_FLAGS[@]}"} \
@@ -418,6 +460,10 @@ for target in "${TARGETS[@]}"; do
   else
     log "FAIL: $target"
     FAILED+=("$target")
+  fi
+  if [[ -n "$DEBUG_ENTRYPOINT" ]]; then
+    rm -f -- "$DEBUG_ENTRYPOINT"
+    DEBUG_ENTRYPOINT=""
   fi
 done
 

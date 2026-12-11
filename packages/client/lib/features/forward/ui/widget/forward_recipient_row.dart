@@ -1,17 +1,16 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/domain/capability/capability_group.dart';
 import 'package:tentura/domain/contacts/contact_name_overlay.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
@@ -139,9 +138,34 @@ class ForwardRecipientRow extends StatelessWidget {
           context.read<ProfileCubit>().state.profile.id,
         );
     final requiredSet = {
-      for (final s in requiredCapabilitySlugs)
-        if (s.trim().isNotEmpty) s.trim(),
+      for (final slug in requiredCapabilitySlugs)
+        if (slug.trim().isNotEmpty) slug.trim(),
     };
+    final capabilityHints =
+        showPresenceLine && candidate.topCapabilities.isNotEmpty
+        ? Wrap(
+            spacing: tt.iconTextGap,
+            runSpacing: tt.tightGap,
+            children: [
+              for (final rawSlug in candidate.topCapabilities)
+                if (CapabilityTag.fromSlug(rawSlug.trim()) case final tag?)
+                  _capabilityHint(
+                    context,
+                    l10n,
+                    tag,
+                    matchesNeed: requiredSet.contains(tag.slug),
+                  ),
+            ],
+          )
+        : null;
+    final lineageBadge = candidate.lineageGroup == null
+        ? null
+        : TenturaToneChip(
+            label: l10n.beaconLineageForwardBadge,
+            tone: TenturaTone.info,
+            icon: Icons.history,
+            outlined: true,
+          );
 
     Widget? editForwardButton;
     Widget? cancelForwardButton;
@@ -219,6 +243,8 @@ class ForwardRecipientRow extends StatelessWidget {
         nameBaseStyle: nameBaseStyle,
         hasPersonMenu: hasPersonMenu,
         requiredSet: requiredSet,
+        capabilityHints: capabilityHints,
+        lineageBadge: lineageBadge,
         displayName: displayName,
         editForwardButton: editForwardButton,
         cancelForwardButton: cancelForwardButton,
@@ -234,7 +260,7 @@ class ForwardRecipientRow extends StatelessWidget {
         identifier: TestIds.forwardRecipient(candidate.id),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            vertical: tt.rowGap,
+            vertical: tt.rowGap / 2,
             horizontal: tt.screenHPadding,
           ),
           child: Row(
@@ -300,36 +326,13 @@ class ForwardRecipientRow extends StatelessWidget {
                                   SizedBox(height: tt.tightGap),
                                   forwardManageActionsRow(),
                                 ],
-                                if (showPresenceLine &&
-                                    candidate.topCapabilities.isNotEmpty) ...[
+                                if (capabilityHints != null) ...[
                                   SizedBox(height: tt.tightGap),
-                                  Wrap(
-                                    spacing: tt.iconTextGap,
-                                    runSpacing: tt.tightGap,
-                                    children: [
-                                      for (final slug
-                                          in candidate.topCapabilities)
-                                        if (CapabilityTag.fromSlug(
-                                              slug.trim(),
-                                            )
-                                            case final tag?)
-                                          _CapabilityHintChip(
-                                            label: tag.labelOf(l10n),
-                                            icon: tag.icon,
-                                            group: tag.group,
-                                            matchesNeed: requiredSet.contains(
-                                              slug.trim(),
-                                            ),
-                                            matchSemanticsLabel: l10n
-                                                .forwardRecipientCapabilityMatchesNeed,
-                                            tt: tt,
-                                          ),
-                                    ],
-                                  ),
+                                  capabilityHints,
                                 ],
-                                if (candidate.lineageGroup != null) ...[
+                                if (lineageBadge != null) ...[
                                   SizedBox(height: tt.tightGap * 2),
-                                  _LineageMemoryBadge(l10n: l10n, tt: tt),
+                                  lineageBadge,
                                   TenturaStatusText(
                                     lineageReasonLabel(
                                       l10n,
@@ -426,6 +429,8 @@ class ForwardRecipientRow extends StatelessWidget {
     required TextStyle nameBaseStyle,
     required bool hasPersonMenu,
     required Set<String> requiredSet,
+    required Widget? capabilityHints,
+    required Widget? lineageBadge,
     required String displayName,
     required Widget? editForwardButton,
     required Widget? cancelForwardButton,
@@ -436,7 +441,6 @@ class ForwardRecipientRow extends StatelessWidget {
   }) {
     final compactPhone = context.windowClass == WindowClass.compact;
     final leadingCheckbox = compactPhone;
-
     Widget nameLine(ProfileState profileState) {
       final displayProfile = profileWithContactOverlay(candidate.profile);
       return Text(
@@ -487,29 +491,13 @@ class ForwardRecipientRow extends StatelessWidget {
             SizedBox(height: tt.tightGap),
             forwardManageActionsRow(),
           ],
-          if (showPresenceLine && candidate.topCapabilities.isNotEmpty) ...[
+          if (capabilityHints != null) ...[
             SizedBox(height: tt.tightGap),
-            Wrap(
-              spacing: tt.iconTextGap,
-              runSpacing: tt.tightGap,
-              children: [
-                for (final slug in candidate.topCapabilities)
-                  if (CapabilityTag.fromSlug(slug.trim()) case final tag?)
-                    _CapabilityHintChip(
-                      label: tag.labelOf(l10n),
-                      icon: tag.icon,
-                      group: tag.group,
-                      matchesNeed: requiredSet.contains(slug.trim()),
-                      matchSemanticsLabel:
-                          l10n.forwardRecipientCapabilityMatchesNeed,
-                      tt: tt,
-                    ),
-              ],
-            ),
+            capabilityHints,
           ],
-          if (candidate.lineageGroup != null) ...[
+          if (lineageBadge != null) ...[
             SizedBox(height: tt.tightGap * 2),
-            _LineageMemoryBadge(l10n: l10n, tt: tt),
+            lineageBadge,
             TenturaStatusText(
               lineageReasonLabel(
                 l10n,
@@ -552,17 +540,30 @@ class ForwardRecipientRow extends StatelessWidget {
       child: InkWell(
         key: TestIds.key(TestIds.forwardRecipient(candidate.id)),
         onTap: checkboxEnabled ? onToggle : null,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final avatar = InkWell(
               onTap: onOpenDetails,
               customBorder: const CircleBorder(),
               child: SelfAwareAvatar.medium(profile: candidate.profile),
-            ),
-            SizedBox(width: tt.avatarTextGap),
-            Expanded(child: metaColumn()),
-          ],
+            );
+            final metadata = metaColumn();
+            if (constraints.maxWidth < tt.avatarSize * 2 + tt.avatarTextGap) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: tt.tightGap,
+                children: [avatar, metadata],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                avatar,
+                SizedBox(width: tt.avatarTextGap),
+                Expanded(child: metadata),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -572,7 +573,7 @@ class ForwardRecipientRow extends StatelessWidget {
         identifier: TestIds.forwardRecipient(candidate.id),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            vertical: tt.rowGap,
+            vertical: tt.rowGap / 2,
             horizontal: tt.screenHPadding,
           ),
           child: Row(
@@ -682,14 +683,6 @@ class _Line2Content extends StatelessWidget {
   final TenturaTokens tt;
   final ThemeData theme;
 
-  Color _toneColor(TenturaTone tone) => switch (tone) {
-    TenturaTone.neutral => tt.textMuted,
-    TenturaTone.info => tt.info,
-    TenturaTone.good => tt.good,
-    TenturaTone.warn => tt.warn,
-    TenturaTone.danger => tt.danger,
-  };
-
   @override
   Widget build(BuildContext context) {
     if (line2.tierEvidenceLabel != null) {
@@ -725,7 +718,7 @@ class _Line2Content extends StatelessWidget {
             ShowMoreText(
               line2.relationLabel!,
               style: TenturaText.status(
-                _toneColor(line2.relationTone ?? TenturaTone.neutral),
+                tenturaToneColor(tt, line2.relationTone ?? TenturaTone.neutral),
               ),
               colorClickableText: theme.colorScheme.primary,
               trimLines: 1,
@@ -773,22 +766,23 @@ class _ForwardReadReceipt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final primary = Theme.of(context).colorScheme.primary;
-    final isRead = readAt != null;
+    final readAt = this.readAt;
     final icon = Icon(
-      isRead ? Icons.done_all : Icons.done,
+      readAt != null ? Icons.done_all : Icons.done,
       size: tt.iconSize * 0.65,
-      color: isRead ? primary : tt.textMuted,
+      color: readAt != null ? primary : tt.textMuted,
     );
-    if (!isRead) {
+    if (readAt == null) {
       return Tooltip(
         message: l10n.forwardStatusNotYetSeen,
         child: icon,
       );
     }
     final locale = Localizations.localeOf(context);
-    final formatted = DateFormat.yMMMd(
-      locale.toString(),
-    ).add_jm().format(readAt!.toLocal());
+    final formatted = formatDateWithYearAndTime(
+      readAt,
+      locale: locale.toString(),
+    );
     return Tooltip(
       message: l10n.forwardStatusSeenAt(formatted),
       child: icon,
@@ -796,75 +790,33 @@ class _ForwardReadReceipt extends StatelessWidget {
   }
 }
 
-class _CapabilityHintChip extends StatelessWidget {
-  const _CapabilityHintChip({
-    required this.label,
-    required this.icon,
-    required this.group,
-    required this.matchesNeed,
-    required this.matchSemanticsLabel,
-    required this.tt,
-  });
-
-  final String label;
-  final IconData icon;
-  final CapabilityGroup group;
-  final bool matchesNeed;
-  final String matchSemanticsLabel;
-  final TenturaTokens tt;
-
-  @override
-  Widget build(BuildContext context) {
-    final swatch = context.capabilityColors.swatchFor(group);
-    final fg = matchesNeed ? tt.good : swatch.onContainer;
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: tt.iconSize * 0.65, color: fg),
-        SizedBox(width: tt.iconTextGap),
-        Flexible(
-          child: Text(
-            matchesNeed ? '★ $label' : label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.labelSmall(fg),
-          ),
-        ),
-      ],
+Widget _capabilityHint(
+  BuildContext context,
+  L10n l10n,
+  CapabilityTag tag, {
+  required bool matchesNeed,
+}) {
+  final label = tag.labelOf(l10n);
+  if (!matchesNeed) {
+    return TenturaToneChip.plain(
+      label: label,
+      icon: tag.icon,
+      color: context.capabilityColors.swatchFor(tag.group).onContainer,
+      semanticsLabel: label,
     );
-
-    Widget content = row;
-    if (matchesNeed) {
-      content = Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.iconTextGap,
-          vertical: tt.tightGap,
-        ),
-        decoration: BoxDecoration(
-          color: tt.good.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-          border: Border.all(
-            color: tt.good.withValues(alpha: 0.45),
-          ),
-        ),
-        child: row,
-      );
-    }
-
-    content = Semantics(
-      container: true,
-      label: matchesNeed ? '$matchSemanticsLabel: $label' : label,
-      child: content,
-    );
-
-    if (matchesNeed) {
-      return Tooltip(
-        message: matchSemanticsLabel,
-        child: content,
-      );
-    }
-    return content;
   }
+  final matchLabel = l10n.forwardRecipientCapabilityMatchesNeed;
+  return Tooltip(
+    message: matchLabel,
+    excludeFromSemantics: true,
+    child: TenturaToneChip(
+      label: '★ $label',
+      tone: TenturaTone.good,
+      icon: tag.icon,
+      outlined: true,
+      semanticsLabel: '$matchLabel: $label',
+    ),
+  );
 }
 
 class _ForwardRowCheckbox extends StatelessWidget {
@@ -931,43 +883,6 @@ class _ForwardRowCheckbox extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _LineageMemoryBadge extends StatelessWidget {
-  const _LineageMemoryBadge({required this.l10n, required this.tt});
-
-  final L10n l10n;
-  final TenturaTokens tt;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: tt.iconTextGap,
-        vertical: tt.tightGap,
-      ),
-      decoration: BoxDecoration(
-        color: tt.info.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(TenturaRadii.avatar),
-        border: Border.all(color: tt.info.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.history, size: tt.iconSize * 0.65, color: tt.info),
-          SizedBox(width: tt.iconTextGap),
-          Flexible(
-            child: Text(
-              l10n.beaconLineageForwardBadge,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TenturaText.labelSmall(tt.info),
-            ),
-          ),
-        ],
       ),
     );
   }

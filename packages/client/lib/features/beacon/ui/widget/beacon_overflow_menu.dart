@@ -9,32 +9,6 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
-Widget _beaconOverflowMenuRow(
-  BuildContext context,
-  IconData icon,
-  String label, {
-  bool destructive = false,
-}) {
-  final scheme = Theme.of(context).colorScheme;
-  final tt = context.tt;
-  // Destructive rows read as such at a glance (UI review #200); the rest
-  // keep a muted glyph so the label leads.
-  final fg = destructive ? scheme.error : scheme.onSurface;
-  return Row(
-    children: [
-      Icon(
-        icon,
-        size: tt.iconSize,
-        color: destructive ? fg : scheme.onSurfaceVariant,
-      ),
-      SizedBox(width: tt.avatarTextGap),
-      Expanded(
-        child: Text(label, style: TenturaText.bodyMedium(fg)),
-      ),
-    ],
-  );
-}
-
 /// Canonical overflow for beacon contexts (vertical more icon); items shown
 /// when each callback is non-null (fixed order).
 class BeaconOverflowMenu extends StatelessWidget {
@@ -140,10 +114,9 @@ class BeaconOverflowMenu extends StatelessWidget {
             _ => null,
           },
           value: value,
-          child: _beaconOverflowMenuRow(
-            context,
-            icon,
-            label,
+          child: TenturaMenuItemLabel(
+            icon: icon,
+            label: label,
             destructive: value == 'delete' || value == 'cancel_beacon',
           ),
         ),

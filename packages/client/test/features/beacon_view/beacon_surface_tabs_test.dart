@@ -1,10 +1,14 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
@@ -18,8 +22,18 @@ import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/count_badge_expectations.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import 'beacon_view_case_test_support.dart';
+import 'help_offer_author_seen_test_support.dart'
+    show AuthorSeenHarness, kAuthor, pendingOfferRow;
+
 class _StaticThreadsCubit extends Cubit<ThreadsState> implements ThreadsCubit {
-  _StaticThreadsCubit(ThreadsState state) : super(state);
+  _StaticThreadsCubit(super.initialState);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -48,7 +62,7 @@ PlanState _planState(BeaconPlan? plan) => PlanState(
 
 class _StaticBeaconViewCubit extends Cubit<BeaconViewState>
     implements BeaconViewCubit {
-  _StaticBeaconViewCubit(BeaconViewState state) : super(state);
+  _StaticBeaconViewCubit(super.initialState);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -59,7 +73,7 @@ BeaconViewState _beaconState({
   int unanswered = 0,
   int needCoordination = 0,
 }) {
-  final now = DateTime.utc(2026, 1, 1);
+  final now = DateTime.utc(2026);
   const profile = Profile(id: 'auth', displayName: 'Author');
   final helpOffers = <TimelineHelpOffer>[
     for (var i = 0; i < unanswered; i++)
@@ -106,13 +120,15 @@ ThreadsState _threadsState({int unread = 0}) => ThreadsState(
     ),
   ],
   resolvedUnreadByThreadId: {RequestThread.generalId: unread},
-  status: const StateIsSuccess(),
 );
 
 Widget _harness({
   required Widget child,
   required double width,
+  double height = 800,
   BeaconViewState? beaconState,
+  BeaconViewCubit? beaconCubit,
+  Locale locale = const Locale('en'),
   ThreadsState? threadsState,
   PlanState? planState,
 }) {
@@ -129,16 +145,19 @@ Widget _harness({
     ),
     localizationsDelegates: L10n.localizationsDelegates,
     supportedLocales: L10n.supportedLocales,
-    locale: const Locale('en'),
+    locale: locale,
     home: MediaQuery(
-      data: MediaQueryData(size: Size(width, 800)),
+      data: MediaQueryData(size: Size(width, height)),
       child: Scaffold(
         body: MultiBlocProvider(
           providers: [
             BlocProvider<BeaconViewCubit>.value(
-              value: _StaticBeaconViewCubit(
-                beaconState ?? _beaconState(unanswered: 2, needCoordination: 3),
-              ),
+              value:
+                  beaconCubit ??
+                  _StaticBeaconViewCubit(
+                    beaconState ??
+                        _beaconState(unanswered: 2, needCoordination: 3),
+                  ),
             ),
             BlocProvider<ThreadsCubit>.value(
               value: _StaticThreadsCubit(
@@ -157,6 +176,64 @@ Widget _harness({
 }
 
 void main() {
+  group('Component styling', () {
+    testWidgets(
+      'pending offers on my Request use the attention count badge on People',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        final harness = (await tester.runAsync(() async {
+          final harness = AuthorSeenHarness(
+            viewer: kAuthor,
+            rows: [
+              for (var index = 0; index < 7; index++)
+                pendingOfferRow(
+                  offerer: Profile(
+                    id: 'Uhelper00000${index + 1}',
+                    displayName: 'Помощник',
+                  ),
+                ),
+            ],
+          );
+          addTearDown(harness.dispose);
+          await harness.load();
+          return harness;
+        }))!;
+        await tester.pumpWidget(
+          _harness(
+            width: kPhoneSurface.width,
+            locale: const Locale('ru'),
+            beaconCubit: harness.cubit,
+            threadsState: _threadsState(),
+            planState: _planState(null),
+            child: BeaconSurfaceTabs(
+              isSplit: false,
+              selectedSurface: BeaconSurface.now,
+              onSurfaceSelected: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final peopleTab = find.byKey(TestIds.key(TestIds.beaconTabPeople));
+        final badge = find.descendant(
+          of: peopleTab,
+          matching: countBadgeWithLabel('7'),
+        );
+        final tokens = tester.element(peopleTab).tt;
+        expectCountBadge(
+          tester,
+          badge: badge,
+          count: '7',
+          background: tokens.attentionCounter,
+          foreground: tokens.onAttentionCounter,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
   // The labelled tests use 720 px: in the test font «Discussion» (#609)
   // no longer fits a 140 px slot, and the bar then shows icons only.
   testWidgets('People is labeled at index 3 when not split', (tester) async {
@@ -227,40 +304,6 @@ void main() {
       BeaconSurface.people,
       BeaconSurface.plan,
     ]);
-  });
-
-  testWidgets('at 360 px every tab still taps and nothing overflows '
-      '(#542 review)', (tester) async {
-    // 360 px is a common phone width; the longer "Overview" label must not
-    // break the bar there. Taps go by key, not by label text.
-    final selected = <BeaconSurface>[];
-    await tester.pumpWidget(
-      _harness(
-        width: 360,
-        child: BeaconSurfaceTabs(
-          isSplit: false,
-          selectedSurface: BeaconSurface.now,
-          onSurfaceSelected: selected.add,
-        ),
-      ),
-    );
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-
-    for (final id in [
-      TestIds.beaconTabPlan,
-      TestIds.beaconTabRoom,
-      TestIds.beaconTabPeople,
-    ]) {
-      await tester.tap(find.byKey(TestIds.key(id)));
-      await tester.pump();
-    }
-    expect(selected, [
-      BeaconSurface.plan,
-      BeaconSurface.room,
-      BeaconSurface.people,
-    ]);
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('selected-but-hidden ROOM falls back to NOW index', (
@@ -392,7 +435,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.byKey(ValueKey<String>(TestIds.beaconTabPeople)),
+      find.byKey(const ValueKey<String>(TestIds.beaconTabPeople)),
       findsOneWidget,
     );
     // By the semantics id, not the icon: whether the 360 px row shows icons
@@ -401,8 +444,8 @@ void main() {
       find.bySemanticsIdentifier(TestIds.beaconTabPeople),
     );
     expect(peopleSemantics.label, contains('People'));
-    expect(peopleSemantics.hasFlag(SemanticsFlag.isButton), isTrue);
-    expect(peopleSemantics.hasFlag(SemanticsFlag.isSelected), isTrue);
+    expect(peopleSemantics.flagsCollection.isButton, isTrue);
+    expect(peopleSemantics.flagsCollection.isSelected, Tristate.isTrue);
   });
 
   group('#546: no Plan tab until the Request has a plan step', () {
@@ -496,5 +539,191 @@ void main() {
       await tester.pump();
       expect(selected, [BeaconSurface.people]);
     });
+  });
+
+  // Run the bundled-font cases after tests that use the default test font.
+  testWidgets(
+    'at 360 px Request tabs respond to taps and show full 14/20 labels',
+    (
+      tester,
+    ) async {
+      await tester.runAsync(loadBundledBodyFont);
+      final selected = <BeaconSurface>[];
+      await tester.pumpWidget(
+        _harness(
+          width: 360,
+          child: BeaconSurfaceTabs(
+            isSplit: false,
+            selectedSurface: BeaconSurface.now,
+            onSurfaceSelected: selected.add,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      for (final id in [
+        TestIds.beaconTabPlan,
+        TestIds.beaconTabRoom,
+        TestIds.beaconTabPeople,
+      ]) {
+        await tester.tap(find.byKey(TestIds.key(id)));
+        await tester.pump();
+      }
+      expect(selected, [
+        BeaconSurface.plan,
+        BeaconSurface.room,
+        BeaconSurface.people,
+      ]);
+      expect(tester.takeException(), isNull);
+
+      final weights = <FontWeight?>[];
+      for (final label in ['Overview', 'Plan', 'Discussion', 'People']) {
+        final text = find.text(label);
+        expect(text, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        final style = paragraph.text.style!;
+        expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+        expect(style.fontSize, 14, reason: label);
+        expect(style.fontSize! * style.height!, 20, reason: label);
+        weights.add(style.fontWeight);
+      }
+      expect(weights, [
+        FontWeight.w600,
+        FontWeight.w500,
+        FontWeight.w500,
+        FontWeight.w500,
+      ]);
+    },
+  );
+
+  testWidgets('narrow Russian Request tabs keep full labels at 14 px', (
+    tester,
+  ) async {
+    await tester.runAsync(loadBundledBodyFont);
+    final realtime = buildTestRealtimeSync();
+    addTearDown(realtime.port.dispose);
+    const requestId = 'Brequest00001';
+    const viewer = Profile(id: 'Uviewer000001', displayName: 'Омар');
+    const emptyOffers = {
+      '__typename': 'beacon_help_offer_aggregate',
+      'aggregate': null,
+    };
+    final requests = <WireSent>[];
+    late BeaconViewCubit cubit;
+    await tester.runAsync(() async {
+      await withRemoteWire(
+        {
+          'BeaconFetchById': {
+            '__typename': 'query_root',
+            'beacon_by_pk': {
+              '__typename': 'beacon',
+              'id': requestId,
+              'title': 'Принести лестницу',
+              'description': '',
+              'needs': '',
+              'tags': '',
+              'created_at': '2026-06-01T12:00:00Z',
+              'updated_at': '2026-06-01T12:00:00Z',
+              'status': BeaconStatus.open.smallintValue,
+              'kind': 0,
+              'forward_policy': 1,
+              'cover_source': 0,
+              'viewer_can_forward': false,
+              'is_discoverable': true,
+              'author': {
+                '__typename': 'user',
+                'id': viewer.id,
+                'display_name': viewer.displayName,
+                'description': '',
+              },
+              'beacon_images': <Object>[],
+              'post_draft_attachments': <Object>[],
+              'active_help_offers': <Object>[],
+              'participant_help_offers': <Object>[],
+              'admitted_helpers': <Object>[],
+              'help_offers_aggregate': emptyOffers,
+              'unanswered_help_offers': emptyOffers,
+              'admitted_helpers_aggregate': emptyOffers,
+            },
+          },
+        },
+        requests,
+        (remote) async {
+          final repo = BeaconRepository(remote, realtime.port);
+          addTearDown(repo.dispose);
+          cubit = BeaconViewCubit(
+            id: requestId,
+            myProfile: viewer,
+            beaconViewCase: buildTestBeaconViewCase(
+              beaconRepo: repo,
+              realtimeSyncCase: realtime.case_,
+            ),
+            effects: FakeUiEffectPort(),
+          );
+          addTearDown(cubit.close);
+          if (!cubit.state.beaconContextLoaded) {
+            await cubit.stream
+                .firstWhere((state) => state.beaconContextLoaded)
+                .timeout(const Duration(seconds: 10));
+          }
+        },
+      );
+    });
+    expect(
+      requests.map((request) => request.operationName),
+      contains('BeaconFetchById'),
+    );
+    expect(cubit.state.beacon.id, requestId);
+    expect(cubit.state.isBeaconMine, isTrue);
+
+    final weights = <FontWeight?>[];
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final width in [360.0, kPhoneSurface.width]) {
+      await tester.binding.setSurfaceSize(Size(width, kPhoneSurface.height));
+      await tester.pumpWidget(
+        _harness(
+          width: width,
+          height: kPhoneSurface.height,
+          locale: const Locale('ru'),
+          beaconCubit: cubit,
+          threadsState: _threadsState(),
+          child: BeaconSurfaceTabs(
+            isSplit: false,
+            selectedSurface: BeaconSurface.now,
+            onSurfaceSelected: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      for (final label in ['Обзор', 'План', 'Обсуждение', 'Люди']) {
+        final text = find.text(label);
+        expect(text, findsOneWidget, reason: '$label at ${width}px');
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        final style = paragraph.text.style!;
+        expect(
+          paragraph.didExceedMaxLines,
+          isFalse,
+          reason: '$label at ${width}px',
+        );
+        expect(style.fontSize, 14, reason: '$label at ${width}px');
+        expect(
+          style.fontSize! * style.height!,
+          20,
+          reason: '$label at ${width}px',
+        );
+        weights.add(style.fontWeight);
+      }
+    }
+
+    expect(weights, [
+      for (var width = 0; width < 2; width++) ...[
+        FontWeight.w600,
+        FontWeight.w500,
+        FontWeight.w500,
+        FontWeight.w500,
+      ],
+    ]);
   });
 }

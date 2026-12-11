@@ -15,6 +15,7 @@ import 'package:tentura_root/domain/enums.dart';
 import '../../support/add_to_tag_sheet_probe.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/optional_gate_call.dart';
+import '../../support/popup_menu_geometry.dart';
 
 const _viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
 const _peer = Profile(id: 'U-peer', displayName: 'Peer Person');
@@ -170,6 +171,39 @@ void main() {
           );
         },
       );
+    }
+
+    for (final (label, longPress) in [
+      ('right-click', false),
+      ('long-press', true),
+    ]) {
+      testWidgets('a People card $label opens tagging at the pointer', (
+        tester,
+      ) async {
+        const surface = Size(800, 600);
+        await tester.binding.setSurfaceSize(surface);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await pumpCard(tester, peopleTagsEnabled: true);
+
+        final bounds = tester.getRect(find.byType(NetworkPersonCard));
+        final pointer = Offset(surface.width / 2 + 60, bounds.center.dy);
+        expect(bounds.contains(pointer), isTrue);
+        if (longPress) {
+          await tester.longPressAt(pointer);
+        } else {
+          await tester.tapAt(
+            pointer,
+            kind: PointerDeviceKind.mouse,
+            buttons: kSecondaryMouseButton,
+          );
+        }
+        await tester.pumpAndSettle();
+        final item = find.text('Add to tag…');
+        final menu = popupMenuRect(tester, item);
+        await tester.tap(item);
+        await expectAddToTagSheetIsForPerson(tester, rig.repository, _peer.id);
+        expectPopupAtPointer(menu, pointer);
+      });
     }
 
     testWidgets('a self row has no overflow button and no long-press menu', (

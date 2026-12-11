@@ -148,7 +148,14 @@ printf '%b' "${write_out//\%\{http_code\}/$status}"
 if ((fail_http && status >= 400)); then exit 22; fi
 CURL
   chmod +x "$bin/curl"
-  stub "$bin/flutter" 'echo "flutter $*" >>"$EVENTS"'
+  stub "$bin/flutter" 'echo "flutter $*" >>"$EVENTS"
+if [[ "$TENTURA_WEB_E2E_WASM" != 1 ]]; then
+  for arg in "$@"; do
+    case "$arg" in
+      --target=*) cat -- "${arg#--target=}" >>"$EVENTS" ;;
+    esac
+  done
+fi'
   stub "$bin/docker" 'echo "unexpected docker call: $*" >&2; exit 2'
   stub "$bin/google-chrome" 'echo "Google Chrome 120.0.1.2"'
   stub "$ROOT/.local/chromedriver/chromedriver" 'echo "ChromeDriver 120.0.1.2"'
@@ -189,8 +196,13 @@ assert_success() {
   [[ "$RC" == 0 ]] || fail "runner must exit 0 after a consistent apply and a passing drive (exit=$RC)"
   [[ "$(grep -c '^flutter drive ' "$EVENTS")" == 1 ]] \
     || fail "runner must drive exactly once"
-  grep -qF -- "--target=$TARGET " "$EVENTS" \
-    || fail "flutter drive must run the requested target"
+  if grep -Eq '^flutter drive .*--wasm( |$)' "$EVENTS"; then
+    grep -qF -- "--target=$TARGET " "$EVENTS" \
+      || fail "WASM drive must run the requested target directly"
+  else
+    grep -Fxq "export '$TARGET' show main;" "$EVENTS" \
+      || fail "debug drive must export main from the requested target"
+  fi
   assert_replaced "$expected_secret"
   awk '/^replace_metadata\|/ {replaced=1} /^flutter drive / {exit !replaced}' "$EVENTS" \
     || fail "metadata must be replaced before flutter drive"

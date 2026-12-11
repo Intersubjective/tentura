@@ -6,25 +6,30 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/block/ui/bloc/blocked_users_cubit.dart';
 import 'package:tentura/features/block/ui/screen/blocked_users_screen.dart';
+import 'package:tentura/features/block/ui/widget/blocked_user_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../../../ui/effect/fake_ui_effect_port.dart';
 import '../../../../support/fake_block_case.dart';
+import '../../../../support/person_list_row_expectations.dart';
+import '../../../../support/typography_expectations.dart';
 
 Future<void> _pumpScreen(
   WidgetTester tester, {
   required BlockedUsersCubit cubit,
   required Size logicalSize,
+  Locale locale = const Locale('en'),
+  TextScaler textScaler = TextScaler.noScaling,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       debugShowCheckedModeBanner: false,
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: MediaQuery(
-        data: MediaQueryData(size: logicalSize),
+        data: MediaQueryData(size: logicalSize, textScaler: textScaler),
         child: TenturaResponsiveScope(
           child: Scaffold(
             body: BlocProvider<BlockedUsersCubit>.value(
@@ -40,7 +45,150 @@ Future<void> _pumpScreen(
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+class _BlockActions extends FakeBlockCase {
+  final promoteCalls = <String>[];
+
+  @override
+  Future<List<Profile>> fetchInherited({required String originId}) async => [
+    const Profile(id: 'Uinherited', displayName: longRussianPersonName),
+  ];
+
+  @override
+  Future<void> promote({required String objectId}) async {
+    promoteCalls.add(objectId);
+  }
+}
+
 void main() {
+  testWidgets(
+    'person list row expands inherited blocks and keeps all block actions',
+    (
+      tester,
+    ) async {
+      await tester.runAsync(loadBundledBodyFont);
+      await tester.binding.setSurfaceSize(personRowPhone);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      const directName = 'Екатерина Владимировна Смирнова';
+      const originId = 'Uorigin';
+      const inheritedId = 'Uinherited';
+      const otherId = 'Uother';
+      final actions = _BlockActions()
+        ..fetchMyBlocksResult = [
+          const BlockIntent(
+            blocked: Profile(id: originId, displayName: directName),
+            inheritedCount: 1,
+            cascadePending: false,
+          ),
+          const BlockIntent(
+            blocked: Profile(id: otherId, displayName: 'Иван'),
+            cascadePending: false,
+          ),
+        ];
+      final cubit = BlockedUsersCubit.test(
+        case_: actions,
+        effects: FakeUiEffectPort(),
+      );
+      addTearDown(cubit.close);
+      await cubit.fetch();
+      await _pumpScreen(
+        tester,
+        cubit: cubit,
+        logicalSize: personRowPhone,
+        locale: locale,
+        textScaler: personRowTextScaler,
+      );
+      final origin = find.widgetWithText(BlockedUserTile, directName);
+      final other = find.widgetWithText(BlockedUserTile, 'Иван');
+      Finder inside(Finder parent, Finder child) =>
+          find.descendant(of: parent, matching: child);
+      Finder action(Finder row, String label) =>
+          inside(row, find.widgetWithText(TenturaTextAction, label));
+
+      final originAvatar = inside(origin, find.byType(TenturaAvatar));
+      expect(
+        tester.getTopLeft(originAvatar).dx - tester.getTopLeft(origin).dx,
+        16,
+      );
+      expect(
+        inside(origin, find.text(l10n.blockedHiddenViaInvites(1))),
+        findsOneWidget,
+      );
+      expect(
+        inside(other, find.text(l10n.blockedHiddenViaInvites(0))),
+        findsNothing,
+      );
+      await tester.tap(action(other, l10n.unblockUserMenuItem));
+      await tester.pumpAndSettle();
+      expect(actions.unblockCalls, [otherId]);
+
+      final inherited = personRowType('_InheritedBlockRow');
+      final originTitle = inside(origin, find.text(directName));
+      expect(inherited, findsNothing);
+      await tester.tap(originTitle);
+      await tester.pumpAndSettle();
+      expect(inherited, findsOneWidget);
+      expect(
+        inside(inherited, find.text(longRussianPersonName)),
+        findsOneWidget,
+      );
+      await tester.tap(originTitle);
+      await tester.pumpAndSettle();
+      expect(inherited, findsNothing);
+      await tester.tap(originTitle);
+      await tester.pumpAndSettle();
+
+      final gutter = tester.element(inherited).tt.screenHPadding;
+      final inheritedAvatar = inside(
+        inherited,
+        find.byType(TenturaAvatar),
+      );
+      final promote = action(inherited, l10n.blockPromoteToDirect);
+      final unhide = action(inherited, l10n.blockUnhideOne);
+      expect(
+        tester.getTopLeft(inheritedAvatar).dx - tester.getTopLeft(inherited).dx,
+        2 * gutter,
+      );
+      expect(
+        tester.getTopRight(inherited).dx - tester.getTopRight(promote).dx,
+        gutter,
+      );
+      expect(tester.takeException(), isNull);
+      final directUsesSharedRow = sharedPersonRow(origin).evaluate().length;
+      final inheritedUsesSharedRow = sharedPersonRow(
+        inherited,
+      ).evaluate().length;
+
+      // Exercise the actions at a width that fits their full Russian labels.
+      const actionsSurface = Size(640, 800);
+      await tester.binding.setSurfaceSize(actionsSurface);
+      await _pumpScreen(
+        tester,
+        cubit: cubit,
+        logicalSize: actionsSurface,
+        locale: locale,
+        textScaler: personRowTextScaler,
+      );
+      await tester.tap(promote);
+      await tester.pumpAndSettle();
+      expect(actions.promoteCalls, [inheritedId]);
+      await tester.tap(unhide);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(TenturaConfirmDialog);
+      expect(dialog, findsOneWidget);
+      await tester.tap(inside(dialog, find.text(l10n.blockUnhideOne)));
+      await tester.pumpAndSettle();
+      expect(actions.unblockCalls, [otherId, originId]);
+      expect(inherited, findsNothing);
+      expect(
+        [directUsesSharedRow, inheritedUsesSharedRow],
+        [1, 1],
+        reason: 'Each direct and inherited block uses the shared person row',
+      );
+    },
+  );
+
   group('BlockedUsersScreen responsive layout (C6)', () {
     late BlockedUsersCubit cubit;
 

@@ -485,19 +485,19 @@
   },
   "confirmInvitationRemovalTitle": "Удалить приглашение?",
   "@confirmInvitationRemovalTitle": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmInvitationRemovalBody": "Ссылка перестанет работать.",
   "@confirmInvitationRemovalBody": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "buttonRemoveInvite": "Удалить",
   "@buttonRemoveInvite": {
-    "context": "InvitationRemoveDialog: destructive action; same verb as confirmInvitationRemovalTitle"
+    "context": "Pending invite removal confirmation: destructive action; same verb as confirmInvitationRemovalTitle"
   },
   "buttonKeepInvite": "Оставить приглашение",
   "@buttonKeepInvite": {
-    "context": "InvitationRemoveDialog"
+    "context": "Pending invite removal confirmation"
   },
   "confirmBeaconRemoval": "Вы уверены, что хотите удалить этот запрос?",
   "@confirmBeaconRemoval": {
@@ -505,7 +505,7 @@
   },
   "confirmBeaconClose": "Вы уверены, что хотите закрыть этот запрос?",
   "@confirmBeaconClose": {
-    "context": "BeaconCloseConfirmDialog"
+    "context": "My Work Request close confirmation"
   },
   "beaconsTitle": "Запросы",
   "@beaconsTitle": {
@@ -783,11 +783,11 @@
   },
   "confirmBeaconPublishing": "Вы уверены, что хотите опубликовать этот запрос?",
   "@confirmBeaconPublishing": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "confirmBeaconPublishingHint": "После публикации запроса изменения будут невозможны. Вы уверены, что хотите опубликовать этот запрос?",
   "@confirmBeaconPublishingHint": {
-    "context": "BeaconPublishDialog"
+    "context": "Request publication confirmation"
   },
   "submitComplaint": "Отправить жалобу",
   "@submitComplaint": {
@@ -877,7 +877,7 @@
   },
   "topicRemovalMessage": "Тема {contextName} будет удалена из вашего списка!",
   "@topicRemovalMessage": {
-    "context": "ContextRemoveDialog",
+    "context": "Topic removal confirmation",
     "placeholders": {
       "contextName": {
         "type": "String"
@@ -890,7 +890,7 @@
   },
   "confirmFriendRemoval": "Перестать доверять пользователю {profileTitle}?",
   "@confirmFriendRemoval": {
-    "context": "FriendRemoveDialog",
+    "context": "Stop trusting confirmation",
     "placeholders": {
       "profileTitle": {
         "type": "String"
@@ -1644,6 +1644,7 @@
   "@tooltipNextImage": {
     "context": "Tooltip"
   },
+  "photoCollageMore": "Ещё {count} фото",
   "tooltipClearLocation": "Очистить место",
   "@tooltipClearLocation": {
     "context": "Tooltip"
@@ -2731,6 +2732,8 @@
   "@shareDialogShowQr": {
     "context": "ShareCodeDialog on wider windows: reveals the QR code hidden behind the link"
   },
+  "forwardInviteDiscardTitle": "Ссылкой не поделились — удалить её?",
+  "forwardInviteDiscardConfirm": "Удалить",
   "forwardInviteCreatedHint": "Приглашение создано — найдёте его во вкладке «Приглашения»",
   "@forwardInviteCreatedHint": {
     "context": "ForwardBeaconScreen"
@@ -3506,6 +3509,8 @@
   "@beaconViewUnavailableBody": {
     "context": "BeaconViewScreen"
   },
+  "postViewUnavailableTitle": "Пост недоступен",
+  "postViewUnavailableBody": "Не удалось загрузить этот пост. Возможно, он удалён или у вашего аккаунта нет доступа.",
   "beaconViewLoadErrorBody": "При загрузке запроса произошла ошибка. Проверьте подключение и повторите попытку.",
   "@beaconViewLoadErrorBody": {
     "context": "BeaconViewScreen"
@@ -4070,7 +4075,7 @@
   "beaconHudConfirmCloseNowBlockedBody": "«Закрыть сейчас» станет доступно, когда все нужные участники отметят итоги или пропустят этот шаг.",
   "beaconHudConfirmCloseNowAction": "Закрыть сейчас",
   "beaconHudConfirmChangeLaterInStatus": "Изменить позже в «Статус запроса»",
-  "beaconStatusSheetAdvancedHint": "Расширенные изменения; большинству авторов достаточно кнопки выше.",
+  "beaconStatusSheetAdvancedHint": "Расширенные изменения. Для обычных изменений используйте основное действие в запросе.",
   "beaconStatusRowOutcomeDraft": "Черновик до публикации",
   "beaconStatusRowOutcomeOpen": "Запрос принимает новые предложения",
   "beaconStatusRowOutcomeMoreHelp": "Просит сеть о дополнительных откликах",
@@ -6255,7 +6260,8 @@
   "postBudAction": "Оформить запрос",
   "postBudInviteTitle": "Кого позвать",
   "postBudInviteExplanation": "Позванные получат приглашение в запрос и сами решат, участвовать ли.",
-  "postBudInvitePrivacyHint": "Те, кого вы не отметите, не узнают об этом запросе. Пост останется без изменений.",
+  "postBudInvitePrivacyHint": "Те, кого вы не отметите, не узнают о запросе. Пост останется как есть: открытым.",
+  "postBudInvitePrivacyHintClosingPost": "Те, кого вы не отметите, не узнают о запросе. Пост закроется после создания запроса.",
   "postBudInviteManyWarning": "Каждый отмеченный получит запрос. Отмечено: {count}",
   "@postBudInviteManyWarning": {
     "placeholders": {
@@ -6323,6 +6329,7 @@
     }
   },
   "inviteAccept": "Принять",
+  "inviteJoinAsHelper": "Присоединиться как помощник",
   "inviteDecline": "Не смогу",
   "beaconGrewFromPost": "Вырос из поста",
   "inviteAction": "Позвать",

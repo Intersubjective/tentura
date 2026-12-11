@@ -1,4 +1,5 @@
 import 'dart:async' show Completer, Timer, unawaited;
+import 'dart:math' show max;
 
 import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/capability/capability_slugs.dart';
@@ -630,13 +631,16 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     }
   }
 
-  Future<void> _showDraftFacts(String beaconId, {int ticked = 0}) async {
+  Future<void> _showDraftFacts(String beaconId, {int? ticked}) async {
     final facts = await _readFacts(beaconId);
     if (facts == null || isClosed) return;
     emit(
       state.copyWith(
         broughtFacts: facts,
-        factsNotBrought: facts.length < ticked ? ticked - facts.length : 0,
+        // This count describes the fork, not subsequent edits to its facts.
+        factsNotBrought: ticked == null
+            ? state.factsNotBrought
+            : max(0, ticked - facts.length),
       ),
     );
   }

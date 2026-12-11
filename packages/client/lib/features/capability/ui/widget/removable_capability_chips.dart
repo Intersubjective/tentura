@@ -44,8 +44,6 @@ class RemovableCapabilityChips extends StatelessWidget {
               onDeleted: () => onRemove(tag.slug),
               backgroundColor: swatch.container,
               deleteIconColor: fg,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
             );
           }(),
       ],

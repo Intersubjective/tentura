@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -60,12 +61,16 @@ class ProfileSharedBeaconsSliver extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (forwarded.isNotEmpty) ...[
-                  _SectionHeader(label: l10n.profileSharedBeaconsForwardedSection),
+                  TenturaSectionHeader(
+                    label: l10n.profileSharedBeaconsForwardedSection,
+                  ),
                   for (final entry in [...activeForwarded, ...archivedForwarded])
                     _ForwardedBeaconCard(entry: entry),
                 ],
                 if (coHelpOffered.isNotEmpty) ...[
-                  _SectionHeader(label: l10n.profileSharedBeaconsCoHelpOfferedSection),
+                  TenturaSectionHeader(
+                    label: l10n.profileSharedBeaconsCoHelpOfferedSection,
+                  ),
                   for (final entry in [...activeCoHelpOffered, ...archivedCoHelpOffered])
                     _CoHelpOfferedBeaconCard(entry: entry),
                 ],
@@ -74,26 +79,6 @@ class ProfileSharedBeaconsSliver extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: kSpacingMedium, bottom: kSpacingSmall),
-      child: Text(
-        label,
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
     );
   }
 }
@@ -228,7 +213,7 @@ class _ReactionRow extends StatelessWidget {
       TargetBeaconReaction.helpOffered => (
         Icons.check_circle_outline,
         l10n.forwardReactionHelpOffered,
-        scheme.tertiary,
+        context.tt.good,
       ),
       TargetBeaconReaction.onward => (
         Icons.forward_to_inbox,

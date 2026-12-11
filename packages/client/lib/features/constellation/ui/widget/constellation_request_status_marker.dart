@@ -311,7 +311,7 @@ class ConstellationMarkerBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.surface,
         shape: BoxShape.circle,
-        border: Border.all(color: scheme.outlineVariant),
+        border: Border.all(color: tt.outlineVariant),
       ),
       child: Padding(
         padding: EdgeInsets.all(tt.tightGap),

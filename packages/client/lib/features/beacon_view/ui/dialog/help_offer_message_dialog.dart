@@ -8,6 +8,7 @@ import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/capability/offer_help_classification.dart';
 import 'package:tentura/domain/capability/offer_help_suggestions.dart';
 import 'package:tentura/domain/entity/withdraw_reason.dart';
+import 'package:tentura/features/beacon_view/domain/help_offer_submission.dart';
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
@@ -25,6 +26,11 @@ typedef HelpOfferDialogOutcome = ({
   OfferHelpClassificationPath? classificationPath,
 });
 
+typedef HelpOfferSubmit =
+    Future<HelpOfferSubmission> Function(
+      HelpOfferDialogOutcome outcome,
+    );
+
 class HelpOfferMessageDialog extends StatefulWidget {
   const HelpOfferMessageDialog({
     required this.title,
@@ -35,6 +41,8 @@ class HelpOfferMessageDialog extends StatefulWidget {
     this.initialHelpTypeSlugs = const {},
     this.automaticSlugs = const {},
     this.requireWithdrawReason = false,
+    this.onSubmit,
+    this.canWrite = true,
     super.key,
   });
 
@@ -48,20 +56,32 @@ class HelpOfferMessageDialog extends StatefulWidget {
     Set<String> initialHelpTypeSlugs = const {},
     Set<String> automaticSlugs = const {},
     bool requireWithdrawReason = false,
+    HelpOfferSubmit? onSubmit,
+    Stream<bool>? writeAvailability,
   }) => showTenturaAdaptiveSheet<HelpOfferDialogOutcome>(
     context: context,
     useRootNavigator: true,
     enableDrag: false,
-    builder: (_) => HelpOfferMessageDialog(
-      title: title,
-      hintText: hintText,
-      initialText: initialText,
-      allowEmptyMessage: allowEmptyMessage,
-      showHelpTypeChips: showHelpTypeChips,
-      initialHelpTypeSlugs: initialHelpTypeSlugs,
-      automaticSlugs: automaticSlugs,
-      requireWithdrawReason: requireWithdrawReason,
-    ),
+    builder: (_) {
+      HelpOfferMessageDialog dialog(bool canWrite) => HelpOfferMessageDialog(
+        title: title,
+        hintText: hintText,
+        initialText: initialText,
+        allowEmptyMessage: allowEmptyMessage,
+        showHelpTypeChips: showHelpTypeChips,
+        initialHelpTypeSlugs: initialHelpTypeSlugs,
+        automaticSlugs: automaticSlugs,
+        requireWithdrawReason: requireWithdrawReason,
+        onSubmit: onSubmit,
+        canWrite: canWrite,
+      );
+      if (writeAvailability == null) return dialog(true);
+      return StreamBuilder<bool>(
+        stream: writeAvailability,
+        initialData: true,
+        builder: (_, snapshot) => dialog(snapshot.data == true),
+      );
+    },
   );
 
   final String title;
@@ -77,6 +97,10 @@ class HelpOfferMessageDialog extends StatefulWidget {
   final Set<String> automaticSlugs;
   final bool requireWithdrawReason;
 
+  /// When provided, keep the draft open until the write is accepted.
+  final HelpOfferSubmit? onSubmit;
+  final bool canWrite;
+
   @override
   State<HelpOfferMessageDialog> createState() => _HelpOfferMessageDialogState();
 }
@@ -87,6 +111,8 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
   late final ScrollController _scrollController;
   late final Set<String> _helpTypeSlugs;
   WithdrawReason? _withdrawReason;
+  bool _submitting = false;
+  HelpOfferRefused? _refusal;
   bool _browseOpen = false;
   bool _browsedFullTaxonomy = false;
 
@@ -129,6 +155,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     context,
     isDirty: _isDirty,
     useRootNavigator: true,
+    canDismiss: !_submitting,
   );
 
   List<String> get _suggestedSlugs => suggestOfferHelpSlugs(
@@ -147,7 +174,7 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     });
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_canSubmit) return;
     final text = _controller.text.trim();
     final suggested = _suggestedSlugs.toSet();
@@ -161,15 +188,35 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
     if (path != null) {
       _log.info('offer_help_classification=${path.name}');
     }
-    Navigator.of(context).pop((
+    final outcome = (
       message: text,
       helpTypesWire: _helpTypeSlugs.isEmpty ? null : _helpTypeSlugs.toList(),
       withdrawReasonWire: _withdrawReason?.wireKey,
       classificationPath: path,
-    ));
+    );
+    final submit = widget.onSubmit;
+    if (submit != null) {
+      setState(() {
+        _submitting = true;
+        _refusal = null;
+      });
+      final result = await submit(outcome);
+      if (!mounted) return;
+      if (result case final HelpOfferRefused refusal) {
+        setState(() {
+          _submitting = false;
+          _refusal = refusal;
+        });
+        return;
+      }
+    }
+    Navigator.of(context).pop(outcome);
   }
 
   bool get _canSubmit {
+    if (_submitting || !widget.canWrite || _refusal?.canRetry == false) {
+      return false;
+    }
     if (widget.requireWithdrawReason && _withdrawReason == null) {
       return false;
     }
@@ -219,224 +266,207 @@ class _HelpOfferMessageDialogState extends State<HelpOfferMessageDialog> {
         CapabilityGroup.special => l10n.capabilityGroupSpecialDescription,
       };
 
-  Widget _buildScrollContent(L10n l10n, ThemeData theme, TenturaTokens tt) {
-    return Scrollbar(
-      controller: _scrollController,
-      thumbVisibility: true,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildFields(L10n l10n, ThemeData theme, TenturaTokens tt) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (widget.requireWithdrawReason) ...[
+        Text(
+          l10n.labelWithdrawReasonRequired,
+          style: theme.textTheme.labelLarge,
+        ),
+        SizedBox(height: tt.rowGap),
+        Wrap(
+          spacing: tt.rowGap,
+          runSpacing: tt.rowGap,
           children: [
-            if (widget.requireWithdrawReason) ...[
-              Text(
-                l10n.labelWithdrawReasonRequired,
-                style: theme.textTheme.labelLarge,
+            for (final r in WithdrawReason.values)
+              FilterChip(
+                label: Text(_withdrawReasonLabel(l10n, r)),
+                selected: _withdrawReason == r,
+                onSelected: (_) {
+                  setState(() {
+                    _withdrawReason = _withdrawReason == r ? null : r;
+                  });
+                },
               ),
-              SizedBox(height: tt.rowGap),
-              Wrap(
-                spacing: tt.rowGap,
-                runSpacing: tt.rowGap,
-                children: [
-                  for (final r in WithdrawReason.values)
-                    FilterChip(
-                      label: Text(_withdrawReasonLabel(l10n, r)),
-                      selected: _withdrawReason == r,
-                      onSelected: (_) {
-                        setState(() {
-                          _withdrawReason = _withdrawReason == r ? null : r;
-                        });
-                      },
-                    ),
-                ],
-              ),
-              SizedBox(height: tt.sectionGap),
-            ],
-            // Identifier only: a `textField` flag here would conflict with
-            // the field's own text-field node and split it in two, leaving
-            // an unlabelled text field in front of the real one (#360).
-            Semantics(
-              identifier: TestIds.helpOfferMessage,
-              child: TextField(
-                key: TestIds.key(TestIds.helpOfferMessage),
-                autofocus: !widget.requireWithdrawReason,
-                controller: _controller,
-                maxLines: 3,
-                decoration: tenturaNoteInputDecoration(
-                  context,
-                  labelText: widget.hintText,
-                ),
-                onChanged: (_) => setState(() {}),
-                onTapOutside: (_) =>
-                    FocusManager.instance.primaryFocus?.unfocus(),
-              ),
-            ),
-            if (widget.showHelpTypeChips) ...[
-              SizedBox(height: tt.sectionGap),
-              Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      // Identifier only: the TextButton is the named button.
-                      child: Semantics(
-                        identifier: TestIds.helpOfferBrowseCategories,
-                        child: TextButton.icon(
-                          key: TestIds.key(TestIds.helpOfferBrowseCategories),
-                          onPressed: () {
-                            setState(() {
-                              _browseOpen = !_browseOpen;
-                              if (_browseOpen) {
-                                _browsedFullTaxonomy = true;
-                              }
-                            });
-                          },
-                          icon: Icon(
-                            _browseOpen
-                                ? Icons.expand_less_rounded
-                                : Icons.expand_more_rounded,
-                          ),
-                          label: Text(
-                            _browseOpen
-                                ? l10n.helpOfferHideCategories
-                                : l10n.helpOfferBrowseCategories,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (_helpTypeSlugs.isNotEmpty)
-                    Padding(
-                      padding: EdgeInsets.only(left: tt.tightGap),
-                      child: Wrap(
-                        spacing: tt.tightGap / 2,
-                        runSpacing: tt.tightGap / 2,
-                        children: [
-                          for (final slug in _helpTypeSlugs)
-                            if (CapabilityTag.fromSlug(slug) case final tag?)
-                              CapabilityTagIconChip(
-                                tag: tag,
-                                l10n: l10n,
-                                onTap: () => _toggleSlug(slug, false),
-                              ),
-                        ],
-                      ),
-                    ),
-                  TenturaInfoHintButton(
-                    fullText: l10n.helpOfferOptionalEnrichmentHelper,
-                    semanticsLabel: l10n.helpOfferOptionalEnrichmentLabel,
-                  ),
-                ],
-              ),
-              if (_browseOpen) ...[
-                SizedBox(height: tt.rowGap),
-                Semantics(
-                  identifier: TestIds.helpOfferSearch,
-                  child: TextField(
-                    key: TestIds.key(TestIds.helpOfferSearch),
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      labelText: l10n.helpOfferSearchLabel,
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _searchController.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: MaterialLocalizations.of(
-                                context,
-                              ).deleteButtonTooltip,
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() {});
-                              },
-                              icon: const Icon(Icons.clear),
-                            ),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                SizedBox(height: tt.rowGap),
-                if (!_searchHasMatches(l10n))
-                  Text(
-                    l10n.helpOfferSearchEmpty,
-                    style: theme.textTheme.bodySmall,
-                  )
-                else
-                  CapabilityChipSet(
-                    selectedSlugs: _helpTypeSlugs,
-                    automaticSlugs: widget.automaticSlugs,
-                    maxSelection: _maxSelection,
-                    query: _searchController.text,
-                    onChanged: (s) => setState(() {
-                      _helpTypeSlugs
-                        ..clear()
-                        ..addAll(s);
-                    }),
-                  ),
-              ],
-            ],
           ],
         ),
+        SizedBox(height: tt.sectionGap),
+      ],
+      // Identifier only: a `textField` flag here would conflict with
+      // the field's own text-field node and split it in two, leaving
+      // an unlabelled text field in front of the real one (#360).
+      Semantics(
+        identifier: TestIds.helpOfferMessage,
+        child: TextField(
+          key: TestIds.key(TestIds.helpOfferMessage),
+          autofocus: !widget.requireWithdrawReason,
+          controller: _controller,
+          readOnly: _submitting,
+          maxLines: 3,
+          decoration: tenturaNoteInputDecoration(
+            context,
+            labelText: widget.hintText,
+          ),
+          onChanged: (_) => setState(() {}),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+        ),
       ),
-    );
-  }
+      if (widget.showHelpTypeChips) ...[
+        SizedBox(height: tt.sectionGap),
+        Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                // Identifier only: the TextButton is the named button.
+                child: Semantics(
+                  identifier: TestIds.helpOfferBrowseCategories,
+                  child: TextButton.icon(
+                    key: TestIds.key(TestIds.helpOfferBrowseCategories),
+                    onPressed: () {
+                      setState(() {
+                        _browseOpen = !_browseOpen;
+                        if (_browseOpen) {
+                          _browsedFullTaxonomy = true;
+                        }
+                      });
+                    },
+                    icon: Icon(
+                      _browseOpen
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                    ),
+                    label: Text(
+                      _browseOpen
+                          ? l10n.helpOfferHideCategories
+                          : l10n.helpOfferBrowseCategories,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (_helpTypeSlugs.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(left: tt.tightGap),
+                child: Wrap(
+                  spacing: tt.tightGap / 2,
+                  runSpacing: tt.tightGap / 2,
+                  children: [
+                    for (final slug in _helpTypeSlugs)
+                      if (CapabilityTag.fromSlug(slug) case final tag?)
+                        CapabilityTagIconChip(
+                          tag: tag,
+                          l10n: l10n,
+                          onTap: () => _toggleSlug(slug, false),
+                        ),
+                  ],
+                ),
+              ),
+            TenturaInfoHintButton(
+              fullText: l10n.helpOfferOptionalEnrichmentHelper,
+              semanticsLabel: l10n.helpOfferOptionalEnrichmentLabel,
+            ),
+          ],
+        ),
+        if (_browseOpen) ...[
+          SizedBox(height: tt.rowGap),
+          Semantics(
+            identifier: TestIds.helpOfferSearch,
+            child: TextField(
+              key: TestIds.key(TestIds.helpOfferSearch),
+              controller: _searchController,
+              decoration: InputDecoration(
+                labelText: l10n.helpOfferSearchLabel,
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).deleteButtonTooltip,
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {});
+                        },
+                        icon: const Icon(Icons.clear),
+                      ),
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          SizedBox(height: tt.rowGap),
+          if (!_searchHasMatches(l10n))
+            Text(
+              l10n.helpOfferSearchEmpty,
+              style: theme.textTheme.bodySmall,
+            )
+          else
+            CapabilityChipSet(
+              selectedSlugs: _helpTypeSlugs,
+              automaticSlugs: widget.automaticSlugs,
+              maxSelection: _maxSelection,
+              query: _searchController.text,
+              onChanged: (s) => setState(() {
+                _helpTypeSlugs
+                  ..clear()
+                  ..addAll(s);
+              }),
+            ),
+        ],
+      ],
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final tt = context.tt;
+    final refusal = widget.canWrite ? _refusal : HelpOfferRefused.closed;
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
+      canDismiss: !_submitting,
       useRootNavigator: true,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final mediaHeight = MediaQuery.sizeOf(context).height;
-          final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
-          final maxHeight = constraints.maxHeight.isFinite
-              ? constraints.maxHeight
-              : mediaHeight * 0.9;
-          return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: Padding(
-              padding: EdgeInsets.only(
-                left: tt.screenHPadding,
-                right: tt.screenHPadding,
-                top: tt.rowGap,
-                bottom: viewInsets + tt.sectionGap,
+      child: TenturaSheetBody.form(
+        header: TenturaSheetHeader(
+          title: widget.title,
+          onClose: _requestClose,
+        ),
+        scrollController: _scrollController,
+        footer: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (refusal != null) ...[
+              Semantics(
+                liveRegion: true,
+                child: TenturaNotice(
+                  tone: TenturaTone.danger,
+                  message:
+                      refusal.error?.toL10n(l10n.localeName) ??
+                      l10n.errorGenericAction,
+                ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    widget.title,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  SizedBox(height: tt.sectionGap),
-                  Flexible(
-                    child: _buildScrollContent(l10n, theme, tt),
-                  ),
-                  SizedBox(height: tt.sectionGap),
-                  // Identifier only: a `button` flag here made one unnamed
-                  // button around both Cancel and Submit (#360).
-                  Semantics(
-                    identifier: TestIds.helpOfferSubmit,
-                    child: TenturaSheetActions(
-                      cancelLabel: l10n.buttonCancel,
-                      onCancel: _requestClose,
-                      primaryKey: TestIds.key(TestIds.helpOfferSubmit),
-                      primaryLabel: widget.showHelpTypeChips
-                          ? l10n.helpOfferSubmitAction
-                          : l10n.buttonOk,
-                      onPrimary: _canSubmit ? _submit : null,
-                    ),
-                  ),
-                ],
-              ),
+              SizedBox(height: tt.rowGap),
+            ],
+            TenturaSheetActions(
+              cancelLabel: l10n.buttonCancel,
+              onCancel: _submitting ? null : _requestClose,
+              primaryKey: TestIds.key(TestIds.helpOfferSubmit),
+              primaryIdentifier: TestIds.helpOfferSubmit,
+              primaryLabel: widget.showHelpTypeChips
+                  ? l10n.helpOfferSubmitAction
+                  : l10n.buttonOk,
+              onPrimary: _canSubmit ? _submit : null,
             ),
-          );
-        },
+          ],
+        ),
+        child: IgnorePointer(
+          ignoring: _submitting,
+          child: _buildFields(l10n, theme, tt),
+        ),
       ),
     );
   }

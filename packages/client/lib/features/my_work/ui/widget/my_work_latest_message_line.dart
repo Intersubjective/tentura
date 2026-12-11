@@ -71,7 +71,7 @@ class MyWorkLatestMessageLine extends StatelessWidget {
     final at = vm.roomLatestMessageAt;
     final age = at == null
         ? ''
-        : ' · ${cardRelativeAge(when: at, now: clock, l10n: l10n)}';
+        : ' · ${relativeOrDate(when: at, now: clock, l10n: l10n)}';
     final unread = vm.roomUnreadCount;
     // One spoken sentence for the whole line (#541 review): the visible
     // text uses abbreviations ("1m") meant for the eye.

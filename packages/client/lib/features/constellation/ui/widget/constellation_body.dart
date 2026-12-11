@@ -43,6 +43,7 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/browser_context_menu_hold.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -354,15 +355,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final global = box.localToGlobal(
       cubit.graphController.sceneToViewportLocal(scene),
     );
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final local = overlay.globalToLocal(global);
-    final chosen = await showMenu<bool>(
+    final chosen = await showPointerPopupMenu<bool>(
       context: context,
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(local.dx, local.dy, 0, 0),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: global,
       items: [
         PopupMenuItem<bool>(
           value: true,
@@ -1479,7 +1474,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     if (target == null) return;
     if (context.mounted && l10n != null) {
       showSnackBarOn(
-        ScaffoldMessenger.maybeOf(context),
+        resolveSnackBarMessenger(context),
         text: l10n.suggestedTieSaved(target.name),
       );
     }
@@ -1550,20 +1545,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      cubit.viewer.shownName,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.buttonClose,
-                    onPressed: () => cubit.selectPerson(null),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
+              TenturaSheetHeader(
+                title: cubit.viewer.shownName,
+                padding: EdgeInsets.zero,
+                onClose: () => cubit.selectPerson(null),
               ),
               OutlinedButton(
                 onPressed: () => unawaited(
@@ -2438,7 +2423,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                       height: _tagViewDotRadius * 2,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Theme.of(context).colorScheme.outline,
+                        color: context.tt.divider,
                       ),
                     ),
                   ),
@@ -2932,6 +2917,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                     cubit.forwardTreeEdgePulseBySemanticId,
                 tt: context.tt,
                 scheme: Theme.of(context).colorScheme,
+                fieldColors: context.fieldColors,
                 repaint: _edgeRepaint,
                 cameraScale: () => cubit.graphController.cameraScale,
               ),
@@ -4100,7 +4086,6 @@ class _ConstellationPhantomMarkerState
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -4108,7 +4093,6 @@ class _ConstellationPhantomMarkerState
         opacity: widget.selected || _hovered ? 1 : 0.65,
         child: Badge(
           key: const Key('constellation.phantom.ghost_badge'),
-          backgroundColor: scheme.surfaceContainerHighest,
           // The marker's accessible label also includes its localized status.
           label: const Text('👻'),
           child: DecoratedBox(
@@ -4253,9 +4237,11 @@ class ConstellationEdgePainter
     required this.scheme,
     required this.repaint,
     required this.cameraScale,
+    TenturaFieldColors? fieldColors,
     this.edgeFadeBySemanticId = const {},
     this.forwardTreePulseReader,
-  });
+  }) : fieldColors =
+           fieldColors ?? TenturaFieldColors.fromScheme(scheme, good: tt.good);
 
   final Map<String, ConstellationEdgeKind> edgeKindByPair;
   final Map<String, double> edgeFadeBySemanticId;
@@ -4264,6 +4250,7 @@ class ConstellationEdgePainter
   final Map<String, double> Function()? forwardTreePulseReader;
   final TenturaTokens tt;
   final ColorScheme scheme;
+  final TenturaFieldColors fieldColors;
   @override
   final Listenable repaint;
   final double Function() cameraScale;
@@ -4274,8 +4261,8 @@ class ConstellationEdgePainter
 
   // Painting depends only on these inputs (and the scene), so equal painters
   // paint identically and the render layer can skip redundant repaints.
-  // Theme objects are rebuilt without value equality, so compare the colours
-  // constellationEdgeStyle reads.
+  // Compare Field roles and the remaining scheme and token colours separately
+  // so unrelated theme changes can reuse the edge layer.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4283,8 +4270,8 @@ class ConstellationEdgePainter
           repaint == other.repaint &&
           tt.graphEdgePath == other.tt.graphEdgePath &&
           tt.graphPhantomAccent == other.tt.graphPhantomAccent &&
-          scheme.tertiary == other.scheme.tertiary &&
-          scheme.secondary == other.scheme.secondary &&
+          fieldColors == other.fieldColors &&
+          scheme.onSurfaceVariant == other.scheme.onSurfaceVariant &&
           scheme.primary == other.scheme.primary &&
           (identical(edgeKindByPair, other.edgeKindByPair) ||
               mapEquals(edgeKindByPair, other.edgeKindByPair)) &&
@@ -4296,8 +4283,8 @@ class ConstellationEdgePainter
     repaint,
     tt.graphEdgePath,
     tt.graphPhantomAccent,
-    scheme.tertiary,
-    scheme.secondary,
+    fieldColors,
+    scheme.onSurfaceVariant,
     scheme.primary,
   );
 
@@ -4319,7 +4306,12 @@ class ConstellationEdgePainter
       return;
     }
 
-    final style = constellationEdgeStyle(kind, tt, scheme);
+    final style = constellationEdgeStyle(
+      kind,
+      tt,
+      scheme,
+      fieldColors: fieldColors,
+    );
     final scale = cameraScale();
     final strokeWidth = effectiveWidth(style.width, scale);
     final dashLength = style.dash == 0

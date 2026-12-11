@@ -97,9 +97,7 @@ class CapabilityTagFilterChip extends StatelessWidget {
       focusable: interactive,
       selected: selected,
       label: '${tag.labelOf(l10n)}, ${tag.group.labelOf(l10n)}',
-      onTap: onToggle == null || readOnly
-          ? null
-          : () => onToggle(!selected),
+      onTap: onToggle == null || readOnly ? null : () => onToggle(!selected),
       excludeSemantics: true,
       child: readOnly ? AbsorbPointer(child: chip) : chip,
     );
@@ -135,14 +133,25 @@ class CapabilityTagIconChip extends StatelessWidget {
       selected: true,
       label: tag.labelOf(l10n),
       child: Material(
-        color: bg,
-        shape: const CircleBorder(),
+        type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
-          child: SizedBox.square(
-            dimension: size,
-            child: Icon(tag.icon, size: iconSize, color: fg),
+          child: ConstrainedBox(
+            constraints: TenturaSpacing.interactiveMinConstraints,
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Ink(
+                width: size,
+                height: size,
+                decoration: ShapeDecoration(
+                  color: bg,
+                  shape: const CircleBorder(),
+                ),
+                child: Icon(tag.icon, size: iconSize, color: fg),
+              ),
+            ),
           ),
         ),
       ),

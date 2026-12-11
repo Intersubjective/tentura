@@ -1,14 +1,12 @@
 import 'dart:async';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
@@ -33,10 +31,13 @@ import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_c
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 
+import '../../support/typography_expectations.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/noop_posts_case.dart';
 import '../block/support/controllable_block_case.dart';
@@ -146,6 +147,7 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
     this.forYouDot = false,
     this.dismissAllResult,
     this.undoResult,
+    this.wireCommands,
   });
 
   int activityUnread;
@@ -159,6 +161,7 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
 
   AttentionDismissAllResult? dismissAllResult;
   AttentionUndoResult? undoResult;
+  final AttentionRepository? wireCommands;
 
   AttentionSurface? lastMarkAllSurface;
   final dismissAllOperationIds = <String>[];
@@ -180,6 +183,14 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
   }) async {
     dismissAllOperationIds.add(operationId);
     sweepEligible = false;
+    final wire = wireCommands;
+    if (wire != null) {
+      return wire.dismissAll(
+        operationId: operationId,
+        maxBatches: maxBatches,
+        includeOutcomes: includeOutcomes,
+      );
+    }
     final canned = dismissAllResult;
     return canned == null
         ? AttentionDismissAllResult(
@@ -197,6 +208,10 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
   }) async {
     lastUndoOperationId = operationId;
     lastUndoToken = undoToken;
+    final wire = wireCommands;
+    if (wire != null) {
+      return wire.undo(operationId: operationId, undoToken: undoToken);
+    }
     return undoResult ??
         AttentionUndoResult(
           operationId: operationId,
@@ -362,18 +377,6 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-/// The app font (Inter), as in beacon_surface_tabs_360_labels_test: the test
-/// font's 1 em glyphs are far wider than any real label, so fit is measured
-/// with the font the app ships.
-Future<void> _loadInter() async {
-  final loader = FontLoader('Inter');
-  for (final weight in const ['Regular', 'Medium', 'SemiBold', 'Bold']) {
-    final bytes = File('fonts/Inter-$weight.ttf').readAsBytesSync();
-    loader.addFont(Future.value(ByteData.sublistView(bytes)));
-  }
-  await loader.load();
-}
-
 /// The text is laid out whole: one line, nothing ellipsised or clipped.
 void _expectWholeLine(WidgetTester tester, String text) {
   final finder = find.text(text);
@@ -394,7 +397,140 @@ Future<void> _tapDismissAll(WidgetTester tester) async {
   await _settle(tester);
 }
 
+Future<void> _checkSweepUndo(WidgetTester tester, {required bool tap}) async {
+  final sent = <WireSent>[];
+  await withRemoteWire(
+    {},
+    sent,
+    (remote) async {
+      const locale = Locale('ru');
+      final l10n = await L10n.delegate.load(locale);
+      await _pumpInbox(
+        tester,
+        attentionRepo: _ChromeAttentionRepo(
+          sweepEligible: true,
+          wireCommands: AttentionRepository(remote),
+        ),
+        router: _HarnessRouter(),
+        logicalSize: kPhoneSurface,
+        locale: locale,
+      );
+      final dismiss = find.byKey(const Key(_dismissAllKey));
+      final bar = find.byType(SnackBar);
+      final previous = find.text('Earlier feedback', findRichText: true);
+      if (tap) {
+        showSnackBar(tester.element(dismiss), text: 'Earlier feedback');
+        await tester.pumpAndSettle();
+        expect(previous, findsOneWidget);
+      }
+
+      await tester.tap(dismiss);
+      await tester.pumpAndSettle();
+      final sweep = sent.singleWhere(
+        (request) => request.operationName == 'AttentionDismissAll',
+      );
+      final cleared = find.descendant(
+        of: bar,
+        matching: find.text(l10n.inboxDismissAllCleared(3), findRichText: true),
+      );
+      final undo = find.widgetWithText(
+        SnackBarAction,
+        l10n.inboxDismissAllUndo,
+      );
+      expect(bar, findsOneWidget);
+      expect(previous, findsNothing);
+      expect(cleared, findsOneWidget);
+      expect(undo.hitTestable(), findsOneWidget);
+
+      // A timer started before this frame by at most one settle step.
+      // Measure from the frame on which the Undo action is fully visible.
+      // Let a prematurely expiring bar finish its exit before the 9.9 s check.
+      await tester.pump(const Duration(milliseconds: 5100));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 4500));
+      expect(cleared, findsOneWidget, reason: 'Undo stays available for 10 s');
+      final undoRequests = sent.where(
+        (r) => r.operationName == 'AttentionUndo',
+      );
+      if (tap) {
+        await tester.tap(undo);
+        await tester.tap(undo);
+        await tester.pumpAndSettle();
+        expect(undoRequests, hasLength(1));
+        expect(undoRequests.single.variables, {
+          'operationId': sweep.variables['operationId'],
+          'undoToken': 'sweep-token',
+        });
+        expect(
+          find.text(l10n.inboxDismissAllUndone(2), findRichText: true),
+          findsOneWidget,
+        );
+      } else {
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+        expect(bar, findsNothing);
+        expect(undoRequests, isEmpty);
+      }
+    },
+    responseFor: (request) async {
+      final operationId = request.variables['operationId'];
+      final undo = request.operationName == 'AttentionUndo';
+      expect(
+        request.operationName,
+        isIn(['AttentionDismissAll', 'AttentionUndo']),
+      );
+      return {
+        '__typename': 'mutation_root',
+        if (undo)
+          'attentionUndo': {
+            '__typename': 'v2_AttentionUndoResult',
+            'operationId': operationId,
+            'restoredReceiptIds': ['r1', 'r2'],
+            'restoredOutcomeBeaconIds': <String>[],
+            'restoredCount': 2,
+            'skipped': <Map<String, Object?>>[],
+            'failed': <Map<String, Object?>>[],
+            'status': 'complete',
+            'refusal': null,
+          }
+        else
+          'attentionDismissAll': {
+            '__typename': 'v2_AttentionDismissAllResult',
+            'operationId': operationId,
+            'appliedReceiptIds': ['r1', 'r2', 'r3'],
+            'appliedOutcomeBeaconIds': <String>[],
+            'appliedCount': 3,
+            'pendingCount': 0,
+            'skipped': <Map<String, Object?>>[],
+            'failed': <Map<String, Object?>>[],
+            'status': 'complete',
+            'undoToken': 'sweep-token',
+            'undoDeadline': DateTime.now()
+                .add(const Duration(seconds: 30))
+                .toUtc()
+                .toIso8601String(),
+          },
+      };
+    },
+  );
+}
+
 void main() {
+  group('Activity sweep undo', () {
+    testWidgets(
+      'replaces earlier feedback and undoes the same sweep once',
+      (
+        tester,
+      ) => _checkSweepUndo(tester, tap: true),
+    );
+    testWidgets(
+      'expires after ten seconds without undoing the sweep',
+      (
+        tester,
+      ) => _checkSweepUndo(tester, tap: false),
+    );
+  });
+
   // CHANGES IN U16c-1: these three asserted the *read* axis — `Icons.done_all`,
   // "Read all", `markAllSeen` and an `activityUnreadTotal` gate. D02 says For
   // You's header gesture is the **clear** axis, so the control, the signal and
@@ -784,7 +920,7 @@ void main() {
   // Last in the file: the app font it loads stays registered for the rest of
   // the run, and the tests above were written against the test font.
   group('#258 For you bar fit (app font)', () {
-    setUpAll(_loadInter);
+    setUpAll(loadBundledBodyFont);
 
     // #258: «Dismiss all» is a text button at every width, and the For you bar
     // fits on a phone in both locales with the label whole.

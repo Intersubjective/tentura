@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 
 import '../tentura_tokens.dart';
+import 'tentura_top_bar_control.dart';
+import '../tentura_text.dart';
 
 /// Top-bar role. Both tones paint on the surface colour so the brand colour
 /// stays reserved for actions and selection (UI review #195); [primary] marks
@@ -33,6 +35,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
     bool? trailingIsIcon,
     Widget? row,
     Widget? account,
+    double? minimumToolbarHeight,
     Key? key,
   }) {
     assert(
@@ -54,7 +57,10 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
       trailingIsIcon: trailingIsIcon ?? (actions?.isNotEmpty ?? false),
       row: row,
       account: account,
-      toolbarHeight: tt.appBarHeight,
+      toolbarHeight: (minimumToolbarHeight ?? tt.appBarHeight).clamp(
+        tt.appBarHeight,
+        double.infinity,
+      ),
       screenHPadding: tt.screenHPadding,
       contentMaxWidth: tt.contentMaxWidth,
       iconTextGap: tt.iconTextGap,
@@ -121,7 +127,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   static double _iconEdgeCompensation(TenturaTokens tt) =>
-      (tt.buttonHeight - tt.iconSize) / 2;
+      (kMinInteractiveDimension - tt.iconSize) / 2;
 
   @override
   Widget build(BuildContext context) {
@@ -157,7 +163,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
         title: SizedBox(
           height: toolbarHeight,
           child: _aligned(
-            _contentRow(),
+            _contentRow(context),
           ),
         ),
         bottom: _bottom(),
@@ -165,12 +171,12 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  Widget _contentRow() {
+  Widget _contentRow(BuildContext context) {
     final account = this.account;
-    if (account == null) return _baseRow();
+    if (account == null) return _baseRow(context);
     return Row(
       children: [
-        Expanded(child: _baseRow()),
+        Expanded(child: _baseRow(context)),
         Transform.translate(
           offset: Offset(iconEdgeCompensation, 0),
           child: account,
@@ -179,7 +185,7 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  Widget _baseRow() {
+  Widget _baseRow(BuildContext context) {
     final customRow = row;
     if (customRow != null) {
       return customRow;
@@ -190,25 +196,6 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
             offset: Offset(leadingIsIcon ? -iconEdgeCompensation : 0, 0),
             child: leading,
           );
-    final toolbarTrailing = actions == null
-        ? null
-        : Transform.translate(
-            // With an account entry after them, the actions keep their
-            // touch padding as the gap to it; the account takes the edge.
-            offset: Offset(
-              trailingIsIcon && account == null ? iconEdgeCompensation : 0,
-              0,
-            ),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerEnd,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: actions!,
-              ),
-            ),
-          );
-
     // Do not wrap [title] in FittedBox: many callers pass a Row with Expanded
     // (inbox / threads), and FittedBox gives the child unbounded width.
     final middle = Padding(
@@ -235,19 +222,72 @@ class TenturaTopBar extends StatelessWidget implements PreferredSizeWidget {
           0.0,
           double.infinity,
         );
+        final actions = this.actions;
+        final fittedActions = actions == null
+            ? null
+            : _fitActions(context, actions, trailingMax);
         return Row(
           children: [
             if (toolbarLeading != null) toolbarLeading,
             Expanded(child: middle),
-            if (toolbarTrailing != null)
+            if (fittedActions != null)
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: trailingMax),
-                child: toolbarTrailing,
+                child: Transform.translate(
+                  offset: Offset(
+                    trailingIsIcon && account == null
+                        ? iconEdgeCompensation
+                        : 0,
+                    0,
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: fittedActions,
+                    ),
+                  ),
+                ),
               ),
           ],
         );
       },
     );
+  }
+
+  List<Widget> _fitActions(
+    BuildContext context,
+    List<Widget> actions,
+    double width,
+  ) {
+    if (!actions.any((action) => action is TenturaTopBarControl)) {
+      return actions;
+    }
+    // Reserve room for the title and each tap target before offering extra
+    // width to labels. The title can still ellipsize in the remaining space.
+    final iconWidth = TenturaTopBarControl.collapsedWidth(context);
+    final title = this.title;
+    final titleWidth = switch (title) {
+      Text(data: final text?, :final style) => TenturaTopBarControl.textWidth(
+        context,
+        text,
+        style ??
+            TenturaText.titleLarge(Theme.of(context).colorScheme.onSurface),
+      ),
+      _ => iconWidth,
+    };
+    var extra = width - titleWidth - iconWidth * actions.length;
+    return actions.map((action) {
+      if (action is! TenturaTopBarControl) return action;
+      final fitted = action.fitWidth(context, iconWidth + extra);
+      if (!fitted.collapsed) {
+        extra -=
+            TenturaTopBarControl.expandedWidth(context, action.label) -
+            iconWidth;
+      }
+      return fitted;
+    }).toList();
   }
 
   PreferredSizeWidget? _bottom() {

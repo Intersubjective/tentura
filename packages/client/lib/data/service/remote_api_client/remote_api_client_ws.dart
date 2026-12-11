@@ -352,7 +352,10 @@ base mixin RemoteApiClientWs on RemoteApiClientBase {
   }
 
   void _onAuthenticated(int epoch, RealtimeReconnectCause cause) {
-    if (!_isCurrentEpoch(epoch)) return;
+    if (!_isCurrentEpoch(epoch) ||
+        _transportStatus.phase != RealtimeTransportPhase.authenticating) {
+      return;
+    }
     _authDeadlineTimer?.cancel();
     _authRetryTimer?.cancel();
     _authFailures = 0;

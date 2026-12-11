@@ -18,14 +18,17 @@ import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.
 import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/screen/people_tag_screen.dart';
+import 'package:tentura/features/people_tags/ui/widget/people_tag_person_row.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/mock_stack_router_scope.dart';
+import '../../support/person_list_row_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 
 const _tag = PersonTag(
   id: 'Ta',
@@ -82,10 +85,12 @@ final class _Account implements ConstellationAccountPort {
 
 final class _FakeProfileRepository extends Fake
     implements ProfileRepositoryPort {
+  Map<String, Profile> profiles = _profiles;
+
   @override
   Future<List<Profile>> fetchProfilesByIds(Set<String> ids) async => [
     for (final id in ids)
-      if (_profiles[id] != null) _profiles[id]!,
+      if (profiles[id] != null) profiles[id]!,
   ];
 }
 
@@ -196,6 +201,7 @@ void main() {
     WidgetTester tester, {
     Locale locale = const Locale('en'),
     Size surfaceSize = const Size(900, 1400),
+    TextScaler textScaler = TextScaler.noScaling,
   }) async {
     await tester.binding.setSurfaceSize(surfaceSize);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -205,6 +211,10 @@ void main() {
         theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: child!,
+        ),
         home: wrapWithMockStackRouter(
           const TenturaResponsiveScope(
             child: PeopleTagScreen(tagId: 'Ta'),
@@ -219,6 +229,64 @@ void main() {
       tester.widget<Text>(find.byKey(_count)).data!;
 
   group('people tag screen', () {
+    testWidgets(
+      'person list row keeps the remove control and announces an inherited tag',
+      (
+        tester,
+      ) async {
+        await tester.runAsync(loadBundledBodyFont);
+        (GetIt.I<ProfileRepositoryPort>() as _FakeProfileRepository)
+            .profiles = {
+          ..._profiles,
+          'Uann': const Profile(id: 'Uann', displayName: longRussianPersonName),
+        };
+        repository.memberList = [
+          const PersonTagMembers(
+            tagId: 'Ta',
+            personIds: ['Uann', 'Ubob', 'Ucat'],
+            inherited: [PersonTagInherited(personId: 'Uann')],
+          ),
+        ];
+        await peopleTags.load();
+        const locale = Locale('ru');
+        await pumpScreen(
+          tester,
+          locale: locale,
+          surfaceSize: personRowPhone,
+          textScaler: personRowTextScaler,
+        );
+
+        final row = find.byKey(_person('Uann'));
+        expect(row, findsOneWidget);
+        expect(
+          find.descendant(of: row, matching: find.byKey(_removePerson('Uann'))),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.byType(InheritedTagMarker)),
+          findsOneWidget,
+        );
+        final label = lookupL10n(
+          locale,
+        ).peopleTagsInheritedChipSemanticsUnknownInviter;
+        expect(
+          find.bySemanticsLabel(RegExp(RegExp.escape(label))),
+          findsOneWidget,
+        );
+        expect(find.text(longRussianPersonName), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        final caller = find.byType(PeopleTagPersonRow);
+        final keyedRow = find.descendant(
+          of: caller,
+          matching: row,
+          matchRoot: true,
+        );
+        expect(keyedRow, findsOneWidget);
+        expect(sharedPersonRow(keyedRow), findsExactly(1));
+      },
+    );
+
     testWidgets('shows the tag name, its people and how many they are', (
       tester,
     ) async {

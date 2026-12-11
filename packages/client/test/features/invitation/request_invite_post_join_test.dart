@@ -44,6 +44,7 @@ import '../../data/service/_session_account_test_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
+import '../../support/typography_expectations.dart';
 
 const _code = 'I806d29daebbe';
 const _requestId = 'B1';
@@ -58,6 +59,7 @@ const _acceptedInEnglish = 'Vadim shared Fix the roof with you.';
 const _acceptedInRussian = 'Vadim поделился(ась) «Fix the roof» с вами.';
 
 void main() {
+  setUpAll(loadBundledBodyFont);
   test(
     'Request acceptance snackbar outside the Request points to Activity',
     () {

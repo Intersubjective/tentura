@@ -18,7 +18,10 @@ import 'package:tentura/data/repository/mock/client_repository_mocks.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/offer_accepted_dismissals.dart';
 import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
+import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/inbox/data/gql/_g/inbox_room_context_batch.data.gql.dart';
@@ -30,10 +33,14 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import 'my_work_test_support.dart';
 
 import '../../support/fake_app_navigator.dart';
+import '../../support/phone_surface.dart';
+import '../beacon_view/beacon_view_case_test_support.dart'
+    show FakeBeaconDisplayRepository;
 
 const _viewerId = 'author-487';
 const _parentId = 'b-couch';
@@ -259,25 +266,37 @@ void main() {
       );
       expect(find.textContaining(badge), findsOneWidget);
     });
-    Future<_RecordingRouter> pumpWithRouter(WidgetTester tester) async {
-      final cubit = MyWorkCubit(
-        userId: _viewerId,
-        myWorkCase: buildTestMyWorkCase(repo: _repo(), roomHints: _hints()),
-      );
+    Future<_RecordingRouter> pumpWithRouter(
+      WidgetTester tester, {
+      MyWorkCubit? workCubit,
+      bool phoneRu = false,
+    }) async {
+      final cubit =
+          workCubit ??
+          MyWorkCubit(
+            userId: _viewerId,
+            myWorkCase: buildTestMyWorkCase(repo: _repo(), roomHints: _hints()),
+          );
       addTearDown(cubit.close);
-      await cubit.stream.firstWhere((s) => s.isSuccess);
+      if (!cubit.state.isSuccess) {
+        await cubit.stream.firstWhere((s) => s.isSuccess);
+      }
 
-      tester.view
-        ..physicalSize = const Size(400, 2400)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      if (phoneRu) {
+        await usePhoneSurface(tester);
+      } else {
+        tester.view
+          ..physicalSize = const Size(400, 2400)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+      }
       final router = _RecordingRouter();
       await tester.pumpWidget(
         StackRouterScope(
           controller: router,
           stateHash: 0,
           child: MaterialApp(
-            locale: const Locale('en'),
+            locale: phoneRu ? const Locale('ru') : const Locale('en'),
             theme: TenturaTheme.light(),
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
@@ -310,6 +329,61 @@ void main() {
       await tester.pumpAndSettle();
       return router;
     }
+
+    testWidgets('the newly published child offers Close on a Russian phone', (
+      tester,
+    ) async {
+      final repo = _repo();
+      final published = repo.initResult;
+      repo.initResult = (
+        authoredNonArchived: [_parent],
+        helpOfferedNonArchived: const [],
+        obligationBeacons: const [],
+        archivedCountHint: 0,
+      );
+      final beaconRepo = FakeBeaconRepository();
+      final cubit = MyWorkCubit(
+        userId: _viewerId,
+        myWorkCase: buildTestMyWorkCase(
+          repo: repo,
+          beaconRepo: beaconRepo,
+          roomHints: _hints(),
+          displayRepo: FakeBeaconDisplayRepository(
+            rows: const [
+              BeaconDisplayStatusDto(
+                beaconId: _childId,
+                status: BeaconStatus.open,
+                phase: BeaconCoordinationPhase.coordinating,
+                suggestedAction: BeaconPhasePrimaryAction.none,
+                slot2Kind: BeaconPhaseSlot2Kind.none,
+                tier: BeaconDisplayTier.coordination,
+                canCancel: true,
+              ),
+            ],
+          ),
+        ),
+      );
+      await pumpWithRouter(tester, workCubit: cubit, phoneRu: true);
+
+      // Publish emits the same version that the next desk read returns.
+      repo.initResult = published;
+      beaconRepo.emitChange(RepositoryEventUpdate(_child));
+      await tester.pumpAndSettle();
+
+      final overflow = find.descendant(
+        of: find.byKey(const ValueKey(_childId)),
+        matching: find.byKey(TestIds.key(TestIds.beaconOverflowMenu)),
+      );
+      await tester.tap(overflow);
+      await tester.pumpAndSettle();
+      final close = find.byKey(TestIds.key(TestIds.beaconOverflowClose));
+      expect(close.hitTestable(), findsOneWidget);
+      expect(
+        find.descendant(of: close, matching: find.text('Закрыть запрос')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('tapping "Part of" opens the parent Request', (tester) async {
       final navigator = registerFakeAppNavigator();

@@ -134,7 +134,7 @@ class PostAttentionRow extends StatelessWidget {
 
     // #476: the card's short age («7m»), as the tombstones and Request cards
     // beside it read; all follow the shared clock (#532).
-    String age() => cardRelativeAge(
+    String age() => relativeOrDate(
       when: latest?.createdAt ?? receipt.createdAt,
       now: RelativeTimestampTicker.now(),
       l10n: l10n,
@@ -233,25 +233,10 @@ class PostAttentionRow extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: tt.tightGap),
-                SizedBox(
+                TenturaDismissButton(
                   key: dismissKey,
-                  width: kMinInteractiveDimension,
-                  height: kMinInteractiveDimension,
-                  // #416: one announcement; the tooltip is mouse-only.
-                  child: Tooltip(
-                    message: l10n.attentionEventDismiss,
-                    excludeFromSemantics: true,
-                    child: IconButton(
-                      onPressed: onDismiss,
-                      iconSize: tt.iconSize,
-                      padding: EdgeInsets.zero,
-                      color: tt.textFaint,
-                      icon: Icon(
-                        Icons.close,
-                        semanticLabel: l10n.attentionEventDismiss,
-                      ),
-                    ),
-                  ),
+                  label: l10n.attentionEventDismiss,
+                  onPressed: onDismiss,
                 ),
               ],
             ),

@@ -12,9 +12,34 @@ import 'tentura_window_class.dart';
 class TenturaTokens extends ThemeExtension<TenturaTokens> {
   const TenturaTokens({
     required this.bg,
-    required this.surface,
-    required this.border,
-    required this.borderSubtle,
+    required this.card,
+    required this.inset,
+    required this.insetStrong,
+    required this.frame,
+    required this.navSurface,
+    required this.navDivider,
+    required this.paneBorder,
+    required this.divider,
+    required this.chipInCard,
+    required this.photoHairline,
+    required this.icon,
+    required this.outline,
+    required this.outlineVariant,
+    required this.addTagOutline,
+    required this.selection,
+    required this.onSelection,
+    required this.attention,
+    required this.onAttention,
+    required this.attentionContainer,
+    required this.onAttentionContainer,
+    required this.attentionInset,
+    required this.attentionInsetBorder,
+    required this.attentionCounter,
+    required this.onAttentionCounter,
+    required this.neutralCounter,
+    required this.onNeutralCounter,
+    required this.finishedTile,
+    required this.onFinishedTile,
     required this.text,
     required this.textMuted,
     required this.textFaint,
@@ -22,10 +47,11 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     required this.graphPhantomAccent,
     required this.info,
     required this.good,
+    required this.goodContainer,
+    required this.onGoodContainer,
     required this.warn,
     required this.danger,
     required this.skyBorder,
-    required this.attentionHighlight,
     required this.cardRadius,
     required this.buttonRadius,
     required this.avatarSize,
@@ -76,12 +102,41 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     required this.fieldUnreadGlowAlphaDark,
     required this.fieldUnreadGlowAlphaLight,
     required this.fieldTagHullLiftElevation,
+    this.avatarBigSize = _compactAvatarBigSize,
   });
 
   final Color bg;
-  final Color surface;
-  final Color border;
-  final Color borderSubtle;
+  final Color card;
+  final Color inset;
+  final Color insetStrong;
+  final Color frame;
+  final Color navSurface;
+  final Color navDivider;
+  final Color paneBorder;
+  final Color divider;
+  final Color chipInCard;
+  final Color photoHairline;
+  final Color icon;
+  final Color outline;
+  final Color outlineVariant;
+  final Color addTagOutline;
+  final Color selection;
+  final Color onSelection;
+  final Color attention;
+  final Color onAttention;
+  final Color attentionContainer;
+  final Color onAttentionContainer;
+  final Color attentionInset;
+  final Color attentionInsetBorder;
+  final Color attentionCounter;
+  final Color onAttentionCounter;
+  final Color neutralCounter;
+  final Color onNeutralCounter;
+  final Color finishedTile;
+  final Color onFinishedTile;
+  Color get surface => card;
+  Color get border => divider;
+  Color get borderSubtle => divider;
 
   final Color text;
   final Color textMuted;
@@ -94,6 +149,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   /// Info / mine / edit (sky family).
   final Color info;
   final Color good;
+  final Color goodContainer;
+  final Color onGoodContainer;
   final Color warn;
   final Color danger;
 
@@ -101,12 +158,15 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   final Color skyBorder;
 
   /// Border tone for transient attention and changed-field emphasis.
-  final Color attentionHighlight;
+  Color get attentionHighlight => attentionContainer;
 
   final double cardRadius;
   final double buttonRadius;
   final double avatarSize;
+  final double avatarBigSize;
   final double iconSize;
+
+  /// Minimum visual height. Components provide their own interactive target.
   final double buttonHeight;
   final double metadataAvatarSize;
 
@@ -116,6 +176,40 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   final double avatarTinySize;
   final double appBarHeight;
   final double bottomNavHeight;
+
+  // Minimum visual sizes shared by all window classes.
+  double get buttonHPadding => 24;
+  double get buttonHPaddingCompact => 16;
+  double get filterChipHeight => 32;
+  double get tagHeight => 24;
+  double get statusPillHeight => 24;
+  double get counterPillHeight => 20;
+  double get counterPillMinWidth => 20;
+  double get counterPillHPadding => 6;
+  double get tabHeight => 48;
+  double get railWidth => 88;
+  double get extendedRailWidth => 220;
+  Size get navIndicatorSize => const Size(56, 32);
+  double get railFabSize => 56;
+  double get activityActorAvatarSize => 32;
+  double get thumbnailSize => 64;
+  double get categoryTileSize => 44;
+  double get controlIconSize => 20;
+  double get inlineMetaIconSize => 18;
+  double get roomSystemIconSize => 14;
+  double get listRowHeight => 72;
+  double get settingRowHeight => 56;
+  double get discussionPaneWidth => 400;
+
+  double get listPaneWidth => TenturaSpacing.listPaneWidth;
+
+  static const double _rowAvatarSize = 40;
+  static const double _compactAvatarBigSize = 104;
+  static const double _navigationIconSize = 24;
+  static const double _buttonVisualHeight = 40;
+  static const double _stackAvatarSize = 24;
+  static const double _compactAppBarHeight = 56;
+  static const double _bottomNavigationHeight = 80;
 
   /// When non-null, root content is constrained (desktop / tablet). `null` = full width.
   final double? contentMaxWidth;
@@ -241,29 +335,55 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   /// Compact-density tokens whose colours come from [p].
   factory TenturaTokens.fromPalette(TenturaColorPalette p) => TenturaTokens(
     bg: p.bg,
-    surface: p.surface,
-    border: p.border,
-    borderSubtle: p.borderSubtle,
+    card: p.card,
+    inset: p.inset,
+    insetStrong: p.insetStrong,
+    frame: p.frame,
+    navSurface: p.navSurface,
+    navDivider: p.navDivider,
+    paneBorder: p.paneBorder,
+    divider: p.divider,
+    chipInCard: p.chipInCard,
+    photoHairline: p.photoHairline,
+    icon: p.icon,
+    outline: p.outline,
+    outlineVariant: p.outlineVariant,
+    addTagOutline: p.addTagOutline,
+    selection: p.selection,
+    onSelection: p.onSelection,
+    attention: p.attention,
+    onAttention: p.onAttention,
+    attentionContainer: p.attentionContainer,
+    onAttentionContainer: p.onAttentionContainer,
+    attentionInset: p.attentionInset,
+    attentionInsetBorder: p.attentionInsetBorder,
+    attentionCounter: p.attentionCounter,
+    onAttentionCounter: p.onAttentionCounter,
+    neutralCounter: p.neutralCounter,
+    onNeutralCounter: p.onNeutralCounter,
+    finishedTile: p.finishedTile,
+    onFinishedTile: p.onFinishedTile,
     text: p.text,
     textMuted: p.textMuted,
     textFaint: p.textFaint,
-    graphEdgePath: p.textMuted,
+    graphEdgePath: p.graphEdgePath,
     graphPhantomAccent: p.graphPhantomAccent,
     info: p.info,
     good: p.good,
+    goodContainer: p.goodContainer,
+    onGoodContainer: p.onGoodContainer,
     warn: p.warn,
     danger: p.danger,
     skyBorder: p.brandBorder,
-    attentionHighlight: p.brand,
     cardRadius: TenturaRadii.card,
     buttonRadius: TenturaRadii.button,
-    avatarSize: 36,
-    iconSize: 22,
-    buttonHeight: 44,
-    metadataAvatarSize: 24,
+    avatarSize: _rowAvatarSize,
+    iconSize: _navigationIconSize,
+    buttonHeight: _buttonVisualHeight,
+    metadataAvatarSize: _stackAvatarSize,
     avatarTinySize: 18,
-    appBarHeight: 56,
-    bottomNavHeight: 64,
+    appBarHeight: _compactAppBarHeight,
+    bottomNavHeight: _bottomNavigationHeight,
     contentMaxWidth: null,
     chatWideWidth: 840,
     chatColumnMaxWidth: 720,
@@ -278,10 +398,10 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     cardGap: TenturaSpacing.cardGap,
     screenHPadding: TenturaSpacing.screenH,
     bubbleRowTop: 6,
-    rowGap: TenturaSpacing.row,
-    sectionGap: TenturaSpacing.section,
-    iconTextGap: TenturaSpacing.iconText,
-    avatarTextGap: TenturaSpacing.avatarText,
+    rowGap: TenturaSpacing.rowGap,
+    sectionGap: TenturaSpacing.sectionGap,
+    iconTextGap: TenturaSpacing.iconTextGap,
+    avatarTextGap: TenturaSpacing.avatarTextGap,
     tightGap: TenturaSpacing.tight,
     listRowPadding: TenturaSpacing.listRowPadding,
     searchBarHeight: TenturaSpacing.searchBar,
@@ -310,126 +430,86 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   /// Mine / secondary info on cards (sky-tinted border emphasis).
   Color get borderMine => skyBorder;
 
-  /// Density for [windowClass]. Colors, radii, and [TextTheme] sizes are unchanged.
-  ///
-  /// Varies: avatar/icon/button metrics, app bar / bottom nav chrome, [contentMaxWidth],
-  /// and spacing tokens ([cardPadding], [cardGap], [screenHPadding], [rowGap],
-  /// [sectionGap], [iconTextGap], [avatarTextGap]).
+  /// Layout metrics for [windowClass], preserving the base colors and radii.
   TenturaTokens applyWindowClass(WindowClass windowClass) {
-    switch (windowClass) {
-      case WindowClass.compact:
-        return copyWith(
-          avatarSize: 36,
-          iconSize: 22,
-          buttonHeight: 44,
-          metadataAvatarSize: 24,
-          avatarTinySize: 18,
-          appBarHeight: 56,
-          bottomNavHeight: 64,
-          chatWideWidth: 840,
-          chatColumnMaxWidth: 720,
-          bubbleMinWidth: 160,
-          bubbleRadiusLarge: 16,
-          bubbleRadiusSmall: 6,
-          avatarGutter: 40,
-          // Match near-side padding so outgoing bubbles sit on the right edge
-          // (desktop Telegram's 56 far gutter reads as centered on phones).
-          bubbleFarGutter: TenturaSpacing.screenH,
-          mediaMaxWidth: 520,
-          albumGridGap: 4,
-          cardPadding: TenturaSpacing.cardPaddingAll,
-          cardGap: TenturaSpacing.cardGap,
-          screenHPadding: TenturaSpacing.screenH,
-          bubbleRowTop: 6,
-          rowGap: TenturaSpacing.row,
-          sectionGap: TenturaSpacing.section,
-          iconTextGap: TenturaSpacing.iconText,
-          avatarTextGap: TenturaSpacing.avatarText,
-          tightGap: TenturaSpacing.tight,
-          listRowPadding: TenturaSpacing.listRowPadding,
-          searchBarHeight: TenturaSpacing.searchBar,
-          searchBarRadius: TenturaRadii.searchBar,
-          unreadDotSize: TenturaSpacing.unreadDot,
-          tabCompactWidth: TenturaSpacing.tabCompact,
-          refreshContentMaxWidth: true,
-        );
-      case WindowClass.regular:
-        return copyWith(
-          avatarSize: 40,
-          iconSize: 24,
-          buttonHeight: 46,
-          metadataAvatarSize: 26,
-          avatarTinySize: 18,
-          appBarHeight: 60,
-          bottomNavHeight: 72,
-          contentMaxWidth: 560,
-          chatWideWidth: 840,
-          chatColumnMaxWidth: 720,
-          bubbleMinWidth: 160,
-          bubbleRadiusLarge: 16,
-          bubbleRadiusSmall: 6,
-          avatarGutter: 40,
-          bubbleFarGutter: 56,
-          mediaMaxWidth: 520,
-          albumGridGap: 4,
-          cardPadding: const EdgeInsets.all(14),
-          cardGap: 11,
-          screenHPadding: 20,
-          bubbleRowTop: 6,
-          rowGap: 9,
-          sectionGap: 14,
-          iconTextGap: 7,
-          avatarTextGap: 13,
-          tightGap: TenturaSpacing.tight,
-          listRowPadding: const EdgeInsets.fromLTRB(20, 14, 9, 14),
-          searchBarHeight: TenturaSpacing.searchBar,
-          searchBarRadius: TenturaRadii.searchBar,
-          unreadDotSize: TenturaSpacing.unreadDot,
-          tabCompactWidth: TenturaSpacing.tabCompactWide,
-          refreshContentMaxWidth: true,
-        );
-      case WindowClass.expanded:
-        return copyWith(
-          avatarSize: 44,
-          iconSize: 26,
-          buttonHeight: 48,
-          metadataAvatarSize: 28,
-          avatarTinySize: 20,
-          appBarHeight: 60,
-          bottomNavHeight: 72,
-          contentMaxWidth: 720,
-          chatWideWidth: 840,
-          chatColumnMaxWidth: 720,
-          bubbleMinWidth: 160,
-          bubbleRadiusLarge: 16,
-          bubbleRadiusSmall: 6,
-          avatarGutter: 40,
-          bubbleFarGutter: 56,
-          mediaMaxWidth: 640,
-          albumGridGap: 4,
-          cardPadding: const EdgeInsets.all(16),
-          cardGap: 12,
-          screenHPadding: 24,
-          bubbleRowTop: 6,
-          rowGap: 10,
-          sectionGap: 16,
-          iconTextGap: 8,
-          avatarTextGap: 14,
-          tightGap: TenturaSpacing.tight,
-          listRowPadding: const EdgeInsets.fromLTRB(24, 16, 10, 16),
-          searchBarHeight: TenturaSpacing.searchBar,
-          searchBarRadius: TenturaRadii.searchBar,
-          unreadDotSize: TenturaSpacing.unreadDot,
-          tabCompactWidth: TenturaSpacing.tabCompactWide,
-          refreshContentMaxWidth: true,
-        );
-    }
+    final compact = windowClass == WindowClass.compact;
+    final expanded = windowClass == WindowClass.expanded;
+    return copyWith(
+      avatarSize: _rowAvatarSize,
+      avatarBigSize: compact ? _compactAvatarBigSize : 120,
+      iconSize: _navigationIconSize,
+      buttonHeight: _buttonVisualHeight,
+      metadataAvatarSize: _stackAvatarSize,
+      avatarTinySize: expanded ? 20 : 18,
+      appBarHeight: compact ? _compactAppBarHeight : 64,
+      bottomNavHeight: _bottomNavigationHeight,
+      contentMaxWidth: compact ? null : 720,
+      refreshContentMaxWidth: true,
+      chatWideWidth: 840,
+      chatColumnMaxWidth: 720,
+      bubbleMinWidth: 160,
+      bubbleRadiusLarge: 16,
+      bubbleRadiusSmall: 6,
+      avatarGutter: 40,
+      // In compact layouts the outgoing bubble aligns to the page gutter.
+      bubbleFarGutter: compact ? TenturaSpacing.screenH : 56,
+      mediaMaxWidth: expanded ? 640 : 520,
+      albumGridGap: 4,
+      cardPadding: TenturaSpacing.cardPaddingAll,
+      cardGap: TenturaSpacing.cardGap,
+      screenHPadding: switch (windowClass) {
+        WindowClass.compact => TenturaSpacing.screenH,
+        WindowClass.regular => 24,
+        WindowClass.expanded => 32,
+      },
+      bubbleRowTop: 6,
+      rowGap: TenturaSpacing.rowGap,
+      sectionGap: TenturaSpacing.sectionGap,
+      iconTextGap: TenturaSpacing.iconTextGap,
+      avatarTextGap: TenturaSpacing.avatarTextGap,
+      tightGap: TenturaSpacing.tight,
+      listRowPadding: TenturaSpacing.listRowPadding,
+      searchBarHeight: TenturaSpacing.searchBar,
+      searchBarRadius: TenturaRadii.searchBar,
+      unreadDotSize: TenturaSpacing.unreadDot,
+      tabCompactWidth: compact
+          ? TenturaSpacing.tabCompact
+          : TenturaSpacing.tabCompactWide,
+    );
   }
 
   @override
   TenturaTokens copyWith({
     Color? bg,
     Color? surface,
+    Color? card,
+    Color? inset,
+    Color? insetStrong,
+    Color? frame,
+    Color? navSurface,
+    Color? navDivider,
+    Color? paneBorder,
+    Color? divider,
+    Color? chipInCard,
+    Color? photoHairline,
+    Color? icon,
+    Color? outline,
+    Color? outlineVariant,
+    Color? addTagOutline,
+    Color? selection,
+    Color? onSelection,
+    Color? attention,
+    Color? onAttention,
+    Color? attentionContainer,
+    Color? onAttentionContainer,
+    Color? attentionInset,
+    Color? attentionInsetBorder,
+    Color? attentionCounter,
+    Color? onAttentionCounter,
+    Color? neutralCounter,
+    Color? onNeutralCounter,
+    Color? finishedTile,
+    Color? onFinishedTile,
     Color? border,
     Color? borderSubtle,
     Color? text,
@@ -439,6 +519,8 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     Color? graphPhantomAccent,
     Color? info,
     Color? good,
+    Color? goodContainer,
+    Color? onGoodContainer,
     Color? warn,
     Color? danger,
     Color? skyBorder,
@@ -446,6 +528,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     double? cardRadius,
     double? buttonRadius,
     double? avatarSize,
+    double? avatarBigSize,
     double? iconSize,
     double? buttonHeight,
     double? metadataAvatarSize,
@@ -497,9 +580,35 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   }) {
     return TenturaTokens(
       bg: bg ?? this.bg,
-      surface: surface ?? this.surface,
-      border: border ?? this.border,
-      borderSubtle: borderSubtle ?? this.borderSubtle,
+      card: card ?? surface ?? this.card,
+      inset: inset ?? this.inset,
+      insetStrong: insetStrong ?? this.insetStrong,
+      frame: frame ?? this.frame,
+      navSurface: navSurface ?? this.navSurface,
+      navDivider: navDivider ?? this.navDivider,
+      paneBorder: paneBorder ?? this.paneBorder,
+      divider: divider ?? border ?? borderSubtle ?? this.divider,
+      chipInCard: chipInCard ?? this.chipInCard,
+      photoHairline: photoHairline ?? this.photoHairline,
+      icon: icon ?? this.icon,
+      outline: outline ?? this.outline,
+      outlineVariant: outlineVariant ?? this.outlineVariant,
+      addTagOutline: addTagOutline ?? this.addTagOutline,
+      selection: selection ?? this.selection,
+      onSelection: onSelection ?? this.onSelection,
+      attention: attention ?? this.attention,
+      onAttention: onAttention ?? this.onAttention,
+      attentionContainer:
+          attentionContainer ?? attentionHighlight ?? this.attentionContainer,
+      onAttentionContainer: onAttentionContainer ?? this.onAttentionContainer,
+      attentionInset: attentionInset ?? this.attentionInset,
+      attentionInsetBorder: attentionInsetBorder ?? this.attentionInsetBorder,
+      attentionCounter: attentionCounter ?? this.attentionCounter,
+      onAttentionCounter: onAttentionCounter ?? this.onAttentionCounter,
+      neutralCounter: neutralCounter ?? this.neutralCounter,
+      onNeutralCounter: onNeutralCounter ?? this.onNeutralCounter,
+      finishedTile: finishedTile ?? this.finishedTile,
+      onFinishedTile: onFinishedTile ?? this.onFinishedTile,
       text: text ?? this.text,
       textMuted: textMuted ?? this.textMuted,
       textFaint: textFaint ?? this.textFaint,
@@ -507,13 +616,15 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       graphPhantomAccent: graphPhantomAccent ?? this.graphPhantomAccent,
       info: info ?? this.info,
       good: good ?? this.good,
+      goodContainer: goodContainer ?? this.goodContainer,
+      onGoodContainer: onGoodContainer ?? this.onGoodContainer,
       warn: warn ?? this.warn,
       danger: danger ?? this.danger,
       skyBorder: skyBorder ?? this.skyBorder,
-      attentionHighlight: attentionHighlight ?? this.attentionHighlight,
       cardRadius: cardRadius ?? this.cardRadius,
       buttonRadius: buttonRadius ?? this.buttonRadius,
       avatarSize: avatarSize ?? this.avatarSize,
+      avatarBigSize: avatarBigSize ?? this.avatarBigSize,
       iconSize: iconSize ?? this.iconSize,
       buttonHeight: buttonHeight ?? this.buttonHeight,
       metadataAvatarSize: metadataAvatarSize ?? this.metadataAvatarSize,
@@ -596,11 +707,43 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   @override
   TenturaTokens lerp(ThemeExtension<TenturaTokens>? other, double t) {
     if (other is! TenturaTokens) return this;
+    Color blend(Color from, Color to) => Color.lerp(from, to, t) ?? from;
     return TenturaTokens(
       bg: Color.lerp(bg, other.bg, t)!,
-      surface: Color.lerp(surface, other.surface, t)!,
-      border: Color.lerp(border, other.border, t)!,
-      borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t)!,
+      card: blend(card, other.card),
+      inset: blend(inset, other.inset),
+      insetStrong: blend(insetStrong, other.insetStrong),
+      frame: blend(frame, other.frame),
+      navSurface: blend(navSurface, other.navSurface),
+      navDivider: blend(navDivider, other.navDivider),
+      paneBorder: blend(paneBorder, other.paneBorder),
+      divider: blend(divider, other.divider),
+      chipInCard: blend(chipInCard, other.chipInCard),
+      photoHairline: blend(photoHairline, other.photoHairline),
+      icon: blend(icon, other.icon),
+      outline: blend(outline, other.outline),
+      outlineVariant: blend(outlineVariant, other.outlineVariant),
+      addTagOutline: blend(addTagOutline, other.addTagOutline),
+      selection: blend(selection, other.selection),
+      onSelection: blend(onSelection, other.onSelection),
+      attention: blend(attention, other.attention),
+      onAttention: blend(onAttention, other.onAttention),
+      attentionContainer: blend(attentionContainer, other.attentionContainer),
+      onAttentionContainer: blend(
+        onAttentionContainer,
+        other.onAttentionContainer,
+      ),
+      attentionInset: blend(attentionInset, other.attentionInset),
+      attentionInsetBorder: blend(
+        attentionInsetBorder,
+        other.attentionInsetBorder,
+      ),
+      attentionCounter: blend(attentionCounter, other.attentionCounter),
+      onAttentionCounter: blend(onAttentionCounter, other.onAttentionCounter),
+      neutralCounter: blend(neutralCounter, other.neutralCounter),
+      onNeutralCounter: blend(onNeutralCounter, other.onNeutralCounter),
+      finishedTile: blend(finishedTile, other.finishedTile),
+      onFinishedTile: blend(onFinishedTile, other.onFinishedTile),
       text: Color.lerp(text, other.text, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       textFaint: Color.lerp(textFaint, other.textFaint, t)!,
@@ -610,17 +753,19 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
           graphPhantomAccent,
       info: Color.lerp(info, other.info, t)!,
       good: Color.lerp(good, other.good, t)!,
+      goodContainer:
+          Color.lerp(goodContainer, other.goodContainer, t) ?? goodContainer,
+      onGoodContainer:
+          Color.lerp(onGoodContainer, other.onGoodContainer, t) ??
+          onGoodContainer,
       warn: Color.lerp(warn, other.warn, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       skyBorder: Color.lerp(skyBorder, other.skyBorder, t)!,
-      attentionHighlight: Color.lerp(
-        attentionHighlight,
-        other.attentionHighlight,
-        t,
-      )!,
       cardRadius: lerpDouble(cardRadius, other.cardRadius, t)!,
       buttonRadius: lerpDouble(buttonRadius, other.buttonRadius, t)!,
       avatarSize: lerpDouble(avatarSize, other.avatarSize, t)!,
+      avatarBigSize:
+          lerpDouble(avatarBigSize, other.avatarBigSize, t) ?? avatarBigSize,
       iconSize: lerpDouble(iconSize, other.iconSize, t)!,
       buttonHeight: lerpDouble(buttonHeight, other.buttonHeight, t)!,
       metadataAvatarSize: lerpDouble(

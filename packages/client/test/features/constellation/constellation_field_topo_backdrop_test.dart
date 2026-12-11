@@ -23,6 +23,12 @@ class _Camera extends ChangeNotifier {
   }
 }
 
+Color _expectedContour(ThemeData theme) => Color.lerp(
+  theme.colorScheme.surface,
+  theme.colorScheme.onSurface,
+  theme.brightness == Brightness.dark ? 0.065 : 0.08,
+)!;
+
 Finder get _backdrop => find.byKey(ConstellationFieldTopoBackdrop.backdropKey);
 
 FieldTopoBackdropPainter _painter(WidgetTester tester) =>
@@ -99,7 +105,7 @@ void main() {
       expect(painter.band, FieldTopoBand.close);
       expect(
         painter.color,
-        TenturaTheme.light().extension<TenturaFieldBackdropColors>()!.line,
+        _expectedContour(TenturaTheme.light()),
       );
       expect(
         tester.renderObject(_backdrop),
@@ -183,8 +189,7 @@ void main() {
       await tester.pumpWidget(_host(camera, TenturaTheme.dark()));
       await tester.pumpAndSettle();
 
-      final dark = TenturaTheme.dark().extension<TenturaFieldBackdropColors>()!;
-      expect(_painter(tester).color, dark.line);
+      expect(_painter(tester).color, _expectedContour(TenturaTheme.dark()));
       expect(_painter(tester).shader, same(shader));
       expect(ConstellationFieldTopoBackdrop.debugBakeCount, bakes);
       expect(

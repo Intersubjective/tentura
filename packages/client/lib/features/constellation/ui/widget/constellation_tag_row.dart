@@ -273,7 +273,6 @@ class ConstellationTagRow extends StatelessWidget {
     final theme = Theme.of(context);
     final selectedCount =
         filter.selectedOwn.length + filter.selectedAuto.length;
-    final maxRowHeight = tt.buttonHeight + 2 * tt.tightGap;
 
     if (layout == ConstellationTagRowLayout.wrap) {
       return Wrap(
@@ -294,7 +293,9 @@ class ConstellationTagRow extends StatelessWidget {
         container: true,
         label: l10n.constellationTagsSection,
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxRowHeight),
+          constraints: const BoxConstraints(
+            maxHeight: kMinInteractiveDimension,
+          ),
           child: Row(
             children: [
               Padding(
@@ -437,7 +438,10 @@ class _Toggle extends StatelessWidget {
     child: InkWell(
       onTap: onTap,
       customBorder: const StadiumBorder(),
-      child: child,
+      child: ConstrainedBox(
+        constraints: TenturaSpacing.interactiveMinConstraints,
+        child: Center(widthFactor: 1, heightFactor: 1, child: child),
+      ),
     ),
   );
 }

@@ -1,22 +1,28 @@
 import 'dart:async';
 
+import 'package:ferry/ferry.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_group.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/capability/data/gql/_g/my_routing_tags_fetch.data.gql.dart';
+import 'package:tentura/features/capability/data/gql/_g/my_routing_tags_fetch.req.gql.dart';
+import 'package:tentura/features/capability/data/repository/capability_repository.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 class _FakeAuthCubit extends Fake implements AuthCubit {
@@ -73,15 +79,45 @@ class _FakeCapabilityRepository implements CapabilityRepositoryPort {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _RoutingTagsResponseClient implements RemoteRequestClient {
+  int requests = 0;
+
+  @override
+  Stream<OperationResponse<TData, TVars>> request<TData, TVars>(
+    OperationRequest<TData, TVars> request, [
+    Stream<OperationResponse<TData, TVars>> Function(
+      OperationRequest<TData, TVars>,
+    )?
+    forward,
+  ]) {
+    if (request is! GMyRoutingTagsReq) {
+      throw UnsupportedError('Unexpected operation: ${request.operation}');
+    }
+    requests++;
+    final data = GMyRoutingTagsData.fromJson({
+      '__typename': 'query_root',
+      'myRoutingTags': ['transport'],
+    });
+    return Stream.value(
+      OperationResponse<TData, TVars>(
+        operationRequest: request,
+        dataSource: DataSource.Link,
+        data: data as TData,
+      ),
+    );
+  }
+}
+
 Future<_FakeCapabilityRepository> _pumpRoutingMuteScreen(
   WidgetTester tester, {
   List<String> mutedSlugs = const [],
+  CapabilityRepositoryPort? repository,
   Size surfaceSize = const Size(900, 1200),
 }) async {
   final getIt = GetIt.I;
   final authCubit = _FakeAuthCubit();
   final settingsCubit = _FakeSettingsCubit();
-  final repository = _FakeCapabilityRepository(mutedSlugs: mutedSlugs);
+  final fakeRepository = _FakeCapabilityRepository(mutedSlugs: mutedSlugs);
   var registeredAuth = false;
   var registeredSettings = false;
   var registeredCapability = false;
@@ -96,7 +132,9 @@ Future<_FakeCapabilityRepository> _pumpRoutingMuteScreen(
     registeredSettings = true;
   }
   if (!getIt.isRegistered<CapabilityRepositoryPort>()) {
-    getIt.registerSingleton<CapabilityRepositoryPort>(repository);
+    getIt.registerSingleton<CapabilityRepositoryPort>(
+      repository ?? fakeRepository,
+    );
     registeredCapability = true;
   }
   if (!getIt.isRegistered<UiEffectPort>()) {
@@ -118,7 +156,8 @@ Future<_FakeCapabilityRepository> _pumpRoutingMuteScreen(
     if (registeredSettings && getIt.isRegistered<SettingsCubit>()) {
       getIt.unregister<SettingsCubit>();
     }
-    if (registeredCapability && getIt.isRegistered<CapabilityRepositoryPort>()) {
+    if (registeredCapability &&
+        getIt.isRegistered<CapabilityRepositoryPort>()) {
       getIt.unregister<CapabilityRepositoryPort>();
     }
     if (registeredEffects && getIt.isRegistered<UiEffectPort>()) {
@@ -144,10 +183,11 @@ Future<_FakeCapabilityRepository> _pumpRoutingMuteScreen(
     ),
   );
   await tester.pumpAndSettle();
-  return repository;
+  return fakeRepository;
 }
 
-Finder _chip(String slug) => find.byKey(TestIds.key(TestIds.capabilityChip(slug)));
+Finder _chip(String slug) =>
+    find.byKey(TestIds.key(TestIds.capabilityChip(slug)));
 
 /// Expands every group accordion so all chips are in the tree.
 Future<void> _expandAllGroups(WidgetTester tester, L10n l10n) async {
@@ -179,29 +219,143 @@ String _groupLabel(L10n l10n, CapabilityGroup group) => switch (group) {
 void main() {
   final l10n = lookupL10n(const Locale('en'));
 
-  testWidgets('renders all capability chips, selected with an empty muted set', (
-    tester,
-  ) async {
-    await _pumpRoutingMuteScreen(tester);
-    await _expandAllGroups(tester, l10n);
+  group('Routing mute capability sections', () {
+    final logistics = CapabilityTag.values
+        .where((tag) => tag.group == CapabilityGroup.logistics)
+        .toList();
+    final communicationTotal = CapabilityTag.values
+        .where((tag) => tag.group == CapabilityGroup.communication)
+        .length;
+    final fullCount = '${logistics.length}/${logistics.length}';
+    final mutedCount = '${logistics.length - 1}/${logistics.length}';
+    final logisticsHeader = find.text(l10n.capabilityGroupLogistics);
 
-    expect(find.text(l10n.routingMuteScreenTitle), findsOneWidget);
-    expect(find.text(l10n.routingMuteScreenDescription), findsOneWidget);
-    expect(find.byType(FilterChip), findsNWidgets(CapabilityTag.values.length));
-    final chips = tester.widgetList<FilterChip>(find.byType(FilterChip));
-    expect(chips.every((chip) => chip.selected), isTrue);
-  });
+    Finder tile(Finder header) =>
+        find.ancestor(of: header, matching: find.byType(ExpansionTile));
 
-  testWidgets(
-    'a muted transport opens its group collapsed and shows it unselected',
-    (tester) async {
-      await _pumpRoutingMuteScreen(tester, mutedSlugs: ['transport']);
+    Finder count(Finder header, String value) =>
+        find.descendant(of: tile(header), matching: find.text(value));
 
-      // The logistics group auto-expands because it has a muted tag.
+    // Both surfaces must render the extracted widget. Match the live tree so
+    // these tests can execute before the public class and constructor exist.
+    void expectSharedSection(Finder header) {
       expect(
-        tester.widget<FilterChip>(_chip('transport')).selected,
+        find.ancestor(
+          of: header,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget.runtimeType.toString() == 'CapabilityGroupSection',
+            description: 'CapabilityGroupSection',
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    testWidgets('a saved mute opens only its group and shows enabled totals', (
+      tester,
+    ) async {
+      final remote = _RoutingTagsResponseClient();
+      final sync = TestRealtimeSyncPort();
+      final repository = CapabilityRepository(remote, sync);
+      addTearDown(sync.dispose);
+      addTearDown(repository.dispose);
+      await _pumpRoutingMuteScreen(tester, repository: repository);
+
+      expect(remote.requests, 1);
+      final communicationHeader = find.text(l10n.capabilityGroupCommunication);
+      expect(
+        tester.widget<ExpansionTile>(tile(logisticsHeader)).initiallyExpanded,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<ExpansionTile>(tile(communicationHeader))
+            .initiallyExpanded,
         isFalse,
       );
+      expect(tester.widget<FilterChip>(_chip('transport')).selected, isFalse);
+      expect(count(logisticsHeader, mutedCount), findsOneWidget);
+      expect(
+        count(communicationHeader, '$communicationTotal/$communicationTotal'),
+        findsOneWidget,
+      );
+      expectSharedSection(logisticsHeader);
+      expectSharedSection(communicationHeader);
+    });
+
+    testWidgets(
+      'turning transport off and on saves each choice and updates the total',
+      (
+        tester,
+      ) async {
+        final repository = await _pumpRoutingMuteScreen(tester);
+        expect(count(logisticsHeader, fullCount), findsOneWidget);
+        await tester.tap(logisticsHeader);
+        await tester.pumpAndSettle();
+        final transport = _chip('transport');
+
+        await tester.tap(transport);
+        await tester.pumpAndSettle();
+        expect(repository.setMuteCalls, 1);
+        expect(repository.lastMuteSlug, 'transport');
+        expect(repository.lastMuteValue, isTrue);
+        expect(tester.widget<FilterChip>(transport).selected, isFalse);
+        expect(count(logisticsHeader, mutedCount), findsOneWidget);
+
+        await tester.tap(transport);
+        await tester.pumpAndSettle();
+        expect(repository.setMuteCalls, 2);
+        expect(repository.lastMuteSlug, 'transport');
+        expect(repository.lastMuteValue, isFalse);
+        expect(tester.widget<FilterChip>(transport).selected, isTrue);
+        expect(count(logisticsHeader, fullCount), findsOneWidget);
+        expectSharedSection(transport);
+      },
+    );
+
+    testWidgets('collapsed routing groups mount no chips until opened', (
+      tester,
+    ) async {
+      await _pumpRoutingMuteScreen(tester);
+      final chips = find.byType(FilterChip);
+      expect(chips, findsNothing);
+      expect(tester.allWidgets.whereType<FilterChip>(), isEmpty);
+
+      await tester.tap(logisticsHeader);
+      await tester.pumpAndSettle();
+
+      expect(chips, findsNWidgets(logistics.length));
+      for (final tag in logistics) {
+        expect(_chip(tag.slug), findsOneWidget);
+      }
+      // Include offstage elements to catch chips that are mounted but hidden.
+      expect(
+        tester.allWidgets.whereType<FilterChip>().map((chip) => chip.key),
+        unorderedEquals(
+          logistics.map((tag) => TestIds.key(TestIds.capabilityChip(tag.slug))),
+        ),
+      );
+      expectSharedSection(logisticsHeader);
+    });
+
+    testWidgets('a muted transport opens Logistics and stays unselected', (
+      tester,
+    ) async {
+      await _pumpRoutingMuteScreen(tester, mutedSlugs: ['transport']);
+
+      expect(
+        tester.widget<ExpansionTile>(tile(logisticsHeader)).initiallyExpanded,
+        isTrue,
+      );
+      final communicationHeader = find.text(l10n.capabilityGroupCommunication);
+      expect(
+        tester
+            .widget<ExpansionTile>(tile(communicationHeader))
+            .initiallyExpanded,
+        isFalse,
+      );
+      expect(tester.widget<FilterChip>(_chip('transport')).selected, isFalse);
 
       await _expandAllGroups(tester, l10n);
       final chips = tester.widgetList<FilterChip>(find.byType(FilterChip));
@@ -209,6 +363,26 @@ void main() {
         chips.where((chip) => chip.selected).length,
         CapabilityTag.values.length - 1,
       );
+      expectSharedSection(logisticsHeader);
+    });
+  });
+
+  testWidgets(
+    'renders all capability chips, selected with an empty muted set',
+    (
+      tester,
+    ) async {
+      await _pumpRoutingMuteScreen(tester);
+      await _expandAllGroups(tester, l10n);
+
+      expect(find.text(l10n.routingMuteScreenTitle), findsOneWidget);
+      expect(find.text(l10n.routingMuteScreenDescription), findsOneWidget);
+      expect(
+        find.byType(FilterChip),
+        findsNWidgets(CapabilityTag.values.length),
+      );
+      final chips = tester.widgetList<FilterChip>(find.byType(FilterChip));
+      expect(chips.every((chip) => chip.selected), isTrue);
     },
   );
 

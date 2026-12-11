@@ -16,6 +16,8 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/availability_line.dart';
 
+import '../../support/phone_surface.dart';
+
 void main() {
   final fixedNow = DateTime.utc(2026, 8, 14, 15, 30);
   DateTime clock() => fixedNow;
@@ -58,6 +60,23 @@ void main() {
     await tester.pumpAndSettle();
     return cubit;
   }
+
+  group('Component styling', () {
+    testWidgets('the paused ActionChip opens resume from its 48 px target', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      await pump(tester, profile: pausedProfile(), locale: const Locale('ru'));
+      final chip = find.byKey(OwnPausedChip.chipKey);
+      expect(chip, findsOneWidget);
+      final region = tester.getRect(chip);
+      final l10n = lookupL10n(const Locale('ru'));
+      await tester.tapAt(region.topCenter + const Offset(0, 1));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.availabilityResumeConfirmTitle), findsOneWidget);
+      expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+    });
+  });
 
   testWidgets('no chip while open to requests', (tester) async {
     await pump(

@@ -488,18 +488,38 @@ void main() {
       expect(fake.calls, hasLength(3));
     });
 
-    testWidgets('the author can be bookmarked too', (tester) async {
+    testWidgets('each other person has a bookmark and no support action', (
+      tester,
+    ) async {
       final fake = await _pump(
         tester,
         _FakeClosureRepository(outcome: ClosureOutcome.done),
       );
-      await tester.tap(_markOf('auth').first);
-      await tester.pumpAndSettle();
-      expect(fake.calls.single, {
-        'expectedEpoch': _epoch,
-        'targetId': 'auth',
-        'on': true,
-      });
+      expect(find.text('Name me'), findsNothing);
+      expect(_bookmarks(), findsNWidgets(3));
+      for (final id in ['c1', 'c2', 'auth']) {
+        final bookmark = _markOf(id);
+        expect(bookmark, findsOneWidget);
+        expect(tester.widget<Icon>(bookmark).icon, isIn(_outlineBookmarks));
+      }
+      expect(find.text('☆ Поддержать'), findsNothing);
+      expect(find.text('★ Поддерживаю'), findsNothing);
+
+      final authorBookmark = _markOf('auth');
+      for (final on in [true, false]) {
+        await tester.tap(authorBookmark);
+        await tester.pumpAndSettle();
+        expect(fake.calls.last, {
+          'expectedEpoch': _epoch,
+          'targetId': 'auth',
+          'on': on,
+        });
+        expect(
+          tester.widget<Icon>(authorBookmark).icon,
+          isIn(on ? _filledBookmarks : _outlineBookmarks),
+        );
+      }
+      expect(fake.calls, hasLength(2));
     });
   });
 }

@@ -428,6 +428,126 @@ void main() {
     }
 
     testWidgets(
+      'Saving a pending invite name sends the trimmed edit and updates its row',
+      (tester) async {
+        await usePhoneSurface(tester);
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        const id = 'Iabc123def456';
+        const originalName = 'Клара';
+        const savedName = 'Соседка 🚐';
+        final sent = <WireSent>[];
+        var storedName = originalName;
+
+        Finder inviteRow(String name) =>
+            find.widgetWithText(ListTile, name).hitTestable();
+
+        Future<void> waitForName(String name) async {
+          final row = inviteRow(name);
+          for (var i = 0; i < 80 && row.evaluate().isEmpty; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(row, findsOneWidget);
+        }
+
+        await tester.runAsync(
+          () => withRemoteWire(
+            const {},
+            sent,
+            (remote) async {
+              final repository = InvitationRepository(remote);
+              addTearDown(repository.dispose);
+              await _registerFriendsHarness(repository);
+              await _pumpInvitesSegment(
+                tester,
+                locale: locale,
+                screenCubit: screenCubit,
+              );
+              await waitForName(originalName);
+
+              final prompt = find.byType(TenturaTextPromptDialog<String>);
+              final edit = find
+                  .byTooltip(l10n.invitationAddresseeEditTitle)
+                  .hitTestable();
+              await tester.tap(edit);
+              await tester.pumpAndSettle();
+              await tester.enterText(find.byType(TextField), 'Не сохранять');
+              await tester.tap(find.text(l10n.buttonCancel));
+              await tester.pumpAndSettle();
+              expect(inviteRow(originalName), findsOneWidget);
+              expect(
+                sent.where(
+                  (request) => request.operationName == 'InvitationUpdate',
+                ),
+                isEmpty,
+              );
+
+              await tester.tap(edit);
+              await tester.pumpAndSettle();
+              final openedPromptCount = prompt.evaluate().length;
+              await tester.enterText(find.byType(TextField), '  $savedName  ');
+              await tester.tap(find.text(l10n.buttonSave));
+              await tester.pumpAndSettle();
+              await waitForName(savedName);
+
+              final updates = sent.where(
+                (request) => request.operationName == 'InvitationUpdate',
+              );
+              expect(updates, hasLength(1));
+              expect(updates.single.variables, {
+                'id': id,
+                'addresseeName': savedName,
+              });
+              expect(inviteRow(originalName), findsNothing);
+              expect(find.byType(TextField), findsNothing);
+              expect(tester.takeException(), isNull);
+              await tester.pumpWidget(const SizedBox.shrink());
+              expect(
+                openedPromptCount,
+                1,
+                reason: 'Edit used the shared text prompt',
+              );
+            },
+            responseFor: (request) async {
+              if (request.operationName == 'InvitationUpdate') {
+                storedName = savedName;
+                return {
+                  '__typename': 'mutation_root',
+                  'invitationUpdate': {
+                    '__typename': 'v2_Invitation',
+                    'id': id,
+                    'beacon_id': null,
+                    'invited_id': null,
+                    'addressee_name': storedName,
+                    'created_at': '2026-10-30T00:00:00+00:00',
+                    'updated_at': '2026-10-30T01:00:00+00:00',
+                  },
+                };
+              }
+              return switch (request.operationName) {
+                'InvitationTtl' => {
+                  '__typename': 'query_root',
+                  'invitationTtlHours': 48,
+                },
+                'InvitationsFetchByUserId' => _wireQueryRoot(
+                  pending: [
+                    if (request.variables['pending_offset'] == 0)
+                      _wirePendingRow(id: id, addresseeName: storedName),
+                  ],
+                  accepted: const [],
+                  pendingCount: 1,
+                ),
+                _ => throw StateError(
+                  'Unexpected invitation operation ${request.operationName}',
+                ),
+              };
+            },
+          ),
+        );
+      },
+    );
+
+    testWidgets(
       'wire fetch maps a lone people pending invite onto the Pending list',
       (tester) async {
         await usePhoneSurface(tester);

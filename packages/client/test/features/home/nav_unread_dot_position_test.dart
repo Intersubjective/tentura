@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
@@ -18,6 +19,8 @@ import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/widget/conversations_navbar_item.dart';
+import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
+import 'package:tentura/features/home/ui/widget/home_nav_destinations.dart';
 import 'package:tentura/features/home/ui/widget/inbox_navbar_item.dart';
 import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
@@ -27,6 +30,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
+import '../../support/phone_surface.dart';
+import '../../support/posts_case_test_support.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../block/support/controllable_block_case.dart';
 
@@ -167,6 +173,152 @@ void main() {
     await accounts.close();
   });
 
+  group('Component styling', () {
+    testWidgets(
+      'Requests nav marks the server’s decision count with attention colors',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        final sent = <WireSent>[];
+        final sync = buildTestRealtimeSync();
+        addTearDown(sync.port.dispose);
+        late HomeAttentionCubit home;
+        await tester.runAsync(
+          () => withRemoteWire(
+            {
+              'AttentionSurfaceSummary': {
+                '__typename': 'query_root',
+                'attentionSurfaceSummary': {
+                  '__typename': 'v2_AttentionSurfaceSummary',
+                  'myDeskCount': 4,
+                  'myDeskDot': false,
+                  'forYouDot': false,
+                  'forYouSweepEligible': false,
+                  'forYouReceiptSweepEligible': false,
+                  'unreadTotal': 0,
+                  'needsYouTotal': 4,
+                },
+              },
+            },
+            sent,
+            (remote) async {
+              final attention = buildAttentionCase(
+                repository: AttentionRepository(remote),
+                accounts: accounts,
+                realtimeSyncCase: sync.case_,
+              );
+              addTearDown(attention.dispose);
+              home = HomeAttentionCubit(
+                attention,
+                accounts,
+                Logger('requests-nav'),
+              );
+              addTearDown(home.close);
+              final countLoaded = home.stream.firstWhere(
+                (state) => state.surfaceMyDeskCount == 4,
+              );
+              accounts.emit('Uviewer000001');
+              await countLoaded.timeout(const Duration(seconds: 5));
+            },
+          ),
+        );
+        expect(
+          sent.map((request) => request.operationName),
+          contains('AttentionSurfaceSummary'),
+        );
+
+        await tester.pumpWidget(
+          BlocProvider.value(
+            value: home,
+            child: MaterialApp(
+              theme: TenturaTheme.light(),
+              locale: const Locale('ru'),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  bottomNavigationBar: HomeBottomNavigationBar(
+                    selectedIndex: 0,
+                    onDestinationSelected: (_) {},
+                    destinations: [
+                      for (final destination in homeNavDestinations(
+                        L10n.of(context)!,
+                      ))
+                        HomeNavDestination(
+                          icon: destination.icon,
+                          selectedIcon: destination.selectedIcon,
+                          label: destination.label,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final badge = find.descendant(
+          of: find.byType(MyWorkNavbarItem),
+          matching: find.byType(Badge),
+        );
+        final label = find.descendant(of: badge, matching: find.text('4'));
+        expect(label, findsOneWidget);
+        final scheme = Theme.of(tester.element(badge)).colorScheme;
+        final pill = find.descendant(
+          of: badge,
+          matching: find.byType(DecoratedBox),
+        );
+        final decoration =
+            tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+        expect(decoration.color, scheme.tertiary);
+        expect(
+          DefaultTextStyle.of(tester.element(label)).style.color,
+          scheme.onTertiary,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('Conversations nav shows unread messages with a neutral dot', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final sync = buildTestRealtimeSync();
+      final postsCase = buildTestPostsCase(_Posts(), sync.case_);
+      GetIt.I.registerSingleton<PostsCase>(postsCase);
+      addTearDown(() async {
+        await GetIt.I.unregister<PostsCase>();
+        await sync.port.dispose();
+      });
+      await tester.runAsync(postsCase.myPosts);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: const Scaffold(body: Center(child: ConversationsNavbarItem())),
+        ),
+      );
+
+      final badge = find.descendant(
+        of: find.byType(ConversationsNavbarItem),
+        matching: find.byType(Badge),
+      );
+      expect(badge, findsOneWidget);
+      final pill = find.descendant(
+        of: badge,
+        matching: find.byType(DecoratedBox),
+      );
+      final decoration =
+          tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+      expect(decoration.color, tester.element(badge).tt.neutralCounter);
+    });
+  });
+
   group('unread dot alignment', () {
     testWidgets('My Work draws the unread dot top-end', (tester) async {
       repository.surfaceSummaryValue = const AttentionSurfaceSummary(
@@ -204,7 +356,7 @@ void main() {
     testWidgets('Posts draws the unread dot top-end', (tester) async {
       final repo = _Posts();
       final sync = buildTestRealtimeSync();
-      final postsCase = PostsCase(
+      final postsCase = buildTestPostsCase(
         repo,
         sync.case_,
       );

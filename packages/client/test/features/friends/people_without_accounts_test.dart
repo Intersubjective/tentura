@@ -35,7 +35,6 @@ import 'package:tentura/features/friends/data/repository/friends_remote_reposito
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
-import 'package:tentura/features/friends/ui/widget/pending_invites_empty_state.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -1381,13 +1380,19 @@ void main() {
         matching: find.byType(ListView),
       );
       expect(memberList, findsOneWidget);
-      Finder memberRow(String name) => find.descendant(
+      Finder memberRow(Type type, String name) => find.descendant(
         of: memberList,
-        matching: find.widgetWithText(ListTile, name),
+        matching: find.widgetWithText(type, name),
       );
-      expect(memberRow('Leo'), findsOneWidget);
-      expect(memberRow('Boris'), findsNothing);
-      expect(memberRow('Anna K.'), findsOneWidget);
+      expect(
+        memberRow(TenturaListRow, _realMember.displayName),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: memberList, matching: find.text('Boris')),
+        findsNothing,
+      );
+      expect(memberRow(ListTile, 'Anna K.'), findsOneWidget);
       expect(find.textContaining(_internalWord), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -1527,6 +1532,32 @@ Future<void> _withInvites(
   await exercise(screen);
 });
 
+/// Exercises a removable personal invite served by the Invitations transport.
+Future<void> withRemovablePendingInvite(
+  WidgetTester tester, {
+  required Locale locale,
+  required Future<void> Function(
+    Finder row,
+    String inviteId,
+    List<WireSent> sent,
+  )
+  exercise,
+  LocalizationsDelegate<L10n>? localizationsOverride,
+}) => _withPeopleScreen(tester, (screen) async {
+  screen.includeInvites = true;
+  screen.people = [_anna(screen.now, inviteDaysAgo: 8)];
+  await screen.refreshField();
+  await screen.pump(
+    locale: locale,
+    localizationsOverride: localizationsOverride,
+    child: const FriendsScreen(initialTab: kHomeTabInvitations),
+  );
+  final name = find.text('Anna K.');
+  await _pumpUntil(tester, () => name.evaluate().isNotEmpty);
+  expect(name, findsOneWidget);
+  await exercise(name, _annaInvite, screen.sent);
+});
+
 /// Mounts the real Invitations tab with an empty Pending response from Ferry.
 Future<void> withEmptyPendingInvitations(
   WidgetTester tester, {
@@ -1553,11 +1584,11 @@ Future<Finder> _pumpEmptyPendingInvitations(
       child: const FriendsScreen(initialTab: kHomeTabInvitations),
     ),
   );
-  final empty = find.byType(PendingInvitesEmptyState);
-  await _pumpUntil(tester, () => empty.evaluate().isNotEmpty);
-  expect(empty, findsOneWidget);
+  final title = find.text(lookupL10n(locale).friendsInvitesPendingEmptyTitle);
+  await _pumpUntil(tester, () => title.evaluate().isNotEmpty);
+  expect(title, findsOneWidget);
   expect(screen.calls(_invitationsQuery), isNotEmpty);
-  return empty;
+  return find.byType(TenturaEmptyState);
 }
 
 Future<void> _withPeopleScreen(
@@ -1724,6 +1755,7 @@ class _PeopleScreen extends _PeopleWire {
 
   Future<void> pump({
     Locale locale = const Locale('en'),
+    LocalizationsDelegate<L10n>? localizationsOverride,
     Widget child = const FriendsScreen(),
     bool settle = true,
   }) async {
@@ -1731,7 +1763,10 @@ class _PeopleScreen extends _PeopleWire {
       MaterialApp(
         locale: locale,
         theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
+        localizationsDelegates: [
+          ?localizationsOverride,
+          ...L10n.localizationsDelegates,
+        ],
         supportedLocales: L10n.supportedLocales,
         home: wrapWithMockStackRouter(
           TenturaResponsiveScope(

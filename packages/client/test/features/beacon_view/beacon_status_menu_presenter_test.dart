@@ -34,13 +34,13 @@ void main() {
       );
     });
 
-    test('open with an accepted helper shows coordinating label', () {
+    test('open with an accepted helper still shows Open', () {
       expect(
         beaconStatusMenuOpenRowLabel(
           l10n,
           _beacon(helpOfferCount: 2, admittedHelperCount: 1),
         ),
-        l10n.beaconPhaseCoordinating,
+        l10n.beaconStatusRowOpen,
       );
     });
 
@@ -102,13 +102,13 @@ void main() {
   });
 
   group('beaconSituationStateLine', () {
-    test('open with an accepted helper shows coordinating', () {
+    test('open with an accepted helper still shows Open', () {
       expect(
         beaconSituationStateLine(
           l10n,
           _beacon(helpOfferCount: 1, admittedHelperCount: 1),
         ),
-        l10n.beaconPhaseCoordinating,
+        l10n.beaconStatusRowOpen,
       );
     });
 

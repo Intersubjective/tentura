@@ -72,7 +72,6 @@ class BeaconSurfaceTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
 
     return BlocBuilder<BeaconViewCubit, BeaconViewState>(
       buildWhen: (p, c) =>
@@ -121,15 +120,6 @@ class BeaconSurfaceTabs extends StatelessWidget {
                 };
               }).toList();
 
-              final badgeBackgroundColors = visible.map((surface) {
-                return switch (surface) {
-                  BeaconSurface.people =>
-                    peopleTabBadge != null ? tt.danger : null,
-                  BeaconSurface.plan => plan.overdue > 0 ? tt.danger : null,
-                  _ => null,
-                };
-              }).toList();
-
               final secondaryBadges = visible.map((surface) {
                 return switch (surface) {
                   BeaconSurface.people => peopleTabSecondaryBadge,
@@ -143,7 +133,9 @@ class BeaconSurfaceTabs extends StatelessWidget {
                 selectedIndex: selectedIndex,
                 peopleIndex: peopleIndex,
                 badges: badges,
-                badgeBackgroundColors: badgeBackgroundColors,
+                attentionBadgeTabs: {
+                  if (peopleIndex >= 0 && peopleTabBadge != null) peopleIndex,
+                },
                 secondaryBadges: secondaryBadges,
                 dots: [
                   for (final surface in visible)
@@ -182,7 +174,7 @@ class BeaconSurfaceTabs extends StatelessWidget {
     required int selectedIndex,
     required int peopleIndex,
     required List<int?> badges,
-    required List<Color?> badgeBackgroundColors,
+    required Set<int> attentionBadgeTabs,
     required List<int?> secondaryBadges,
     required List<bool> dots,
   }) => TenturaUnderlineTabs(
@@ -192,7 +184,7 @@ class BeaconSurfaceTabs extends StatelessWidget {
     selectedIndex: selectedIndex,
     onChanged: (i) => _onTabTap(visible, i),
     badges: badges,
-    badgeBackgroundColors: badgeBackgroundColors,
+    attentionBadgeTabs: attentionBadgeTabs,
     secondaryBadges: secondaryBadges,
     dots: dots,
     dotSemanticsLabel: l10n.planTabPendingSemantics,

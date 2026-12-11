@@ -54,6 +54,8 @@ class _NoteSections extends StatelessWidget {
                 key: ValueKey(section.mergedFrom?.subject.id),
                 section: section,
                 busy: state.busy,
+                deferEmptyDraft:
+                    sections.length > 1 && section.mergedFrom == null,
               ),
           if (state.failed) ...[
             TenturaStatusText(l10n.errorGenericAction),
@@ -73,11 +75,13 @@ class _NoteEditor extends StatefulWidget {
   const _NoteEditor({
     required this.section,
     required this.busy,
+    required this.deferEmptyDraft,
     super.key,
   });
 
   final PersonNoteSection section;
   final bool busy;
+  final bool deferEmptyDraft;
 
   @override
   State<_NoteEditor> createState() => _NoteEditorState();
@@ -87,6 +91,7 @@ class _NoteEditorState extends State<_NoteEditor> {
   late final _controller = TextEditingController(text: widget.section.body);
   late final _focus = FocusNode()..addListener(_revealWithKeyboard);
   double _keyboardInset = 0;
+  bool _draftOpened = false;
 
   @override
   void didChangeDependencies() {
@@ -103,7 +108,10 @@ class _NoteEditorState extends State<_NoteEditor> {
     // once the keyboard has changed the sheet's available height.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _keyboardInset > 0 && _focus.hasFocus) {
-        Scrollable.ensureVisible(context);
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
       }
     });
   }
@@ -118,6 +126,22 @@ class _NoteEditorState extends State<_NoteEditor> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    if (widget.deferEmptyDraft &&
+        widget.section.body.isEmpty &&
+        !_draftOpened) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TenturaTextAction(
+          label: l10n.personNoteAddHint,
+          onPressed: widget.busy
+              ? null
+              : () {
+                  setState(() => _draftOpened = true);
+                  _focus.requestFocus();
+                },
+        ),
+      );
+    }
     final tt = context.tt;
     final draft = _controller.text;
     // TextField counts graphemes. The server's limit counts code points.
@@ -130,34 +154,43 @@ class _NoteEditorState extends State<_NoteEditor> {
           Text('— «$name»', style: Theme.of(context).textTheme.titleSmall),
           SizedBox(height: tt.tightGap),
         ],
-        TextField(
-          controller: _controller,
-          focusNode: _focus,
-          readOnly: widget.busy,
-          minLines: 2,
-          maxLines: 4,
-          maxLength: kPersonNoteMaxLength,
-          decoration: InputDecoration(
-            labelText: l10n.personNoteLabel,
-            hintText: l10n.personNoteAddHint,
-            floatingLabelBehavior: FloatingLabelBehavior.always,
-            errorText: tooLong ? l10n.personNoteTooLong : null,
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TenturaTextAction(
-            label: l10n.buttonSave,
-            onPressed: widget.busy || tooLong || draft == widget.section.body
-                ? null
-                : () => unawaited(
-                    context.read<PersonNotesCubit>().save(
-                      widget.section,
-                      draft,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                focusNode: _focus,
+                readOnly: widget.busy,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: kPersonNoteMaxLength,
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: l10n.personNoteLabel,
+                  hintText: l10n.personNoteAddHint,
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  errorText: tooLong ? l10n.personNoteTooLong : null,
+                ),
+                onChanged: (_) {
+                  setState(() {});
+                  _revealWithKeyboard();
+                },
+              ),
+            ),
+            SizedBox(width: tt.rowGap),
+            TenturaTextAction(
+              label: l10n.buttonSave,
+              onPressed: widget.busy || tooLong || draft == widget.section.body
+                  ? null
+                  : () => unawaited(
+                      context.read<PersonNotesCubit>().save(
+                        widget.section,
+                        draft,
+                      ),
                     ),
-                  ),
-          ),
+            ),
+          ],
         ),
       ],
     );

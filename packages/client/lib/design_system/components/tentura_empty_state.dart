@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../tentura_spacing.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
+import '../tentura_tone.dart';
+import 'tentura_status_text.dart';
+import 'tentura_text_action.dart';
 
 /// A surface with nothing on it: what it is, why it is empty, what to do.
 ///
@@ -18,8 +21,13 @@ class TenturaEmptyState extends StatelessWidget {
     required this.icon,
     required this.title,
     this.body,
+    this.extraContent,
     this.actionLabel,
+    this.actionIcon,
     this.onAction,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
+    this.iconTone = TenturaTone.neutral,
     super.key,
   });
 
@@ -33,24 +41,42 @@ class TenturaEmptyState extends StatelessWidget {
   /// What would appear here and how it gets here. Never ellipsised.
   final String? body;
 
+  /// Context shown below the explanation, such as a known author.
+  final Widget? extraContent;
+
   final String? actionLabel;
+  final IconData? actionIcon;
   final VoidCallback? onAction;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
+  final TenturaTone iconTone;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final primaryLabel = actionLabel;
+    final primaryCallback = onAction;
+    final primaryIcon = actionIcon;
+    final secondaryLabel = secondaryActionLabel;
+    final secondaryCallback = onSecondaryAction;
     return Center(
       child: SingleChildScrollView(
         padding: tt.cardPadding,
         child: ConstrainedBox(
-          constraints: BoxConstraints(
+          constraints: const BoxConstraints(
             maxWidth: TenturaSpacing.emptyStateMaxWidth,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ExcludeSemantics(
-                child: Icon(icon, size: tt.iconSize * 2, color: tt.textFaint),
+                child: Icon(
+                  icon,
+                  size: tt.iconSize * 2,
+                  color: iconTone == TenturaTone.neutral
+                      ? tt.textFaint
+                      : tenturaToneColor(tt, iconTone),
+                ),
               ),
               SizedBox(height: tt.rowGap),
               Text(
@@ -68,12 +94,31 @@ class TenturaEmptyState extends StatelessWidget {
                   style: TenturaText.bodySmall(tt.textMuted),
                 ),
               ],
-              if (actionLabel != null && onAction != null) ...[
+              if (extraContent case final Widget content) ...[
+                SizedBox(height: tt.rowGap),
+                content,
+              ],
+              if (primaryLabel != null && primaryCallback != null) ...[
                 SizedBox(height: tt.sectionGap),
-                FilledButton.tonal(
-                  key: actionKey,
-                  onPressed: onAction,
-                  child: Text(actionLabel!),
+                if (primaryIcon == null)
+                  FilledButton.tonal(
+                    key: actionKey,
+                    onPressed: primaryCallback,
+                    child: Text(primaryLabel),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    key: actionKey,
+                    onPressed: primaryCallback,
+                    icon: Icon(primaryIcon),
+                    label: Text(primaryLabel),
+                  ),
+              ],
+              if (secondaryLabel != null && secondaryCallback != null) ...[
+                SizedBox(height: tt.rowGap),
+                TenturaTextAction(
+                  label: secondaryLabel,
+                  onPressed: secondaryCallback,
                 ),
               ],
             ],
