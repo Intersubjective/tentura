@@ -4,10 +4,32 @@ library;
 
 import 'package:test/test.dart';
 
+import '../mcp/mcp_transport_fixture.dart';
 import 'dev_mcp_pg_fixture.dart';
 import 'dev_puppet_pg_fixture.dart';
 
 Future<void> main() => DevPuppetPgFixture.register('mcp_routes', (_) {
+  test(
+    'the Blocked fixture is reachable only when developer MCP is enabled',
+    () async {
+      const tool = 'dev_participant_blocked';
+      final disabled = await DevMcpRouterFixture.start(enabled: 'false');
+      expect((await disabled.post('tools/list')).statusCode, 404);
+      final response = await disabled.call(tool, const {
+        'act_as': 'UqaAuthor0001',
+        'request_id': 'BqaRequest001',
+        'user_id': 'UqaHelper0001',
+      });
+      expect(response.statusCode, 404, reason: response.body);
+
+      final enabled = await DevMcpRouterFixture.start();
+      expect(
+        listedMcpToolNames(await enabled.post('tools/list')),
+        contains(tool),
+      );
+    },
+  );
+
   test(
     'a 32-character bearer enables MCP without either QA login flag',
     () async {

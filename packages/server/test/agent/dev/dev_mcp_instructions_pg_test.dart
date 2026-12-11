@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_transport_fixture.dart';
 import 'dev_mcp_pg_fixture.dart';
 
 const _uiRule =
@@ -20,6 +21,24 @@ Future<void> main() => McpPgFixture.register('developer_instructions', (
   setUpAll(() async {
     router = await DevMcpRouterFixture.start();
   });
+
+  test(
+    'the dedicated Blocked fixture is discoverable without adding a normal QA state',
+    () async {
+      final briefing = requireResult(await router.initialize())['instructions'];
+      _expectDeveloperBriefing(briefing, 'initialize');
+      for (final section in _qaStateLists(briefing! as String)) {
+        expect(
+          section,
+          isNot(matches(RegExp(r'\bBlocked\b', caseSensitive: false))),
+        );
+      }
+      expect(
+        listedMcpToolNames(await router.post('tools/list')),
+        contains('dev_participant_blocked'),
+      );
+    },
+  );
 
   test(
     'initialize briefs QA clients without exposing dev tools on public MCP',
@@ -106,4 +125,40 @@ void _expectDeveloperBriefing(Object? value, String method) {
     ),
     reason: '$method must explain the developer workflow in English',
   );
+}
+
+// The briefing need not contain a state list at all. If it does, inspect the
+// list, not prose elsewhere explaining how to use the dedicated fixture.
+Iterable<String> _qaStateLists(String briefing) sync* {
+  final heading = RegExp(
+    r'^[ \t]*(#{1,6}[ \t]+)?(?:normal[ \t]+)?QA[ \t]+states[ \t]*:?([^\n]*)$',
+    caseSensitive: false,
+    multiLine: true,
+  );
+  for (final match in heading.allMatches(briefing)) {
+    final rest = briefing.substring(match.end).trimLeft();
+    final boundary = match[1] == null
+        ? RegExp(r'\n[ \t]*\n')
+        : RegExp(r'^#{1,6}[ \t]+', multiLine: true);
+    yield match[2]!;
+    final block = rest.split(boundary).first;
+    for (final line in block.split('\n')) {
+      final entry = RegExp(r'^\s*(?:[-*+] |\d+[.)] )(.+)$').firstMatch(line);
+      if (entry != null) yield entry[1]!;
+    }
+  }
+  // Also recognize standalone Markdown tables whose first column is State.
+  final table = RegExp(
+    r'^[ \t]*\|[ \t]*(?:QA[ \t]+)?state[ \t]*\|[^\n]*\n(?:[ \t]*\|[^\n]*\n?)+',
+    caseSensitive: false,
+    multiLine: true,
+  );
+  for (final match in table.allMatches(briefing)) {
+    // Only the state names count, not the descriptive columns.
+    yield match[0]!
+        .trim()
+        .split('\n')
+        .map((line) => line.split('|')[1])
+        .join('\n');
+  }
 }
