@@ -65,8 +65,12 @@ def block(lines):
         return table(lines)
     items = [LIST.fullmatch(line) for line in lines]
     if all(items):
-        tag = 'ul' if items[0][1] == '-' else 'ol'
-        return '\n'.join([f'<{tag}>', *(f'<li>{inline(item[2])}</li>' for item in items), f'</{tag}>'])
+        marker = items[0][1]
+        tag = 'ul' if marker == '-' else 'ol'
+        # A loose list arrives one item per block: keep the source numbering.
+        start = int(marker[:-1]) if tag == 'ol' else 1
+        attrs = f' start="{start}"' if start != 1 else ''
+        return '\n'.join([f'<{tag}{attrs}>', *(f'<li>{inline(item[2])}</li>' for item in items), f'</{tag}>'])
     paragraph = '\n'.join(
         inline(line.rstrip()) + ('<br>' if line.endswith('  ') else '')
         for line in lines

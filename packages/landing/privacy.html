@@ -123,11 +123,11 @@
 </ul>
 <p>Clearing site data can sign you out and remove local drafts or preferences. Credential expiry and local storage clearing do not necessarily delete corresponding server records.</p>
 <h3 id="diagnostics">Diagnostics</h3>
-<p>When enabled, Sentry receives error reports, diagnostic logs and performance information from the app and server. The landing page sends only filtered error reports.</p>
+<p>When enabled, Sentry receives error reports, diagnostic logs and performance information from the app, server or landing page.</p>
 <p>Default personal-information collection is disabled. <strong>Server diagnostics can nevertheless contain explicitly attached IP addresses and account identifiers.</strong> Other reports can include authentication-attempt identifiers and technical details. These reports are not necessarily anonymous.</p>
-<p>The landing reports can include fixed signup step names and locations in public scripts. They exclude IP addresses, account, visit and sign-in attempt identifiers, and personal information such as form input and original error text. The landing tells Sentry not to infer IP addresses for these reports. <strong>Landing session replay is disabled and is not offered.</strong></p>
+<p><strong>Session replay is off by default.</strong> If offered, it records page interactions only after prior consent, with a way to withdraw. Masking recorded fields does not replace consent.</p>
 <p>We do not use optional visit tracking or other non-essential browser storage unless you have consented first. Necessary security logging is separate from optional analytics and replay.</p>
-<p>The Sentry CDN and error-reporting endpoint still receive connection information, including the network IP address, when contacted.</p>
+<p>External script and asset delivery can itself disclose an IP address and connection information, even where diagnostic payloads exclude those details.</p>
 <p>Tentura does not use advertising or advertising-tracking integrations. It does not currently change its behaviour in response to <strong>Do Not Track</strong> or <strong>Global Privacy Control</strong> signals. You can exercise applicable rights through the contact route below.</p>
 <h2 id="providers-and-international-processing">Providers and international processing</h2>
 <p>Our primary hosting is in the Netherlands. This does not mean all storage, backups, vendor processing or support access is confined to the Netherlands or the EEA.</p>

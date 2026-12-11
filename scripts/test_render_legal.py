@@ -195,6 +195,25 @@ class LegalRenderTest(unittest.TestCase):
                     location = urlsplit(src)
                     self.assertFalse(location.scheme or location.netloc, f'External script: {src}')
 
+    def test_numbered_items_keep_their_source_numbers(self):
+        # A loose Markdown list (items split by blank lines) is one list: the
+        # page must not restart every clause at "1.".
+        for source_name, name, _ in PAGES:
+            with self.subTest(page=name):
+                markdown = self.source(source_name).read_text(encoding='utf-8')
+                expected = [int(number) for number in re.findall(r'(?m)^(\d+)\. ', markdown)]
+                shown = []
+                number = None
+                for tag, attrs in LegalHtml(self.published(name).read_text(encoding='utf-8')).tags:
+                    if tag == 'ol':
+                        number = int(attrs.get('start', 1))
+                    elif tag == 'li' and number is not None:
+                        shown.append(number)
+                        number += 1
+                    elif tag == 'ul':
+                        number = None
+                self.assertEqual(shown, expected)
+
     def test_publication_date_and_addendum_version_are_visible_without_draft_notices(self):
         effective_dates = []
         for source_name, name, _ in PAGES:
