@@ -221,6 +221,11 @@ String _renderConsent(
             'your AI provider. Text from others can try to manipulate it. '
             'You are responsible for what it does. You can narrow or revoke '
             'access at any time in Settings → Sign-ins and access.';
+  final legal = ru
+      ? 'Разрешая доступ, вы принимаете <a href="$kPathAiAssistantTerms">условия для ИИ-помощников</a>. '
+            '<a href="$kPathPrivacyPolicy">Политика конфиденциальности</a>.'
+      : 'By allowing this connection, you accept the <a href="$kPathAiAssistantTerms">AI assistant terms</a>. '
+            '<a href="$kPathPrivacyPolicy">Privacy policy</a>.';
   final outwardBudget = kDefaultAgentDailyOutwardBudget.toString();
   return '''
 <p><strong>$name</strong> · $verification</p>
@@ -236,6 +241,7 @@ String _renderConsent(
   ${_select('admission_mode', ru ? 'Приём участников' : 'Request admission', admission, AgentAdmissionMode.any.value)}
   ${_select('daily_outward_budget', ru ? 'Лимит внешних действий в день' : 'Daily outward action budget', [(outwardBudget, outwardBudget), ('unlimited', ru ? 'Без ограничения' : 'Unlimited')], outwardBudget)}
   <p>$terms</p>
+  <p>$legal</p>
   <button class="primary" name="decision" value="approve">${ru ? 'Разрешить' : 'Allow'}</button>
   <button name="decision" value="deny">${ru ? 'Отказать' : 'Deny'}</button>
 </form>

@@ -198,6 +198,18 @@
 		file_server
 	}
 
+	# Public legal documents use the landing root, without app isolation headers.
+	handle /privacy {
+		root * {$LANDING_ROOT:/srv/landing}
+		rewrite * /privacy.html
+		file_server
+	}
+	handle /terms/ai-assistants {
+		root * {$LANDING_ROOT:/srv/landing}
+		rewrite * /terms-ai.html
+		file_server
+	}
+
 	# Signed-out `/` serves landing index.html with its scripts, styles and fonts.
 	@landing_static_file {
 		path *.js *.css /fonts/*

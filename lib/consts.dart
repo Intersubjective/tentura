@@ -102,6 +102,8 @@ const kPathGraphQLEndpointV2 = '/api/v2/graphql';
 /// Authenticated binary download for beacon room message file attachments (not images).
 const kPathRoomAttachmentDownload = '/api/v2/room-attachments';
 const kPathFirebaseSwJs = '/firebase-messaging-sw.js';
+const kPathPrivacyPolicy = '/privacy';
+const kPathAiAssistantTerms = '/terms/ai-assistants';
 
 const String kUserAgent = kAppTitle;
 

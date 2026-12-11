@@ -84,6 +84,14 @@ CICD just **tars the static files** into `landing-*.tar.gz`; `deploy.sh`
 extracts them to `./landing`, which `compose.prod.yaml` mounts at `/srv/landing`
 (Caddy `{$LANDING_ROOT}`). No Node/npm in the pipeline.
 
+## Legal pages
+
+Caddy serves `/privacy` and `/terms/ai-assistants` from this archive. Before
+publishing, confirm release clearance and the actual effective date in
+[`docs/legal`](../../docs/legal/), then run `python3 scripts/render_legal.py`
+from the repository root and include the regenerated HTML. After deploying to
+dev, run `TENTURA_CHECK_DEV_DEPLOYMENT=1 python3 -m unittest scripts.test_dev_legal_pages`.
+
 ## Routes / states
 
 - **Signed-out `/`:** `renderNoInvite()` — invite-only explanation, manual invite

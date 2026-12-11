@@ -1,5 +1,6 @@
 import 'package:characters/characters.dart';
 
+import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/email_notification_content.dart';
 import 'package:tentura_server/domain/notification/notification_text.dart';
 
@@ -23,6 +24,7 @@ class EmailTemplateRenderer {
         ? '<a href="${_esc(item.url)}">${_esc(item.title)}</a>'
         : _esc(item.title);
     final excerpt = item.excerpt;
+    final footer = _footer(t, content.unsubscribeUrl, content.managePrefsUrl);
     final html = _wrap(
       body:
           '''
@@ -30,13 +32,13 @@ class EmailTemplateRenderer {
 <p>${_esc(item.body)}</p>
 ${excerpt == null ? '' : '<blockquote>${_esc(excerpt)}</blockquote>\n'}<p><a href="${_esc(item.url)}">${_esc(t.openAction)}</a></p>
 ''',
-      footer: _footerHtml(t, content.unsubscribeUrl, content.managePrefsUrl),
+      footer: footer.html,
     );
     final text =
         '${item.title}\n\n${item.body}\n\n'
         '${excerpt == null ? '' : '"$excerpt"\n\n'}'
         '${t.openAction}: ${item.url}\n\n'
-        '${_footerText(t, content.unsubscribeUrl, content.managePrefsUrl)}';
+        '${footer.text}';
     return (subject: item.subject ?? item.title, html: html, text: text);
   }
 
@@ -72,13 +74,14 @@ ${excerpt == null ? '' : '<blockquote>${_esc(excerpt)}</blockquote>\n'}<p><a hre
       htmlSections.write('</ul>');
       textSections.write('\n');
     }
+    final footer = _footer(t, content.unsubscribeUrl, content.managePrefsUrl);
     final html = _wrap(
       body: '<p>${_esc(t.digestIntro)}</p>$htmlSections',
-      footer: _footerHtml(t, content.unsubscribeUrl, content.managePrefsUrl),
+      footer: footer.html,
     );
     final text =
         '${t.digestIntro}\n\n$textSections'
-        '${_footerText(t, content.unsubscribeUrl, content.managePrefsUrl)}';
+        '${footer.text}';
     return (subject: _digestSubject(content, t), html: html, text: text);
   }
 
@@ -112,13 +115,25 @@ $footer
 </div>
 ''';
 
-  String _footerHtml(_Strings t, String unsubscribeUrl, String manageUrl) =>
-      '<p style="color:#888; font-size:12px;">'
-      '<a href="${_esc(manageUrl)}">${_esc(t.manage)}</a> · '
-      '<a href="${_esc(unsubscribeUrl)}">${_esc(t.unsubscribe)}</a></p>';
-
-  String _footerText(_Strings t, String unsubscribeUrl, String manageUrl) =>
-      '${t.manage}: $manageUrl\n${t.unsubscribe}: $unsubscribeUrl';
+  ({String html, String text}) _footer(
+    _Strings t,
+    String unsubscribeUrl,
+    String manageUrl,
+  ) {
+    final privacyUrl = Uri.parse(
+      manageUrl,
+    ).resolve(kPathPrivacyPolicy).toString();
+    return (
+      html:
+          '<p style="color:#888; font-size:12px;">\n'
+          '<a href="${_esc(manageUrl)}">${_esc(t.manage)}</a> · '
+          '<a href="${_esc(unsubscribeUrl)}">${_esc(t.unsubscribe)}</a> · '
+          '<a href="${_esc(privacyUrl)}">${_esc(t.privacy)}</a></p>',
+      text:
+          '${t.manage}: $manageUrl\n${t.unsubscribe}: $unsubscribeUrl\n'
+          '${t.privacy}: $privacyUrl',
+    );
+  }
 
   _Strings _strings(String locale) =>
       locale.toLowerCase().startsWith('ru') ? _ru : _en;
@@ -141,6 +156,7 @@ $footer
         "Here's what's waiting on you and what moved while you were away.",
     manage: 'Manage notifications',
     unsubscribe: 'Unsubscribe',
+    privacy: 'Privacy policy',
   );
 
   static const _ru = _Strings(
@@ -150,6 +166,7 @@ $footer
     digestIntro: 'Вот что ждёт вас и что изменилось, пока вас не было.',
     manage: 'Настройки уведомлений',
     unsubscribe: 'Отписаться',
+    privacy: 'Политика конфиденциальности',
   );
 }
 
@@ -161,6 +178,7 @@ class _Strings {
     required this.digestIntro,
     required this.manage,
     required this.unsubscribe,
+    required this.privacy,
   });
 
   final String openAction;
@@ -169,4 +187,5 @@ class _Strings {
   final String digestIntro;
   final String manage;
   final String unsubscribe;
+  final String privacy;
 }

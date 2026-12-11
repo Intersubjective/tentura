@@ -964,7 +964,19 @@ function renderNoInvite() {
     el('a', { href: `mailto:${PRIVACY_EMAIL}` }, PRIVACY_EMAIL),
     '.',
   );
-  card.replaceChildren(el('div', { class: 'content' }, ...children, privacyContact));
+  const footer = el(
+    'footer',
+    {},
+    el(
+      'p',
+      {},
+      el('a', { href: '/privacy' }, t('Privacy policy')),
+      ' · ',
+      el('a', { href: '/terms/ai-assistants' }, t('AI assistant terms')),
+    ),
+    privacyContact,
+  );
+  card.replaceChildren(el('div', { class: 'content' }, ...children, footer));
 }
 
 function applyGoogleReturnAttemptId() {

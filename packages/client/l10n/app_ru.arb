@@ -1962,6 +1962,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsPrivacyPolicy": "Политика конфиденциальности",
+  "@settingsPrivacyPolicy": {
+    "context": "SettingsScreen"
+  },
+  "settingsAiAssistantTerms": "Условия для ИИ-помощников",
+  "@settingsAiAssistantTerms": {
+    "context": "SettingsScreen"
+  },
   "settingsSectionDanger": "Опасная зона",
   "@settingsSectionDanger": {
     "context": "SettingsScreen"

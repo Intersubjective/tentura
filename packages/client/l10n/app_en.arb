@@ -2144,6 +2144,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsPrivacyPolicy": "Privacy policy",
+  "@settingsPrivacyPolicy": {
+    "context": "SettingsScreen"
+  },
+  "settingsAiAssistantTerms": "AI assistant terms",
+  "@settingsAiAssistantTerms": {
+    "context": "SettingsScreen"
+  },
   "settingsSectionDanger": "Danger zone",
   "@settingsSectionDanger": {
     "context": "SettingsScreen"

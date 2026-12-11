@@ -101,6 +101,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   webdriver: ^3.1.0
+  url_launcher_platform_interface: ^2.3.2
 
   # From Workspace
   lints:

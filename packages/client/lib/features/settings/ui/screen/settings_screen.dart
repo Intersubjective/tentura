@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -218,6 +219,20 @@ class _SettingsCommandList extends StatelessWidget {
                     opensPage: false,
                     onTap: () => settingsCubit.setIntroEnabled(true),
                   ),
+                TenturaMenuTile(
+                  icon: Icons.privacy_tip_outlined,
+                  title: l10n.settingsPrivacyPolicy,
+                  onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
+                    serverAbsoluteUri(kPathPrivacyPolicy),
+                  ),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.description_outlined,
+                  title: l10n.settingsAiAssistantTerms,
+                  onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
+                    serverAbsoluteUri(kPathAiAssistantTerms),
+                  ),
+                ),
                 const ResetCountersButton(),
                 if (isDebugRevealed)
                   TenturaMenuTile(
