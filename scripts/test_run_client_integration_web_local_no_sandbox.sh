@@ -103,7 +103,12 @@ esac
 EOF
   chmod +x "$BIN/curl"
 
-  stub "$BIN/flutter" 'echo "flutter $*" >>"$EVENTS"; exit 0'
+  stub "$BIN/flutter" 'echo "flutter $*" >>"$EVENTS"
+for arg in "$@"; do
+  case "$arg" in
+    --target=*) cat -- "${arg#--target=}" >>"$EVENTS" ;;
+  esac
+done'
   stub "$BIN/docker" 'exit 0'
   stub "$BIN/google-chrome" 'echo "Google Chrome 120.0.1.2"'
   stub "$ROOT/.local/chromedriver/chromedriver" 'echo "ChromeDriver 120.0.1.2"'
@@ -115,7 +120,7 @@ EOF
   stub "$BIN/lsof" 'exit 1'
 
   set +e
-  env -u HASURA_URL -u METADATA_FILE ${extra_env:+"$extra_env"} PATH="$BIN:$PATH" CURL_LOG="$CURL_LOG" EVENTS="$EVENTS" T_DIR="$T" \
+  env -u HASURA_URL -u METADATA_FILE TENTURA_WEB_E2E_WASM=0 ${extra_env:+"$extra_env"} PATH="$BIN:$PATH" CURL_LOG="$CURL_LOG" EVENTS="$EVENTS" T_DIR="$T" \
     timeout 45 bash "$ROOT/scripts/run_client_integration_web_local.sh" \
     integration_test/placement_probe_test.dart >"$OUT" 2>&1
   RC=$?
@@ -126,7 +131,8 @@ flutter_line() { grep '^flutter' "$EVENTS"; }
 
 run_case default
 [[ "$RC" -eq 0 ]] || fail "default run must succeed (rc=$RC)"
-flutter_line | grep -q 'integration_test/placement_probe_test.dart' || fail "flutter drive must run"
+grep -Fxq "export 'integration_test/placement_probe_test.dart' show main;" "$EVENTS" \
+  || fail "flutter drive must run the requested integration test"
 ! flutter_line | grep -q -- '--no-sandbox' || fail "default run must not pass --no-sandbox"
 ! flutter_line | grep -q -- '--web-browser-flag' || fail "default run must not pass any --web-browser-flag"
 ok "default: no browser flags"

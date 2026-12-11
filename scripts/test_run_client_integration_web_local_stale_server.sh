@@ -123,7 +123,12 @@ esac
 EOF
   chmod +x "$BIN/curl"
 
-  stub "$BIN/flutter" 'echo "flutter $*" >>"$EVENTS"; exit 0'
+  stub "$BIN/flutter" 'echo "flutter $*" >>"$EVENTS"
+for arg in "$@"; do
+  case "$arg" in
+    --target=*) cat -- "${arg#--target=}" >>"$EVENTS" ;;
+  esac
+done'
   stub "$BIN/docker" 'exit 0'
   stub "$BIN/google-chrome" 'echo "Google Chrome 120.0.1.2"'
   stub "$ROOT/.local/chromedriver/chromedriver" 'echo "ChromeDriver 120.0.1.2"'
@@ -135,7 +140,7 @@ EOF
   stub "$BIN/lsof" 'exit 1'
 
   set +e
-  env -u HASURA_URL -u METADATA_FILE PATH="$BIN:$PATH" CURL_LOG="$CURL_LOG" EVENTS="$EVENTS" T_DIR="$T" \
+  env -u HASURA_URL -u METADATA_FILE TENTURA_WEB_E2E_WASM=0 PATH="$BIN:$PATH" CURL_LOG="$CURL_LOG" EVENTS="$EVENTS" T_DIR="$T" \
     timeout 45 bash "$ROOT/scripts/run_client_integration_web_local.sh" \
     integration_test/placement_probe_test.dart >"$OUT" 2>&1
   RC=$?
@@ -206,7 +211,7 @@ grep -q 'QA bootstrap OK' "$OUT" || fail "runner must pass the QA bootstrap chec
 [[ ! -f "$T/server_starts" ]] || fail "a current healthy server must not be restarted"
 flutter_ran || fail "runner must reach the test run against a current server (rc=$RC)"
 [[ "$(grep -c '^flutter' "$EVENTS")" -eq 1 ]] || fail "flutter drive must run once for the one requested target"
-grep -q '^flutter .*integration_test/placement_probe_test.dart' "$EVENTS" \
+grep -Fxq "export 'integration_test/placement_probe_test.dart' show main;" "$EVENTS" \
   || fail "flutter drive must target the requested integration test"
 flutter_only_after_current_probe || fail "flutter drive must follow a current schema probe"
 [[ "$RC" -eq 0 ]] || fail "run against a current server must succeed (rc=$RC)"

@@ -9,7 +9,7 @@
 #   TENTURA_WEB_E2E_WASM=1 ./scripts/run_client_integration_web_local.sh ...   # wasm build behind Caddy
 #
 # Two modes:
-#   default  dart2js debug build; Chrome opens the app on flutter drive's dev
+#   default  DDC debug build; Chrome opens the app on flutter drive's dev
 #            server (http://localhost:8888), which proxies the API itself.
 #            Caddy is not involved.
 #   TENTURA_WEB_E2E_WASM=1
@@ -264,6 +264,7 @@ reap_leaked_browsers() {
 
 STARTED_CADDY=""
 STARTED_CHROMEDRIVER=""
+DEBUG_ENTRYPOINT=""
 cleanup() {
   if [[ -n "$STARTED_CADDY" ]]; then
     kill "$STARTED_CADDY" >/dev/null 2>&1 || true
@@ -275,6 +276,9 @@ cleanup() {
   reap_leaked_browsers
   cleanup_server
   cleanup_step
+  if [[ -n "$DEBUG_ENTRYPOINT" ]]; then
+    rm -f -- "$DEBUG_ENTRYPOINT"
+  fi
 }
 trap cleanup EXIT
 
@@ -359,7 +363,7 @@ fi
 if [[ "$WASM_MODE" == "1" ]]; then
   log "mode: --wasm (skwasm) via Caddy $CADDY_ORIGIN/, defines $DEFINES_FILE"
 else
-  log "mode: web build on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
+  log "mode: DDC debug on the dev server http://localhost:$WEB_PORT/, defines $DEFINES_FILE"
 fi
 
 cd "$CLIENT_DIR"
@@ -420,20 +424,30 @@ for target in "${TARGETS[@]}"; do
     integration_test/constellation_sheet_frames_web_test.dart)
       driver=test_driver/constellation_sheet_frames_web.dart ;;
   esac
+  drive_target="$target"
   build_mode=()
-  case "$target" in
-    integration_test/sheet_pilot_interaction_web_test.dart | \
-    integration_test/constellation_sheet_frames_web_test.dart)
-      # These scenarios share sibling test/ fixtures outside DDC's virtual root.
-      build_mode+=(--profile)
-      log "using a profile build for shared test fixtures" ;;
-  esac
+  if [[ "$WASM_MODE" == "0" ]]; then
+    # Flutter's debug web compiler uses the target's parent as a virtual
+    # source root. Point it at the client root so both integration_test/
+    # and test/ (including relative imports between them) are visible.
+    relative_target=$(realpath -m --relative-to="$CLIENT_DIR" -- "$target")
+    target_uri=$(jq -nr --arg path "$relative_target" '$path | split("/") | map(@uri) | join("/")')
+    DEBUG_ENTRYPOINT=$(mktemp "$CLIENT_DIR/tentura_web_e2e_XXXXXXXX.dart")
+    printf "export '%s' show main;\n" "$target_uri" >"$DEBUG_ENTRYPOINT"
+    drive_target="${DEBUG_ENTRYPOINT##*/}"
+  else
+    case "$target" in
+      integration_test/sheet_pilot_interaction_web_test.dart | \
+      integration_test/constellation_sheet_frames_web_test.dart)
+        build_mode+=(--profile) ;;
+    esac
+  fi
   log "=== flutter drive: $target (browser $browser_dimension)"
   if run_step bash "$ROOT/scripts/with_web_compiler_tmp.sh" flutter drive \
     "${build_mode[@]}" \
     ${MODE_FLAGS[@]+"${MODE_FLAGS[@]}"} \
     --driver="$driver" \
-    --target="$target" \
+    --target="$drive_target" \
     -d web-server \
     --browser-name=chrome \
     ${DRIVE_BROWSER_FLAGS[@]+"${DRIVE_BROWSER_FLAGS[@]}"} \
@@ -446,6 +460,10 @@ for target in "${TARGETS[@]}"; do
   else
     log "FAIL: $target"
     FAILED+=("$target")
+  fi
+  if [[ -n "$DEBUG_ENTRYPOINT" ]]; then
+    rm -f -- "$DEBUG_ENTRYPOINT"
+    DEBUG_ENTRYPOINT=""
   fi
 done
 
