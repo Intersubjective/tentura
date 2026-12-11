@@ -112,6 +112,18 @@ try:
     updated = pubspec_text[:start] + new + pubspec_text[end:]
     if updated != pubspec_text:
         replace_pubspec(pubspec, updated)
+        # The release test pins the client version too; keep it in step.
+        release_test = root / 'packages/server/test/client_release_configuration_test.dart'
+        if release_test.is_file():
+            pinned = release_test.read_text(encoding='utf-8')
+            repinned = re.sub(
+                r"^(      'client': ')[0-9]+\.[0-9]+\.[0-9]+(',)$",
+                lambda m: m.group(1) + new + m.group(2),
+                pinned,
+                flags=re.M,
+            )
+            if repinned != pinned:
+                replace_pubspec(release_test, repinned)
 except (OSError, UnicodeError) as error:
     fail(str(error))
 print(f'{old} -> {new}')

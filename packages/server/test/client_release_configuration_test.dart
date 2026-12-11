@@ -16,7 +16,7 @@ const _preReleaseCommit = '7a913a16b8792e3091e01b28ee3d9cbd9e1eb57a';
 void main() {
   group('Package release versions', () {
     const releases = {
-      'client': '7.87.2',
+      'client': '7.87.3',
       'server': '3.0.2',
     };
 
