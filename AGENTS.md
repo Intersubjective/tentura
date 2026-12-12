@@ -51,6 +51,11 @@ Orientation and feature specs live under [`docs/`](docs/) — start at [`docs/RE
 
 ## Verify
 
+Before pushing, run `scripts/prepush_ci_check.sh` on the push branch (base
+`origin/main` by default). It checks the client version, legal pages, CI-shaped
+client test bundles for touched shards, and server architecture tests. Fix
+any failures before pushing.
+
 Widget reuse review: run `python3 scripts/new_widgets_report.py <base-ref>` to see added and removed Widget subclasses and same-role matches.
 
 Local/agent test runs **must** go through `scripts/run_with_test_cleanup.sh`.
