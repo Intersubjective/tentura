@@ -780,6 +780,7 @@
     }
     #tagMenu .row:not(.between) > button {
       flex: 1;
+      padding-inline: 8px;
     }
     #tagMenu .row + .row,
     #members {
@@ -995,6 +996,7 @@
     }
 
     #magnet {
+      white-space: nowrap;
       background: white;
       border-color: var(--tag);
       color: var(--tag);
@@ -1124,7 +1126,7 @@
       find: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
       list: "M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3",
       map: "M8 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M21 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M12 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 7l8 2M6 9l3 7M12 17l5-5",
-      arrange: "M12 3v18M9 6l3-3 3 3M9 18l3 3 3-3M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3",
+      arrange: "M3 7V3h4M11 3h2M17 3h4v4M21 11v2M3 11v2M3 17v4h4M11 21h2M9 12l3 3 8-8",
       filter:
         "M3 6h4m4 0h10M3 17h10m4 0h4M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
       fit: "M3 9V4h5M16 4h5v5M3 15v5h5M16 20h5v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
@@ -1617,13 +1619,13 @@
         pos[2][1] = Math.min(pos[6][1] - 76, pos[2][1]);
       }
       for (const [id, p] of Object.entries(positions)) pos[id] = project(p);
-      if (point) magnetPositions(pos, w, h);
+      if (point) magnetPositions(pos);
       if (point || Object.keys(positions).length) clearSatellites(pos, w, h);
       screenPoints = pos;
       $("#status").hidden = !editing && !!lens.length && !asList;
       if (editing)
         $("#status").textContent = !picked.size
-          ? "Обведите людей или тапните по аватару"
+          ? "Обведите людей или выберите по одному"
           : layout
             ? "Тяните группу для перемещения"
             : boxMode
@@ -1775,7 +1777,7 @@
     }
     document.addEventListener("click", (e) => {
       if (document.body.classList.contains("searching") && !e.target.closest("header")) searchMode(false);
-      if (suppress) return;
+      if (suppress && e.detail) return;
       const target = e.target.closest("button,[data-tag]");
       if (target && toolsClick(e, target)) return;
       if (!target) {
@@ -2100,7 +2102,7 @@
         ">" +
         (editing ? "Добавить · " + count : "Выбрать всех") +
         "</button>" +
-        (!editing ? '<button id="focusTag">Фильтр по тегу</button>' : "") +
+        (!editing ? '<button id="focusTag">Фильтр</button>' : "") +
         '</div><div class="row"><button id="place">' +
         (point?.tag === t ? "Убрать магнит" : "На карту как магнит") +
         '</button></div><button id="members">Изменить список людей</button>';
@@ -2337,7 +2339,21 @@
       save();
       if (point) for (const i of tags[point.tag].ids) delete positions[i];
       point = target;
-      if (point) for (const i of tags[point.tag].ids) delete positions[i];
+      if (point) {
+        const ids = tags[point.tag].ids;
+        for (const i of ids) delete positions[i];
+        // Find an unobstructed initial position only for placement from the menu.
+        const occupied = [0, ...people.filter((i) => !ids.includes(i))].map(screenPoint);
+        const [x, y] = clearPlaces(
+          [[map.clientWidth / 2, map.clientHeight / 2]],
+          occupied,
+          88,
+          64,
+          map.clientWidth,
+          map.clientHeight,
+        )[0];
+        point.centre = world([x - pan[0], y - pan[1]]);
+      }
       draw();
     }
     function toolsClick(e, target) {
@@ -2443,7 +2459,6 @@
               ? null
               : {
                   tag: menuTag,
-                  centre: world([map.clientWidth / 2 - pan[0], map.clientHeight / 2 - pan[1]]),
                 },
           );
           break;
@@ -2458,7 +2473,7 @@
     let drag = null,
       suppress = false;
     function startDrag(e) {
-      if (!e.isPrimary || e.button > 1) return;
+      if (drag || !e.isPrimary || e.button > 1) return;
       const node = e.target.closest(".node");
       const person = Number(node?.dataset.id);
       const chip = e.target.closest(".tagName");
@@ -2485,13 +2500,28 @@
         el: e.currentTarget,
         mode,
         person,
-        tag: chip ? Number(chip.dataset.tag) : null,
+        tag: chip ? Number(chip.dataset.tag) : point?.tag,
+        pointer: e.pointerId,
         pan,
         before: snapshot(),
         selection: new Set(picked),
         erase: e.altKey,
       };
       if (e.button === 1) e.preventDefault();
+    }
+    // Keep the grab point under the finger while the map moves underneath it.
+    function moveMagnet(g, now) {
+      const r = map.getBoundingClientRect();
+      const speed = (at, length) => Math.max(0, 1 - at / 40) - Math.max(0, 1 - (length - at) / 40);
+      const velocity = [speed(g.at[0], r.width), speed(g.at[1], r.height)];
+      const elapsed = Math.max(0, Math.min(now - g.last, 40));
+      g.last = now;
+      if (velocity.some(Boolean)) {
+        setPan(pan.map((v, j) => v + velocity[j] * elapsed * 0.34));
+        g.frame = requestAnimationFrame((t) => moveMagnet(g, t));
+      }
+      point = { tag: g.tag, centre: world(g.at.map((v, j) => v + g.offset[j] - pan[j])) };
+      draw();
     }
     function dragUpdate(e) {
       const g = drag;
@@ -2515,18 +2545,22 @@
         setPan([g.pan[0] + dx, g.pan[1] + dy]);
         return;
       }
-      if (g.mode === "tag") {
+      if (g.mode === "tag" || g.mode === "magnet") {
         const b = map.getBoundingClientRect();
-        const centre = world([e.clientX - b.left - pan[0], e.clientY - b.top - pan[1]]);
-        if (!point || point.tag !== g.tag) for (const id of tags[g.tag].ids) delete positions[id];
-        point = { tag: g.tag, centre };
-        draw();
-        return;
-      }
-      if (g.mode === "magnet") {
-        const src = project(g.before.point.centre);
-        point = { tag: point.tag, centre: world([src[0] + dx, src[1] + dy]) };
-        draw();
+        if (!g.at) {
+          g.last = performance.now();
+          g.offset =
+            g.mode === "magnet"
+              ? project(point.centre).map((v, j) => v + pan[j] - (j ? g.y - b.top : g.x - b.left))
+              : [0, 0];
+          for (const id of tags[g.tag].ids) delete positions[id];
+        }
+        g.at = [
+          Math.max(0, Math.min(e.clientX - b.left, b.width)),
+          Math.max(0, Math.min(e.clientY - b.top, b.height)),
+        ];
+        cancelAnimationFrame(g.frame);
+        moveMagnet(g, performance.now());
         return;
       }
       if (g.mode === "move") {
@@ -2564,30 +2598,45 @@
     }
     function finishDrag(e) {
       const g = drag;
-      if (!g) return;
+      if (!g || g.pointer !== e.pointerId) return;
       drag = null;
       $("#box").hidden = true;
       if (!g.started) {
         // A touch after a marquee drag may end without a synthesized click.
-        if (editing && e.type === "pointerup" && g.blank && e.button === 0) edit(false);
+        if (editing && e.type === "pointerup" && g.blank && e.button === 0) {
+          // A delayed touch click can hit the newly re-enabled tag polygon.
+          suppress = true;
+          edit(false);
+        }
         return;
       }
       suppress = true;
-      setTimeout(() => (suppress = false), 0);
-      const bounds = map.getBoundingClientRect();
-      if (
-        e.type === "pointercancel" ||
-        (["tag", "magnet"].includes(g.mode) &&
-          (e.clientX < bounds.left ||
-            e.clientY < bounds.top ||
-            e.clientX > bounds.right ||
-            e.clientY > bounds.bottom))
-      ) {
+
+      cancelAnimationFrame(g.frame);
+      if (e.type === "pointercancel") {
+        setPan(g.pan);
         positions = g.before.positions;
         point = g.before.point;
         picked = g.selection;
         draw();
         return;
+      }
+      if (g.at) {
+        // Reveal the whole handle on release without moving the magnet in world coordinates.
+        const bounds = map.getBoundingClientRect(),
+          rect = magnet.getBoundingClientRect();
+        const shift = (low, high, start, end) => Math.max(0, start + 6 - low) + Math.min(0, end - 6 - high);
+        const dx = shift(rect.left, rect.right, bounds.left, bounds.right);
+        const overlaps = (r) => rect.left + dx < r.right && rect.right + dx > r.left;
+        const top = $("#status").getBoundingClientRect(),
+          bottom = $("#camera").getBoundingClientRect();
+        const dy = shift(
+          rect.top,
+          rect.bottom,
+          overlaps(top) ? top.bottom : bounds.top,
+          overlaps(bottom) ? bottom.top : bounds.bottom,
+        );
+        if (dx || dy) glide([pan[0] + dx, pan[1] + dy]);
       }
       if (g.mode === "box" && !layout) {
         if (!picked.size) edit(false);
@@ -2598,10 +2647,14 @@
       else if (g.mode === "move" || g.mode === "magnet" || g.mode === "tag") save(g.before);
       renderTools();
     }
+    document.addEventListener("pointerdown", () => (suppress = false), true);
     for (const el of [map, magnet]) el.addEventListener("pointerdown", startDrag);
     window.addEventListener("pointermove", dragUpdate);
     window.addEventListener("pointerup", finishDrag);
     window.addEventListener("pointercancel", finishDrag);
+    window.addEventListener("blur", () => {
+      if (drag) finishDrag({ type: "pointercancel", pointerId: drag.pointer });
+    });
 
     onkeyup = (e) => {
       if (e.code === "Space") spaceDown = false;
@@ -2712,7 +2765,7 @@
         occupied.push([...pos[id], width - 5]);
       }
     }
-    function magnetPositions(pos, w, h) {
+    function magnetPositions(pos) {
       const [x, y] = project(point.centre);
       const members = tags[point.tag].ids;
       if (!members.length) return;
@@ -2722,16 +2775,19 @@
         return [x + Math.cos(angle) * reach, y + Math.sin(angle) * reach];
       });
       const occupied = [0, ...people.filter((i) => !members.includes(i))].map((i) => pos[i]);
-      const label = clearPlaces([[x, y]], occupied, 88, 64, w, h)[0];
+      const label = [x, y];
+      // Collision checks follow the magnet, including beyond the original viewport.
+      const offset = [x - reach - 96, y - reach - 108];
+      const local = ([a, b, ...rest]) => [a - offset[0], b - offset[1], ...rest];
       const placed = clearPlaces(
-        wanted,
-        [...occupied, [...label, 87, 62], [w - 78, h - 65, 96, 76], [85, 54, 115, 68]],
+        wanted.map(local),
+        [...occupied, [...label, 87, 62]].map(local),
         66,
         80,
-        w,
-        h,
+        2 * (reach + 96),
+        2 * (reach + 108),
       );
-      members.forEach((id, j) => (pos[id] = placed[j]));
+      members.forEach((id, j) => (pos[id] = placed[j].map((v, k) => v + offset[k])));
       pos.push(label);
       magnet.style.left = label[0] + "px";
       magnet.style.top = label[1] + "px";
