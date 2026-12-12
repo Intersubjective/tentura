@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
@@ -25,7 +27,7 @@ extension TenturaMenuKeylines on TenturaTokens {
 /// buttons for navigation: no chevron to say "this opens a page", 32–40 dp
 /// rows, and destructive commands indistinguishable from help links. This is
 /// the list form Material 3 uses for the same job.
-class TenturaMenuGroup extends StatelessWidget {
+class TenturaMenuGroup extends StatefulWidget {
   const TenturaMenuGroup({
     required this.children,
     this.title,
@@ -39,14 +41,67 @@ class TenturaMenuGroup extends StatelessWidget {
   final List<Widget> children;
 
   @override
+  State<TenturaMenuGroup> createState() => _TenturaMenuGroupState();
+}
+
+class _TenturaMenuGroupState extends State<TenturaMenuGroup> {
+  final _columnKey = GlobalKey();
+  var _dividersBefore = <int>{};
+  var _measurementScheduled = false;
+
+  void _scheduleMeasurement() {
+    if (_measurementScheduled) return;
+    _measurementScheduled = true;
+    // Row visibility is only known after layout. Rebuild only if the set
+    // of separator positions changes, and never during layout itself.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurementScheduled = false;
+      if (!mounted) return;
+      final column = _columnKey.currentContext?.findRenderObject();
+      if (column is! RenderFlex || !column.hasSize) return;
+
+      final dividersBefore = <int>{};
+      var hasVisibleRow = false;
+      var index = 0;
+      // Each row has a stable separator slot immediately before it.
+      var slot = column.firstChild;
+      while (slot != null) {
+        final row = column.childAfter(slot);
+        if (row == null) break;
+        if (row.size.height > 0) {
+          if (hasVisibleRow) dividersBefore.add(index);
+          hasVisibleRow = true;
+        }
+        index++;
+        slot = column.childAfter(row);
+      }
+      if (!setEquals(_dividersBefore, dividersBefore)) {
+        setState(() => _dividersBefore = dividersBefore);
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final title = widget.title;
+    // SizeChangedLayoutNotifier doesn't report a row's first layout.
+    _scheduleMeasurement();
     final rows = <Widget>[];
-    for (final child in children) {
-      if (rows.isNotEmpty) {
-        rows.add(Divider(indent: tt.menuTextStart, height: 1));
-      }
-      rows.add(child);
+    for (final (index, child) in widget.children.indexed) {
+      rows.addAll([
+        // Keep the slot's widget type stable so toggling dividers doesn't
+        // replace unkeyed rows (and their state).
+        SizedBox(
+          child: _dividersBefore.contains(index)
+              ? Divider(indent: tt.menuTextStart, height: 1)
+              : null,
+        ),
+        SizeChangedLayoutNotifier(
+          key: child.key == null ? null : ValueKey(child.key),
+          child: child,
+        ),
+      ]);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -55,11 +110,21 @@ class TenturaMenuGroup extends StatelessWidget {
         if (title != null)
           Padding(
             padding: EdgeInsets.only(left: tt.menuIconStart),
-            child: TenturaSectionHeader(label: title!),
+            child: TenturaSectionHeader(label: title),
           ),
         Card(
           clipBehavior: Clip.antiAlias,
-          child: Column(mainAxisSize: MainAxisSize.min, children: rows),
+          child: NotificationListener<SizeChangedLayoutNotification>(
+            onNotification: (_) {
+              _scheduleMeasurement();
+              return false;
+            },
+            child: Column(
+              key: _columnKey,
+              mainAxisSize: MainAxisSize.min,
+              children: rows,
+            ),
+          ),
         ),
       ],
     );
