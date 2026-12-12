@@ -62,6 +62,8 @@ Retain the accessible List, the selected connection highlight, reversible action
 
 ## Try the proposed structure
 
+[Interaction proposal for PC, Mac, phones and tablets (Russian)](gestures.html) · This proposal covers three contexts including recipient selection. The standalone study below covers browsing and group arrangement only.
+
 [Side-by-side phone walkthrough in Russian](compare.html) · Open this comparison from a checkout so the relative screenshots resolve.
 
 Download [field.html](field.html) and open it locally in Chrome. It is a standalone Russian interaction study with six contacts, six Requests, two addressed Posts and no server calls. Refresh after changing the emulated viewport. The application still uses its existing layout.
@@ -88,7 +90,8 @@ All eight previews fit without internal scrolling at both phone sizes. Tap a per
 3. Open [filters](concept/375tagfilter.png) and choose «Друзья». Multiple tags match anyone in at least one group. The list shows matches while the [map](concept/375focused.png) keeps other people visible in the background. Use «Выбрать всех» or go straight from filters to «Выбрать на карте».
 4. Add Оля and Марк with a [rectangle](concept/375marquee.png). Tap Саша twice to add and remove him. Check that the original three friends remain selected. «Рамка» switches between selecting and panning. Drag a selected avatar to move the group. «Теги» edits membership independently of layout.
 5. Open «Порядок» and preview a row, [circle](concept/375circle.png), [sector](concept/320arc.png) or [grid](concept/1440grid.png). Adjust size and rotation, drag the group and try cancelling. Apply and undo. On phones the editing actions temporarily replace the bottom navigation.
-6. Tap a coloured polygon or its label to inspect the group, filter, select everyone or place a magnet. Try dragging the label directly, moving the magnet and removing it.
+6. Open a [tag menu](concept/375newmenu.png) from the polygon or label. Choose «Изменить список людей» and check the [avatars and checkboxes](concept/375members.png). Try cancelling a change and then saving it. Drag a tag label or an existing magnet [near the edge](concept/375edge.png) and hold there to move past the initial viewport. Releasing it stops the pan and reveals the handle.
+7. Enter [box selection](concept/320armed.png) from the header. Check that the navigation stays visible until someone is selected. Tap empty space after a box, including inside the coloured area away from its label. The selection and group actions disappear together. Deselecting the last person or drawing an empty first rectangle also restores browsing. The next tap on a person opens their preview.
 
 On desktop, [drag a rectangle](concept/1440marquee.png) from empty space. Hold Alt to subtract. Use Shift, Ctrl or Cmd with a click to toggle people. Pan with Space and drag or the middle mouse button. Right-click a destination to move the group. Ctrl/Cmd+Z undoes a change and Shift+Ctrl/Cmd+Z redoes it.
 

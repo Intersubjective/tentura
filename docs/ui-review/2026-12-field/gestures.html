@@ -1,0 +1,1945 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Поле · Управление на четырёх устройствах</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #172e36;
+        --muted: #4b6064;
+        --accent: #006856;
+        --line: #d6e0de;
+        --paper: #f6f8f6;
+        --purple: #66438c;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          16px/1.53 system-ui,
+          -apple-system,
+          sans-serif;
+      }
+      main,
+      nav {
+        max-width: 1220px;
+        margin: auto;
+        padding: 0 36px;
+      }
+      header {
+        background: #fff;
+        border-bottom: 1px solid var(--line);
+      }
+      nav,
+      .brand,
+      button,
+      .switch,
+      .shortcuts,
+      .steps {
+        display: flex;
+        align-items: center;
+      }
+      nav {
+        height: 68px;
+        gap: 26px;
+        font-size: 14px;
+      }
+      .brand {
+        font-weight: 750;
+        margin-right: auto;
+        font-size: 19px;
+        gap: 9px;
+      }
+      a {
+        color: var(--accent);
+        text-underline-offset: 3px;
+      }
+      nav a {
+        text-decoration: none;
+        font-weight: 600;
+      }
+      nav a:hover {
+        text-decoration: underline;
+      }
+      section {
+        margin-top: 58px;
+        scroll-margin-top: 16px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        letter-spacing: -0.036em;
+        line-height: 1.13;
+      }
+      h1 {
+        font-size: clamp(35px, 4.35vw, 62px);
+        max-width: 920px;
+        margin: 12px 0 16px;
+      }
+      h2 {
+        font-size: clamp(26px, 3vw, 38px);
+        margin: 7px 0 17px;
+      }
+      h3 {
+        font-size: 23px;
+        margin: 8px 0 10px;
+      }
+      p {
+        max-width: 80ch;
+        color: var(--muted);
+      }
+      p + p {
+        margin-top: 14px;
+      }
+      small {
+        display: block;
+        color: var(--accent);
+        font-size: 12px;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+        font-weight: 750;
+      }
+      .intro {
+        font-size: 19px;
+        max-width: 71ch;
+      }
+      button {
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        background: transparent;
+        border: none;
+        justify-content: center;
+        gap: 7px;
+        min-height: 44px;
+        padding: 8px 15px;
+        border-radius: 11px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      button:hover {
+        background: #e8efeb;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #bd6a06;
+        outline-offset: 3px;
+      }
+      button[aria-pressed="true"] {
+        color: white;
+        background: #075e50;
+      }
+      #print {
+        border: 1px solid var(--line);
+      }
+      .switch {
+        margin: 30px 0 16px;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .shortcut-label {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .tabs,
+      .steps {
+        display: flex;
+        gap: 3px;
+        padding: 4px;
+        background: white;
+        border-radius: 15px;
+        border: 1px solid var(--line);
+        width: fit-content;
+      }
+      .gallery,
+      .outcomes,
+      .grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      article,
+      .sample,
+      details,
+      table,
+      .outcomes > div {
+        border: 1px solid var(--line);
+        background: white;
+        border-radius: 20px;
+        overflow: hidden;
+      }
+      article {
+        display: flex;
+        flex-direction: column;
+      }
+      .picture {
+        background: #e3efec;
+      }
+      article:nth-child(2) .picture {
+        background: #eeebf5;
+      }
+      article:nth-child(2) small {
+        color: var(--purple);
+      }
+      article:nth-child(3) .picture {
+        background: #f8eedf;
+      }
+      article:nth-child(3) small {
+        color: #884e11;
+      }
+      .picture svg {
+        width: 100%;
+        display: block;
+      }
+      .desc {
+        padding: 21px 22px 18px;
+        flex: 1;
+      }
+      .key {
+        border-top: 1px solid var(--line);
+        padding: 15px 22px;
+        color: var(--accent);
+        font-size: 15px;
+        font-weight: 650;
+      }
+      .note {
+        margin-top: 20px;
+        max-width: none;
+        padding: 14px 18px;
+        background: #e6eeeb;
+        border-radius: 14px;
+        font-size: 15px;
+      }
+      table {
+        width: 100%;
+        border-spacing: 0;
+        border-collapse: separate;
+        table-layout: fixed;
+        margin: 22px 0;
+        font-size: 15px;
+      }
+      td,
+      th {
+        padding: 15px 17px;
+        text-align: left;
+        vertical-align: top;
+      }
+      thead th {
+        background: #193840;
+        color: white;
+        font-size: 16px;
+      }
+      tbody th {
+        font-weight: 650;
+        background: #edf2f0;
+      }
+      th:first-child {
+        width: 19%;
+      }
+      td {
+        border-left: 1px solid var(--line);
+      }
+      tbody tr + tr > * {
+        border-top: 1px solid var(--line);
+      }
+      .sample {
+        display: grid;
+        grid-template-columns: 38% 1fr;
+        margin-top: 24px;
+        padding: 22px;
+        gap: 24px;
+        align-items: center;
+      }
+      .step .picture {
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .step p {
+        margin: 14px 0 0;
+        min-height: 3em;
+      }
+      .steps {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 7px;
+        border: 0;
+        width: 100%;
+        padding: 0;
+      }
+      .steps button {
+        justify-content: flex-start;
+        text-align: left;
+        min-height: 62px;
+        padding: 14px;
+        gap: 13px;
+        font-size: 16px;
+      }
+      .steps span {
+        min-width: 28px;
+        line-height: 28px;
+        border-radius: 50%;
+        text-align: center;
+        background: #edf2f0;
+        color: #163d34;
+        font-size: 14px;
+      }
+      .outcomes {
+        grid-template-columns: 1fr 1fr;
+        margin-top: 16px;
+      }
+      .outcomes > div {
+        padding: 24px;
+      }
+      .outcomes > div:first-child {
+        background: #eeebf5;
+        border-color: #dfd7ec;
+      }
+      .outcomes > div:last-child {
+        background: #f8eedf;
+        border-color: #ecdfcd;
+      }
+      .outcomes small {
+        color: var(--ink);
+      }
+      b,
+      strong {
+        color: var(--ink);
+      }
+      ul {
+        padding: 0;
+        list-style: none;
+      }
+      li + li {
+        margin-top: 12px;
+      }
+      #safety ul {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+      }
+      #safety li {
+        margin: 0;
+        padding: 16px 0;
+        border-top: 1px solid #ced9d6;
+        color: var(--muted);
+      }
+      #safety strong {
+        display: block;
+        margin-bottom: 5px;
+      }
+      details {
+        margin: 14px 0;
+        padding: 16px 22px;
+      }
+      summary {
+        font-size: 18px;
+        cursor: pointer;
+        font-weight: 650;
+      }
+      details[open] summary {
+        margin-bottom: 18px;
+      }
+      footer {
+        padding: 24px 0 56px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      @media (max-width: 980px) {
+        main,
+        nav {
+          padding: 0 20px;
+        }
+        nav {
+          gap: 15px;
+        }
+        .desc,
+        .key {
+          padding: 15px;
+        }
+        h3 {
+          font-size: 21px;
+        }
+        td,
+        th {
+          padding: 12px;
+        }
+        nav a:nth-of-type(3) {
+          display: none;
+        }
+      }
+      @media (max-width: 800px) {
+        nav a {
+          display: none;
+        }
+        nav {
+          height: 57px;
+        }
+        .intro {
+          font-size: 17px;
+        }
+        section {
+          margin-top: 35px;
+        }
+        .gallery,
+        .outcomes,
+        .sample,
+        #safety ul {
+          grid-template-columns: 1fr;
+        }
+        article {
+          display: grid;
+          grid-template-columns: 38% 1fr;
+        }
+        .picture {
+          display: flex;
+          align-items: center;
+        }
+        .key {
+          grid-column: 1/-1;
+        }
+        .switch {
+          display: block;
+        }
+        .shortcut-label {
+          margin-bottom: 8px;
+        }
+        .tabs {
+          width: 100%;
+        }
+        .tabs button {
+          flex: 1;
+          padding: 6px;
+          flex-direction: column;
+          font-size: 13px;
+        }
+        table,
+        tbody,
+        tr,
+        th,
+        td {
+          display: block;
+        }
+        table {
+          border: 0;
+          background: transparent;
+          border-radius: 0;
+        }
+        thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        th:first-child {
+          width: auto;
+        }
+        tbody tr {
+          border-radius: 15px;
+          overflow: hidden;
+          border: 1px solid var(--line);
+          margin-bottom: 12px;
+        }
+        tbody th {
+          background: #193840;
+          color: white;
+        }
+        td {
+          background: white;
+          border-left: 0;
+        }
+        td + td {
+          border-top: 1px solid var(--line);
+        }
+        td:before {
+          display: block;
+          content: attr(data-head);
+          font-weight: 650;
+          color: var(--accent);
+          margin-bottom: 3px;
+        }
+        .steps button {
+          min-height: 44px;
+          padding: 8px;
+          font-size: 14px;
+        }
+        .sample {
+          gap: 14px;
+          padding: 14px;
+        }
+        .step p {
+          min-height: 0;
+        }
+        #safety ul {
+          gap: 0;
+        }
+      }
+      @media (max-width: 540px) {
+        main,
+        nav {
+          padding: 0 14px;
+        }
+        article {
+          display: block;
+        }
+        .desc,
+        .key,
+        .outcomes > div,
+        details {
+          padding: 16px;
+        }
+        h1 {
+          font-size: 32px;
+        }
+        .tabs button {
+          font-size: 12px;
+          padding: 6px 2px;
+        }
+        .key {
+          font-size: 14px;
+        }
+        .steps button {
+          gap: 8px;
+        }
+      }
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+      @media print {
+        body {
+          background: white;
+          font-size: 10pt;
+        }
+        nav button,
+        nav a,
+        .switch,
+        .steps,
+        .key {
+          display: none;
+        }
+        section {
+          margin-top: 20px;
+        }
+        h1 {
+          font-size: 26pt;
+        }
+        h2 {
+          font-size: 19pt;
+        }
+        h3 {
+          font-size: 14pt;
+        }
+        main,
+        nav {
+          padding: 0;
+        }
+        nav {
+          height: 42px;
+        }
+        .gallery,
+        .sample {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          padding: 0;
+          gap: 8px;
+        }
+        article,
+        .step[hidden] {
+          display: block;
+        }
+        .step p,
+        .desc {
+          font-size: 9pt;
+          padding: 8px;
+        }
+        table {
+          display: table;
+          font-size: 9pt;
+        }
+        thead {
+          position: static;
+          display: table-header-group;
+          clip-path: none;
+        }
+        tbody {
+          display: table-row-group;
+        }
+        tr {
+          display: table-row;
+        }
+        th,
+        td {
+          display: table-cell;
+          padding: 8px;
+        }
+        td:before {
+          display: none;
+        }
+        th,
+        td,
+        thead th,
+        tbody th {
+          color: #172e36;
+        }
+        tr,
+        article,
+        .sample,
+        .outcomes,
+        li {
+          break-inside: avoid;
+        }
+        h2,
+        summary {
+          break-after: avoid;
+        }
+        nav {
+          height: 28px;
+        }
+        section {
+          margin-top: 12px;
+        }
+        h1 {
+          font-size: 23pt;
+          margin: 6px 0;
+        }
+        h2 {
+          font-size: 17pt;
+          margin: 5px 0 8px;
+        }
+        h3 {
+          font-size: 12pt;
+        }
+        .note,
+        .intro,
+        p,
+        li,
+        details,
+        footer {
+          font-size: 9.5pt;
+          line-height: 1.35;
+        }
+        table {
+          margin: 12px 0;
+        }
+        th,
+        td {
+          font-size: 9pt;
+          line-height: 1.3;
+          padding: 7px;
+        }
+        .gallery {
+          margin-top: 12px;
+        }
+        .sample {
+          display: block;
+          border: none;
+          margin: 14px 0;
+        }
+        .frames {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .outcomes,
+        #safety ul {
+          grid-template-columns: 1fr 1fr;
+        }
+        .outcomes > div,
+        details {
+          padding: 10px;
+        }
+        .note {
+          margin-top: 10px;
+          padding: 10px;
+        }
+        #devices,
+        #safety,
+        #safety + section {
+          break-before: page;
+        }
+        #scenario {
+          break-before: page;
+        }
+        #modes td,
+        #modes th {
+          padding: 5px;
+          font-size: 8.6pt;
+        }
+        .gallery .picture svg {
+          height: 94px;
+        }
+        .gallery h3 {
+          margin: 4px 0;
+        }
+        .gallery .desc {
+          padding: 6px;
+        }
+        .gallery .desc p {
+          font-size: 8.5pt;
+        }
+        .note {
+          margin-top: 7px;
+          padding: 7px;
+        }
+        #safety li {
+          padding: 8px 0;
+        }
+        summary {
+          font-size: 12pt;
+        }
+        details[open] summary {
+          margin-bottom: 8px;
+        }
+        * {
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <pattern id="dots" width="17" height="17" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r=".95" fill="#849d9a" opacity=".38" />
+        </pattern>
+        <clipPath id="crop"><circle cx="32" cy="32" r="32" /></clipPath>
+        <g id="pointer">
+          <path
+            d="M0 0L6 24L11 17L17 26L21 23L15 14L24 13Z"
+            stroke="white"
+            fill="#192d39"
+            stroke-width="1.7"
+            stroke-linejoin="round"
+          />
+        </g>
+        <g id="tick">
+          <circle r="8" fill="#006956" stroke="white" stroke-width="1.6" />
+          <path
+            d="M-3.5 0l2.2 2.4 4.7-5"
+            fill="none"
+            stroke="white"
+            stroke-width="1.7"
+            stroke-linecap="round"
+          />
+        </g>
+        <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto">
+          <path d="M0 0L6 3L0 6Z" fill="#172f3f" />
+        </marker>
+        <symbol id="p0" viewBox="0 0 64 64">
+          <g clip-path="url(#crop)">
+            <rect width="64" height="64" fill="#fed6ac" />
+            <ellipse cx="32" cy="33" rx="21" ry="25" fill="#903e28" />
+            <path fill="#a4452f" d="M5 68Q8 48 32 48T59 68" />
+            <g fill="#ffcc9e">
+              <rect x="26" y="41" width="12" height="13" rx="5" />
+              <circle cx="16" cy="32" r="4" />
+              <circle cx="48" cy="32" r="4" />
+              <ellipse cx="32" cy="30" rx="16" ry="19" />
+            </g>
+            <path fill="#903e28" d="M15 37Q6 13 25 8Q46 0 51 24L48 35Q44 19 31 16Q25 23 16 26Z" />
+            <g fill="#382726">
+              <circle cx="25" cy="31" r="1.7" />
+              <circle cx="39" cy="31" r="1.7" />
+            </g>
+            <path
+              d="M28 40Q32 43 36 40"
+              fill="none"
+              stroke="#9f463c"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </g>
+        </symbol>
+        <symbol id="p1" viewBox="0 0 64 64">
+          <g clip-path="url(#crop)">
+            <rect width="64" height="64" fill="#e1ccfb" />
+            <path fill="#443765" d="M5 68Q8 48 32 48T59 68" />
+            <g fill="#bc7f5a">
+              <rect x="26" y="41" width="12" height="13" rx="5" />
+              <circle cx="16" cy="32" r="4" />
+              <circle cx="48" cy="32" r="4" />
+              <ellipse cx="32" cy="30" rx="16" ry="19" />
+            </g>
+            <path
+              fill="#372324"
+              d="M14 29Q6 19 14 15Q12 6 22 8Q27 0 35 6Q43 1 46 10Q57 11 51 29L45 20Q30 24 19 20Z"
+            />
+            <path fill="#372324" d="M16 33Q24 46 32 38Q40 46 48 33Q46 51 32 51Q18 51 16 33" />
+            <g fill="#382726">
+              <circle cx="25" cy="31" r="1.7" />
+              <circle cx="39" cy="31" r="1.7" />
+            </g>
+            <path
+              d="M28 40Q32 43 36 40"
+              fill="none"
+              stroke="#fff"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </g>
+        </symbol>
+        <symbol id="p2" viewBox="0 0 64 64">
+          <g clip-path="url(#crop)">
+            <rect width="64" height="64" fill="#bddff6" />
+            <ellipse cx="32" cy="33" rx="21" ry="25" fill="#55322f" />
+            <circle cx="40" cy="9" r="10" fill="#55322f" />
+            <path fill="#245b97" d="M5 68Q8 48 32 48T59 68" />
+            <g fill="#ffd6ad">
+              <rect x="26" y="41" width="12" height="13" rx="5" />
+              <circle cx="16" cy="32" r="4" />
+              <circle cx="48" cy="32" r="4" />
+              <ellipse cx="32" cy="30" rx="16" ry="19" />
+            </g>
+            <path fill="#55322f" d="M14 36Q10 10 31 9Q56 8 49 34L43 20L40 25L38 19L35 25H19Z" />
+            <g fill="#382726">
+              <circle cx="25" cy="31" r="1.7" />
+              <circle cx="39" cy="31" r="1.7" />
+            </g>
+            <path
+              d="M28 40Q32 43 36 40"
+              fill="none"
+              stroke="#9f463c"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+            <g fill="none" stroke="#382726" stroke-width="1.6">
+              <circle cx="25" cy="31" r="6" />
+              <circle cx="39" cy="31" r="6" />
+              <path d="M31 31h2" />
+            </g>
+          </g>
+        </symbol>
+        <symbol id="p3" viewBox="0 0 64 64">
+          <g clip-path="url(#crop)">
+            <rect width="64" height="64" fill="#f5c5ce" />
+            <path fill="#91394f" d="M5 68Q8 48 32 48T59 68" />
+            <g fill="#ebaa7c">
+              <rect x="26" y="41" width="12" height="13" rx="5" />
+              <circle cx="16" cy="32" r="4" />
+              <circle cx="48" cy="32" r="4" />
+              <ellipse cx="32" cy="30" rx="16" ry="19" />
+            </g>
+            <path fill="#6d4631" d="M15 29Q9 17 19 12L14 10Q32 0 48 13L52 28L44 18L19 21Z" />
+            <path fill="#6d4631" d="M16 33Q24 46 32 38Q40 46 48 33Q46 51 32 51Q18 51 16 33" />
+            <g fill="#382726">
+              <circle cx="25" cy="31" r="1.7" />
+              <circle cx="39" cy="31" r="1.7" />
+            </g>
+            <path
+              d="M28 40Q32 43 36 40"
+              fill="none"
+              stroke="#fff"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </g>
+        </symbol>
+        <symbol id="p4" viewBox="0 0 64 64">
+          <g clip-path="url(#crop)">
+            <rect width="64" height="64" fill="#e1cbe4" />
+            <path fill="#245b97" d="M5 68Q8 48 32 48T59 68" />
+            <g fill="#ffd6ad">
+              <rect x="26" y="41" width="12" height="13" rx="5" />
+              <circle cx="16" cy="32" r="4" />
+              <circle cx="48" cy="32" r="4" />
+              <ellipse cx="32" cy="30" rx="16" ry="19" />
+            </g>
+            <path fill="#55322f" d="M14 36Q10 10 31 9Q56 8 49 34L43 20L40 25L38 19L35 25H19Z" />
+            <g fill="#382726">
+              <circle cx="25" cy="31" r="1.7" />
+              <circle cx="39" cy="31" r="1.7" />
+            </g>
+            <path
+              d="M28 40Q32 43 36 40"
+              fill="none"
+              stroke="#9f463c"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </g>
+        </symbol>
+        <symbol id="p5" viewBox="0 0 64 64">
+          <g clip-path="url(#crop)">
+            <rect width="64" height="64" fill="#c8e8d1" />
+            <path fill="#1d645e" d="M5 68Q8 48 32 48T59 68" />
+            <g fill="#efb58a">
+              <rect x="26" y="41" width="12" height="13" rx="5" />
+              <circle cx="16" cy="32" r="4" />
+              <circle cx="48" cy="32" r="4" />
+              <ellipse cx="32" cy="30" rx="16" ry="19" />
+            </g>
+            <path fill="#3e2e33" d="M14 30Q8 4 32 6Q55 3 50 31L43 19Q28 25 19 21Z" />
+            <g fill="#382726">
+              <circle cx="25" cy="31" r="1.7" />
+              <circle cx="39" cy="31" r="1.7" />
+            </g>
+            <path
+              d="M28 40Q32 43 36 40"
+              fill="none"
+              stroke="#9f463c"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <nav>
+        <span class="brand"
+          ><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="10" fill="#075e50" />
+            <path d="M8 20L14 9L24 15L8 20" fill="none" stroke="#adf3ca" stroke-width="1.5" />
+            <g fill="white">
+              <circle cx="8" cy="20" r="3" />
+              <circle cx="14" cy="9" r="3" />
+              <circle cx="24" cy="15" r="3" />
+            </g></svg
+          >Поле</span
+        >
+        <a href="#modes">Режимы</a><a href="#scenario">Пример</a><a href="#devices">Устройства</a
+        ><a href="#safety">Ошибки</a><button id="print">Печать / PDF</button>
+      </nav>
+    </header>
+    <main>
+      <section>
+        <small>Tentura · Предложение для обсуждения</small>
+        <h1>Как управлять Полем</h1>
+        <p class="intro">
+          В обзоре мы двигаем карту, при рассылке отмечаем людей, в расстановке меняем их расположение.
+          Посмотрим, как один жест работает в каждой задаче.
+        </p>
+        <div class="switch">
+          <div class="shortcut-label">Выберите устройство для подсказок</div>
+          <div class="tabs" role="group" aria-label="Устройство">
+            <button aria-pressed="true" data-device="0">
+              <svg
+                viewBox="0 0 30 26"
+                width="26"
+                height="24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              >
+                <path d="M2 3H28V19H2ZM15 19V23M8 23H22" /></svg
+              >ПК</button
+            ><button aria-pressed="false" data-device="1">
+              <svg
+                viewBox="0 0 30 26"
+                width="26"
+                height="24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              >
+                <path d="M5 4H25V19H5ZM1 20H29L26 23H4Z" /></svg
+              >Mac</button
+            ><button aria-pressed="false" data-device="2">
+              <svg
+                viewBox="0 0 30 26"
+                width="26"
+                height="24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              >
+                <path d="M9 2H21V24H9ZM13 21H17" /></svg
+              >Телефон</button
+            ><button aria-pressed="false" data-device="3">
+              <svg
+                viewBox="0 0 30 26"
+                width="26"
+                height="24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              >
+                <path d="M3 4H27V22H3ZM24 11V15" /></svg
+              >Планшет
+            </button>
+          </div>
+        </div>
+        <div class="gallery" aria-live="polite">
+          <article>
+            <div class="picture">
+              <svg
+                role="img"
+                aria-label="Курсор тянет карту вправо, все связи остаются на месте"
+                viewBox="0 0 324 168"
+              >
+                <rect width="100%" height="100%" fill="url(#dots)" />
+                <path
+                  d="M-16 108L59 64L150 121L267 91L351 155M267 91L223 -2M150 121L167 176M59 64L102 -8"
+                  fill="none"
+                  stroke="#92aca9"
+                  stroke-width="1.6"
+                />
+                <g transform="translate(59 64)">
+                  <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                  <use href="#p0" x="-16.5" y="-16.5" width="33" height="33" />
+                </g>
+                <g transform="translate(150 121)">
+                  <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                  <use href="#p1" x="-16.5" y="-16.5" width="33" height="33" />
+                </g>
+                <g transform="translate(267 91)">
+                  <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                  <use href="#p2" x="-16.5" y="-16.5" width="33" height="33" />
+                </g>
+                <path
+                  d="M112 48H201"
+                  stroke="#172f3f"
+                  fill="none"
+                  stroke-width="2.3"
+                  stroke-linecap="round"
+                  marker-end="url(#arrow)"
+                />
+                <use href="#pointer" x="152" y="49" />
+              </svg>
+            </div>
+            <div class="desc">
+              <small>01 / Обзор</small>
+              <h3>Движется карта</h3>
+              <p>Тянем фон или аватар, чтобы осмотреться. Клик или тап открывает карточку.</p>
+            </div>
+          </article>
+          <article>
+            <div class="picture">
+              <svg
+                role="img"
+                aria-label="Рамка добавляет двоих людей к одному уже выбранному"
+                viewBox="0 0 324 168"
+              >
+                <rect width="100%" height="100%" fill="url(#dots)" />
+                <path
+                  d="M-12 44L49 91L137 60L220 100L300 40M137 60L165 -10M220 100L196 175"
+                  fill="none"
+                  stroke="#92aca9"
+                  stroke-width="1.6"
+                />
+                <rect
+                  x="99"
+                  y="23"
+                  width="162"
+                  height="112"
+                  rx="3"
+                  fill="#058f78"
+                  fill-opacity=".09"
+                  stroke="#007464"
+                  stroke-width="1.8"
+                  stroke-dasharray="6 3"
+                />
+                <rect x="96" y="20" width="7" height="7" fill="#007464" />
+                <g transform="translate(49 91)">
+                  <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                  <use href="#p0" x="-16.5" y="-16.5" width="33" height="33" />
+                  <use href="#tick" x="15" y="-13" />
+                </g>
+                <g transform="translate(137 60)">
+                  <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                  <use href="#p1" x="-16.5" y="-16.5" width="33" height="33" />
+                  <use href="#tick" x="15" y="-13" />
+                </g>
+                <g transform="translate(220 100)">
+                  <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                  <use href="#p2" x="-16.5" y="-16.5" width="33" height="33" />
+                  <use href="#tick" x="15" y="-13" />
+                </g>
+                <g transform="translate(300 40)">
+                  <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                  <use href="#p4" x="-16.5" y="-16.5" width="33" height="33" />
+                </g>
+                <use href="#pointer" x="258" y="132" />
+              </svg>
+            </div>
+            <div class="desc">
+              <small>02 / Получатели</small>
+              <h3>Меняется список</h3>
+              <p>
+                Рамка добавляет адресатов. Отдельный клик ставит или снимает галочку. Люди остаются на
+                месте.
+              </p>
+            </div>
+          </article>
+          <article>
+            <div class="picture">
+              <svg
+                role="img"
+                aria-label="Трое выделенных людей перемещаются вместе за одним аватаром"
+                viewBox="0 0 324 168"
+              >
+                <rect width="100%" height="100%" fill="url(#dots)" />
+                <path
+                  d="M-10 26L44 77L195 51L263 111L177 122Z"
+                  fill="none"
+                  stroke="#92aca9"
+                  stroke-width="1.6"
+                />
+                <g stroke="#75888b" stroke-dasharray="4 3" fill="white" fill-opacity=".6">
+                  <circle cx="105" cy="51" r="18" />
+                  <circle cx="87" cy="122" r="18" />
+                  <circle cx="173" cy="111" r="18" />
+                </g>
+                <path
+                  d="M112 52H164"
+                  stroke="#172f3f"
+                  fill="none"
+                  stroke-width="2.3"
+                  stroke-linecap="round"
+                  marker-end="url(#arrow)"
+                />
+                <g transform="translate(44 77)">
+                  <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                  <use href="#p4" x="-16.5" y="-16.5" width="33" height="33" />
+                </g>
+                <g transform="translate(195 51)">
+                  <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                  <use href="#p0" x="-16.5" y="-16.5" width="33" height="33" />
+                  <use href="#tick" x="15" y="-13" />
+                </g>
+                <g transform="translate(177 122)">
+                  <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                  <use href="#p1" x="-16.5" y="-16.5" width="33" height="33" />
+                  <use href="#tick" x="15" y="-13" />
+                </g>
+                <g transform="translate(263 111)">
+                  <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                  <use href="#p2" x="-16.5" y="-16.5" width="33" height="33" />
+                  <use href="#tick" x="15" y="-13" />
+                </g>
+                <use href="#pointer" x="201" y="60" />
+              </svg>
+            </div>
+            <div class="desc">
+              <small>03 / Расстановка</small>
+              <h3>Движутся объекты</h3>
+              <p>
+                Тянем за аватар, чтобы сдвинуть человека или группу. На ПК и Mac рамка без Shift заменяет
+                выбор.
+              </p>
+            </div>
+          </article>
+        </div>
+        <p class="note">
+          <b>Три задачи без постоянного переключателя.</b> Обзор открывается по умолчанию. Выбор получателей
+          начинается из черновика. Расстановка начинается с выделения группы или команды перемещения.
+        </p>
+      </section>
+      <section id="modes">
+        <small>01 / Поведение</small>
+        <h2>Что произойдёт при клике</h2>
+        <p>
+          Заголовок и курсор подсказывают, что можно изменить. На телефоне при выборе получателей виден
+          счётчик адресатов. В расстановке инструменты появляются только после первого выделения.
+        </p>
+        <table aria-label="Сравнение трёх режимов">
+          <thead>
+            <tr>
+              <th>Действие</th>
+              <th>Поле</th>
+              <th>Получатели · N</th>
+              <th>Расстановка</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Клик или тап по человеку</th>
+              <td data-head="Поле">Открыть карточку. Следующий выбор заменяет предыдущий</td>
+              <td data-head="Получатели · N">
+                Поставить или снять галочку. При выборе одной цели заменить её
+              </td>
+              <td data-head="Расстановка">
+                Мышь или перо выбирает один объект. Shift-клик и тап пальцем меняют отметку одного объекта
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Протянуть мышью по фону</th>
+              <td data-head="Поле">Двигать карту</td>
+              <td data-head="Получатели · N">Добавить людей рамкой</td>
+              <td data-head="Расстановка">Выделить рамкой заново. Shift добавляет</td>
+            </tr>
+            <tr>
+              <th scope="row">Протянуть от аватара</th>
+              <td data-head="Поле">Двигать карту, карточка при этом не открывается</td>
+              <td data-head="Получатели · N">Двигать карту, галочка не меняется</td>
+              <td data-head="Расстановка">
+                Двигать объект. Если он выделен, двигать всю выделенную группу
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Тап по фону</th>
+              <td data-head="Поле">Закрыть карточку без возврата камеры</td>
+              <td data-head="Получатели · N">Закрыть всплывающие элементы, оставить получателей</td>
+              <td data-head="Расстановка">Снять выделение и выйти из временной расстановки</td>
+            </tr>
+            <tr>
+              <th scope="row">Тап по полигону или названию тега</th>
+              <td data-head="Поле">Меню тега</td>
+              <td data-head="Получатели · N">
+                Показать, сколько можно добавить, и предложить «Добавить N»
+              </td>
+              <td data-head="Расстановка">
+                По подписи добавить участников к группе. Внутренность полигона работает как фон
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Завершение</th>
+              <td data-head="Поле">Вернуться из карточки</td>
+              <td data-head="Получатели · N">
+                «Готово» возвращает адресатов в черновик. Отправка отдельно
+              </td>
+              <td data-head="Расстановка">
+                Отпускание фиксирует перенос. «Применить» фиксирует предпросмотр формы. Есть отмена
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Если нужна одна цель, каждый новый выбор заменяет предыдущий. В этом случае рамка и массовые
+          действия не нужны.
+        </p>
+      </section>
+      <section id="scenario">
+        <small>02 / Пошаговый пример</small>
+        <h2>Три друга и ещё двое</h2>
+        <p>
+          Начнём с тега, обведём ещё двух людей и добавим одного тапом. Проверьте, как меняется счётчик,
+          если один человек попал в выбор дважды.
+        </p>
+        <div class="sample">
+          <div class="steps" role="group" aria-label="Шаг примера">
+            <button data-step="0" aria-pressed="true"><span>1</span>Выбрать тег «Друзья»</button>
+            <button data-step="1" aria-pressed="false"><span>2</span>Добавить Милу и Сашу рамкой</button>
+            <button data-step="2" aria-pressed="false"><span>3</span>Отметить Олю</button>
+          </div>
+          <div class="frames" aria-live="polite">
+            <div class="step">
+              <div class="picture">
+                <svg role="img" aria-label="Трое друзей в фиолетовом полигоне" viewBox="0 0 440 254">
+                  <rect width="100%" height="100%" fill="url(#dots)" />
+                  <path
+                    d="M-10 60L71 75L177 115L287 68L393 130L292 191L177 115L61 192L71 75M61 192L100 272M292 191L365 265"
+                    fill="none"
+                    stroke="#92aca9"
+                    stroke-width="1.6"
+                  />
+                  <path
+                    d="M71 75L61 192L177 115Z"
+                    fill="#a484e2"
+                    fill-opacity=".27"
+                    stroke="#a484e2"
+                    stroke-width="60"
+                    stroke-opacity=".27"
+                    stroke-linejoin="round"
+                  />
+                  <rect x="36" y="12" rx="13" width="104" height="27" fill="#6a468f" />
+                  <text x="88" y="30" text-anchor="middle" fill="white" font-size="14" font-weight="650">
+                    Друзья · 3
+                  </text>
+                  <g transform="translate(71 75)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p0" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Лена
+                    </text>
+                  </g>
+                  <g transform="translate(287 68)">
+                    <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                    <use href="#p1" x="-16.5" y="-16.5" width="33" height="33" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Саша
+                    </text>
+                  </g>
+                  <g transform="translate(292 191)">
+                    <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                    <use href="#p2" x="-16.5" y="-16.5" width="33" height="33" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Оля
+                    </text>
+                  </g>
+                  <g transform="translate(61 192)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p3" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Иван
+                    </text>
+                  </g>
+                  <g transform="translate(177 115)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p4" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Мила
+                    </text>
+                  </g>
+                  <g transform="translate(393 130)">
+                    <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                    <use href="#p5" x="-16.5" y="-16.5" width="33" height="33" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Марк
+                    </text>
+                  </g>
+                </svg>
+              </div>
+              <p><b>3 человека.</b> Тег «Друзья» даёт стартовую группу.</p>
+            </div>
+            <div class="step">
+              <div class="picture">
+                <svg
+                  role="img"
+                  aria-label="Мила и Саша внутри рамки. Мила уже выбрана"
+                  viewBox="0 0 440 254"
+                >
+                  <rect width="100%" height="100%" fill="url(#dots)" />
+                  <path
+                    d="M-10 60L71 75L177 115L287 68L393 130L292 191L177 115L61 192L71 75M61 192L100 272M292 191L365 265"
+                    fill="none"
+                    stroke="#92aca9"
+                    stroke-width="1.6"
+                  />
+                  <path
+                    d="M71 75L61 192L177 115Z"
+                    fill="#a484e2"
+                    fill-opacity=".27"
+                    stroke="#a484e2"
+                    stroke-width="60"
+                    stroke-opacity=".27"
+                    stroke-linejoin="round"
+                  />
+                  <rect x="36" y="12" rx="13" width="104" height="27" fill="#6a468f" />
+                  <text x="88" y="30" text-anchor="middle" fill="white" font-size="14" font-weight="650">
+                    Друзья · 3
+                  </text>
+                  <rect
+                    x="141"
+                    y="28"
+                    width="192"
+                    height="128"
+                    rx="3"
+                    fill="#058f78"
+                    fill-opacity=".09"
+                    stroke="#007464"
+                    stroke-width="1.8"
+                    stroke-dasharray="6 3"
+                  />
+                  <rect x="138" y="25" width="7" height="7" fill="#007464" />
+                  <g transform="translate(71 75)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p0" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Лена
+                    </text>
+                  </g>
+                  <g transform="translate(287 68)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p1" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Саша
+                    </text>
+                  </g>
+                  <g transform="translate(292 191)">
+                    <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                    <use href="#p2" x="-16.5" y="-16.5" width="33" height="33" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Оля
+                    </text>
+                  </g>
+                  <g transform="translate(61 192)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p3" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Иван
+                    </text>
+                  </g>
+                  <g transform="translate(177 115)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p4" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Мила
+                    </text>
+                  </g>
+                  <g transform="translate(393 130)">
+                    <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                    <use href="#p5" x="-16.5" y="-16.5" width="33" height="33" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Марк
+                    </text>
+                  </g>
+                  <use href="#pointer" x="330" y="151" />
+                </svg>
+              </div>
+              <p>
+                <b>4 человека.</b> В рамке Мила и Саша. Мила уже выбрана, поэтому добавился только Саша.
+              </p>
+            </div>
+            <div class="step">
+              <div class="picture">
+                <svg role="img" aria-label="Ещё один клик добавил Олю" viewBox="0 0 440 254">
+                  <rect width="100%" height="100%" fill="url(#dots)" />
+                  <path
+                    d="M-10 60L71 75L177 115L287 68L393 130L292 191L177 115L61 192L71 75M61 192L100 272M292 191L365 265"
+                    fill="none"
+                    stroke="#92aca9"
+                    stroke-width="1.6"
+                  />
+                  <path
+                    d="M71 75L61 192L177 115Z"
+                    fill="#a484e2"
+                    fill-opacity=".27"
+                    stroke="#a484e2"
+                    stroke-width="60"
+                    stroke-opacity=".27"
+                    stroke-linejoin="round"
+                  />
+                  <rect x="36" y="12" rx="13" width="104" height="27" fill="#6a468f" />
+                  <text x="88" y="30" text-anchor="middle" fill="white" font-size="14" font-weight="650">
+                    Друзья · 3
+                  </text>
+                  <g transform="translate(71 75)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p0" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Лена
+                    </text>
+                  </g>
+                  <g transform="translate(287 68)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p1" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Саша
+                    </text>
+                  </g>
+                  <g transform="translate(292 191)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p2" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Оля
+                    </text>
+                  </g>
+                  <g transform="translate(61 192)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p3" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Иван
+                    </text>
+                  </g>
+                  <g transform="translate(177 115)">
+                    <circle r="19.5" fill="white" stroke="#006956" stroke-width="2.7" />
+                    <use href="#p4" x="-16.5" y="-16.5" width="33" height="33" />
+                    <use href="#tick" x="15" y="-13" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Мила
+                    </text>
+                  </g>
+                  <g transform="translate(393 130)">
+                    <circle r="19.5" fill="white" stroke="#c2d0d0" stroke-width="1.4" />
+                    <use href="#p5" x="-16.5" y="-16.5" width="33" height="33" />
+                    <text
+                      y="36"
+                      text-anchor="middle"
+                      font-size="13"
+                      stroke="white"
+                      stroke-width="4"
+                      paint-order="stroke"
+                      font-weight="650"
+                      fill="#183335"
+                    >
+                      Марк
+                    </text>
+                  </g>
+                  <use href="#pointer" x="301" y="198" />
+                </svg>
+              </div>
+              <p><b>5 человек.</b> Добавили Олю. Снимаем фильтр, все пятеро остаются в списке.</p>
+            </div>
+          </div>
+        </div>
+        <p class="note">
+          На компьютере в расстановке добавляем рамкой с <b>Shift</b>. На телефоне и при выборе адресатов
+          рамка добавляет по умолчанию.
+        </p>
+        <div class="outcomes">
+          <div>
+            <small>Черновик</small>
+            <h3>Получатели · 5</h3>
+            <p>
+              Пустой тап сохраняет список. «Готово» возвращает к черновику без отправки. Проверяем имена и
+              отдельно показываем видимость открытого запроса. Его могут увидеть и другие люди.
+            </p>
+          </div>
+          <div>
+            <small>Расстановка</small>
+            <h3>Выбрано · 5</h3>
+            <p>
+              Можно переместить группу, попробовать круг и отменить пробную форму. Пустой тап снимает
+              выделение, а сделанный перенос сохраняется. Черновики не меняются.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="devices">
+        <small>03 / Устройства</small>
+        <h2>Мышь, трекпад, палец и перо</h2>
+        <p>
+          Панели зависят от размера окна, а жесты — от того, чем человек сейчас управляет картой. На
+          планшете можно взять перо, затем продолжить мышью с тем же выделением.
+        </p>
+        <table aria-label="Управление на разных устройствах">
+          <thead>
+            <tr>
+              <th>Устройство</th>
+              <th>Навигация в любом контексте</th>
+              <th>Выбор нескольких</th>
+              <th>Перенос</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">ПК, мышь</th>
+              <td data-head="Навигация в любом контексте">
+                Пробел + ЛКМ или средняя кнопка. Колесо масштабирует к курсору
+              </td>
+              <td data-head="Выбор нескольких">
+                Shift-клик или Ctrl-клик переключает один объект. Shift + рамка добавляет. В расстановке
+                Ctrl + рамка переключает попавших внутрь
+              </td>
+              <td data-head="Перенос">Тащить за аватар. Ctrl+Z отменяет завершённое перемещение</td>
+            </tr>
+            <tr>
+              <th scope="row">Mac, мышь или трекпад</th>
+              <td data-head="Навигация в любом контексте">
+                Пробел + перетаскивание. Два пальца на трекпаде двигают карту, щипок меняет масштаб
+              </td>
+              <td data-head="Выбор нескольких">
+                Shift-клик или ⌘-клик. Для рамки те же правила с ⌘ вместо Ctrl
+              </td>
+              <td data-head="Перенос">
+                Тащить за аватар. ⌘Z отменяет. Ctrl-клик открывает контекстное меню
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Телефон</th>
+              <td data-head="Навигация в любом контексте">
+                Один палец по фону двигает карту, два пальца всегда двигают и масштабируют её
+              </td>
+              <td data-head="Выбор нескольких">
+                Тап переключает галочку. Кнопка «Рамка» даёт одно протягивание для добавления и затем
+                возвращает перемещение карты
+              </td>
+              <td data-head="Перенос">
+                В расстановке тянуть за аватар. У края карта прокручивается. Можно выбрать «Переместить
+                сюда» из меню точки
+              </td>
+            </tr>
+            <tr>
+              <th scope="row">Планшет</th>
+              <td data-head="Навигация в любом контексте">
+                Палец работает как на телефоне даже на широком экране. Трекпад работает как на ноутбуке
+              </td>
+              <td data-head="Выбор нескольких">
+                Перо работает как точный указатель. В режиме выбора протягивание пером создаёт рамку.
+                Клавиатурные модификаторы работают при наличии клавиатуры
+              </td>
+              <td data-head="Перенос">
+                Пером за аватар можно двигать группу, пальцем за фон двигать карту. Смена устройства не
+                меняет выделение
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Решение о жесте принимается по источнику конкретного события. Размер окна определяет расположение
+          панелей. При подключении мыши к планшету карта не перерисовывается и пользователь не меняет режим
+          в настройках.
+        </p>
+        <p>
+          <strong>Быстрый вход.</strong> Из обзора Shift + протягивание по фону или Shift-клик по человеку
+          начинают временную расстановку. На сенсорном экране доступны «Выделить рамкой» и «Выбрать всех» в
+          меню тега. Нажатие «Выделить рамкой» меняет курсор или короткую подсказку до первого жеста. Пустая
+          рамка возвращает обзор. Если ранее уже была группа, пустая добавочная рамка ничего из неё не
+          вычитает.
+        </p>
+        <p>
+          <strong>Выход.</strong> В расстановке тап по фону, снятие последней отметки и Escape убирают
+          панель группы и возвращают обзор. В открытом предпросмотре Escape сначала отменяет форму.
+          Отдельная кнопка завершения рядом со счётчиком остаётся доступной. Для получателей нужен явный
+          «Очистить» с отменой. Отмена выбора адресатов возвращает первоначальный состав черновика. Текст и
+          вложения сохраняются.
+        </p>
+      </section>
+      <section id="safety">
+        <small>04 / Проверка сценариев</small>
+        <h2>Как избежать случайных действий</h2>
+        <ul>
+          <li>
+            <strong>Сдвиг вместо клика.</strong> Пока указатель не вышел за порог перетаскивания, ничего не
+            открывать и не перемещать. Один завершённый жест выполняет одну операцию. После рамки, переноса
+            или масштабирования не выполнять вторичный клик по полигону.
+          </li>
+          <li>
+            <strong>Случайный перенос.</strong> Второй палец во время незавершённого переноса отменяет
+            пробное смещение и начинает навигацию. Потеря захвата указателя или фокуса окна останавливает
+            автопрокрутку. Перетаскивание не должно быть единственным способом переместить объект.
+          </li>
+          <li>
+            <strong>Границы рамки.</strong> Засчитывать центр аватара, показывая галочки и счётчик при
+            движении. Касание подписи или ребра не засчитывать. На телефоне при протягивании у края сдвигать
+            карту, сохраняя исходную точку рамки в координатах поля.
+          </li>
+          <li>
+            <strong>Камера.</strong> Только одиночный просмотр на телефоне центрирует объект над карточкой.
+            При наборе адресатов и расстановке камера остаётся на месте, кроме ручного движения и прокрутки
+            у края. На планшете с боковой панелью достаточно открыть перекрытый объект.
+          </li>
+          <li>
+            <strong>Теги и магниты.</strong> Фильтр подсвечивает людей. «Выбрать всех» явно добавляет их без
+            повторов. В режиме адресатов нельзя менять тег или переносить магнит. В обзоре перетаскивание за
+            подпись тега двигает магнит, протягивание за фон полигона двигает карту. Меню предлагает тот же
+            перенос без удержания.
+          </li>
+          <li>
+            <strong>ПКМ.</strong> Открывать меню в точке клика с командой «Переместить сюда». Прямой перенос
+            по правому клику слишком легко выполнить случайно. Браузерное меню вне карты остаётся доступным.
+          </li>
+          <li>
+            <strong>Клавиатура.</strong> Tab перемещает фокус, Space или Enter на кнопке выполняет действие,
+            удержание пробела над холстом временно включает руку. Не перехватывать команды ввода текста.
+            Список и карта используют один набор получателей. Через список доступны и люди без координат.
+          </li>
+        </ul>
+        <p class="note">
+          <b>Если человек стал недоступен для рассылки,</b> показываем изменение числа получателей и
+          предлагаем проверить имена. Не добавляем новых адресатов при перемещении камеры, снятии фильтра
+          или смене устройства.
+        </p>
+      </section>
+      <section>
+        <small>05 / Основания</small>
+        <h2>Что уже есть и что предлагаем</h2>
+        <p>
+          Это проект поведения для следующей итерации. В текущем HTML-макете пока нет выбора адресатов,
+          обычное протягивание мышью по фону создаёт рамку, а правый клик переносит группу. Здесь
+          предлагается изменить эти действия.
+        </p>
+        <details open>
+          <summary>Как устроено Поле сейчас</summary>
+          <p>
+            В
+            <a
+              href="https://github.com/Intersubjective/tentura/blob/ux/field-audit/packages/client/lib/features/constellation/domain/constellation_multi_selection.dart"
+              >модели выделения</a
+            >
+            уже предусмотрены замена, добавление и переключение рамкой.
+            <a
+              href="https://github.com/Intersubjective/tentura/blob/ux/field-audit/packages/client/lib/features/constellation/domain/radius_recipient_selection.dart"
+              >Модель адресатов</a
+            >
+            учитывает доступность, радиус, теги и ручные исключения. Предлагается добавить рамку как способ
+            явно добавить доступных людей в тот же набор. Второй набор галочек не нужен.
+          </p>
+          <p>
+            В
+            <a
+              href="https://github.com/Intersubjective/tentura/blob/ux/field-audit/docs/features/constellation.md"
+              >текущем сценарии создания</a
+            >
+            можно двигать людей и менять аудиторию по радиусу. Предлагается перестать двигать людей в этом
+            контексте, а выбор по радиусу вынести в отдельное явное действие с предпросмотром. Нужно
+            сохранить ручные исключения и единый выбор на карте и в списке. Правила
+            <a
+              href="https://github.com/Intersubjective/tentura/blob/ux/field-audit/docs/beacon-visibility-matrix.md"
+              >видимости запроса</a
+            >
+            остаются прежними.
+          </p>
+          <p>
+            В
+            <a
+              href="https://github.com/Intersubjective/tentura/blob/ux/field-audit/packages/client/lib/features/constellation/ui/widget/constellation_body.dart#L2722-L2745"
+              >обработчиках карты</a
+            >
+            длинное нажатие уже участвует в создании и переносе группы. Не добавлять туда обязательный жест
+            рамки. Сначала проверить на телефоне доступную одним нажатием кнопку.
+          </p>
+        </details>
+        <details open>
+          <summary>Практики других редакторов</summary>
+          <ul>
+            <li>
+              <a href="https://help.figma.com/hc/en-us/articles/360040449873-Select-layers-and-objects"
+                >Figma, выделение объектов</a
+              >
+              и
+              <a
+                href="https://help.figma.com/hc/en-us/articles/360041064174-Access-design-tools-from-the-toolbar"
+                >временный инструмент руки</a
+              >
+              дают ориентир для Shift и пробела.
+            </li>
+            <li>
+              <a href="https://support.microsoft.com/en-us/visio/shape-selection-tools"
+                >Visio, инструменты выделения</a
+              >
+              показывает, что у рамки бывают разные правила попадания. Критерий по центру аватара выбран для
+              Поля и требует проверки.
+            </li>
+            <li>
+              <a
+                href="https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations"
+                >PowerPoint, команды Windows и macOS</a
+              >
+              и
+              <a href="https://support.apple.com/en-is/guide/mac-help/mh35853/mac">Apple, вторичный клик</a>
+              объясняют различия Ctrl и ⌘.
+            </li>
+            <li>
+              <a
+                href="https://help.miro.com/hc/en-us/articles/360017731053-Using-Miro-with-a-mouse-trackpad-or-touchscreen"
+                >Miro, мышь, трекпад и сенсорный экран</a
+              >
+              и
+              <a href="https://help.miro.com/hc/en-us/articles/360017731633-Tablet-app"
+                >управление на планшете</a
+              >
+              дают ориентир для навигации двумя пальцами и разделения способов ввода.
+            </li>
+          </ul>
+        </details>
+      </section>
+      <footer>Tentura · Поле · UX-исследование · Иллюстрации и примеры работают без интернета.</footer>
+    </main>
+    <script>
+      const tips = [
+        [
+          "ЛКМ по фону двигает карту",
+          "Shift + клик меняет отметку",
+          "За аватар — перенос, по фону — рамка",
+        ],
+        ["Два пальца двигают карту", "Shift или ⌘ + клик меняет выбор", "Нажать и тянуть за аватар группы"],
+        [
+          "Один палец двигает карту",
+          "«Рамка» на один жест, тап добавляет",
+          "Тянуть за аватар, двумя пальцами двигать карту",
+        ],
+        [
+          "Палец двигает карту",
+          "Перо тянет рамку, тап меняет выбор",
+          "Перо двигает группу, палец двигает карту",
+        ],
+      ];
+      const cards = document.querySelectorAll("article");
+      for (const card of cards) {
+        const key = document.createElement("div");
+        key.className = "key";
+        card.append(key);
+      }
+      function controls(selector, activate) {
+        const buttons = [...document.querySelectorAll(selector)];
+        function pick(i) {
+          buttons.forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+          activate(i);
+        }
+        buttons.forEach((b, i) => (b.onclick = () => pick(i)));
+        pick(0);
+      }
+      controls("[data-device]", (i) =>
+        cards.forEach((card, j) => (card.querySelector(".key").textContent = tips[i][j])),
+      );
+      controls("[data-step]", (i) =>
+        document.querySelectorAll(".step").forEach((el, j) => (el.hidden = i !== j)),
+      );
+      document.getElementById("print").onclick = () => window.print();
+      let closed = [];
+      window.onbeforeprint = () => {
+        closed = [...document.querySelectorAll("details:not([open])")];
+        closed.forEach((el) => (el.open = true));
+      };
+      window.onafterprint = () => closed.forEach((el) => (el.open = false));
+    </script>
+  </body>
+</html>
