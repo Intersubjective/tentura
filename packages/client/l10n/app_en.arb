@@ -9755,27 +9755,32 @@
   "@beaconHudActEffectSumUp": {
     "description": "Author HUD during the final check when Close now is not available yet: what «Sum up» leads to."
   },
+  "setupChipLabel": "Finish setup, {count, plural, one{{count} choice left} other{{count} choices left}}",
+  "setupSheetTitle": "Finish setup",
+  "setupNotificationsBlocked": "Notifications are blocked on this device.",
+  "setupNotificationsUnsupported": "Notifications are not supported on this device.",
+  "@setupChipLabel": {"description": "Accessible name of the setup button, including the number of unanswered choices.", "placeholders": {"count": {"type": "int"}}},
   "notificationPromptTitle": "Turn on notifications?",
   "@notificationPromptTitle": {
-    "description": "In-app banner (B065) shown on web while notification permission has not been asked yet."
+    "description": "Notification setup row when permission is still undecided."
   },
-  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on”, then choose “Allow” when your browser asks.",
+  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPromptBody": {
-    "description": "In-app notification banner: why the app wants permission and what to click in the browser dialog."
+    "description": "Notification setup row: why the app wants permission and how to follow the device prompt."
   },
   "notificationPromptAllow": "Turn on",
   "@notificationPromptAllow": {
-    "description": "In-app notification banner / settings row: asks the browser for permission."
+    "description": "Notification setup row / settings row: asks the device for permission."
   },
   "notificationPromptDismiss": "Not now",
   "@notificationPromptDismiss": {
-    "description": "In-app notification banner: hide it on this device."
+    "description": "Notification setup row: hide it on this device."
   },
   "notificationPermissionDeviceTitle": "Notifications on this device",
   "@notificationPermissionDeviceTitle": {
     "description": "Notification settings: browser permission row."
   },
-  "notificationPermissionDeviceOff": "Not turned on yet. Tap “Turn on”, then choose “Allow” when your browser asks.",
+  "notificationPermissionDeviceOff": "Not turned on yet. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPermissionDeviceOff": {
     "description": "Notification settings: permission not asked yet."
   },

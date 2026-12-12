@@ -16,7 +16,6 @@ import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_attention_reporter.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_tab_reentry_listener.dart';
-import 'package:tentura/features/notification/ui/widget/notification_permission_banner.dart';
 
 import '../bloc/home_activation_cubit.dart';
 import '../bloc/home_tab_reselect_cubit.dart';
@@ -135,7 +134,7 @@ void _onDestinationSelected(
 }
 
 /// Owns the chrome rebuild tick + inherited [NavigatorObserver] so compact
-/// bottom-nav visibility tracks branch pops even when [NavigationHistory]
+/// bottom-nav visibility tracks branch pops even when the navigation history
 /// stays silent (see [HomeShellChromeListenable]).
 class _HomeShell extends StatefulWidget {
   const _HomeShell({
@@ -179,7 +178,7 @@ class _HomeShellState extends State<_HomeShell> {
             tabsRouter: tabsRouter,
             child: MyWorkTabReentryListener(
               tabsRouter: tabsRouter,
-              child: NotificationPermissionPromptFrame(child: child),
+              child: child,
             ),
           ),
         );

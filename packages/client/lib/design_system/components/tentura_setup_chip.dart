@@ -5,8 +5,8 @@ import '../tentura_spacing.dart';
 import '../tentura_tokens.dart';
 import 'tentura_count_badge.dart';
 
-/// A compact notification setup action. It reuses the neutral count badge
-/// and the Material button's padded touch target.
+/// A compact setup action with a neutral count badge, localized tooltip, and
+/// the Material button's padded touch target.
 class TenturaSetupChip extends StatelessWidget {
   const TenturaSetupChip({required this.count, required this.onTap, super.key});
 
@@ -17,6 +17,7 @@ class TenturaSetupChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context) ?? lookupL10n(const Locale('en'));
+    final label = l10n.setupChipLabel(count);
     return TextButton(
       onPressed: onTap,
       style: TextButton.styleFrom(
@@ -28,17 +29,21 @@ class TenturaSetupChip extends StatelessWidget {
         tapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.notifications_outlined,
-            size: tt.iconSize,
-            semanticLabel: l10n.notificationSettings,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Semantics(
+          label: label,
+          excludeSemantics: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.notifications_outlined, size: tt.iconSize),
+              SizedBox(width: tt.iconTextGap),
+              TenturaCountBadge.neutral(count: count),
+            ],
           ),
-          SizedBox(width: tt.iconTextGap),
-          TenturaCountBadge.neutral(count: count),
-        ],
+        ),
       ),
     );
   }

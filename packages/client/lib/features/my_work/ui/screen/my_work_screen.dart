@@ -7,6 +7,10 @@ import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_state.dart';
+import 'package:tentura/features/notification/ui/widget/notification_permission_banner.dart';
+import 'package:tentura/features/settings/ui/bloc/email_discoverability_cubit.dart';
 import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
 import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura/app/router/root_router.dart';
@@ -508,6 +512,90 @@ class _MyWorkListBody extends StatelessWidget {
   final GlobalKey pageTitleKey;
   final TenturaFilterChipRow<MyWorkFilter> filterChips;
 
+  Widget _buildTitle(BuildContext context, String? summary) {
+    final fcm = GetIt.I.maybeGet<FcmCubit>();
+    final email = GetIt.I.maybeGet<EmailDiscoverabilityCubit>();
+    final windowClass = context.windowClass;
+    final compact = windowClass == WindowClass.compact;
+    final sort = compact
+        ? null
+        : Builder(
+            builder: (anchor) => TextButton.icon(
+              onPressed: () => unawaited(_showMyWorkFilterSort(anchor)),
+              icon: const Icon(Icons.arrow_drop_down),
+              iconAlignment: IconAlignment.end,
+              label: Text(_labelForSort(l10n, state.sort)),
+            ),
+          );
+
+    Widget title(BuildContext context, int count) {
+      final chip = count == 0
+          ? null
+          : TenturaSetupChip(
+              count: count,
+              onTap: () => unawaited(_showSetup(context, fcm)),
+            );
+      return TenturaPageTitle.sliver(
+        key: pageTitleKey,
+        title: l10n.myWork,
+        subtitle: summary,
+        subtitleTrailing: compact ? chip : null,
+        trailing: chip != null && sort != null
+            ? Wrap(
+                alignment: WrapAlignment.end,
+                spacing: tt.iconTextGap,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [sort, chip],
+              )
+            : sort,
+      );
+    }
+
+    Widget withEmail(BuildContext context, bool notificationUnanswered) {
+      final count = notificationUnanswered ? 1 : 0;
+      return email == null
+          ? title(context, count)
+          : BlocSelector<
+              EmailDiscoverabilityCubit,
+              EmailDiscoverabilityState?,
+              bool
+            >(
+              bloc: email,
+              selector: (state) => state?.explainerDismissed == false,
+              builder: (context, emailUnanswered) =>
+                  title(context, count + (emailUnanswered ? 1 : 0)),
+            );
+    }
+
+    return fcm == null
+        ? withEmail(context, false)
+        : BlocSelector<FcmCubit, FcmState, bool>(
+            bloc: fcm,
+            selector: (state) => state.showsPermissionPrompt,
+            builder: withEmail,
+          );
+  }
+
+  Future<void> _showSetup(BuildContext context, FcmCubit? fcm) async {
+    await showTenturaAdaptiveSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      useBottomSafeArea: true,
+      builder: (context) => TenturaSheetBody(
+        header: TenturaSheetHeader(title: l10n.setupSheetTitle),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: context.tt.rowGap,
+          children: [
+            if (fcm != null) NotificationPermissionBanner(cubit: fcm),
+            EmailDiscoverabilityControl.setup(l10n: l10n),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (state.isLoading && !state.firstLoadDone) {
@@ -538,21 +626,7 @@ class _MyWorkListBody extends StatelessWidget {
     );
     final scope = _extraScope(state.filter);
     final chrome = [
-      TenturaPageTitle.sliver(
-        key: pageTitleKey,
-        title: l10n.myWork,
-        subtitle: _deskSummary(l10n, sections),
-        trailing: context.windowClass == WindowClass.compact
-            ? null
-            : Builder(
-                builder: (anchor) => TextButton.icon(
-                  onPressed: () => unawaited(_showMyWorkFilterSort(anchor)),
-                  icon: const Icon(Icons.arrow_drop_down),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(_labelForSort(l10n, state.sort)),
-                ),
-              ),
-      ),
+      _buildTitle(context, _deskSummary(l10n, sections)),
       SliverToBoxAdapter(
         child: filterChips.build(
           context,
@@ -575,9 +649,6 @@ class _MyWorkListBody extends StatelessWidget {
         ),
       ),
     ];
-    final explainer = SliverToBoxAdapter(
-      child: EmailDiscoverabilityControl.explainer(l10n: l10n),
-    );
     if (cards.isEmpty) {
       return BlocSelector<
         HomeActivationCubit,
@@ -601,7 +672,6 @@ class _MyWorkListBody extends StatelessWidget {
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
                     ...chrome,
-                    explainer,
                     if (archiveLoading)
                       const SliverFillRemaining(
                         hasScrollBody: false,
@@ -690,7 +760,6 @@ class _MyWorkListBody extends StatelessWidget {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           ...chrome,
-          explainer,
           ..._myWorkRedesignSlivers(
             context: context,
             l10n: l10n,

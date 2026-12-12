@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -38,6 +39,14 @@ import 'package:tentura/features/home/ui/screen/home_screen.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
+import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
+import 'package:tentura/features/notification/domain/port/fcm_local_repository_port.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
+import 'package:tentura/features/settings/domain/port/email_discoverability_repository_port.dart';
+import 'package:tentura/features/settings/ui/bloc/email_discoverability_cubit.dart';
+import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/features/settings/ui/screen/settings_screen.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -47,6 +56,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../data/service/_session_account_test_harness.dart';
 import '../../support/phone_surface.dart';
+import '../my_work/requests_setup_test_support.dart';
+import '../my_work/requests_title_test_support.dart';
+import '../notification/fcm_case_test.dart' show FakeFcmLocal;
 
 const _accountId = 'Uviewer000001';
 const _contactId = 'Ucontact00001';
@@ -55,9 +67,115 @@ const _query = 'emailDiscoverability';
 const _mutation = 'emailDiscoverabilitySet';
 
 void main() {
+  group('Email discoverability in Requests setup', () {
+    for (final populated in [true, false]) {
+      testWidgets(
+        'no inline email explainer on the ${populated ? 'populated' : 'empty'} list',
+        (tester) async {
+          final app = EmailPrivacyTestApp.create(tester, enabled: false);
+          app.server.populated = populated;
+          await _usePhoneViewport(tester);
+          await app.start();
+          final desk = await app.waitForDesk();
+          expect(
+            desk.visibleCards.map((card) => card.beacon.title),
+            populated ? [_wireRequestTitle] : isEmpty,
+          );
+          await app.waitForEmail();
+          expect(app.server.reads, greaterThan(0));
+          expect(setupPanel, findsNothing);
+          final requests = find.byType(MyWorkScreen);
+          final l10n = L10n.of(tester.element(requests))!;
+          // The explainer's body distinguishes the retired prompt from a
+          // plain settings tile. The tile alone is not an explainer.
+          expect(
+            descendantOf(
+              requests,
+              find.text(l10n.emailDiscoverabilityExplainerBody),
+            ),
+            findsNothing,
+          );
+        },
+      );
+    }
+
+    for (final enabled in [false, true]) {
+      for (final notify in [false, true]) {
+        testWidgets(
+          'saved email ${enabled ? 'on' : 'off'} still counts until switched with notifications ${notify ? 'unanswered' : 'resolved'}',
+          (tester) async {
+            final app = EmailPrivacyTestApp.create(tester, enabled: enabled);
+            app.server.rawQueryResponse =
+                '{"data":{"emailDiscoverability":$enabled}}';
+            await _usePhoneViewport(tester);
+            await app.start(
+              notificationPermission: notify
+                  ? NotificationPermissionStatus.notDetermined
+                  : NotificationPermissionStatus.unsupported,
+            );
+            await app.waitForEmail();
+            final hydrated = GetIt.I<EmailDiscoverabilityCubit>().state!;
+            expect(hydrated.enabled, enabled);
+            expect(hydrated.explainerDismissed, isFalse);
+            expect(app.server.queryResponseBodies, isNotEmpty);
+            expect(
+              app.server.queryResponseBodies,
+              everyElement(app.server.rawQueryResponse),
+            );
+            expect(app.server.writes, isEmpty);
+            // A saved setting is not itself an answered setup choice.
+            expectSetupCount(notify ? 2 : 1);
+            await openSetup(tester);
+            final control = descendantOf(
+              descendantOf(
+                setupPanel,
+                find.byType(EmailDiscoverabilityControl),
+              ),
+              find.byType(Switch),
+            );
+            expect(_switchValue(tester, control), enabled);
+            expect(
+              app.server.writes,
+              isEmpty,
+              reason: 'Opening setup does not answer the email choice',
+            );
+            await _tap(tester, control);
+            expect(app.server.writes, [!enabled]);
+            // The mutation changed the server value while all reads still
+            // report the old value. Read the confirmed value on Account even
+            // if the setup panel closes when the last choice is answered.
+            if (setupPanel.evaluate().isNotEmpty) {
+              expect(_switchValue(tester, control), !enabled);
+              Navigator.of(tester.element(setupPanel)).pop();
+              await _settle(tester);
+            }
+            expectSetupCount(notify ? 1 : 0);
+            await app.openSettings();
+            expect(_switchValue(tester, _settingsSwitch()), !enabled);
+          },
+        );
+      }
+    }
+
+    testWidgets(
+      'a saved email explainer dismissal contributes nothing to setup',
+      (tester) async {
+        final app = EmailPrivacyTestApp.create(tester, enabled: false);
+        await _usePhoneViewport(tester);
+        await app.start(
+          notificationPermission: NotificationPermissionStatus.notDetermined,
+          emailDismissed: true,
+        );
+        await app.waitForEmail();
+        expect(app.server.reads, greaterThan(0));
+        expectSetupCount(1);
+      },
+    );
+  });
+
   group('Email discoverability in Settings → Account', () {
     testWidgets('shows on from the server query', (tester) async {
-      final app = _App.create(tester, enabled: true);
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       await app.start(path: kPathSettings);
 
       expect(_switchValue(tester, _settingsSwitch()), isTrue);
@@ -67,7 +185,7 @@ void main() {
 
     testWidgets('shows off from a raw GraphQL false response', (tester) async {
       const body = '{"data":{"emailDiscoverability":false}}';
-      final app = _App.create(tester, enabled: true);
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       app.server.rawQueryResponse = body;
 
       // The route resolves its real repository and cubit through app DI.
@@ -84,7 +202,7 @@ void main() {
     testWidgets('writes off from the tile and writes on from its switch', (
       tester,
     ) async {
-      final app = _App.create(tester, enabled: true);
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       await app.start(path: kPathSettings);
       final control = _settingsSwitch();
 
@@ -101,7 +219,7 @@ void main() {
     testWidgets('shows the mutation answer to each request to turn off', (
       tester,
     ) async {
-      final app = _App.create(tester, enabled: true);
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       // Hold every query at the initial value. Only the mutation can tell
       // the tile that the second request was accepted.
       app.server.rawQueryResponse = '{"data":{"emailDiscoverability":true}}';
@@ -123,17 +241,18 @@ void main() {
     });
   });
 
-  group('Email discoverability explainer on signed-in Home', () {
+  group('Email discoverability in the signed-in setup panel', () {
     for (final enabled in [true, false]) {
       testWidgets(
         'explains the setting with its switch ${enabled ? 'on' : 'off'}',
         (
           tester,
         ) async {
-          final app = _App.create(tester, enabled: enabled);
+          final app = EmailPrivacyTestApp.create(tester, enabled: enabled);
           await app.start();
 
-          final card = _explainer();
+          await openSetup(tester);
+          final card = _setupEmail();
           expect(card, findsOneWidget);
           expect(_explanation(tester, card), isNotEmpty);
           expect(_switchValue(tester, _inlineSwitch(card)), enabled);
@@ -142,70 +261,65 @@ void main() {
       );
     }
 
-    testWidgets('changing the inline switch updates the Account setting', (
+    testWidgets('changing the setup switch updates the Account setting', (
       tester,
     ) async {
-      final app = _App.create(tester, enabled: true);
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       await app.start();
-      final card = _explainer();
-      final control = _inlineSwitch(card);
+      final panel = await openSetup(tester);
+      final control = _inlineSwitch(_setupEmail());
 
       expect(_switchValue(tester, control), isTrue);
       await _tap(tester, control);
       expect(app.server.writes, [false]);
       expect(_switchValue(tester, control), isFalse);
+      Navigator.of(tester.element(panel)).pop();
+      await _settle(tester);
 
       await app.openSettings();
       expect(_switchValue(tester, _settingsSwitch()), isFalse);
     });
 
-    testWidgets('returning to a rebuilt Home keeps an undismissed card', (
+    testWidgets('returning to a rebuilt Home keeps unanswered email setup', (
       tester,
     ) async {
-      final app = _App.create(tester, enabled: true);
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       await app.start();
-      final wasVisible = _explainer().evaluate().length == 1;
-
+      expectSetupCount(1);
       await app.rebuildHomeFromSettings();
-
-      expect(_explainer(), findsOneWidget);
-      expect(wasVisible, isTrue);
+      expectSetupCount(1);
+      expect(setupPanel, findsNothing);
     });
 
-    testWidgets('dismissal hides the card after rebuild and app restart', (
+    testWidgets('answering email setup survives Home rebuild and app restart', (
       tester,
     ) async {
-      final app = _App.create(tester, enabled: true);
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       await app.start();
-      final card = _explainer();
-      expect(card, findsOneWidget);
-      final explanation = _explanation(tester, card);
-      expect(explanation, isNotEmpty);
-
-      void expectCardHidden() {
-        expect(_explainer(), findsNothing);
-        for (final line in explanation) {
-          expect(find.text(line), findsNothing);
-        }
-      }
-
-      await _tap(tester, _dismissControl(card));
-      expectCardHidden();
-      expect(app.server.writes, isEmpty);
+      expectSetupCount(1);
+      final panel = await openSetup(tester);
+      await _tap(tester, _inlineSwitch(_setupEmail()));
+      expect(app.server.writes, [false]);
+      Navigator.of(tester.element(panel)).pop();
+      await _settle(tester);
+      expectSetupCount(0);
 
       await app.rebuildHomeFromSettings();
-      expectCardHidden();
+      expectSetupCount(0);
 
       await app.stop();
       await app.start();
-      expectCardHidden();
+      await app.waitForEmail();
+      expectSetupCount(0);
+      expect(setupPanel, findsNothing);
+      expect(GetIt.I<EmailDiscoverabilityCubit>().state?.enabled, isFalse);
     });
   });
 
   testWidgets('Account shows Russian email privacy copy at 375 × 667', (
     tester,
   ) async {
-    final app = _App.create(tester, enabled: true);
+    final app = EmailPrivacyTestApp.create(tester, enabled: true);
     await app.start(path: kPathSettings);
 
     final englishTile = _settingsTile(_settingTitle);
@@ -216,7 +330,7 @@ void main() {
         : _texts(tester, englishSubtitle);
 
     await app.stop();
-    await _useRussianPhoneSurface(tester);
+    await _usePhoneViewport(tester);
     await app.start(path: kPathSettings, locale: const Locale('ru'));
 
     final en = _catalog('en');
@@ -250,50 +364,39 @@ void main() {
   });
 
   testWidgets(
-    'Home shows Russian explainer copy and dismiss label at 375 × 667',
-    (
-      tester,
-    ) async {
-      final app = _App.create(tester, enabled: true);
+    'Setup shows the localized email title and explanation at 375 × 667',
+    (tester) async {
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
       await app.start();
-
-      final englishCard = _explainer();
-      final cardCopy = _texts(tester, englishCard);
-      final englishDismiss = _dismissControl(englishCard);
-      final dismissLabel = englishDismiss.evaluate().length == 1
-          ? _controlLabel(tester, englishDismiss)
-          : null;
+      await openSetup(tester);
+      final english = _texts(tester, _setupEmail());
+      final l10n = lookupL10n(const Locale('en'));
+      expect(
+        english,
+        containsAll([
+          l10n.emailDiscoverabilityExplainerTitle,
+          l10n.emailDiscoverabilityExplainerBody,
+        ]),
+      );
 
       await app.stop();
-      await _useRussianPhoneSurface(tester);
+      await _usePhoneViewport(tester);
       await app.start(locale: const Locale('ru'));
-
-      final russianCard = _explainer();
-      expect(russianCard, findsOneWidget);
-      final ruDismiss = _dismissControl(russianCard);
-      expect(ruDismiss, findsOneWidget);
-      expect(
-        dismissLabel,
-        isNotNull,
-        reason: 'Home has an English dismiss label',
+      await openSetup(tester);
+      final russian = _setupEmail();
+      expect(russian, findsOneWidget);
+      _expectTranslatedText(
+        tester,
+        russian,
+        english,
+        _catalog('en'),
+        _catalog('ru'),
       );
-      expect(
-        cardCopy.where((text) => text != dismissLabel && text != _settingTitle),
-        hasLength(greaterThanOrEqualTo(2)),
-        reason: 'The explainer has a title and a body',
-      );
-      final en = _catalog('en');
-      final ru = _catalog('ru');
-      expect(
-        _translationsOf(dismissLabel!, en, ru),
-        contains(_controlLabel(tester, ruDismiss)),
-      );
-      _expectTranslatedText(tester, russianCard, cardCopy, en, ru);
     },
   );
 }
 
-Future<void> _useRussianPhoneSurface(WidgetTester tester) async {
+Future<void> _usePhoneViewport(WidgetTester tester) async {
   await usePhoneSurface(tester);
   tester.view
     ..physicalSize = kPhoneSurface
@@ -326,19 +429,9 @@ Finder? _settingsSubtitle(WidgetTester tester, Finder tile) {
   return subtitle == null ? null : find.byWidget(subtitle);
 }
 
-Finder _explainer() => find.ancestor(
-  of: find.descendant(
-    of: find.byType(HomeScreen),
-    matching: find.byType(Switch),
-  ),
-  matching: find.byWidgetPredicate(
-    (widget) =>
-        widget is Card ||
-        widget is TenturaTechCard ||
-        widget is TenturaTechCardStatic ||
-        widget is MaterialBanner,
-    description: 'the email discoverability card on Home with an inline switch',
-  ),
+Finder _setupEmail() => descendantOf(
+  setupPanel,
+  find.byType(EmailDiscoverabilityControl),
 );
 
 Finder _inlineSwitch(Finder card) => find.descendant(
@@ -370,22 +463,6 @@ Iterable<String> _explanation(WidgetTester tester, Finder card) =>
             caseSensitive: false,
           ).hasMatch(text),
     );
-
-Finder _dismissControl(Finder card) => find.descendant(
-  of: card,
-  matching: find.byWidgetPredicate(
-    (widget) =>
-        (widget is ButtonStyleButton && widget.onPressed != null) ||
-        (widget is IconButton && widget.onPressed != null),
-    description: 'the explainer dismiss button',
-  ),
-);
-
-String _controlLabel(WidgetTester tester, Finder control) {
-  final button = tester.widget(control);
-  if (button is IconButton) return button.tooltip ?? '';
-  return _texts(tester, control).single;
-}
 
 Map<String, Object?> _catalog(String locale) =>
     (jsonDecode(File('l10n/app_$locale.arb').readAsStringSync()) as Map)
@@ -469,10 +546,10 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await _settle(tester);
 }
 
-class _App {
-  _App._(this.tester, this.server);
+class EmailPrivacyTestApp {
+  EmailPrivacyTestApp._(this.tester, this.server);
 
-  factory _App.create(
+  factory EmailPrivacyTestApp.create(
     WidgetTester tester, {
     required bool enabled,
   }) {
@@ -499,21 +576,60 @@ class _App {
       buildNumber: '1',
       buildSignature: '',
     );
-    final app = _App._(tester, _PrivacyServer(enabled));
+    final app = EmailPrivacyTestApp._(tester, EmailPrivacyTestServer(enabled));
     addTearDown(() => dir.deleteSync(recursive: true));
     addTearDown(app.stop);
     return app;
   }
 
   final WidgetTester tester;
-  final _PrivacyServer server;
+  final EmailPrivacyTestServer server;
   RootRouter? _router;
   bool _initialized = false;
 
+  Future<MyWorkState> waitForDesk() async {
+    final desk = tester.element(find.byType(MyWorkScreen)).read<MyWorkCubit>();
+    for (
+      var attempt = 0;
+      attempt < 100 && !desk.state.firstLoadDone;
+      attempt++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(desk.state.loadError, isNull);
+    expect(desk.state.firstLoadDone, isTrue);
+    return desk.state;
+  }
+
+  Future<void> waitForEmail() async {
+    final email = GetIt.I<EmailDiscoverabilityCubit>();
+    for (var attempt = 0; attempt < 100 && email.state == null; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(email.state, isNotNull);
+    await _settle(tester);
+  }
+
   Future<void> start({
+    NotificationPermissionStatus? notificationPermission,
+    bool emailDismissed = false,
     String path = kPathMyWork,
     Locale locale = const Locale('en'),
   }) async {
+    if (notificationPermission != null) {
+      final previous = FcmCubit.debugAsksOnLoad;
+      addTearDown(() => FcmCubit.debugAsksOnLoad = previous);
+      FcmCubit.debugAsksOnLoad = false;
+      GetIt.I.registerSingleton<FcmLocalRepositoryPort>(
+        FakeFcmLocal()..status = notificationPermission,
+      );
+    }
     await tester.runAsync(() async {
       final getIt = GetIt.I;
       _initialized = true;
@@ -540,6 +656,21 @@ class _App {
       }
       await contacts.refresh().timeout(const Duration(seconds: 5));
       await getIt<SettingsCubit>().setIntroEnabled(false);
+      if (emailDismissed) {
+        await getIt<EmailDiscoverabilityRepositoryPort>().dismissExplainer(
+          _accountId,
+        );
+      }
+      if (notificationPermission != null) {
+        final fcm = getIt<FcmCubit>();
+        if (fcm.state.permissionStatus != notificationPermission) {
+          await fcm.stream
+              .firstWhere(
+                (state) => state.permissionStatus == notificationPermission,
+              )
+              .timeout(const Duration(seconds: 5));
+        }
+      }
       final orientation = getIt<HomeOrientationPreferencesPort>();
       await orientation.setActivated(userId: _accountId);
       await orientation.setOrientationDismissed(userId: _accountId);
@@ -627,19 +758,42 @@ class _App {
     if (!_initialized) return;
     await tester.pumpWidget(const SizedBox.shrink());
     await _settle(tester);
-    await tester.runAsync(
-      () => GetIt.I.reset().timeout(const Duration(seconds: 10)),
-    );
+    // Visited tabs can start work in simulated time while SQLite runs on a
+    // real isolate. Let both queues progress during dependency disposal.
+    var disposed = false;
+    (Object, StackTrace)? error;
+    await tester.runAsync(() async {
+      unawaited(() async {
+        try {
+          await GetIt.I.reset();
+        } on Object catch (exception, stack) {
+          error = (exception, stack);
+        } finally {
+          disposed = true;
+        }
+      }());
+    });
+    for (var attempt = 0; attempt < 100 && !disposed; attempt++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+    expect(disposed, isTrue, reason: 'Signed-in fixture dependencies disposed');
+    if (error case (final exception, final stack)) {
+      Error.throwWithStackTrace(exception, stack);
+    }
     SharedPreferences.resetStatic();
     _initialized = false;
     _router = null;
   }
 }
 
-class _PrivacyServer {
-  _PrivacyServer(this.enabled);
+class EmailPrivacyTestServer {
+  EmailPrivacyTestServer(this.enabled);
 
   bool enabled;
+  bool populated = false;
   bool? mutationAnswer;
   String? rawQueryResponse;
   int reads = 0;
@@ -690,7 +844,8 @@ class _PrivacyServer {
       'NoisyWallEnabled' => {'noisyWallEnabled': false},
       'AttentionLiveObligations' => {'liveObligationBeacons': <String>[]},
       'MyWorkInit' => {
-        'authoredNonArchived': <Object>[],
+        '__typename': 'query_root',
+        'authoredNonArchived': [if (populated) _wireRequest()],
         'helpOfferedNonArchived': <Object>[],
         'obligationBeacons': <Object>[],
         'archivedIdHints': <Object>[],
@@ -699,6 +854,10 @@ class _PrivacyServer {
         'archivedRows': <Object>[],
         'helpOfferedArchived': <Object>[],
       },
+      'InboxRoomContextBatch' => {'InboxRoomContextBatch': <Object>[]},
+      'BeaconDisplayStatuses' => {'beaconDisplayStatuses': <Object>[]},
+      'MyWorkAttention' => {'myWorkAttention': <Object>[]},
+      'MyWorkLastActivityEvent' => {'myWorkLastActivityEvent': <Object>[]},
       'InboxFetch' => {'inbox_item': <Object>[]},
       'MyPosts' => {'myPosts': <Object>[]},
       _ => <String, Object?>{},
@@ -785,3 +944,42 @@ class _TestDirectories extends PathProviderPlatform {
   @override
   Future<String> getApplicationDocumentsPath() async => path;
 }
+
+const _wireRequestTitle = 'Fix the community garden fence';
+
+Map<String, Object?> _aggregate(String type) => {
+  '__typename': '${type}_aggregate',
+  'aggregate': {'__typename': '${type}_aggregate_fields', 'count': 0},
+};
+
+Map<String, Object?> _wireRequest() => {
+  '__typename': 'beacon',
+  'id': 'b1',
+  'title': _wireRequestTitle,
+  'description': '',
+  'needs': '',
+  'tags': '',
+  'status': 0,
+  'kind': 0,
+  'forward_policy': 0,
+  'cover_source': 0,
+  'is_discoverable': true,
+  'created_at': '2026-09-27T12:00:00Z',
+  'updated_at': '2026-09-27T12:00:00Z',
+  'status_changed_at': '2026-09-01T12:00:00Z',
+  'beacon_images': [],
+  'help_offers': [],
+  'active_help_offers': [],
+  'participant_help_offers': [],
+  'admitted_helpers': [],
+  'help_offers_aggregate': _aggregate('beacon_help_offer'),
+  'unanswered_help_offers': _aggregate('beacon_help_offer'),
+  'admitted_helpers_aggregate': _aggregate('beacon_admitted_helper'),
+  'author': {
+    '__typename': 'user',
+    'id': _accountId,
+    'display_name': 'Desk owner',
+    'description': '',
+    'scores': <Object>[],
+  },
+};

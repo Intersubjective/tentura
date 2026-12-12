@@ -61,23 +61,22 @@ class EmailDiscoverabilityCubit extends Cubit<EmailDiscoverabilityState?> {
   }
 
   void setEnabled(bool enabled) => unawaited(
-    _save(
-      (current, _) async => (
-        enabled: await _repository.setEnabled(enabled: enabled),
-        explainerDismissed: current.explainerDismissed,
-        saving: false,
-      ),
-    ),
-  );
-
-  void dismissExplainer() => unawaited(
     _save((current, accountId) async {
-      await _repository.dismissExplainer(accountId);
-      return (
-        enabled: current.enabled,
-        explainerDismissed: true,
-        saving: false,
-      );
+      final confirmed = await _repository.setEnabled(enabled: enabled);
+      var answered = current.explainerDismissed;
+      if (!answered && confirmed == enabled && confirmed != current.enabled) {
+        // Reuse the saved dismissal flag so older dismissals still count.
+        try {
+          await _repository.dismissExplainer(accountId);
+          answered = true;
+        } on Object catch (error) {
+          // A local write failure must not undo the confirmed server setting.
+          if (_accountId == accountId && !isClosed) {
+            _effects.emit(ShowError(error));
+          }
+        }
+      }
+      return (enabled: confirmed, explainerDismissed: answered, saving: false);
     }),
   );
 
