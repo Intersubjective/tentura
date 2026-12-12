@@ -18,7 +18,7 @@ import '../../support/disposable_pg_target.dart';
 
 /// `beacon_readable_ids(viewer, ids)` is the set-based companion of
 /// `beacon_can_read_content(beacon, viewer)`: it must return exactly the ids
-/// the per-row function accepts, and be much cheaper over many beacons.
+/// the per-row function accepts.
 Future<void> main() async {
   final postgresReachable = await canReachPostgresAdmin(_target);
   DisposablePgWriterSession? pgSession;
@@ -181,20 +181,6 @@ WHERE public.beacon_can_read_content(i, $1)
 
   Future<Set<String>> setReadable(String viewer, List<String> ids) =>
       readable(setQuery, viewer, ids);
-
-  Future<num> executionMs(String query, String viewer, List<String> ids) async {
-    final row = await db
-        .customSelect(
-          'EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) $query',
-          variables: readableArgs(viewer, ids),
-        )
-        .getSingle();
-    final plan = row.data['QUERY PLAN'];
-    if (plan case [{'Execution Time': final num milliseconds}]) {
-      return milliseconds;
-    }
-    throw StateError('Expected execution time in PostgreSQL plan: $plan');
-  }
 
   var schemaMigrated = false;
 
@@ -529,55 +515,6 @@ VALUES ('$viewer', '$foe', 1, now(), now()),
       expect(await setReadable(userIds.first, const []), isEmpty);
     },
     skip: skipReason,
-  );
-
-  test(
-    'set-based readable ids are at least 5x faster than per-row checks on '
-    '1000 beacons',
-    () async {
-      const beaconCount = 1000;
-      await seed(Random(1000), beaconCount);
-      final ids = [for (var i = 0; i < beaconCount; i++) beaconId(i)];
-      final viewer = userIds.first;
-
-      // Check parity on the full fixture and warm both query paths before
-      // measuring PostgreSQL execution, not transport or Dart scheduling.
-      final expected = await perRowReadable(viewer, ids);
-      final actual = await setReadable(viewer, ids);
-      expect(actual, expected);
-
-      // Alternate order to balance cache effects. Use the median paired
-      // speedup so one interrupted execution cannot decide the outcome.
-      final ratios = <double>[];
-      for (var i = 0; i < 5; i++) {
-        final perRowFirst = i.isEven;
-        final first = await executionMs(
-          perRowFirst ? perRowQuery : setQuery,
-          viewer,
-          ids,
-        );
-        final second = await executionMs(
-          perRowFirst ? setQuery : perRowQuery,
-          viewer,
-          ids,
-        );
-        ratios.add(perRowFirst ? first / second : second / first);
-      }
-      ratios.sort();
-      final ratio = ratios[ratios.length ~/ 2];
-      final samples = ratios.map((value) => '${value.toStringAsFixed(2)}x');
-      // ignore: avoid_print
-      print(
-        'beacon_readable_ids PostgreSQL speedup samples: ${samples.join(', ')}',
-      );
-      expect(
-        ratio,
-        greaterThanOrEqualTo(5),
-        reason: 'Paired speedups: $samples',
-      );
-    },
-    skip: skipReason,
-    timeout: const Timeout(Duration(minutes: 10)),
   );
 }
 

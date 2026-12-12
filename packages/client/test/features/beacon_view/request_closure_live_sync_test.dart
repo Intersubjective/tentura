@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -125,9 +128,8 @@ void main() {
           await beaconRepo.dispose();
           await realtime.port.dispose();
         });
-        await view.stream
-            .firstWhere((state) => state.beaconContextLoaded)
-            .timeout(const Duration(seconds: 2));
+        await pumpEventQueue();
+        expect(view.state.beaconContextLoaded, isTrue);
         expect(view.state.beacon.status, BeaconStatus.open);
 
         // The close result is authoritative even if the detail endpoint still
@@ -296,7 +298,7 @@ void main() {
 
     test(
       'matching beacon realtime hint refreshes the open Request and My Work card',
-      () async {
+      () => fakeAsync((clock) {
         final realtime = buildTestRealtimeSync();
         final beaconRepo = _LiveBeaconRepository(realtime.port);
         final deskRepo = FakeMyWorkRepository()
@@ -325,94 +327,84 @@ void main() {
             realtimeSyncCase: realtime.case_,
           ),
         );
-        addTearDown(() async {
-          await view.close();
-          await desk.close();
-          await beaconRepo.dispose();
-          await realtime.port.dispose();
-        });
-        await Future.wait([
-          view.stream.firstWhere((state) => state.beaconContextLoaded),
-          desk.stream.firstWhere((state) => state.attentionLoaded),
-        ]).timeout(const Duration(seconds: 2));
-        expect(view.state.beacon.status, BeaconStatus.open);
-        expect(desk.state.nonArchivedCards.single.beaconId, _beaconId);
-        expect(
-          desk.state.nonArchivedCards.single.beacon.status,
-          BeaconStatus.open,
-        );
-        await pumpEventQueue(times: 30);
-        final viewFetches = beaconRepo.fetchByIdCalls;
+        try {
+          // The fake enrichment reads complete on zero-duration timers.
+          clock.elapse(Duration.zero);
+          expect(view.state.beaconContextLoaded, isTrue);
+          expect(desk.state.attentionLoaded, isTrue);
+          expect(view.state.beacon.status, BeaconStatus.open);
+          expect(desk.state.nonArchivedCards.single.beaconId, _beaconId);
+          expect(
+            desk.state.nonArchivedCards.single.beacon.status,
+            BeaconStatus.open,
+          );
+          final viewFetches = beaconRepo.fetchByIdCalls;
 
-        realtime.port.emitChange(
-          const RealtimeEntityChange(
-            kind: RealtimeEntityKind.beacon,
-            operation: RealtimeOperation.update,
-            source: RealtimeChangeSource.serverInvalidation,
-            aggregateId: 'Botherrequest',
-          ),
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-        await pumpEventQueue(times: 30);
-        expect(
-          beaconRepo.fetchByIdCalls,
-          viewFetches,
-          reason: 'A hint for another Request must not refetch the open view',
-        );
-        expect(view.state.beacon.status, BeaconStatus.open);
-        final deskFetches = deskRepo.fetchInitCallCount;
+          realtime.port.emitChange(
+            const RealtimeEntityChange(
+              kind: RealtimeEntityKind.beacon,
+              operation: RealtimeOperation.update,
+              source: RealtimeChangeSource.serverInvalidation,
+              aggregateId: 'Botherrequest',
+            ),
+          );
+          elapseAfterHintBurst(clock);
+          expect(
+            beaconRepo.fetchByIdCalls,
+            viewFetches,
+            reason: 'A hint for another Request must not refetch the open view',
+          );
+          expect(view.state.beacon.status, BeaconStatus.open);
+          final deskFetches = deskRepo.fetchInitCallCount;
 
-        beaconRepo.serverRequest = beaconRepo.serverRequest.copyWith(
-          status: BeaconStatus.closed,
-          updatedAt: DateTime.utc(2026, 10, 7, 12),
-        );
-        deskRepo.initResult = (
-          authoredNonArchived: [beaconRepo.serverRequest],
-          helpOfferedNonArchived: const [],
-          obligationBeacons: const [],
-          archivedCountHint: 0,
-        );
-        // The production repository projects this hint onto its invalidation
-        // stream; neither cubit is manually refreshed.
-        final viewClosed = view.stream
-            .firstWhere((state) => state.beacon.status == BeaconStatus.closed)
-            .timeout(burstCoalescerSettleTimeout);
-        final deskClosed = desk.stream
-            .firstWhere(
-              (state) =>
-                  [...state.nonArchivedCards, ...state.archivedCards].any(
-                    (card) =>
-                        card.beaconId == _beaconId &&
-                        card.beacon.status == BeaconStatus.closed,
-                  ),
-            )
-            .timeout(burstCoalescerSettleTimeout);
-        realtime.port.emitChange(
-          const RealtimeEntityChange(
-            kind: RealtimeEntityKind.beacon,
-            operation: RealtimeOperation.update,
-            source: RealtimeChangeSource.serverInvalidation,
-            aggregateId: _beaconId,
-          ),
-        );
-        await Future.wait([viewClosed, deskClosed]);
-        await pumpAfterHintBurst();
+          beaconRepo.serverRequest = beaconRepo.serverRequest.copyWith(
+            status: BeaconStatus.closed,
+            updatedAt: DateTime.utc(2026, 10, 7, 12),
+          );
+          deskRepo.initResult = (
+            authoredNonArchived: [beaconRepo.serverRequest],
+            helpOfferedNonArchived: const [],
+            obligationBeacons: const [],
+            archivedCountHint: 0,
+          );
+          // The production repository projects this hint onto its invalidation
+          // stream; neither cubit is manually refreshed.
+          realtime.port.emitChange(
+            const RealtimeEntityChange(
+              kind: RealtimeEntityKind.beacon,
+              operation: RealtimeOperation.update,
+              source: RealtimeChangeSource.serverInvalidation,
+              aggregateId: _beaconId,
+            ),
+          );
+          elapseAfterHintBurst(clock);
 
-        expect(deskRepo.fetchInitCallCount, greaterThan(deskFetches));
-        final card = [
-          ...desk.state.nonArchivedCards,
-          ...desk.state.archivedCards,
-        ].singleWhere((card) => card.beaconId == _beaconId);
-        expect(card.beaconId, _beaconId);
-        expect(card.beacon.status, BeaconStatus.closed);
-        expect(effects.emitted.whereType<ShowError>(), isEmpty);
-        expect(
-          beaconRepo.fetchByIdCalls,
-          greaterThan(viewFetches),
-          reason: 'The matching beacon hint must refetch the open Request',
-        );
-        expect(view.state.beacon.status, BeaconStatus.closed);
-      },
+          expect(deskRepo.fetchInitCallCount, greaterThan(deskFetches));
+          final card = [
+            ...desk.state.nonArchivedCards,
+            ...desk.state.archivedCards,
+          ].singleWhere((card) => card.beaconId == _beaconId);
+          expect(card.beaconId, _beaconId);
+          expect(card.beacon.status, BeaconStatus.closed);
+          expect(effects.emitted.whereType<ShowError>(), isEmpty);
+          expect(
+            beaconRepo.fetchByIdCalls,
+            greaterThan(viewFetches),
+            reason: 'The matching beacon hint must refetch the open Request',
+          );
+          expect(view.state.beacon.status, BeaconStatus.closed);
+        } finally {
+          Future<void> dispose() async {
+            await view.close();
+            await desk.close();
+            await beaconRepo.dispose();
+            await realtime.port.dispose();
+          }
+
+          unawaited(dispose());
+          clock.flushMicrotasks();
+        }
+      }),
     );
   });
 }
