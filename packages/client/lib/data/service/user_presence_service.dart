@@ -170,6 +170,9 @@ class UserPresenceService {
   Future<void> dispose() async {
     await _messagesSub.cancel();
     await _stateSub.cancel();
+    // Disposal retires every watch owned by this service. A room that finishes
+    // closing later can release its old watch without publishing a snapshot.
+    _watchSources.clear();
     await _presenceSubject.close();
   }
 }

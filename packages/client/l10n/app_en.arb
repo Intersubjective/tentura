@@ -3567,6 +3567,36 @@
       }
     }
   },
+  "myWorkMoreDecisions": "+{count} more",
+  "@myWorkMoreDecisions": {"placeholders": {"count": {"type": "int"}}},
+  "myWorkReviewOffer": "Review offer",
+  "myWorkReviewOffers": "Review offers ({count})",
+  "@myWorkReviewOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkMoreOffers": "{count, plural, one{+1 more offer} other{+{count} more offers}}",
+  "@myWorkMoreOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkOfferedHelpLine": "{name} offered help · {age}",
+  "@myWorkOfferedHelpLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
   "myWorkReviewHelpOffersCta": "Review help offers",
   "@myWorkReviewHelpOffersCta": {
     "context": "MyWorkScreen"

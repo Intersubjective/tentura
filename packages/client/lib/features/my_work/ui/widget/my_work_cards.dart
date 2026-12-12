@@ -335,6 +335,7 @@ Widget? _composeMyWorkFooter(
   required MyWorkCardViewModel vm,
   Widget? existingFooter,
   bool suppressReviewHelpOffersFallback = false,
+  bool decisionsInPane = false,
   String? currentUserId,
 }) {
   final now = DateTime.now();
@@ -353,8 +354,12 @@ Widget? _composeMyWorkFooter(
     planSlice: vm.planSlice,
     now: now,
   );
-  final planRows = view.hasPlanRows ? _myWorkPlanRows(context, vm, now) : null;
-  final obligations = view.obligations;
+  final planRows = view.hasPlanRows && !decisionsInPane
+      ? _myWorkPlanRows(context, vm, now)
+      : null;
+  final obligations = decisionsInPane
+      ? const <AttentionReceipt>[]
+      : view.obligations;
   final acceptedReceipts = offerAcceptedAt == null
       ? const <AttentionReceipt>[]
       : [
@@ -427,27 +432,12 @@ Widget? _composeMyWorkFooter(
           ),
           suppressReviewHelpOffersFallback: suppressReviewHelpOffersFallback,
           onReviewHelpOffers: () => _openBeaconReviewHelpOffers(context, vm),
-          onRespondHelpOffer: (offererId) {
-            final receiptIds = [
-              for (final g in groupMyWorkObligations(obligations))
-                if (g.offererId == offererId) ...g.receiptIds,
-            ];
-            unawaited(
-              showHelpOfferTileSheetFromDesk(
-                context: context,
-                beaconId: vm.beaconId,
-                offerUserId: offererId,
-                beacon: vm.beacon,
-                onCloseCard: receiptIds.isEmpty
-                    ? null
-                    : () => closeOfferObligationCard(
-                        context,
-                        beaconId: vm.beaconId,
-                        receiptIds: receiptIds,
-                      ),
-              ),
-            );
-          },
+          onRespondHelpOffer: (offererId) => _respondToDeskOffer(
+            context,
+            vm,
+            groupMyWorkObligations(obligations),
+            offererId,
+          ),
         ),
       if (showObligations && existingFooter != null)
         SizedBox(height: tt.rowGap),
@@ -456,13 +446,41 @@ Widget? _composeMyWorkFooter(
   );
 }
 
+void _respondToDeskOffer(
+  BuildContext context,
+  MyWorkCardViewModel vm,
+  List<MyWorkObligationGroup> groups,
+  String offererId,
+) {
+  final receiptIds = [
+    for (final group in groups)
+      if (group.offererId == offererId) ...group.receiptIds,
+  ];
+  unawaited(
+    showHelpOfferTileSheetFromDesk(
+      context: context,
+      beaconId: vm.beaconId,
+      offerUserId: offererId,
+      beacon: vm.beacon,
+      onCloseCard: receiptIds.isEmpty
+          ? null
+          : () => closeOfferObligationCard(
+              context,
+              beaconId: vm.beaconId,
+              receiptIds: receiptIds,
+            ),
+    ),
+  );
+}
+
 /// The Request plan rows of [vm] (#220 §5.8), for a card whose attention
 /// view has them (`MyWorkCardAttentionView.hasPlanRows`).
 MyWorkPlanStepRows _myWorkPlanRows(
   BuildContext context,
   MyWorkCardViewModel vm,
-  DateTime now,
-) {
+  DateTime now, {
+  bool singleDecision = false,
+}) {
   final slice = vm.planSlice!;
   final l10n = L10n.of(context)!;
   final people = {
@@ -487,6 +505,7 @@ MyWorkPlanStepRows _myWorkPlanRows(
   return MyWorkPlanStepRows(
     slice: slice,
     now: now,
+    singleDecision: singleDecision,
     viewerId: context.read<ProfileCubit>().state.profile.id,
     nameOf: (id) {
       final name = people[id]?.shownName.trim() ?? '';
@@ -532,6 +551,7 @@ Widget _myWorkSharedPreviewHeader(
   required String currentUserId,
   required Widget menu,
   String? statusSemanticsIdentifier,
+  Widget? titleFooter,
 }) {
   final l10n = L10n.of(context)!;
   final phaseStatus = myWorkHeaderPhaseStatus(
@@ -549,6 +569,7 @@ Widget _myWorkSharedPreviewHeader(
     currentUserId: currentUserId,
     statusAsEyebrow: true,
     trailing: menu,
+    titleFooter: titleFooter,
     // Two lines: at one, "Teen Garden Food Drive Fundra…" ×3 hid the part
     // that told the Requests apart.
     statusSemanticsIdentifier: statusSemanticsIdentifier,
@@ -595,14 +616,66 @@ class _AuthoredActiveCard extends StatelessWidget {
 
     final closureRepo = GetIt.I<ClosureRepository>();
 
+    final (
+      attention,
+      refreshing,
+    ) = context.select<MyWorkCubit, (MyWorkBeaconAttention?, bool)>(
+      (c) =>
+          (c.state.attentionByBeacon[vm.beaconId], c.state.refreshingDecisions),
+    );
+    final obligations =
+        attention?.liveObligations ?? const <AttentionReceipt>[];
+    final groups = groupMyWorkObligations(obligations);
+    final offers = [
+      for (final group in groups)
+        if (group.isHelpOffer &&
+            b.author.id == currentUserId &&
+            b.helpOfferUsers.any((user) => user.id == group.offererId) &&
+            !b.admittedHelperUsers.any((user) => user.id == group.offererId))
+          group,
+    ];
+    final needsYou =
+        !vm.isArchived &&
+        (offers.isNotEmpty || groups.any((group) => !group.isHelpOffer));
+    final preview = offers.firstOrNull;
+    final omitLatest =
+        preview != null &&
+        vm.roomLatestMessageAuthorId == preview.offererId &&
+        vm.roomLatestMessageAt?.isAtSameMomentAs(preview.primary.createdAt) ==
+            true &&
+        vm.roomLatestMessageText.trim() == preview.primary.body.trim();
+    final decisionPane = needsYou
+        ? MyWorkObligationBlock.decision(
+            vm: vm,
+            obligations: obligations,
+            decisionOfferGroups: offers,
+            planRows: !refreshing && offers.isEmpty && vm.planSlice != null
+                ? _myWorkPlanRows(
+                    context,
+                    vm,
+                    DateTime.now(),
+                    singleDecision: true,
+                  )
+                : null,
+            onReviewHelpOffers: refreshing
+                ? null
+                : () => _openBeaconReviewHelpOffers(context, vm),
+            onRespondHelpOffer: refreshing
+                ? null
+                : (id) => _respondToDeskOffer(context, vm, offers, id),
+          )
+        : null;
     final needsForwardCta = myWorkNeedsForwardCta(vm);
-    final showCloseNowCta = vm.showCloseNowCta;
+    final showCloseNowCta = vm.showCloseNowCta && !refreshing;
     final phaseAction = myWorkEffectivePrimaryAction(
       vm: vm,
       viewerUserId: currentUserId,
     );
     final phaseCtaLabel =
-        phaseAction == BeaconPhasePrimaryAction.forward && !b.viewerCanForward
+        (phaseAction == BeaconPhasePrimaryAction.forward &&
+                !b.viewerCanForward) ||
+            (phaseAction == BeaconPhasePrimaryAction.reviewOffers &&
+                (b.helpOfferDecisions != null || refreshing))
         ? null
         : myWorkPhasePrimaryCtaLabel(
             l10n: l10n,
@@ -611,7 +684,9 @@ class _AuthoredActiveCard extends StatelessWidget {
           );
 
     final Widget? footerActions;
-    if (showCloseNowCta || phaseCtaLabel != null || needsForwardCta) {
+    if (!needsYou &&
+        !refreshing &&
+        (showCloseNowCta || phaseCtaLabel != null || needsForwardCta)) {
       footerActions = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -694,13 +769,19 @@ class _AuthoredActiveCard extends StatelessWidget {
 
     return BeaconCardShell(
       bodyMinHeight: 0,
+      attention: needsYou,
+      decisionPane: decisionPane,
       onTap: () => _openBeaconOrSelect(context, vm),
       marker: _myWorkAttentionMarker(attentionMarked: attentionMarked),
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
         existingFooter: footerActions,
+        decisionsInPane: needsYou || refreshing,
         suppressReviewHelpOffersFallback:
+            needsYou ||
+            refreshing ||
+            b.helpOfferDecisions != null ||
             phaseAction == BeaconPhasePrimaryAction.reviewOffers,
       ),
       child: Column(
@@ -711,17 +792,28 @@ class _AuthoredActiveCard extends StatelessWidget {
             vm: vm,
             currentUserId: currentUserId,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
+            titleFooter: needsYou && !omitLatest && vm.hasRoomLatestMessage
+                ? Semantics(
+                    identifier: TestIds.myWorkLatestMessage(vm.beaconId),
+                    child: MyWorkLatestMessageLine(
+                      vm: vm,
+                      currentUserId: currentUserId,
+                      muted: true,
+                    ),
+                  )
+                : null,
             menu: BeaconOverflowMenu(
               beacon: b,
-              onCloseBeacon: myWorkCloseBeaconEnabled(vm)
+              onCloseBeacon: !refreshing && myWorkCloseBeaconEnabled(vm)
                   ? () =>
                         _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
                   : null,
               onCancelBeacon:
-                  beaconAllowsCancel(
-                    b,
-                    serverCanCancel: vm.displayStatus?.canCancel,
-                  )
+                  !refreshing &&
+                      beaconAllowsCancel(
+                        b,
+                        serverCanCancel: vm.displayStatus?.canCancel,
+                      )
                   ? () async {
                       await Future<void>.delayed(Duration.zero);
                       if (!context.mounted) return;
@@ -762,7 +854,9 @@ class _AuthoredActiveCard extends StatelessWidget {
                       );
                     }
                   : null,
-              onDelete: () => _confirmAndDeleteMyWorkBeacon(context, vm: vm),
+              onDelete: refreshing
+                  ? null
+                  : () => _confirmAndDeleteMyWorkBeacon(context, vm: vm),
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
@@ -773,11 +867,12 @@ class _AuthoredActiveCard extends StatelessWidget {
             hidePeople: true,
             hideYou: _myWorkHasObligationRows(context, vm),
           ),
-          _myWorkWhatsNewSection(
-            context,
-            vm: vm,
-            currentUserId: currentUserId,
-          ),
+          if (!needsYou)
+            _myWorkWhatsNewSection(
+              context,
+              vm: vm,
+              currentUserId: currentUserId,
+            ),
         ],
       ),
     );

@@ -13,20 +13,29 @@ import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/coordination_response_type.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_hud_metadata_entries.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/unified_forward_row.dart';
 import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/beacon/beacon_surface.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/beacon_hud_metadata_table.dart';
 import '../../support/participant_photo_finder.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/typography_expectations.dart';
+import '../my_work/my_work_offer_wire_support.dart';
+import '../my_work/requests_title_test_support.dart';
+import 'beacon_view_case_test_support.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -164,7 +173,228 @@ Widget _wrapPeople(Widget child) {
   );
 }
 
+Future<void> _pumpOfferDetails(
+  WidgetTester tester,
+  BeaconViewCubit detail,
+  L10n l10n,
+) async {
+  // Use the spacious Request view so that YOU spells out its count.
+  tester.view.physicalSize = requestsDesktop;
+  final threads = ThreadsCubit(
+    beaconId: detail.state.beacon.id,
+    beaconThreadsCase: buildTestBeaconThreadsCaseForView(
+      RoomReadWatermarkStore.testing(),
+    ),
+  );
+  addTearDown(threads.close);
+  await tester.pumpPeopleTagsWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      locale: const Locale('en'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<BeaconViewCubit>.value(value: detail),
+            BlocProvider<ThreadsCubit>.value(value: threads),
+            BlocProvider<ProfileCubit>.value(value: GetIt.I<ProfileCubit>()),
+            BlocProvider(create: (_) => ScreenCubit.local()),
+          ],
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: BlocBuilder<BeaconViewCubit, BeaconViewState>(
+                builder: (context, state) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    BeaconHudMetadataTable(
+                      buildEntries: (width) =>
+                          buildBeaconViewHudMetadataEntries(
+                            context,
+                            rowWidth: width,
+                            state: state,
+                          ),
+                    ),
+                    BeaconSurfaceTabs(
+                      isSplit: false,
+                      selectedSurface: BeaconSurface.people,
+                      onSurfaceSelected: (_) {},
+                    ),
+                    BeaconPeopleTabBody(
+                      state: state,
+                      beaconViewCubit: detail,
+                      l10n: l10n,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+String _renderedText(WidgetTester tester, Finder match) => tester
+    .widgetList<Text>(match)
+    .map((text) => text.textSpan?.toPlainText() ?? text.data)
+    .join(', ');
+
+void _offerDecisionTests() {
+  group('Offer decisions on the desk and Request', () {
+    setUpRequestsTitleTests();
+
+    testWidgets('the desk review action, People badge, and YOU line count '
+        'the same offers from the server', (tester) async {
+      final cases = [
+        ('ordinary pending', DeskOfferWireServer(), 1),
+        for (final status in [BeaconStatus.open, BeaconStatus.needsMoreHelp])
+          (
+            'pending backup in ${status.name}',
+            DeskOfferWireServer()
+              ..status = status
+              ..backup = true,
+            1,
+          ),
+        (
+          'backup parked in Enough help',
+          DeskOfferWireServer()
+            ..status = BeaconStatus.enoughHelp
+            ..backup = true,
+          0,
+        ),
+        ('withdrawn', DeskOfferWireServer()..withdrawn = true, 0),
+        ('answered', DeskOfferWireServer()..resolved = true, 0),
+        ('already admitted', DeskOfferWireServer()..admitted = true, 0),
+        (
+          'viewer is not the author',
+          DeskOfferWireServer()..viewerIsAuthor = false,
+          0,
+        ),
+        (
+          'backup already kept as standby',
+          DeskOfferWireServer()
+            ..status = BeaconStatus.needsMoreHelp
+            ..backup = true
+            ..resolved = true,
+          0,
+        ),
+        for (final count in [2, 3])
+          (
+            '$count actionable offers among stale and duplicate receipts',
+            mixedDeskOffers(count),
+            count,
+          ),
+      ];
+      final l10n = lookupL10n(const Locale('en'));
+      final deskReview = RegExp(
+        r'^(?:Respond|Review (?:help )?offers?(?: \(\d+\))?)$',
+        caseSensitive: false,
+      );
+      final youReview = RegExp(r'^Review \d+ offers?$', caseSensitive: false);
+      final actual = <String, ({String desk, String people, String you})>{};
+      for (final (label, server, _) in cases) {
+        if (server.offers.isEmpty) server.helper = firstDeskHelper;
+        // Deliberately allow an older receipt while the offer has changed.
+        // Keeping an offer as standby instead settles its receipt; the
+        // backup row itself otherwise stays unchanged.
+        if (label != 'backup already kept as standby') {
+          server.liveReceiptOverride = true;
+        }
+        late String deskActions;
+        await withOfferDesk(
+          tester,
+          server,
+          (_, sent, _, _) async {
+            expect(requestsPageTitle, findsOneWidget);
+            expect(
+              sent.map((r) => r.operationName),
+              contains('MyWorkAttention'),
+            );
+            if (server.viewerIsAuthor) expect(wireOfferCard, findsOneWidget);
+            deskActions = _renderedText(
+              tester,
+              descendantOf(
+                wireOfferCard,
+                find.textContaining(deskReview),
+              ),
+            );
+          },
+          checkDetail: (detail, sent) async {
+            expect(
+              sent
+                  .where((r) => r.operationName == 'BeaconFetchById')
+                  .map((r) => r.variables['id']),
+              contains(offerDeskId),
+            );
+            expect(
+              sent
+                  .where((r) => r.operationName == 'HelpOffersWithCoordination')
+                  .map((r) => r.variables['beaconId']),
+              contains(offerDeskId),
+            );
+            expect(detail.state.beacon.status, server.status);
+            expect(
+              detail.state.helpOffers.map((offer) => offer.user.id),
+              unorderedEquals([
+                if (server.helper case final helper?) helper.id,
+                for (final offer in server.offers) offer.person.id,
+              ]),
+            );
+            await _pumpOfferDetails(tester, detail, l10n);
+
+            final peopleBody = find.byType(BeaconPeopleTabBody);
+            expect(peopleBody, findsOneWidget);
+            if (label == 'ordinary pending') {
+              expect(
+                descendantOf(peopleBody, find.text('Willing to help (1)')),
+                findsOneWidget,
+              );
+            }
+            final peopleTab = find.byKey(TestIds.key(TestIds.beaconTabPeople));
+            expect(peopleTab, findsOneWidget);
+            final peopleBadge = descendantOf(
+              peopleTab,
+              find.byType(TenturaCountBadge),
+            );
+            actual[label] = (
+              desk: deskActions,
+              people: _renderedText(
+                tester,
+                descendantOf(peopleBadge, find.byType(Text)),
+              ),
+              you: _renderedText(
+                tester,
+                descendantOf(
+                  find.byType(BeaconHudMetadataTable),
+                  find.textContaining(youReview),
+                ),
+              ),
+            );
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+      expect(actual, {
+        for (final (label, _, count) in cases)
+          label: (
+            desk: switch (count) {
+              0 => '',
+              1 => 'Review offer',
+              _ => 'Review offers ($count)',
+            },
+            people: count == 0 ? '' : '$count',
+            you: count == 0 ? '' : l10n.beaconHudYouAuthorReview(count),
+          ),
+      });
+    });
+  });
+}
+
 void main() {
+  _offerDecisionTests();
   setUpAll(loadBundledBodyFont);
   setUp(() {
     _state = _peopleState(

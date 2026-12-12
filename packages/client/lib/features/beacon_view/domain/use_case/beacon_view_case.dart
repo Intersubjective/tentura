@@ -3,6 +3,8 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura/domain/attention/attention_case.dart';
+
 import 'package:tentura/domain/entity/beacon_activity_event.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
@@ -43,7 +45,7 @@ import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import '../help_offer_row_record.dart';
 
-@singleton
+@lazySingleton
 final class BeaconViewCase extends UseCaseBase {
   BeaconViewCase(
     this._beaconRepository,
@@ -60,7 +62,22 @@ final class BeaconViewCase extends UseCaseBase {
     required super.env,
     required super.logger,
     required PresenceRepository presenceRepository,
-  }) : _presence = presenceRepository;
+    AttentionCase? attentionCase,
+  }) : _presence = presenceRepository,
+       _attention = attentionCase;
+
+  final AttentionCase? _attention;
+
+  Future<Set<String>?> pendingBackupOfferers(String beaconId) async {
+    final rows = await _attention?.myWorkAttention({beaconId});
+    if (rows == null) return null;
+    return {
+      for (final row in rows)
+        for (final receipt in row.liveObligations)
+          if (receipt.presentationKey == 'help_offer_submitted')
+            ?(receipt.targetEntityId ?? receipt.actorUserId),
+    };
+  }
 
   final BeaconRepository _beaconRepository;
 

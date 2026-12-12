@@ -1243,11 +1243,19 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     final helpOffers = await _case.fetchHelpOffersWithCoordination(
       beaconId: beaconId,
     );
+    final pendingBackups =
+        state.isBeaconMine &&
+            helpOffers.any(
+              (row) => row.offerKind == TimelineHelpOffer.offerKindBackup,
+            )
+        ? await _case.pendingBackupOfferers(beaconId)
+        : null;
     if (!isClosed && beaconId == state.beacon.id) {
       final applied = _applyOfferRows(helpOffers);
       emit(
         state.copyWith(
           helpOffers: applied.helpOffers,
+          pendingBackupOfferers: pendingBackups,
           isHelpOffered: applied.isHelpOffered,
         ),
       );
@@ -1759,6 +1767,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         );
       }
 
+      Set<String>? pendingBackups;
       BeaconViewState withOffers(
         BeaconViewState current,
         List<HelpOfferRowRecord> offers,
@@ -1766,6 +1775,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         final applied = _applyOfferRows(offers);
         return current.copyWith(
           helpOffers: applied.helpOffers,
+          pendingBackupOfferers: pendingBackups,
           isHelpOffered: applied.isHelpOffered,
           timeline: (<TimelineEntry>[
             for (final offer in applied.rows)
@@ -1788,6 +1798,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         final offers = await (skipInvolvement
             ? _fetchMyHelpOfferAsList(beaconId)
             : _case.fetchHelpOffersWithCoordination(beaconId: beaconId));
+        if (beacon.author.id == myUserId &&
+            offers.any(
+              (row) => row.offerKind == TimelineHelpOffer.offerKindBackup,
+            )) {
+          pendingBackups = await _case.pendingBackupOfferers(beaconId);
+        }
         loadedOffers = offers;
         emitPrimary(withOffers(state, offers));
         return offers;

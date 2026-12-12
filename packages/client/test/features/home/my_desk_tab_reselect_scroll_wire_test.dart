@@ -127,6 +127,7 @@ Map<String, Object?> _authoredRequest(int n) => {
   ).subtract(Duration(days: n)).toIso8601String(),
   'status_changed_at': '2026-09-01T12:00:00Z',
   'beacon_images': [],
+  'decision_admitted_helpers': <Object>[],
   'help_offers': [],
   'active_help_offers': [],
   'participant_help_offers': [],

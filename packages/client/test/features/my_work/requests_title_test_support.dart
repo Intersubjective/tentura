@@ -57,6 +57,9 @@ class RequestsDeskStub extends Cubit<MyWorkState> implements MyWorkCubit {
   Future<void> fetch({bool showLoading = true}) async {}
 
   @override
+  Future<void> openedBeacon(String beaconId) async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -213,13 +216,16 @@ Future<void> mountRequests(
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       locale: locale,
+      builder: (context, child) => BlocProvider<ProfileCubit>.value(
+        value: GetIt.I<ProfileCubit>(),
+        child: child,
+      ),
       home: TenturaResponsiveScope(
         child: MultiBlocProvider(
           providers: [
             BlocProvider<MyWorkCubit>.value(value: desk),
             BlocProvider<HomeActivationCubit>.value(value: activation),
             BlocProvider<HomeAttentionCubit>.value(value: homeAttention),
-            BlocProvider<ProfileCubit>.value(value: GetIt.I<ProfileCubit>()),
             BlocProvider(create: (_) => HomeTabReselectCubit()),
             BlocProvider(create: (_) => ScreenCubit.local()),
             BlocProvider(
@@ -254,8 +260,10 @@ Finder requestsChip(String label) =>
 
 void setUpRequestsTitleTests() {
   setUp(() {
+    if (!GetIt.I.isRegistered<Logger>()) {
+      GetIt.I.registerSingleton<Logger>(Logger('requests-title-area'));
+    }
     GetIt.I
-      ..registerSingleton<Logger>(Logger('requests-title-area'))
       ..registerSingleton<AuthCubit>(_SignedInAuth())
       ..registerSingleton<ProfileCubit>(_Profile())
       ..registerSingleton<BeaconRepository>(FakeBeaconRepository())

@@ -3303,6 +3303,36 @@
       }
     }
   },
+  "myWorkMoreDecisions": "Ещё {count}",
+  "@myWorkMoreDecisions": {"placeholders": {"count": {"type": "int"}}},
+  "myWorkReviewOffer": "Проверить предложение",
+  "myWorkReviewOffers": "Проверить предложения ({count})",
+  "@myWorkReviewOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkMoreOffers": "{count, plural, one{+{count} предложение} few{+{count} предложения} many{+{count} предложений} other{+{count} предложения}}",
+  "@myWorkMoreOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkOfferedHelpLine": "{name} предложил(а) помощь · {age}",
+  "@myWorkOfferedHelpLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
   "myWorkReviewHelpOffersCta": "Проверить предложения помощи",
   "@myWorkReviewHelpOffersCta": {
     "context": "MyWorkScreen"

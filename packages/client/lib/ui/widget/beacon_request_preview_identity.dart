@@ -211,6 +211,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     required this.data,
     required this.currentUserId,
     this.trailing,
+    this.titleFooter,
     this.titleMaxLines = 2,
     this.showDescription = false,
     this.identitySize,
@@ -223,6 +224,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
   final BeaconRequestPreviewData data;
   final String currentUserId;
   final Widget? trailing;
+  final Widget? titleFooter;
   final int titleMaxLines;
   final bool showDescription;
   final double? identitySize;
@@ -292,6 +294,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         if (!statusAsEyebrow && statusText != null) statusText,
+        ?titleFooter,
       ],
     );
 

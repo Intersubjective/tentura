@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/domain/entity/pending_help_offer.dart';
+import 'package:tentura/features/my_work/domain/group_my_work_obligations.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
@@ -104,7 +107,8 @@ class MyWorkCubit extends Cubit<MyWorkState> {
       );
     }
     _reloadWhenOnline = ReloadWhenOnline(
-      lastLoadFailed: () => state.loadError != null,
+      lastLoadFailed: () =>
+          state.loadError != null || state.refreshError != null,
       reload: () => unawaited(fetch()),
     );
     unawaited(fetch());
@@ -135,6 +139,8 @@ class MyWorkCubit extends Cubit<MyWorkState> {
 
   bool _fetchInFlight = false;
   bool _fetchQueued = false;
+  Completer<void>? _queuedFetchCompletion;
+  int _decisionEpoch = 0;
 
   /// Bumped on every optional clear; orders clears against desk-wide reads.
   int _clearEpoch = 0;
@@ -188,7 +194,15 @@ class MyWorkCubit extends Cubit<MyWorkState> {
   /// (including AttentionCase's later announcement) before reading it once.
   void _scheduleHintRefresh() {
     if (isClosed) return;
-    _hintRefreshRequests.request(null);
+    _decisionEpoch++;
+    if (state.firstLoadDone && !state.refreshingDecisions) {
+      emit(state.copyWith(refreshingDecisions: true));
+    }
+    if (_fetchInFlight) {
+      _fetchQueued = true;
+    } else {
+      _hintRefreshRequests.request(null);
+    }
   }
 
   /// A read (in this or another session of the reader) only moves the card's
@@ -226,6 +240,8 @@ class MyWorkCubit extends Cubit<MyWorkState> {
   Future<void> fetch({bool showLoading = true}) async {
     if (_fetchInFlight) {
       _fetchQueued = true;
+      _decisionEpoch++;
+      await (_queuedFetchCompletion ??= Completer<void>()).future;
       return;
     }
     await _runFetch(showLoading: showLoading);
@@ -236,8 +252,10 @@ class MyWorkCubit extends Cubit<MyWorkState> {
     _fetchQueued = false;
     try {
       final seq = ++_fetchSeq;
+      final decisionEpoch = _decisionEpoch;
       final filterBefore = state.filter;
-      if (showLoading) {
+      final firstLoad = !state.firstLoadDone;
+      if (firstLoad && showLoading) {
         emit(
           state.copyWith(
             status: StateStatus.isLoading,
@@ -247,6 +265,10 @@ class MyWorkCubit extends Cubit<MyWorkState> {
           ),
         );
       }
+      if (!firstLoad) {
+        emit(state.copyWith(refreshingDecisions: true, refreshError: null));
+      }
+      ({List<MyWorkCardViewModel> cards, int archivedCountHint})? initialCards;
       try {
         final init = await _myWorkCase.loadDeskInit(userId: _userId);
         if (isClosed || seq != _fetchSeq) {
@@ -264,6 +286,12 @@ class MyWorkCubit extends Cubit<MyWorkState> {
           localCards: state.nonArchivedCards,
           preferIds: _pendingDeskBeaconIds,
         );
+        if (firstLoad) {
+          initialCards = (
+            cards: merged,
+            archivedCountHint: init.archivedCountHint,
+          );
+        }
         final mergedIds = merged.map((c) => c.beaconId).toSet();
         final stillPending = _pendingDeskBeaconIds.difference(mergedIds);
         // A local card kept over a stale server row stays pending, so a later
@@ -274,39 +302,90 @@ class MyWorkCubit extends Cubit<MyWorkState> {
                 !withClosureStates.any((s) => identical(s, c)))
               c.beaconId,
         };
-        _pendingDeskBeaconIds.removeWhere(
-          (id) => mergedIds.contains(id) && !keptOverServer.contains(id),
-        );
-        emit(
-          state.copyWith(
-            status: const StateIsSuccess(),
-            loadError: null,
-            nonArchivedProjectionLoaded: true,
-            nonArchivedCards: merged,
-            archivedCountHint: init.archivedCountHint,
-            archivedCards: const [],
-            archivedDataFetched: false,
-          ),
-        );
+        final startEpoch = _clearEpoch;
+        _attentionReadsInFlight++;
+        final Map<String, MyWorkBeaconAttention> read;
+        try {
+          read = await _myWorkCase.loadMyWorkAttention(mergedIds);
+          if (isClosed || seq != _fetchSeq || decisionEpoch != _decisionEpoch) {
+            return;
+          }
+          final attention = _keepClearsMadeSince(startEpoch, read);
+          _pendingDeskBeaconIds.removeWhere(
+            (id) => mergedIds.contains(id) && !keptOverServer.contains(id),
+          );
+          emit(
+            state.copyWith(
+              status: const StateIsSuccess(),
+              loadError: null,
+              refreshError: null,
+              refreshingDecisions: false,
+              nonArchivedProjectionLoaded: true,
+              nonArchivedCards: merged,
+              archivedCountHint: init.archivedCountHint,
+              archivedCards: const [],
+              archivedDataFetched: false,
+              attentionByBeacon: {
+                for (final card in merged)
+                  if (attention[card.beaconId] case final entry?)
+                    card.beaconId: entry.copyWith(
+                      liveObligations: [
+                        for (final receipt in entry.liveObligations)
+                          if (_keepDecisionReceipt(card.beacon, receipt))
+                            receipt,
+                      ],
+                    ),
+              },
+              attentionLoaded: true,
+              firstLoadDone: true,
+            ),
+          );
+        } finally {
+          if (--_attentionReadsInFlight == 0) _recentClears.clear();
+        }
         _schedulePendingRetryIfNeeded(stillPending);
-        await _loadAttentionIfEnabled(seq);
         if (filterBefore == MyWorkFilter.archived) {
           emit(state.copyWith(archivedFetchInProgress: true));
           unawaited(_loadArchived(seq));
         }
       } catch (e) {
-        if (isClosed || seq != _fetchSeq) {
+        if (isClosed || seq != _fetchSeq || decisionEpoch != _decisionEpoch) {
           return;
         }
-        if (_shouldShowFullScreenLoadError(showLoading: showLoading)) {
-          emit(state.copyWith(loadError: e, status: const StateIsSuccess()));
+        final retainedCards =
+            state.nonArchivedCards.isNotEmpty || state.archivedCards.isNotEmpty;
+        if ((firstLoad || !retainedCards) &&
+            _shouldShowFullScreenLoadError(showLoading: showLoading)) {
+          emit(
+            state.copyWith(
+              loadError: e,
+              // A failed initial attention read keeps the Request rows in
+              // hand, but not a ready decision projection.
+              nonArchivedCards: initialCards?.cards ?? state.nonArchivedCards,
+              archivedCountHint:
+                  initialCards?.archivedCountHint ?? state.archivedCountHint,
+              nonArchivedProjectionLoaded:
+                  initialCards != null || state.nonArchivedProjectionLoaded,
+              refreshingDecisions: false,
+              status: const StateIsSuccess(),
+            ),
+          );
+        } else {
+          emit(state.copyWith(refreshError: e, refreshingDecisions: false));
         }
       }
     } finally {
       _fetchInFlight = false;
-      if (_fetchQueued && !isClosed) {
-        _fetchQueued = false;
-        unawaited(_runFetch(showLoading: false));
+      final queuedCompletion = _queuedFetchCompletion;
+      _queuedFetchCompletion = null;
+      try {
+        if (_fetchQueued && !isClosed) {
+          // A hint may have invalidated this response without an explicit
+          // waiter. Still finish the replacement read before fetch returns.
+          await _runFetch(showLoading: false);
+        }
+      } finally {
+        queuedCompletion?.complete();
       }
     }
   }
@@ -414,7 +493,7 @@ class MyWorkCubit extends Cubit<MyWorkState> {
           status: const StateIsSuccess(),
         ),
       );
-      await _loadAttentionIfEnabled(seq);
+      await _loadArchivedAttention(seq);
     } catch (e) {
       if (isClosed || seq != _fetchSeq) {
         return;
@@ -427,6 +506,20 @@ class MyWorkCubit extends Cubit<MyWorkState> {
         ),
       );
     }
+  }
+
+  bool _keepDecisionReceipt(Beacon beacon, AttentionReceipt receipt) {
+    if (receipt.presentationKey != 'help_offer_submitted') return true;
+    final offers = beacon.helpOfferDecisions;
+    if (offers == null) return true;
+    final offer = offers[myWorkObligationOffererId(receipt)];
+    return offer != null &&
+        isActionablePendingOffer(
+          status: beacon.status,
+          viewerCanAct: beacon.author.id == _userId,
+          offer: offer,
+          hasPendingBackupDecision: true,
+        );
   }
 
   void _onBeaconChanged(RepositoryEvent<Beacon> event) => switch (event) {
@@ -719,50 +812,23 @@ class MyWorkCubit extends Cubit<MyWorkState> {
     }
   }
 
-  Future<void> _loadAttentionIfEnabled(int seq) async {
-    final beaconIds = {
-      for (final c in state.nonArchivedCards) c.beaconId,
-      for (final c in state.archivedCards) c.beaconId,
-    };
-    if (beaconIds.isEmpty) {
-      if (isClosed || seq != _fetchSeq) {
-        return;
-      }
-      emit(
-        state.copyWith(
-          attentionByBeacon: const {},
-          attentionLoaded: true,
-          firstLoadDone:
-              state.firstLoadDone || state.nonArchivedProjectionLoaded,
-        ),
-      );
-      return;
-    }
-    emit(state.copyWith(attentionLoaded: false));
+  Future<void> _loadArchivedAttention(int seq) async {
+    final ids = {for (final card in state.archivedCards) card.beaconId};
+    if (ids.isEmpty) return;
     final startEpoch = _clearEpoch;
     _attentionReadsInFlight++;
     try {
-      final read = await _myWorkCase.loadMyWorkAttention(beaconIds);
-      if (isClosed || seq != _fetchSeq) {
-        return;
-      }
+      final read = await _myWorkCase.loadMyWorkAttention(ids);
+      if (isClosed || seq != _fetchSeq) return;
       emit(
         state.copyWith(
-          attentionByBeacon: _keepClearsMadeSince(startEpoch, read),
-          attentionLoaded: true,
-          firstLoadDone:
-              state.firstLoadDone || state.nonArchivedProjectionLoaded,
+          attentionByBeacon: {
+            for (final entry in state.attentionByBeacon.entries)
+              if (!ids.contains(entry.key)) entry.key: entry.value,
+            ..._keepClearsMadeSince(startEpoch, read),
+          },
         ),
       );
-    } catch (e) {
-      if (isClosed || seq != _fetchSeq) {
-        return;
-      }
-      if (!state.firstLoadDone) {
-        emit(state.copyWith(loadError: e, status: const StateIsSuccess()));
-      } else {
-        emit(state.copyWith(attentionLoaded: false));
-      }
     } finally {
       if (--_attentionReadsInFlight == 0) _recentClears.clear();
     }

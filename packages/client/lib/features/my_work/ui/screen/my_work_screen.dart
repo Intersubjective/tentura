@@ -21,6 +21,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/first_load_gate.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_first_load_progress.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
@@ -460,6 +461,21 @@ class _MyWorkLoadReport extends StatefulWidget {
 
 class _MyWorkLoadReportState extends State<_MyWorkLoadReport> {
   final _gate = ScreenLoadReportGate();
+  bool _onScreen = true;
+
+  @override
+  void activate() {
+    super.activate();
+    _onScreen = true;
+  }
+
+  @override
+  void deactivate() {
+    // Stream events can still reach a mounted listener while its element tree
+    // is being removed. It no longer owns a scaffold to present an error on.
+    _onScreen = false;
+    super.deactivate();
+  }
 
   @override
   void dispose() {
@@ -470,11 +486,28 @@ class _MyWorkLoadReportState extends State<_MyWorkLoadReport> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final cubit = context.read<MyWorkCubit>();
     return BlocListener<MyWorkCubit, MyWorkState>(
       listenWhen: (previous, current) =>
-          previous.loadError != current.loadError,
+          _onScreen &&
+          (previous.loadError != current.loadError ||
+              previous.refreshError != current.refreshError),
       listener: (context, state) {
-        final error = state.loadError;
+        if (state.refreshError case final error?) {
+          final details = describeScreenLoadError(error: error, l10n: l10n);
+          showSnackBar(
+            context,
+            isError: true,
+            text: details.message,
+            action: SnackBarAction(
+              label: l10n.myWorkRetry,
+              onPressed: () {
+                if (!cubit.isClosed) unawaited(cubit.fetch(showLoading: false));
+              },
+            ),
+          );
+        }
+        final error = state.loadError ?? state.refreshError;
         if (error is AuthSessionLostException) {
           GetIt.I<AuthCubit>().noteAuthSessionLoss(error);
         }

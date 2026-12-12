@@ -15,6 +15,7 @@ import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/pending_help_offer.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
@@ -97,7 +98,7 @@ class TimelineHelpOffer {
 
   /// [offerKind] of a backup offer: made by someone who could step in if the
   /// accepted helpers fall through.
-  static const offerKindBackup = 1;
+  static const offerKindBackup = helpOfferBackupKind;
 
   bool get isBackup => offerKind == offerKindBackup;
 
@@ -313,6 +314,7 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
     required Beacon beacon,
     @Default([]) List<TimelineEntry> timeline,
     @Default([]) List<TimelineHelpOffer> helpOffers,
+    Set<String>? pendingBackupOfferers,
     @Default(false) bool isHelpOffered,
     @Default(Profile()) Profile myProfile,
 
@@ -666,16 +668,24 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
       for (final p in roomParticipants)
         if (p.roomAccess == RoomAccessBits.admitted) p.userId,
     };
-    return helpOffers
-        .where(
-          (c) =>
-              !c.isWithdrawn &&
-              c.offerKind == 0 &&
-              c.coordinationResponse == null &&
-              c.roomAccess != RoomAccessBits.admitted &&
-              !admittedUserIds.contains(c.user.id),
-        )
-        .length;
+    return {
+      for (final offer in helpOffers)
+        if (isActionablePendingOffer(
+          status: beacon.status,
+          viewerCanAct: isBeaconMine,
+          offer: (
+            backup: offer.isBackup,
+            withdrawn: offer.isWithdrawn,
+            answered: offer.coordinationResponse != null,
+            admitted:
+                offer.roomAccess == RoomAccessBits.admitted ||
+                admittedUserIds.contains(offer.user.id),
+          ),
+          hasPendingBackupDecision:
+              pendingBackupOfferers?.contains(offer.user.id) ?? false,
+        ))
+          offer.user.id,
+    }.length;
   }
 
   int get needCoordinationHelpOffersCount => helpOffers
