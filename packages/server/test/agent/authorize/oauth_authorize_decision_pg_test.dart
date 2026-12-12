@@ -1,14 +1,15 @@
-@Tags(['pg'])
+@Tags(['pg', 'multi-connection'])
 library;
 
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
-import 'package:postgres/postgres.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/pg_wait.dart';
+import '../client/agent_client_pg_fixture.dart';
 import 'oauth_authorize_pg_fixture.dart';
 import 'oauth_page_test_support.dart';
 
@@ -26,7 +27,11 @@ Future<void> main() async {
   late OAuthAuthorizeFixture fixture;
   late String issuer;
   setUpAll(() async {
-    fixture = await OAuthAuthorizeFixture.start(target);
+    fixture = await OAuthAuthorizeFixture.start(
+      target,
+      setUpDatabase: (target) =>
+          setUpAgentClientDatabase(target, maxConnectionCount: 2),
+    );
     issuer = await fixture.issuer();
   });
   setUp(() => fixture.reset());
@@ -115,36 +120,45 @@ Future<void> main() async {
       'gives concurrent submissions of one approval only one code and grant',
       () async {
         final session = await fixture.session();
-        // Start from persisted consent to exercise POST even before GET exists.
-        const csrf = 'csrf-from-the-consent-page';
-        final rows = await fixture.query(
-          '''
-INSERT INTO public.oauth_authorize_tx
-  (client_id, redirect_uri, state, code_challenge, resource, scopes,
-   expires_at, session_id, user_id, csrf_hash)
-VALUES (@client, @redirect, @state, @challenge, @resource, @scopes,
-        now() + interval '10 minutes', @session, @user, @csrf)
-RETURNING id::text
-''',
-          {
-            'client': fixture.clientId,
-            'redirect': authorizeRedirect,
-            'state': authorizeState,
-            'challenge': authorizeChallenge,
-            'resource': fixture.resource,
-            'scopes': TypedValue(Type.textArray, authorizeScopes),
-            'session': session.id,
-            'user': session.user,
-            'csrf': sha256.convert(utf8.encode(csrf)).toString(),
-          },
-        );
-        final consent = (tx: rows.single.single! as String, csrf: csrf);
+        final consent = await fixture.consent(session);
 
-        final results = await Future.wait([
-          approve(session, consent),
-          approve(session, consent),
-        ]);
+        var pending = Future<List<Response>>.value([]);
+        try {
+          await fixture.writer.runTx((blocker) async {
+            // Allow the consent reads, but hold both claims before either can
+            // consume the consent. A single-connection pool can't get here.
+            await blocker.execute(
+              'LOCK TABLE public.oauth_authorize_tx IN SHARE MODE',
+            );
+            var finished = false;
+            pending = Future.wait([
+              for (var i = 0; i < 2; i++)
+                approve(session, consent).whenComplete(() => finished = true),
+            ])..ignore();
 
+            final elapsed = Stopwatch()..start();
+            while (!finished && elapsed.elapsed < kStableStateWait) {
+              final waiting = await blocker.execute('''
+SELECT count(DISTINCT pid)
+FROM pg_locks
+WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database())
+  AND relation = 'public.oauth_authorize_tx'::regclass
+  AND NOT granted
+''');
+              if (waiting.single.single == 2) return;
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+            }
+            fail(
+              'Both approvals must wait in PostgreSQL on separate connections',
+            );
+          });
+        } finally {
+          // Drain both requests after unlocking without masking a barrier
+          // failure. On success, the await below propagates request errors.
+          await pending.onError<Object>((_, _) => []);
+        }
+
+        final results = await pending;
         final redirects = results.where(
           (response) => response.statusCode == 302,
         );
@@ -157,6 +171,7 @@ RETURNING id::text
         await expectRefused(results.singleWhere((r) => r.statusCode != 302));
         await fixture.expectIssued(grants: 1, codes: 1);
       },
+      timeout: Timeout(kStableStateWait + kCompletionWait),
     );
 
     test(
