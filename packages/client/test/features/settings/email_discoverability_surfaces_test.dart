@@ -331,11 +331,11 @@ void main() {
       of: _settingsAccount(locale),
       matching: find.byType(Card),
     );
-    final signIn = _settingsTile(l10n.signInMethods, locale: locale);
+    final signIn = _settingsTile(l10n.signInsAndAccess, locale: locale);
     expect(signIn, findsOneWidget);
     expect(_settingsTile(l10n.showSeed, locale: locale), findsNothing);
     final title = tester.renderObject<RenderParagraph>(
-      find.descendant(of: signIn, matching: find.text(l10n.signInMethods)),
+      find.descendant(of: signIn, matching: find.text(l10n.signInsAndAccess)),
     );
     expect(title.didExceedMaxLines, isFalse);
 

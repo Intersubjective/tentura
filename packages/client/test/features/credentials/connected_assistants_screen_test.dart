@@ -321,6 +321,87 @@ void main() {
     },
   );
 
+  group('Unsaved daily budget', () {
+    accessWidgetTest(
+      'stays in the same field after changing confirmation on a Russian phone',
+      (tester, app) async {
+        final originalController = await _draftBudgetAndChangeConfirmation(
+          tester,
+          app,
+        );
+
+        final controller = _budgetController(tester);
+        expect(controller.text, '50');
+        expect(controller, same(originalController));
+      },
+    );
+
+    accessWidgetTest(
+      'can be saved after a confirmation change without retyping',
+      (tester, app) async {
+        await _draftBudgetAndChangeConfirmation(tester, app);
+
+        await tapAccessControl(tester, find.text(lookupL10n(_ru).buttonSave));
+
+        expect(app.server.updates, [
+          _update(confirmMode: 'all_outward'),
+          _update(confirmMode: 'all_outward', budget: 50, revision: 1),
+        ]);
+        _expectGrantReload(app, revision: 2);
+        expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+        expect(_budgetController(tester).text, '50');
+      },
+    );
+
+    accessWidgetTest('stays in the field after changing admission', (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final admission = find.byType(DropdownButton<AgentAdmissionMode>);
+      expect(
+        tester.widget<DropdownButton<AgentAdmissionMode>>(admission).value,
+        AgentAdmissionMode.any,
+      );
+      await _draftBudget(tester);
+
+      await tapAccessControl(tester, admission);
+      await tapAccessControl(
+        tester,
+        find
+            .text(lookupL10n(_english).assistantGrantAdmissionKnown)
+            .hitTestable(),
+      );
+
+      expect(app.server.updates, [_update(admissionMode: 'known_only')]);
+      _expectGrantReload(app, revision: 1);
+      expect(
+        tester.widget<DropdownButton<AgentAdmissionMode>>(admission).value,
+        AgentAdmissionMode.knownOnly,
+      );
+      expect(_budgetController(tester).text, '50');
+    });
+
+    accessWidgetTest('stays in the field after disabling Discussions read', (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final permission = _discussionSwitch();
+      expect(tester.widget<Switch>(permission).value, isTrue);
+      await _draftBudget(tester);
+
+      await tapAccessControl(tester, permission);
+
+      expect(app.server.updates, [
+        _update(scopes: [retainedScope]),
+      ]);
+      _expectGrantReload(app, revision: 1);
+      expect(tester.widget<Switch>(permission).value, isFalse);
+      expect(_budgetController(tester).text, '50');
+    });
+  });
+
   accessWidgetTest(
     'a stale edit shows an error and reloads the other tab’s policy in the open sheet',
     (
@@ -408,10 +489,53 @@ Future<void> _openList(
   expect(find.textContaining(credentialEmailAddress), findsOneWidget);
 }
 
-Future<void> _openGrant(WidgetTester tester, AccessApp app) async {
-  await _openList(tester, app, [assistantGrant()]);
+Future<void> _openGrant(
+  WidgetTester tester,
+  AccessApp app, {
+  Locale locale = _english,
+}) async {
+  await _openList(tester, app, [assistantGrant()], locale: locale);
   await tapAccessControl(tester, _tile(_assistant));
   expect(app.server.reads, greaterThan(0));
+}
+
+Future<TextEditingController> _draftBudgetAndChangeConfirmation(
+  WidgetTester tester,
+  AccessApp app,
+) async {
+  await _openGrant(tester, app, locale: _ru);
+  expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+  final controller = await _draftBudget(tester);
+
+  await tapAccessControl(
+    tester,
+    find.text(lookupL10n(_ru).assistantGrantConfirmAll),
+  );
+
+  expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+  _expectGrantReload(app, revision: 1);
+  expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+  return controller;
+}
+
+Future<TextEditingController> _draftBudget(WidgetTester tester) async {
+  final budget = find.byType(TextField);
+  final controller = _budgetController(tester);
+  expect(controller.text, '9');
+  await tester.ensureVisible(budget);
+  await tester.pump();
+  await tester.enterText(budget, '50');
+  await tester.pump();
+  expect(_budgetController(tester).text, '50');
+  return controller;
+}
+
+TextEditingController _budgetController(WidgetTester tester) =>
+    tester.widget<TextField>(find.byType(TextField)).controller!;
+
+void _expectGrantReload(AccessApp app, {required int revision}) {
+  expect(app.server.lastReadVersions, [grantVersions[revision]]);
+  expect(find.byType(SnackBar), findsNothing);
 }
 
 AgentConfirmMode? _selectedConfirmation(WidgetTester tester) => tester

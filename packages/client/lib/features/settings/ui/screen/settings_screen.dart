@@ -158,53 +158,54 @@ class _SettingsCommandList extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: tt.sectionGap,
           children: [
-            TenturaMenuGroup(
-              title: l10n.settingsSectionAccount,
-              children: [
-                FutureBuilder<String?>(
-                  future: settingsCubit.tryGetCurrentAccountSeed(),
-                  builder: (context, snapshot) {
-                    final seed = snapshot.data;
-                    if (seed == null || seed.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return TenturaMenuTile(
-                      icon: Icons.remove_red_eye_outlined,
-                      title: l10n.showSeed,
-                      onTap: () async {
-                        if (context.mounted) {
-                          await ShowSeedDialog.show(context, seed: seed);
-                        }
-                      },
-                    );
-                  },
-                ),
-                TenturaMenuTile(
-                  icon: Icons.key_outlined,
-                  title: l10n.signInsAndAccess,
-                  onTap: () => context.router.push(CredentialsRoute()),
-                ),
-                TenturaMenuTile(
-                  icon: Icons.notifications_outlined,
-                  title: l10n.notificationSettings,
-                  onTap: () =>
-                      context.router.push(const NotificationSettingsRoute()),
-                ),
-                TenturaMenuTile(
-                  icon: Icons.alt_route_outlined,
-                  title: l10n.settingsRoutingMute,
-                  onTap: () => context.router.push(const RoutingMuteRoute()),
-                ),
-                if (peopleTagsEnabled)
-                  TenturaMenuTile(
-                    key: const Key('settings.people_tags'),
-                    icon: Icons.sell_outlined,
-                    title: l10n.peopleTagsScreenTitle,
-                    onTap: () => context.router.push(const PeopleTagsRoute()),
-                  ),
-                const NoisyWallTile(),
-                EmailDiscoverabilityControl(l10n: l10n),
-              ],
+            FutureBuilder<String?>(
+              future: settingsCubit.tryGetCurrentAccountSeed(),
+              builder: (context, snapshot) {
+                final seed = snapshot.data;
+                return TenturaMenuGroup(
+                  title: l10n.settingsSectionAccount,
+                  children: [
+                    if (seed != null && seed.isNotEmpty)
+                      TenturaMenuTile(
+                        icon: Icons.remove_red_eye_outlined,
+                        title: l10n.showSeed,
+                        onTap: () async {
+                          if (context.mounted) {
+                            await ShowSeedDialog.show(context, seed: seed);
+                          }
+                        },
+                      ),
+                    TenturaMenuTile(
+                      icon: Icons.key_outlined,
+                      title: l10n.signInsAndAccess,
+                      onTap: () => context.router.push(CredentialsRoute()),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.notifications_outlined,
+                      title: l10n.notificationSettings,
+                      onTap: () => context.router.push(
+                        const NotificationSettingsRoute(),
+                      ),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.alt_route_outlined,
+                      title: l10n.settingsRoutingMute,
+                      onTap: () =>
+                          context.router.push(const RoutingMuteRoute()),
+                    ),
+                    if (peopleTagsEnabled)
+                      TenturaMenuTile(
+                        key: const Key('settings.people_tags'),
+                        icon: Icons.sell_outlined,
+                        title: l10n.peopleTagsScreenTitle,
+                        onTap: () =>
+                            context.router.push(const PeopleTagsRoute()),
+                      ),
+                    const NoisyWallTile(),
+                    EmailDiscoverabilityControl(l10n: l10n),
+                  ],
+                );
+              },
             ),
             TenturaMenuGroup(
               title: l10n.settingsSectionApp,

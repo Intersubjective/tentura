@@ -271,6 +271,7 @@ class GrantServer {
   final updates = <Map<String, Object?>>[];
   final revocations = <Object?>[];
   int reads = 0;
+  List<Object?> lastReadVersions = const [];
   int _revision = 0;
 
   void editPolicyInAnotherTab(String id, Map<String, Object?> changes) {
@@ -382,6 +383,7 @@ class GrantServer {
       case 'myAgentGrants':
         expect(path, kPathGraphQLEndpointV2);
         reads++;
+        lastReadVersions = [for (final grant in _grants) grant['version']];
         return _grants;
       case 'agentGrantUpdate':
         expect(path, kPathGraphQLEndpointV2);
