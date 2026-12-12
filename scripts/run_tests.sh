@@ -12,6 +12,9 @@
 #                                 same HEAD runs only what changed since the
 #                                 last green one, AFFECTED_FULL=1 for all)
 #   server-unit                   dart test --exclude-tags pg, without toolchain
+#   server-fast                   non-pg architecture and release configuration checks (143 s wall time)
+#                                 Dropped for speed (nested builds and timed reads):
+#                                 test/compatible_client_release_checks_test.dart
 #   server-pg                     pg suites, without mr / perf / load
 #   server-mr                     mr suites (always -j 1), without perf / load
 #   server-gates                  analyzer baseline + custom lints (direct, as CI)
@@ -19,6 +22,7 @@
 #                                 server-mr when the change touches Field /
 #                                 visibility / trust code
 #   client-files <test paths...>  flutter test on the paths you name
+#   client-fast                   architecture and localization checks (70 s wall time)
 #   client-affected               client tests the files changed vs HEAD reach
 #                                 (as server-affected)
 #   client-all                    the whole client suite
@@ -79,11 +83,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
     -j) force_j="$2"; shift 2 ;;
-    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \?//'; exit 0 ;;
     *) break ;;
   esac
 done
-[[ $# -ge 1 ]] || { sed -n '2,49p' "$0" | sed 's/^# \?//'; exit 2; }
+[[ $# -ge 1 ]] || { sed -n '2,53p' "$0" | sed 's/^# \?//'; exit 2; }
 log() { printf '[run-tests] %s\n' "$*" >&2; }
 
 mem_available_mib() {
@@ -363,6 +367,20 @@ server_unit() {
     run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
 }
 
+server_fast() {
+  local test_lane=cpu j f
+  j="$(concurrency server-unit)"
+  local -a files=()
+  while IFS= read -r f; do
+    case "$f" in
+      test/architecture/*|test/client_release_configuration_test.dart)
+        files+=("$f") ;;
+    esac
+  done < <(server_files_without_tags pg)
+  (cd "$ROOT/packages/server" && unset TENTURA_PG_TESTS_REQUIRED &&
+    run_chunked 3m dart test -j "$j" -- "${files[@]}")
+}
+
 gates() {
   local pkg="$1" ran=0
   (cd "$ROOT" && run 2m python3 scripts/check_cross_package_imports.py) || return
@@ -483,7 +501,7 @@ client_run() {
 }
 
 parse_file_args() {
-  local package_dir="$ROOT/packages/${profile%-files}" path resolved file fd find_pid
+  local package_dir="$ROOT/packages/${profile%%-*}" path resolved file fd find_pid
   while (( $# )); do
     path="$1"; shift
     case "$path" in
@@ -535,6 +553,7 @@ run_profile() (
     server-files) server_files "${test_paths[@]}" ;;
     server-affected) affected_tests t packages/server && server_files "${t[@]}" && affected_green ;;
     server-unit) server_unit ;;
+    server-fast) server_fast ;;
     server-pg) server_pg ;;
     server-mr) server_mr ;;
     server-gates) gates packages/server ;;
@@ -547,6 +566,13 @@ run_profile() (
       if (( ! paths_requested || ${#test_paths[@]} > 0 )); then
         client_run "${test_paths[@]}"
       fi
+      ;;
+    client-fast)
+      local dir
+      for dir in test/architecture test/l10n; do
+        if [[ -d "$ROOT/packages/client/$dir" ]]; then parse_file_args "$dir"; fi
+      done
+      if (( ${#test_paths[@]} > 0 )); then client_run "${test_paths[@]}"; fi
       ;;
     client-affected)
       affected_tests t packages/client || exit "$?"

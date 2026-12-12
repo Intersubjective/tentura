@@ -1,0 +1,250 @@
+"""Exercise the fast profiles through the public runner in a disposable checkout."""
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SERVER_ARCH = ["test/architecture/a_test.dart", "test/architecture/sub/b_test.dart"]
+SERVER_RELEASE = [
+    "test/client_release_configuration_test.dart",
+    "test/compatible_client_release_checks_test.dart",
+]
+SERVER_PG = "test/architecture/pg_inventory_test.dart"
+SERVER_OTHER = "test/other_test.dart"
+SERVER_TOOLCHAIN = "test/architecture/analyzer_issue_budget_toolchain_integration_test.dart"
+CLIENT_ARCH = ["test/architecture/a_test.dart", "test/architecture/sub/b_test.dart"]
+CLIENT_L10N = [
+    "test/l10n/badge_localization_cleanup_test.dart",
+    "test/l10n/catalog_test.dart",
+]
+CLIENT_OTHER = "test/features/x_test.dart"
+
+WRAPPER = """#!/usr/bin/env python3
+import json
+import os
+import sys
+
+with open(os.environ['WRAPPER_CALLS'], 'a', encoding='utf-8') as calls:
+    print(json.dumps({
+        'argv': sys.argv[1:],
+        'cwd': os.getcwd(),
+        'pg_required': os.environ.get('TENTURA_PG_TESTS_REQUIRED'),
+    }), file=calls)
+raise SystemExit(int(os.environ['STUB_RC']))
+"""
+
+
+class FastProfileTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="tentura-fast-profiles-")
+        self.addCleanup(temporary.cleanup)
+        tmp = Path(temporary.name)
+        self.repo = tmp / "repo"
+        scripts = self.repo / "scripts"
+        scripts.mkdir(parents=True)
+        self.runner = scripts / "run_tests.sh"
+        for name in ("run_tests.sh", "ci_select_tests.py", "affected_tests.py"):
+            shutil.copy2(ROOT / "scripts" / name, scripts / name)
+        wrapper = scripts / "run_with_test_cleanup.sh"
+        wrapper.write_text(WRAPPER, encoding="utf-8")
+        wrapper.chmod(0o755)
+
+        for path in SERVER_ARCH + SERVER_RELEASE + [SERVER_OTHER]:
+            self.write_test("server", path)
+        self.write_test("server", SERVER_PG, "@Tags([\n  'repo-files',\n  'pg',\n])\n")
+        self.write_test("server", SERVER_TOOLCHAIN, "@Tags(['toolchain'])\n")
+        for path in CLIENT_ARCH + CLIENT_L10N + [CLIENT_OTHER]:
+            self.write_test("client", path)
+
+        # Keep the recorder out of Git's working-tree snapshot so a cache
+        # regression cannot be masked by the stub changing the tree.
+        self.calls_path = tmp / "wrapper.jsonl"
+        self.env = {
+            **os.environ,
+            "WRAPPER_CALLS": str(self.calls_path),
+            "XDG_CACHE_HOME": str(tmp / "cache"),
+            "RUN_TESTS_GREEN_TTL_MIN": "240",
+        }
+        for name in ("RUN_TESTS_FRESH", "TENTURA_PG_TESTS_REQUIRED"):
+            self.env.pop(name, None)
+
+    def write_test(self, package, path, tags=""):
+        fixture = self.repo / "packages" / package / path
+        fixture.parent.mkdir(parents=True, exist_ok=True)
+        fixture.write_text(
+            f"{tags}library;\n"
+            "import 'package:test/test.dart';\n"
+            "void main() { test('adds integers', () => expect(1 + 1, 2)); }\n",
+            encoding="utf-8",
+        )
+
+    def invoke(self, profile, *paths, dry_run=False, stub_rc=0, chunk=2):
+        options = ["--dry-run"] if dry_run else []
+        return subprocess.run(
+            ["bash", str(self.runner), *options, "-j", "1", profile, *paths],
+            cwd=self.repo,
+            env={**self.env, "STUB_RC": str(stub_rc), "TENTURA_TEST_CHUNK": str(chunk)},
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", *args], cwd=self.repo, env=self.env,
+            check=True, capture_output=True, text=True, timeout=15,
+        ).stdout.strip()
+
+    def wrapper_calls(self):
+        if not self.calls_path.exists():
+            return []
+        return [json.loads(line) for line in self.calls_path.read_text(encoding="utf-8").splitlines()]
+
+    def assert_dry_run_selection(self, result, tool, expected):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("unknown profile", result.stderr)
+        files = [
+            arg
+            for line in result.stderr.splitlines()
+            if line.startswith(f"[run-tests] {tool} test ")
+            for arg in line.split()
+            if arg.endswith("_test.dart")
+        ]
+        self.assertEqual(sorted(files), sorted(expected), result.stderr)
+
+    def assert_profile_header(self, result, profile):
+        self.assertRegex(result.stderr, rf"(?m)^\[run-tests\] stage 1 serial: {profile}$")
+        self.assertRegex(result.stderr, rf"(?m)^\[run-tests\] {profile} \S+ MemAvailable=\d+ MiB -j \d+$")
+
+    def expected_server_fast_files(self):
+        # Only named speed-based drops can change this list. In particular,
+        # a blanket exclusion of toolchain-tagged files is not a named drop.
+        help_result = self.invoke("--help")
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+        candidates = SERVER_ARCH + SERVER_RELEASE + [SERVER_TOOLCHAIN]
+        return [
+            path for path in candidates
+            if not re.search(rf"\b{re.escape(Path(path).name)}\b", help_result.stdout)
+        ]
+
+    def test_help_lists_both_wall_times_with_server_fast_at_most_three_minutes(self):
+        result = self.invoke("--help")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        duration_pattern = (
+            r"(?<![\w./-])(?P<value>\d+(?:\.\d+)?)\s*"
+            r"(?:(?P<minutes>m(?:in(?:ute)?s?)?)\b"
+            r"(?:\s+(?P<extra_seconds>\d+(?:\.\d+)?)\s*s(?:ec(?:ond)?s?)?\b)?"
+            r"|s(?:ec(?:ond)?s?)?\b)"
+        )
+        for profile in ("server-fast", "client-fast"):
+            with self.subTest(profile=profile):
+                entry = re.search(rf"(?m)^\s*{profile}\b[^\n]*", result.stdout)
+                self.assertIsNotNone(entry, f"No {profile} entry in --help:\n{result.stdout}")
+                duration = re.search(duration_pattern, entry.group())
+                self.assertIsNotNone(duration, f"No wall time in help entry: {entry.group()}")
+                if profile == "server-fast":
+                    seconds = float(duration["value"])
+                    if duration["minutes"]:
+                        seconds = 60 * seconds + float(duration["extra_seconds"] or 0)
+                    self.assertLessEqual(seconds, 180, entry.group())
+
+    def test_server_fast_lists_only_non_pg_architecture_and_release_tests(self):
+        # The existing unit profile still includes unrelated unit tests, but
+        # not pg- or toolchain-tagged tests.
+        unit = self.invoke("server-unit", dry_run=True)
+        self.assert_dry_run_selection(unit, "dart", SERVER_ARCH + SERVER_RELEASE + [SERVER_OTHER])
+
+        fast = self.invoke("server-fast", dry_run=True)
+        self.assert_dry_run_selection(fast, "dart", self.expected_server_fast_files())
+        self.assert_profile_header(fast, "server-fast")
+
+    def test_client_fast_lists_only_architecture_and_localization_tests(self):
+        files = self.invoke("client-files", CLIENT_OTHER, dry_run=True)
+        self.assert_dry_run_selection(files, "flutter", [CLIENT_OTHER])
+
+        fast = self.invoke("client-fast", dry_run=True)
+        self.assert_dry_run_selection(fast, "flutter", CLIENT_ARCH + CLIENT_L10N)
+        self.assert_profile_header(fast, "client-fast")
+
+    def test_client_fast_uses_the_remaining_directory_if_one_is_missing(self):
+        for missing, expected in (("l10n", CLIENT_ARCH), ("architecture", CLIENT_L10N)):
+            with self.subTest(missing=missing):
+                directory = self.repo / "packages/client/test" / missing
+                # Move rather than empty the directory to exercise a genuinely
+                # absent path, and restore it for the other case.
+                saved = self.repo.parent / missing
+                directory.rename(saved)
+                try:
+                    result = self.invoke("client-fast", dry_run=True)
+                finally:
+                    saved.rename(directory)
+                self.assert_dry_run_selection(result, "flutter", expected)
+                self.assertNotRegex(result.stderr, r"(?i)not found|no such file or directory|does not exist")
+
+    def test_fast_profiles_use_the_cleanup_wrapper_and_propagate_test_failure(self):
+        for package, tool, expected in (
+            ("server", "dart", self.expected_server_fast_files()),
+            ("client", "flutter", CLIENT_ARCH + CLIENT_L10N),
+        ):
+            for stub_rc in (0, 1):
+                with self.subTest(package=package, stub_rc=stub_rc):
+                    self.calls_path.write_text("", encoding="utf-8")
+                    result = self.invoke(f"{package}-fast", stub_rc=stub_rc)
+                    calls = self.wrapper_calls()
+                    self.assertTrue(calls, result.stderr)
+                    for call in calls:
+                        argv = call["argv"]
+                        self.assertEqual(argv[:1], ["--timeout"], call)
+                        self.assertTrue(argv[1], call)
+                        self.assertEqual(argv[2:5], ["--", tool, "test"], call)
+                        self.assertEqual(Path(call["cwd"]), self.repo / "packages" / package)
+                        if package == "server":
+                            self.assertNotEqual(call["pg_required"], "1", call)
+                    self.assertCountEqual(
+                        [arg for call in calls for arg in call["argv"] if arg.endswith("_test.dart")],
+                        expected,
+                    )
+                    if stub_rc == 0:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertNotEqual(result.returncode, 0, result.stderr)
+
+    def test_fast_profiles_rerun_after_success_without_creating_green_stamps(self):
+        self.assertRegex(
+            self.runner.read_text(encoding="utf-8"),
+            r'(?m)^GREEN_PROFILES=" server-gates client-gates server-unit client-all "$',
+        )
+        # Seed HEAD and the index solely inside the temporary fixture. An
+        # unborn checkout cannot exercise the green cache.
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "Seed fixture")
+
+        for profile in ("server-fast", "client-fast"):
+            with self.subTest(profile=profile):
+                self.calls_path.write_text("", encoding="utf-8")
+                first = self.invoke(profile, chunk=80)
+                self.assertEqual(first.returncode, 0, first.stderr)
+                initial_calls = self.wrapper_calls()
+                self.assertTrue(initial_calls, first.stderr)
+                second = self.invoke(profile, chunk=80)
+                self.assertEqual(second.returncode, 0, second.stderr)
+                self.assertEqual(self.wrapper_calls(), initial_calls * 2, second.stderr)
+
+        for profile in ("server-fast", "client-fast"):
+            with self.subTest(stamp=profile):
+                stamp = self.git("rev-parse", "--git-path", f"tentura-green-{profile}")
+                self.assertFalse((self.repo / stamp).exists(), stamp)
+
+
+if __name__ == "__main__":
+    unittest.main()
