@@ -52,7 +52,7 @@ Keep tap for filtering. Allow dragging from the strip and moving an existing mag
 
 | State | Phone | Desktop |
 | --- | --- | --- |
-| Browse | One row for search, view, filters and more. Keep a single recovery control when the map is off-centre. Reuse the app’s creation entry where it is already present. | Keep direct access to search, Map/List and filters. Keep box selection and shortcuts. Reveal extra camera tools when needed. |
+| Browse | One row with icons for search, view, filters and arrangement. Keep a single recovery control when the map is off-centre. Reuse the app’s creation entry where it is already present. | Keep direct access to search, Map/List and filters. Keep box selection and shortcuts. Reveal extra camera tools when needed. |
 | Inspect | A short first stop with identity, relevant action and an obvious route to details. Preserve a visible strip of map when expanded. | Reserve a side panel. Keep its header stable and keep the selected node outside the panel. |
 | Narrow | Open one sheet. Indicate the active scope on return and offer Clear. | Use the same filter meanings in an anchored panel. Allow quick repeated changes. |
 | Arrange | Replace browse controls with selection and editing actions. Provide Undo and one exit. | Keep precise drag and keyboard actions, including a way to cancel a preview. |
@@ -72,12 +72,21 @@ Download [field.html](field.html) and open it locally in Chrome. It is a standal
 
 [Desktop with the selected person beside the map](concept/1440lena.png)
 
+The phone header is 57 px tall including its divider. Search temporarily replaces the header. The view button shows the destination. The bottom navigation is a static 76 px placeholder including the divider. Desktop retains the full search field and the two labelled view choices.
+
+| Chrome viewport | Map height | Map height with preview | Details |
+| --- | --- | --- | --- |
+| [320×568](concept/320home.png) | 435 px | [322 px](concept/320lena.png) | [Long Request, scrolled](concept/320scroll.png) |
+| [375×667](concept/375home.png) | 534 px | [421 px](concept/375lena.png) | [Profile](concept/375pop.png) |
+
+All six previews fit without internal scrolling at both phone sizes. Try opening «Отвезти книги» and scrolling the modal. Close stays visible and returns to the preview. Verify large text, real browser toolbars and the software keyboard separately.
+
 1. Find Лена and open her Request. Can you see what she needs, why it is visible and how to go back to her? On the phone the selection moves above the sheet. Desktop reserves space beside the map.
 2. Filter to friends, search for “лен” and switch between List and Map. Does the result stay predictable? Clear from the filter dialog.
 3. Choose «Расставить». Drag «Друзья» or choose «На карту». Move the label, undo, finish and return. Search and filters return after arranging. This study temporarily shows the whole network during arrangement. Check whether people expect their filters to continue applying.
 4. Compare finding the same action in today's always-visible tag strip. If people miss it in arrangement, test a shortcut from the tag filter before restoring another permanent row.
 
-The prototype concentrates on hierarchy and recovery. Its magnets snap to a central region to keep the example readable. It has no production layout engine, app navigation, persistent data, live updates, Post editing, sending, bulk selection or pinch recogniser. Reload resets the demo. Test those paths in the running Flutter client.
+The prototype concentrates on hierarchy and recovery. Its magnets snap to a central region to keep the example readable. It has no production layout engine, working app navigation, persistent data, live updates, Post editing, sending, bulk selection or pinch recogniser. Reload resets the demo. Test those paths in the running Flutter client.
 
 ## QA register
 

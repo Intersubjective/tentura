@@ -285,62 +285,208 @@
     [hidden] {
       display: none !important;
     }
+
+    .phone,
+    footer,
+    #find,
+    #accept,
+    #switchView {
+      display: none;
+    }
+    .icon {
+      width: 22px;
+      height: 22px;
+      position: static;
+      display: block;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    #detail {
+      padding: 0;
+      max-height: 85dvh;
+    }
+    #detail .row {
+      position: sticky;
+      top: 0;
+      padding: 12px 16px;
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    #detail section {
+      padding: 0 16px 16px;
+    }
+    #detail p {
+      margin: 12px 0;
+    }
+    #detail .item {
+      border: 1px solid var(--line);
+    }
     @media (max-width: 760px) {
-      header {
-        display: grid;
-        grid-template-columns: 1fr auto auto;
-        gap: 6px;
-        padding: 8px 10px;
+      header,
+      body.editing header {
+        display: flex;
+        padding: 6px 10px;
+        gap: 4px;
+        min-height: 56px;
       }
-      h1 {
-        font-size: 19px;
-        margin: 0;
+      header h1 {
+        margin-right: auto;
+        white-space: nowrap;
       }
-      header input {
-        grid-column: 1/3;
-        grid-row: 2;
-        max-width: none;
-        width: 100%;
+      header nav,
+      header input,
+      #camera .step,
+      .wide,
+      body.editing #find,
+      body.editing #switchView {
+        display: none;
       }
-      #filters {
-        grid-column: 3;
-        grid-row: 2;
+      #find,
+      #switchView,
+      header button,
+      .phone {
+        display: flex;
+        align-items: center;
+        justify-content: center;
       }
-      button {
-        padding: 7px 10px;
-        font-size: 14px;
+      header button {
+        min-width: 44px;
+        padding: 8px;
+        position: relative;
+      }
+      header #filters,
+      header #arrange {
+        border: 0;
+        background: white;
+        color: var(--ink);
+      }
+      #arrange .icon {
+        color: var(--accent);
+      }
+      body.editing #arrange,
+      #accept {
+        padding: 8px 14px;
+        background: var(--accent);
+        color: white;
+      }
+      body.searching header > :not(#query):not(#accept) {
+        display: none;
+      }
+      body.searching #query,
+      body.searching #accept {
+        display: block;
+      }
+      header button.active::after {
+        content: "";
+        position: absolute;
+        right: 5px;
+        top: 5px;
+        background: #d97632;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
       }
       main {
         flex-direction: column;
       }
+      footer {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        padding: 9px 0 max(9px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--line);
+        font-size: 11px;
+        flex-shrink: 0;
+        min-height: 76px;
+        color: #516361;
+      }
+      footer div {
+        display: grid;
+        justify-items: center;
+        gap: 3px;
+      }
+      footer span {
+        padding: 5px 15px;
+        border-radius: 18px;
+      }
+      footer [aria-current] span {
+        background: #d6eee7;
+        color: #09675b;
+      }
+      footer [aria-current] {
+        color: #09675b;
+        font-weight: 650;
+      }
       aside {
         width: 100%;
-        max-height: 43%;
+        flex: none;
+        max-height: none;
+        overflow: visible;
         border: 0;
         border-top: 1px solid var(--line);
-        padding: 12px 16px 16px;
+        padding: 8px 12px 10px;
+      }
+      aside .title {
+        min-width: 0;
+      }
+      aside .title > * {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      aside h2 {
+        font-size: 17px;
+      }
+      aside .row button {
+        min-width: 44px;
+        white-space: nowrap;
+      }
+      aside .row .related {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        background: #eef5f2;
+        min-width: 0;
+        flex: 1;
       }
       aside > * + * {
-        margin-top: 8px;
+        margin-top: 6px;
       }
       #camera {
         bottom: 8px;
         left: 8px;
       }
-      #camera .step {
-        display: none;
+      #fit {
+        height: 44px;
+        width: 44px;
+        display: grid;
+        place-items: center;
       }
       #bar {
-        padding: 6px 10px;
-        gap: 6px;
+        padding: 5px 8px;
+        gap: 4px;
         flex-wrap: wrap;
       }
       #bar small {
         width: 100%;
         order: 4;
+        font-size: 12px;
       }
       #bar .tag {
         margin-right: auto;
+      }
+      #bar button {
+        padding: 7px 8px;
+      }
+      #status {
+        font-size: 12px;
+        top: 3px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
       }
       .node b {
         width: 42px;
@@ -350,8 +496,14 @@
       .request {
         padding: 6px 9px;
       }
+      button {
+        padding: 7px 10px;
+        font-size: 14px;
+      }
+      #detail {
+        width: calc(100% - 24px);
+      }
     }
-
     body.editing #query,
     body.editing #filters,
     body.editing nav {
@@ -364,19 +516,12 @@
     button:disabled:not(.node) {
       opacity: 0.45;
     }
-    @media (max-width: 760px) {
-      #bar small {
-        font-size: 12px;
-      }
-      #status {
-        font-size: 12px;
-        top: 3px;
-      }
-    }
   </style>
   <header>
     <h1>Поле</h1>
+    <button id="find"></button><button id="switchView"></button>
     <input type="search" id="query" placeholder="Люди и запросы" aria-label="Поиск по людям и запросам" />
+    <button id="accept">Готово</button>
     <nav><button id="showMap">Карта</button><button id="showList">Список</button></nav>
     <button id="filters" class="outline">Фильтры</button>
     <button id="arrange" class="primary">Расставить</button>
@@ -413,6 +558,8 @@
       <button id="clear">Сбросить</button><button id="apply" class="primary">Применить</button>
     </div>
   </dialog>
+  <dialog id="detail" aria-labelledby="detailTitle"></dialog>
+  <footer aria-label="Навигация приложения в макете"></footer>
   <script>
     // Standalone UX study. Only fixed demo strings enter HTML templates.
     const $ = (s) => document.querySelector(s);
@@ -421,13 +568,86 @@
       panel = $("aside"),
       dialog = $("dialog"),
       magnet = $("#magnet");
+
+    const icons = {
+      find: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+      list: "M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3",
+      map: "M8 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M21 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M12 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 7l8 2M6 9l3 7M12 17l5-5",
+      arrange: "M12 3v18M9 6l3-3 3 3M9 18l3 3 3-3M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3",
+      filter:
+        "M3 6h4m4 0h10M3 17h10m4 0h4M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+      fit: "M3 9V4h5M16 4h5v5M3 15v5h5M16 20h5v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+      close: "M6 6l12 12M18 6L6 18",
+      requests: "M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 12v2h4v-2",
+      posts: "M4 5h16v13H9l-5 3zM8 9h8M8 13h5",
+      activity: "M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 2 4 0",
+      people: "M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20v-1a6 5 0 0 1 12 0v1M16 5a4 4 0 0 1 0 7M17 15q5 0 5 5",
+    };
+    const icon = (name) =>
+      '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[name] + '"/></svg>';
+    const mobile = matchMedia("(max-width:760px)");
+    const detail = $("#detail");
+    $("footer").innerHTML = ["Запросы", "Посты", "Активность", "Поле", "Люди"]
+      .map(
+        (name, i) =>
+          "<div " +
+          (i === 3 ? 'aria-current="page"' : "") +
+          "><span>" +
+          icon(["requests", "posts", "activity", "map", "people"][i]) +
+          "</span>" +
+          name +
+          "</div>",
+      )
+      .join("");
+    function tool(id, name, label, wide) {
+      const el = $(id);
+      el.title = label;
+      el.setAttribute("aria-label", label);
+      el.innerHTML = mobile.matches ? icon(name) : wide || label;
+    }
+    function searchMode(active) {
+      document.body.classList.toggle("searching", active);
+      if (active) $("#query").focus();
+      else $("#query").blur();
+    }
+    function showDetail() {
+      const n = nodes[selected],
+        req = selected >= 5,
+        related = req ? n[3] : selected + 4;
+      detail.innerHTML =
+        '<div class="row between"><h2 id="detailTitle">' +
+        n[0] +
+        '</h2><button id="dismiss" aria-label="Закрыть подробности">' +
+        icon("close") +
+        "</button></div><section><small>" +
+        description(selected) +
+        "</small><p>" +
+        (req ? n[4] : "Вы доверяете друг другу.") +
+        "</p><p>" +
+        (req
+          ? "Вы видите запрос, потому что доверяете автору."
+          : related < nodes.length
+            ? "Открытые запросы"
+            : "Сейчас нет открытых запросов") +
+        "</p>" +
+        (related < nodes.length ? card(related) : "") +
+        "</section>";
+      detail.showModal();
+      detail.scrollTop = 0;
+    }
     const nodes = [
       ["Вы", 50, 50, 0, "#a6dace"],
       ["Лена", 25, 34, 0, "#fed6ac"],
       ["Саша", 74, 65, 0, "#e1ccfb"],
       ["Оля", 76, 21, 0, "#bddff6"],
       ["Иван", 24, 78, 0, "#f5c5ce"],
-      ["Отвезти книги", 24, 12, 1, "В субботу в 11 утра нужно отвезти три коробки книг в школу."],
+      [
+        "Отвезти книги",
+        24,
+        12,
+        1,
+        "В субботу в 11 утра нужно отвезти три коробки книг в школу.</p><p><strong>Что понадобится</strong></p><p>Ищу человека с машиной. Коробки помещаются в обычный багажник, каждую можно поднять одному. С погрузкой помогу.</p><p><strong>Где встретимся</strong></p><p>У главного входа в библиотеку. До школы около пятнадцати минут. У ворот нас встретит учитель и покажет, где разгрузиться.</p><p>Если вам удобнее чуть позже, напишите. Важно успеть до полудня, пока открыта школьная библиотека.",
+      ],
       ["Собрать шкаф", 74, 88, 2, "Нужна помощь со сборкой шкафа в воскресенье после обеда."],
     ];
     let selected = -1,
@@ -465,6 +685,30 @@
         req = i >= 5,
         n = nodes[i],
         related = req ? n[3] : i + 4;
+      if (mobile.matches) {
+        const link =
+          related < nodes.length
+            ? '<button class="related" data-id="' +
+              related +
+              '">' +
+              (req ? "Автор · " : "Запрос · ") +
+              nodes[related][0] +
+              "</button>"
+            : "";
+        panel.innerHTML =
+          '<div class="row"><div class="title"><h2>' +
+          n[0] +
+          "</h2><small>" +
+          description(i) +
+          '</small></div><button id="close" aria-label="Закрыть">' +
+          icon("close") +
+          '</button></div><div class="row">' +
+          link +
+          '<button id="open" class="primary">' +
+          (req ? "Открыть запрос" : "Профиль") +
+          "</button></div>";
+        return;
+      }
       panel.innerHTML =
         '<div class="row"><h2>' +
         n[0] +
@@ -491,14 +735,32 @@
     }
     function draw() {
       document.body.classList.toggle("editing", editing);
+      if (editing) searchMode(false);
       const ids = nodes.map((_, i) => i).filter((i) => (editing ? i > 0 : matches(i)));
       $("#showMap").ariaPressed = String(!asList);
       $("#showList").ariaPressed = String(asList);
-      $("#arrange").textContent = editing ? "Готово" : "Расставить";
+      tool("#switchView", asList ? "map" : "list", asList ? "Показать карту" : "Показать список");
+      tool("#find", "find", "Поиск");
+      tool("#fit", "fit", "Показать всё");
+      tool("#arrange", "arrange", "Расставить");
+      if (editing) {
+        $("#arrange").textContent = "Готово";
+        $("#arrange").title = "Готово";
+        $("#arrange").setAttribute("aria-label", "Готово");
+      }
+      const query = $("#query").value.trim();
+      $("#find").classList.toggle("active", !!query);
       $("#bar").hidden = !editing;
       $("#place").textContent = point ? "Убрать" : "На карту";
       $("#undo").disabled = !historyStack.length;
-      $("#filters").textContent = "Фильтры" + (scope[0] && scope[1] && !scope[2] ? "" : " •");
+      const filtered = !scope[0] || !scope[1] || scope[2];
+      tool(
+        "#filters",
+        "filter",
+        filtered ? "Фильтры включены" : "Фильтры",
+        filtered ? "Фильтры •" : "Фильтры",
+      );
+      $("#filters").classList.toggle("active", filtered);
       list.hidden = !asList;
       map.hidden = $("#camera").hidden = asList;
       magnet.hidden = asList || !point || (!editing && !ids.some((i) => i === 1 || i === 2));
@@ -509,6 +771,10 @@
           : editing
             ? "Расстановка · только для вас"
             : ids.length + " из 6";
+      if (!editing && mobile.matches && query) {
+        $("#status").textContent = "«" + query + "» · " + ids.length + " из 6";
+      }
+      list.style.paddingTop = mobile.matches && query ? "30px" : "";
       if (asList) {
         list.innerHTML = ids.map(card).join("") || "Нет совпадений. Измените поиск или фильтры.";
         return;
@@ -523,8 +789,10 @@
       ];
       const pos = nodes.map((n) => xy(n[1], n[2]));
       if (point) {
-        const [x, y] = xy(...point);
-        const gap = Math.min(155, Math.max(92, height * 0.26)) * zoom;
+        const [x, rawY] = xy(...point);
+        const y =
+          mobile.matches && zoom === 1 ? Math.max(144 + pan[1], Math.min(h - 144 + pan[1], rawY)) : rawY;
+        const gap = Math.min(155, Math.max(86, height * 0.26)) * zoom;
         const dx = Math.min(150, Math.max(86, w * 0.25)) * zoom;
         const cx = xy(50, 50)[0];
         const side = point[1] > 50 ? -1 : 1;
@@ -537,11 +805,22 @@
         }
         pos.push([x, y]);
       }
-      if (!panel.hidden && innerWidth <= 760) {
+      if (mobile.matches && zoom === 1 && !point) {
+        // Leave room for the result count and avoid clipping Request cards.
+        pos[5][1] = Math.max(54 + pan[1], pos[5][1]);
+        pos[1][1] = Math.max(pos[5][1] + 76, pos[1][1]);
+        pos[2][1] = Math.min(pos[6][1] - 76, pos[2][1]);
+        pos[5][0] = Math.max(78 + pan[0], pos[5][0]);
+        pos[6][0] = Math.min(w - 78 + pan[0], pos[6][0]);
+      }
+      if (!panel.hidden && mobile.matches && pan[0] === 0 && pan[1] === 0) {
         const [x, y] = pos[selected];
+        const margin = selected >= 5 ? 76 : 40;
+        const shiftX = Math.min(w - margin, Math.max(margin, x)) - x;
+        const shiftY = Math.min(h - 48, Math.max(54, y)) - y;
         for (const p of pos) {
-          p[0] += w / 2 - x;
-          p[1] += h / 2 - y;
+          p[0] += shiftX;
+          p[1] += shiftY;
         }
       }
       if (point) {
@@ -611,13 +890,28 @@
       fit();
     }
     document.addEventListener("click", (e) => {
+      if (document.body.classList.contains("searching") && !e.target.closest("header")) searchMode(false);
       const target = e.target.closest("button");
       if (!target) return;
       if (target.dataset.id) {
+        if (detail.open) detail.close();
         if (!editing) select(+target.dataset.id);
         return;
       }
       switch (target.id) {
+        case "find":
+          searchMode(true);
+          break;
+        case "accept":
+          searchMode(false);
+          break;
+        case "switchView":
+          asList = !asList;
+          select();
+          break;
+        case "dismiss":
+          detail.close();
+          break;
         case "arrange":
           edit(!editing);
           break;
@@ -634,9 +928,12 @@
           select();
           break;
         case "open":
-          expanded = true;
-          inspect();
-          draw();
+          if (mobile.matches) showDetail();
+          else {
+            expanded = true;
+            inspect();
+            draw();
+          }
           break;
         case "filters":
           dialog.querySelectorAll("input").forEach((el, i) => (el.checked = scope[i]));
@@ -681,7 +978,11 @@
       fit();
     };
     onkeydown = (e) => {
-      if (e.key === "Escape" && !dialog.open) {
+      if (document.body.classList.contains("searching") && ["Escape", "Enter"].includes(e.key)) {
+        searchMode(false);
+        return;
+      }
+      if (e.key === "Escape" && !dialog.open && !detail.open) {
         if (selected > 0) select();
         else if (editing) edit(false);
       }
@@ -755,6 +1056,12 @@
       const v = 50 + (100 * (e.clientY - r.top - (r.height - 40) / 2)) / Math.min(720, r.height - 40);
       return [Math.min(63, Math.max(37, u)), Math.min(62, Math.max(38, v))];
     }
+    mobile.onchange = () => {
+      searchMode(false);
+      detail.close();
+      inspect();
+      draw();
+    };
     onresize = draw;
     draw();
   </script>
