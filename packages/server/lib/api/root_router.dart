@@ -208,7 +208,7 @@ class RootRouter {
         ),
         evidenceTools: mcpDevEvidenceTools(
           resolveActor: puppets.resolvePrincipal,
-          lookupPuppet: puppets.findByUserId,
+          lookupPuppetEmail: puppets.findEmailByUserId,
           emailSink: QaEmailSink(_env),
           notifications: DevNotificationEvidenceCase(
             NotificationOutboxRepository(GetIt.I<TenturaDb>()).forDevEvidence,

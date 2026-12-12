@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 import '../entity/agent_auth.dart';
 
 enum DevPuppetRefusalKind { notPuppet, devGrantRevoked }
@@ -10,8 +14,12 @@ final class DevPuppetPrincipalRefused implements Exception {
 
 typedef DevPuppetAccount = ({String userId, String runId, String key});
 
-String devPuppetEmail(String runId, String key) =>
-    'dev-$runId-$key@test.tentura.local';
+String devPuppetEmail(String runId, String key) {
+  // Encode the pair unambiguously before hashing. Keep the local part at
+  // most 64 ASCII characters and compatible with the QA email sink.
+  final digest = sha256.convert(utf8.encode(jsonEncode([runId, key])));
+  return 'dev-${digest.toString().substring(0, 60)}@test.tentura.local';
+}
 
 abstract interface class DevPuppetAccountPort {
   /// Serializes the quota check and replay lookup for the lifetime of the
@@ -54,7 +62,7 @@ abstract interface class DevPuppetRepositoryPort<Tx>
     required String key,
   });
 
-  Future<DevPuppetAccount?> findByUserId(String userId);
+  Future<String?> findEmailByUserId(String userId);
 
   Future<AgentPrincipal> resolvePrincipal(String userId);
 

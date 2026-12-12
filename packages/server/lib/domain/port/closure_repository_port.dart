@@ -48,6 +48,7 @@ abstract class ClosureRepositoryPort {
 
   /// QA only: `closes_at = now() - 1 second` on the live (evaluating) epoch of
   /// [beaconId] if not already due, so the next sweep pass can finalize it.
+  /// Refuses with `ClosureException.wrongStatus` if no epoch is evaluating.
   Future<void> expireLiveEpoch(String beaconId);
 
   /// QA only: backdates the evaluating epoch to at least [minimumAge],

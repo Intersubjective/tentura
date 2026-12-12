@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/entity/beacon_activity_event_entity.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/forward_edge_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/trust/forward/forward_causal_graph_builder.dart';
 import 'package:tentura_server/domain/trust/forward/forward_provenance.dart';
@@ -172,14 +173,28 @@ WHERE beacon_id = $1 AND epoch = $2
   }
 
   @override
-  Future<void> expireLiveEpoch(String beaconId) => _database.customUpdate(
-    r'''
-UPDATE public.beacon_closure
-SET closes_at = now() - interval '1 second'
-WHERE beacon_id = $1 AND status = 0 AND closes_at > now()
+  Future<void> expireLiveEpoch(String beaconId) async {
+    final result = await _database
+        .customSelect(
+          r'''
+WITH evaluating AS (
+  SELECT beacon_id, epoch, closes_at FROM public.beacon_closure
+  WHERE beacon_id = $1 AND status = 0 FOR UPDATE
+), expired AS (
+  UPDATE public.beacon_closure AS c
+  SET closes_at = now() - interval '1 second'
+  FROM evaluating AS e
+  WHERE c.beacon_id = e.beacon_id AND c.epoch = e.epoch AND e.closes_at > now()
+)
+SELECT EXISTS (SELECT 1 FROM evaluating) AS evaluating
 ''',
-    variables: [Variable<String>(beaconId)],
-  );
+          variables: [Variable(beaconId)],
+        )
+        .getSingle();
+    if (!result.read<bool>('evaluating')) {
+      throw const ClosureException.wrongStatus();
+    }
+  }
 
   @override
   Future<bool> ageLiveEpoch(String beaconId, Duration minimumAge) async =>

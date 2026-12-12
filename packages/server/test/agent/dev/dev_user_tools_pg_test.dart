@@ -2,6 +2,7 @@
 library;
 
 import 'package:test/test.dart';
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 
 import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
 import '../mcp/mcp_transport_fixture.dart';
@@ -26,7 +27,7 @@ Future<void> main() => DevPuppetPgFixture.register('user_tools', (fixture) {
       const run = 'garden';
       const key = 'robin';
       const name = 'Robin Green';
-      const email = 'dev-garden-robin@test.tentura.local';
+      final email = devPuppetEmail(run, key);
       expect(
         await db.query(
           'SELECT 1 FROM public.account_credential WHERE identifier = @email',

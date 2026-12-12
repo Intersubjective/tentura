@@ -2,10 +2,13 @@
 library;
 
 import 'dart:convert';
+import 'dart:io' show InternetAddress;
 
+import 'package:http/http.dart' as http;
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
+import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -220,6 +223,46 @@ ON CONFLICT (id) DO NOTHING
       await seedRequest(_beacon);
     });
   }
+
+  test(
+    'authenticated HTTP lapse refuses an open Request without running a sweep',
+    () async {
+      await sql('''
+INSERT INTO public.beacon (id, user_id, title, description, status, published_at)
+VALUES ('$_otherBeacon', '$_author', 'Open request', '',
+        ${BeaconStatus.open.smallintValue}, now())
+''');
+      var sweepRuns = 0;
+      final server = await shelf_io.serve(
+        (request) => expire(
+          controllerEnv: qaEnv(),
+          request: request,
+          afterSelect: () async => sweepRuns++,
+        ),
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      addTearDown(() => server.close(force: true));
+      final response = await http
+          .post(
+            Uri.http(
+              '127.0.0.1:${server.port}',
+              '/_qa/integration/expire-closure',
+              {'_qa_token': _qaToken},
+            ),
+            headers: {'content-type': 'application/json'},
+            body: jsonEncode({'beaconId': _otherBeacon}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      expect(
+        [response.statusCode, sweepRuns],
+        [isNot(inInclusiveRange(200, 299)), 0],
+        reason: response.body,
+      );
+    },
+    skip: skipReason,
+  );
 
   test(
     'enabled: a not-yet-due epoch is finalized by the real sweep',

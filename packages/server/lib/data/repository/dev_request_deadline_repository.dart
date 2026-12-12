@@ -1,4 +1,4 @@
-import 'package:drift_postgres/drift_postgres.dart' show PgDateTime;
+import 'package:drift_postgres/drift_postgres.dart' show PgDateTime, PgTypes;
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/port/dev_request_deadline_port.dart';
 
@@ -27,13 +27,20 @@ final class DevRequestDeadlineRepository implements DevRequestDeadlinePort {
   }
 
   @override
-  Future<void> setEndAt(String id, DateTime endAt) async {
-    await _database.managers.beacons
-        .filter((row) => row.id.equals(id))
-        .update(
-          (row) => row(endAt: Value(PgDateTime(endAt))),
-        );
-  }
+  Future<void> setEndAt(String id, DateTime endAt) => _database.customUpdate(
+    r'''
+UPDATE public.beacon
+SET end_at = $2::timestamptz,
+    deadline_date = CASE WHEN deadline_date IS NOT NULL
+      THEN ($2::timestamptz AT TIME ZONE 'UTC')::date END
+WHERE id = $1
+''',
+    variables: [
+      Variable(id),
+      Variable(PgDateTime(endAt), PgTypes.timestampWithTimezone),
+    ],
+    updates: {_database.beacons},
+  );
 
   @override
   Future<List<DevDeadlineNotice>> notifications(String id) async => [

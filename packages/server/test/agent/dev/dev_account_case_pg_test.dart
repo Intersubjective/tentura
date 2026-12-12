@@ -10,6 +10,7 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/asserted_contact.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
@@ -52,8 +53,21 @@ Future<void> main() async {
   });
 
   setUp(() async {
-    await db.query('TRUNCATE public."user", public.invitation CASCADE');
+    // Tests have independent UTC quotas; account removal no longer resets them.
+    await db.query('''
+TRUNCATE public."user", public.invitation, public.dev_puppet_creation_day CASCADE
+''');
   });
+
+  test(
+    'distinct run and key pairs with the same dashed spelling create separate puppets',
+    () async {
+      final first = await createDevUser(router, 'run-a', 'b');
+      final second = await createDevUser(router, 'run', 'a-b');
+      expect(second, isNot(first));
+      expect(await createDevUser(router, 'run-a', 'b'), first);
+    },
+  );
 
   test(
     'invited signup records the inviter, claims the invite and befriends both users',
@@ -135,7 +149,7 @@ WHERE ((subject = @inviter AND object = @invitee)
     () async {
       const run = 'credential-owner';
       const key = 'wren';
-      const email = 'dev-credential-owner-wren@test.tentura.local';
+      final email = devPuppetEmail(run, key);
       final inviter = (await addMcpPuppet(db, 'invite-owner')).user;
       final owner = await getIt<UserRepositoryPort>().createWithCredential(
         type: CredentialType.emailOtp,
@@ -176,7 +190,7 @@ SELECT account_id FROM public.account_credential WHERE identifier = @email
     () async {
       const run = 'verified-email';
       const key = 'wren';
-      const email = 'dev-verified-email-wren@test.tentura.local';
+      final email = devPuppetEmail(run, key);
       final inviter = (await addMcpPuppet(db, 'invite-contact')).user;
       final userRepo = getIt<UserRepositoryPort>();
       final owner = await userRepo.createWithCredential(

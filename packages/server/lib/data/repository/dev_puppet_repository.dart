@@ -38,11 +38,10 @@ final class DevPuppetRepository
   @override
   Future<int> countCreatedToday() async {
     final row = await _db.customSelect('''
-SELECT count(*) AS created FROM public.dev_puppet
-WHERE created_at >= date_trunc('day', now(), 'UTC')
-  AND created_at < date_trunc('day', now(), 'UTC') + interval '24 hours'
-''').getSingle();
-    return row.read<int>('created');
+SELECT created FROM public.dev_puppet_creation_day
+WHERE utc_day = (now() AT TIME ZONE 'UTC')::date
+''').getSingleOrNull();
+    return row?.read<int>('created') ?? 0;
   }
 
   @override
@@ -58,13 +57,29 @@ WHERE created_at >= date_trunc('day', now(), 'UTC')
       .getSingleOrNull();
 
   @override
-  Future<DevPuppetAccount?> findByUserId(String userId) => _db
-      .customSelect(
-        r'SELECT user_id, run_id, key FROM public.dev_puppet WHERE user_id = $1',
-        variables: [Variable(userId)],
-      )
-      .map(_puppetFromRow)
-      .getSingleOrNull();
+  Future<String?> findEmailByUserId(String userId) async {
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT p.run_id, p.key, c.identifier
+FROM public.dev_puppet p
+JOIN public.account_credential c ON c.account_id = p.user_id
+WHERE p.user_id = $1 AND c.type = 'email_otp'
+''',
+          variables: [Variable(userId)],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    final runId = rows.first.read<String>('run_id');
+    final key = rows.first.read<String>('key');
+    final addresses = rows.map((row) => row.read<String>('identifier')).toSet();
+    final current = devPuppetEmail(runId, key);
+    if (addresses.contains(current)) return current;
+    // Existing puppets retain their original email credentials. Only read an
+    // old address if this puppet owns it, since those addresses could collide.
+    final legacy = 'dev-$runId-$key@test.tentura.local';
+    return addresses.contains(legacy) ? legacy : null;
+  }
 
   @override
   Future<bool> isPuppet(String userId) async =>

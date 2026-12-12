@@ -6,6 +6,8 @@ import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
@@ -331,10 +333,15 @@ final class QaIntegrationController extends BaseController {
       return Response.badRequest(body: 'beaconId is required');
     }
 
-    await ClosureExpiryFixtureCase(
-      _closureRepository,
-      _closureFinalizeSweep,
-    ).run(beaconId);
+    try {
+      await ClosureExpiryFixtureCase(
+        _closureRepository,
+        _closureFinalizeSweep,
+      ).run(beaconId);
+    } on ClosureException catch (error) {
+      if (error.closureCode != ClosureExceptionCode.wrongStatus) rethrow;
+      return Response(409, body: 'Request must have an evaluating closure');
+    }
 
     return Response.ok(
       jsonEncode({'beaconId': beaconId}),

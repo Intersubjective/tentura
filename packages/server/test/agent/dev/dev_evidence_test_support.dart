@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/data/service/email/email_sink_writer.dart';
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -29,7 +30,7 @@ Future<({String user, String email, File sink})> createEvidenceActor(
 ) async {
   final run = generateId('evidence').toLowerCase();
   final user = await createDevUser(router, run, key);
-  final email = 'dev-$run-$key@test.tentura.local';
+  final email = devPuppetEmail(run, key);
   return (user: user, email: email, sink: evidenceSinkFile(email));
 }
 

@@ -3,12 +3,14 @@ library;
 
 import 'dart:convert';
 
+import 'package:drift/drift.dart' show DatabaseConnectionUser;
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -26,6 +28,21 @@ Future<void> main() => DevPuppetPgFixture.register('user_erase', (fixture) {
   late DevMcpRouterFixture router;
   setUpAll(() async {
     router = await DevMcpRouterFixture.start();
+  });
+
+  test('erasing a puppet does not undo its daily creation charge', () async {
+    final db = fixture();
+    final repository = getIt<DevPuppetRepositoryPort<DatabaseConnectionUser>>();
+    final initial = await repository.countCreatedToday();
+    final puppet = await createDevUser(router, 'creation-charge', 'erased');
+    final charged = await repository.countCreatedToday();
+    expect(charged, initial + 1);
+
+    await _erase(router, puppet);
+
+    expect(await _userCount(db, puppet), 0);
+    expect(await db.puppetRows(puppet), isEmpty);
+    expect(await repository.countCreatedToday(), charged);
   });
 
   test(

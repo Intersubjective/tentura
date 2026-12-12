@@ -6,9 +6,12 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/finalize_reason.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart' show requireJsonMap;
@@ -55,6 +58,90 @@ EXECUTE FUNCTION public.test_mcp_record_deadline_write()
   setUp(() async {
     await _clearTrace(fixture());
   });
+
+  test('default lapse refuses an open Request with no closure epoch', () async {
+    final db = fixture();
+    final puppet = await addMcpPuppet(db, 'open-request-author');
+    final request = generateId('B');
+    await db.query(
+      '''
+INSERT INTO public.beacon (id, user_id, title, description, status, published_at)
+VALUES (@id, @author, 'Garden cleanup', '', @status, now())
+''',
+      {
+        'id': request,
+        'author': puppet.user,
+        'status': BeaconStatus.open.smallintValue,
+      },
+    );
+    await _expectLapseRefused(db, router, puppet.user, request);
+  });
+
+  test(
+    'default lapse refuses a Request with a finalized closure epoch',
+    () async {
+      final db = fixture();
+      final puppet = await addMcpPuppet(db, 'closed-request-author');
+      final request = generateId('B');
+      await db.query(
+        '''
+INSERT INTO public.beacon (id, user_id, title, description, status, published_at)
+VALUES (@id, @author, 'Garden cleanup', '', @status, now() - interval '7 days')
+''',
+        {
+          'id': request,
+          'author': puppet.user,
+          'status': BeaconStatus.closed.smallintValue,
+        },
+      );
+      await db.query(
+        '''
+INSERT INTO public.beacon_closure
+  (beacon_id, epoch, status, opened_at, closes_at, finalized_at, finalize_reason)
+VALUES (@id, 1, @status, now() - interval '2 days', now() - interval '1 day',
+        now() - interval '1 day', @reason)
+''',
+        {
+          'id': request,
+          'status': ClosureEpochStatus.finalized.dbValue,
+          'reason': FinalizeReason.expired.dbValue,
+        },
+      );
+      expectFinalizedByExpiry(await readClosure(db, request));
+
+      await _expectLapseRefused(db, router, puppet.user, request);
+    },
+  );
+
+  test(
+    'default lapse finalizes an already-due epoch but refuses a replay',
+    () async {
+      final db = fixture();
+      final puppet = await addMcpPuppet(db, 'overdue-closure-author');
+      final request = await seedEvaluatingRequest(db, author: puppet.user);
+      await db.query(
+        '''
+UPDATE public.beacon_closure SET closes_at = now() - interval '1 hour'
+WHERE beacon_id = @id AND epoch = 1
+''',
+        {'id': request},
+      );
+
+      final response = await expireDevClosure(
+        router,
+        actor: puppet.user,
+        requestId: request,
+      );
+      expectExpirySucceeded(response);
+      expect(requireResult(response)['structuredContent'], {
+        'request_id': request,
+      });
+      expectFinalizedByExpiry(await readClosure(db, request));
+
+      await _clearTrace(db);
+      await _expectLapseRefused(db, router, puppet.user, request);
+    },
+  );
 
   test(
     'a puppet author expires only the selected Request through one real sweep',
@@ -326,6 +413,42 @@ void _expectOneExpirySqlSource() {
           entity.path,
   ];
   expect(locations, ['lib/data/repository/closure_repository.dart']);
+}
+
+Future<void> _expectLapseRefused(
+  DevPuppetPgFixture db,
+  DevMcpRouterFixture router,
+  String author,
+  String request,
+) async {
+  Future<List<Object?>> snapshot() async => [
+    for (final row in await db.query('''
+SELECT to_jsonb(b)::text FROM public.beacon b ORDER BY b.id
+'''))
+      row.single,
+    for (final row in await db.query('''
+SELECT to_jsonb(c)::text FROM public.beacon_closure c ORDER BY c.beacon_id, c.epoch
+'''))
+      row.single,
+  ];
+  final before = await snapshot();
+  final response = await expireDevClosure(
+    router,
+    actor: author,
+    requestId: request,
+  );
+  final result = requireResult(response);
+  final sweeps = await db.query(
+    "SELECT kind FROM public.test_mcp_closure_call WHERE kind = 'sweep'",
+  );
+  expect(
+    [result, sweeps.toList(), await snapshot()],
+    [containsPair('isError', true), isEmpty, before],
+    reason: response.body,
+  );
+  final refusal = _refusal(response);
+  expect(refusal['code'], 'closure_not_evaluating');
+  expect(refusal.containsKey('request_id'), isFalse, reason: response.body);
 }
 
 Future<void> _clearTrace(DevPuppetPgFixture db) async {

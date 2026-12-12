@@ -1,6 +1,5 @@
 import 'package:tentura_server/data/service/email/qa_email_sink.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
-import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/use_case/dev_notification_evidence_case.dart';
 
 import 'mcp_registry.dart';
@@ -8,7 +7,7 @@ import 'mcp_tool_call.dart' show McpOperatorToolRefusal;
 
 Map<String, McpTool> mcpDevEvidenceTools({
   required Future<AgentPrincipal> Function(String) resolveActor,
-  required Future<DevPuppetAccount?> Function(String) lookupPuppet,
+  required Future<String?> Function(String) lookupPuppetEmail,
   required QaEmailSink emailSink,
   required DevNotificationEvidenceCase notifications,
 }) => {
@@ -29,14 +28,10 @@ Map<String, McpTool> mcpDevEvidenceTools({
     },
     resolveActor: resolveActor,
     inspect: (actor) async {
-      final puppet = await lookupPuppet(actor);
-      if (puppet == null) {
-        throw const DevPuppetPrincipalRefused(DevPuppetRefusalKind.notPuppet);
-      }
+      final address = await lookupPuppetEmail(actor);
+      if (address == null) return {'found': false};
       try {
-        final (:email, :record) = await emailSink.latest(
-          devPuppetEmail(puppet.runId, puppet.key),
-        );
+        final (:email, :record) = await emailSink.latest(address);
         if (record == null) return {'found': false};
         return {
           'found': true,

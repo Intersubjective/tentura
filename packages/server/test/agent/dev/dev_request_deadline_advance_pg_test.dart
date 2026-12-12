@@ -33,6 +33,58 @@ Future<void> main() => DevPuppetPgFixture.register('deadline', (fixture) {
     router = await DevMcpRouterFixture.start();
   });
 
+  test(
+    'tomorrow advances both deadline shapes without changing other state',
+    () async {
+      final db = fixture();
+      final author = (await addMcpPuppet(db, 'tomorrow-deadline-author')).user;
+      final now = await _dbNow(db);
+      final oldDay = _tomorrow(now).add(const Duration(days: 6));
+      for (final dateOnly in [false, true]) {
+        final request = await _seedRequest(
+          db,
+          author: author,
+          endAt: dateOnly ? oldDay : oldDay.add(const Duration(hours: 12)),
+          deadlineDate: dateOnly ? _utcDate(oldDay) : null,
+        );
+        final before = await _sharedTimeState(db, request);
+        final started = await _dbNow(db);
+        _success(
+          await _advance(router, author, request, 'before_due'),
+          request,
+        );
+        final finished = await _dbNow(db);
+        expect(await _sharedTimeState(db, request), before);
+        final (endAt, date) = await _deadline(db, request);
+        expect(endAt, isIn([_tomorrow(started), _tomorrow(finished)]));
+        expect(date, dateOnly ? _utcDate(endAt) : isNull);
+      }
+    },
+  );
+
+  test('passing a date-only deadline moves its calendar date too', () async {
+    final db = fixture();
+    final author = (await addMcpPuppet(db, 'past-deadline-author')).user;
+    final oldDay = _tomorrow(await _dbNow(db)).add(const Duration(days: 6));
+    final request = await _seedRequest(
+      db,
+      author: author,
+      endAt: oldDay,
+      deadlineDate: _utcDate(oldDay),
+    );
+    final before = await _sharedTimeState(db, request);
+    final started = await _dbNow(db);
+    _success(await _advance(router, author, request, 'after_due'), request);
+    final finished = await _dbNow(db);
+    expect(await _sharedTimeState(db, request), before);
+    final (endAt, date) = await _deadline(db, request);
+    const offset = Duration(seconds: 1);
+    expect(endAt.isBefore(started.subtract(offset)), isFalse);
+    expect(endAt.isAfter(finished.subtract(offset)), isFalse);
+    expect(date, _utcDate(endAt));
+    expect(date, isNot(_utcDate(oldDay)));
+  });
+
   for (final (phase, behavior) in [
     ('before_due', 'reminds only the selected Request’s committer tomorrow'),
     (
@@ -358,11 +410,14 @@ SELECT to_jsonb(t)::text FROM public.tasks t ORDER BY t.id
       row.single,
   ],
   // updated_at is maintained by the beacon's normal update trigger. Every
-  // other field, including deadline_date, must remain unchanged.
+  // other field must remain unchanged except the selected calendar deadline
+  // when the Request has one.
   'Request state except the selected deadline and update stamp': [
     for (final row in await db.query(
       '''
-SELECT (CASE WHEN b.id = @selected THEN to_jsonb(b) - 'end_at' - 'updated_at'
+SELECT (CASE WHEN b.id = @selected AND b.deadline_date IS NOT NULL
+             THEN to_jsonb(b) - 'end_at' - 'updated_at' - 'deadline_date'
+             WHEN b.id = @selected THEN to_jsonb(b) - 'end_at' - 'updated_at'
              ELSE to_jsonb(b) END)::text
 FROM public.beacon b ORDER BY b.id
 ''',
@@ -375,20 +430,32 @@ FROM public.beacon b ORDER BY b.id
 DateTime _tomorrow(DateTime now) =>
     DateTime.utc(now.year, now.month, now.day + 1);
 
+String _utcDate(DateTime instant) =>
+    instant.toUtc().toIso8601String().split('T').first;
+
+Future<(DateTime, String?)> _deadline(DevPuppetPgFixture db, String id) async {
+  final row = (await db.query(
+    'SELECT end_at, deadline_date::text FROM public.beacon WHERE id = @id',
+    {'id': id},
+  )).single;
+  return ((row[0]! as DateTime).toUtc(), row[1] as String?);
+}
+
 Future<String> _seedRequest(
   DevPuppetPgFixture db, {
   required String author,
   required DateTime endAt,
+  String? deadlineDate,
   String? committer,
 }) async {
   final id = generateId('B');
   await db.query(
     '''
 INSERT INTO public.beacon
-  (id, user_id, title, description, kind, status, published_at, end_at)
-VALUES (@id, @author, 'Garden cleanup', '', 0, 0, now(), @endAt)
+  (id, user_id, title, description, kind, status, published_at, end_at, deadline_date)
+VALUES (@id, @author, 'Garden cleanup', '', 0, 0, now(), @endAt, CAST(@date AS date))
 ''',
-    {'id': id, 'author': author, 'endAt': endAt},
+    {'id': id, 'author': author, 'endAt': endAt, 'date': deadlineDate},
   );
   if (committer != null) {
     await db.query(
