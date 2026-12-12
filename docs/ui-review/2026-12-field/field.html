@@ -748,15 +748,47 @@
     #tagMenu .between {
       gap: 4px;
     }
-    #tagEdit input {
+    #tagEdit form input {
       width: 100%;
       margin: 0;
     }
     #tagEdit .members {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0 8px;
+      margin: 8px 0 12px;
+      overflow: auto;
+      max-height: calc(90dvh - 166px);
     }
+    #tagEdit .members label {
+      min-height: 50px;
+      border-bottom: 1px solid var(--line);
+    }
+    #tagEdit .members .portrait {
+      width: 34px;
+      height: 34px;
+    }
+    #tagEdit .members input {
+      margin-left: auto;
+      height: 22px;
+    }
+    #tagEdit .members label:has(:checked) {
+      font-weight: 600;
+      color: var(--accent);
+    }
+    #saveMembers,
+    #members,
+    #place {
+      width: 100%;
+    }
+    #tagMenu .row:not(.between) > button {
+      flex: 1;
+    }
+    #tagMenu .row + .row,
+    #members {
+      margin-top: 6px;
+    }
+    body.editing #scene .hull {
+      pointer-events: none;
+    }
+
     #tagFilters {
       display: flex;
       gap: 6px;
@@ -838,7 +870,7 @@
       font-size: 18px;
     }
 
-    body.editing footer {
+    body.editing:has(#bar:not([hidden])) footer {
       display: none;
     }
     body.editing header {
@@ -1511,15 +1543,15 @@
       tool("#switchView", asList ? "map" : "list", asList ? "Показать карту" : "Показать список");
       tool("#find", "find", "Поиск");
       tool("#fit", "fit", "Показать всё");
-      tool("#arrange", "arrange", "Расставить");
+      tool("#arrange", "arrange", "Выделить рамкой");
       if (editing) {
-        $("#arrange").textContent = "Готово";
-        $("#arrange").title = "Готово";
-        $("#arrange").setAttribute("aria-label", "Готово");
+        const label = picked.size ? "Готово" : "Отмена";
+        $("#arrange").textContent = $("#arrange").title = label;
+        $("#arrange").setAttribute("aria-label", label);
       }
       const query = $("#query").value.trim();
       $("#find").classList.toggle("active", !!query);
-      $("#bar").hidden = !editing;
+      $("#bar").hidden = !editing || !picked.size;
       renderTools();
       const filtered = !scope[0] || !scope[1] || !scope[2] || !!lens.length;
       tool(
@@ -1590,13 +1622,15 @@
       screenPoints = pos;
       $("#status").hidden = !editing && !!lens.length && !asList;
       if (editing)
-        $("#status").textContent = layout
-          ? "Тяните группу для перемещения"
-          : boxMode
-            ? mobile.matches
-              ? "Тап или рамка добавляют · тяните за аватар"
-              : "Рамка добавляет · Alt убирает · правый клик перемещает группу · пробел и мышь двигают карту"
-            : "Тяните карту · тап по человеку меняет выбор";
+        $("#status").textContent = !picked.size
+          ? "Обведите людей или тапните по аватару"
+          : layout
+            ? "Тяните группу для перемещения"
+            : boxMode
+              ? mobile.matches
+                ? "Тап или рамка добавляют · тяните за аватар"
+                : "Рамка добавляет · Alt убирает · правый клик перемещает группу · пробел и мышь двигают карту"
+              : "Тяните карту · тап по человеку меняет выбор";
       const visible = ids.length ? [0, ...ids] : [];
       let lines = "",
         buttons = "";
@@ -1745,12 +1779,9 @@
       const target = e.target.closest("button,[data-tag]");
       if (target && toolsClick(e, target)) return;
       if (!target) {
-        if (e.target.closest("#map") && !layout) {
-          if (selected > 0) select();
-          else if (editing && picked.size) {
-            picked.clear();
-            draw();
-          }
+        if (e.target.closest("#map")) {
+          if (editing) edit(false);
+          else if (selected > 0) select();
         }
         return;
       }
@@ -1879,8 +1910,7 @@
           }
         }
         if (e.key === "Escape" && picked.size) {
-          picked.clear();
-          draw();
+          edit(false);
           return;
         }
       }
@@ -2040,14 +2070,16 @@
     }
     function selectPeople(ids) {
       for (const i of ids) picked.add(i);
-      if (!editing) edit(true);
+      if (!picked.size) edit(false);
+      else if (!editing) edit(true);
       else draw();
     }
     function togglePerson(i) {
       if (!people.includes(i)) return;
       if (picked.has(i)) picked.delete(i);
       else picked.add(i);
-      if (!editing) edit(true);
+      if (!picked.size) edit(false);
+      else if (!editing) edit(true);
       else draw();
     }
     function showTag(t) {
@@ -2071,7 +2103,7 @@
         (!editing ? '<button id="focusTag">Фильтр по тегу</button>' : "") +
         '</div><div class="row"><button id="place">' +
         (point?.tag === t ? "Убрать магнит" : "На карту как магнит") +
-        '</button><button id="members">Состав</button></div>';
+        '</button></div><button id="members">Изменить список людей</button>';
       menu.showModal();
     }
     function showFilterTags() {
@@ -2109,20 +2141,23 @@
       const members = t !== null;
       menu.innerHTML =
         '<div class="row between"><h2>' +
-        (members ? tags[t].name : "Теги") +
-        "</h2><button data-dismiss>Закрыть</button></div>" +
+        (members ? dot(t) + tags[t].name : "Теги") +
+        "</h2><button data-dismiss>" +
+        (members ? "Отмена" : "Закрыть") +
+        "</button></div>" +
         (members
-          ? '<div class="members">' +
-            people
+          ? '<p>Отметьте людей с этим тегом</p><div class="members">' +
+            [...tags[t].ids, ...people.filter((i) => !tags[t].ids.includes(i))]
               .map(
                 (i) =>
-                  '<label><input type="checkbox" value="' +
+                  "<label>" +
+                  portrait(i) +
+                  nodes[i][0] +
+                  '<input type="checkbox" value="' +
                   i +
                   '" ' +
                   (tags[t].ids.includes(i) ? "checked" : "") +
-                  ">" +
-                  nodes[i][0] +
-                  "</label>",
+                  "></label>",
               )
               .join("") +
             '</div><button class="primary" id="saveMembers">Сохранить</button>'
@@ -2153,6 +2188,14 @@
             (picked.size
               ? '<form class="row"><input aria-label="Название тега" placeholder="Новый тег" maxlength="14" required><button class="primary">Создать</button></form>'
               : ""));
+      if (members) {
+        const update = () => {
+          const count = menu.querySelectorAll("input:checked").length;
+          $("#saveMembers").textContent = count ? "Сохранить · " + count : "Снять тег со всех";
+        };
+        menu.querySelector(".members").onchange = update;
+        update();
+      }
       if (menu.querySelector("form"))
         menu.querySelector("form").onsubmit = (e) => {
           e.preventDefault();
@@ -2177,8 +2220,12 @@
       $("#boxMode").title = boxMode ? "Перейти к перемещению карты" : "Перейти к выделению рамкой";
       $("#arrange").hidden = !!layout;
       if (point) magnet.style.setProperty("--tag", palette[point.tag % palette.length]);
-      document.querySelector("h1").textContent = editing ? "Выбрано · " + picked.size : "Поле";
-      $("#history").hidden = !editing;
+      document.querySelector("h1").textContent = editing
+        ? picked.size
+          ? "Выбрано · " + picked.size
+          : "Выделение"
+        : "Поле";
+      $("#history").hidden = !editing || !picked.size;
       $("#undo").disabled = !historyStack.length || !!layout;
       $("#redo").disabled = !redoStack.length || !!layout;
       $("#order").disabled = picked.size < 2;
@@ -2434,6 +2481,7 @@
       drag = {
         x: e.clientX,
         y: e.clientY,
+        blank: !node && !chip && e.currentTarget === map,
         el: e.currentTarget,
         mode,
         person,
@@ -2519,7 +2567,11 @@
       if (!g) return;
       drag = null;
       $("#box").hidden = true;
-      if (!g.started) return;
+      if (!g.started) {
+        // A touch after a marquee drag may end without a synthesized click.
+        if (editing && e.type === "pointerup" && g.blank && e.button === 0) edit(false);
+        return;
+      }
       suppress = true;
       setTimeout(() => (suppress = false), 0);
       const bounds = map.getBoundingClientRect();
@@ -2537,7 +2589,10 @@
         draw();
         return;
       }
-      if (g.mode === "box" && picked.size && !editing) edit(true);
+      if (g.mode === "box" && !layout) {
+        if (!picked.size) edit(false);
+        else if (!editing) edit(true);
+      }
       if (g.mode === "move" && layout)
         layout.centre = layout.centre.map((v, j) => v + (j ? e.clientY - g.y : e.clientX - g.x));
       else if (g.mode === "move" || g.mode === "magnet" || g.mode === "tag") save(g.before);
