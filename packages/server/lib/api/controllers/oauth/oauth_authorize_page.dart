@@ -257,9 +257,13 @@ String _scopeDescription(String scope, {required bool ru}) => switch (scope) {
   'tentura.read' =>
     ru
         ? 'Читать ваш профиль, данные о вашем поле и людях на нём, запросы и '
-              'активность, включая тексты предложений помощи, личные заметки и оценки кандидатов.'
+              'активность, включая тексты предложений помощи, личные заметки и оценки кандидатов. '
+              'Проверять, принадлежат ли указанные адреса электронной почты '
+              'аккаунтам Tentura, которые можно найти по почте.'
         : 'Read your profile, your Field and the people on it, Requests and '
-              'activity, including help-offer text, private notes and candidate assessments.',
+              'activity, including help-offer text, private notes and candidate assessments. '
+              'Check whether given email addresses belong to Tentura accounts '
+              'that can be found by email.',
   'profile.write' =>
     ru
         ? 'Менять ваше имя, описание профиля, имя пользователя и настройки поиска по почте.'

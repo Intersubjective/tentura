@@ -92,7 +92,13 @@ Future<void> main() async {
   for (final (language, tenturaRead, discussionsRead) in const [
     (
       'en',
-      ['help[- ]offer', 'private note', 'assessment'],
+      [
+        'help[- ]offer',
+        'private note',
+        'assessment',
+        'check whether given email addresses belong to Tentura accounts '
+            'that can be found by email',
+      ],
       [
         'other members',
         'message',
@@ -100,7 +106,13 @@ Future<void> main() async {
     ),
     (
       'ru',
-      ['помощ', 'заметк', 'оценк'],
+      [
+        'помощ',
+        'заметк',
+        'оценк',
+        'проверять, принадлежат ли указанные адреса электронной почты '
+            'аккаунтам Tentura, которые можно найти по почте',
+      ],
       [
         'других участников',
         'сообщени',
@@ -109,7 +121,7 @@ Future<void> main() async {
   ]) {
     group('Consent scope disclosures ($language)', () {
       test(
-        'read access names help offers, private notes and assessments',
+        'read access names help offers, private notes, assessments and email discovery',
         () async {
           final label = _scopeLabel(await consent(language), 'tentura.read');
           _expectDisclosure(label, tenturaRead);
