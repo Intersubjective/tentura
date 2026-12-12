@@ -191,19 +191,13 @@ Future<void> main() async {
   );
 
   test(
-    'signed-in users see the full access heading and must opt into reading discussions',
+    'signed-in users must opt into reading discussions when that scope is requested',
     () async {
       for (final requested in [
         ['tentura.read'],
         authorizeScopes,
       ]) {
         final page = await consent(scopes: requested.join(' '));
-        expect(
-          page
-              .querySelectorAll('h1, h2, h3')
-              .map((heading) => pageText(heading.text)),
-          contains('Full access, same as you'),
-        );
         final scopes = consentScopes(page);
         expect(
           scopes.map((box) => box.attributes['value']),
@@ -253,12 +247,38 @@ Future<void> main() async {
     },
   );
 
-  test(
-    'the assistant terms explain authority, data sharing, manipulation, responsibility and revocation',
-    () async {
-      _expectTerms(await consent(), russian: false);
-    },
-  );
+  for (final language in ['en', 'ru']) {
+    final russian = language == 'ru';
+    for (final (label, scopes, limitedResource, full) in [
+      ('all scopes', authorizeScopes.reversed.join(' '), false, true),
+      ('read scope only', 'tentura.read', false, false),
+      ('read and profile write', 'tentura.read profile.write', false, false),
+      ('limited resource defaults', null, true, false),
+    ]) {
+      test('consent summary reflects $label ($language)', () async {
+        final page = await consent(
+          scopes: scopes,
+          language: language,
+          resource: limitedResource ? fixture.limitedResource : null,
+        );
+        expect(
+          pageText(page.querySelector('h2')?.text),
+          full
+              ? (russian ? 'Запрошен полный доступ' : 'Full access requested')
+              : (russian
+                    ? 'Запрошен ограниченный доступ'
+                    : 'Limited access requested'),
+        );
+        _expectTerms(page, russian: russian, full: full);
+        expect(
+          pageText(page.body?.text),
+          isNot(
+            contains(russian ? 'всё, что вы можете' : 'can do what you can'),
+          ),
+        );
+      });
+    }
+  }
 
   for (final language in [null, 'de', 'ru']) {
     final russian = language == 'ru';
@@ -276,10 +296,14 @@ Future<void> main() async {
         expect(
           headings,
           russian
-              ? contains(matches(RegExp('полный доступ', caseSensitive: false)))
-              : contains('Full access, same as you'),
+              ? contains(
+                  matches(
+                    RegExp('запрошен полный доступ', caseSensitive: false),
+                  ),
+                )
+              : contains('Full access requested'),
         );
-        _expectTerms(page, russian: russian);
+        _expectTerms(page, russian: russian, full: true);
       },
     );
   }
@@ -362,11 +386,18 @@ Iterable<String?> _policyChoices(Document page, String name) => page
     .querySelectorAll('select[name="$name"] option, input[name="$name"]')
     .map((option) => option.attributes['value']);
 
-void _expectTerms(Document page, {required bool russian}) {
+void _expectTerms(
+  Document page, {
+  required bool russian,
+  required bool full,
+}) {
   final phrases = russian
       ? [
           'от вашего имени|как вы',
-          'вс[её].*(можете|можно).*вы|то же,? что и вы|вс[её],? что вы можете',
+          if (full)
+            'если вы одобрите все запрошенные разрешения'
+          else
+            'только в пределах разрешений, которые вы одобрите',
           'провайдер|поставщик',
           'манипулиров|манипуляц',
           'вы отвечаете|вы нес[её]те ответственность|ответственность.*на вас',
@@ -376,8 +407,11 @@ void _expectTerms(Document page, {required bool russian}) {
           'вход.*доступ',
         ]
       : [
-          'acts (as you|on your behalf)',
-          'do (what|anything|everything)( that)? you can',
+          'act on your behalf',
+          if (full)
+            'if you approve all requested permissions'
+          else
+            'only within the permissions you approve',
           '(reads|read).*AI provider',
           '(text|messages).*others.*manipulate',
           "(you answer|you are responsible|you're responsible|you’re responsible)",

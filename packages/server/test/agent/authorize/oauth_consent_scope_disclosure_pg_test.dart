@@ -34,22 +34,32 @@ Future<void> main() async {
       final session = await fixture.session();
       final pages = <String, Object>{};
       for (final language in ['en', 'ru']) {
-        final response = await fixture.authorize(
-          session: session,
-          acceptLanguage: language,
-        );
-        final body = await response.readAsString();
-        expect(response.statusCode, 200, reason: body);
-        pages[language] = {
-          'status': 200,
-          'headers': response.headers,
-          'body': body,
-        };
+        for (final (kind, scopes) in [
+          ('full', authorizeScopes),
+          ('read', ['tentura.read']),
+        ]) {
+          final response = await fixture.authorize(
+            session: session,
+            acceptLanguage: language,
+            overrides: {'scope': scopes.join(' ')},
+          );
+          final body = await response.readAsString();
+          expect(response.statusCode, 200, reason: body);
+          pages['$language-$kind'] = {
+            'scopes': scopes,
+            'response': {
+              'status': 200,
+              'headers': response.headers,
+              'body': body,
+            },
+          };
+        }
       }
       // The browser check needs Node with Playwright and Chrome; CI installs
       // them, a plain local server-pg run may not have them.
-      if (!File('../../scripts/e2e_focus/node_modules/playwright/package.json')
-          .existsSync()) {
+      if (!File(
+        '../../scripts/e2e_focus/node_modules/playwright/package.json',
+      ).existsSync()) {
         markTestSkipped('playwright is not installed in scripts/e2e_focus');
         return;
       }
@@ -59,7 +69,6 @@ Future<void> main() async {
         jsonEncode({
           'url': '${fixture.origin}/oauth/authorize',
           'pages': pages,
-          'scopes': authorizeScopes,
         }),
       );
       // Chrome needs a short temporary path for its Unix sockets.
