@@ -62,6 +62,8 @@ Retain the accessible List, the selected connection highlight, reversible action
 
 ## Try the proposed structure
 
+[Side-by-side phone walkthrough in Russian](compare.html) · Open this comparison from a checkout so the relative screenshots resolve.
+
 Download [field.html](field.html) and open it locally in Chrome. It is a standalone Russian interaction study with six sample objects and no server calls. Refresh after changing the emulated viewport. The application still uses its existing layout.
 
 | Browse | Inspect | Arrange |
