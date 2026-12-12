@@ -111,16 +111,74 @@ concurrency() {
   echo "$j"
 }
 
+# Gate batches run serially but in different subshells. Defer only failures
+# attributable to files in this invocation; never feed arbitrary output back
+# to the runner as arguments. Keep the original output visible to Alloy.
+record_failed_files() {
+  python3 - "$gate_dir/output" "$@" >> "$gate_dir/failed" <<'PYTHON'
+import os, re, sys
+
+selected = {os.path.abspath(p): p for p in sys.argv[2:] if p.endswith('_test.dart')}
+failure = re.compile(r'^\d+:\d+ \+\d+(?: ~\d+)? -\d+: (?:loading )?(.+?_test\.dart)(?::.*)? \[E\]$')
+failed = set()
+with open(sys.argv[1], errors='replace') as output:
+    for line in output:
+        match = failure.match(re.sub(r'\x1b\[[0-9;]*m', '', line).strip())
+        if match:
+            path = os.path.abspath(match[1])
+            if path not in selected:
+                sys.exit(1)
+            failed.add(selected[path])
+if not failed:
+    sys.exit(1)
+for path in sorted(failed):
+    print(path)
+PYTHON
+}
+
 run() {
   local timeout="$1" rc=0; shift
   log "$* (timeout $timeout)"
   if [[ "$dry_run" -eq 1 ]]; then return 0; fi
-  TENTURA_TEST_LANE="${test_lane:-}" "$WRAP" --timeout "$timeout" -- "$@" || rc=$?
+  local -a command=("$WRAP" --timeout "$timeout" -- "$@") status
+  if [[ -n "${gate_dir:-}" && "$2" == test ]]; then
+    TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" 2>&1 | tee "$gate_dir/output" || {
+      status=("${PIPESTATUS[@]}")
+      (( status[1] == 0 )) || return 1
+      rc="${status[0]}"
+    }
+  else
+    TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" || rc=$?
+  fi
   if [[ -n "${LANE_ACCEPTANCE_EVENTS:-}" ]]; then
     "$LANE_ACCEPTANCE_PYTHON" "$LANE_ACCEPTANCE_SCRIPT" --observe "$profile" "$rc" "$@" || return 1
   fi
+  if [[ -n "${gate_dir:-}" && "$2" == test ]] && (( rc > 0 && rc < 124 )); then
+    record_failed_files "$@" || return "$rc"
+    return 0
+  fi
   return "$rc"
 }
+
+# Retry once after all chunks, through the same scheduler so lane isolation,
+# tags and timeouts still apply. An unclassified failure aborts either pass.
+run_gate() (
+  if (( dry_run )); then "$@"; return; fi
+  local gate_dir file
+  local -a retry
+  gate_dir="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$gate_dir"' EXIT
+  "$@" || return "$?"
+  [[ -s "$gate_dir/failed" ]] || return 0
+  mapfile -t retry < "$gate_dir/failed"
+  : > "$gate_dir/failed" || return 1
+  log "retrying ${#retry[@]} failed test files"
+  TENTURA_TEST_CHUNK="${#retry[@]}" "$1" "${retry[@]}" || return "$?"
+  for file in "${retry[@]}"; do
+    grep -Fxq -- "$file" "$gate_dir/failed" || log "flaky (passed on retry): $file"
+  done
+  [[ ! -s "$gate_dir/failed" ]]
+)
 
 # `dart test` keeps every compiled kernel (~20-25 MB per test file) in TMPDIR
 # until it exits, and TMPDIR is RAM (see run_with_test_cleanup.sh): a full
@@ -362,7 +420,8 @@ server_unit() {
   local test_lane=cpu
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
-  local -a files; mapfile -t files < <(server_files_without_tags pg toolchain)
+  local -a files=("$@")
+  if (( $# == 0 )); then mapfile -t files < <(server_files_without_tags pg toolchain); fi
   (cd "$ROOT/packages/server" && \
     run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
 }
@@ -551,8 +610,8 @@ run_profile() (
 
   case "$profile" in
     server-files) server_files "${test_paths[@]}" ;;
-    server-affected) affected_tests t packages/server && server_files "${t[@]}" && affected_green ;;
-    server-unit) server_unit ;;
+    server-affected) affected_tests t packages/server && run_gate server_files "${t[@]}" && affected_green ;;
+    server-unit) run_gate server_unit ;;
     server-fast) server_fast ;;
     server-pg) server_pg ;;
     server-mr) server_mr ;;
@@ -576,7 +635,7 @@ run_profile() (
       ;;
     client-affected)
       affected_tests t packages/client || exit "$?"
-      if (( ${#t[@]} == 0 )); then log "no affected client tests"; else client_run "${t[@]}" || exit "$?"; fi
+      if (( ${#t[@]} == 0 )); then log "no affected client tests"; else run_gate client_run "${t[@]}" || exit "$?"; fi
       affected_green
       ;;
     client-all) client_run ;;

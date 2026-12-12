@@ -9,6 +9,11 @@ import subprocess
 import tempfile
 import unittest
 
+if __package__:
+    from .test_support.gate_retry import run_gate
+else:
+    from test_support.gate_retry import run_gate
+
 
 ROOT = Path(__file__).resolve().parents[1]
 LIBS = ("lib/a.dart", "lib/b.dart", "lib/c.dart")
@@ -266,6 +271,16 @@ class GateBaseTest(unittest.TestCase):
             self.assertIn(b"no affected client tests", current.stderr)
             self.assertEqual(current_selector.returncode, 0, current_selector.stderr)
             self.assertEqual(current_selector.stdout, b"")
+
+    def test_server_affected_retries_only_the_failed_importer(self):
+        self.change_lib("server", "a")
+        self.change_lib("server", "b")
+        a, b = "test/a_test.dart", "test/b_test.dart"
+        result, calls = run_gate(self.repo, "server-affected", {b: "once"}, env=self.env)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(calls, [[a, b], [b]], result.stdout)
+        self.assertEqual(result.stdout.splitlines().count(
+            f"[run-tests] flaky (passed on retry): {b}"), 1, result.stdout)
 
     def test_server_selects_commit_range_only_with_configured_base(self):
         self.commit_range("server")

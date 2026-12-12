@@ -47,6 +47,13 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
    before landing adds nothing for one change. A rerun on the same `HEAD` after
    a green `*-affected` run selects only what changed since that run (the stamp
    lives in the worktree's git dir; `AFFECTED_FULL=1` selects everything again).
+   `server-affected`, `server-unit` and `client-affected` retry only the
+   failing test files once, after all initial batches finish. If they all
+   pass on retry, the gate passes. The original Dart or Flutter failure lines
+   stay in the output, followed by `[run-tests] flaky (passed on retry): <file>`
+   for each recovered file (package-relative path). A repeat failure keeps
+   the gate red. Timeouts and failures that name no test file fail the gate
+   without a retry.
 4. **Test temp files stay in RAM, never on disk.** Every test file compiles to
    a full kernel: client ~184 MB (deleted right after its test, so a full
    client run peaks at about -j × 184 MB but writes ~220 GB in total), server
