@@ -16,12 +16,18 @@ import 'dev_evidence_test_support.dart';
 import 'dev_mcp_pg_fixture.dart';
 
 Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
+  // Discovery is read-only. Reuse the default router instead of cold-starting
+  // a Dart subprocess inside each test's timeout.
+  late DevMcpRouterFixture router;
+  setUpAll(() async {
+    router = await DevMcpRouterFixture.start();
+  });
+
   test(
     'only QA discovery advertises a dedicated Blocked participant fixture',
     () async {
       expectNoProductionParticipantBlockedWriter();
       const name = 'dev_participant_blocked';
-      final router = await DevMcpRouterFixture.start();
       final token = (await fixture().issue(scopes: authorizeScopes)).access;
       expect(
         listedMcpToolNames(await listMcpTools(router.production, token)),
@@ -57,7 +63,6 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
   test(
     'developer schemas require a puppet and public discovery omits dev tools',
     () async {
-      final router = await DevMcpRouterFixture.start();
       final token = (await fixture().issue(scopes: authorizeScopes)).access;
       final publicTools = listedMcpTools(
         await listMcpTools(router.production, token),
@@ -92,7 +97,6 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
   test(
     'only QA discovery advertises closure expiry and requires actor and Request',
     () async {
-      final router = await DevMcpRouterFixture.start();
       final token = (await fixture().issue(scopes: authorizeScopes)).access;
       expect(
         listedMcpToolNames(await listMcpTools(router.production, token)),
@@ -119,7 +123,6 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
   test(
     'QA closure mode discovery advertises lapse and early close as optional choices',
     () async {
-      final router = await DevMcpRouterFixture.start();
       final tools = listedMcpTools(await router.post('tools/list'));
       final expiry = tools.singleWhere(
         (tool) => tool['name'] == devClosureExpireTool,
@@ -136,7 +139,6 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
   test(
     'QA discovery describes the Request deadline advancement arguments',
     () async {
-      final router = await DevMcpRouterFixture.start();
       final tools = listedMcpTools(await router.post('tools/list'));
       final deadline = tools.where(
         (tool) => tool['name'] == 'dev_request_deadline_advance',
@@ -168,19 +170,19 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
   test(
     'only developer discovery advertises read-only evidence tools',
     () async {
-      final router = await DevMcpRouterFixture.start(
+      final evidenceRouter = await DevMcpRouterFixture.start(
         qaAuthToken: evidenceQaToken,
       );
       final token = (await fixture().issue(scopes: authorizeScopes)).access;
       final names = [devEmailLatestTool, devNotificationsRenderedTool];
       final public = listedMcpToolNames(
-        await listMcpTools(router.production, token),
+        await listMcpTools(evidenceRouter.production, token),
       );
       expect(public, contains(overviewTool));
       for (final name in names) {
         expect(public, isNot(contains(name)));
       }
-      final developer = listedMcpTools(await router.post('tools/list'));
+      final developer = listedMcpTools(await evidenceRouter.post('tools/list'));
       expect(
         developer
             .where((tool) => names.contains(tool['name']))
@@ -202,7 +204,6 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
     },
   );
   test('QA Post expiry discovery requires only actor and Post IDs', () async {
-    final router = await DevMcpRouterFixture.start();
     final tools = listedMcpTools(await router.post('tools/list'));
     final expiry = tools.where((tool) => tool['name'] == 'dev_post_expire');
     expect(expiry, hasLength(1), reason: 'QA clients can discover Post expiry');
@@ -220,7 +221,6 @@ Future<void> main() => McpPgFixture.register('dev_discovery', (fixture) {
   test(
     'QA discovery describes account erasure as destructive and ID-only',
     () async {
-      final router = await DevMcpRouterFixture.start();
       final tools = listedMcpTools(await router.post('tools/list'));
       final erase = tools.where((tool) => tool['name'] == 'dev_user_erase');
       expect(
