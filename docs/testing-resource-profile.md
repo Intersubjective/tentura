@@ -25,7 +25,10 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
    Client files with `pg`-tagged tests need both locks. Generated CI bundles
    also take both because they can import tagged suites. `client-files`
    keeps the whole selected VM batch together when it contains any of these
-   files, so filters and shard options keep their original selection.
+   files, so filters and shard options keep their original selection. The
+   localization cleanup audit cold-links the client with the Dart analyzer;
+   run it alone before the parallel VM batch in local runs without explicit
+   Flutter options, keeping its normal timeout and checks.
 3. **Tiered verification** (Alloy and by hand):
 
    | When | Server | Client |
