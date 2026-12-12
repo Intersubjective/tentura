@@ -1,0 +1,82 @@
+# Field before the redesign · Chrome walkthrough
+
+**The hardest part of Field is keeping track of what a tap will change.** A chip can remove objects, dim them or switch to another layout. A tap on a person opens a mixture of profile settings, notes and content. Finishing an arrangement can reveal more arrangement tools. The first design decision should be which task the user is doing at each step.
+
+This is an expert walkthrough of the current application. Priorities are hypotheses to test with people. No user study or task-time measurements were conducted.
+
+## Scope and evidence
+
+Local 7.87.3 at `f6f04d99a`, Russian Chrome, Playwright and Chrome DevTools Protocol, Flutter debug. The Field and graph sources matched `ec18c2198`. Main windows were 1440×900 with a mouse and 375×667 with touch emulation, DPR 1 and page scale 1. The browser was refreshed after viewport configuration. Additional QA accounts supplied an empty network, an existing help offer, a forwarded Request and a Post. All screenshots in this directory show the existing UI. [Desktop](d-start.png) · [Phone](m-mobileFit.png).
+
+The [B2 theme](https://github.com/Intersubjective/tentura/issues/1392), [shared components](https://github.com/Intersubjective/tentura/issues/1399) and [Field restyle](https://github.com/Intersubjective/tentura/issues/1393) cover visual treatment. The decisions below concern navigation, information priority and what persists across transitions. Reuse the search and return behaviour planned for [People](https://github.com/Intersubjective/tentura/issues/1383).
+
+## Four journeys to use as design tests
+
+### 1. Find a person and see what they need
+
+On the phone, three rows precede the map. The map begins at y=160 and the bottom navigation at y=587. The remaining 427 px also contain camera controls, group labels and sometimes the first-use hint. The hint covers the bottom Request. [Dismissing it](m-fitAfter.png) reveals the Request but leaves the start of two names outside the screen. A second Request is represented by “ещё 1”. The number could mean another person or another Request until it is expanded.
+
+[Tap a person](m-mPerson.png) → [expand](m-mPersonFull.png) → scroll through trust, tags, and a private note → [find materials and Profile](m-peerLast.png) → [open Profile](m-profile.png). The identity and close control scroll away. Pin stays available throughout. The profile repeats much of the panel.
+
+**Try first** — keep the name, relationship and profile link in a stable header. Show this person’s current Requests and Posts directly below. If there are none, say so and offer the most useful next action. Give access to contact management through the existing profile. Keep pin and other map-specific actions in the selected object’s menu. Use a count with a noun for a collapsed group.
+
+### 2. Open a Request, understand the connection, return to where you were
+
+[First stop](m-start.png) → [expanded](m-expand.png). The first stop spends room on an unspecified date while Open is below the visible panel. For another person’s Request, [Edit help offer](o-ret.png) leads to [another Edit help offer](o-edited.png). The two controls promise the same action.
+
+[Expand the group](m-more.png) → select a Request → expand and [scroll to the avatars](m-fullScroll.png) → [People](m-throughReady.png) → [forwarding graph](m-forwardGraph.png). Returning twice left the [expanded preview over a tiny graph](m-stable.png). After dismissal the [map still showed dots](m-phoneBack.png). A recipient’s [Show on the Field](h-req.png) instead returned to the [ordinary map](h-tree2.png) twice.
+
+**Try first** — offer Open at the first stop. Show who needs what and the most useful available detail. Omit absent values. Put the reason this object is visible in words next to the relevant connection. Distinguish opening the full forwarding graph from highlighting a path here. On return restore selection, camera, sheet position and scroll. If the object is gone, explain and return to the nearest surviving context.
+
+### 3. Narrow the field and change perspective
+
+[List search with tag grouping](m-listQuery.png) → [Map](m-switchMap.png) → [List](m-switchBack.png) lost the query and grouping. The desktop map search also returned a Request despite its person-specific label. [People tags](d-tags.png) showed four mutual contacts, but the [automatic tag](d-lens.png) and [focused view](d-tagView.png) both counted zero. The [filter sheet](m-mFilter.png) separately controls participation, place, date and activity.
+
+**Try first** — give both views the same search entry and explicit result types. Keep the list’s query, grouping and scroll when switching. Use one filter entry with an active count and a visible reset. Separate “show only” from “highlight on the map”. Let people inspect matches before entering a temporary tag layout. Keep tag creation and editing out of the default filter row. Distinguish no contacts, no matches and all layers hidden.
+
+### 4. Organise people or send something to them
+
+[Phone arrangement](m-mobileArrange.png) → [fit](m-arrFit.png) → [select two](m-arrTaps.png) → [Done](m-settled.png). More layout tools appear **after** Done. On desktop [box selection](d-boxReal.png) leads to a [sector editor](d-sectorAngle.png) with draggable handles, angle and rotation controls. It is powerful but assumes the user knows which mode exposes it.
+
+The [Request](d-newReq.png) and [Post](d-newPost.png) creation flows use a spatial radius to preselect people. Dragging its handle changed five recipients to zero. A contact tag then selected four. A radius change can therefore affect who receives a later send. No message was sent.
+
+**Try first** — keep touch panning in browse mode, as intended by [#938](https://github.com/Intersubjective/tentura/issues/938). Use a single selection toolbar with named actions and a clear exit. Make sector geometry an advanced option inside arrangement. Separate changes to personal layout from choosing recipients. Let users start from an explicit list of names, opt into radius selection, review the final recipients and return without losing a draft.
+
+## Proposed information hierarchy to test
+
+| State | Phone | Desktop |
+| --- | --- | --- |
+| Browse | One row for search, view, filters and more. Keep a single recovery control when the map is off-centre. Reuse the app’s creation entry where it is already present. | Keep direct access to search, Map/List and filters. Keep box selection and shortcuts. Reveal extra camera tools when needed. |
+| Inspect | A short first stop with identity, relevant action and an obvious route to details. Preserve a visible strip of map when expanded. | Reserve a side panel. Keep its header stable and keep the selected node outside the panel. |
+| Narrow | Open one sheet. Indicate the active scope on return and offer Clear. | Use the same filter meanings in an anchored panel. Allow quick repeated changes. |
+| Arrange | Replace browse controls with selection and editing actions. Provide Undo and one exit. | Keep precise drag and keyboard actions, including a way to cancel a preview. |
+| Create | Make the object type and recipients explicit. Put spatial selection behind a deliberate choice. | Keep optional map selection alongside a persistent recipient list. |
+
+Retain the accessible List, the selected connection highlight, reversible actions and the separation between browsing and moving nodes. Remove the permanent drag lesson, duplicated profile editing, empty metadata and persistent empty filter rows from the main journey before considering new controls.
+
+## QA register
+
+| Link | Finding |
+| --- | --- |
+| [#1549](https://github.com/Intersubjective/tentura/issues/1549) | automatic tag shows zero people despite matching people on the map |
+| [#1550](https://github.com/Intersubjective/tentura/issues/1550) | «Show on the Field» drops the forward tree when invoked from an open Request preview |
+| [#1551](https://github.com/Intersubjective/tentura/issues/1551) | Field web: backdrop eviction throws “Cannot dispose an image that has already been disposed” |
+| [#1552](https://github.com/Intersubjective/tentura/issues/1552) | returning from the forwarding graph leaves the phone map at dot scale |
+| [#1553](https://github.com/Intersubjective/tentura/issues/1553) | Map → List round trip loses the search text and group-by-tags selection |
+| [#1554](https://github.com/Intersubjective/tentura/issues/1554) | Field on phones: the person preview prioritises Pin over the person’s content and profile |
+| [#1555](https://github.com/Intersubjective/tentura/issues/1555) | Field on phones: Request preview has no visible Open action at the first stop |
+| [#1556](https://github.com/Intersubjective/tentura/issues/1556) | «Edit help offer» opens the Request overview and requires a second Edit action |
+| [#1557](https://github.com/Intersubjective/tentura/issues/1557) | Fit all still cuts off the start of names at the left edge on phones |
+| [#1558](https://github.com/Intersubjective/tentura/issues/1558) | Arranging hint overlaps the collapse control for an expanded Request group |
+| [#1559](https://github.com/Intersubjective/tentura/issues/1559) | Field on phones: leaving Arranging exposes extra arrangement actions for the same selection |
+
+Keyboard focus also moved to [Skip to content behind the creation menu](d-keyTab.png) after ArrowDown and Tab. Tracked by [#1521](https://github.com/Intersubjective/tentura/issues/1521).
+
+## Coverage and limits
+
+- Exercised pan, wheel, pinch, fit, centre, legend, minimap visibility, group expansion, node selection, the five visibility toggles, combined filters and reset. Checked empty, grouped and ungrouped lists, missing and matching search results, tag visibility modes, and return navigation.
+- Exercised the person panel, materials tabs, personal-tag dialog, profile, recipient picker, existing offer, Request and Post previews, participation and forwarding navigation. Checked [hide](d-hide.png) and [undo](d-restored.png), pin and unpin. Checked creation from the toolbar and a long press, radius changes, recipient chips and both blank draft editors.
+- Exercised mouse box selection, touch selection, bulk tag picker, sector handles, clockwise and counterclockwise rotation, angle slider, cancel, layout history and rearrange preview. Did not overwrite favourites, reset saved positions or commit a bulk rearrangement.
+- No invitations, publishing, changes to trust, contact imports, edits to others’ records or outgoing offers. Physical keyboards on phones, screen readers, offline recovery, live changes, dense graphs and actual user comprehension remain unverified. Touch emulation does not model an OS keyboard. Do not treat these observations as exhaustive coverage.
+
+For the next round, ask participants to find a person’s latest Request, explain why they can see it, return from a forwarding path, and arrange two people without sending anything. Record first action, wrong turns, unexpected state changes, help needed and completion. Compare the same accounts and graph density on both surfaces.
