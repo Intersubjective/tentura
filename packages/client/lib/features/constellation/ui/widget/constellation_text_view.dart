@@ -53,8 +53,39 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
   final PeopleTagsCase? _peopleTags = GetIt.I.isRegistered<PeopleTagsCase>()
       ? GetIt.I<PeopleTagsCase>()
       : null;
-  String _query = '';
+  String get _query => _search.text;
   bool _groupByTags = false;
+
+  // The map unmounts the list to avoid running pin layouts offstage.
+  // Keep the controls in the route's bucket alongside the scroll position.
+  late final _controlsKey = (
+    'constellation.text.controls',
+    context.read<ConstellationCubit>().viewerId,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    final saved = PageStorage.maybeOf(context)?.readState(
+      context,
+      identifier: _controlsKey,
+    );
+    if (saved case (final String query, final bool grouped)) {
+      _search.text = query;
+      _groupByTags = grouped;
+    }
+  }
+
+  void _updateControls({bool? grouped}) {
+    setState(() {
+      if (grouped != null) _groupByTags = grouped;
+    });
+    PageStorage.maybeOf(context)?.writeState(
+      context,
+      (_query, _groupByTags),
+      identifier: _controlsKey,
+    );
+  }
 
   @override
   void dispose() {
@@ -346,11 +377,11 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                             icon: const Icon(Icons.close),
                             onPressed: () {
                               _search.clear();
-                              setState(() => _query = '');
+                              _updateControls();
                             },
                           ),
                       ],
-                      onChanged: (value) => setState(() => _query = value),
+                      onChanged: (_) => _updateControls(),
                     ),
                   ),
                   if (store != null) ...[
@@ -359,8 +390,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                       key: const Key('constellation.text.group_by_tags'),
                       label: Text(l10n.constellationListGroupByTags),
                       selected: _groupByTags,
-                      onSelected: (value) =>
-                          setState(() => _groupByTags = value),
+                      onSelected: (value) => _updateControls(grouped: value),
                     ),
                   ],
                 ],
