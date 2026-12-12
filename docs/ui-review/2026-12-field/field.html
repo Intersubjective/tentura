@@ -555,11 +555,87 @@
       transform: translate(-50%, -50%);
       white-space: nowrap;
     }
+    .art {
+      position: static;
+      display: block;
+      width: 40px;
+      height: 40px;
+      flex: none;
+      pointer-events: none;
+    }
+    .portrait {
+      border-radius: 50%;
+    }
+    .cover {
+      border-radius: 9px;
+    }
+    .node b .art {
+      width: 100%;
+      height: 100%;
+    }
+    .node.me b {
+      border-color: var(--accent);
+    }
+    .node.me:disabled {
+      opacity: 1;
+    }
+    .node.request {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .request small {
+      display: block;
+      font-size: 12px;
+    }
+    .item span,
+    aside h2,
+    aside .title {
+      flex: 1;
+    }
+    #detail h2 {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 760px) {
+      .node.request {
+        padding: 5px 7px;
+        gap: 5px;
+        font-size: 13px;
+      }
+      .node.request .art {
+        width: 31px;
+        height: 34px;
+      }
+      .node.request small {
+        font-size: 11px;
+      }
+      aside .row {
+        gap: 5px;
+      }
+      aside .title small {
+        font-size: 12px;
+      }
+      #detail .row {
+        gap: 5px;
+        padding: 10px;
+      }
+      #detail .art,
+      aside .art {
+        width: 36px;
+        height: 36px;
+      }
+    }
   </style>
   <header>
     <h1>Поле</h1>
     <button id="find"></button><button id="switchView"></button>
-    <input type="search" id="query" placeholder="Люди и запросы" aria-label="Поиск по людям и запросам" />
+    <input
+      type="search"
+      id="query"
+      placeholder="Люди, запросы и посты"
+      aria-label="Поиск по людям, запросам и постам"
+    />
     <button id="accept">Готово</button>
     <nav><button id="showMap">Карта</button><button id="showList">Список</button></nav>
     <button id="filters" class="outline">Фильтры</button>
@@ -569,7 +645,7 @@
     <button class="tag" id="tag">Друзья · 2</button>
     <button id="place" class="outline">На карту</button>
     <button id="undo" disabled>Отменить</button>
-    <small>Перетащите тег, чтобы собрать Лену и Сашу рядом.</small>
+    <small>Перетащите тег, чтобы сблизить Лену и Сашу.</small>
   </div>
   <main>
     <section id="space" aria-label="Поле">
@@ -593,6 +669,7 @@
     </div>
     <label><input id="people" type="checkbox" checked />Люди</label>
     <label><input id="requests" type="checkbox" checked />Запросы</label>
+    <label><input id="posts" type="checkbox" checked />Посты</label>
     <label><input id="friends" type="checkbox" />Только друзья и их запросы</label>
     <div class="row between">
       <button id="clear">Сбросить</button><button id="apply" class="primary">Применить</button>
@@ -669,7 +746,7 @@
       expanded = false,
       asList = false,
       editing = false,
-      scope = [true, true, false],
+      scope = [true, true, true, false],
       point = null,
       historyStack = [],
       zoom = 1,
@@ -677,7 +754,7 @@
     const matches = (i) =>
       i > 0 &&
       scope[+(i >= 5)] &&
-      (!scope[2] || [1, 2].includes(i >= 5 ? nodes[i][3] : i)) &&
+      (!scope[3] || [1, 2].includes(i >= 5 ? nodes[i][3] : i)) &&
       nodes[i][0].toLowerCase().includes($("#query").value.trim().toLowerCase());
     const description = (i) =>
       i >= 5
@@ -688,15 +765,116 @@
     const card = (i) =>
       '<button class="item" data-id="' +
       i +
-      '"><span>' +
+      '">' +
+      thumb(i) +
+      "<span>" +
       nodes[i][0] +
       "<small>" +
       description(i) +
       "</small></span>›</button>";
     // The demo only contains readable Requests and disclosed admitted helpers.
     // 0 is the viewer. A Request occurs once, even when both people work on it.
+    // Original inline illustrations keep this example standalone and offline.
+    function picture(markup, cls) {
+      return '<svg class="art ' + cls + '" aria-hidden="true" viewBox="0 0 64 64">' + markup + "</svg>";
+    }
+    function portrait(i) {
+      const [skin, hair, shirt] = [
+        ["#efb58a", "#3e2e33", "#1d645e"],
+        ["#ffcc9e", "#903e28", "#a4452f"],
+        ["#bc7f5a", "#372324", "#443765"],
+        ["#ffd6ad", "#55322f", "#245b97"],
+        ["#ebaa7c", "#6d4631", "#91394f"],
+      ][i];
+      const fringe = [
+        "M14 30Q8 4 32 6Q55 3 50 31L43 19Q28 25 19 21Z",
+        "M15 37Q6 13 25 8Q46 0 51 24L48 35Q44 19 31 16Q25 23 16 26Z",
+        "M14 29Q6 19 14 15Q12 6 22 8Q27 0 35 6Q43 1 46 10Q57 11 51 29L45 20Q30 24 19 20Z",
+        "M14 36Q10 10 31 9Q56 8 49 34L43 20L40 25L38 19L35 25H19Z",
+        "M15 29Q9 17 19 12L14 10Q32 0 48 13L52 28L44 18L19 21Z",
+      ][i];
+      return picture(
+        '<rect width="64" height="64" fill="' +
+          nodes[i][4] +
+          '"/>' +
+          (i === 1 || i === 3 ? '<ellipse cx="32" cy="33" rx="21" ry="25" fill="' + hair + '"/>' : "") +
+          (i === 3 ? '<circle cx="40" cy="9" r="10" fill="' + hair + '"/>' : "") +
+          '<path fill="' +
+          shirt +
+          '" d="M5 68Q8 48 32 48T59 68"/><g fill="' +
+          skin +
+          '"><rect x="26" y="41" width="12" height="13" rx="5"/><circle cx="16" cy="32" r="4"/><circle cx="48" cy="32" r="4"/><ellipse cx="32" cy="30" rx="16" ry="19"/></g><path fill="' +
+          hair +
+          '" d="' +
+          fringe +
+          '"/>' +
+          (i === 2 || i === 4
+            ? '<path fill="' + hair + '" d="M16 33Q24 46 32 38Q40 46 48 33Q46 51 32 51Q18 51 16 33"/>'
+            : "") +
+          '<g fill="#382726"><circle cx="25" cy="31" r="1.7"/><circle cx="39" cy="31" r="1.7"/></g><path d="M28 40Q32 43 36 40" fill="none" stroke="' +
+          (i === 2 || i === 4 ? "#fff" : "#9f463c") +
+          '" stroke-width="1.6" stroke-linecap="round"/>' +
+          (i === 0 || i === 3
+            ? '<g fill="none" stroke="#382726" stroke-width="1.6"><circle cx="25" cy="31" r="6"/><circle cx="39" cy="31" r="6"/><path d="M31 31h2"/></g>'
+            : ""),
+        "portrait",
+      );
+    }
+    function cover(kind) {
+      const drawings = {
+        books:
+          '<rect width="64" height="64" fill="#bedbd0"/><path fill="#407063" d="M0 50L64 36V64H0Z"/><g transform="rotate(-9 32 32)">' +
+          ["#295478", "#bc5437", "#d78927"]
+            .map(
+              (c, i) =>
+                '<g transform="translate(' +
+                (8 + i * 3) +
+                " " +
+                (41 - 13 * i) +
+                ')"><rect width="' +
+                (47 - i * 3) +
+                '" height="13" rx="3" fill="' +
+                c +
+                '"/><path fill="#fff3d4" d="M8 3H44V10H8Q4 6 8 3Z"/></g>',
+            )
+            .join("") +
+          "</g>",
+        plants:
+          '<rect width="64" height="64" fill="#f3ddb5"/><path fill="#287767" d="M31 42Q37 14 9 10Q10 34 29 31L30 44M33 35Q33 10 55 6Q55 31 36 29L34 44"/><path fill="#b14e31" d="M15 36H50L45 60H20Z"/><path fill="#e28351" d="M12 32H53V40H12Z"/>',
+        lake: '<rect width="64" height="64" fill="#f1c099"/><circle cx="43" cy="19" r="10" fill="#fff3bc"/><path d="M0 32L20 9L46 37L60 22L74 41H0Z" fill="#637b87"/><path d="M0 24L22 40L38 29L64 41V64H0Z" fill="#2c5751"/><path d="M0 42H64V64H0Z" fill="#5198aa"/><path d="M36 46H54M31 51H46M39 56H51" stroke="#fff1d2" stroke-width="2"/>',
+      };
+      return kind ? picture(drawings[kind], "cover") : "";
+    }
+    const thumb = (i) => (i < 5 ? portrait(i) : cover(work[i - 5].cover));
+    const posts = [
+      {
+        title: "Утро у озера",
+        author: 1,
+        cover: "lake",
+        text: "После похода остались фотографии. Делюсь с нашей группой.",
+      },
+      { title: "Встречаемся у причала", author: 3, text: "В субботу в десять. Возьмите термосы." },
+    ];
+    function postCard(post) {
+      return (
+        '<button class="item" data-post="' +
+        posts.indexOf(post) +
+        '">' +
+        cover(post.cover) +
+        "<span>" +
+        post.title +
+        "<small>Пост · " +
+        nodes[post.author][0] +
+        " · Вы получатель</small></span>›</button>"
+      );
+    }
+    function personPosts(i) {
+      const visible = posts.filter((p) => p.author === i);
+      return visible.length ? "<h3>Посты для вас</h3>" + visible.map(postCard).join("") : "";
+    }
+
     const work = [
-      { title: nodes[5][0], author: 1, helpers: [], body: nodes[5][4] },
+      { title: nodes[5][0], cover: "books", author: 1, helpers: [], body: nodes[5][4] },
       { title: nodes[6][0], author: 2, helpers: [0, 1, 3], body: nodes[6][4] },
       {
         title: "Найти репетитора",
@@ -706,6 +884,7 @@
       },
       {
         title: "Перевезти рассаду",
+        cover: "plants",
         author: 4,
         helpers: [1],
         body: "В пятницу нужно отвезти рассаду в школьный сад.",
@@ -735,7 +914,9 @@
       return (
         '<button class="item" data-work="' +
         work.indexOf(w) +
-        '"><span>' +
+        '">' +
+        cover(w.cover) +
+        "<span>" +
         w.title +
         "<small>" +
         subtitle(w, i) +
@@ -762,7 +943,10 @@
       const all = personWork(i),
         shared = all.filter((w) => together(w, i));
       if (!all.length) return "<small>Нет доступных запросов</small>";
-      const total = '<button id="allWork" class="outline">Все запросы · ' + all.length + "</button>";
+      const total =
+        all.length === 1
+          ? ""
+          : '<button id="allWork" class="outline">Все запросы · ' + all.length + "</button>";
       if (!shared.length)
         return (
           '<div class="row"><button id="allWork" class="related">Запросы · ' +
@@ -776,14 +960,15 @@
             '">' +
             shared[0].title +
             " ›</button>"
-          : '<button class="related" id="sharedWork">' + shared.length + " запроса ›</button>";
+          : '<button class="related" id="sharedWork">' + shared.length + " общих ›</button>";
       return '<div class="row">' + action + total + "</div>";
     }
     let backTo = null;
-    function modal(title, content, back = false) {
+    function modal(title, content, back = false, art = "") {
       detail.innerHTML =
         '<div class="row between">' +
         (back ? '<button id="returnWork" aria-label="Назад">←</button>' : "") +
+        art +
         '<h2 id="detailTitle">' +
         title +
         '</h2><button id="dismiss" aria-label="Закрыть подробности">' +
@@ -801,6 +986,8 @@
       modal(
         nodes[selected][0] + " · " + label,
         "<small>Только доступные вам запросы</small>" + groups(selected, shared),
+        false,
+        portrait(selected),
       );
       detail.dataset.view = shared ? "shared" : "all";
     }
@@ -823,6 +1010,7 @@
             : "") +
           card(w.author),
         !!backTo,
+        cover(w.cover),
       );
       detail.dataset.view = "request";
     }
@@ -834,7 +1022,13 @@
       backTo = null;
       modal(
         nodes[selected][0],
-        "<small>" + description(selected) + "</small><p>Вы доверяете друг другу.</p>" + groups(selected),
+        "<small>" +
+          description(selected) +
+          "</small><p>Вы доверяете друг другу.</p>" +
+          groups(selected) +
+          personPosts(selected),
+        false,
+        portrait(selected),
       );
       detail.dataset.view = "profile";
     }
@@ -851,9 +1045,16 @@
           ? '<button class="related" data-id="' + related + '">Автор · ' + nodes[related][0] + "</button>"
           : "";
         const profile = shared.length ? '<button id="open">Профиль</button>' : "";
-        const subtitle = shared.length ? "Вместе с вами" : description(i);
+        const subtitle =
+          shared.length === 1 && shared[0].author === i
+            ? "Вы помогаете автору"
+            : shared.length
+              ? "Вместе с вами"
+              : description(i);
         panel.innerHTML =
-          '<div class="row"><div class="title"><h2>' +
+          '<div class="row">' +
+          thumb(i) +
+          '<div class="title"><h2>' +
           n[0] +
           "</h2><small>" +
           subtitle +
@@ -868,7 +1069,9 @@
         return;
       }
       panel.innerHTML =
-        '<div class="row"><h2>' +
+        '<div class="row">' +
+        thumb(i) +
+        "<h2>" +
         n[0] +
         '</h2><button id="close">Закрыть</button></div><small>' +
         description(i) +
@@ -885,7 +1088,7 @@
               : "Запрос доступен в поле благодаря взаимной видимости с автором.") +
             "</p>" +
             card(related)
-          : groups(i));
+          : groups(i) + personPosts(i));
       panel.scrollTop = 0;
     }
     function draw() {
@@ -908,7 +1111,7 @@
       $("#bar").hidden = !editing;
       $("#place").textContent = point ? "Убрать" : "На карту";
       $("#undo").disabled = !historyStack.length;
-      const filtered = !scope[0] || !scope[1] || scope[2];
+      const filtered = !scope[0] || !scope[1] || !scope[2] || scope[3];
       tool(
         "#filters",
         "filter",
@@ -924,9 +1127,14 @@
         .slice(2)
         .filter(
           (w) =>
-            scope[1] && (!scope[2] || w.author <= 2) && w.title.toLowerCase().includes(query.toLowerCase()),
+            scope[1] && (!scope[3] || w.author <= 2) && w.title.toLowerCase().includes(query.toLowerCase()),
         );
-      const count = ids.length + extra.length;
+      const shownPosts = posts.filter(
+        (p) =>
+          scope[2] && (!scope[3] || p.author <= 2) && p.title.toLowerCase().includes(query.toLowerCase()),
+      );
+      const more = extra.length + shownPosts.length;
+      const count = ids.length + more;
       const prefix = mobile.matches && query ? "«" + query + "» · " : "";
       $("#status").textContent = editing
         ? "Расстановка · только для вас"
@@ -937,15 +1145,16 @@
           : prefix +
             (!count
               ? "Нет совпадений"
-              : extra.length
-                ? "На карте " + ids.length + " · ещё " + extra.length + " в списке"
+              : more
+                ? "На карте " + ids.length + " · ещё " + more + " в списке"
                 : "На карте " + ids.length);
-      $("#moreResults").hidden = editing || asList || !extra.length || !!ids.length;
+      $("#moreResults").hidden = editing || asList || !more || !!ids.length;
       list.style.paddingTop = mobile.matches && query ? "30px" : "";
       if (asList) {
         list.innerHTML =
-          ids.map(card).join("") + extra.map((w) => workRow(w, null)).join("") ||
-          "Нет совпадений. Измените поиск или фильтры.";
+          ids.map(card).join("") +
+            extra.map((w) => workRow(w, null)).join("") +
+            shownPosts.map(postCard).join("") || "Нет совпадений. Измените поиск или фильтры.";
         return;
       }
       const w = map.clientWidth,
@@ -979,12 +1188,13 @@
         pos[5][1] = Math.max(54 + pan[1], pos[5][1]);
         pos[1][1] = Math.max(pos[5][1] + 76, pos[1][1]);
         pos[2][1] = Math.min(pos[6][1] - 76, pos[2][1]);
-        pos[5][0] = Math.max(78 + pan[0], pos[5][0]);
+
         pos[6][0] = Math.min(w - 78 + pan[0], pos[6][0]);
       }
+      if (mobile.matches && zoom === 1) pos[5][0] = Math.max(87 + pan[0], pos[5][0]);
       if (!panel.hidden && mobile.matches && pan[0] === 0 && pan[1] === 0) {
         const [x, y] = pos[selected];
-        const margin = selected >= 5 ? 76 : 40;
+        const margin = selected === 5 ? 87 : selected >= 5 ? 76 : 40;
         const shiftX = Math.min(w - margin, Math.max(margin, x)) - x;
         const shiftY = Math.min(h - 48, Math.max(54, y)) - y;
         for (const p of pos) {
@@ -1041,8 +1251,13 @@
           y +
           'px">' +
           (i >= 5
-            ? "<small>" + (mutual ? "Вместе с вами" : description(i)) + "</small>" + name
-            : '<b style="--tone:' + tone + '">' + name[0] + "</b><span>" + name + "</span>") +
+            ? thumb(i) +
+              "<div><small>" +
+              (mutual ? "Вместе с вами" : description(i)) +
+              "</small><div>" +
+              name +
+              "</div></div>"
+            : '<b style="--tone:' + tone + '">' + portrait(i) + "</b><span>" + name + "</span>") +
           "</button>";
       }
       map.innerHTML = '<svg aria-hidden="true">' + lines + "</svg>" + buttons;
@@ -1073,6 +1288,18 @@
       if (document.body.classList.contains("searching") && !e.target.closest("header")) searchMode(false);
       const target = e.target.closest("button");
       if (!target) return;
+      if (target.dataset.post !== undefined) {
+        const post = posts[+target.dataset.post];
+        backTo = detail.open ? { view: detail.dataset.view, scroll: detail.scrollTop } : null;
+        modal(
+          post.title,
+          "<small>Пост · Вы получатель</small><p>" + post.text + "</p>" + card(post.author),
+          !!backTo,
+          cover(post.cover),
+        );
+        detail.dataset.view = "post";
+        return;
+      }
       if (target.dataset.work !== undefined) {
         openWork(work[+target.dataset.work]);
         return;
@@ -1141,7 +1368,7 @@
           dialog.close();
           break;
         case "clear":
-          scope = [true, true, false];
+          scope = [true, true, true, false];
           $("#query").value = "";
           dialog.close();
           fit();

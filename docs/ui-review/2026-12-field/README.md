@@ -64,7 +64,7 @@ Retain the accessible List, the selected connection highlight, reversible action
 
 [Side-by-side phone walkthrough in Russian](compare.html) · Open this comparison from a checkout so the relative screenshots resolve.
 
-Download [field.html](field.html) and open it locally in Chrome. It is a standalone Russian interaction study with six sample objects and no server calls. Refresh after changing the emulated viewport. The application still uses its existing layout.
+Download [field.html](field.html) and open it locally in Chrome. It is a standalone Russian interaction study with four contacts, six Requests, two addressed Posts and no server calls. Refresh after changing the emulated viewport. The application still uses its existing layout.
 
 | Browse | Inspect | Arrange |
 | --- | --- | --- |
@@ -81,12 +81,27 @@ The phone header is 57 px tall including its divider. Search temporarily replace
 
 All six previews fit without internal scrolling at both phone sizes. Try opening «Отвезти книги» and scrolling the modal. Close stays visible and returns to the preview. Verify large text, real browser toolbars and the software keyboard separately.
 
-1. Find Лена and open her Request. Can you see what she needs, why it is visible and how to go back to her? On the phone the selection moves above the sheet. Desktop reserves space beside the map.
+1. Find Лена and open «Все запросы» → «Отвезти книги». Can you see what she needs, why it is visible and how to go back to her? On the phone the selection moves above the sheet. Desktop reserves space beside the map.
 2. Filter to friends, search for “лен” and switch between List and Map. Does the result stay predictable? Clear from the filter dialog.
 3. Choose «Расставить». Drag «Друзья» or choose «На карту». Move the label, undo, finish and return. Search and filters return after arranging. This study temporarily shows the whole network during arrangement. Check whether people expect their filters to continue applying.
 4. Compare finding the same action in today's always-visible tag strip. If people miss it in arrangement, test a shortcut from the tag filter before restoring another permanent row.
 
 The prototype concentrates on hierarchy and recovery. Its magnets snap to a central region to keep the example readable. It has no production layout engine, working app navigation, persistent data, live updates, Post editing, sending, bulk selection or pinch recogniser. Reload resets the demo. Test those paths in the running Flutter client.
+
+### Try different relationships
+
+Tap a person on the map or in List. The phone preview prioritises shared work. Desktop shows the groups in the side panel. Opening a Request from a group preserves a way back to that group and scroll offset.
+
+| Person | Scenario | Expected result |
+| --- | --- | --- |
+| [Лена](concept/375allWork.png) | Two authored Requests and three as an admitted helper. You help on one of the three. | «Собрать шкаф» opens directly. All five appear exactly once, grouped as one shared, two authored and two other Requests she helps with. |
+| [Оля](concept/320person3.png) | Two shared Requests with different roles and a third as a helper. | [Shared only](concept/375together.png) names the author and distinguishes helping the author from helping together. |
+| [Саша](concept/320person2.png) | You help with the person's sole Request. | Show the title directly. No redundant list button. |
+| [Иван](concept/320person4.png) | Two authored Requests, no shared work. | Open both from one count. No empty shared group. |
+
+The demo counts authors and admitted helpers as participants. It skips pending offers and forwards. It highlights relevant visible satellites without drawing new participation edges. Select List for all examples, including [optional thumbnails](concept/320mediaList.png). [Лена’s Post](concept/320post0.png) has a cover and [Оля’s Post](concept/375post1.png) has none. Both are explicitly addressed to the viewer. Posts are separate from Request totals. All illustrations are embedded in the HTML.
+
+**Implementation boundary.** [The existing person query](../../../packages/server/lib/data/repository/field_search_reader.dart#L44-L60) filters by author and readable IDs. The prototype assumes a separately authorised projection of visible participation. It must not infer a person's activities from their trust connection, expose hidden counts or widen the [Field payload](../../features/constellation.md#limitations-v1). [The visibility matrix](../../beacon-visibility-matrix.md) and [m0280](../../../packages/server/lib/data/database/migration/m0280.dart) distinguish access to involvement from discussion admission. The demo has no production permissions code.
 
 ## QA register
 
@@ -107,6 +122,8 @@ The prototype concentrates on hierarchy and recovery. Its magnets snap to a cent
 | [#1561](https://github.com/Intersubjective/tentura/issues/1561) | a successful drop can leave the magnet menu outside the phone screen |
 
 The screenshots document the baseline. This branch fixes #1551, #1553, #1560 and #1561. Retested in Chrome with a full refresh. Dragging directly and relocating the same magnet worked with both mouse and touch. The saved position survived reload.
+
+[Documentation discrepancy #1563](https://github.com/Intersubjective/tentura/issues/1563) tracks the trusted discovery rule. The documentation in this branch reflects m0280.
 
 Keyboard focus also moved to [Skip to content behind the creation menu](d-keyTab.png) after ArrowDown and Tab. Tracked by [#1521](https://github.com/Intersubjective/tentura/issues/1521).
 
