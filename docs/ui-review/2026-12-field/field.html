@@ -212,6 +212,9 @@
       top: 10px;
       left: 12px;
       max-width: 85%;
+      padding: 1px 5px;
+      border-radius: 6px;
+      background: #f2f7f5;
       pointer-events: none;
     }
     #list {
@@ -1313,15 +1316,16 @@
         box = node.getBoundingClientRect();
       // Keep the entire label clear of both the panel and floating controls.
       const margin = 12;
-      const shift = (low, high, min, max) => (low < min ? min - low : high > max ? max - high : 0);
-      const dx = shift(box.left, box.right, bounds.left + margin, bounds.right - margin);
-      let top = bounds.top + margin,
-        bottom = bounds.bottom - margin;
+      const shift = (low, high, min, max) =>
+        low < min ? min + margin - low : high > max ? max - margin - high : 0;
+      const dx = shift(box.left, box.right, bounds.left, bounds.right);
+      let top = bounds.top,
+        bottom = bounds.bottom;
       for (const id of ["#status", "#camera"]) {
         const r = $(id).getBoundingClientRect();
-        if (box.left + dx >= r.right + margin || box.right + dx <= r.left - margin) continue;
-        if (id === "#camera") bottom = Math.min(bottom, r.top - margin);
-        else top = Math.max(top, r.bottom + margin);
+        if (box.left + dx >= r.right || box.right + dx <= r.left) continue;
+        if (id === "#camera") bottom = Math.min(bottom, r.top);
+        else top = Math.max(top, r.bottom);
       }
       const dy = shift(box.top, box.bottom, top, bottom);
       if (!dx && !dy) return;

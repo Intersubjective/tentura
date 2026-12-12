@@ -72,14 +72,16 @@ Download [field.html](field.html) and open it locally in Chrome. It is a standal
 
 [Desktop with the selected person beside the map](concept/1440lena.png)
 
-The phone header is 57 px tall including its divider. Search temporarily replaces the header. The view button shows the destination. The bottom navigation is a static 76 px placeholder including the divider. Desktop retains the full search field and the two labelled view choices.
+The phone header is 57 px tall including its divider. Search temporarily replaces the header. Tap empty map space to hide the input and keep the query, or tap a result to inspect it directly. The view button shows the destination. The bottom navigation is a static 76 px placeholder including the divider. Desktop retains the full search field and the two labelled view choices.
 
 | Chrome viewport | Map height | Map height with preview | Details |
 | --- | --- | --- | --- |
 | [320×568](concept/320home.png) | 435 px | [322 px](concept/320lena.png) | [Long Request, scrolled](concept/320scroll.png) |
 | [375×667](concept/375home.png) | 534 px | [421 px](concept/375lena.png) | [Profile](concept/375pop.png) |
 
-All six previews fit without internal scrolling at both phone sizes. Try opening «Отвезти книги» and scrolling the modal. Close stays visible and returns to the preview. Verify large text, real browser toolbars and the software keyboard separately.
+All six previews fit without internal scrolling at both phone sizes. Tap a person to select them, then tap their avatar in the preview to open their profile. The avatar is also a keyboard button labelled «Открыть профиль». Try opening «Отвезти книги» and scrolling the modal. Close stays visible and returns to the preview. Verify large text, real browser toolbars and the software keyboard separately.
+
+**Camera check.** Select a visible person. Their neighbours should stay in place. Pan so the next selection will fall under the [phone sheet](concept/375follow.png) or [desktop panel](concept/1024follow.png). The graph slides just far enough to reveal the avatar and label, preserving scale, edges and magnet position relative to the nodes. Close to return to the original view. Panning or zooming manually cancels that return. Reduced motion skips the animation.
 
 1. Find Лена and open «Все запросы» → «Отвезти книги». Can you see what she needs, why it is visible and how to go back to her? On the phone the selection moves above the sheet. Desktop reserves space beside the map.
 2. Filter to friends, search for “лен” and switch between List and Map. Does the result stay predictable? Clear from the filter dialog.
