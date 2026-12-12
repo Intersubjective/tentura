@@ -497,6 +497,13 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
         );
       }
     },
+    'phantom capability label set' => () async {
+      await phantoms.setCapabilityLabels(
+        ownerId: owner,
+        id: phantom,
+        slugs: const ['transport'],
+      );
+    },
     'phantom delete' => () async {
       await phantoms.delete(ownerId: owner, id: phantom);
     },

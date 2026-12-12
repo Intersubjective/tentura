@@ -8,6 +8,7 @@ import 'package:tentura_root/consts.dart' show kTitleMaxLength, kTitleMinLength;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
+import 'package:tentura_server/domain/capability/capability_slug_validation.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
@@ -486,6 +487,31 @@ final class PhantomCase {
       );
       return null;
     }
+  }
+
+  Future<List<String>> capabilityLabels({
+    required String ownerId,
+    required String id,
+  }) async =>
+      await _repository.capabilityLabels(ownerId, id) ??
+      (throw const IdNotFoundException());
+
+  Future<bool> setCapabilityLabels({
+    required String ownerId,
+    required String id,
+    required List<String> slugs,
+  }) {
+    final validated = validateCapabilitySlugPayload(slugs);
+    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      final found = await _repository.replaceCapabilityLabels(
+        scope,
+        ownerId: ownerId,
+        id: id,
+        slugs: validated,
+      );
+      if (!found) throw const IdNotFoundException();
+      return true;
+    });
   }
 
   Future<bool> update({

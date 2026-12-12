@@ -95,6 +95,7 @@ const _sequences = <String, List<_Lock>>{
   'auto-tag prefs': [_actor],
   'phantom create': [_actor, ('phantom', 'new phantom', null)],
   'phantom batch create': [_actor, ('phantom', 'new phantoms', null)],
+  'phantom capability label set': [_actor, _phantom],
   'phantom delete': [_actor, _invites, _phantom],
   'phantom rename': [
     _actor,
@@ -428,6 +429,31 @@ void main() {
   });
 
   group('Scenarios for resource-sharing paths', () {
+    test(
+      'phantom capability label writes share owner and phantom locks with deletion',
+      () async {
+        const name = 'phantom capability label set';
+        final entries = (await _readPaths()).where(
+          (entry) => entry['name'] == name,
+        );
+        expect(
+          entries,
+          hasLength(1),
+          reason: 'Missing or duplicate path: $name',
+        );
+        expect(
+          _locks(
+            entries.single,
+          ).map((lock) => (lock['kind'], lock['target'], lock['when'])),
+          orderedEquals(_sequences[name]!),
+        );
+        final result = await _run('check', paths: null, scenarios: []);
+        final report = jsonDecode(result.out) as Map<String, Object?>;
+        final missing = _reportedPairs(report['missingPairs']);
+        expect(missing[_pairKey(name, 'phantom delete')], {'owner', 'phantom'});
+      },
+    );
+
     test(
       'the default gate lists and rejects every uncovered pair from its write table',
       () async {

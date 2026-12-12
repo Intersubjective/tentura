@@ -3,6 +3,7 @@ import 'package:graphql_schema2/graphql_schema2.dart';
 import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../person_note_fields.dart';
+import '../phantom_capability_label_fields.dart';
 import '../phantom_link_proposal_fields.dart';
 import '../phantom_tie_fields.dart';
 import 'query_beacon_display.dart';
@@ -77,6 +78,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryContact().all,
   const PersonNoteFields().read,
   const PersonNoteFields().search,
+  const PhantomCapabilityLabelFields().read,
   const PhantomLinkProposalFields().read,
   const PhantomLinkProposalFields().joinerReview,
   const PhantomTieFields().read,

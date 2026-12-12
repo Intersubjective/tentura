@@ -41,6 +41,7 @@ const _privateGraphOwnerColumns = {
   'person_auto_tag_pref': 'owner_id',
   // Later migrations, in registry order.
   'phantom': 'owner_id',
+  'phantom_capability_label': 'owner_id',
   'phantom_merge': 'owner_id',
   'phantom_tag_member': 'owner_id',
   'person_note': 'owner_id',

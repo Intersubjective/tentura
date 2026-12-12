@@ -173,6 +173,7 @@ const pathTable = <String, List<LockStep>>{
     _actor,
     (ResourceKind.phantom, 'new phantoms', null),
   ],
+  'phantom capability label set': [_actor, _phantom],
   'phantom delete': [_actor, _invites, _phantom],
   'phantom rename': [
     _actor,

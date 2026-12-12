@@ -441,6 +441,55 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
   }
 
   @override
+  Future<List<String>?> capabilityLabels(String ownerId, String id) async {
+    final row = await _database
+        .customSelect(
+          r'''
+SELECT ARRAY(
+  SELECT tag_slug FROM public.phantom_capability_label
+  WHERE phantom_id = p.id AND owner_id = p.owner_id ORDER BY tag_slug
+) AS slugs
+FROM public.phantom p WHERE p.id = $1 AND p.owner_id = $2
+''',
+          variables: [Variable.withString(id), Variable.withString(ownerId)],
+        )
+        .getSingleOrNull();
+    return row?.readWithType<List<String>>(PgTypes.textArray, 'slugs');
+  }
+
+  @override
+  Future<bool> replaceCapabilityLabels(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required List<String> slugs,
+  }) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    // Keep existing rows (including created_at) on retries and overlapping sets.
+    final rows = await _database.customWriteReturning(
+      r'''
+WITH owned AS (
+  SELECT id, owner_id FROM public.phantom WHERE id = $1 AND owner_id = $2 FOR UPDATE
+), removed AS (
+  DELETE FROM public.phantom_capability_label l USING owned p
+  WHERE l.phantom_id = p.id AND NOT (l.tag_slug = ANY($3::text[]))
+), added AS (
+  INSERT INTO public.phantom_capability_label (owner_id, phantom_id, tag_slug)
+  SELECT owner_id, id, unnest($3::text[]) FROM owned
+  ON CONFLICT (phantom_id, tag_slug) DO NOTHING
+)
+SELECT id FROM owned
+''',
+      variables: [
+        Variable.withString(id),
+        Variable.withString(ownerId),
+        Variable(slugs, PgTypes.textArray),
+      ],
+    );
+    return rows.isNotEmpty;
+  }
+
+  @override
   Future<bool> update(
     OwnerGraphScope scope, {
     required String ownerId,
