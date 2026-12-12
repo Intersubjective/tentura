@@ -150,22 +150,6 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
 class GateBaseTest(unittest.TestCase):
     SCRIPTS = ("run_tests.sh", "affected_tests.py", "ci_select_tests.py")
 
-    @staticmethod
-    def legacy_revision():
-        # Header comments do not mark the introduction of support. Follow
-        # first parents so the baseline for a merge is its prior mainline.
-        commits = subprocess.run(
-            [
-                "git", "log", "--first-parent", "--diff-merges=first-parent", "--reverse",
-                "--format=%H", "-G",
-                r"^[[:blank:]]*([^#[:blank:]].*)?ALLOY_GATE_BASE([^[:alnum:]_]|$)",
-                "HEAD", "--", "scripts/run_tests.sh", "scripts/affected_tests.py",
-            ],
-            cwd=ROOT, check=True, text=True, capture_output=True, timeout=30,
-        ).stdout.splitlines()
-        # While the feature is still uncommitted, HEAD is the legacy version.
-        return f"{commits[0]}^1" if commits else "HEAD"
-
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="tentura-affected-range-")
         self.addCleanup(temporary.cleanup)
@@ -262,6 +246,8 @@ class GateBaseTest(unittest.TestCase):
         )
 
     def test_client_selects_commit_range_only_with_configured_base(self):
+        # A remote-tracking ref behind HEAD must not become an implicit base.
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
         self.commit_range("client")
         current = self.dry_run("client")
         selector_command = ["python3", "scripts/affected_tests.py", "packages/client"]
@@ -274,18 +260,12 @@ class GateBaseTest(unittest.TestCase):
             self.assert_same_output(self.dry_run("client", ""), current)
             self.assert_same_output(self.command(selector_command, ""), current_selector)
         with self.subTest(base="unset"):
+            # With a clean working tree, the default HEAD comparison selects
+            # nothing. Assert the behavior, not a historical runner's logs.
             self.assert_selected(current, "flutter")
+            self.assertIn(b"no affected client tests", current.stderr)
             self.assertEqual(current_selector.returncode, 0, current_selector.stderr)
             self.assertEqual(current_selector.stdout, b"")
-            legacy = self.legacy_revision()
-            for name in ("run_tests.sh", "affected_tests.py"):
-                source = subprocess.run(
-                    ["git", "show", f"{legacy}:scripts/{name}"],
-                    cwd=ROOT, check=True, capture_output=True, timeout=30,
-                ).stdout
-                (self.repo / "scripts" / name).write_bytes(source)
-            self.assert_same_output(self.dry_run("client"), current)
-            self.assert_same_output(self.command(selector_command), current_selector)
 
     def test_server_selects_commit_range_only_with_configured_base(self):
         self.commit_range("server")
