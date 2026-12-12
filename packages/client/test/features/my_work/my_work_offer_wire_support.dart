@@ -21,9 +21,11 @@ import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_view/data/repository/coordination_repository.dart';
 import 'package:tentura/features/beacon_view/domain/use_case/beacon_view_case.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/my_work/data/repository/archive_repository.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/attention_case_factory.dart';
@@ -63,6 +65,7 @@ class DeskWireOffer {
     this.resolved = false,
     this.admitted = false,
     this.receiptCount = 1,
+    this.responseAt,
   });
 
   final Profile person;
@@ -72,6 +75,7 @@ class DeskWireOffer {
   final bool resolved;
   final bool admitted;
   final int receiptCount;
+  final String? responseAt;
 
   int get stake =>
       (admitted || (resolved && !backup)
@@ -123,6 +127,9 @@ class DeskOfferWireServer {
   bool admitted = false;
   bool viewerIsAuthor = true;
   bool failInit = false;
+  bool viewerOfferedHelp = false;
+  String updatedAt = _when;
+  String? archivedAt;
   bool? liveReceiptOverride;
   List<DeskWireOffer> offers = const [];
   final holds = <String, Completer<void>>{};
@@ -194,16 +201,43 @@ class DeskOfferWireServer {
         };
       case 'BeaconAdmittedHelpersRoster':
         return {'__typename': 'query_root', 'beacon_by_pk': _beacon()};
+      case 'BeaconArchive':
+        archivedAt = '2026-11-12T12:00:00Z';
+        return {
+          'insert_beacon_archived_one': {'beacon_id': offerDeskId},
+        };
+      case 'BeaconUnarchive':
+        archivedAt = null;
+        return {
+          'delete_beacon_archived': {'affected_rows': 1},
+        };
+      case 'MyWorkArchived':
+        return {
+          'archivedRows': [
+            if (archivedAt != null)
+              {'beacon': _beacon(), 'archived_at': archivedAt},
+          ],
+          'helpOfferedArchived': [
+            if (archivedAt != null && viewerOfferedHelp) _viewerOfferRow(),
+          ],
+        };
       case 'MyWorkInit':
         return {
           '__typename': 'query_root',
-          'authoredNonArchived': [if (viewerIsAuthor) _beacon()],
+          'authoredNonArchived': [
+            if (viewerIsAuthor && archivedAt == null) _beacon(),
+          ],
           'obligationBeacons': [
             if (!viewerIsAuthor && _hasLiveReceipt)
               {..._beacon(), 'beacon_archiveds': <Object>[]},
           ],
-          'helpOfferedNonArchived': <Object>[],
-          'archivedIdHints': <Object>[],
+          'helpOfferedNonArchived': [
+            if (viewerOfferedHelp && _viewerOfferIsCurrent) _viewerOfferRow(),
+          ],
+          'archivedIdHints': [
+            if (archivedAt != null)
+              {'beacon_id': offerDeskId, 'archived_at': archivedAt},
+          ],
         };
       case 'MyWorkAttention':
         return {
@@ -279,6 +313,27 @@ class DeskOfferWireServer {
     };
   }
 
+  // The live desk read can surface an offer before the independent personal
+  // archive read stops returning its stored row. Keep that overlap on the
+  // wire so the test can check that the user never sees two memberships.
+  bool get _viewerOfferIsCurrent {
+    final archive = archivedAt;
+    if (archive == null) return true;
+    final response = _offered
+        .singleWhere((offer) => offer.person.id == requestsTestViewerId)
+        .responseAt;
+    return response != null &&
+        DateTime.parse(response).isAfter(DateTime.parse(archive));
+  }
+
+  Map<String, dynamic> _viewerOfferRow() => {
+    ..._offer(
+      _offered.singleWhere((offer) => offer.person.id == requestsTestViewerId),
+      v2: false,
+    ),
+    'beacon': {..._beacon(), 'forward_edges': <Object>[]},
+  };
+
   Map<String, dynamic> _beacon() {
     final active = _offered.where((offer) => !offer.withdrawn).toList();
     final admitted = active.where((offer) => offer.admitted).toList();
@@ -298,17 +353,23 @@ class DeskOfferWireServer {
       'can_read_involvement': true,
       'can_read_admitted_helpers': true,
       'access_level':
-          (viewerIsAuthor ? BeaconAccessLevel.author : BeaconAccessLevel.member)
+          (viewerIsAuthor
+                  ? BeaconAccessLevel.author
+                  : viewerOfferedHelp
+                  ? BeaconAccessLevel.observer
+                  : BeaconAccessLevel.member)
               .value,
       'access_reasons':
           (viewerIsAuthor
                   ? BeaconAccessReason.author
+                  : viewerOfferedHelp
+                  ? BeaconAccessReason.applied
                   : BeaconAccessReason.admitted)
               .bit,
-      'viewer_can_forward': false,
+      'viewer_can_forward': viewerOfferedHelp && status.allowsForward,
       'created_at': _when,
-      'updated_at': _when,
-      'status_changed_at': _when,
+      'updated_at': updatedAt,
+      'status_changed_at': updatedAt,
       'beacon_images': <Object>[],
       'post_draft_attachments': <Object>[],
       'help_offers': [
@@ -385,7 +446,9 @@ class DeskOfferWireServer {
                     '__typename': 'beacon_help_offer_coordination',
                     'response_type':
                         CoordinationResponseType.useful.smallintValue,
-                    'updated_at': _when,
+                    'updated_at': offer.responseAt ?? _when,
+                    'author_user_id': sheetBeacon.author.id,
+                    'author': _user(sheetBeacon.author),
                   }
                 : null,
           };
@@ -438,6 +501,8 @@ Future<void> withOfferDesk(
     FakeForwardRepository forwards,
   )
   check, {
+  Locale locale = const Locale('en'),
+  LocalizationsDelegate<L10n>? localizationsOverride,
   Future<void> Function(BeaconViewCubit detail, List<WireSent> sent)?
   checkDetail,
 }) async {
@@ -483,6 +548,7 @@ Future<void> withOfferDesk(
           userId: requestsTestViewerId,
           myWorkCase: buildTestMyWorkCase(
             repo: MyWorkRepository(remote),
+            archiveRepo: ArchiveRepository(remote),
             beaconRepo: beacons,
             forwardRepo: forwards,
             realtimeSyncCase: realtime.case_,
@@ -495,7 +561,12 @@ Future<void> withOfferDesk(
               .timeout(const Duration(seconds: 6));
           expect(loaded.loadError, isNull);
           expect(sent.map((r) => r.operationName), contains('MyWorkInit'));
-          await mountRequests(tester, desk);
+          await mountRequests(
+            tester,
+            desk,
+            locale: locale,
+            localizationsOverride: localizationsOverride,
+          );
           await check(desk, sent, beacons, forwards);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());

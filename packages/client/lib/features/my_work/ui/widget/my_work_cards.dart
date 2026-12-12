@@ -10,11 +10,14 @@ import 'package:tentura/features/attention/ui/widget/request_attention_timeline_
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/util/relative_time.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_card_metadata_row.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_status_line.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/presenter/beacon_phase_cta.dart';
+import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
@@ -47,7 +50,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 bool myWorkCloseBeaconEnabled(MyWorkCardViewModel vm) =>
     vm.beacon.status == BeaconStatus.open && vm.displayStatus != null;
 
-/// Footer Forward CTA on authored and helper My Work cards (gated by
+/// Forward affordance on My Work cards (gated by
 /// `Beacon.viewerCanForward`).
 bool myWorkNeedsForwardCta(MyWorkCardViewModel vm) =>
     vm.beacon.viewerCanForward;
@@ -84,7 +87,6 @@ Future<void> _confirmAndDeleteMyWorkBeacon(
 }) async {
   final b = vm.beacon;
   final repo = GetIt.I<BeaconRepository>();
-  final cubit = context.read<MyWorkCubit>();
   await Future<void>.delayed(Duration.zero);
   if (!context.mounted) return;
   if (await confirmBeaconDelete(
@@ -94,7 +96,7 @@ Future<void> _confirmAndDeleteMyWorkBeacon(
           b,
           serverCanDelete: vm.displayStatus?.canDelete,
         ),
-        onArchive: () => cubit.archiveBeacon(b.id),
+        onArchive: () => _archiveMyWorkCard(context, b.id),
       ) ??
       false) {
     if (!context.mounted) return;
@@ -552,12 +554,17 @@ Widget _myWorkSharedPreviewHeader(
   required Widget menu,
   String? statusSemanticsIdentifier,
   Widget? titleFooter,
+  BeaconPhaseStatusPresentation? status,
+  bool showPeople = true,
+  bool showAuthorName = true,
 }) {
   final l10n = L10n.of(context)!;
-  final phaseStatus = myWorkHeaderPhaseStatus(
-    myWorkStatusLine(l10n: l10n, vm: vm, showActiveToday: false),
-    roomSubtitle: vm.roomInboxSubtitle,
-  );
+  final phaseStatus =
+      status ??
+      myWorkHeaderPhaseStatus(
+        myWorkStatusLine(l10n: l10n, vm: vm, showActiveToday: false),
+        roomSubtitle: vm.roomInboxSubtitle,
+      );
   final data = BeaconRequestPreviewData.fromBeacon(
     l10n,
     vm.beacon,
@@ -569,6 +576,8 @@ Widget _myWorkSharedPreviewHeader(
     currentUserId: currentUserId,
     statusAsEyebrow: true,
     trailing: menu,
+    showPeople: showPeople,
+    showAuthorName: showAuthorName,
     titleFooter: titleFooter,
     // Two lines: at one, "Teen Garden Food Drive Fundra…" ×3 hid the part
     // that told the Requests apart.
@@ -576,26 +585,129 @@ Widget _myWorkSharedPreviewHeader(
   );
 }
 
-Widget? _myWorkArchiveFooter(BuildContext context, MyWorkCardViewModel vm) {
-  if (!vm.showArchiveAffordance) return null;
-  final l10n = L10n.of(context)!;
+Future<void> _archiveMyWorkCard(BuildContext context, String beaconId) async {
   final cubit = context.read<MyWorkCubit>();
-  if (vm.viewerArchived) {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: TenturaTextAction(
-        label: l10n.myWorkUnarchive,
-        onPressed: () => cubit.unarchiveBeacon(vm.beaconId),
+  final host = Scaffold.of(context).context;
+  final l10n = L10n.of(context)!;
+  try {
+    await cubit.archiveBeacon(beaconId);
+    if (!host.mounted) return;
+    showSnackBar(
+      host,
+      text: l10n.myWorkArchivedMessage,
+      action: SnackBarAction(
+        label: l10n.myWorkArchivedUndo,
+        onPressed: () async {
+          if (cubit.isClosed) return;
+          try {
+            await cubit.unarchiveBeacon(beaconId);
+          } catch (error) {
+            if (host.mounted) {
+              showSnackBar(
+                host,
+                text: error.toString(),
+                isError: true,
+                error: error,
+              );
+            }
+          }
+        },
       ),
     );
+  } catch (error) {
+    if (host.mounted) {
+      showSnackBar(host, text: error.toString(), isError: true, error: error);
+    }
   }
-  return Align(
-    alignment: Alignment.centerRight,
-    child: TenturaTextAction(
-      label: l10n.myWorkArchive,
-      onPressed: () => cubit.archiveBeacon(vm.beaconId),
-    ),
+}
+
+Widget _myWorkFinishedHeader(
+  BuildContext context, {
+  required MyWorkCardViewModel vm,
+  required String currentUserId,
+  required Widget menu,
+}) {
+  final l10n = L10n.of(context)!;
+  final b = vm.beacon;
+  final outcome = phaseStatusForHierarchyStatus(
+    l10n,
+    b.status,
+    statusChangedAt: b.statusChangedAt,
+    now: DateTime.now(),
   );
+  final role = b.author.id == currentUserId
+      ? l10n.myWorkArchivedAuthoredRole
+      : l10n.myWorkArchivedHelpingRole;
+  final header = _myWorkSharedPreviewHeader(
+    context,
+    vm: vm,
+    currentUserId: currentUserId,
+    menu: menu,
+    showPeople: false,
+    statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
+    status: outcome,
+    titleFooter: vm.viewerArchived
+        ? Text(role, style: TenturaText.bodySmall(context.tt.textMuted))
+        : null,
+  );
+  if (!vm.showArchiveAffordance) return header;
+
+  final archive = TenturaTextAction(
+    label: vm.viewerArchived ? l10n.myWorkUnarchive : l10n.myWorkArchive,
+    icon: vm.viewerArchived ? null : const Icon(Icons.archive_outlined),
+    onPressed: () => vm.viewerArchived
+        ? unawaited(context.read<MyWorkCubit>().unarchiveBeacon(b.id))
+        : unawaited(_archiveMyWorkCard(context, b.id)),
+  );
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      if (context.windowClass == WindowClass.compact) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            Align(alignment: AlignmentDirectional.centerEnd, child: archive),
+          ],
+        );
+      }
+      return TenturaListRow(
+        title: header,
+        trailing: archive,
+        inset: TenturaListRowInset.none,
+      );
+    },
+  );
+}
+
+Future<void> _withdrawMyWorkOffer(BuildContext context, String beaconId) async {
+  final cubit = context.read<MyWorkCubit>();
+  final l10n = L10n.of(context)!;
+  final outcome = await HelpOfferMessageDialog.show(
+    context,
+    title: l10n.dialogWithdrawHelpOfferTitle,
+    hintText: l10n.hintWithdrawReason,
+    allowEmptyMessage: true,
+    requireWithdrawReason: true,
+  );
+  if (outcome == null || !context.mounted) return;
+  final reason = outcome.withdrawReasonWire;
+  if (reason == null) return;
+  try {
+    await cubit.withdrawOffer(
+      beaconId: beaconId,
+      message: outcome.message,
+      reason: reason,
+    );
+  } catch (error) {
+    if (context.mounted) {
+      showSnackBar(
+        context,
+        text: error.toString(),
+        isError: true,
+        error: error,
+      );
+    }
+  }
 }
 
 class _AuthoredActiveCard extends StatelessWidget {
@@ -665,107 +777,74 @@ class _AuthoredActiveCard extends StatelessWidget {
                 : (id) => _respondToDeskOffer(context, vm, offers, id),
           )
         : null;
-    final needsForwardCta = myWorkNeedsForwardCta(vm);
-    final showCloseNowCta = vm.showCloseNowCta && !refreshing;
     final phaseAction = myWorkEffectivePrimaryAction(
       vm: vm,
       viewerUserId: currentUserId,
     );
-    final phaseCtaLabel =
-        (phaseAction == BeaconPhasePrimaryAction.forward &&
-                !b.viewerCanForward) ||
-            (phaseAction == BeaconPhasePrimaryAction.reviewOffers &&
-                (b.helpOfferDecisions != null || refreshing))
+    final phaseLabel = formatBeaconPhasePrimaryCtaLabel(
+      l10n,
+      phaseAction,
+      isAuthor: true,
+    );
+    final footerAction = needsYou || refreshing
         ? null
-        : myWorkPhasePrimaryCtaLabel(
-            l10n: l10n,
-            vm: vm,
-            viewerUserId: currentUserId,
-          );
-
-    final Widget? footerActions;
-    if (!needsYou &&
-        !refreshing &&
-        (showCloseNowCta || phaseCtaLabel != null || needsForwardCta)) {
-      footerActions = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (showCloseNowCta) ...[
-            Align(
-              alignment: Alignment.centerRight,
-              child: TenturaCommandButton(
-                key: TestIds.key(TestIds.myWorkCloseNow(b.id)),
-                label: l10n.beaconCloseNowCta,
-                onPressed: () async {
-                  try {
-                    final confirmed = await showBeaconCloseNowConfirmSheet(
-                      context: context,
-                    );
-                    if (!confirmed) return;
-                    await closureRepo.beaconCloseNow(b.id);
-                    if (context.mounted) {
-                      await context.read<MyWorkCubit>().fetch(
-                        showLoading: false,
-                      );
-                    }
-                  } catch (e) {
-                    if (context.mounted) {
-                      showSnackBar(
-                        context,
-                        isError: true,
-                        text: e.toString(),
-                        error: e,
-                      );
-                    }
-                  }
-                },
+        : vm.showCloseNowCta
+        ? TenturaCommandButton(
+            key: TestIds.key(TestIds.myWorkCloseNow(b.id)),
+            label: l10n.beaconCloseNowCta,
+            onPressed: () async {
+              try {
+                final confirmed = await showBeaconCloseNowConfirmSheet(
+                  context: context,
+                );
+                if (!confirmed) return;
+                await closureRepo.beaconCloseNow(b.id);
+                if (context.mounted) {
+                  await context.read<MyWorkCubit>().fetch(
+                    showLoading: false,
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  showSnackBar(
+                    context,
+                    isError: true,
+                    text: e.toString(),
+                    error: e,
+                  );
+                }
+              }
+            },
+          )
+        : switch (phaseAction) {
+            BeaconPhasePrimaryAction.openRoom => TenturaTextAction(
+              label: l10n.myWorkOpenChat,
+              icon: const Icon(Icons.chat_bubble_outline),
+              onPressed: () => _openBeaconOrSelect(
+                context,
+                vm,
+                viewTab: kBeaconViewTabThreads,
               ),
             ),
-            if (needsForwardCta || phaseCtaLabel != null)
-              const SizedBox(height: kSpacingSmall),
-          ],
-          if (phaseCtaLabel != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TenturaCommandButton(
-                label: phaseCtaLabel,
-                onPressed: () => switch (phaseAction) {
-                  BeaconPhasePrimaryAction.reviewOffers =>
-                    _openBeaconReviewHelpOffers(context, vm),
-                  BeaconPhasePrimaryAction.forward =>
-                    b.viewerCanForward
-                        ? unawaited(
-                            GetIt.I<AppNavigator>().forwardBeacon(b.id),
-                          )
-                        : _openBeaconOrSelect(context, vm),
-                  BeaconPhasePrimaryAction.resolveBlocker =>
-                    _openBeaconOrSelect(
-                      context,
-                      vm,
-                    ),
-                  _ => _openBeaconOrSelect(context, vm),
-                },
+            BeaconPhasePrimaryAction.forward when myWorkNeedsForwardCta(vm) =>
+              FilledButton.tonal(
+                onPressed: () =>
+                    unawaited(GetIt.I<AppNavigator>().forwardBeacon(b.id)),
+                child: Text(l10n.labelForward),
               ),
-            )
-          else if (needsForwardCta)
-            // Secondary to whatever the card is asking (answering an offer):
-            // a quiet action at the end, not a full-width command.
-            Align(
-              alignment: Alignment.centerRight,
-              child: TenturaTextAction(
-                label: l10n.inboxCardOpenBeacon,
-                icon: const Icon(Icons.arrow_forward),
-                onPressed: () => unawaited(
-                  GetIt.I<AppNavigator>().forwardBeacon(b.id),
-                ),
+            BeaconPhasePrimaryAction.reviewOffers
+                when b.helpOfferDecisions == null && phaseLabel != null =>
+              TenturaCommandButton(
+                label: phaseLabel,
+                onPressed: () => _openBeaconReviewHelpOffers(context, vm),
               ),
-            ),
-        ],
-      );
-    } else {
-      footerActions = null;
-    }
+            BeaconPhasePrimaryAction.resolveBlocker when phaseLabel != null =>
+              TenturaCommandButton(
+                label: phaseLabel,
+                onPressed: () => _openBeaconOrSelect(context, vm),
+              ),
+            _ => null,
+          };
 
     return BeaconCardShell(
       bodyMinHeight: 0,
@@ -776,7 +855,12 @@ class _AuthoredActiveCard extends StatelessWidget {
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
-        existingFooter: footerActions,
+        existingFooter: footerAction == null
+            ? null
+            : Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: footerAction,
+              ),
         decisionsInPane: needsYou || refreshing,
         suppressReviewHelpOffersFallback:
             needsYou ||
@@ -895,28 +979,14 @@ class _HelpOfferedActiveCard extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final b = vm.beacon;
 
-    // #597: the same quiet Forward as on the author's card, so a helper can
-    // pass the Request on without opening the overflow menu.
-    final archiveFooter = _myWorkArchiveFooter(context, vm);
-    final forwardCta = myWorkNeedsForwardCta(vm)
-        ? Align(
-            alignment: Alignment.centerRight,
-            child: TenturaTextAction(
-              label: l10n.inboxCardOpenBeacon,
-              icon: const Icon(Icons.arrow_forward),
-              onPressed: () => unawaited(
-                GetIt.I<AppNavigator>().forwardBeacon(b.id),
-              ),
-            ),
-          )
+    final canOpenChat =
+        b.accessLevel?.isMember ??
+        b.admittedHelperUsers.any((helper) => helper.id == currentUserId);
+    final waiting =
+        vm.authorResponseType == null && myWorkOfferAcceptedAt(vm) == null;
+    final waitingText = waiting
+        ? l10n.myWorkOfferSentWaiting(b.author.shownName)
         : null;
-    final footerActions = forwardCta != null && archiveFooter != null
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [forwardCta, archiveFooter],
-          )
-        : forwardCta ?? archiveFooter;
 
     return BeaconCardShell(
       bodyMinHeight: 0,
@@ -925,7 +995,19 @@ class _HelpOfferedActiveCard extends StatelessWidget {
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
-        existingFooter: footerActions,
+        existingFooter: Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TenturaTextAction(
+            label: canOpenChat ? l10n.myWorkOpenChat : l10n.myWorkViewOffer,
+            onPressed: () => _openBeaconOrSelect(
+              context,
+              vm,
+              viewTab: canOpenChat
+                  ? kBeaconViewTabThreads
+                  : kBeaconViewTabPeople,
+            ),
+          ),
+        ),
         currentUserId: currentUserId,
       ),
       child: Column(
@@ -936,8 +1018,27 @@ class _HelpOfferedActiveCard extends StatelessWidget {
             vm: vm,
             currentUserId: currentUserId,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
+            status: waiting
+                ? const BeaconPhaseStatusPresentation(
+                    slot1: '',
+                    slot1Tone: TenturaTone.neutral,
+                  )
+                : null,
+            showAuthorName: !waiting,
+            titleFooter: waitingText == null
+                ? null
+                : Text(
+                    waitingText,
+                    style: TenturaText.bodySmall(context.tt.textMuted),
+                  ),
             menu: BeaconOverflowMenu(
               beacon: b,
+              onArchive: vm.showArchiveAffordance
+                  ? () => _archiveMyWorkCard(context, b.id)
+                  : null,
+              onWithdraw: b.allowsWithdrawWhileHelpOffered
+                  ? () => _withdrawMyWorkOffer(context, b.id)
+                  : null,
               onForward: b.viewerCanForward
                   ? () => unawaited(
                       GetIt.I<AppNavigator>().forwardBeacon(b.id),
@@ -997,7 +1098,6 @@ class _DraftAuthoredCard extends StatelessWidget {
 
     return BeaconCardShell(
       bodyMinHeight: 0,
-      muted: true,
       onTap: () => _openEditDraft(context, b.id),
       marker: _myWorkAttentionMarker(attentionMarked: attentionMarked),
       footer: _composeMyWorkFooter(
@@ -1013,8 +1113,8 @@ class _DraftAuthoredCard extends StatelessWidget {
               label: l10n.myWorkEditDraft,
               onPressed: () => _openEditDraft(context, b.id),
             ),
-            TenturaCommandButton(
-              label: l10n.myWorkSendDraft,
+            FilledButton.tonalIcon(
+              label: Text(l10n.myWorkSendDraft),
               icon: const Icon(Icons.send_outlined),
               onPressed: () => _openSendDraft(context, b.id),
             ),
@@ -1044,6 +1144,16 @@ class _DraftAuthoredCard extends StatelessWidget {
             hidePeople: true,
             hideYou: _myWorkHasObligationRows(context, vm),
           ),
+          Text(
+            l10n.myWorkEditedAgo(
+              compactRelativeTimeAgo(
+                when: b.updatedAt,
+                now: DateTime.now(),
+                l10n: l10n,
+              ),
+            ),
+            style: TenturaText.bodySmall(context.tt.textMuted),
+          ),
           _myWorkWhatsNewSection(
             context,
             vm: vm,
@@ -1072,22 +1182,19 @@ class _FinishedAuthoredCard extends StatelessWidget {
     final closureRepo = GetIt.I<ClosureRepository>();
     return BeaconCardShell(
       bodyMinHeight: 0,
-      muted: true,
       onTap: () => _openBeaconOrSelect(context, vm),
       marker: _myWorkAttentionMarker(attentionMarked: attentionMarked),
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
-        existingFooter: _myWorkArchiveFooter(context, vm),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _myWorkSharedPreviewHeader(
+          _myWorkFinishedHeader(
             context,
             vm: vm,
             currentUserId: currentUserId,
-            statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
             menu: BeaconOverflowMenu(
               beacon: b,
               onCloseBeacon: myWorkCloseBeaconEnabled(vm)
@@ -1143,13 +1250,6 @@ class _FinishedAuthoredCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          MyWorkCardMetadataRow(
-            beacon: b,
-            viewModel: vm,
-            currentUserId: currentUserId,
-            hidePeople: true,
-            hideYou: _myWorkHasObligationRows(context, vm),
-          ),
           _myWorkWhatsNewSection(
             context,
             vm: vm,
@@ -1177,22 +1277,19 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
     final b = vm.beacon;
     return BeaconCardShell(
       bodyMinHeight: 0,
-      muted: true,
       onTap: () => _openBeaconOrSelect(context, vm),
       marker: _myWorkAttentionMarker(attentionMarked: attentionMarked),
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
-        existingFooter: _myWorkArchiveFooter(context, vm),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _myWorkSharedPreviewHeader(
+          _myWorkFinishedHeader(
             context,
             vm: vm,
             currentUserId: currentUserId,
-            statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
             menu: BeaconOverflowMenu(
               beacon: b,
               onForward: b.viewerCanForward
@@ -1218,13 +1315,6 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          MyWorkCardMetadataRow(
-            beacon: b,
-            viewModel: vm,
-            currentUserId: currentUserId,
-            hidePeople: true,
-            hideYou: _myWorkHasObligationRows(context, vm),
-          ),
           _myWorkWhatsNewSection(
             context,
             vm: vm,

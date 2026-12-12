@@ -755,8 +755,6 @@ class _MyWorkListBody extends StatelessWidget {
                         OrientationDecision.ordinaryEmpty => SliverToBoxAdapter(
                           child: MyWorkEmptyBody(
                             filter: state.filter,
-                            draftCount: state.draftCount,
-                            archivedCountHint: state.archivedCountHint,
                             inboxNeedsMeCount: inboxNeedsMeCount,
                             inboxLoadComplete: inboxLoadComplete,
                             onCreateBeacon: () =>
@@ -771,10 +769,12 @@ class _MyWorkListBody extends StatelessWidget {
                                     HomeTab.constellation,
                                   ).index,
                                 ),
-                            onShowDrafts: () =>
-                                cubit.setFilter(MyWorkFilter.drafts),
-                            onShowArchived: () =>
-                                cubit.setFilter(MyWorkFilter.archived),
+                            onBrowsePosts: () =>
+                                AutoTabsRouter.of(context).setActiveIndex(
+                                  HomeTabSpec.forTab(
+                                    HomeTab.conversations,
+                                  ).index,
+                                ),
                           ),
                         ),
                         OrientationDecision.undecided =>

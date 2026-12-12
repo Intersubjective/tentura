@@ -2394,10 +2394,6 @@
   "@inboxProvenanceCollapse": {
     "context": "InboxItemTile"
   },
-  "inboxCardOpenBeacon": "Переслать",
-  "@inboxCardOpenBeacon": {
-    "context": "InboxItemTile"
-  },
   "inboxDeadlineEnded": "Завершён",
   "@inboxDeadlineEnded": {
     "context": "InboxItemTile"
@@ -2878,6 +2874,14 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
+  "myWorkOpenChat": "Открыть чат",
+  "myWorkViewOffer": "Посмотреть предложение",
+  "myWorkOfferSentWaiting": "Предложение отправлено · Ожидается ответ от {name}",
+  "myWorkEditedAgo": "Изменено {age}",
+  "myWorkArchivedUndo": "Отменить",
+  "myWorkArchivedMessage": "Запрос перенесён в архив",
+  "myWorkArchivedAuthoredRole": "Ваш запрос",
+  "myWorkArchivedHelpingRole": "Вы помогали",
   "myWorkArchivedIntro": "Архивные запросы скрыты из рабочего списка.",
   "@myWorkArchivedIntro": {
     "description": "Muted introduction above the archived Requests list."
@@ -2927,21 +2931,9 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyActiveInboxCta": "Перейти в активность",
-  "@myWorkEmptyActiveInboxCta": {
-    "context": "MyWorkScreen"
-  },
+  "myWorkEmptyBrowsePosts": "Посмотреть публикации",
   "myWorkEmptyDraftsShortcut": "Черновики ({count})",
   "@myWorkEmptyDraftsShortcut": {
-    "context": "MyWorkScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "myWorkEmptyArchiveShortcut": "Архив ({count})",
-  "@myWorkEmptyArchiveShortcut": {
     "context": "MyWorkScreen",
     "placeholders": {
       "count": {
@@ -5136,7 +5128,7 @@
   "beaconPhaseOffersAwaitingAuthor": "Ждут автора",
   "beaconPhaseCoordinating": "Согласование",
   "beaconPhaseLookingForHelpers": "Ищем помощь",
-  "beaconPhaseDraftNotPosted": "Черновик",
+  "beaconPhaseDraftNotPosted": "Черновик · не опубликован",
   "beaconPhaseOpen": "Открыт",
   "beaconPhaseClosed": "Закрыт",
   "beaconPhaseCancelled": "Отменён",

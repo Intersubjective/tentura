@@ -390,6 +390,18 @@ class MyWorkCubit extends Cubit<MyWorkState> {
     }
   }
 
+  Future<void> withdrawOffer({
+    required String beaconId,
+    required String message,
+    required String reason,
+  }) async {
+    await _myWorkCase.withdrawOffer(
+      beaconId: beaconId,
+      message: message,
+      reason: reason,
+    );
+  }
+
   Future<void> archiveBeacon(String beaconId) async {
     final cardIndex = state.nonArchivedCards.indexWhere(
       (c) => c.beaconId == beaconId,
@@ -484,11 +496,22 @@ class MyWorkCubit extends Cubit<MyWorkState> {
       if (isClosed || seq != _fetchSeq) {
         return;
       }
+      final activeHelpIds = {
+        for (final card in state.nonArchivedCards)
+          if (!card.viewerArchived &&
+              card.sources.contains(MyWorkMembershipSource.helpOffered))
+            card.beaconId,
+      };
       emit(
         state.copyWith(
           archivedFetchInProgress: false,
           archivedDataFetched: true,
-          archivedCards: archived.archivedCards,
+          // An offer can return to the desk while an archive read still
+          // contains the older membership. A current helper row wins.
+          archivedCards: [
+            for (final card in archived.archivedCards)
+              if (!activeHelpIds.contains(card.beaconId)) card,
+          ],
           loadError: null,
           status: const StateIsSuccess(),
         ),

@@ -182,6 +182,7 @@ Future<void> mountRequests(
   Size size = requestsPhone,
   Brightness brightness = Brightness.light,
   Locale locale = const Locale('en'),
+  LocalizationsDelegate<L10n>? localizationsOverride,
   double textScale = 1,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -213,7 +214,10 @@ Future<void> mountRequests(
       theme: brightness == Brightness.light
           ? TenturaTheme.light()
           : TenturaTheme.dark(),
-      localizationsDelegates: L10n.localizationsDelegates,
+      localizationsDelegates: [
+        ?localizationsOverride,
+        ...L10n.localizationsDelegates,
+      ],
       supportedLocales: L10n.supportedLocales,
       locale: locale,
       builder: (context, child) => BlocProvider<ProfileCubit>.value(

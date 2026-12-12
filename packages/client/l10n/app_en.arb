@@ -2654,10 +2654,6 @@
   "@inboxProvenanceCollapse": {
     "context": "InboxItemTile"
   },
-  "inboxCardOpenBeacon": "Forward",
-  "@inboxCardOpenBeacon": {
-    "context": "InboxItemTile"
-  },
   "inboxDeadlineEnded": "Ended",
   "@inboxDeadlineEnded": {
     "context": "InboxItemTile"
@@ -3142,6 +3138,16 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
+  "myWorkOpenChat": "Open chat",
+  "myWorkViewOffer": "View offer",
+  "myWorkOfferSentWaiting": "Offer sent · Waiting for {name} to respond",
+  "@myWorkOfferSentWaiting": {"placeholders": {"name": {"type": "String"}}},
+  "myWorkEditedAgo": "Edited {age}",
+  "@myWorkEditedAgo": {"placeholders": {"age": {"type": "String"}}},
+  "myWorkArchivedUndo": "Undo",
+  "myWorkArchivedMessage": "Request archived",
+  "myWorkArchivedAuthoredRole": "Your request",
+  "myWorkArchivedHelpingRole": "You helped",
   "myWorkArchivedIntro": "Archived requests are hidden from your desk.",
   "@myWorkArchivedIntro": {
     "description": "Muted introduction above the archived Requests list."
@@ -3191,21 +3197,9 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyActiveInboxCta": "Go to Activity",
-  "@myWorkEmptyActiveInboxCta": {
-    "context": "MyWorkScreen"
-  },
+  "myWorkEmptyBrowsePosts": "Browse Posts",
   "myWorkEmptyDraftsShortcut": "Drafts ({count})",
   "@myWorkEmptyDraftsShortcut": {
-    "context": "MyWorkScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "myWorkEmptyArchiveShortcut": "Archived ({count})",
-  "@myWorkEmptyArchiveShortcut": {
     "context": "MyWorkScreen",
     "placeholders": {
       "count": {
@@ -5866,7 +5860,7 @@
   "beaconPhaseOffersAwaitingAuthor": "Offers awaiting author",
   "beaconPhaseCoordinating": "Coordinating the plan",
   "beaconPhaseLookingForHelpers": "Looking for helpers",
-  "beaconPhaseDraftNotPosted": "Draft — not posted",
+  "beaconPhaseDraftNotPosted": "Draft · not posted",
   "beaconPhaseOpen": "Open",
   "beaconPhaseClosed": "Closed",
   "beaconPhaseCancelled": "Cancelled",
