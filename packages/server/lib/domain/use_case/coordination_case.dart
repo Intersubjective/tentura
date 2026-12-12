@@ -490,6 +490,29 @@ final class CoordinationCase extends UseCaseBase {
           allowRemoved: true,
         );
         final beacon = prepared.beacon;
+        if (prepared.offer.isBackup &&
+            beacon.status == BeaconStatus.enoughHelp) {
+          throw HelpOfferCoordinationException(
+            coordinationCode:
+                HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
+          );
+        }
+        // Both admission outcomes must still hold. An acknowledged helper
+        // who lost Discussion access can need readmission, not a retry no-op.
+        if (!prepared.removed &&
+            prepared.offer.stakeState ==
+                CommitmentStakeState.acknowledged.index) {
+          final participant = await _beaconRoomRepository.findParticipant(
+            beaconId: beaconId,
+            userId: offerUserId,
+          );
+          if (participant?.roomAccess == RoomAccessBits.admitted) {
+            return _statusResult(
+              beaconId,
+              (status: beacon.status, statusChangedAt: beacon.statusChangedAt),
+            );
+          }
+        }
         if (prepared.removed) {
           // Letting a removed helper back in: their offer counts again.
           await _helpOfferRepository.reactivate(
