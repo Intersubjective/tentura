@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../support/phone_surface.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pumpWidget(
@@ -164,4 +169,79 @@ void main() {
     expect(title.style?.color, context.tt.danger);
     expect(find.byIcon(Icons.chevron_right), findsNothing);
   });
+
+  testWidgets(
+    'Account separates only visible rows after a seed lookup finds none',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final l10n = lookupL10n(const Locale('ru'));
+      final seedLookup = Completer<String?>();
+      final account = find.byType(TenturaMenuGroup);
+      await _pump(
+        tester,
+        TenturaMenuGroup(
+          title: l10n.settingsSectionAccount,
+          children: [
+            // Settings now omits the row before building the group. Reproduce
+            // the original composition: the lookup lives inside the first row,
+            // so its widget stays in the group even when there is no seed.
+            FutureBuilder<String?>(
+              future: seedLookup.future,
+              builder: (context, snapshot) {
+                final seed = snapshot.data;
+                if (seed == null || seed.isEmpty)
+                  return const SizedBox.shrink();
+                return TenturaMenuTile(
+                  icon: Icons.remove_red_eye_outlined,
+                  title: l10n.showSeed,
+                );
+              },
+            ),
+            TenturaMenuTile(
+              icon: Icons.key_outlined,
+              title: l10n.signInsAndAccess,
+            ),
+            TenturaMenuTile(
+              icon: Icons.notifications_outlined,
+              title: l10n.notificationSettings,
+            ),
+          ],
+        ),
+      );
+      seedLookup.complete(null);
+      await tester.pumpAndSettle();
+
+      final signIn = find.widgetWithText(ListTile, l10n.signInsAndAccess);
+      final notifications = find.widgetWithText(
+        ListTile,
+        l10n.notificationSettings,
+      );
+      expect(find.text(l10n.showSeed), findsNothing);
+      expect(signIn, findsOneWidget);
+      expect(notifications, findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final dividers = find.descendant(
+        of: account,
+        matching: find.byType(Divider),
+      );
+      final dividerTops = [
+        for (var i = 0; i < dividers.evaluate().length; i++)
+          tester.getTopLeft(dividers.at(i)).dy,
+      ];
+      expect(
+        dividerTops,
+        everyElement(greaterThanOrEqualTo(tester.getBottomLeft(signIn).dy)),
+        reason: 'No divider should appear above the first visible row',
+      );
+      expect(dividers, findsOneWidget);
+      expect(
+        tester.getBottomLeft(dividers).dy,
+        lessThanOrEqualTo(tester.getTopLeft(notifications).dy),
+        reason: 'The divider should separate the two visible rows',
+      );
+    },
+  );
 }

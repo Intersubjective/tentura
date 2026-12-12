@@ -9,7 +9,6 @@ import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
 import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
-import 'package:tentura/features/capability/ui/widget/removable_capability_chips.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_requirements_bar.dart';
 
@@ -141,32 +140,6 @@ void main() {
       expect(
         chip.backgroundColor,
         TenturaCapabilityColors.light.logistics.container,
-      );
-    });
-
-    testWidgets('RemovableCapabilityChips preserve 18 px icons and tint fill', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _wrap(
-          RemovableCapabilityChips(
-            slugs: const {'design'},
-            onRemove: (_) {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final icon = tester.widget<Icon>(find.byIcon(CapabilityTag.design.icon));
-      expect(icon.size, 18);
-      expect(
-        icon.color,
-        TenturaCapabilityColors.light.technical.onContainer,
-      );
-      final chip = tester.widget<InputChip>(find.byType(InputChip));
-      expect(
-        chip.backgroundColor,
-        TenturaCapabilityColors.light.technical.container,
       );
     });
 

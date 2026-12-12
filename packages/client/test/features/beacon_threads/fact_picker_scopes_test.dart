@@ -316,7 +316,7 @@ Future<void> _openTab(WidgetTester tester, String label) async {
 
 Finder _searchField([String hint = _searchHint]) => _inSheet(
   find.byWidgetPredicate(
-    (w) => w is TextField && w.decoration?.hintText == hint,
+    (w) => w is TextField && w.decoration?.labelText == hint,
   ),
 );
 

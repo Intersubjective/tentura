@@ -92,7 +92,7 @@ Future<Finder?> _searchForRecipient(
   final search = find.descendant(
     of: picker,
     matching: find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration?.hintText == hint,
+      (widget) => widget is TextField && widget.decoration?.labelText == hint,
     ),
   );
   if (search.evaluate().isEmpty) return null;

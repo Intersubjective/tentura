@@ -923,8 +923,8 @@
   "inviteLapsedTitle": "Запрос закрыт",
   "inviteLapsedExistingBody": "{name} пригласил вас в запрос «{requestTitle}», но он уже закрыт.",
   "inviteLapsedSignupBody": "{name} пригласил вас в запрос «{requestTitle}», но он уже закрыт. Вам по-прежнему рады в Тентуре, и теперь вы на связи с {name}.",
-  "tapToChooseLocation": "Нажмите, чтобы выбрать место",
-  "@tapToChooseLocation": {
+  "chooseLocationTitle": "Выбор места",
+  "@chooseLocationTitle": {
     "context": "ChooseLocationDialog"
   },
   "chooseLocationMapLoading": "Загрузка карты…",
@@ -943,7 +943,7 @@
   "@chooseLocationSearchFailed": {
     "context": "ChooseLocationDialog"
   },
-  "chooseLocationSearchUnavailable": "Поиск адреса сейчас недоступен. Нажмите на карту, чтобы поставить метку.",
+  "chooseLocationSearchUnavailable": "Поиск адреса сейчас недоступен. Можно поставить метку на карте.",
   "@chooseLocationSearchUnavailable": {
     "context": "ChooseLocationDialog"
   },
@@ -2803,23 +2803,37 @@
   "@forwardScopeInvolvedHintPost": {
     "context": "ForwardBeaconScreen"
   },
-  "myWorkFilterAll": "Все",
-  "@myWorkFilterAll": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
+  "@myWorkSummaryNeedsYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterAuthored": "Мои",
-  "@myWorkFilterAuthored": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryInProgress": "{count, plural, one{{count} запрос в работе} few{{count} запроса в работе} many{{count} запросов в работе} other{{count} запроса в работе}}",
+  "@myWorkSummaryInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOffered": "Помощь предложена",
-  "@myWorkFilterHelpOffered": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryFinished": "{count, plural, one{{count} запрос завершён} few{{count} запроса завершено} many{{count} запросов завершено} other{{count} запроса завершено}}",
+  "@myWorkSummaryFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOfferedChip": "Помогаю",
-  "@myWorkFilterHelpOfferedChip": {
-    "context": "MyWorkScreen",
-    "description": "Короткая подпись фильтра в верхней панели на узких экранах (#1107); в меню — myWorkFilterHelpOffered."
-  },
+  "myWorkFilterHelping": "Помогаю",
+  "myWorkFilterCreatedByMe": "Созданы мной",
+  "myWorkFilterAllRequests": "Все запросы",
+  "myWorkFilterSortTitle": "Фильтры и сортировка",
+  "myWorkSortSectionLabel": "Сортировка",
+  "myWorkShowSectionLabel": "Показать",
+  "myWorkScopeNone": "Без ограничения",
   "myWorkFilterArchived": "Архив",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -2844,10 +2858,6 @@
   "@myWorkSortAlphabetical": {
     "context": "MyWorkScreen"
   },
-  "myWorkSortMenuTooltip": "Изменить сортировку",
-  "@myWorkSortMenuTooltip": {
-    "context": "MyWorkScreen"
-  },
   "myWorkFilterMenuTooltip": "Фильтр списка",
   "@myWorkFilterMenuTooltip": {
     "context": "MyWorkScreen"
@@ -2868,13 +2878,9 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkShowingArchived": "Показаны архивные запросы",
-  "@myWorkShowingArchived": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkShowActive": "Показать активные",
-  "@myWorkShowActive": {
-    "context": "MyWorkScreen"
+  "myWorkArchivedIntro": "Архивные запросы скрыты из рабочего списка.",
+  "@myWorkArchivedIntro": {
+    "description": "Muted introduction above the archived Requests list."
   },
   "myWorkEmptyAuthoredBody": "Здесь появятся запросы, которые вы создадите.",
   "@myWorkEmptyAuthoredBody": {
@@ -3284,7 +3290,7 @@
   "@beaconTimingNoneHint": {
     "description": "Helper subtitle for the no-date timing mode"
   },
-  "beaconTimingPickDate": "Нажмите, чтобы выбрать",
+  "beaconTimingPickDate": "Выберите дату",
   "@beaconTimingPickDate": {
     "description": "Hint on the timing picker field before a date is chosen"
   },
@@ -3399,15 +3405,6 @@
   "@notificationHistoryScreenTitle": {
     "description": "Заголовок экрана истории уведомлений (#1067)",
     "context": "UpdatesScreen"
-  },
-  "activityWatchingDigest": "{count, plural, one{Обновился {count} запрос, за которым вы следите} few{Обновились {count} запроса, за которыми вы следите} many{Обновились {count} запросов, за которыми вы следите} other{Обновились {count} запроса, за которыми вы следите}}",
-  "@activityWatchingDigest": {
-    "context": "InboxScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "activityEventMore": "{count, plural, one{ещё {count}} few{ещё {count}} many{ещё {count}} other{ещё {count}}}",
   "@activityEventMore": {
@@ -4105,7 +4102,6 @@
   "beaconHudNeedsResponse": "Нужен ответ",
   "beaconHudWaitingForReviews": "Ждём итогов от участников",
   "beaconCtaEditHelpOffer": "Изменить предложение помощи",
-  "beaconCtaReadOnly": "Только просмотр",
   "beaconHeaderWatch": "Следить",
   "beaconHeaderStopWatching": "Не следить",
   "beaconHeaderUpdateHelpOffer": "Изменить предложение помощи",
@@ -4270,11 +4266,6 @@
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"
   },
   "beaconRoomOpen": "Обсуждение",
-  "beaconRoomBackToChat": "К обсуждению",
-  "@beaconRoomBackToChat": {
-    "context": "BeaconViewScreen",
-    "description": "Возврат из вложенного обсуждения элемента в основной чат."
-  },
   "beaconFactsSheetTitle": "Закреплённые факты",
   "beaconFactsSheetEmpty": "Пока нет закреплённых фактов.",
   "beaconFactsAddFact": "Добавить факт",
@@ -6272,6 +6263,7 @@
   },
   "postBudInviteNoteHint": "Почему зовёте (необязательно)",
   "postBudClosePost": "Закрыть пост и продолжить в запросе",
+  "postCloseForbiddenError": "Закрыть пост может только его автор",
   "postBudDiscoverableWarning": "Пост видели только его участники. Если сделать запрос видимым для всех, его увидят и другие.",
   "postBudForwardingWarning": "В посте пересылка была выключена. Запрос можно пересылать.",
   "postBudNotInvitedSnack": "Не удалось позвать: {names}",
@@ -6522,12 +6514,16 @@
   "closureHelperTitle": "Итоги",
   "closureHelperOpenReview": "Открыть итоги",
   "beaconHudActEffectSumUp": "Отметьте, как справился каждый помощник, и закройте запрос",
+  "setupChipLabel": "Завершить настройку: {count, plural, one{остался {count} выбор} few{осталось {count} выбора} many{осталось {count} выборов} other{осталось {count} выбора}}",
+  "setupSheetTitle": "Завершить настройку",
+  "setupNotificationsBlocked": "Уведомления заблокированы на этом устройстве.",
+  "setupNotificationsUnsupported": "Это устройство не поддерживает уведомления.",
   "notificationPromptTitle": "Включить уведомления?",
-  "notificationPromptBody": "Мы сообщим вам, когда вам отправят запрос, ответят в вашем чате или примут ваше предложение помощи. Нажмите «Включить», а когда браузер спросит, выберите «Разрешить».",
+  "notificationPromptBody": "Мы сообщим вам, когда вам отправят запрос, ответят в вашем чате или примут ваше предложение помощи. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
   "notificationPromptAllow": "Включить",
   "notificationPromptDismiss": "Не сейчас",
   "notificationPermissionDeviceTitle": "Уведомления на этом устройстве",
-  "notificationPermissionDeviceOff": "Пока не включены. Нажмите «Включить», а когда браузер спросит, выберите «Разрешить».",
+  "notificationPermissionDeviceOff": "Пока не включены. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
   "notificationPermissionBlocked": "Заблокированы в этом браузере. Чтобы разрешить, откройте настройки сайта (значок слева от адресной строки) и разрешите уведомления.",
   "notificationPermissionBlockedApp": "Заблокированы для этого приложения. Чтобы разрешить, включите уведомления для Тентуры в настройках устройства (на компьютере: меню приложения › Сведения о приложении).",
   "beaconLiveSentToNobodyHint": "Запрос виден в «Поле», но пока никому не отправлен. Перешлите его кому-нибудь.",

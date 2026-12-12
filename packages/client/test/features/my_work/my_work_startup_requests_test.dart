@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:gql/ast.dart';
@@ -9,10 +10,13 @@ import 'package:gql/language.dart';
 import 'package:http/testing.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/data/service/bookkeeping_refresh_signal.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hints_repository.dart';
 import 'package:tentura/features/beacon_view/data/repository/beacon_display_repository.dart';
@@ -21,6 +25,7 @@ import 'package:tentura/features/my_work/data/repository/my_work_repository.dart
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
 import 'package:tentura/features/my_work/domain/use_case/my_work_case.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/screen/home_screen.dart';
 import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
@@ -37,13 +42,16 @@ import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/phone_surface.dart';
 import '../../data/service/remote_api_client/retry_later_wire_support.dart';
 import '../../support/test_realtime_sync.dart';
 import '../beacon_plan/beacon_plan_test_support.dart';
 import '../block/support/controllable_block_case.dart';
 import 'my_work_test_support.dart';
+import 'requests_title_test_support.dart' show mountRequests;
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 // These enrichments consume membership IDs, not one another's responses.
@@ -65,6 +73,136 @@ const _serverFields = {
 };
 
 void main() {
+  testWidgets(
+    'an open Request from GraphQL fits the Russian phone desk with its full action',
+    (tester) async {
+      await usePhoneSurface(tester);
+      await tester.runAsync(() async {
+        final server = MockClient((request) async {
+          if (request.url.path.endsWith('/session/access-token')) {
+            return jsonResponse({
+              'subject': 'u1',
+              'access_token': 'test-token',
+              'expires_in': 3600,
+            });
+          }
+          final operation = jsonDecode(request.body) as Map<String, dynamic>;
+          return jsonResponse({
+            'data': {
+              '__typename': 'query_root',
+              for (final field in _rootFields(operation))
+                (field.alias?.value ?? field.name.value): _openRequestFieldData(
+                  field,
+                ),
+            },
+          });
+        });
+
+        await withRemote(server, (remote) async {
+          final realtime = buildTestRealtimeSync();
+          final block = noopBlockCase();
+          final attention = buildAttentionCase(
+            repository: AttentionRepository(remote),
+            accounts: _SignedInAccount(),
+            realtimeSyncCase: realtime.case_,
+            blockCase: block,
+            feedSessions: FeedSessionRegistry(),
+            logger: Logger('requests-phone-attention'),
+            qaLatencyMeasurementEnabled: false,
+          );
+          final beacon = FakeBeaconRepository();
+          final forward = _ShellForwardRepository();
+          final room = FakeBeaconThreadsRepository();
+          final plan = FakeBeaconPlanRepository(BeaconPlan.decode(planJson()));
+          final signal = BookkeepingRefreshSignal();
+          final closure = ClosureRepository(remote);
+          final work = MyWorkCase(
+            MyWorkRepository(remote),
+            FakeArchiveRepository(),
+            forward,
+            beacon,
+            buildTestBeaconThreadsCase(FakeRoomHints(), roomRepo: room),
+            BeaconRoomHintsRepository(remote),
+            BeaconDisplayRepository(remote),
+            closure,
+            realtime.case_,
+            signal,
+            attention,
+            plan,
+          );
+          final cubit = MyWorkCubit(userId: 'u1', myWorkCase: work);
+          try {
+            GetIt.I
+              ..registerSingleton<Logger>(Logger('requests-phone'))
+              ..registerSingleton<AuthCubit>(_AuthenticatedAuth())
+              ..registerSingleton<ProfileCubit>(_WorkshopProfile())
+              ..registerSingleton<ClosureRepository>(closure);
+            if (!cubit.state.attentionLoaded && cubit.state.loadError == null) {
+              await cubit.stream
+                  .firstWhere((s) => s.attentionLoaded || s.loadError != null)
+                  .timeout(const Duration(seconds: 5));
+            }
+            expect(cubit.state.loadError, isNull);
+            expect(
+              cubit.state.nonArchivedCards.single.beacon.status,
+              BeaconStatus.open,
+            );
+            await mountRequests(
+              tester,
+              cubit,
+              size: kPhoneSurface,
+              locale: const Locale('ru'),
+              textScale: 1.3,
+            );
+            await tester.pumpAndSettle();
+
+            final title = find.text('Подготовить мастерскую');
+            expect(title, findsOneWidget);
+            final shell = find.ancestor(
+              of: title,
+              matching: find.byType(BeaconCardShell),
+            );
+            final action = find.descendant(
+              of: shell,
+              matching: find.text('Переслать'),
+            );
+            expect(action, findsOneWidget);
+            final paragraph = tester.renderObject<RenderParagraph>(action);
+            expect(paragraph.textScaler.scale(10), closeTo(13, 0.001));
+            expect(paragraph.didExceedMaxLines, isFalse);
+            expect(action.hitTestable(), findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            final painted = find
+                .descendant(of: shell, matching: find.byType(Material))
+                .first;
+            final surface = tester.widget<Material>(painted);
+            expect(surface.color, tester.element(painted).tt.card);
+            expect(
+              surface.shape,
+              isA<RoundedRectangleBorder>().having(
+                (shape) => shape.side,
+                'border',
+                BorderSide.none,
+              ),
+            );
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await cubit.close();
+            await attention.dispose();
+            await beacon.dispose();
+            await forward.dispose();
+            await room.dispose();
+            await plan.dispose();
+            await signal.dispose();
+            await realtime.port.dispose();
+            await GetIt.I.reset();
+          }
+        });
+      });
+    },
+  );
+
   testWidgets(
     'authenticated home root batches or overlaps independent startup reads',
     (tester) async {
@@ -385,6 +523,16 @@ class _AuthenticatedAuth extends Fake implements AuthCubit {
   Stream<AuthState> get stream => const Stream.empty();
 }
 
+class _WorkshopProfile extends Fake implements ProfileCubit {
+  @override
+  ProfileState get state => const ProfileState(
+    profile: Profile(id: 'u1', displayName: 'Автор запроса'),
+  );
+
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
+}
+
 class _NoAccountChanges implements AttentionAccountPort {
   @override
   Stream<String> get currentAccountChanges => const Stream.empty();
@@ -458,6 +606,30 @@ bool _isSelected(FieldNode field, Object? variables) {
   return true;
 }
 
+Object? _openRequestFieldData(FieldNode field) {
+  switch (field.name.value) {
+    case 'beacon' when field.alias?.value != 'obligationBeacons':
+      return [
+        {
+          ..._authoredRequest,
+          'title': 'Подготовить мастерскую',
+          'status': BeaconStatus.open.smallintValue,
+          'viewer_can_forward': true,
+        },
+      ];
+    case 'beaconDisplayStatuses':
+      return [
+        {
+          ..._beaconDisplayStatus,
+          'status': BeaconStatus.open.smallintValue,
+          'phase': 'lookingForHelpers',
+        },
+      ];
+    default:
+      return _fieldData(field);
+  }
+}
+
 Object? _fieldData(FieldNode field) => switch (field.name.value) {
   '__typename' => 'query_root',
   'liveObligationBeacons' => <String>[],
@@ -507,20 +679,7 @@ Object? _fieldData(FieldNode field) => switch (field.name.value) {
       'currentLine': 'Waiting for a response',
     },
   ],
-  'beaconDisplayStatuses' => [
-    {
-      '__typename': 'v2_BeaconDisplayStatus',
-      'beaconId': 'b1',
-      'status': 5,
-      'phase': 'coordinating',
-      'suggestedAction': 'none',
-      'slot2Kind': 'none',
-      'tier': 'coordination',
-      'canCancel': true,
-      'canDelete': false,
-      'everAcknowledgedCommitterCount': 0,
-    },
-  ],
+  'beaconDisplayStatuses' => [_beaconDisplayStatus],
   'closureState' => {
     '__typename': 'v2_ClosureState',
     'epoch': 1,
@@ -539,6 +698,19 @@ Object? _fieldData(FieldNode field) => switch (field.name.value) {
     },
   ],
   _ => throw StateError('No fixture for GraphQL field ${field.name.value}'),
+};
+
+const _beaconDisplayStatus = {
+  '__typename': 'v2_BeaconDisplayStatus',
+  'beaconId': 'b1',
+  'status': 5,
+  'phase': 'coordinating',
+  'suggestedAction': 'none',
+  'slot2Kind': 'none',
+  'tier': 'coordination',
+  'canCancel': true,
+  'canDelete': false,
+  'everAcknowledgedCommitterCount': 0,
 };
 
 // A wrapping-up Request authored by the signed-in viewer exercises status,

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,6 +16,7 @@ import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/request_schedule_cases.dart';
 import '../../support/typography_expectations.dart';
 
 /// §9's "header + at most visibleCap mini-cards + footer + action row",
@@ -155,6 +157,47 @@ RequestAttentionCard _pinnedCard({
 
 void main() {
   setUpAll(loadBundledBodyFont);
+
+  group('Request schedule display', () {
+    for (final (case_, label) in [
+      for (final example in requestScheduleCases)
+        if (example.startAt == null && example.deadlineDate == null)
+          (example, example.overdue ? 'Ended' : '<1h'),
+    ]) {
+      testWidgets('compact countdown pill: ${case_.name}', (tester) async {
+        // The existing timed pill reads the wall clock. Anchor these two
+        // cases to that clock, preserving the 30-minute and zero offsets.
+        final now = DateTime.now();
+        final beacon = _beacon.copyWith(
+          title: 'Borrow a ladder',
+          startAt: null,
+          deadlineDate: null,
+          endAt: now.add(case_.endAt.difference(case_.now)),
+        );
+        await withClock(Clock.fixed(now), () async {
+          await tester.pumpWidget(
+            _host(
+              _pinnedCard(beacon: beacon),
+              locale: const Locale('en'),
+            ),
+          );
+          await tester.pumpAndSettle();
+        });
+
+        expect(find.text('Borrow a ladder'), findsOneWidget);
+        final header = find.byKey(RequestAttentionCard.headerKey);
+        expect(header, findsOneWidget);
+        expect(
+          find.descendant(
+            of: header,
+            matching: find.textContaining(label, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+      });
+    }
+  });
+
   testWidgets('a forward note renders on the primary surface (A7 guard)', (
     tester,
   ) async {

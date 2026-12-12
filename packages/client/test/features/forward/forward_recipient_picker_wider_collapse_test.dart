@@ -89,9 +89,7 @@ ForwardCubit _cubit(
 
 Finder _embeddedRecipientSearchField() => find.descendant(
   of: find.byType(ForwardRecipientPicker),
-  matching: find.byWidgetPredicate(
-    (w) => w is TextField && (w.decoration?.isCollapsed ?? false),
-  ),
+  matching: find.byType(TenturaSearchField),
 );
 
 Future<void> _pumpEnPhone(WidgetTester tester, ForwardCubit cubit) async {

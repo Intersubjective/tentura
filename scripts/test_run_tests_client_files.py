@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NATIVE = "test/features/constellation/constellation_overlapping_dot_browser_touch_test.dart"
 RUNNER = "test/support/browser/run_overlapping_dot_touch.mjs"
 VM = "test/features/constellation/constellation_low_zoom_hit_target_test.dart"
+AUDIT = "test/l10n/badge_localization_cleanup_test.dart"
 
 
 class ClientRunnerRoutingTest(unittest.TestCase):
@@ -34,7 +35,10 @@ exec "$@"
 import json, os, sys
 with open(os.environ['CALLS'], 'a') as stream:
     stream.write(json.dumps([{executable!r}, *sys.argv[1:]]) + '\\n')
-raise SystemExit(int(os.environ.get({variable!r}, '0')))
+status = os.environ.get({variable!r}, '0')
+if {AUDIT!r} in sys.argv[1:]:
+    status = os.environ.get('AUDIT_EXIT', status)
+raise SystemExit(int(status))
 """)
         # Simulate only the changed browser test; no disposable Git commits.
         self.write("bin/git", f"""#!/bin/sh
@@ -93,6 +97,30 @@ fi
         self.assertEqual(len(calls), 1, calls)
         self.assertEqual(calls[0][0], "flutter")
         self.assertEqual(calls[0][-3:], ["--plain-name", "some test", VM])
+
+    def test_affected_runs_localization_audit_outside_parallel_vm_batch(self):
+        self.write(f"packages/client/{AUDIT}", "library;\n")
+        self.write("bin/git", f"""#!/bin/sh
+if [ "$1" = diff ]; then
+  printf '%s\\n' 'packages/client/{AUDIT}' 'packages/client/{VM}'
+fi
+""")
+        result, calls = self.invoke("client-affected")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[7:] for call in calls], [[AUDIT], [VM]])
+
+    def test_audit_failure_does_not_omit_other_vm_tests(self):
+        self.write(f"packages/client/{AUDIT}", "library;\n")
+        result, calls = self.invoke("client-files", AUDIT, VM, AUDIT_EXIT="17")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual([call[7:] for call in calls], [[AUDIT], [VM]])
+
+    def test_audit_selection_is_not_split_with_a_name_filter(self):
+        self.write(f"packages/client/{AUDIT}", "library;\n")
+        result, calls = self.invoke("client-files", AUDIT, VM, "--plain-name", "some test")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(calls[0][7:], ["--plain-name", "some test", AUDIT, VM])
 
     def test_native_failure_fails_profile(self):
         result, calls = self.invoke("client-files", NATIVE, BROWSER_EXIT="23")

@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -59,7 +58,10 @@ void main() {
         expect(_chip(CapabilityTag.money), findsNothing);
 
         await tester.enterText(
-          find.byKey(CapabilitySearchField.fieldKey),
+          find.descendant(
+            of: find.byType(TenturaSearchField),
+            matching: find.byType(TextField),
+          ),
           CapabilityTag.money.labelOf(l10n),
         );
         await tester.pumpAndSettle();

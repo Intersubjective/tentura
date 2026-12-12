@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,24 +27,15 @@ void expectCountBadge(
   final pillRect = tester.getRect(pill);
   final labelRect = tester.getRect(label);
 
-  expect(
-    (
-      background: decoration.color,
-      foreground: style.color,
-      minHeight: pillRect.height >= 20,
-      minWidth: pillRect.width >= 20,
-      leftPadding: labelRect.left - pillRect.left,
-      rightPadding: pillRect.right - labelRect.right,
-    ),
-    (
-      background: background,
-      foreground: foreground,
-      minHeight: true,
-      minWidth: true,
-      leftPadding: 6.0,
-      rightPadding: 6.0,
-    ),
-  );
+  expect(decoration.color, background);
+  expect(style.color, foreground);
+  expect(pillRect.height, greaterThanOrEqualTo(20));
+  // Even a narrow glyph is centered in the 20 px minimum-width pill.
+  final expectedWidth = math.max(20.0, labelRect.width + 2 * 6);
+  final expectedSideGap = (expectedWidth - labelRect.width) / 2;
+  expect(pillRect.width, closeTo(expectedWidth, 1e-6));
+  expect(labelRect.left - pillRect.left, closeTo(expectedSideGap, 1e-6));
+  expect(pillRect.right - labelRect.right, closeTo(expectedSideGap, 1e-6));
   expectRobotoFlexStyle(style, size: 12, lineHeight: 16, weight: 600);
   expect(style.fontFeatures, contains(const FontFeature.tabularFigures()));
 }

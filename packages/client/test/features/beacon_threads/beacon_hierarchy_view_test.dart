@@ -24,6 +24,7 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
@@ -56,18 +57,17 @@ BeaconHierarchySummary _summary({
   String id = 'child-1',
   String title = 'Child title',
   bool tombstone = false,
-}) =>
-    BeaconHierarchySummary(
-      beaconId: id,
-      title: title,
-      status: BeaconStatus.open,
-      publishedAt: DateTime.utc(2026, 1, 1),
-      isTombstone: tombstone,
-      owner: const BeaconHierarchyOwnerSummary(
-        id: 'owner-1',
-        displayName: 'Owner',
-      ),
-    );
+}) => BeaconHierarchySummary(
+  beaconId: id,
+  title: title,
+  status: BeaconStatus.open,
+  publishedAt: DateTime.utc(2026, 1, 1),
+  isTombstone: tombstone,
+  owner: const BeaconHierarchyOwnerSummary(
+    id: 'owner-1',
+    displayName: 'Owner',
+  ),
+);
 
 BeaconViewState _beaconState({bool terminal = false}) {
   final now = DateTime.utc(2026, 1, 1);
@@ -85,7 +85,8 @@ BeaconViewState _beaconState({bool terminal = false}) {
   );
 }
 
-class _FakeBeaconViewCubit extends Cubit<BeaconViewState> implements BeaconViewCubit {
+class _FakeBeaconViewCubit extends Cubit<BeaconViewState>
+    implements BeaconViewCubit {
   _FakeBeaconViewCubit(BeaconViewState initial) : super(initial);
 
   @override
@@ -226,6 +227,87 @@ void main() {
     expect(find.text(l10n.beaconChildRequestsDeletedTitle), findsNothing);
   });
 
+  testWidgets(
+    'child cards retain the title, 40px tile, status and description',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final cubit = BeaconHierarchyCubit(
+        beaconId: 'parent-1',
+        hierarchyCase: _hierarchyCase(
+          FakeBeaconHierarchyRepositoryPort(
+            capabilities: const BeaconHierarchyCapabilities(
+              canListChildren: true,
+              canCreateChild: false,
+            ),
+            childrenByGroup: {
+              BeaconHierarchyChildGroup.active: BeaconHierarchyPage(
+                summaries: [
+                  BeaconHierarchySummary(
+                    beaconId: 'child-ladder',
+                    isTombstone: false,
+                    title: 'Find a ladder',
+                    description: 'Ask the neighbours first.',
+                    status: BeaconStatus.open,
+                    publishedAt: DateTime.utc(2026),
+                  ),
+                ],
+              ),
+            },
+          ),
+        ),
+      );
+      addTearDown(cubit.close);
+      await tester.pumpWidget(
+        _wrap(
+          hierarchyCubit: cubit,
+          child: BeaconChildRequestsSection(beaconState: _beaconState()),
+        ),
+      );
+      await cubit.load();
+      await tester.pumpAndSettle();
+
+      final card = find.byType(BeaconChildRequestCard);
+      expect(card, findsOneWidget);
+      final title = find.descendant(
+        of: card,
+        matching: find.text('Find a ladder'),
+      );
+      final status = find.descendant(
+        of: card,
+        matching: find.text('Open', findRichText: true),
+      );
+      final glyph = find.descendant(
+        of: card,
+        matching: find.byType(BeaconIdentityNeutralGlyph),
+      );
+      expect(title, findsOneWidget);
+      expect(status, findsOneWidget);
+      expect(glyph, findsOneWidget);
+      final theme = Theme.of(tester.element(title));
+      expect(
+        tester.widget<Text>(title).style,
+        theme.textTheme.titleSmall!.copyWith(
+          color: theme.colorScheme.onSurface,
+        ),
+      );
+      expect(tester.getSize(glyph), const Size.square(40));
+      expect(
+        tester.getTopLeft(status).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text('Ask the neighbours first.'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('terminal parent hides create action but lists children', (
     tester,
   ) async {
@@ -314,9 +396,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.beaconDeletedChild), findsOneWidget);
-    expect(tester.widget<BeaconChildRequestCard>(
-      find.byType(BeaconChildRequestCard),
-    ).summary.isTombstone, isTrue);
+    expect(
+      tester
+          .widget<BeaconChildRequestCard>(
+            find.byType(BeaconChildRequestCard),
+          )
+          .summary
+          .isTombstone,
+      isTrue,
+    );
   });
 
   testWidgets('parent link states render expected copy', (tester) async {

@@ -990,8 +990,8 @@
       "requestTitle": {"type": "String"}
     }
   },
-  "tapToChooseLocation": "Tap to choose location",
-  "@tapToChooseLocation": {
+  "chooseLocationTitle": "Location picker",
+  "@chooseLocationTitle": {
     "context": "ChooseLocationDialog"
   },
   "chooseLocationMapLoading": "Loading map…",
@@ -1010,7 +1010,7 @@
   "@chooseLocationSearchFailed": {
     "context": "ChooseLocationDialog"
   },
-  "chooseLocationSearchUnavailable": "Address search isn’t available right now. Tap the map to drop a pin instead.",
+  "chooseLocationSearchUnavailable": "Address search isn’t available right now. You can place a pin on the map instead.",
   "@chooseLocationSearchUnavailable": {
     "context": "ChooseLocationDialog",
     "description": "Shown when the address search service refuses the request (e.g. its key or billing); the map still takes a pin."
@@ -3067,23 +3067,37 @@
     "context": "ForwardBeaconScreen",
     "description": "Tooltip of the «Already involved» recipients tab when the item is a post."
   },
-  "myWorkFilterAll": "All",
-  "@myWorkFilterAll": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryNeedsYou": "{count, plural, one{{count} needs you} other{{count} need you}}",
+  "@myWorkSummaryNeedsYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterAuthored": "Authored",
-  "@myWorkFilterAuthored": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryInProgress": "{count, plural, other{{count} in progress}}",
+  "@myWorkSummaryInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOffered": "Help offered",
-  "@myWorkFilterHelpOffered": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryFinished": "{count, plural, other{{count} finished}}",
+  "@myWorkSummaryFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOfferedChip": "Helping",
-  "@myWorkFilterHelpOfferedChip": {
-    "context": "MyWorkScreen",
-    "description": "Short filter label for the top bar on narrow phones (#1107); menu keeps myWorkFilterHelpOffered."
-  },
+  "myWorkFilterHelping": "Helping",
+  "myWorkFilterCreatedByMe": "Created by me",
+  "myWorkFilterAllRequests": "All requests",
+  "myWorkFilterSortTitle": "Filter and sort",
+  "myWorkSortSectionLabel": "Sort",
+  "myWorkShowSectionLabel": "Show",
+  "myWorkScopeNone": "None",
   "myWorkFilterArchived": "Archived",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -3108,10 +3122,6 @@
   "@myWorkSortAlphabetical": {
     "context": "MyWorkScreen"
   },
-  "myWorkSortMenuTooltip": "Change sort order",
-  "@myWorkSortMenuTooltip": {
-    "context": "MyWorkScreen"
-  },
   "myWorkFilterMenuTooltip": "Choose filter",
   "@myWorkFilterMenuTooltip": {
     "context": "MyWorkScreen"
@@ -3132,13 +3142,9 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkShowingArchived": "Showing archived requests",
-  "@myWorkShowingArchived": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkShowActive": "Show active",
-  "@myWorkShowActive": {
-    "context": "MyWorkScreen"
+  "myWorkArchivedIntro": "Archived requests are hidden from your desk.",
+  "@myWorkArchivedIntro": {
+    "description": "Muted introduction above the archived Requests list."
   },
   "myWorkEmptyAuthoredBody": "Requests you create appear here.",
   "@myWorkEmptyAuthoredBody": {
@@ -3548,7 +3554,7 @@
   "@beaconTimingNoneHint": {
     "description": "Helper subtitle for the no-date timing mode"
   },
-  "beaconTimingPickDate": "Tap to choose",
+  "beaconTimingPickDate": "Choose a date",
   "@beaconTimingPickDate": {
     "description": "Hint on the timing picker field before a date is chosen"
   },
@@ -3687,17 +3693,8 @@
     "description": "App bar title on the notification history screen (#1067)",
     "context": "UpdatesScreen"
   },
-  "activityWatchingDigest": "{count, plural, one{{count} request you follow was updated} other{{count} requests you follow were updated}}",
   "activityEventMore": "{count, plural, one{1 more update} other{{count} more updates}}",
   "@activityEventMore": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "@activityWatchingDigest": {
-    "context": "InboxScreen",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3716,7 +3713,7 @@
   "@myWorkArchive": {
     "context": "MyWorkScreen"
   },
-  "myWorkUnarchive": "Unarchive",
+  "myWorkUnarchive": "Restore",
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
   },
@@ -4547,7 +4544,6 @@
   "beaconHudNeedsResponse": "Needs response",
   "beaconHudWaitingForReviews": "Waiting on the final check",
   "beaconCtaEditHelpOffer": "Edit help offer",
-  "beaconCtaReadOnly": "Read only",
   "beaconHeaderWatch": "Follow",
   "beaconHeaderStopWatching": "Unfollow",
   "beaconHeaderUpdateHelpOffer": "Update help offer",
@@ -4722,11 +4718,6 @@
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"
   },
   "beaconRoomOpen": "Discussion",
-  "beaconRoomBackToChat": "Back to Discussion",
-  "@beaconRoomBackToChat": {
-    "context": "BeaconViewScreen",
-    "description": "Returns from a nested item thread to the main room chat column."
-  },
   "beaconFactsSheetTitle": "Pinned facts",
   "beaconFactsSheetEmpty": "No pinned facts yet.",
   "beaconFactsAddFact": "Add fact",
@@ -8492,6 +8483,10 @@
   "@postBudClosePost": {
     "description": "Checkbox in the bud invite step."
   },
+  "postCloseForbiddenError": "Only the author of the post can close it",
+  "@postCloseForbiddenError": {
+    "description": "Error when someone other than the Post author tries to close the Post."
+  },
   "postBudDiscoverableWarning": "Only the post's members saw the post. If you make the request visible to everyone, others will see it too.",
   "@postBudDiscoverableWarning": {
     "description": "Warning under the discoverability control of the bud form."
@@ -9801,27 +9796,32 @@
   "@beaconHudActEffectSumUp": {
     "description": "Author HUD during the final check when Close now is not available yet: what «Sum up» leads to."
   },
+  "setupChipLabel": "Finish setup, {count, plural, one{{count} choice left} other{{count} choices left}}",
+  "setupSheetTitle": "Finish setup",
+  "setupNotificationsBlocked": "Notifications are blocked on this device.",
+  "setupNotificationsUnsupported": "Notifications are not supported on this device.",
+  "@setupChipLabel": {"description": "Accessible name of the setup button, including the number of unanswered choices.", "placeholders": {"count": {"type": "int"}}},
   "notificationPromptTitle": "Turn on notifications?",
   "@notificationPromptTitle": {
-    "description": "In-app banner (B065) shown on web while notification permission has not been asked yet."
+    "description": "Notification setup row when permission is still undecided."
   },
-  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on”, then choose “Allow” when your browser asks.",
+  "notificationPromptBody": "We’ll tell you when someone sends you a request, replies in your chat, or accepts your offer. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPromptBody": {
-    "description": "In-app notification banner: why the app wants permission and what to click in the browser dialog."
+    "description": "Notification setup row: why the app wants permission and how to follow the device prompt."
   },
   "notificationPromptAllow": "Turn on",
   "@notificationPromptAllow": {
-    "description": "In-app notification banner / settings row: asks the browser for permission."
+    "description": "Notification setup row / settings row: asks the device for permission."
   },
   "notificationPromptDismiss": "Not now",
   "@notificationPromptDismiss": {
-    "description": "In-app notification banner: hide it on this device."
+    "description": "Notification setup row: hide it on this device."
   },
   "notificationPermissionDeviceTitle": "Notifications on this device",
   "@notificationPermissionDeviceTitle": {
     "description": "Notification settings: browser permission row."
   },
-  "notificationPermissionDeviceOff": "Not turned on yet. Tap “Turn on”, then choose “Allow” when your browser asks.",
+  "notificationPermissionDeviceOff": "Not turned on yet. Tap “Turn on” and follow your device’s permission prompt.",
   "@notificationPermissionDeviceOff": {
     "description": "Notification settings: permission not asked yet."
   },

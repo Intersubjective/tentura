@@ -159,7 +159,7 @@ Future<ForwardCubit> _pumpForward(WidgetTester tester, Size size) async {
 /// The recipient search field, found by its existing hint
 /// (`forwardOverlaySearchHint`, "search recipients").
 final _searchField = find.byWidgetPredicate(
-  (w) => w is TextField && w.decoration?.hintText == 'search recipients',
+  (w) => w is TextField && w.decoration?.labelText == 'search recipients',
 );
 
 Finder _row(String name) => find.widgetWithText(ForwardRecipientRow, name);
@@ -303,13 +303,36 @@ void main() {
   testWidgets('clearing the search restores the whole list once, selection '
       'kept', (tester) async {
     final cubit = await _pumpForward(tester, _desktop);
-    await _openSearchAndType(tester, 'cla');
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+    const composing = TextEditingValue(
+      text: 'cla',
+      selection: TextSelection.collapsed(offset: 3),
+      composing: TextRange(start: 0, end: 3),
+    );
+    await tester.showKeyboard(_searchField);
+    tester.testTextInput.updateEditingValue(composing);
+    await tester.pumpAndSettle();
+    expect(_row('Zed'), findsOneWidget);
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .value,
+      composing,
+    );
+    tester.testTextInput.updateEditingValue(
+      composing.copyWith(composing: TextRange.empty),
+    );
+    await tester.pumpAndSettle();
+    expect(_row('Zed'), findsNothing);
+    expect(_row('Clarisse'), findsNothing);
     await tester.tap(
       find.byKey(TestIds.key(TestIds.forwardRecipientCheckbox('u1'))),
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(_searchField, '');
+    await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
 
     expect(_row('Clara'), findsOneWidget);

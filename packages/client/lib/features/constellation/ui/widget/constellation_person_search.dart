@@ -89,6 +89,7 @@ class _ConstellationPersonSearchButtonState
   final _controller = SearchController();
   SearchController? _searchTextController;
   ConstellationCubit? _searchCubit;
+  var _query = '';
 
   @override
   void dispose() {
@@ -111,7 +112,10 @@ class _ConstellationPersonSearchButtonState
     if (cubit == null || controller == null) {
       return;
     }
-    _scheduleSearch(cubit, controller.text.trim());
+    final query = controller.value.committedSearchText?.trim();
+    if (query == null || query == _query) return;
+    _query = query;
+    _scheduleSearch(cubit, query);
   }
 
   void _attachSearchTextListener(
@@ -126,13 +130,14 @@ class _ConstellationPersonSearchButtonState
     _searchTextController = controller;
     _searchCubit = cubit;
     controller.addListener(_onSearchQueryTextChanged);
-    _scheduleSearch(cubit, controller.text.trim());
+    _onSearchQueryTextChanged();
   }
 
   void _resetSearchSession() {
     _debounce?.cancel();
     _debounce = null;
     _searchSession++;
+    _query = '';
     _detachSearchTextListener();
     if (!mounted) {
       _viewState.reset();
@@ -143,7 +148,7 @@ class _ConstellationPersonSearchButtonState
 
   void _scheduleSearch(ConstellationCubit cubit, String query) {
     _debounce?.cancel();
-    if (query.length < _fieldSearchMinLength) {
+    if (cubit.fieldSearchCase == null || query.length < _fieldSearchMinLength) {
       _viewState.clearBelowMinLength();
       return;
     }
@@ -299,11 +304,10 @@ class _ConstellationPersonSearchButtonState
     BuildContext context,
     ConstellationCubit cubit,
     SearchController controller,
+    String query,
   ) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final raw = controller.text;
-    final query = raw.trim();
     final viewerId = cubit.viewerId;
     final results = _viewState.resolvedResults;
     final noteSubjects = _viewState.resolvedQuery == query
@@ -349,7 +353,7 @@ class _ConstellationPersonSearchButtonState
     ];
 
     if (cubit.fieldSearchCase == null) {
-      final localPeople = _localPeopleMatches(cubit, raw, viewerId: viewerId);
+      final localPeople = _localPeopleMatches(cubit, query, viewerId: viewerId);
       return [
         if (localPeople.isNotEmpty || phantomSuggestions.isEmpty)
           ..._localPeopleSuggestions(context, cubit, controller, localPeople),
@@ -401,7 +405,7 @@ class _ConstellationPersonSearchButtonState
           ConstellationFieldSearchPersonHit(id: person.id),
     ];
     final localPeople = useOfflinePeople
-        ? _localPeopleMatches(cubit, raw, viewerId: viewerId)
+        ? _localPeopleMatches(cubit, query, viewerId: viewerId)
         : const <ConstellationFieldPerson>[];
 
     final widgets = <Widget>[];
@@ -575,7 +579,10 @@ class _ConstellationPersonSearchButtonState
       key: TestIds.key(TestIds.constellationFieldSearch),
       searchController: _controller,
       viewHintText: l10n.constellationFieldSearchHint,
-      viewOnOpen: _resetSearchSession,
+      viewOnOpen: () {
+        _resetSearchSession();
+        _attachSearchTextListener(_controller, cubit);
+      },
       viewOnClose: _resetSearchSession,
       viewTrailing: [
         ValueListenableBuilder(
@@ -607,33 +614,32 @@ class _ConstellationPersonSearchButtonState
           onPressed: controller.openView,
         ),
       ),
-      suggestionsBuilder: (viewContext, controller) {
-        final query = controller.text.trim();
-        final useLiveSearch =
-            cubit.fieldSearchCase != null &&
-            query.length >= _fieldSearchMinLength;
-        if (!useLiveSearch) {
-          return _fieldSearchSuggestionRows(viewContext, cubit, controller);
-        }
-        _attachSearchTextListener(controller, cubit);
-        return [
-          ListenableBuilder(
-            listenable: _viewState,
-            builder: (context, _) {
-              final rows = _fieldSearchSuggestionRows(
-                viewContext,
-                cubit,
-                controller,
-              );
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: rows,
-              );
-            },
-          ),
-        ];
+      // SearchAnchor refreshes on text changes only. Keep the rows lazy so
+      // the same list can refresh on a commit with unchanged text, too.
+      suggestionsBuilder: (viewContext, controller) sync* {
+        yield* _fieldSearchSuggestionRows(
+          viewContext,
+          cubit,
+          controller,
+          identical(controller, _searchTextController)
+              ? _query
+              : controller.value.committedSearchText?.trim() ?? '',
+        );
       },
+      viewBuilder: (suggestions) => ListenableBuilder(
+        listenable: _viewState,
+        builder: (context, _) => MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: ListView(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            shrinkWrap: SearchViewTheme.of(context).shrinkWrap ?? false,
+            children: suggestions.toList(),
+          ),
+        ),
+      ),
     );
   }
 }

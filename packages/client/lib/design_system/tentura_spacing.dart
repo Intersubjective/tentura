@@ -42,6 +42,9 @@ abstract final class TenturaSpacing {
   /// M3 search-field height on Updates and similar list screens.
   static const double searchBar = 48;
 
+  /// Keeps the floating map overlay at the Material search bar's height.
+  static const double locationSearchBar = 56;
+
   /// Minimum hit region for compact controls with their own gesture handler.
   static const BoxConstraints interactiveMinConstraints = BoxConstraints(
     minWidth: kMinInteractiveDimension,

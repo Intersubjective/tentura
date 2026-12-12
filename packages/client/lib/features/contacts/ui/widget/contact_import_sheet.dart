@@ -148,11 +148,8 @@ class _ContactImportSheet extends StatelessWidget {
               l10n.contactImportDetailLimit(kContactImportMaxDetailsPerKind),
               maxLines: null,
             ),
-            TextField(
-              decoration: InputDecoration(
-                hintText: l10n.contactImportSearch,
-                prefixIcon: const Icon(Icons.search),
-              ),
+            TenturaSearchField(
+              hintText: l10n.contactImportSearch,
               onChanged: cubit.search,
             ),
             Expanded(

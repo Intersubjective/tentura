@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -28,6 +29,7 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/field_sheet_checks.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/request_schedule_cases.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
@@ -639,6 +641,49 @@ void main() {
     expect(find.text(l10n.constellationRequestStatusOpen), findsOneWidget);
   });
 
+  group('Request schedule display', () {
+    for (final example in requestScheduleCases) {
+      testWidgets('Field preview: ${example.name}', (tester) async {
+        await _pumpPreviewSheet(
+          tester,
+          ConstellationRequestPreviewSheet(
+            request: ConstellationRequest(
+              id: 'ladder',
+              authorId: 'author',
+              title: 'Borrow a ladder',
+              status: example.status.smallintValue,
+              startAt: example.startAt,
+              endAt: example.endAt,
+              deadlineDate: example.deadlineDate,
+            ),
+            authorDisplayName: 'Ann',
+            now: example.now,
+          ),
+        );
+
+        expect(find.text('Borrow a ladder'), findsOneWidget);
+        final label = find.text(example.schedule, findRichText: true);
+        expect(label, findsOneWidget);
+        if (example.quiet) {
+          final context = tester.element(label);
+          expect(
+            tester.renderObject<RenderParagraph>(label).text.style?.color,
+            isNot(
+              isIn([
+                Theme.of(context).colorScheme.error,
+                context.tt.danger,
+                context.tt.warn,
+              ]),
+            ),
+            reason: 'A historical or absolute date is not an overdue warning.',
+          );
+          expect(find.text('Deadline passed'), findsNothing);
+          expect(find.textContaining('due in'), findsNothing);
+        }
+      });
+    }
+  });
+
   group('forbidden copy', () {
     testWidgets('preview sheet renders no forbidden strings', (tester) async {
       await _pumpPreview(
@@ -659,58 +704,32 @@ void main() {
       expect(find.text(l10n.constellationNotReferral), findsOneWidget);
     });
 
-    testWidgets('label widget renders no forbidden strings', (tester) async {
-      await tester.pumpPeopleTagsWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: TenturaResponsiveScope(
-            child: Scaffold(
-              body: ConstellationRequestLabel(
-                request: _request(
-                  id: 'r1',
-                  status: 8,
-                  held: ConstellationHeldState.offered,
-                  startAt: DateTime.utc(2026, 9, 13, 18),
-                ),
-                now: DateTime.utc(2026, 9, 13, 12),
-              ),
-            ),
-          ),
-        ),
+    test('request label text and annotation contain no forbidden strings', () {
+      final request = _request(
+        id: 'r1',
+        status: 8,
+        held: ConstellationHeldState.offered,
+        startAt: DateTime.utc(2026, 9, 13, 18),
       );
-      await tester.pump();
-
-      _assertNoForbiddenCopy(_allRenderedStrings(tester));
+      _assertNoForbiddenCopy([
+        constellationRequestLabelText(
+          l10n,
+          request,
+          now: DateTime.utc(2026, 9, 13, 12),
+        ),
+        ?constellationHeldAnnotation(l10n, request),
+      ]);
     });
   });
 
   group('held request annotation', () {
-    testWidgets('held request label shows annotation and stays visible', (
+    testWidgets('held request preview shows annotation and stays visible', (
       tester,
     ) async {
-      final request = _request(
-        id: 'held',
-        held: ConstellationHeldState.offered,
-        status: 0,
+      await _pumpPreview(
+        tester,
+        request: _request(id: 'held', held: ConstellationHeldState.offered),
       );
-
-      await tester.pumpPeopleTagsWidget(
-        MaterialApp(
-          locale: const Locale('en'),
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: TenturaResponsiveScope(
-            child: Scaffold(
-              body: ConstellationRequestLabel(request: request),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
 
       expect(find.textContaining('Borrow a drill'), findsOneWidget);
       expect(find.text(l10n.constellationHeldOffered), findsOneWidget);

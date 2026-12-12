@@ -11,7 +11,6 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -202,7 +201,7 @@ void main() {
 
       await _tapRow(tester, requirements);
       await tester.pumpAndSettle();
-      expect(find.byType(CapabilitySearchField), findsOneWidget);
+      expect(find.byType(TenturaSearchField), findsOneWidget);
       expect(
         tester
             .widget<TenturaSheetHeader>(find.byType(TenturaSheetHeader))
@@ -268,11 +267,11 @@ void main() {
       final requirements = _row('Requirements');
       await _tapRow(tester, requirements);
       await tester.pumpAndSettle();
-      expect(find.byType(CapabilitySearchField), findsOneWidget);
+      expect(find.byType(TenturaSearchField), findsOneWidget);
       expect(sheets.opened, 2);
       await tester.tap(find.byTooltip(l10n.buttonClose));
       await tester.pumpAndSettle();
-      expect(find.byType(CapabilitySearchField), findsNothing);
+      expect(find.byType(TenturaSearchField), findsNothing);
 
       final cover = _row('Cover');
       await _tapRow(tester, cover);

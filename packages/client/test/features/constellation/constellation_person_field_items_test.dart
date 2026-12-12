@@ -220,8 +220,7 @@ void main() {
           required bucket,
           query = '',
           cursor,
-        }) async =>
-            emptyConstellationPersonFieldItemsPage,
+        }) async => emptyConstellationPersonFieldItemsPage,
       );
       final cubit = await _cubit(itemsPort: port);
       addTearDown(cubit.close);
@@ -238,17 +237,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(TestIds.key(TestIds.constellationPersonItemsSearch)),
-        'ladder',
+      final search = find.byKey(
+        TestIds.key(TestIds.constellationPersonItemsSearch),
+      );
+      const composing = TextEditingValue(
+        text: 'ladder',
+        selection: TextSelection.collapsed(offset: 6),
+        composing: TextRange(start: 0, end: 6),
+      );
+      await tester.showKeyboard(search);
+      tester.testTextInput.updateEditingValue(composing);
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(port.calls.map((c) => c.query), ['']);
+      tester.testTextInput.updateEditingValue(
+        composing.copyWith(composing: TextRange.empty),
       );
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
 
-      expect(
-        port.calls.any((c) => c.query == 'ladder' && c.bucket == ConstellationPersonFieldBucket.active),
-        isTrue,
-      );
+      expect(port.calls.last.query, 'ladder');
+      expect(port.calls.last.bucket, ConstellationPersonFieldBucket.active);
+      expect(port.calls.last.personId, 'am');
+      await tester.tap(find.byIcon(Icons.clear));
+      await tester.pumpAndSettle();
+      expect(port.calls.map((c) => c.query), ['', 'ladder', '']);
     });
 
     testWidgets('Hide calls fieldHide and refreshes', (tester) async {

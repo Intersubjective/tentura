@@ -680,7 +680,7 @@ void main() {
     }
 
     testWidgets(
-      'filter, sort, create and account stay tappable as the title moves',
+      'filter and sort, create and account stay tappable as the title moves',
       (tester) async {
         await tester.runAsync(loadBundledBodyFont);
         useTitleTestViewport(tester, kPhoneSurface, 2);
@@ -716,41 +716,29 @@ void main() {
             expect(tester.takeException(), isNull);
           }
 
-          for (final (offset, sortIcon, nextIcon) in [
-            (0.0, Icons.arrow_downward, Icons.arrow_upward),
-            (300.0, Icons.arrow_upward, Icons.sort_by_alpha),
+          for (final (offset, nextSort) in [
+            (0.0, l10n.myWorkSortOldest),
+            (300.0, l10n.myWorkSortAlphabetical),
           ]) {
             position.jumpTo(offset);
             await tester.pumpAndSettle();
             expect(position.pixels, offset);
             titleCounts.add(barTitle.evaluate().length);
 
-            final sort = inBar(
-              find.ancestor(
-                of: find.byIcon(sortIcon),
-                matching: find.byType(IconButton),
-              ),
-            );
-            await tapAction(sort);
-            expect(inBar(find.byIcon(nextIcon)), findsOneWidget);
-
-            final tooltip = l10n.myWorkFilterMenuTooltip;
-            final labelled = RegExp.escape(tooltip);
-            final collapsed = RegExp.escape(
-              '$tooltip: ${l10n.myWorkFilterActive}',
-            );
-            final filter = inBar(
-              find.byTooltip(RegExp('^(?:$labelled|$collapsed)\$')),
-            );
-            await tapAction(filter);
+            await tapAction(inBar(find.byTooltip(l10n.myWorkFilterSortTitle)));
+            final sheet = find.byType(BottomSheet);
             expect(
-              find.text(l10n.myWorkFilterAll).hitTestable(),
+              find.descendant(
+                of: sheet,
+                matching: find.text(l10n.myWorkFilterAllRequests),
+              ),
               findsOneWidget,
             );
             await tester.tap(
-              find.text(l10n.myWorkFilterActive).hitTestable().last,
+              find.descendant(of: sheet, matching: find.text(nextSort)),
             );
             await tester.pumpAndSettle();
+            expect(sheet, findsNothing);
 
             effects.clear();
             await tapAction(inBar(find.byTooltip(l10n.newBeacon)));
@@ -836,14 +824,10 @@ void main() {
           await tester.scrollUntilVisible(
             dot,
             160,
-            scrollable: find
-                .descendant(
-                  of: find.byType(MyWorkScreen),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
+            scrollable: verticalRootScroll(find.byType(MyWorkScreen)),
             maxScrolls: 10,
           );
+          await tester.pumpAndSettle();
           expect(
             dot.hitTestable(),
             findsOneWidget,

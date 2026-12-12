@@ -348,7 +348,7 @@ void main() {
           final search = find.byWidgetPredicate(
             (widget) =>
                 widget is TextField &&
-                widget.decoration?.hintText == l10n.forwardOverlaySearchHint,
+                widget.decoration?.labelText == l10n.forwardOverlaySearchHint,
           );
           final earlierMatch = find.byKey(
             TestIds.key(TestIds.forwardRecipientCheckbox(_id(0))),

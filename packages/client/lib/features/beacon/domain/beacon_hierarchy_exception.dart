@@ -170,10 +170,10 @@ final class PostCloseForbiddenException extends BeaconHierarchyException
   static const codeNumber = 1351;
 
   @override
-  String get toEn => 'Only the author of the post can close it';
+  String get toEn => postCloseForbiddenErrorCopy.en;
 
   @override
-  String get toRu => 'Закрыть пост может только его автор';
+  String get toRu => postCloseForbiddenErrorCopy.ru;
 
   @override
   String toL10n(String? locale) => switch (locale) {

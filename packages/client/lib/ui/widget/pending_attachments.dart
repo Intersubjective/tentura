@@ -191,13 +191,13 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
   }
 }
 
-/// One not-yet-sent attachment: an image thumbnail with a remove button, or a
-/// file chip.
+/// A square attachment thumbnail with an optional remove button, or a file chip.
 class PendingAttachmentPreview extends StatelessWidget {
   const PendingAttachmentPreview({
     required this.upload,
     required this.onRemove,
     this.size = 72,
+    this.image,
     super.key,
   });
 
@@ -209,11 +209,14 @@ class PendingAttachmentPreview extends StatelessWidget {
   /// Side of the square image thumbnail.
   final double size;
 
+  /// Overrides the default photo for attachments with their own image content.
+  final Widget? image;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isImage = upload.mimeType.toLowerCase().startsWith('image/');
-    if (!isImage) {
+    if (image == null && !isImage) {
       return InputChip(
         label: Text(
           upload.fileName.trim().isEmpty
@@ -229,37 +232,38 @@ class PendingAttachmentPreview extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: switch (upload) {
-              PickedRoomUpload(:final bytes) => Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, _, _) => Icon(
-                  Icons.broken_image_outlined,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+        SizedBox.square(
+          dimension: size,
+          child:
+              image ??
+              ClipRRect(
+                borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
+                child: switch (upload) {
+                  PickedRoomUpload(:final bytes) => Image.memory(
+                    bytes,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.broken_image_outlined,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  SavedRoomUpload(:final imageUrl) =>
+                    imageUrl == null
+                        ? Icon(
+                            Icons.broken_image_outlined,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          )
+                        : Image.network(
+                            imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Icon(
+                              Icons.broken_image_outlined,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                },
               ),
-              SavedRoomUpload(:final imageUrl) =>
-                imageUrl == null
-                    ? Icon(
-                        Icons.broken_image_outlined,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      )
-                    : Image.network(
-                        imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Icon(
-                          Icons.broken_image_outlined,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-            },
-          ),
         ),
         if (remove != null)
           Positioned(

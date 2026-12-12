@@ -110,9 +110,7 @@ void _expectPersonalNoteEditorPrimaryFocus(WidgetTester tester) {
 /// Embedded pickers always show the pinned recipient search field (#894).
 Finder _embeddedRecipientSearchField() => find.descendant(
   of: find.byType(ForwardRecipientPicker),
-  matching: find.byWidgetPredicate(
-    (w) => w is TextField && (w.decoration?.isCollapsed ?? false),
-  ),
+  matching: find.byType(TenturaSearchField),
 );
 
 void _expectOnlyEmbeddedSearchField(WidgetTester tester) {

@@ -20,7 +20,7 @@ import 'package:logging/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
-import 'package:tentura/design_system/components/tentura_sheet_header.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -30,6 +30,7 @@ import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.d
 import 'package:tentura/features/contacts/data/service/contact_file_parser.dart';
 import 'package:tentura/features/contacts/domain/use_case/contact_import_case.dart';
 import 'package:tentura/features/contacts/ui/bloc/contact_import_cubit.dart';
+import 'package:tentura/features/contacts/ui/widget/contact_import_sheet.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
@@ -37,6 +38,7 @@ import 'package:tentura/features/phantoms/domain/entity/phantom_import.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/search_field_expectations.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
@@ -82,6 +84,68 @@ final _internalContactTerms = RegExp(
   'phantom|placeholder|фантом|заглушка',
   caseSensitive: false,
 );
+
+Future<void> _withContactSearch(
+  WidgetTester tester,
+  Future<void> Function(Finder, _ImportFlow) check,
+) async {
+  await _withField(tester, _ContactPicker(_searchCsv()), (flow) async {
+    await flow.openChecklist();
+    final search = _searchField();
+    expect(search, findsOneWidget);
+    await check(search, flow);
+  });
+}
+
+_ContactFile _searchCsv() => _ContactFile(
+  'contacts.csv',
+  utf8.encode('''
+Name,E-mail 1 - Value
+Joann Fox,joann@example.test
+ANNE Stone,anne@example.test
+Boris Lane,boris@example.test
+'''),
+);
+
+// Open the real sheet from the browser without loading the signed-in Field.
+Future<void> withContactSearchField(
+  WidgetTester tester,
+  Future<void> Function(Finder) check,
+) async {
+  final previous = FilePickerPlatform.instance;
+  FilePickerPlatform.instance = _ContactPicker(_searchCsv());
+  addTearDown(() => FilePickerPlatform.instance = previous);
+  GetIt.I.pushNewScope();
+  addTearDown(GetIt.I.popScope);
+  GetIt.I.registerSingleton<PhantomRepositoryPort>(_CreatedContacts(const []));
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      locale: const Locale('en'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showContactImportSheet(
+                context,
+                accountId: 'contact-search',
+                activePersonIds: () => const [],
+                namesOnMap: () => const [],
+                onImported: () async {},
+              ),
+              child: const Text('Open contacts'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open contacts'));
+  await tester.pumpAndSettle();
+  await check(_searchField());
+}
 
 void main() {
   setUpAll(loadBundledBodyFont);
@@ -1561,42 +1625,42 @@ void main() {
       );
     }
 
-    testWidgets('CSV search ignores case and keeps selections on hidden rows', (
-      tester,
-    ) async {
-      final csv = _ContactFile(
-        'contacts.csv',
-        utf8.encode('''
-Name,E-mail 1 - Value
-Joann Fox,joann@example.test
-ANNE Stone,anne@example.test
-Boris Lane,boris@example.test
-'''),
-      );
-      await _withField(tester, _ContactPicker(csv), (flow) async {
-        await flow.openChecklist();
-        expect(_rowChecks(), findsNWidgets(3));
-        await flow.tick('Boris Lane');
-        expect(_selected(tester, 'Boris Lane'), isTrue);
+    testWidgets(
+      'Clear restores case-insensitively filtered contacts without losing selection',
+      (
+        tester,
+      ) async {
+        await _withContactSearch(tester, (search, flow) async {
+          expect(_rowChecks(), findsNWidgets(3));
+          await flow.tick('Boris Lane');
+          expect(_selected(tester, 'Boris Lane'), isTrue);
+          final semantics = tester.ensureSemantics();
+          final journey = SearchClearJourney(tester, search);
+          final emptyLabel = tester.getSemantics(searchEditable(search)).label;
+          await tester.enterText(search, 'aNn');
+          await _settle(tester);
+          expect(_rowChecks(), findsNWidgets(2));
+          expect(_contactCheck('Joann Fox'), findsOneWidget);
+          expect(_contactCheck('ANNE Stone'), findsOneWidget);
+          expect(_contactCheck('Boris Lane'), findsNothing);
 
-        final search = _searchField();
-        expect(search, findsOneWidget);
-        await tester.enterText(search, 'aNn');
-        await _settle(tester);
-        expect(_rowChecks(), findsNWidgets(2));
-        expect(_contactCheck('Joann Fox'), findsOneWidget);
-        expect(_contactCheck('ANNE Stone'), findsOneWidget);
-        expect(_contactCheck('Boris Lane'), findsNothing);
-
-        await tester.enterText(search, '');
-        await _settle(tester);
-        expect(_rowChecks(), findsNWidgets(3));
-        expect(_selected(tester, 'Boris Lane'), isTrue);
-        expect(_selected(tester, 'Joann Fox'), isFalse);
-        expect(_selected(tester, 'ANNE Stone'), isFalse);
-        expect(flow.batches, isEmpty);
-      });
-    });
+          final typedLabel = tester.getSemantics(searchEditable(search)).label;
+          await journey.tap();
+          await _settle(tester);
+          expect(_rowChecks(), findsNWidgets(3));
+          expect(_selected(tester, 'Boris Lane'), isTrue);
+          expect(_selected(tester, 'Joann Fox'), isFalse);
+          expect(_selected(tester, 'ANNE Stone'), isFalse);
+          expect(flow.batches, isEmpty);
+          journey.expectReset();
+          expect(
+            [emptyLabel, typedLabel],
+            ['Search contacts', 'Search contacts'],
+          );
+          semantics.dispose();
+        });
+      },
+    );
 
     for (final (name, partial, source) in const [
       ('mIRA Lane', 'Mira', 'a person without an account'),

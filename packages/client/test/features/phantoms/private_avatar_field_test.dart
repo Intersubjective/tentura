@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -499,7 +500,11 @@ void main() {
       (
         tester,
       ) async {
-        final wire = PrivateAvatarWire(pauseUploadResponse: true);
+        final refresh = id == accountlessId ? _PostWriteFieldReply() : null;
+        final wire = PrivateAvatarWire(
+          pauseUploadResponse: true,
+          responseFor: refresh?.respond,
+        );
         await _withField(tester, wire, _ru, (field) async {
           final panel = await _openPanel(tester, id, name);
           if (id == accountHolderId) {
@@ -539,6 +544,7 @@ void main() {
             wire.releaseUploadResponse();
           }
           await _settle(tester);
+          if (refresh != null) await refresh.finish(tester);
           _expectPrivatePhoto(panel, wire, id);
           _expectPrivatePhoto(_node(id), wire, id);
           final controls = await _openPanelPhotoControls(tester, panel, id);
@@ -796,7 +802,12 @@ void main() {
       (
         tester,
       ) async {
-        final wire = PrivateAvatarWire(savedAvatars: [id], emoji: emoji);
+        final refresh = id == accountlessId ? _PostWriteFieldReply() : null;
+        final wire = PrivateAvatarWire(
+          savedAvatars: [id],
+          emoji: emoji,
+          responseFor: refresh?.respond,
+        );
         await _withField(tester, wire, _ru, (_) async {
           final panel = await _openPanel(tester, id, name);
           _expectPrivatePhoto(panel, wire, id);
@@ -837,6 +848,7 @@ void main() {
             await _tap(tester, confirmation);
           }
 
+          if (refresh != null) await refresh.finish(tester);
           final updatedControls = await _openPanelPhotoControls(
             tester,
             panel,
@@ -862,6 +874,32 @@ void main() {
         });
       },
     );
+  }
+}
+
+// A settled popup animation does not mean the post-write Field read has
+// finished. Hold that reply until the popup settles, then pump its updates.
+class _PostWriteFieldReply {
+  final _reply = Completer<void>();
+  var _afterWrite = false;
+  var _requested = false;
+
+  Future<Object?> respond(AvatarWireCall call) async {
+    switch (call.field) {
+      case 'personPrivateAvatarUpload':
+      case 'personPrivateAvatarDelete':
+        _afterWrite = true;
+      case 'constellationField' when _afterWrite && !_requested:
+        _requested = true;
+        await _reply.future;
+    }
+    return null; // Use the ordinary wire payload.
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    _reply.complete();
+    expect(_requested, isTrue, reason: 'The photo write refreshed the Field');
+    await _settle(tester);
   }
 }
 

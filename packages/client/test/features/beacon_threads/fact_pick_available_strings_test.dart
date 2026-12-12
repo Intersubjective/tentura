@@ -507,7 +507,7 @@ void main() {
           matching: find.byWidgetPredicate(
             (w) =>
                 w is TextField &&
-                w.decoration?.hintText == l10n.factPickerSearchHint,
+                w.decoration?.labelText == l10n.factPickerSearchHint,
           ),
         );
         expect(field, findsOneWidget);

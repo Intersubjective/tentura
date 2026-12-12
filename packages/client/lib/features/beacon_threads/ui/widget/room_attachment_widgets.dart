@@ -9,6 +9,7 @@ import 'package:tentura/domain/entity/room_message_attachment.dart';
 
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/beacon_image.dart';
 import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
 
 /// Inline PageView height for multi-image room messages, keyed to window class.
@@ -21,6 +22,24 @@ double roomMessageInlineImageAlbumHeight(BuildContext context) =>
 
 String roomAttachmentImageUrl(RoomMessageAttachment a) =>
     serverImageUrl(authorId: a.imageAuthorId, imageId: a.imageId);
+
+/// A square fact thumbnail. Callers pass an image attachment with an image ID.
+Widget roomAttachmentPhoto(
+  RoomMessageAttachment attachment, {
+  required double size,
+}) => SizedBox.square(
+  dimension: size,
+  child: TenturaPhoto.network(
+    url: roomAttachmentImageUrl(attachment),
+    radius: TenturaRadii.cardDense,
+    fit: BoxFit.contain,
+    alignment: Alignment.center,
+    background: attachment.blurHash.isEmpty
+        ? null
+        : BlurHash(attachment.blurHash),
+    frameBuilder: beaconImageFadeInFrame,
+  ),
+);
 
 /// Letterboxed thumbnail for the inline image album (BoxFit.contain, no crop).
 Widget roomAttachmentAlbumThumbnail(

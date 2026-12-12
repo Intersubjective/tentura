@@ -437,8 +437,11 @@ client_run() {
   # runner. Keep it in the selection, but execute it outside the VM batch.
   local native_test="test/features/constellation/constellation_overlapping_dot_browser_touch_test.dart"
   local native_runner="test/support/browser/run_overlapping_dot_touch.mjs"
+  # This source audit cold-links the app with the analyzer. Keep it out of
+  # the parallel VM batch so other Flutter tests cannot starve its deadline.
+  local audit_test="test/l10n/badge_localization_cleanup_test.dart"
   local native=0 rc=0 f
-  local -a files=("$@") vm=() cpu=() exclusive=()
+  local -a files=("$@") audit=() vm=() cpu=() exclusive=()
   if (( $# == 0 )); then
     (( ${#test_options[@]} > 0 )) || native=1
     mapfile -d '' -t files < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
@@ -446,6 +449,9 @@ client_run() {
   for f in "${files[@]}"; do
     if [[ "$f" == "$native_test" ]]; then
       (( $# == 0 )) || native=1
+    elif [[ "$f" == "$audit_test" ]] && (( ${#test_options[@]} == 0 )); then
+      # Do not split explicit Flutter filters or shards across invocations.
+      audit=("$f")
     else
       vm+=("$f")
       # Generated CI bundles can import a pg suite without repeating its tag.
@@ -454,6 +460,9 @@ client_run() {
       fi
     fi
   done
+  if (( ${#audit[@]} )); then
+    client_flutter "${audit[@]}" || rc=1
+  fi
   if [[ "$profile" == client-files ]] && (( ${#exclusive[@]} )); then
     # Keep explicit filters and shards within one Flutter invocation.
     test_lane= client_flutter "${vm[@]}" || rc=1

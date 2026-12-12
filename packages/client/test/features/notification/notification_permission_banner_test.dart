@@ -1,7 +1,3 @@
-// B065: on web the browser's notification prompt is never shown on load. A
-// small in-app banner explains why and what to click, and asks only from its
-// own button.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,8 +9,11 @@ import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_banner.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_device_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
 
 import '../auth/auth_test_helpers.dart';
+import '../my_work/requests_setup_test_support.dart';
+import '../my_work/requests_title_test_support.dart';
 import 'fcm_case_test.dart';
 
 class _Harness {
@@ -43,10 +42,12 @@ Future<_Harness> _pump(
   Locale locale = const Locale('en'),
   bool settingsTile = false,
   bool? inBrowserTab,
+  bool dismissed = false,
 }) async {
   FcmCubit.debugAsksOnLoad = false;
   addTearDown(() => FcmCubit.debugAsksOnLoad = null);
   final h = _Harness(status);
+  h.settings.notificationPromptDismissed = dismissed;
   addTearDown(h.cubit.close);
   await tester.pumpWidget(
     MaterialApp(
@@ -61,9 +62,11 @@ Future<_Harness> _pump(
                   cubit: h.cubit,
                   inBrowserTab: inBrowserTab,
                 )
-              : NotificationPermissionPromptFrame(
-                  cubit: h.cubit,
-                  child: child ?? const Text('home'),
+              : Column(
+                  children: [
+                    NotificationPermissionBanner(cubit: h.cubit),
+                    Expanded(child: Center(child: child ?? const Text('home'))),
+                  ],
                 ),
         ),
       ),
@@ -78,13 +81,182 @@ final _notNow = find.text('Not now');
 final _title = find.text('Turn on notifications?');
 
 void main() {
+  group('Setup notification permission', () {
+    setUpRequestsTitleTests();
+    final l10n = lookupL10n(const Locale('en'));
+
+    testWidgets(
+      'one Turn on tap immediately requests platform permission once',
+      (tester) async {
+        final fcm = await mountRequestsWithSetup(tester);
+        await openSetup(tester);
+        expect(fcm.permissionTaps, 0);
+        expect(fcm.local.requestPermissionCalls, 0);
+        final turnOn = setupAction(l10n.notificationPromptAllow).hitTestable();
+        expect(turnOn, findsOneWidget);
+        await tester.tap(turnOn);
+        // Do not advance a frame: deferring entry loses the browser gesture.
+        expect(fcm.permissionTaps, 1);
+        expect(fcm.local.requestPermissionCalls, 1);
+        await tester.pumpAndSettle();
+        expect(fcm.permissionTaps, 1);
+        expect(fcm.local.requestPermissionCalls, 1);
+      },
+    );
+
+    testWidgets(
+      'one Not now tap persists dismissal without requesting permission',
+      (tester) async {
+        final fcm = await mountRequestsWithSetup(tester);
+        await openSetup(tester);
+        final notNow = setupAction(
+          l10n.notificationPromptDismiss,
+        ).hitTestable();
+        expect(notNow, findsOneWidget);
+        expect(fcm.preferences.notificationPromptDismissed, isFalse);
+        await tester.tap(notNow);
+        await tester.pumpAndSettle();
+        expect(fcm.dismissals, 1);
+        expect(fcm.preferences.notificationPromptDismissed, isTrue);
+        expect(fcm.local.requestPermissionCalls, 0);
+      },
+    );
+
+    for (final locale in [const Locale('en'), const Locale('ru')]) {
+      for (final permission in [
+        NotificationPermissionStatus.denied,
+        NotificationPermissionStatus.unsupported,
+      ]) {
+        testWidgets(
+          '${locale.languageCode}: ${permission.name} shows its localized reason instead of Turn on and keeps the email choice',
+          (tester) async {
+            final fcm = await mountRequestsWithSetup(
+              tester,
+              permission: permission,
+              locale: locale,
+            );
+            expectSetupCount(1);
+            final panel = await openSetup(tester);
+            final localized = L10n.of(tester.element(panel))!;
+            final blocked = localized.setupNotificationsBlocked;
+            final unsupported = localized.setupNotificationsUnsupported;
+            expect(blocked, isNot(unsupported));
+            final reason = permission == NotificationPermissionStatus.denied
+                ? blocked
+                : unsupported;
+            expect(reason.trim(), isNotEmpty);
+            if (locale.languageCode == 'ru') {
+              expect(reason, contains(RegExp('[А-Яа-яЁё]')));
+            }
+            expect(descendantOf(panel, find.text(reason)), findsOneWidget);
+            expect(
+              setupAction(localized.notificationPromptAllow),
+              findsNothing,
+            );
+            final email = descendantOf(
+              panel,
+              find.byType(EmailDiscoverabilityControl),
+            );
+            expect(
+              descendantOf(email, find.byType(Switch)).hitTestable(),
+              findsOneWidget,
+            );
+            expect(fcm.local.requestPermissionCalls, 0);
+          },
+        );
+      }
+    }
+
+    for (final locale in [const Locale('en'), const Locale('ru')]) {
+      testWidgets(
+        '${locale.languageCode}: setup notification copy explains all three events and the device prompt',
+        (tester) async {
+          await mountRequestsWithSetup(tester, locale: locale);
+          final panel = await openSetup(tester);
+          final localized = lookupL10n(locale);
+          final body = descendantOf(
+            panel,
+            find.text(localized.notificationPromptBody),
+          );
+          expect(body, findsOneWidget);
+          final text = tester.widget<Text>(body).data!;
+          for (final example
+              in locale.languageCode == 'ru'
+                  ? [
+                      'отправят запрос',
+                      'ответят в вашем чате',
+                      'примут ваше предложение',
+                    ]
+                  : [
+                      'sends you a request',
+                      'replies in your chat',
+                      'accepts your offer',
+                    ]) {
+            expect(text, contains(example));
+          }
+          _expectDevicePromptInstructions(text, localized, locale);
+        },
+      );
+    }
+  });
+
+  group('Device-neutral notification settings', () {
+    for (final locale in [const Locale('en'), const Locale('ru')]) {
+      testWidgets(
+        '${locale.languageCode}: off status directs users to Turn on and the device prompt',
+        (tester) async {
+          await _pump(
+            tester,
+            NotificationPermissionStatus.notDetermined,
+            settingsTile: true,
+            inBrowserTab: true,
+            locale: locale,
+          );
+          final l10n = lookupL10n(locale);
+          final row = find.widgetWithText(
+            ListTile,
+            l10n.notificationPermissionDeviceTitle,
+          );
+          final body = descendantOf(
+            row,
+            find.text(l10n.notificationPermissionDeviceOff),
+          );
+          expect(body, findsOneWidget);
+          expect(
+            descendantOf(
+              row,
+              find.text(l10n.notificationPromptAllow),
+            ).hitTestable(),
+            findsOneWidget,
+          );
+          final text = tester.widget<Text>(body).data!;
+          expect(
+            text,
+            matches(
+              locale.languageCode == 'ru'
+                  ? RegExp(
+                      'не включен|отключен|выключен',
+                      caseSensitive: false,
+                    )
+                  : RegExp(
+                      r'not turned on|not enabled|\boff\b',
+                      caseSensitive: false,
+                    ),
+            ),
+          );
+          _expectDevicePromptInstructions(text, l10n, locale);
+        },
+      );
+    }
+  });
+
   testWidgets('first start: banner explains why and what to click; '
       'no browser prompt yet', (tester) async {
     final h = await _pump(tester, NotificationPermissionStatus.notDetermined);
 
     expect(_title, findsOneWidget);
     expect(
-      find.textContaining('choose “Allow” when your browser asks'),
+      find.textContaining('follow your device’s permission prompt'),
       findsOneWidget,
     );
     expect(_allow, findsOneWidget);
@@ -109,9 +281,7 @@ void main() {
 
   testWidgets(
     'turning on from the banner saves the device choice and registers once',
-    (
-      tester,
-    ) async {
+    (tester) async {
       final h = await _pump(tester, NotificationPermissionStatus.notDetermined);
       h.local.permissionAfterRequest = NotificationPermissionStatus.granted;
       expect(h.settings.pushNotificationsEnabled, isFalse);
@@ -131,20 +301,27 @@ void main() {
     },
   );
 
-  testWidgets('blocking in the browser dialog also hides the banner', (
-    tester,
-  ) async {
-    final h = await _pump(tester, NotificationPermissionStatus.notDetermined);
-    h.local
-      ..permissionAfterRequest = NotificationPermissionStatus.denied
-      ..permissionResult = const NotificationPermissions();
+  testWidgets(
+    'blocking in the browser dialog replaces the action with the reason',
+    (
+      tester,
+    ) async {
+      final h = await _pump(tester, NotificationPermissionStatus.notDetermined);
+      h.local
+        ..permissionAfterRequest = NotificationPermissionStatus.denied
+        ..permissionResult = const NotificationPermissions();
 
-    await tester.tap(_allow);
-    await tester.pump();
+      await tester.tap(_allow);
+      await tester.pump();
 
-    expect(h.remote.registerCalls, 0);
-    expect(_title, findsNothing);
-  });
+      expect(h.remote.registerCalls, 0);
+      expect(_allow, findsNothing);
+      expect(
+        find.text(lookupL10n(const Locale('en')).setupNotificationsBlocked),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('closing the system dialog without an answer keeps the banner', (
     tester,
@@ -175,23 +352,11 @@ void main() {
   testWidgets('a remembered "Not now" keeps the banner hidden next time', (
     tester,
   ) async {
-    FcmCubit.debugAsksOnLoad = false;
-    addTearDown(() => FcmCubit.debugAsksOnLoad = null);
-    final h = _Harness(NotificationPermissionStatus.notDetermined);
-    h.settings.notificationPromptDismissed = true;
-    addTearDown(h.cubit.close);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        home: NotificationPermissionPromptFrame(
-          cubit: h.cubit,
-          child: const Text('home'),
-        ),
-      ),
+    await _pump(
+      tester,
+      NotificationPermissionStatus.notDetermined,
+      dismissed: true,
     );
-    await tester.pump();
 
     expect(_title, findsNothing);
   });
@@ -201,9 +366,11 @@ void main() {
     NotificationPermissionStatus.denied,
     NotificationPermissionStatus.unsupported,
   ]) {
-    testWidgets('hidden when permission is ${status.name}', (tester) async {
+    testWidgets('no Turn on action when permission is ${status.name}', (
+      tester,
+    ) async {
       await _pump(tester, status);
-      expect(_title, findsNothing);
+      expect(_allow, findsNothing);
       expect(find.text('home'), findsOneWidget);
     });
   }
@@ -227,7 +394,7 @@ void main() {
     expect(find.text('count 1'), findsOneWidget);
   });
 
-  testWidgets('Russian copy names the browser button «Разрешить»', (
+  testWidgets('Russian copy explains the device permission prompt', (
     tester,
   ) async {
     await _pump(
@@ -236,7 +403,10 @@ void main() {
       locale: const Locale('ru'),
     );
     expect(find.text('Включить уведомления?'), findsOneWidget);
-    expect(find.textContaining('выберите «Разрешить»'), findsOneWidget);
+    expect(
+      find.textContaining('в запросе разрешения на вашем устройстве'),
+      findsOneWidget,
+    );
     expect(find.text('Не сейчас'), findsOneWidget);
   });
 
@@ -375,4 +545,41 @@ class _SignedInAuthLocal extends EmptyAuthLocal {
 
   @override
   Future<String> getCurrentAccountId() async => _accountId;
+}
+
+void _expectDevicePromptInstructions(String text, L10n l10n, Locale locale) {
+  final russian = locale.languageCode == 'ru';
+  expect(text, contains(l10n.notificationPromptAllow));
+  expect(
+    text,
+    isNot(
+      matches(
+        russian
+            ? RegExp(
+                'браузер|адресн[а-яё]* строк|настройк[а-яё]* сайт|[«„“"]Разрешить[»“”"]',
+                caseSensitive: false,
+              )
+            : RegExp(
+                'browser|address bar|site settings|[“"]Allow[”"]',
+                caseSensitive: false,
+              ),
+      ),
+    ),
+  );
+  expect(
+    text,
+    matches(
+      russian
+          ? RegExp('устройств', caseSensitive: false)
+          : RegExp(r'\bdevice\b', caseSensitive: false),
+    ),
+  );
+  expect(
+    text,
+    matches(
+      russian
+          ? RegExp('запрос|подсказк|инструкц', caseSensitive: false)
+          : RegExp('prompt|asks|instructions', caseSensitive: false),
+    ),
+  );
 }

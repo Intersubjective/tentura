@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_app_bar.dart';
-import 'package:tentura/features/updates/ui/widget/updates_feed_search_field.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 void main() {
@@ -40,11 +39,10 @@ void main() {
                   body: Column(
                     children: [
                       if (!compact || open)
-                        UpdatesFeedSearchField(
+                        TenturaSearchField(
                           controller: controller,
                           hintText: 'Search updates',
                           onChanged: (_) {},
-                          onClear: () {},
                         ),
                     ],
                   ),
@@ -56,10 +54,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(UpdatesFeedSearchField), findsNothing);
+    expect(find.byType(TenturaSearchField), findsNothing);
     await tester.tap(find.byIcon(Icons.search));
     await tester.pump();
-    expect(find.byType(UpdatesFeedSearchField), findsOneWidget);
+    expect(find.byType(TenturaSearchField), findsOneWidget);
   });
 
   testWidgets('regular width shows search without icon', (tester) async {
@@ -92,11 +90,10 @@ void main() {
                   ),
                   body: compact
                       ? const SizedBox.shrink()
-                      : UpdatesFeedSearchField(
+                      : TenturaSearchField(
                           controller: controller,
                           hintText: 'Search updates',
                           onChanged: (_) {},
-                          onClear: () {},
                         ),
                 );
               },
@@ -106,7 +103,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(UpdatesFeedSearchField), findsOneWidget);
+    expect(find.byType(TenturaSearchField), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(AppBar),

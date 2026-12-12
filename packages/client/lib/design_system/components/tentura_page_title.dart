@@ -13,6 +13,7 @@ class TenturaPageTitle extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.trailing,
+    this.subtitleTrailing,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class TenturaPageTitle extends StatelessWidget {
     required String title,
     String? subtitle,
     Widget? trailing,
+    Widget? subtitleTrailing,
     Key? key,
   }) => SliverToBoxAdapter(
     child: TenturaPageTitle(
@@ -27,12 +29,16 @@ class TenturaPageTitle extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       trailing: trailing,
+      subtitleTrailing: subtitleTrailing,
     ),
   );
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// A control sharing the summary line when it fits, otherwise below it.
+  final Widget? subtitleTrailing;
 
   /// Reports when the initial heading leaves its vertical scroll viewport.
   /// The key measures the rendered height, including wrapping and text scale.
@@ -91,6 +97,17 @@ class TenturaPageTitle extends StatelessWidget {
     final tt = context.tt;
     final subtitle = this.subtitle;
     final trailing = this.trailing;
+    final subtitleTrailing = this.subtitleTrailing;
+    final summary = subtitle == null
+        ? null
+        : Text(
+            subtitle,
+            maxLines: subtitleTrailing == null ? 1 : null,
+            overflow: subtitleTrailing == null ? TextOverflow.ellipsis : null,
+            style: TenturaText.bodySmall(
+              Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          );
     final heading = Semantics(
       header: true,
       child: Text(title, style: TenturaText.pageTitle(context)),
@@ -104,23 +121,36 @@ class TenturaPageTitle extends StatelessWidget {
           if (trailing == null)
             heading
           else
-            Row(
-              children: [
-                Expanded(child: heading),
-                SizedBox(width: tt.iconTextGap),
-                trailing,
-              ],
-            ),
-          if (subtitle != null) ...[
-            SizedBox(height: tt.tightGap),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TenturaText.bodySmall(
-                Theme.of(context).colorScheme.onSurfaceVariant,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: tt.iconTextGap,
+                runSpacing: tt.tightGap,
+                children: [heading, trailing],
               ),
             ),
+          if (summary != null || subtitleTrailing != null) ...[
+            SizedBox(height: tt.tightGap),
+            if (subtitleTrailing == null)
+              ?summary
+            else if (summary == null)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: subtitleTrailing,
+              )
+            else
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: tt.iconTextGap,
+                  runSpacing: tt.tightGap,
+                  children: [summary, subtitleTrailing],
+                ),
+              ),
           ],
         ],
       ),

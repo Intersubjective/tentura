@@ -213,7 +213,9 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     this.trailing,
     this.titleMaxLines = 2,
     this.showDescription = false,
-    this.identitySize = kBeaconCardHeaderIconSize,
+    this.identitySize,
+    this.eyebrow,
+    this.statusAsEyebrow = false,
     this.statusSemanticsIdentifier,
     super.key,
   });
@@ -223,7 +225,9 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
   final Widget? trailing;
   final int titleMaxLines;
   final bool showDescription;
-  final double identitySize;
+  final double? identitySize;
+  final String? eyebrow;
+  final bool statusAsEyebrow;
   final String? statusSemanticsIdentifier;
 
   @override
@@ -241,21 +245,28 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
         ? ''
         : author.displayName.trim();
 
-    final titleStyle = theme.textTheme.titleSmall!.copyWith(
-      color: scheme.onSurface,
-    );
+    final label = eyebrow?.trim();
+    final hasExplicitEyebrow = label != null && label.isNotEmpty;
+    final redesigned = statusAsEyebrow || hasExplicitEyebrow;
+    final titleStyle = redesigned
+        ? TenturaText.cardTitle(scheme.onSurface)
+        : theme.textTheme.titleSmall!.copyWith(color: scheme.onSurface);
 
     final statusLine = data.phaseStatus.statusLine.trim();
     Widget? statusText;
     if (statusLine.isNotEmpty) {
-      statusText = TenturaStatusLine(
-        slot1: data.phaseStatus.slot1,
-        slot2: data.phaseStatus.slot2,
-        slot1Tone: data.phaseStatus.slot1Tone,
-        slot2Tone: data.phaseStatus.slot2Tone,
-        maxLines: null,
-        overflow: TextOverflow.visible,
-      );
+      statusText = statusAsEyebrow
+          ? Text(
+              statusLine.toUpperCase(),
+              style: TenturaText.eyebrow(scheme.onSurfaceVariant),
+            )
+          : TenturaStatusLine(
+              slot1: data.phaseStatus.slot1,
+              slot2: data.phaseStatus.slot2,
+              slot1Tone: data.phaseStatus.slot1Tone,
+              slot2Tone: data.phaseStatus.slot2Tone,
+              overflow: TextOverflow.visible,
+            );
       final id = statusSemanticsIdentifier;
       if (id != null) {
         statusText = Semantics(identifier: id, child: statusText);
@@ -267,17 +278,42 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (hasExplicitEyebrow)
+          Text(
+            label.toUpperCase(),
+            style: TenturaText.eyebrow(scheme.onSurfaceVariant),
+          )
+        else if (statusAsEyebrow && statusText != null)
+          statusText,
         Text(
           data.title.isEmpty ? '—' : data.title,
           style: titleStyle,
           maxLines: titleMaxLines,
           overflow: TextOverflow.ellipsis,
         ),
-        if (statusText != null) statusText,
+        if (!statusAsEyebrow && statusText != null) statusText,
       ],
     );
 
-    final identity = resolveRequestPreviewIdentity(data, allowPhoto: true);
+    final finished = redesigned && data.status.isFinished;
+    final identity = finished
+        ? const BeaconIdentityNeutral()
+        : resolveRequestPreviewIdentity(data, allowPhoto: true);
+    final tileSize =
+        identitySize ??
+        (redesigned
+            ? (identity is BeaconIdentityPhoto
+                  ? tt.thumbnailSize
+                  : tt.categoryTileSize)
+            : kBeaconCardHeaderIconSize);
+    final hasFacePile =
+        BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
+          author: author,
+          involvedProfiles: helpers,
+        ) &&
+        (!redesigned ||
+            (author != null && author.id != currentUserId) ||
+            helpers.any((helper) => helper.id != currentUserId));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,7 +324,9 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
             _PreviewIdentityTile(
               data: data,
               identity: identity,
-              size: identitySize,
+              size: tileSize,
+              redesigned: redesigned,
+              finished: finished,
             ),
             SizedBox(width: tt.avatarTextGap),
             Expanded(child: titleColumn),
@@ -302,12 +340,14 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
             ],
           ],
         ),
-        if (authorName.isNotEmpty || _hasFacePile) ...[
+        if (authorName.isNotEmpty || hasFacePile) ...[
           SizedBox(height: tt.tightGap),
           Padding(
             // Under the title column, not under the tile: the people line
             // belongs to the text it describes.
-            padding: EdgeInsets.only(left: identitySize + tt.avatarTextGap),
+            padding: EdgeInsetsDirectional.only(
+              start: tileSize + tt.avatarTextGap,
+            ),
             child: Row(
               children: [
                 if (authorName.isNotEmpty)
@@ -321,9 +361,9 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                if (authorName.isNotEmpty && _hasFacePile)
+                if (authorName.isNotEmpty && hasFacePile)
                   SizedBox(width: tt.iconTextGap),
-                if (_hasFacePile)
+                if (hasFacePile)
                   BeaconInvolvedPeopleFacePile(
                     author: author,
                     involvedProfiles: helpers,
@@ -346,11 +386,6 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
       ],
     );
   }
-
-  bool get _hasFacePile => BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
-    author: data.author,
-    involvedProfiles: data.admittedHelpers,
-  );
 }
 
 class _PreviewIdentityTile extends StatelessWidget {
@@ -358,11 +393,15 @@ class _PreviewIdentityTile extends StatelessWidget {
     required this.data,
     required this.identity,
     required this.size,
+    required this.redesigned,
+    required this.finished,
   });
 
   final BeaconRequestPreviewData data;
   final BeaconIdentity identity;
   final double size;
+  final bool redesigned;
+  final bool finished;
 
   @override
   Widget build(BuildContext context) {
@@ -376,7 +415,9 @@ class _PreviewIdentityTile extends StatelessWidget {
     return TenturaIdentityTileFrame(
       size: size,
       semanticsLabel: label,
-      showFrame: identity is! BeaconIdentitySymbol,
+      showFrame:
+          identity is! BeaconIdentitySymbol &&
+          !(redesigned && identity is BeaconIdentityPhoto),
       child: _content(context, identity),
     );
   }
@@ -389,7 +430,10 @@ class _PreviewIdentityTile extends StatelessWidget {
           size: size,
           finished: data.status.isFinished,
         ),
-        BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(size: size),
+        BeaconIdentityNeutral() => BeaconIdentityNeutralGlyph(
+          size: size,
+          finished: finished,
+        ),
       };
 
   Widget _photo(BuildContext context, ImageEntity image) {
@@ -397,8 +441,18 @@ class _PreviewIdentityTile extends StatelessWidget {
     final ownerId = image.authorId.isNotEmpty
         ? image.authorId
         : (data.author?.id ?? '');
+    final url = serverImageUrl(authorId: ownerId, imageId: image.id);
+    if (redesigned) {
+      return TenturaPhoto.network(
+        url: url,
+        cacheExtent: cacheExtent,
+        radius: TenturaRadii.thumbnail,
+        frameBuilder: beaconImageFadeInOverPlaceholder,
+        errorBuilder: (_, _, _) => _photoErrorFallback(context, image),
+      );
+    }
     return Image.network(
-      serverImageUrl(authorId: ownerId, imageId: image.id),
+      url,
       fit: BoxFit.cover,
       width: size,
       height: size,

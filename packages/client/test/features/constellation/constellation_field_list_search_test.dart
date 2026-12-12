@@ -324,7 +324,18 @@ void main() {
         matching: find.byType(TextField),
       );
 
-      await tester.enterText(search, 'елк');
+      const composing = TextEditingValue(
+        text: 'елк',
+        selection: TextSelection.collapsed(offset: 3),
+        composing: TextRange(start: 0, end: 3),
+      );
+      await tester.showKeyboard(search);
+      tester.testTextInput.updateEditingValue(composing);
+      await tester.pumpAndSettle();
+      expect(_personGroup('ann'), findsOneWidget);
+      tester.testTextInput.updateEditingValue(
+        composing.copyWith(composing: TextRange.empty),
+      );
       await tester.pumpAndSettle();
       expect(_personGroup('quiet'), findsOneWidget);
       for (final id in ['ann', 'olga', 'bob']) {
@@ -472,7 +483,21 @@ void main() {
 
       await tester.tap(find.byKey(const Key('constellation.app_bar.search')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'qui');
+      const composing = TextEditingValue(
+        text: 'qui',
+        selection: TextSelection.collapsed(offset: 3),
+        composing: TextRange(start: 0, end: 3),
+      );
+      await tester.showKeyboard(find.byType(TextField).last);
+      tester.testTextInput.updateEditingValue(composing);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('constellation.search.person.ann')),
+        findsOneWidget,
+      );
+      tester.testTextInput.updateEditingValue(
+        composing.copyWith(composing: TextRange.empty),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('constellation.search.person.ann')),

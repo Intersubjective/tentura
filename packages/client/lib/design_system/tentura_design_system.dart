@@ -2,6 +2,7 @@
 library;
 
 export 'components/tentura_avatar.dart';
+export 'components/tentura_avatar_ring.dart';
 export 'components/tentura_avatar_stack.dart';
 export 'components/tentura_adaptive_sheet.dart';
 export 'components/tentura_attention_summary_row.dart';
@@ -33,6 +34,7 @@ export 'components/tentura_sheet_body.dart';
 export 'components/tentura_sheet_dismiss_guard.dart';
 export 'components/tentura_sheet_header.dart';
 export 'components/tentura_count_badge.dart';
+export 'components/tentura_filter_chip_row.dart';
 export 'components/tentura_hairline_divider.dart';
 export 'components/tentura_vertical_hairline.dart';
 export 'components/tentura_vertical_resize_handle.dart';
@@ -43,6 +45,7 @@ export 'components/tentura_status_text.dart';
 export 'components/tentura_supporting_pane_layout.dart';
 export 'components/tentura_tech_card.dart';
 export 'components/tentura_text_action.dart';
+export 'components/tentura_search_field.dart';
 export 'components/tentura_text_prompt_dialog.dart';
 export 'components/tentura_tone_chip.dart';
 export 'components/tentura_top_bar.dart';

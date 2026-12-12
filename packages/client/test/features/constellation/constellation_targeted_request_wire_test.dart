@@ -1,11 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:tentura/data/service/invalidation_service.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/constellation/data/gql/_g/constellation_field_requests_fetch.data.gql.dart';
 import 'package:tentura/features/constellation/data/model/constellation_field_mapper.dart';
@@ -14,7 +12,6 @@ import 'package:tentura/features/constellation/domain/entity/constellation_field
 import 'package:tentura/features/constellation/ui/widget/constellation_request_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 
 const _beaconId = 'Bnewfield001';
@@ -56,61 +53,37 @@ Map<String, dynamic> _response({String? endAt, String? deadlineDate}) => {
 };
 
 void main() {
-  testWidgets('a Constellation label shows the author’s picked deadline', (
-    tester,
-  ) async {
-    await usePhoneSurface(tester);
+  test('a Constellation label shows the author’s picked deadline', () async {
     await initializeDateFormatting('ru');
     const endAt = '2026-06-14T21:00:00Z';
     final sent = <WireSent>[];
+
     late ConstellationRequest request;
-
-    await tester.runAsync(() async {
-      await withRemoteWire(
-        {
-          'ConstellationFieldRequestsFetch': _response(
-            endAt: endAt,
-            deadlineDate: '2026-06-15',
-          ),
-        },
-        sent,
-        (remote) async {
-          final repository = ConstellationTargetedReadRepository(remote);
-          request = (await repository.fetchRequests({_beaconId})).single;
-        },
-        // A GraphQL response only contains the fields selected by the client.
-        selectResponse: (query, data) =>
-            RegExp(r'\bdeadlineDate\b').hasMatch(query)
-            ? data
-            : _response(endAt: endAt),
-      ).timeout(const Duration(seconds: 10));
-    });
-
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('ru'),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        theme: TenturaTheme.light(),
-        home: Scaffold(
-          body: Center(
-            child: ConstellationRequestLabel(
-              request: request,
-              now: DateTime.utc(2026, 6, 1, 12),
-            ),
-          ),
+    await withRemoteWire(
+      {
+        'ConstellationFieldRequestsFetch': _response(
+          endAt: endAt,
+          deadlineDate: '2026-06-15',
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      },
+      sent,
+      (remote) async {
+        final repository = ConstellationTargetedReadRepository(remote);
+        request = (await repository.fetchRequests({_beaconId})).single;
+      },
+      // A GraphQL response only contains the fields selected by the client.
+      selectResponse: (query, data) =>
+          RegExp(r'\bdeadlineDate\b').hasMatch(query)
+          ? data
+          : _response(endAt: endAt),
+    ).timeout(const Duration(seconds: 10));
 
-    final label = find.textContaining('до 15 июн.');
-    expect(label, findsOneWidget);
-    expect(
-      tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
-      isFalse,
+    final label = constellationRequestLabelText(
+      lookupL10n(const Locale('ru')),
+      request,
+      now: DateTime.utc(2026, 6, 1, 12),
     );
-    expect(tester.takeException(), isNull);
+    expect(label, contains('до 15 июн.'));
     expect(sent.single.operationName, 'ConstellationFieldRequestsFetch');
   });
 

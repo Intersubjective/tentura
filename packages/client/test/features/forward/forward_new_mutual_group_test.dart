@@ -98,9 +98,7 @@ Future<void> _pumpEmbedded(
 
 final _embeddedSearchField = find.descendant(
   of: find.byType(ForwardRecipientPicker),
-  matching: find.byWidgetPredicate(
-    (w) => w is TextField && (w.decoration?.isCollapsed ?? false),
-  ),
+  matching: find.byType(TenturaSearchField),
 );
 
 void main() {

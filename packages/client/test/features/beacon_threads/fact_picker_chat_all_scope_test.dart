@@ -251,7 +251,9 @@ Future<_Room> _pumpRoom(
       providers: [
         BlocProvider<RoomCubit>.value(value: cubit),
         BlocProvider<ProfileCubit>.value(value: profileCubit),
-        BlocProvider<PresenceCubit>.value(value: RoomBodyHarnessPresenceCubit()),
+        BlocProvider<PresenceCubit>.value(
+          value: RoomBodyHarnessPresenceCubit(),
+        ),
       ],
       child: MaterialApp(
         locale: locale,
@@ -307,7 +309,7 @@ Future<void> _pickFromAllMyFacts(WidgetTester tester) async {
   await tester.pumpAndSettle();
   final search = _inSheet(
     find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText == 'Search facts',
+      (w) => w is TextField && w.decoration?.labelText == 'Search facts',
     ),
   );
   await tester.enterText(search, 'gate');
@@ -413,8 +415,10 @@ void main() {
       await _pickFromAllMyFacts(tester);
 
       expect(room.wire.copyCalls, hasLength(1));
-      expect(room.wire.copyCalls.single['destinationBeaconId'],
-          kRoomCubitFakeBeaconId);
+      expect(
+        room.wire.copyCalls.single['destinationBeaconId'],
+        kRoomCubitFakeBeaconId,
+      );
       expect(find.byType(FactPickerSheet), findsNothing);
       expect(room.cubit.state.factCards.map((f) => f.id), contains(_copyId));
       expect(room.cubit.state.pendingQuotedFact?.factCardId, _copyId);

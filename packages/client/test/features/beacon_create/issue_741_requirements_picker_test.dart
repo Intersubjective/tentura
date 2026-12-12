@@ -9,7 +9,6 @@ import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/widget/info_tab.dart';
-import 'package:tentura/features/capability/ui/widget/capability_search_field.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/capability_tag_presenter.dart';
@@ -158,7 +157,12 @@ void main() {
         await pumpEditor(tester, locale: locale, size: size.value);
         await openSheet(tester);
 
-        final search = _inSheet(find.byKey(CapabilitySearchField.fieldKey));
+        final search = _inSheet(
+          find.descendant(
+            of: find.byType(TenturaSearchField),
+            matching: find.byType(TextField),
+          ),
+        );
         expect(search, findsOneWidget);
 
         // «Calls» is not in the first group: the match opens its group.

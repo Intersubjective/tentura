@@ -79,6 +79,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
 
   gmaps.GoogleMapController? _mapController;
   Timer? _debounce;
+  int _searchRevision = 0;
   String? _sessionToken;
   Coordinates? _selected;
   String? _addressLabel;
@@ -208,7 +209,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
               onPressed: () => Navigator.of(context).pop(),
             ),
           ),
-          title: Text(l10n.tapToChooseLocation),
+          title: Text(l10n.chooseLocationTitle),
         ),
         body: Stack(
           fit: StackFit.expand,
@@ -388,6 +389,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
   String _ensureSessionToken() => _sessionToken ??= _uuid.v4();
 
   void _onQueryChanged(String query) {
+    final revision = ++_searchRevision;
     final trimmed = query.trim();
     final l10n = L10n.of(context)!;
     _debounce?.cancel();
@@ -420,7 +422,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
           input: trimmed,
           sessionToken: token,
         );
-        if (!mounted) return;
+        if (!mounted || revision != _searchRevision) return;
         setState(() {
           _predictions = predictions;
           _isSearching = false;
@@ -428,7 +430,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
         });
       } on Object catch (e, st) {
         _log.warning('Address autocomplete failed', e, st);
-        if (!mounted) return;
+        if (!mounted || revision != _searchRevision) return;
         setState(() {
           _predictions = const [];
           _isSearching = false;
@@ -565,8 +567,8 @@ class _LocationSearchBar extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SearchBar(
-          leading: const Icon(Icons.search),
+        TenturaSearchField(
+          height: TenturaSpacing.locationSearchBar,
           hintText: l10n.chooseLocationSearchHint,
           enabled: mapsEnabled,
           onChanged: onQueryChanged,

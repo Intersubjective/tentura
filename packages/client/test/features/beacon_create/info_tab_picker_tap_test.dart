@@ -406,7 +406,7 @@ void main() {
     await tester.tap(find.byKey(const Key('BeaconCreate.LocationRow')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Tap to choose location'), findsOneWidget);
+    expect(find.text('Location picker'), findsOneWidget);
   });
 
   testWidgets('location field is hidden when maps key is not configured', (
@@ -438,7 +438,7 @@ void main() {
 
     expect(cubit.state.coordinates, isNull);
     expect(cubit.state.location, isEmpty);
-    expect(find.text('Tap to choose location'), findsNothing);
+    expect(find.text('Location picker'), findsNothing);
   });
 
   testWidgets('coordinates without a resolved name show a clear placeholder', (

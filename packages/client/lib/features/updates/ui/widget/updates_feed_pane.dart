@@ -24,7 +24,6 @@ import 'prompt_batch_sheet.dart';
 import 'updates_day_groups.dart';
 import 'updates_feed_day_header.dart';
 import 'updates_feed_app_bar.dart';
-import 'updates_feed_search_field.dart';
 import 'updates_receipt_card.dart';
 import 'updates_refresh_error_banner.dart';
 
@@ -203,11 +202,13 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
             ),
           ),
         if (showSearchField)
-          UpdatesFeedSearchField(
-            controller: _searchController,
-            hintText: l10n.updatesSearchHint,
-            onChanged: _onSearchChanged,
-            onClear: _clearSearch,
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+            child: TenturaSearchField(
+              controller: _searchController,
+              hintText: l10n.updatesSearchHint,
+              onChanged: _onSearchChanged,
+            ),
           ),
         if (widget.showViewControl && widget.offeredViews.length > 1)
           BlocBuilder<UpdatesFeedCubit, UpdatesFeedState>(
@@ -260,7 +261,8 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
                 return _EmptyUpdates(
                   view: state.view,
                   searchText: state.searchText,
-                  onClearSearch: _clearSearch,
+                  onClearSearch: () =>
+                      _clearSearch(searchVisible: showSearchField),
                 );
               }
               final chronologicalItems = state.items
@@ -433,9 +435,11 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
     );
   }
 
-  void _clearSearch() {
+  void _clearSearch({required bool searchVisible}) {
+    final wasEmpty = _searchController.text.isEmpty;
     _searchController.clear();
-    _onSearchChanged('');
+    // A visible field dispatches the change through its controller listener.
+    if (!searchVisible || wasEmpty) _onSearchChanged('');
   }
 
   void _onSearchChanged(String value) {
@@ -443,7 +447,6 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
     _searchDebounce = Timer(const Duration(milliseconds: 250), () {
       if (mounted) context.read<UpdatesFeedCubit>().setSearch(value);
     });
-    setState(() {});
   }
 
   /// Explicit "Mark seen" (#336): a refusal is shown, never a silent no-op.

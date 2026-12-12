@@ -12,6 +12,7 @@ import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.d
 import 'package:tentura/features/my_work/ui/widget/my_work_card_metadata_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_compact_metadata_strip.dart';
 
 class _FakePlatformRepository implements PlatformRepositoryPort {
   Uri? launchedUri;
@@ -74,7 +75,7 @@ void main() {
     await GetIt.I.reset();
   });
 
-  testWidgets('compact strip location opens actions and launches Maps URI', (
+  testWidgets('Requests location opens actions and launches Maps URI', (
     tester,
   ) async {
     final beacon = Beacon.empty.copyWith(
@@ -113,7 +114,7 @@ void main() {
     );
   });
 
-  testWidgets('compact strip location tap does not trigger card onTap', (
+  testWidgets('Requests location tap does not trigger card onTap', (
     tester,
   ) async {
     var cardTapped = false;
@@ -166,9 +167,9 @@ void main() {
 
     await tester.pumpWidget(
       _metadataHarness(
-        MyWorkCardMetadataRow(
+        BeaconCompactMetadataStrip(
           beacon: beacon,
-          viewModel: _viewModel(beacon),
+          involvedProfiles: const [],
           currentUserId: 'viewer',
         ),
       ),

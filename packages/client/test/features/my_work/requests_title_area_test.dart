@@ -1,0 +1,503 @@
+import 'dart:ui' show CheckedState, SemanticsAction, Tristate;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/my_work/ui/my_work_filter_display_label.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import 'requests_title_test_support.dart';
+
+const _filters = {
+  'Active': MyWorkFilter.active,
+  'Helping': MyWorkFilter.helpOffered,
+  'Drafts': MyWorkFilter.drafts,
+  'Archived': MyWorkFilter.archived,
+};
+const _sortLabels = ['Newest first', 'Oldest first', 'A–Z'];
+const _scopeLabels = ['None', 'Created by me', 'All requests'];
+
+Finder get _bar => find.byType(TenturaTopBar);
+Finder get _tune => descendantOf(_bar, find.byTooltip('Filter and sort'));
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  expect(finder.hitTestable(), findsOneWidget);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull);
+}
+
+void _expectRadios(WidgetTester tester, List<String> labels, String checked) {
+  // RadioListTile merges its label and radio flags for assistive technology.
+  final radios = tester.semantics
+      .simulatedAccessibilityTraversal()
+      .map((node) => node.getSemanticsData())
+      .where((data) => data.flagsCollection.isInMutuallyExclusiveGroup)
+      .toList();
+  expect(
+    radios.map((data) => data.label),
+    unorderedEquals([..._sortLabels, ..._scopeLabels]),
+  );
+  for (final label in labels) {
+    final data = radios.singleWhere((data) => data.label == label);
+    expect(
+      data.flagsCollection.isChecked != CheckedState.none,
+      isTrue,
+      reason: label,
+    );
+    expect(
+      data.flagsCollection.isChecked,
+      label == checked ? CheckedState.isTrue : CheckedState.isFalse,
+      reason: label,
+    );
+  }
+}
+
+Finder _radio(WidgetTester tester, String label) {
+  final sheet = find.byType(BottomSheet);
+  if (sheet.evaluate().isNotEmpty) return descendantOf(sheet, find.text(label));
+  // The expanded trigger can have the same visible label as a menu entry.
+  // Only the entry exposes a checked state.
+  final entries = find.text(label).evaluate().where((element) {
+    final text = find.byElementPredicate((candidate) => candidate == element);
+    return tester
+            .getSemantics(text)
+            .getSemanticsData()
+            .flagsCollection
+            .isChecked !=
+        CheckedState.none;
+  }).toSet();
+  return find.byElementPredicate(entries.contains, description: '$label radio');
+}
+
+void _expectSelected(WidgetTester tester, String label, bool selected) {
+  final chip = requestsChip(label);
+  expect(chip, findsOneWidget);
+  expect(
+    tester.getSemantics(chip).getSemanticsData().flagsCollection.isSelected ==
+        Tristate.isTrue,
+    selected,
+    reason: label,
+  );
+}
+
+void main() {
+  setUpRequestsTitleTests();
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Requests has a page heading and three fixed phone actions in ${brightness.name} mode',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          await mountRequests(
+            tester,
+            stubRequestsDesk(loadedRequests(inProgress: 1)),
+            brightness: brightness,
+          );
+          final heading = descendantOf(
+            requestsPageTitle,
+            find.text('Requests'),
+          );
+          expect(heading.hitTestable(), findsOneWidget);
+          expect(
+            tester.widget<Text>(heading).style,
+            TenturaText.pageTitle(tester.element(heading)),
+          );
+          final avatar = descendantOf(
+            _bar,
+            find.byKey(HomeAccountAvatarButton.buttonKey),
+          );
+          expect(avatar.hitTestable(), findsOneWidget);
+          expect(
+            tester.widget<IconButton>(avatar).tooltip,
+            requestsTestViewerName,
+          );
+          expect(
+            descendantOf(avatar, find.byType(TenturaAvatar)),
+            findsOneWidget,
+          );
+          final account = tester.getSemantics(avatar).getSemanticsData();
+          expect(account.label, requestsTestViewerName);
+          expect(
+            account.hint,
+            lookupL10n(const Locale('en')).semanticsAccountMenuHint,
+          );
+
+          for (final (label, icon) in [
+            ('New request', Icons.add),
+            ('Filter and sort', Icons.tune),
+          ]) {
+            final action = descendantOf(_bar, find.byTooltip(label));
+            expect(action.hitTestable(), findsOneWidget);
+            expect(descendantOf(action, find.byIcon(icon)), findsOneWidget);
+            final data = tester.getSemantics(action).getSemanticsData();
+            expect(data.hasAction(SemanticsAction.tap), isTrue, reason: label);
+            expect([data.label, data.tooltip], contains(label));
+          }
+          expect(descendantOf(_bar, find.byType(Tooltip)), findsNWidgets(3));
+          expect(find.byType(TenturaTitleFilterControls), findsNothing);
+          expect(find.byType(PopupMenuButton<MyWorkFilter>), findsNothing);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'desktop sort is a labelled anchored menu with no create action in ${brightness.name} mode',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final desk = stubRequestsDesk(loadedRequests(inProgress: 1));
+          await mountRequests(
+            tester,
+            desk,
+            size: requestsDesktop,
+            brightness: brightness,
+          );
+          expect(descendantOf(_bar, find.byIcon(Icons.add)), findsNothing);
+          final trigger = find.text('Newest first');
+          expect(trigger.hitTestable(), findsOneWidget);
+          final popoverAnchor = tester.getRect(trigger);
+          final triggerInBar = descendantOf(
+            _bar,
+            trigger,
+          ).evaluate().isNotEmpty;
+          await _tap(tester, trigger);
+          expect(
+            desk.sorts,
+            isEmpty,
+            reason: 'Opening the menu does not change order',
+          );
+          expect(
+            triggerInBar,
+            isFalse,
+            reason: 'Sort belongs to the scrolling title area',
+          );
+          expect(find.byType(BottomSheet), findsNothing);
+          _expectRadios(tester, _sortLabels, 'Newest first');
+          final newestRadio = _radio(tester, 'Newest first');
+          final row = find.ancestor(
+            of: newestRadio,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is PopupMenuEntry<Object?> || widget is MenuItemButton,
+            ),
+          );
+          expect(row, findsOneWidget);
+          final firstRadio = tester.getRect(row);
+          expect(firstRadio.top, lessThan(popoverAnchor.bottom + 120));
+          expect(firstRadio.bottom, greaterThan(popoverAnchor.top - 120));
+          expect(firstRadio.left, lessThan(popoverAnchor.right));
+          expect(firstRadio.right, greaterThan(popoverAnchor.left));
+          await _tap(tester, _radio(tester, 'Oldest first'));
+          expect(desk.sorts, [MyWorkSort.oldest]);
+          for (final label in [..._sortLabels, ..._scopeLabels]) {
+            expect(
+              _radio(tester, label),
+              findsNothing,
+              reason: 'Menu must close after selection',
+            );
+          }
+          expect(find.text('Show'), findsNothing);
+          expect(find.text('Newest first'), findsNothing);
+          final updatedTrigger = find.text('Oldest first');
+          expect(updatedTrigger.hitTestable(), findsOneWidget);
+          expect(
+            tester.getRect(updatedTrigger).center.dy,
+            closeTo(popoverAnchor.center.dy, 1),
+          );
+          await _tap(tester, updatedTrigger);
+          _expectRadios(tester, _sortLabels, 'Oldest first');
+          expect(desk.sorts, [MyWorkSort.oldest]);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'page heading moves with the list while Filter and sort stays fixed',
+    (tester) async {
+      await mountRequests(
+        tester,
+        stubRequestsDesk(loadedRequests(inProgress: 14)),
+      );
+      final heading = descendantOf(requestsPageTitle, find.text('Requests'));
+      final initial = tester.getTopLeft(heading);
+      final controller = tester
+          .widget<CustomScrollView>(find.byType(CustomScrollView))
+          .controller!;
+      expect(controller.position.maxScrollExtent, greaterThan(300));
+      expect(_tune.hitTestable(), findsOneWidget);
+      final actionCenter = tester.getCenter(_tune);
+      controller.jumpTo(20);
+      await tester.pump();
+      expect(tester.getTopLeft(heading), initial.translate(0, -20));
+      controller.jumpTo(300);
+      await tester.pumpAndSettle();
+      expect(controller.offset, 300);
+      expect(heading.hitTestable(), findsNothing);
+      if (heading.evaluate().isNotEmpty) {
+        expect(tester.getTopLeft(heading), initial.translate(0, -300));
+      }
+      expect(_tune.hitTestable(), findsOneWidget);
+      expect(tester.getCenter(_tune), actionCenter);
+    },
+  );
+
+  testWidgets(
+    'primary filter chips appear in order, select exclusively and omit a zero badge',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final desk = stubRequestsDesk(
+          loadedRequests(inProgress: 1, helping: 1),
+        );
+        await mountRequests(tester, desk, size: requestsDesktop);
+        expect(requestsChipRow, findsOneWidget);
+        expect(
+          descendantOf(requestsChipRow, find.byType(FilterChip)),
+          findsNWidgets(4),
+        );
+        final x = <double>[];
+        for (final label in _filters.keys) {
+          expect(requestsChip(label).hitTestable(), findsOneWidget);
+          x.add(tester.getCenter(requestsChip(label)).dx);
+        }
+        expect(x, orderedEquals([...x]..sort()));
+        expect(
+          descendantOf(requestsChipRow, find.byType(TenturaCountBadge)),
+          findsNothing,
+        );
+        for (final label in ['Active', 'Helping', 'Drafts', 'Archived']) {
+          _expectSelected(tester, label, label == 'Active');
+        }
+        for (final label in ['Helping', 'Drafts', 'Archived', 'Active']) {
+          await _tap(tester, requestsChip(label));
+          for (final candidate in _filters.keys) {
+            _expectSelected(tester, candidate, candidate == label);
+          }
+          expect(find.text('Help offered'), findsNothing);
+        }
+        expect(desk.filters, [
+          MyWorkFilter.helpOffered,
+          MyWorkFilter.drafts,
+          MyWorkFilter.archived,
+          MyWorkFilter.active,
+        ]);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'phone sort sheet opens without cycling and remembers the chosen radio',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final desk = stubRequestsDesk(loadedRequests(inProgress: 1));
+        await mountRequests(tester, desk);
+        await _tap(tester, _tune);
+        expect(desk.sorts, isEmpty);
+        expect(find.byType(BottomSheet), findsOneWidget);
+        _expectRadios(tester, _sortLabels, 'Newest first');
+        expect(
+          descendantOf(find.byType(BottomSheet), find.text('Show')),
+          findsOneWidget,
+        );
+        _expectRadios(tester, _scopeLabels, 'None');
+        await _tap(tester, _radio(tester, 'Oldest first'));
+        expect(desk.sorts, [MyWorkSort.oldest]);
+        expect(find.byType(BottomSheet), findsNothing);
+        await _tap(tester, _tune);
+        _expectRadios(tester, _sortLabels, 'Oldest first');
+        expect(desk.sorts, [MyWorkSort.oldest]);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  for (final compact in [true, false]) {
+    final surface = compact ? 'phone sheet' : 'desktop menu';
+    final size = compact ? requestsPhone : requestsDesktop;
+    for (final filter in _filters.entries) {
+      testWidgets(
+        '$surface: Show is set to None when ${filter.key} is selected',
+        (
+          tester,
+        ) async {
+          final semantics = tester.ensureSemantics();
+          try {
+            final desk = stubRequestsDesk(
+              loadedRequests(
+                inProgress: 1,
+                helping: 1,
+              ).copyWith(filter: filter.value),
+            );
+            await mountRequests(tester, desk, size: size);
+            await _tap(tester, compact ? _tune : find.text('Newest first'));
+            final sheet = find.byType(BottomSheet);
+            expect(sheet, compact ? findsOneWidget : findsNothing);
+            expect(
+              compact
+                  ? descendantOf(sheet, find.text('Show'))
+                  : find.text('Show'),
+              findsOneWidget,
+            );
+            _expectRadios(tester, _scopeLabels, 'None');
+            expect(desk.filters, isEmpty);
+            if (compact && filter.value == MyWorkFilter.helpOffered) {
+              expect(descendantOf(sheet, find.text('Helping')), findsOneWidget);
+              expect(find.text('Help offered'), findsNothing);
+            }
+          } finally {
+            semantics.dispose();
+          }
+        },
+      );
+    }
+
+    for (final (label, filter) in [
+      ('Created by me', MyWorkFilter.authored),
+      ('All requests', MyWorkFilter.all),
+    ]) {
+      testWidgets(
+        '$surface: $label adds a removable scope after Archived and restores Active on removal',
+        (tester) async {
+          final semantics = tester.ensureSemantics();
+          try {
+            final desk = stubRequestsDesk(
+              loadedRequests(inProgress: 1, helping: 1),
+            );
+            await mountRequests(
+              tester,
+              desk,
+              size: size,
+            );
+            final trigger = compact ? _tune : find.text('Newest first');
+            final sheet = find.byType(BottomSheet);
+            await _tap(tester, trigger);
+            expect(sheet, compact ? findsOneWidget : findsNothing);
+            expect(find.text('Show'), findsOneWidget);
+            _expectRadios(tester, _scopeLabels, 'None');
+            await _tap(tester, _radio(tester, label));
+            expect(desk.filters, [filter]);
+            expect(_radio(tester, label), findsNothing);
+            expect(sheet, findsNothing);
+            expect(requestsChip(label).hitTestable(), findsOneWidget);
+            _expectSelected(tester, label, true);
+            _expectSelected(tester, 'Active', false);
+            expect(
+              tester.getRect(requestsChip(label)).left,
+              greaterThan(tester.getRect(requestsChip('Archived')).right),
+            );
+            final remove = descendantOf(
+              requestsChipRow,
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Tooltip &&
+                    RegExp(
+                      r'^(Remove|Delete)\b',
+                    ).hasMatch(widget.message ?? ''),
+                description: 'scope chip remove action',
+              ),
+            );
+            await _tap(tester, remove);
+            expect(desk.filters, [filter, MyWorkFilter.active]);
+            expect(requestsChip(label), findsNothing);
+            _expectSelected(tester, 'Active', true);
+          } finally {
+            semantics.dispose();
+          }
+        },
+      );
+    }
+  }
+
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
+    test(
+      'filter display labels name Helping and the two extra scopes in $locale',
+      () {
+        final l10n = lookupL10n(locale);
+        List<String> labels({required bool forChip}) => [
+          for (final filter in [
+            MyWorkFilter.helpOffered,
+            MyWorkFilter.authored,
+            MyWorkFilter.all,
+          ])
+            myWorkFilterDisplayLabel(l10n, filter, forTopBarChip: forChip),
+        ];
+        final menu = labels(forChip: false);
+        expect(
+          labels(forChip: true),
+          menu,
+          reason: 'Chip and menu use the same labels',
+        );
+        if (locale.languageCode == 'en') {
+          expect(menu, ['Helping', 'Created by me', 'All requests']);
+        } else {
+          // The Russian translations need not use one exact phrasing.
+          expect(menu, [
+            'Помогаю',
+            matches(RegExp('[А-Яа-яЁё]')),
+            matches(RegExp('[А-Яа-яЁё]')),
+          ]);
+          expect(menu[1], isNot('Мои'));
+          expect(menu[2], isNot('Все'));
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'Russian phone at 130% text keeps the chip row scrollable without overflow',
+    (tester) async {
+      const ru = Locale('ru');
+      await mountRequests(
+        tester,
+        stubRequestsDesk(loadedRequests(inProgress: 2, drafts: 3)),
+        size: const Size(375, 667),
+        locale: ru,
+        textScale: 1.3,
+      );
+      final context = tester.element(requestsPageTitle);
+      expect(MediaQuery.sizeOf(context), const Size(375, 667));
+      expect(MediaQuery.textScalerOf(context).scale(10), closeTo(13, 0.001));
+      expect(find.text(lookupL10n(ru).myWork).hitTestable(), findsOneWidget);
+      final horizontal = descendantOf(
+        requestsChipRow,
+        find.byWidgetPredicate(
+          (w) =>
+              w is Scrollable &&
+              axisDirectionToAxis(w.axisDirection) == Axis.horizontal,
+        ),
+      );
+      expect(horizontal, findsOneWidget);
+      final scroll = tester.state<ScrollableState>(horizontal).position;
+      final archived = requestsChip(lookupL10n(ru).myWorkFilterArchived);
+      final active = requestsChip(lookupL10n(ru).myWorkFilterActive);
+      expect(active.hitTestable(), findsOneWidget);
+      final before = tester.getTopLeft(active);
+      expect(scroll.maxScrollExtent, greaterThan(0));
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'No layout overflow after horizontal scrolling',
+      );
+      expect(scroll.pixels, greaterThan(0));
+      if (active.evaluate().isNotEmpty) {
+        expect(tester.getTopLeft(active).dx, lessThan(before.dx));
+      }
+      expect(archived.hitTestable(), findsOneWidget);
+    },
+  );
+}

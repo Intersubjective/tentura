@@ -155,6 +155,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   /// and the list below filters, so the footer Forward button stays visible.
   bool _searchActive = false;
   final _searchController = TextEditingController();
+  var _searchQuery = '';
   bool _widerNetworkExpanded = false;
   bool _inviteFlowActive = false;
   bool _hitTestReady = false;
@@ -170,25 +171,22 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
   void initState() {
     super.initState();
     _syncRecipientNoteControllers(context.read<ForwardCubit>().state);
-    _searchController.addListener(_onSearchChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() => _hitTestReady = true);
     });
   }
 
-  void _onSearchChanged() {
-    if (mounted) setState(() {});
-  }
-
   void _closeSearch() {
     _searchController.clear();
-    setState(() => _searchActive = false);
+    setState(() {
+      _searchQuery = '';
+      _searchActive = false;
+    });
   }
 
   void _finishEmbeddedSearch() {
     FocusManager.instance.primaryFocus?.unfocus();
     _searchController.clear();
-    setState(() {});
   }
 
   /// Keeps [candidates] in their order, dropping those that do not match
@@ -205,34 +203,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     return candidates.where((c) => matchIds.contains(c.id)).toList();
   }
 
-  Widget _buildSearchField({
-    required TenturaTokens tt,
-    required L10n l10n,
-    bool autofocus = true,
-  }) {
-    return Row(
-      children: [
-        Icon(Icons.search, size: 20, color: tt.textMuted),
-        SizedBox(width: tt.iconTextGap),
-        Expanded(
-          child: TextField(
-            controller: _searchController,
-            autofocus: autofocus,
-            style: TenturaText.body(tt.text),
-            decoration: InputDecoration.collapsed(
-              hintText: l10n.forwardOverlaySearchHint,
-              hintStyle: TenturaText.bodySmall(tt.textFaint),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _buildSearchField({required L10n l10n, bool autofocus = true}) =>
+      TenturaSearchField(
+        hintText: l10n.forwardOverlaySearchHint,
+        controller: _searchController,
+        autofocus: autofocus,
+        onChanged: (query) => setState(() => _searchQuery = query),
+      );
 
-  Widget _buildTopBarSearchField({
-    required TenturaTokens tt,
-    required L10n l10n,
-  }) {
+  Widget _buildTopBarSearchField(L10n l10n) {
     // Mounted only while searching: Android/system back closes the search,
     // as the header back arrow does, instead of leaving Forward (#453).
     return PopScope(
@@ -240,7 +219,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _closeSearch();
       },
-      child: _buildSearchField(tt: tt, l10n: l10n),
+      child: _buildSearchField(l10n: l10n),
     );
   }
 
@@ -393,9 +372,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
     _sharedNoteController.dispose();
     _editNoteController.dispose();
     _scrollController.dispose();
-    _searchController
-      ..removeListener(_onSearchChanged)
-      ..dispose();
+    _searchController.dispose();
     unawaited(_invitation?.close());
     super.dispose();
   }
@@ -770,7 +747,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
 
             final beacon = state.beacon;
             final searchQuery = (widget.embedded || _searchActive)
-                ? _searchController.text
+                ? _searchQuery
                 : '';
             final isFiltering = searchQuery.trim().isNotEmpty;
             final shownIds = state.visibleRecipients.map((c) => c.id).toSet();
@@ -803,9 +780,9 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
             final counts = state.scopeCountsForSearch(searchQuery);
             final compactEmbedded =
                 widget.embedded && context.windowClass == WindowClass.compact;
-            final embeddedSearchChrome = compactEmbedded
-                ? tt.rowGap
-                : tt.rowGap * 2;
+            final embeddedSearchPadding = compactEmbedded
+                ? tt.tightGap
+                : tt.rowGap;
             final showNewMutualHeader = _showsGroupedNewMutualHeader(
               state: state,
               visible: visible,
@@ -865,7 +842,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                     },
                   );
             final topBarTitle = _searchActive
-                ? _buildTopBarSearchField(tt: tt, l10n: l10n)
+                ? _buildTopBarSearchField(l10n)
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -918,14 +895,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   onPressed: () {
                                     setState(() => _searchActive = true);
                                   },
-                                )
-                              else if (_searchController.text.isNotEmpty)
-                                IconButton(
-                                  tooltip: MaterialLocalizations.of(
-                                    context,
-                                  ).cancelButtonLabel,
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: _searchController.clear,
                                 ),
                             ],
                           ),
@@ -1052,20 +1021,18 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                   pinned: true,
                                   delegate: ForwardPinnedSliverHeaderDelegate(
                                     height:
+                                        tt.searchBarHeight +
                                         (isFiltering
-                                            ? tt.buttonHeight * 2
-                                            : tt.buttonHeight) +
-                                        embeddedSearchChrome,
+                                            ? kMinInteractiveDimension +
+                                                  tt.tightGap
+                                            : 0) +
+                                        embeddedSearchPadding * 2,
                                     child: Padding(
                                       padding: EdgeInsets.fromLTRB(
                                         tt.screenHPadding,
-                                        compactEmbedded
-                                            ? tt.tightGap
-                                            : tt.rowGap,
+                                        embeddedSearchPadding,
                                         tt.screenHPadding,
-                                        compactEmbedded
-                                            ? tt.tightGap
-                                            : tt.rowGap,
+                                        embeddedSearchPadding,
                                       ),
                                       child: Column(
                                         crossAxisAlignment:
@@ -1073,7 +1040,6 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           _buildSearchField(
-                                            tt: tt,
                                             l10n: l10n,
                                             autofocus: false,
                                           ),

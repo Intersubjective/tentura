@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
+import '../../support/attachment_photo_fixture.dart';
 import '../../support/phone_surface.dart';
 
 const _expected = {
@@ -68,6 +70,75 @@ void main() {
       }
       expect(platform.calls, expected.length);
       expect(actual, expected);
+    },
+  );
+
+  testWidgets(
+    'custom image content fills the upload preview square and keeps its remove control',
+    (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      const size = 64.0;
+      final provider = testAttachmentPhoto();
+      final upload = RoomPendingUpload(
+        bytes: provider.bytes,
+        fileName: 'photo.png',
+        mimeType: 'image/png',
+      );
+      var removed = 0;
+      void remove() => removed++;
+      Future<void> pump(PendingAttachmentPreview preview) => tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(body: Center(child: preview)),
+        ),
+      );
+      Finder removeControl() => find.byTooltip(
+        MaterialLocalizations.of(
+          tester.element(find.byType(PendingAttachmentPreview)),
+        ).deleteButtonTooltip,
+      );
+
+      await pump(
+        PendingAttachmentPreview(upload: upload, onRemove: remove, size: size),
+      );
+      expect(find.byType(Image), findsOneWidget);
+      expect(tester.widget<Image>(find.byType(Image)).image, provider);
+      expect(tester.getSize(find.byType(Image)), const Size.square(size));
+      expect(removeControl(), findsOneWidget);
+      final removeSize = tester.getSize(removeControl());
+
+      const content = ColoredBox(
+        key: ValueKey('custom photo'),
+        color: Colors.blue,
+      );
+      await pump(
+        PendingAttachmentPreview(
+          upload: upload,
+          onRemove: remove,
+          size: size,
+          image: content,
+        ),
+      );
+      expect(find.byKey(content.key!), findsOneWidget);
+      expect(
+        find.byType(Image),
+        findsNothing,
+        reason: 'the slot replaces the default image',
+      );
+      expect(tester.getSize(find.byKey(content.key!)), const Size.square(size));
+      expect(
+        tester.getSize(find.byType(PendingAttachmentPreview)),
+        const Size.square(size),
+      );
+      expect(removeControl(), findsOneWidget);
+      expect(tester.getSize(removeControl()), removeSize);
+      await tester.tap(removeControl());
+      expect(removed, 1);
+      expect(tester.takeException(), isNull);
     },
   );
 }

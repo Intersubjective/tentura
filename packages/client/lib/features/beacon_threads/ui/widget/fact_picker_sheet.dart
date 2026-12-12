@@ -254,14 +254,7 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
         : text;
     return ListTile(
       leading: images.isNotEmpty
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(TenturaRadii.cardDense),
-              child: SizedBox(
-                width: tt.avatarSize,
-                height: tt.avatarSize,
-                child: roomAttachmentAlbumThumbnail(context, images.first),
-              ),
-            )
+          ? roomAttachmentPhoto(images.first, size: tt.avatarSize)
           : Icon(Icons.fact_check_outlined, size: tt.iconSize),
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: saved || savedMenu
@@ -436,12 +429,9 @@ class _FactPickerSheetState extends State<FactPickerSheet> {
                             unawaited(_picker.setScope(scopes[i])),
                       ),
                     SizedBox(height: tt.rowGap),
-                    TextField(
+                    TenturaSearchField(
                       controller: _searchController,
-                      decoration: InputDecoration(
-                        hintText: l10n.factPickerSearchHint,
-                        prefixIcon: const Icon(Icons.search),
-                      ),
+                      hintText: l10n.factPickerSearchHint,
                       onChanged: _picker.setQuery,
                     ),
                     SizedBox(height: tt.rowGap),

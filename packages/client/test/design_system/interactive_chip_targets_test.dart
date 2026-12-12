@@ -9,7 +9,6 @@ import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/fact_attachment_preview_strip.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
-import 'package:tentura/features/capability/ui/widget/removable_capability_chips.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
@@ -27,7 +26,7 @@ Future<void> _pump(WidgetTester tester, Widget body) => tester.pumpWidget(
 
 void main() {
   group('Component styling', () {
-    testWidgets('removable file and capability chips have 48 px targets', (
+    testWidgets('removable file chips have 48 px targets', (
       tester,
     ) async {
       await usePhoneSurface(tester);
@@ -37,10 +36,6 @@ void main() {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RemovableCapabilityChips(
-              slugs: const {'money'},
-              onRemove: removed.add,
-            ),
             PendingAttachmentPreview(
               upload: const RoomPendingUpload.saved(
                 attachmentId: 'draft',
@@ -76,8 +71,8 @@ void main() {
 
       final chips = find.byType(InputChip);
       final sizes = <Size>[];
-      expect(chips, findsNWidgets(4));
-      for (var index = 0; index < 4; index++) {
+      expect(chips, findsNWidgets(3));
+      for (var index = 0; index < 3; index++) {
         final chip = chips.at(index);
         final deleteIcon = find.descendant(
           of: chip,
@@ -97,7 +92,6 @@ void main() {
       }
 
       expect(removed, [
-        'money',
         'composer file',
         'existing file 0',
         'pending file 0',
@@ -105,8 +99,7 @@ void main() {
       expect(
         sizes.map((size) => size.shortestSide),
         everyElement(greaterThanOrEqualTo(48)),
-        reason:
-            'Capability, composer file, existing fact file and pending fact file',
+        reason: 'Composer file, existing fact file and pending fact file',
       );
     });
 

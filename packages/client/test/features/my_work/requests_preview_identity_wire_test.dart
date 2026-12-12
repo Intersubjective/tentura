@@ -1,0 +1,674 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
+import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
+import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
+import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
+import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
+
+import '../../support/count_badge_expectations.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/request_cover_fixture.dart';
+import '../../support/request_schedule_cases.dart';
+import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
+import '../beacon_view/beacon_view_case_test_support.dart'
+    show FakeBeaconDisplayRepository;
+import 'my_work_test_support.dart';
+import 'requests_title_test_support.dart';
+
+const _requestId = 'Bladder000001';
+const _title = 'Need a ladder';
+const _otherAuthor = 'Ualice000001';
+
+Map<String, Object?> _user(String id, String name) => {
+  '__typename': 'user',
+  'id': id,
+  'display_name': name,
+  'description': '',
+  'scores': <Object>[],
+};
+
+Map<String, Object?> _aggregate(String type, [int count = 0]) => {
+  '__typename': '${type}_aggregate',
+  'aggregate': {'__typename': '${type}_aggregate_fields', 'count': count},
+};
+
+Map<String, Object?> _request({
+  required DateTime now,
+  String title = _title,
+  bool own = true,
+  bool admitted = false,
+}) => {
+  '__typename': 'beacon',
+  'id': _requestId,
+  'title': title,
+  'description': '',
+  'needs': '',
+  'tags': '',
+  'status': BeaconStatus.open.smallintValue,
+  'kind': 0,
+  'forward_policy': 0,
+  'cover_source': 0,
+  'is_discoverable': true,
+  'viewer_can_forward': false,
+  'created_at': now
+      .subtract(const Duration(minutes: 20))
+      .toUtc()
+      .toIso8601String(),
+  'updated_at': now
+      .subtract(const Duration(minutes: 15))
+      .toUtc()
+      .toIso8601String(),
+  'status_changed_at': now
+      .subtract(const Duration(minutes: 15))
+      .toUtc()
+      .toIso8601String(),
+  'beacon_images': <Object>[],
+  'help_offers': <Object>[],
+  'active_help_offers': <Object>[],
+  'participant_help_offers': <Object>[],
+  'post_draft_attachments': <Object>[],
+  'admitted_helpers': [
+    if (admitted)
+      {
+        '__typename': 'beacon_admitted_helper',
+        'user': _user('Uhelper00001', 'Bob'),
+      },
+  ],
+  'help_offers_aggregate': _aggregate('beacon_help_offer'),
+  'unanswered_help_offers': _aggregate('beacon_help_offer'),
+  'admitted_helpers_aggregate': _aggregate(
+    'beacon_admitted_helper',
+    admitted ? 1 : 0,
+  ),
+  'author': own
+      ? _user(requestsTestViewerId, requestsTestViewerName)
+      : _user(_otherAuthor, 'Alice'),
+};
+
+Future<void> _withRequestCard(
+  WidgetTester tester,
+  Map<String, Object?> request,
+  void Function(Finder card) check, {
+  bool own = true,
+  DateTime? now,
+  BeaconDisplayStatusDto? displayStatus,
+  MyWorkBeaconAttention? requestAttention,
+  Brightness brightness = Brightness.light,
+  Map<String, Object?>? latestActivity,
+  Locale locale = const Locale('en'),
+  Size size = requestsPhone,
+  double textScale = 1,
+}) async {
+  final sent = <WireSent>[];
+  final realtime = buildTestRealtimeSync();
+  final attention = buildStubAttentionCase(
+    realtimeSyncCase: realtime.case_,
+    repository: StubAttentionRepository()
+      ..myWorkAttentionResult = [?requestAttention],
+  );
+  addTearDown(realtime.port.dispose);
+  addTearDown(attention.dispose);
+  await tester.runAsync(
+    () => withRemoteWire(
+      {
+        'MyWorkInit': {
+          '__typename': 'query_root',
+          'authoredNonArchived': [if (own) request],
+          'helpOfferedNonArchived': [
+            if (!own)
+              {
+                '__typename': 'beacon_help_offer',
+                'updated_at': request['updated_at'],
+                'message': 'I can lend one',
+                'stake_state': 1,
+                'beacon': {...request, 'forward_edges': <Object>[]},
+              },
+          ],
+          'obligationBeacons': <Object>[],
+          'archivedIdHints': <Object>[],
+        },
+        'MyWorkLastActivityEvent': {
+          '__typename': 'query_root',
+          'myWorkLastActivityEvent': [
+            {
+              '__typename': 'v2_MyWorkLastActivityEventRow',
+              'beaconId': _requestId,
+              'id': 'publication-1',
+              'type': BeaconActivityEventTypeBits.beaconPublished,
+              'actorId': own ? requestsTestViewerId : _otherAuthor,
+              'actorTitle': own ? requestsTestViewerName : 'Alice',
+              'createdAt': request['created_at'],
+              ...?latestActivity,
+            },
+          ],
+        },
+      },
+      sent,
+      (remote) async {
+        final desk = MyWorkCubit(
+          userId: requestsTestViewerId,
+          myWorkCase: buildTestMyWorkCase(
+            repo: MyWorkRepository(remote),
+            attentionCase: attention,
+            realtimeSyncCase: realtime.case_,
+            displayRepo: FakeBeaconDisplayRepository(
+              rows: [?displayStatus],
+            ),
+          ),
+        );
+        try {
+          final loaded = await desk.stream
+              .firstWhere((state) => state.firstLoadDone || state.hasError)
+              .timeout(const Duration(seconds: 8));
+          expect(loaded.loadError, isNull);
+          expect(
+            sent.map((entry) => entry.operationName),
+            contains('MyWorkInit'),
+          );
+          await withClock(Clock.fixed(now ?? DateTime.now()), () async {
+            await mountRequests(
+              tester,
+              desk,
+              size: size,
+              brightness: brightness,
+              locale: locale,
+              textScale: textScale,
+            );
+            expect(find.byType(MyWorkScreen), findsOneWidget);
+            final title = find.text(request['title']! as String);
+            expect(title, findsOneWidget);
+            final card = find.ancestor(
+              of: title,
+              matching: find.byType(BeaconCardShell),
+            );
+            expect(card, findsOneWidget);
+            check(card);
+          });
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await desk.close();
+        }
+      },
+    ),
+  );
+}
+
+Finder _text(Finder card, String text) =>
+    descendantOf(card, find.text(text, findRichText: true));
+
+Finder _textContaining(Finder card, Pattern pattern) =>
+    descendantOf(card, find.textContaining(pattern, findRichText: true));
+
+void _expectTextRole(
+  WidgetTester tester,
+  Finder label,
+  TextStyle Function(Color) role,
+) {
+  final actual = tester.renderObject<RenderParagraph>(label).text.style!;
+  final expected = role(actual.color!);
+  expect(actual.fontVariations, orderedEquals(expected.fontVariations!));
+  expect(
+    (
+      actual.fontFamily,
+      actual.fontSize,
+      actual.fontWeight,
+      actual.height,
+      actual.letterSpacing,
+    ),
+    (
+      expected.fontFamily,
+      expected.fontSize,
+      expected.fontWeight,
+      expected.height,
+      expected.letterSpacing,
+    ),
+  );
+}
+
+bool _hasFill(Widget widget, Color fill) => switch (widget) {
+  ColoredBox(:final color) => color == fill,
+  DecoratedBox(:final decoration) => switch (decoration) {
+    BoxDecoration(:final color) => color == fill,
+    ShapeDecoration(:final color) => color == fill,
+    _ => false,
+  },
+  _ => false,
+};
+
+void main() {
+  setUpRequestsTitleTests();
+  setUpAll(loadBundledBodyFont);
+
+  testWidgets('one Request with three help offers counts as one decision', (
+    tester,
+  ) async {
+    final now = DateTime.utc(2026, 9, 10, 12);
+    const offerers = ['Uofferer0001', 'Uofferer0002', 'Uofferer0003'];
+    await _withRequestCard(
+      tester,
+      {
+        ..._request(now: now),
+        'help_offers': [
+          for (final id in offerers)
+            {'__typename': 'beacon_help_offer', 'user': _user(id, id)},
+        ],
+        'help_offers_aggregate': _aggregate('beacon_help_offer', 3),
+        'unanswered_help_offers': _aggregate('beacon_help_offer', 3),
+      },
+      (card) {
+        final tt = tester.element(card).tt;
+        expectCountBadge(
+          tester,
+          badge: sectionHeaderCountBadge('NEEDS YOU', '1'),
+          count: '1',
+          background: tt.attentionCounter,
+          foreground: tt.onAttentionCounter,
+        );
+        expect(find.byType(BeaconCardShell), findsOneWidget);
+        expect(find.text('IN PROGRESS'), findsNothing);
+      },
+      now: now,
+      requestAttention: MyWorkBeaconAttention(
+        beaconId: _requestId,
+        unseenCount: 0,
+        liveObligations: [
+          for (final id in offerers)
+            AttentionReceipt(
+              id: 'offer-$id',
+              category: 'coordination',
+              kind: 'helpOfferSubmitted',
+              priority: 'normal',
+              title: id,
+              body: 'I can lend one',
+              actionUrl: '/#/',
+              createdAt: now,
+              collapsedCount: 1,
+              presentationKey: 'help_offer_submitted',
+              presentationPayloadJson: '{}',
+              surface: AttentionSurface.myWork,
+              beaconId: _requestId,
+              targetEntityId: id,
+              requiresAction: true,
+            ),
+        ],
+      ),
+    );
+  });
+
+  for (final brightness in Brightness.values) {
+    for (final (size, locale, scale) in [
+      (requestsPhone, const Locale('en'), 1.0),
+      (requestsDesktop, const Locale('en'), 1.0),
+      (kPhoneSurface, const Locale('ru'), 1.3),
+    ]) {
+      testWidgets(
+        'Finished count and hint at ${size.width} ${locale.languageCode} '
+        '${brightness.name}',
+        (tester) async {
+          final now = DateTime.utc(2026, 9, 10, 12);
+          await _withRequestCard(
+            tester,
+            {
+              ..._request(now: now),
+              'status': BeaconStatus.closed.smallintValue,
+            },
+            (card) {
+              final context = tester.element(card);
+              final l10n = L10n.of(context)!;
+              final tt = context.tt;
+              final title = l10n.myWorkSectionFinished.toUpperCase();
+              expectCountBadge(
+                tester,
+                badge: sectionHeaderCountBadge(title, '1'),
+                count: '1',
+                background: tt.neutralCounter,
+                foreground: tt.onNeutralCounter,
+              );
+              final hint = descendantOf(
+                find.byType(TenturaSectionHeader),
+                find.text(l10n.myWorkFinishedHint),
+              );
+              expect(hint, findsOneWidget);
+              final paragraph = tester.renderObject<RenderParagraph>(hint);
+              expect(paragraph.text.style?.color, tt.textMuted);
+              expect(paragraph.didExceedMaxLines, isFalse);
+              if (size == requestsDesktop) {
+                expect(
+                  tester.getCenter(hint).dy,
+                  closeTo(tester.getCenter(find.text(title)).dy, 1),
+                );
+              }
+              expect(tester.takeException(), isNull);
+            },
+            now: now,
+            size: size,
+            locale: locale,
+            textScale: scale,
+            brightness: brightness,
+          );
+        },
+      );
+    }
+  }
+
+  group('Requests preview and logistics', () {
+    testWidgets('Requests puts the uppercase lifecycle above the title', (
+      tester,
+    ) async {
+      await _withRequestCard(tester, _request(now: DateTime.now()), (card) {
+        final identity = descendantOf(
+          card,
+          find.byType(BeaconRequestPreviewIdentity),
+        );
+        expect(identity, findsOneWidget);
+        final status = _textContaining(identity, 'LOOKING FOR HELPERS');
+        final title = _text(identity, _title);
+        expect(status, findsOneWidget);
+        expect(title, findsOneWidget);
+        expect(
+          tester.getBottomLeft(status).dy,
+          lessThanOrEqualTo(tester.getTopLeft(title).dy),
+        );
+        _expectTextRole(tester, status, TenturaText.eyebrow);
+      });
+    });
+
+    testWidgets('a short Request title uses card title typography', (
+      tester,
+    ) async {
+      await _withRequestCard(tester, _request(now: DateTime.now()), (card) {
+        final title = _text(card, _title);
+        expect(title, findsOneWidget);
+        _expectTextRole(tester, title, TenturaText.cardTitle);
+      });
+    });
+
+    for (final (first, second) in [
+      ('ladders', 'tools'),
+      ('tools', 'ladders'),
+    ]) {
+      testWidgets('only $first appears when stored before $second', (
+        tester,
+      ) async {
+        final now = DateTime.now();
+        await _withRequestCard(
+          tester,
+          {
+            ..._request(now: now),
+            'tags': '$first,$second',
+          },
+          (card) {
+            expect(_text(card, first), findsOneWidget);
+            expect(_textContaining(card, second), findsNothing);
+          },
+          now: now,
+        );
+      });
+    }
+
+    testWidgets(
+      'an own Request with only the viewer has no pile or publication byline',
+      (
+        tester,
+      ) async {
+        await _withRequestCard(tester, _request(now: DateTime.now()), (card) {
+          expect(
+            descendantOf(card, find.byType(BeaconInvolvedPeopleFacePile)),
+            findsNothing,
+          );
+          expect(
+            _textContaining(
+              card,
+              RegExp(r'Published\s*·\s*you', caseSensitive: false),
+            ),
+            findsNothing,
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'an earlier plan update keeps Enough help and the helper without freshness copy',
+      (tester) async {
+        final now = DateTime.now();
+        final midnight = DateTime(now.year, now.month, now.day);
+        // Use the viewer's actual day so the old wall-clock freshness path
+        // sees a same-day update as well.
+        final activityAt = midnight.add(now.difference(midnight) ~/ 2);
+        final activityTime = activityAt.toUtc().toIso8601String();
+        await _withRequestCard(
+          tester,
+          {
+            ..._request(now: now, admitted: true),
+            'status': BeaconStatus.enoughHelp.smallintValue,
+            'created_at': now
+                .subtract(const Duration(days: 2))
+                .toUtc()
+                .toIso8601String(),
+            'updated_at': activityTime,
+            'status_changed_at': now
+                .subtract(const Duration(days: 1))
+                .toUtc()
+                .toIso8601String(),
+          },
+          (card) {
+            final pile = descendantOf(
+              card,
+              find.byType(BeaconInvolvedPeopleFacePile),
+            );
+            expect(pile, findsOneWidget);
+            final people = tester.widgetList<TenturaAvatar>(
+              descendantOf(pile, find.byType(TenturaAvatar)),
+            );
+            expect(
+              people.map((avatar) => avatar.profile.id),
+              contains('Uhelper00001'),
+            );
+            final identity = descendantOf(
+              card,
+              find.byType(BeaconRequestPreviewIdentity),
+            );
+            expect(
+              _textContaining(
+                identity,
+                RegExp(r'\bEnough help\b', caseSensitive: false),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              _textContaining(
+                card,
+                RegExp('active today', caseSensitive: false),
+              ),
+              findsNothing,
+            );
+          },
+          now: now,
+          latestActivity: {
+            'id': 'plan-update-1',
+            'type': BeaconActivityEventTypeBits.planUpdated,
+            'createdAt': activityTime,
+          },
+        );
+      },
+    );
+
+    testWidgets('a Request from someone else names the author exactly once', (
+      tester,
+    ) async {
+      await _withRequestCard(
+        tester,
+        _request(now: DateTime.now(), own: false),
+        (card) {
+          final name = RegExp(r'\bAlice\b');
+          final text = tester.widgetList<RichText>(_textContaining(card, name));
+          expect(
+            text.expand((label) => name.allMatches(label.text.toPlainText())),
+            hasLength(1),
+          );
+        },
+        own: false,
+      );
+    });
+
+    testWidgets(
+      'a finished Request uses one neutral tile despite having a cover and category',
+      (
+        tester,
+      ) async {
+        final now = DateTime.now();
+        await cacheRequestCover(requestsTestViewerId);
+        await _withRequestCard(
+          tester,
+          {
+            ..._request(now: now),
+            'status': BeaconStatus.closed.smallintValue,
+            'cover_image_id': requestCoverId,
+            'primary_need_slug': 'physical_help',
+            'needs': 'physical_help',
+          },
+          (card) {
+            final identity = descendantOf(
+              card,
+              find.byType(BeaconRequestPreviewIdentity),
+            );
+            expect(identity, findsOneWidget);
+            expect(
+              descendantOf(identity, find.byType(TenturaIdentityTileFrame)),
+              findsOneWidget,
+            );
+            final fill = tester.element(identity).tt.finishedTile;
+            expect(
+              descendantOf(
+                identity,
+                find.byWidgetPredicate((w) => _hasFill(w, fill)),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              descendantOf(identity, find.byType(TenturaPhoto)),
+              findsNothing,
+            );
+            expect(descendantOf(identity, find.byType(Image)), findsNothing);
+          },
+          size: requestsDesktop,
+        );
+      },
+    );
+
+    testWidgets(
+      'Russian phone shows complete lifecycle and logistics at 1.3x',
+      (tester) async {
+        final now = DateTime(2026, 6, 1, 12);
+        const address = 'Музейная площадь, 6';
+        final start = DateTime(2026, 6, 15, 12);
+        final end = DateTime(2026, 6, 17, 12);
+        await _withRequestCard(
+          tester,
+          {
+            ..._request(now: now, title: 'Нужна лестница'),
+            'start_at': start.toUtc().toIso8601String(),
+            'end_at': end.toUtc().toIso8601String(),
+            'lat': 52.358,
+            'long': 4.881,
+            'address_label': address,
+          },
+          (card) {
+            expectRussianPhoneTypography(tester, find.byType(MyWorkScreen));
+            final day = DateFormat.MMMd('ru');
+            for (final label in [
+              _textContaining(card, 'ИЩЕМ ПОМОЩЬ'),
+              _text(card, '${day.format(start)} – ${day.format(end)}'),
+              _text(card, address),
+            ]) {
+              expect(label, findsOneWidget);
+              expect(
+                tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+                isFalse,
+              );
+            }
+            expect(tester.takeException(), isNull);
+          },
+          now: now,
+          size: kPhoneSurface,
+          locale: const Locale('ru'),
+          textScale: 1.3,
+        );
+      },
+    );
+  });
+
+  group('Request schedule display', () {
+    for (final example in requestScheduleCases) {
+      testWidgets('Requests list: ${example.name}', (tester) async {
+        final review = example.status == BeaconStatus.reviewOpen;
+        await _withRequestCard(
+          tester,
+          {
+            ..._request(now: example.now),
+            ...example.wireFields,
+          },
+          (card) {
+            final label = _text(card, example.schedule);
+            expect(label, findsOneWidget);
+            if (example.quiet) {
+              final context = tester.element(label);
+              expect(
+                tester.renderObject<RenderParagraph>(label).text.style?.color,
+                isNot(
+                  isIn([
+                    Theme.of(context).colorScheme.error,
+                    context.tt.danger,
+                    context.tt.warn,
+                  ]),
+                ),
+                reason:
+                    'A historical or absolute date is not an overdue warning.',
+              );
+              expect(_text(card, 'Deadline passed'), findsNothing);
+              expect(_textContaining(card, 'due in '), findsNothing);
+            }
+            if (review) {
+              expect(
+                _textContaining(
+                  card,
+                  RegExp(r'Final check\s*·\s*2h 0m', caseSensitive: false),
+                ),
+                findsOneWidget,
+              );
+            }
+          },
+          now: example.now,
+          displayStatus: review
+              ? BeaconDisplayStatusDto(
+                  beaconId: _requestId,
+                  status: BeaconStatus.reviewOpen,
+                  phase: BeaconCoordinationPhase.wrappingUp,
+                  suggestedAction: BeaconPhasePrimaryAction.none,
+                  slot2Kind: BeaconPhaseSlot2Kind.reviewCountdown,
+                  tier: BeaconDisplayTier.coordination,
+                  reviewClosesAt: example.now.add(const Duration(hours: 2)),
+                )
+              : null,
+        );
+      });
+    }
+  });
+}

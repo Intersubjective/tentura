@@ -13,150 +13,197 @@ Future<void> showAgentGrantDetails(
   CredentialsCubit cubit,
   AgentGrant initialGrant,
 ) async {
-  final form = GlobalKey<FormState>();
-  int? budget;
-
   await showTenturaAdaptiveSheet<void>(
     context: context,
     limitCompactHeight: true,
     showSnackBars: true,
-    builder: (context) => BlocBuilder<CredentialsCubit, CredentialsState>(
-      bloc: cubit,
-      builder: (context, state) {
-        final current = state.agentGrants
-            ?.where((grant) => grant.id == initialGrant.id)
-            .firstOrNull;
-        final grant = current ?? initialGrant;
-        final canEdit =
-            current != null && !grant.revoked && !state.isUpdatingGrant;
-        final scopes = {...initialGrant.scopes, ...grant.scopes};
-        final l10n = L10n.of(context)!;
-        final tt = context.tt;
-        final theme = Theme.of(context);
+    builder: (_) => _AgentGrantDetailSheet(cubit, initialGrant),
+  );
+}
 
-        Future<void> saveBudget() async {
-          final fields = form.currentState;
-          if (fields == null || !fields.validate()) return;
-          fields.save();
-          if (await cubit.setGrantBudget(grant.id, budget) && context.mounted) {
-            FocusScope.of(context).unfocus();
+/// The existing grant sheet body, with state for its editable budget draft.
+/// The shared adaptive sheet owns the route, not feature-specific form state.
+class _AgentGrantDetailSheet extends StatefulWidget {
+  const _AgentGrantDetailSheet(this.cubit, this.initialGrant);
+
+  final CredentialsCubit cubit;
+  final AgentGrant initialGrant;
+
+  @override
+  State<_AgentGrantDetailSheet> createState() => _AgentGrantDetailSheetState();
+}
+
+class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
+  final _form = GlobalKey<FormState>();
+  late String _storedBudget = _budgetText(_currentGrant(widget.cubit.state));
+  late final _budgetController = TextEditingController(text: _storedBudget);
+
+  AgentGrant? _currentGrant(CredentialsState state) => state.agentGrants
+      ?.where((grant) => grant.id == widget.initialGrant.id)
+      .firstOrNull;
+
+  String _budgetText(AgentGrant? grant) =>
+      (grant ?? widget.initialGrant).policy.dailyOutwardBudget?.toString() ??
+      '';
+
+  @override
+  void dispose() {
+    _budgetController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(
+    BuildContext context,
+  ) => BlocConsumer<CredentialsCubit, CredentialsState>(
+    bloc: widget.cubit,
+    listener: (context, state) {
+      final storedBudget = _budgetText(_currentGrant(state));
+      if (storedBudget == _storedBudget) return;
+      // Refresh untouched input without replacing a draft from this sheet.
+      if (_budgetController.text == _storedBudget) {
+        _budgetController.text = storedBudget;
+      }
+      _storedBudget = storedBudget;
+    },
+    builder: (context, state) {
+      final current = _currentGrant(state);
+      final initialGrant = widget.initialGrant;
+      final cubit = widget.cubit;
+      final grant = current ?? initialGrant;
+      final canEdit =
+          current != null && !grant.revoked && !state.isUpdatingGrant;
+      final scopes = {...initialGrant.scopes, ...grant.scopes};
+      final l10n = L10n.of(context)!;
+      final tt = context.tt;
+      final theme = Theme.of(context);
+
+      Future<void> saveBudget() async {
+        final fields = _form.currentState;
+        if (fields == null || !fields.validate()) return;
+        final draft = _budgetController.text;
+        final budget = int.tryParse(draft.trim(), radix: 10);
+        if (await cubit.setGrantBudget(grant.id, budget) && context.mounted) {
+          final saved = budget?.toString() ?? '';
+          if (_storedBudget == saved &&
+              draft != saved &&
+              _budgetController.text == draft) {
+            _budgetController.text = saved;
           }
+          FocusScope.of(context).unfocus();
         }
+      }
 
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            tt.screenHPadding,
-            tt.rowGap,
-            tt.screenHPadding,
-            tt.sectionGap + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Form(
-            key: form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  grant.clientName ?? l10n.assistantGrantUnnamed,
-                  style: theme.textTheme.titleLarge,
-                ),
-                if (scopes.isNotEmpty) ...[
-                  TenturaSectionHeader(label: l10n.assistantGrantPermissions),
-                  for (final scope in scopes)
-                    SwitchListTile(
-                      title: Text(_scopeLabel(l10n, scope)),
-                      contentPadding: EdgeInsets.zero,
-                      value: grant.scopes.contains(scope),
-                      onChanged: canEdit && grant.scopes.contains(scope)
-                          ? (_) => cubit.disableGrantScope(grant.id, scope)
-                          : null,
-                    ),
-                ],
-                TenturaSectionHeader(label: l10n.assistantGrantConfirmation),
-                RadioGroup<AgentConfirmMode>(
-                  groupValue: grant.policy.confirmMode,
-                  onChanged: (mode) {
-                    if (mode != null) {
-                      unawaited(cubit.setGrantConfirmation(grant.id, mode));
-                    }
-                  },
-                  child: Column(
-                    children: [
-                      for (final mode in AgentConfirmMode.values)
-                        RadioListTile<AgentConfirmMode>(
-                          value: mode,
-                          enabled: canEdit,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(_confirmLabel(l10n, mode)),
-                        ),
-                    ],
-                  ),
-                ),
-                TenturaSectionHeader(label: l10n.assistantGrantAdmission),
-                DropdownButton<AgentAdmissionMode>(
-                  isExpanded: true,
-                  value: grant.policy.admissionMode,
-                  items: [
-                    for (final mode in AgentAdmissionMode.values)
-                      DropdownMenuItem(
-                        value: mode,
-                        child: Text(_admissionLabel(l10n, mode)),
-                      ),
-                  ],
-                  onChanged: canEdit
-                      ? (mode) {
-                          if (mode != null) {
-                            unawaited(cubit.setGrantAdmission(grant.id, mode));
-                          }
-                        }
-                      : null,
-                ),
-                SizedBox(height: tt.sectionGap),
-                TextFormField(
-                  key: ValueKey(grant.version),
-                  initialValue: grant.policy.dailyOutwardBudget?.toString(),
-                  onSaved: (value) =>
-                      budget = int.tryParse(value?.trim() ?? '', radix: 10),
-                  enabled: canEdit,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    labelText: l10n.assistantGrantDailyBudget,
-                    helperText: l10n.assistantGrantBudgetHint,
-                    helperMaxLines: 2,
-                  ),
-                  validator: (value) {
-                    final input = value?.trim() ?? '';
-                    if (input.isEmpty) return null;
-                    final amount = int.tryParse(input, radix: 10);
-                    return amount == null || amount < 0 || amount > 2147483647
-                        ? l10n.assistantGrantBudgetInvalid
-                        : null;
-                  },
-                  onFieldSubmitted: canEdit ? (_) => saveBudget() : null,
-                ),
-                if (!grant.revoked) ...[
-                  SizedBox(height: tt.rowGap),
-                  TenturaSheetActions(
-                    primaryLabel: l10n.buttonSave,
-                    onPrimary: canEdit ? saveBudget : null,
-                  ),
-                  SizedBox(height: tt.sectionGap),
-                  TenturaMenuTile(
-                    icon: Icons.link_off,
-                    title: l10n.assistantGrantRevoke,
-                    opensPage: false,
-                    destructive: true,
-                    onTap: canEdit
-                        ? () => _confirmRevoke(context, cubit, grant.id, l10n)
+      return SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          tt.screenHPadding,
+          tt.rowGap,
+          tt.screenHPadding,
+          tt.sectionGap + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Form(
+          key: _form,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                grant.clientName ?? l10n.assistantGrantUnnamed,
+                style: theme.textTheme.titleLarge,
+              ),
+              if (scopes.isNotEmpty) ...[
+                TenturaSectionHeader(label: l10n.assistantGrantPermissions),
+                for (final scope in scopes)
+                  SwitchListTile(
+                    title: Text(_scopeLabel(l10n, scope)),
+                    contentPadding: EdgeInsets.zero,
+                    value: grant.scopes.contains(scope),
+                    onChanged: canEdit && grant.scopes.contains(scope)
+                        ? (_) => cubit.disableGrantScope(grant.id, scope)
                         : null,
                   ),
-                ],
               ],
-            ),
+              TenturaSectionHeader(label: l10n.assistantGrantConfirmation),
+              RadioGroup<AgentConfirmMode>(
+                groupValue: grant.policy.confirmMode,
+                onChanged: (mode) {
+                  if (mode != null) {
+                    unawaited(cubit.setGrantConfirmation(grant.id, mode));
+                  }
+                },
+                child: Column(
+                  children: [
+                    for (final mode in AgentConfirmMode.values)
+                      RadioListTile<AgentConfirmMode>(
+                        value: mode,
+                        enabled: canEdit,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(_confirmLabel(l10n, mode)),
+                      ),
+                  ],
+                ),
+              ),
+              TenturaSectionHeader(label: l10n.assistantGrantAdmission),
+              DropdownButton<AgentAdmissionMode>(
+                isExpanded: true,
+                value: grant.policy.admissionMode,
+                items: [
+                  for (final mode in AgentAdmissionMode.values)
+                    DropdownMenuItem(
+                      value: mode,
+                      child: Text(_admissionLabel(l10n, mode)),
+                    ),
+                ],
+                onChanged: canEdit
+                    ? (mode) {
+                        if (mode != null) {
+                          unawaited(cubit.setGrantAdmission(grant.id, mode));
+                        }
+                      }
+                    : null,
+              ),
+              SizedBox(height: tt.sectionGap),
+              TextFormField(
+                controller: _budgetController,
+                enabled: canEdit,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: l10n.assistantGrantDailyBudget,
+                  helperText: l10n.assistantGrantBudgetHint,
+                  helperMaxLines: 2,
+                ),
+                validator: (value) {
+                  final input = value?.trim() ?? '';
+                  if (input.isEmpty) return null;
+                  final amount = int.tryParse(input, radix: 10);
+                  return amount == null || amount < 0 || amount > 2147483647
+                      ? l10n.assistantGrantBudgetInvalid
+                      : null;
+                },
+                onFieldSubmitted: canEdit ? (_) => saveBudget() : null,
+              ),
+              if (!grant.revoked) ...[
+                SizedBox(height: tt.rowGap),
+                TenturaSheetActions(
+                  primaryLabel: l10n.buttonSave,
+                  onPrimary: canEdit ? saveBudget : null,
+                ),
+                SizedBox(height: tt.sectionGap),
+                TenturaMenuTile(
+                  icon: Icons.link_off,
+                  title: l10n.assistantGrantRevoke,
+                  opensPage: false,
+                  destructive: true,
+                  onTap: canEdit
+                      ? () => _confirmRevoke(context, cubit, grant.id, l10n)
+                      : null,
+                ),
+              ],
+            ],
           ),
-        );
-      },
-    ),
+        ),
+      );
+    },
   );
 }
 

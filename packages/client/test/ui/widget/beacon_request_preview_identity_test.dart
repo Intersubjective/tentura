@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -7,9 +8,14 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/widget/overlapping_people_avatars.dart';
+
+import '../../features/my_work/requests_title_test_support.dart';
+import '../../support/request_cover_fixture.dart';
 
 Widget _harness(Widget child) => MaterialApp(
   theme: TenturaTheme.light(),
@@ -44,7 +50,225 @@ BeaconRequestPreviewData _data({
   needs: const {},
 );
 
+// Exercise the real Requests caller for the tile and title tests, so they can
+// check the rendered card even before the opt-in parameters exist.
+Future<Finder> _mountActiveRequest(
+  WidgetTester tester, {
+  String title = 'Need a ladder',
+  String? coverImageId,
+  String? category,
+  Size size = requestsPhone,
+}) async {
+  final loaded = loadedRequests(inProgress: 1);
+  final vm = loaded.nonArchivedCards.single;
+  if (coverImageId != null) await cacheRequestCover(vm.beacon.author.id);
+  final desk = stubRequestsDesk(
+    loaded.copyWith(
+      nonArchivedCards: [
+        vm.copyWith(
+          beacon: vm.beacon.copyWith(
+            title: title,
+            coverImageId: coverImageId,
+            primaryNeedSlug: category,
+            needs: {?category},
+          ),
+        ),
+      ],
+    ),
+  );
+  await mountRequests(tester, desk, size: size);
+  await tester.pumpAndSettle();
+  final card = find.ancestor(
+    of: find.text(title),
+    matching: find.byType(BeaconCardShell),
+  );
+  expect(card, findsOneWidget);
+  final identity = descendantOf(
+    card,
+    find.byType(BeaconRequestPreviewIdentity),
+  );
+  expect(identity, findsOneWidget);
+  return identity;
+}
+
+void _expectEyebrow(WidgetTester tester, String label) {
+  final eyebrow = find.text(label, findRichText: true);
+  expect(eyebrow, findsOneWidget);
+  expect(
+    tester.getBottomLeft(eyebrow).dy,
+    lessThanOrEqualTo(tester.getTopLeft(find.text('Need a ladder')).dy),
+  );
+  final actual = tester.renderObject<RenderParagraph>(eyebrow).text.style!;
+  final expected = TenturaText.eyebrow(actual.color!);
+  expect(actual.fontVariations, orderedEquals(expected.fontVariations!));
+  expect(
+    (
+      actual.fontFamily,
+      actual.fontSize,
+      actual.fontWeight,
+      actual.height,
+      actual.letterSpacing,
+    ),
+    (
+      expected.fontFamily,
+      expected.fontSize,
+      expected.fontWeight,
+      expected.height,
+      expected.letterSpacing,
+    ),
+  );
+}
+
 void main() {
+  group('Requests preview and logistics', () {
+    setUpRequestsTitleTests();
+    testWidgets('status becomes an uppercase eyebrow above the title', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _harness(
+          BeaconRequestPreviewIdentity(
+            data: _data(),
+            currentUserId: 'viewer',
+            statusAsEyebrow: true,
+          ),
+        ),
+      );
+      _expectEyebrow(tester, 'OPEN');
+    });
+
+    testWidgets('explicit eyebrow is uppercase above the title', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _harness(
+          BeaconRequestPreviewIdentity(
+            data: _data(),
+            currentUserId: 'viewer',
+            eyebrow: 'Offer to review',
+          ),
+        ),
+      );
+      _expectEyebrow(tester, 'OFFER TO REVIEW');
+    });
+
+    testWidgets(
+      'a long title uses card title type and truncates at two lines',
+      (
+        tester,
+      ) async {
+        const title =
+            'Need a ladder to reach the loft above the community hall '
+            'before the volunteers arrive on Saturday morning';
+        final identity = await _mountActiveRequest(
+          tester,
+          title: title,
+          size: const Size(340, 844),
+        );
+
+        final label = descendantOf(identity, find.text(title));
+        expect(label, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        final actual = paragraph.text.style!;
+        final expected = TenturaText.cardTitle(actual.color!);
+        expect(actual.fontVariations, orderedEquals(expected.fontVariations!));
+        expect(paragraph.maxLines, 2);
+        expect(paragraph.overflow, TextOverflow.ellipsis);
+        expect(paragraph.didExceedMaxLines, isTrue);
+        expect(
+          (
+            actual.fontFamily,
+            actual.fontSize,
+            actual.fontWeight,
+            actual.height,
+          ),
+          (
+            expected.fontFamily,
+            expected.fontSize,
+            expected.fontWeight,
+            expected.height,
+          ),
+        );
+      },
+    );
+
+    testWidgets('a cover uses one 64px rounded photo instead of a category', (
+      tester,
+    ) async {
+      final identity = await _mountActiveRequest(
+        tester,
+        category: 'physical_help',
+        coverImageId: requestCoverId,
+      );
+      final photo = descendantOf(identity, find.byType(TenturaPhoto));
+      expect(photo, findsOneWidget);
+      expect(tester.getSize(photo), const Size.square(64));
+      expect(tester.widget<TenturaPhoto>(photo).radius, TenturaRadii.thumbnail);
+      expect(
+        descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
+        findsNothing,
+      );
+    });
+
+    testWidgets(
+      'a recognized category without a photo uses the scalloped tile',
+      (
+        tester,
+      ) async {
+        final identity = await _mountActiveRequest(
+          tester,
+          category: 'physical_help',
+        );
+        final glyph = descendantOf(
+          identity,
+          find.byType(TenturaCapabilityGlyph),
+        );
+        expect(glyph, findsOneWidget);
+        expect(descendantOf(identity, find.byType(TenturaPhoto)), findsNothing);
+        expect(
+          tester.getSize(glyph),
+          Size.square(tester.element(glyph).tt.categoryTileSize),
+        );
+        expect(
+          find.descendant(
+            of: glyph,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is ShapeDecoration &&
+                  (widget.decoration as ShapeDecoration).shape ==
+                      TenturaRadii.categoryTile,
+            ),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('no usable cover or known category yields one neutral tile', (
+      tester,
+    ) async {
+      final identity = await _mountActiveRequest(
+        tester,
+        category: 'unrecognized_category',
+      );
+      final glyph = descendantOf(
+        identity,
+        find.byType(BeaconIdentityNeutralGlyph),
+      );
+      expect(glyph, findsOneWidget);
+      expect(
+        tester.getSize(glyph),
+        Size.square(tester.element(glyph).tt.categoryTileSize),
+      );
+      expect(descendantOf(identity, find.byType(TenturaPhoto)), findsNothing);
+      expect(
+        descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
+        findsNothing,
+      );
+    });
+  });
+
   testWidgets('names the author once, helpers only in the face pile', (
     tester,
   ) async {
@@ -89,32 +313,40 @@ void main() {
     expect(find.textContaining('With '), findsNothing);
   });
 
-  testWidgets("the viewer's own Request does not name its author", (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _harness(
-        BeaconRequestPreviewIdentity(
-          data: _data(),
-          currentUserId: 'author-1',
+  testWidgets(
+    "the viewer's child Request keeps its starred avatar without a byline",
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _harness(
+          BeaconRequestPreviewIdentity(
+            data: _data(description: 'Ask the neighbours first.'),
+            currentUserId: 'author-1',
+            showDescription: true,
+          ),
         ),
-      ),
-    );
+      );
 
-    // «By <you>» says nothing; the starred face pile still shows the author.
-    expect(find.textContaining('By '), findsNothing);
-    final pile = find.byType(BeaconInvolvedPeopleFacePile);
-    expect(pile, findsOneWidget);
-    expect(
-      find.descendant(of: pile, matching: find.byType(ProfileAuthorStarBadge)),
-      findsOneWidget,
-    );
-    final avatar = find.descendant(
-      of: pile,
-      matching: find.byType(TenturaAvatar),
-    );
-    expect(tester.widget<TenturaAvatar>(avatar).isSelf, isTrue);
-  });
+      // The child card uses the default identity, not the Requests list mode.
+      expect(find.text('Ask the neighbours first.'), findsOneWidget);
+      expect(find.textContaining('By '), findsNothing);
+      final pile = find.byType(BeaconInvolvedPeopleFacePile);
+      expect(pile, findsOneWidget);
+      expect(
+        find.descendant(
+          of: pile,
+          matching: find.byType(ProfileAuthorStarBadge),
+        ),
+        findsOneWidget,
+      );
+      final avatar = find.descendant(
+        of: pile,
+        matching: find.byType(TenturaAvatar),
+      );
+      expect(tester.widget<TenturaAvatar>(avatar).isSelf, isTrue);
+    },
+  );
 
   testWidgets('desk and child share the same identity widget type', (
     tester,

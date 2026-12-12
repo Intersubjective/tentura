@@ -62,7 +62,27 @@ const _canonicalBySuffix = {
   'DismissControl': 'TenturaDismissButton',
   'UnreadDot': 'TenturaUnreadDot',
   'ToneChip': 'TenturaToneChip',
+  'AvatarRing': 'TenturaAvatarRing',
+  'MenuItemLabel': 'TenturaMenuItemLabel',
+  'SearchField': 'TenturaSearchField',
+  'SheetHeader': 'TenturaSheetHeader',
+  'SheetBody': 'TenturaSheetBody',
+  'TextPromptDialog': 'TenturaTextPromptDialog',
+  'InviteCard': 'ActivityInviteCard',
+  'ParentLinkRow': 'BeaconParentLinkRow',
+  'CapabilityGroupSection': 'CapabilityGroupSection',
+  'BookmarkToggle': 'ClosureBookmarkToggle',
+  'ClosurePersonRow': 'ClosurePersonRow',
+  'PreviewSheetFrame': 'ConstellationPreviewSheetFrame',
+  'HiddenItemsSheetFrame': 'FieldHiddenItemsSheetFrame',
+  'HiddenItemRow': 'HiddenItemRow',
+  'AvailabilityLine': 'OtherProfileAvailabilityLine',
+  'AttachmentPreview': 'PendingAttachmentPreview',
+  'FileAttachmentChips': 'RoomFileAttachmentChips',
   'SystemLine': 'RoomSystemLine',
+  'FullscreenImageViewer': 'TenturaFullscreenImageViewer',
+  'FullscreenGallery': 'TenturaFullscreenImageViewer',
+  'FeedDayHeader': 'UpdatesFeedDayHeader',
 };
 
 const _allowList = {
@@ -75,6 +95,43 @@ const _allowList = {
   'ClosedRequestBanner': 'Selects the notice for a closed Request.',
   'RequestAccessReasonBanner': 'Explains access through a related Request.',
   'DeclinedOfferNotice': 'Selects the decline reason and re-offer hint.',
+  'ActivityInviteCard': 'Canonical invitation decision card.',
+  'BeaconParentLinkRow': 'Canonical lineage and hierarchy parent reference.',
+  'CapabilityGroupSection': 'Canonical collapsible capability group.',
+  'ClosureBookmarkToggle': 'Canonical bookmark control for closure marks.',
+  'ClosurePersonRow': 'Canonical person row with closure controls.',
+  'ConstellationPreviewSheetFrame': 'Canonical Field preview sheet layout.',
+  'FieldHiddenItemsSheetFrame': 'Canonical hidden-items sheet layout.',
+  'HiddenItemRow': 'Canonical Field hidden-items row and Show action.',
+  'OtherProfileAvailabilityLine': 'Canonical localized availability status.',
+  'PendingAttachmentPreview': 'Canonical removable attachment thumbnail.',
+  'RoomFileAttachmentChips': 'Canonical file chips for room attachments.',
+  'TenturaFullscreenImageViewer': 'Canonical full-screen media viewer.',
+  'UpdatesFeedDayHeader': 'Canonical localized feed day heading.',
+  '_PinnedInviteCard': 'Binds pinned Activity data to ActivityInviteCard.',
+  'UnfocusSheetBody': 'Wraps sheet content with tap-to-unfocus behavior.',
+  '_BeaconActivitySheetBody': 'Binds activity state to TenturaSheetBody.',
+  '_BeaconCurrentLineSheetBody':
+      'Binds the working-line form to TenturaSheetBody.',
+  '_BeaconPinnedFactsSheetBody':
+      'Binds pinned facts and focus to TenturaSheetBody.',
+  '_SharedPhantomHiddenSheetBody':
+      'Loads phantom data for FieldHiddenItemsSheetFrame.',
+  'ConstellationFieldHiddenSheetBody':
+      'Pages Field data for FieldHiddenItemsSheetFrame.',
+  'AvailabilitySheetBody':
+      'Profile availability editor, not generic sheet layout.',
+  'BlockUserSheetBody':
+      'Block settings and confirmation, not generic sheet layout.',
+  '_AuthorCommitmentSheetBody': 'Read-only content about an author commitment.',
+  '_HelpOfferTileSheetBody': 'State-driven help offer details and actions.',
+};
+
+// These feature content widgets share a generic private name. Exempt the
+// exact declarations, not other `_SheetBody` classes or the rest of the file.
+const _featureSheetContentFiles = {
+  'features/constellation/ui/widget/constellation_composer_sheet.dart',
+  'features/forward_candidate_context/ui/widget/forward_candidate_context_sheet.dart',
 };
 
 final _inScope = RegExp(
@@ -98,7 +155,13 @@ final class _Visitor extends SimpleAstVisitor<void> {
 
     final nameToken = node.namePart.typeName;
     final name = nameToken.lexeme;
-    if (_allowList.containsKey(name)) return;
+    if (_allowList.containsKey(name) ||
+        (name == '_SheetBody' &&
+            _featureSheetContentFiles.contains(
+              path.split('packages/client/lib/').last,
+            ))) {
+      return;
+    }
 
     for (final MapEntry(key: suffix, value: canonical)
         in _canonicalBySuffix.entries) {

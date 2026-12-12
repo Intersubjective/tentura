@@ -72,14 +72,12 @@ class CaughtUpPanel extends StatelessWidget {
   Widget _compact(TenturaTokens tt) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(Icons.check_circle_outline, size: tt.iconSize, color: tt.good),
+      Icon(Icons.check_circle_outline, size: tt.iconSize, color: tt.textMuted),
       SizedBox(width: tt.iconTextGap),
       Flexible(
         child: Text(
           title,
           key: titleKey,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: TenturaText.bodySmall(tt.textMuted),
         ),
       ),
@@ -140,8 +138,7 @@ class _CaughtUpIllustration extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 240),
       curve: Curves.easeOut,
-      builder: (context, value, child) =>
-          Opacity(opacity: value, child: child),
+      builder: (context, value, child) => Opacity(opacity: value, child: child),
       child: Icon(
         Icons.task_alt,
         // Twice a row icon: an illustration, still a token multiple.

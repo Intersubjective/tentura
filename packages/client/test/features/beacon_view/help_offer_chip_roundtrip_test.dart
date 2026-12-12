@@ -9,6 +9,7 @@ import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import '../../support/search_field_expectations.dart';
 
 Future<void> _pumpDialog(
   WidgetTester tester, {
@@ -424,22 +425,29 @@ void main() {
     },
   );
 
-  testWidgets('search filters capabilities by tag label', (tester) async {
+  testWidgets('Clear restores the categories after filtering for Software', (
+    tester,
+  ) async {
     await _pumpDialog(tester);
     await _openBrowse(tester);
 
-    await tester.enterText(
-      find.byKey(TestIds.key(TestIds.helpOfferSearch)),
-      'software',
-    );
+    final search = find.byKey(TestIds.key(TestIds.helpOfferSearch));
+    final journey = SearchClearJourney(tester, search);
+    expect(find.text('Logistics'), findsOneWidget);
+    await tester.enterText(search, 'software');
     await tester.pumpAndSettle();
 
     expect(find.widgetWithText(FilterChip, 'Software'), findsOneWidget);
+    expect(find.text('Technical'), findsOneWidget);
     expect(
       find.text('Technology, repair, software, design, and admin'),
       findsOneWidget,
     );
     expect(find.text('Logistics'), findsNothing);
+    await journey.tap();
+    await tester.pumpAndSettle();
+    expect(find.text('Logistics'), findsOneWidget);
+    journey.expectReset();
   });
 
   testWidgets('selection is capped at four capabilities', (tester) async {

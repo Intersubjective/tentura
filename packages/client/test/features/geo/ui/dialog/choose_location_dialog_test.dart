@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordinates.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/geo/data/repository/geo_repository.dart';
@@ -24,43 +25,31 @@ const _selectedFromSearch = Coordinates(lat: 52.358, long: 4.881);
 const _selectedFromMapTap = Coordinates(lat: 52.37, long: 4.9);
 const _selectedFromMarkerDrag = Coordinates(lat: 52.371, long: 4.901);
 
-class _FakePlacesService extends GooglePlacesService {
-  _FakePlacesService()
-    : super.withClient(
-        const Env(googleMapsApiKey: 'unused'),
-        client: MockClient((_) async => http.Response('', 500)),
-      );
-
-  final autocompleteTokens = <String>[];
-  final detailTokens = <String>[];
-
-  @override
-  Future<List<GooglePlacePrediction>> autocomplete({
-    required String input,
-    required String sessionToken,
-  }) async {
-    autocompleteTokens.add(sessionToken);
-    return const [
-      GooglePlacePrediction(
-        placeId: 'museumplein',
-        description: 'Museumplein 6, Amsterdam',
-      ),
-    ];
-  }
-
-  @override
-  Future<GoogleResolvedPlace> details({
-    required String placeId,
-    required String sessionToken,
-  }) async {
-    detailTokens.add(sessionToken);
-    expect(placeId, 'museumplein');
-    return const GoogleResolvedPlace(
-      coordinates: _selectedFromSearch,
-      addressLabel: 'Museumplein 6, Amsterdam',
-    );
-  }
-}
+GooglePlacesService _placesService(
+  List<http.Request> requests,
+  Future<void> Function() waitForAutocomplete,
+) => GooglePlacesService.withClient(
+  const Env(googleMapsApiKey: 'test-key'),
+  client: MockClient((request) async {
+    requests.add(request);
+    if (request.url.path == '/v1/places:autocomplete') {
+      await waitForAutocomplete();
+      return http.Response('''
+      {
+        "suggestions": [{"placePrediction": {
+          "placeId": "museumplein",
+          "text": {"text": "Museumplein 6, Amsterdam"}
+        }}]
+      }''', 200);
+    }
+    expect(request.url.path, '/v1/places/museumplein');
+    return http.Response('''
+      {
+      "location": {"latitude": 52.358, "longitude": 4.881},
+      "formattedAddress": "Museumplein 6, Amsterdam"
+    }''', 200);
+  }),
+);
 
 class _FakeGeocodingService extends GoogleGeocodingService {
   _FakeGeocodingService()
@@ -178,13 +167,19 @@ class _FakeMap extends StatelessWidget {
 }
 
 void main() {
-  late _FakePlacesService placesService;
+  late GooglePlacesService placesService;
+  late List<http.Request> requests;
+  Completer<void>? autocompleteGate;
   late _FakeGeocodingService geocodingService;
   Location? result;
 
   setUp(() {
     result = null;
-    placesService = _FakePlacesService();
+    requests = [];
+    autocompleteGate = null;
+    placesService = _placesService(requests, () async {
+      await autocompleteGate?.future;
+    });
     geocodingService = _FakeGeocodingService();
 
     GetIt.I.registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'));
@@ -224,9 +219,35 @@ void main() {
   ) async {
     await openDialog(tester);
 
-    await tester.tap(find.byType(SearchBar));
+    expect(tester.getSize(find.byType(TenturaSearchField)).height, 56);
+    const composing = TextEditingValue(
+      text: 'Museum',
+      selection: TextSelection.collapsed(offset: 6),
+      composing: TextRange(start: 0, end: 6),
+    );
+    await tester.showKeyboard(find.byType(EditableText).last);
+    tester.testTextInput.updateEditingValue(composing);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(requests, isEmpty);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).controller.value,
+      composing,
+    );
+    autocompleteGate = Completer<void>();
+    tester.testTextInput.updateEditingValue(
+      composing.copyWith(composing: TextRange.empty),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+
+    expect(requests, hasLength(1));
+    expect(jsonDecode(requests.single.body), containsPair('input', 'Museum'));
+    await tester.tap(find.byTooltip('Clear search'));
+    autocompleteGate!.complete();
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(EditableText).last, 'Museum');
+    expect(find.text('Museumplein 6, Amsterdam'), findsNothing);
+    expect(tester.getSize(find.byType(TenturaSearchField)).height, 56);
+    await tester.enterText(find.byType(EditableText), 'Museum');
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
@@ -236,10 +257,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Museumplein 6, Amsterdam'), findsOneWidget);
-    expect(placesService.autocompleteTokens, hasLength(1));
-    expect(placesService.detailTokens, [
-      placesService.autocompleteTokens.single,
-    ]);
+    expect(requests, hasLength(3));
+    final token = requests.last.url.queryParameters['sessionToken'];
+    expect(token, isNotEmpty);
+    expect(jsonDecode(requests[1].body), containsPair('sessionToken', token));
 
     await tester.tap(find.text('Use this location'));
     await tester.pumpAndSettle();
@@ -350,7 +371,7 @@ void main() {
     );
     await openDialog(tester);
 
-    await tester.tap(find.byType(SearchBar));
+    await tester.tap(find.byType(TenturaSearchField));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(EditableText).last, 'Museum');
     await tester.pump(const Duration(milliseconds: 350));
@@ -358,8 +379,7 @@ void main() {
 
     expect(
       find.text(
-        'Address search isn’t available right now. Tap the map to drop a pin '
-        'instead.',
+        'Address search isn’t available right now. You can place a pin on the map instead.',
       ),
       findsOneWidget,
     );
@@ -379,7 +399,7 @@ void main() {
     );
     await openDialog(tester);
 
-    await tester.tap(find.byType(SearchBar));
+    await tester.tap(find.byType(TenturaSearchField));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(EditableText).last, 'Museum');
     await tester.pump(const Duration(milliseconds: 350));
@@ -605,7 +625,7 @@ void main() {
       expect(
         find.descendant(
           of: header(),
-          matching: find.text('Tap to choose location'),
+          matching: find.text('Location picker'),
         ),
         findsOneWidget,
       );
@@ -618,7 +638,7 @@ void main() {
       );
       // The floating search bar still sits below the header, not under it.
       expect(
-        tester.getRect(find.byType(SearchBar)).top,
+        tester.getRect(find.byType(TenturaSearchField)).top,
         greaterThanOrEqualTo(tester.getRect(header()).bottom - 0.5),
       );
     });
