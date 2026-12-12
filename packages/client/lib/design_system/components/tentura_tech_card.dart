@@ -22,10 +22,10 @@ class TenturaTechCard extends StatelessWidget {
     super.key,
     this.onTap,
     this.padding,
+    this.surfaceOverride,
   }) : _attention = true,
        isOwned = false,
        showShadow = false,
-       surfaceOverride = null,
        borderOverride = null,
        radius = null;
 
