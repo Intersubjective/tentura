@@ -316,6 +316,42 @@ void main() {
     });
   });
 
+  testWidgets('Account without a seed starts with sign-in methods', (
+    tester,
+  ) async {
+    const locale = Locale('ru');
+    final l10n = lookupL10n(locale);
+    final app = EmailPrivacyTestApp.create(tester, enabled: true);
+    await _usePhoneViewport(tester);
+    await app.start(path: kPathSettings, locale: locale);
+    await app.waitForEmail();
+    expect(app.server.reads, greaterThan(0));
+
+    final card = find.descendant(
+      of: _settingsAccount(locale),
+      matching: find.byType(Card),
+    );
+    final signIn = _settingsTile(l10n.signInMethods, locale: locale);
+    expect(signIn, findsOneWidget);
+    expect(_settingsTile(l10n.showSeed, locale: locale), findsNothing);
+    final title = tester.renderObject<RenderParagraph>(
+      find.descendant(of: signIn, matching: find.text(l10n.signInMethods)),
+    );
+    expect(title.didExceedMaxLines, isFalse);
+
+    final firstDivider = find
+        .descendant(
+          of: card,
+          matching: find.byType(Divider),
+        )
+        .first;
+    expect(
+      tester.getTopLeft(firstDivider).dy,
+      tester.getBottomLeft(signIn).dy,
+      reason: 'The first divider belongs below the first visible row',
+    );
+  });
+
   testWidgets('Account shows Russian email privacy copy at 375 × 667', (
     tester,
   ) async {
@@ -404,18 +440,18 @@ Future<void> _usePhoneViewport(WidgetTester tester) async {
   addTearDown(tester.view.reset);
 }
 
-Finder _settingsTile(String title, {Locale locale = const Locale('en')}) {
-  final account = find.byWidgetPredicate(
-    (widget) =>
-        widget is TenturaMenuGroup &&
-        widget.title == lookupL10n(locale).settingsSectionAccount,
-    description: 'the Settings Account section',
-  );
-  return find.descendant(
-    of: account,
-    matching: find.widgetWithText(ListTile, title),
-  );
-}
+Finder _settingsAccount(Locale locale) => find.byWidgetPredicate(
+  (widget) =>
+      widget is TenturaMenuGroup &&
+      widget.title == lookupL10n(locale).settingsSectionAccount,
+  description: 'the Settings Account section',
+);
+
+Finder _settingsTile(String title, {Locale locale = const Locale('en')}) =>
+    find.descendant(
+      of: _settingsAccount(locale),
+      matching: find.widgetWithText(ListTile, title),
+    );
 
 Finder _settingsSwitch() => find.descendant(
   of: _settingsTile(_settingTitle),
