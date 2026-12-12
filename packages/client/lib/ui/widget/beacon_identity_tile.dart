@@ -107,20 +107,26 @@ class BeaconIdentityTile extends StatelessWidget {
 
 /// The neutral beacon identity: a campaign icon on a neutral tile.
 class BeaconIdentityNeutralGlyph extends StatelessWidget {
-  const BeaconIdentityNeutralGlyph({required this.size, super.key});
+  const BeaconIdentityNeutralGlyph({
+    required this.size,
+    this.finished = false,
+    super.key,
+  });
 
   final double size;
+  final bool finished;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tt = context.tt;
     return ColoredBox(
-      color: scheme.surfaceContainerHighest,
+      color: finished ? tt.finishedTile : scheme.surfaceContainerHighest,
       child: Center(
         child: Icon(
           Icons.campaign_outlined,
           size: size * 0.52,
-          color: scheme.onSurfaceVariant,
+          color: finished ? tt.onFinishedTile : scheme.onSurfaceVariant,
         ),
       ),
     );

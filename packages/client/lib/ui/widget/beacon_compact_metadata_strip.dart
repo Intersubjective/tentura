@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -12,6 +10,7 @@ import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 /// Compact people / schedule / location strip shared by My Work cards and beacon HUD.
 class BeaconCompactMetadataStrip extends StatelessWidget {
@@ -52,6 +51,17 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
     return hasPile || hasSchedule || hasLocation;
   }
 
+  /// The same schedule item without a one-line cap, for wrapping card logistics.
+  static Widget inlineSchedule(Beacon beacon) => _ScheduleMeta(beacon: beacon);
+
+  /// Whether a stored address or usable map point supplies a place label.
+  static bool hasInlineLocation(Beacon beacon) =>
+      (beacon.addressLabel?.trim().isNotEmpty ?? false) ||
+      (beacon.coordinates?.isNotEmpty ?? false);
+
+  /// The same place action with the full address, for wrapping card logistics.
+  static Widget inlineLocation(Beacon beacon) => _LocationMeta(beacon: beacon);
+
   @override
   Widget build(BuildContext context) {
     if (!hasVisibleContent(
@@ -73,10 +83,9 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
       author: beacon.author,
       involvedProfiles: involvedProfiles,
     );
-    final hasSchedule =
-        includeScheduleAndLocation && beacon.hasScheduleDates;
-    final hasLocation = includeScheduleAndLocation &&
-        (beacon.coordinates?.isNotEmpty ?? false);
+    final hasSchedule = includeScheduleAndLocation && beacon.hasScheduleDates;
+    final hasLocation =
+        includeScheduleAndLocation && (beacon.coordinates?.isNotEmpty ?? false);
 
     if (!hasPile && !hasSchedule && !hasLocation) {
       return const SizedBox.shrink();
@@ -109,18 +118,22 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
                 // Icon + gap inside [_ScheduleMeta] / [BeaconCardMetaItem].
                 const scheduleChrome =
                     _LocationMeta.metaIconSize + _LocationMeta.metaIconGap;
-                final locationReserve =
-                    hasLocation ? _LocationMeta.layoutExtent : 0.0;
+                final locationReserve = hasLocation
+                    ? _LocationMeta.layoutExtent
+                    : 0.0;
                 final scheduleTextMax = hasSchedule
                     ? (both
-                            ? available - gap - locationReserve - scheduleChrome
-                            : _ScheduleMeta.textMaxWidth)
-                        .clamp(0.0, _ScheduleMeta.textMaxWidth)
+                              ? available -
+                                    gap -
+                                    locationReserve -
+                                    scheduleChrome
+                              : _ScheduleMeta.textMaxWidth)
+                          .clamp(0.0, _ScheduleMeta.textMaxWidth)
                     : 0.0;
                 final locationMax = hasLocation
                     ? (both
-                        ? available - gap - scheduleChrome - scheduleTextMax
-                        : available)
+                          ? available - gap - scheduleChrome - scheduleTextMax
+                          : available)
                     : 0.0;
 
                 return Align(
@@ -155,94 +168,58 @@ class BeaconCompactMetadataStrip extends StatelessWidget {
   }
 }
 
-class _ScheduleMeta extends StatefulWidget {
-  const _ScheduleMeta({
-    required this.beacon,
-    required this.maxTextWidth,
-  });
+class _ScheduleMeta extends StatelessWidget {
+  const _ScheduleMeta({required this.beacon, this.maxTextWidth});
 
   /// Cap for absolute date text (ellipsis beyond this).
   static const double textMaxWidth = 160;
 
   final Beacon beacon;
-  final double maxTextWidth;
+  final double? maxTextWidth;
 
   @override
-  State<_ScheduleMeta> createState() => _ScheduleMetaState();
-}
+  Widget build(BuildContext context) => beaconScheduleNeedsLiveTimer(beacon)
+      ? RelativeTimestampTicker(builder: _buildItem)
+      : _buildItem(context);
 
-class _ScheduleMetaState extends State<_ScheduleMeta> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _maybeStartTimer();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ScheduleMeta oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.beacon.id != widget.beacon.id ||
-        oldWidget.beacon.startAt != widget.beacon.startAt ||
-        oldWidget.beacon.endAt != widget.beacon.endAt) {
-      _timer?.cancel();
-      _timer = null;
-      _maybeStartTimer();
-    }
-  }
-
-  void _maybeStartTimer() {
-    if (beaconScheduleNeedsLiveTimer(widget.beacon)) {
-      _timer = Timer.periodic(const Duration(minutes: 1), (_) {
-        if (mounted) {
-          setState(() {});
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildItem(BuildContext context) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final presentation = beaconSchedulePresentation(
-      beacon: widget.beacon,
+      beacon: beacon,
       l10n: l10n,
     );
     if (presentation == null) {
       return const SizedBox.shrink();
     }
 
-    final baseStyle = beaconCardUpdatedLineTextStyle(theme);
+    final width = maxTextWidth;
+    final baseStyle = width == null
+        ? TenturaText.meta(context.tt.textMuted)
+        : beaconCardUpdatedLineTextStyle(theme);
     final textStyle = TenturaText.withTabular(
       baseStyle.copyWith(
         color: presentation.urgent ? scheme.error : baseStyle.color,
       ),
     );
-
+    final label = Text(
+      presentation.visibleText,
+      style: textStyle,
+      maxLines: width == null ? null : 1,
+      overflow: width == null ? TextOverflow.visible : TextOverflow.ellipsis,
+    );
     return Semantics(
       label: presentation.semanticsLabel,
       child: ExcludeSemantics(
         child: BeaconCardMetaItem(
           icon: presentation.icon,
-          child: presentation.visibleText.isEmpty
-              ? const SizedBox.shrink()
+          wrapText: width == null,
+          child: width == null
+              ? label
               : ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: widget.maxTextWidth),
-                  child: Text(
-                    presentation.visibleText,
-                    style: textStyle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  constraints: BoxConstraints(maxWidth: width),
+                  child: label,
                 ),
         ),
       ),
@@ -261,6 +238,7 @@ class _LocationMeta extends StatelessWidget {
 
   static const double metaIconSize = 16;
   static const double metaIconGap = 4;
+
   /// Layout width for icon-only mode (tap target expands via [OverflowBox]).
   static const double layoutExtent = metaIconSize;
   static const double _minTapExtent = 44;
@@ -284,25 +262,30 @@ class _LocationMeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coords = beacon.coordinates;
-    if (coords == null || coords.isEmpty) {
+    final canOpenMap = beacon.coordinates?.isNotEmpty ?? false;
+    final width = maxWidth;
+    if (!canOpenMap &&
+        (width != null ||
+            !BeaconCompactMetadataStrip.hasInlineLocation(beacon))) {
       return const SizedBox.shrink();
     }
 
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final baseStyle = beaconCardUpdatedLineTextStyle(theme);
-    final addressLabel = beacon.addressLabel?.trim();
-    final displayLabel = addressLabel == null || addressLabel.isEmpty
+    final baseStyle = width == null
+        ? TenturaText.meta(context.tt.textMuted)
+        : beaconCardUpdatedLineTextStyle(theme);
+    final address = beacon.addressLabel;
+    final displayLabel = address == null || address.trim().isEmpty
         ? l10n.beaconCardLocationSet
-        : addressLabel;
+        : address;
     final semanticsLabel = l10n.beaconCardLocationSemantics(displayLabel);
 
-    final width = maxWidth;
     final textDirection = Directionality.of(context);
     final tapRadius = BorderRadius.circular(TenturaRadii.cardDense);
-    final showIconOnly = width != null &&
+    final showIconOnly =
+        width != null &&
         width.isFinite &&
         width > 0 &&
         !_rowFitsWidth(
@@ -320,7 +303,6 @@ class _LocationMeta extends StatelessWidget {
         width: layoutExtent,
         height: layoutExtent,
         child: OverflowBox(
-          alignment: Alignment.center,
           minWidth: _minTapExtent,
           maxWidth: _minTapExtent,
           minHeight: _minTapExtent,
@@ -342,23 +324,27 @@ class _LocationMeta extends StatelessWidget {
         ),
       );
     } else {
-      child = InkWell(
-        onTap: () => showBeaconLocationActions(context, beacon),
-        borderRadius: tapRadius,
-        child: BeaconCardMetaItem(
-          icon: TenturaIcons.location,
-          child: Text(
-            displayLabel,
-            style: baseStyle,
-            maxLines: 1,
-            overflow: TextOverflow.clip,
-          ),
+      final item = BeaconCardMetaItem(
+        icon: TenturaIcons.location,
+        wrapText: width == null,
+        child: Text(
+          displayLabel,
+          style: baseStyle,
+          maxLines: width == null ? null : 1,
+          overflow: width == null ? TextOverflow.visible : TextOverflow.clip,
         ),
       );
+      child = canOpenMap
+          ? InkWell(
+              onTap: () => showBeaconLocationActions(context, beacon),
+              borderRadius: tapRadius,
+              child: item,
+            )
+          : item;
     }
 
     return Semantics(
-      button: true,
+      button: canOpenMap,
       label: semanticsLabel,
       child: ExcludeSemantics(child: child),
     );

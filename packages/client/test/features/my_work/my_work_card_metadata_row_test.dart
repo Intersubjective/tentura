@@ -1,4 +1,6 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
@@ -19,6 +21,8 @@ import 'package:tentura/ui/widget/beacon_hud_metadata_table.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
 import 'package:tentura/ui/widget/overlapping_people_avatars.dart';
 
+import '../../support/typography_expectations.dart';
+
 MyWorkCardViewModel _viewModel(Beacon beacon) => MyWorkCardViewModel(
   beaconId: beacon.id,
   role: MyWorkCardRole.authored,
@@ -26,7 +30,207 @@ MyWorkCardViewModel _viewModel(Beacon beacon) => MyWorkCardViewModel(
   beacon: beacon,
 );
 
+const _schedule = 'Jun 15 – Jun 17';
+const _address = 'Museumplein 6, Amsterdam';
+final _event = Beacon.empty.copyWith(
+  id: 'museum-visit',
+  author: const Profile(id: 'viewer', displayName: 'Owner'),
+  startAt: DateTime(2026, 6, 15, 12),
+  endAt: DateTime(2026, 6, 17, 12),
+);
+final _place = _event.copyWith(
+  startAt: null,
+  endAt: null,
+  coordinates: const Coordinates(lat: 52.358, long: 4.881),
+  addressLabel: _address,
+);
+final _calendar = find.byIcon(Icons.event_outlined);
+final _pin = find.byIcon(TenturaIcons.location);
+const _start = ValueKey('above logistics');
+const _end = ValueKey('below logistics');
+
+Future<void> _pumpLogistics(
+  WidgetTester tester,
+  Beacon beacon, {
+  Size size = const Size(1440, 900),
+  Brightness brightness = Brightness.light,
+  double width = 520,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  await withClock(Clock.fixed(DateTime(2026, 6, 1, 12)), () async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        theme: brightness == Brightness.light
+            ? TenturaTheme.light()
+            : TenturaTheme.dark(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: width,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(key: _start, height: 1),
+                  MyWorkCardMetadataRow(
+                    beacon: beacon,
+                    viewModel: _viewModel(beacon),
+                    currentUserId: 'viewer',
+                    hidePeople: true,
+                    hideYou: true,
+                  ),
+                  const SizedBox(key: _end, height: 1),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
+  expect(tester.takeException(), isNull);
+}
+
+Rect _expectItem(WidgetTester tester, Finder icon, String text) {
+  final label = find.text(text);
+  expect(label, findsOneWidget);
+  expect(icon, findsOneWidget);
+  final textRect = tester.getRect(label);
+  final iconRect = tester.getRect(icon);
+  expect(iconRect.right, lessThanOrEqualTo(textRect.left));
+  expect(iconRect.center.dy, closeTo(textRect.center.dy, 5));
+  expect(
+    tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+    isFalse,
+  );
+  return textRect.expandToInclude(iconRect);
+}
+
 void main() {
+  group('Requests preview and logistics', () {
+    setUpAll(loadBundledBodyFont);
+
+    for (final brightness in Brightness.values) {
+      for (final (size, width, wraps, device) in [
+        (const Size(390, 844), 250.0, true, 'phone'),
+        (const Size(1440, 900), 520.0, false, 'desktop'),
+      ]) {
+        testWidgets(
+          'schedule then stored place on $device in ${brightness.name}',
+          (
+            tester,
+          ) async {
+            await _pumpLogistics(
+              tester,
+              _event.copyWith(
+                coordinates: _place.coordinates,
+                addressLabel: _address,
+                description: 'Meet at noon',
+              ),
+              size: size,
+              brightness: brightness,
+              width: width,
+            );
+            final schedule = _expectItem(tester, _calendar, _schedule);
+            final place = _expectItem(tester, _pin, _address);
+            if (wraps) {
+              expect(place.top, greaterThanOrEqualTo(schedule.bottom));
+            } else {
+              expect(place.center.dy, closeTo(schedule.center.dy, 5));
+              expect(place.left, greaterThan(schedule.right));
+            }
+          },
+        );
+      }
+    }
+
+    testWidgets('only schedule or only place shows just its icon and text', (
+      tester,
+    ) async {
+      await _pumpLogistics(tester, _event);
+      _expectItem(tester, _calendar, _schedule);
+      expect(_pin, findsNothing);
+      expect(find.text(_address), findsNothing);
+
+      await _pumpLogistics(tester, _place);
+      _expectItem(tester, _pin, _address);
+      expect(_calendar, findsNothing);
+      expect(find.text(_schedule), findsNothing);
+    });
+
+    testWidgets(
+      'description prose does not create logistics or consume space',
+      (
+        tester,
+      ) async {
+        await _pumpLogistics(
+          tester,
+          _place.copyWith(
+            coordinates: null,
+            addressLabel: null,
+            description: 'Meet at noon',
+          ),
+        );
+        expect(_pin, findsNothing);
+        expect(_calendar, findsNothing);
+        expect(find.textContaining('noon'), findsNothing);
+        expect(
+          tester.getTopLeft(find.byKey(_end)).dy,
+          tester.getBottomLeft(find.byKey(_start)).dy,
+        );
+      },
+    );
+
+    for (final (first, second) in [
+      ('ladders', 'tools'),
+      ('tools', 'ladders'),
+    ]) {
+      testWidgets(
+        'only $first follows schedule and place when it comes first',
+        (
+          tester,
+        ) async {
+          final tags = {first, second};
+          await _pumpLogistics(
+            tester,
+            _event.copyWith(
+              coordinates: _place.coordinates,
+              addressLabel: _address,
+              tags: tags,
+            ),
+          );
+          final tag = find.text(first, findRichText: true);
+          expect(tag, findsOneWidget);
+          expect(find.textContaining(second, findRichText: true), findsNothing);
+          final schedule = _expectItem(tester, _calendar, _schedule);
+          final place = _expectItem(tester, _pin, _address);
+          expect(place.left, greaterThan(schedule.right));
+          expect(tester.getTopLeft(tag).dx, greaterThan(place.right));
+
+          await _pumpLogistics(
+            tester,
+            _place.copyWith(
+              coordinates: null,
+              addressLabel: null,
+              tags: tags,
+            ),
+          );
+          expect(tag, findsOneWidget);
+          expect(find.textContaining(second, findRichText: true), findsNothing);
+          expect(_calendar, findsNothing);
+          expect(_pin, findsNothing);
+        },
+      );
+    }
+  });
+
   testWidgets('bare people strip accepts less than one avatar width', (
     tester,
   ) async {
@@ -226,9 +430,10 @@ void main() {
               body: Center(
                 child: SizedBox(
                   width: 300,
-                  child: MyWorkCardMetadataRow(
+                  // The compact strip keeps one run; Requests logistics wrap.
+                  child: BeaconCompactMetadataStrip(
                     beacon: beacon,
-                    viewModel: _viewModel(beacon),
+                    involvedProfiles: const [],
                     currentUserId: 'viewer',
                   ),
                 ),

@@ -17,6 +17,7 @@ import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/beacon_card_deadline.dart';
+import 'package:tentura/ui/util/calendar_day_display.dart';
 import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -424,9 +425,14 @@ class RequestAttentionCard extends StatelessWidget {
   ({String text, bool urgent})? _deadline(L10n l10n) {
     final endAt = beacon.endAt;
     if (endAt == null) return null;
-    final remaining = endAt.difference(DateTime.now());
-    if (remaining > kScheduleAbsoluteThreshold) return null;
-    return compactDeadlineLabel(l10n, endAt);
+    final cutoff = viewerDeadlineCutoff(
+      endAt,
+      deadlineDate: beacon.startAt == null ? beacon.deadlineDate : null,
+    );
+    if (cutoff.difference(DateTime.now()) > kScheduleAbsoluteThreshold) {
+      return null;
+    }
+    return compactDeadlineLabel(l10n, cutoff);
   }
 
   String? _relationWord(L10n l10n) {

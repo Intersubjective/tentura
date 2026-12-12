@@ -1,5 +1,9 @@
+import 'package:clock/clock.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/coordination/derive_beacon_coordination_phase.dart';
+import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_input_builders.dart';
@@ -27,7 +31,7 @@ BeaconPhaseStatusPresentation myWorkHeaderPhaseStatus(
   MyWorkStatusLineData data, {
   String? roomSubtitle,
 }) {
-  var s2 = data.phaseStatus.slot2?.trim() ?? '';
+  var s2 = data.slot2.trim();
   final room = roomSubtitle?.trim() ?? '';
   if (room.isNotEmpty) {
     s2 = s2.isEmpty ? room : '$s2 · $room';
@@ -46,11 +50,25 @@ MyWorkStatusLineData myWorkStatusLine({
   required L10n l10n,
   required MyWorkCardViewModel vm,
   DateTime? now,
+  bool showActiveToday = true,
 }) {
-  final clock = now ?? DateTime.now();
-  final input = beaconPhaseInputFromMyWorkCard(vm, now: clock);
-  final result = deriveBeaconCoordinationPhase(input);
-  final pres = formatBeaconPhaseStatus(l10n, result, now: clock);
+  final at = now ?? clock.now();
+  final display = vm.displayStatus;
+  final phase =
+      vm.beacon.status == BeaconStatus.reviewOpen &&
+          display != null &&
+          display.status == BeaconStatus.reviewOpen &&
+          display.slot2Kind == BeaconPhaseSlot2Kind.reviewCountdown
+      ? display.toPhaseResult()
+      : deriveBeaconCoordinationPhase(
+          beaconPhaseInputFromMyWorkCard(vm, now: at),
+        );
+  final pres = formatBeaconPhaseStatus(
+    l10n,
+    phase,
+    now: at,
+    showActiveToday: showActiveToday,
+  );
 
   return MyWorkStatusLineData(
     phaseStatus: pres,

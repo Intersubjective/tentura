@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:tentura/ui/widget/show_more_text.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/request_schedule_cases.dart';
 import '../../support/semantic_color_test_theme.dart';
 
 class _FakeProfileCubit extends Mock implements ProfileCubit {
@@ -78,6 +80,54 @@ Future<void> _pumpRow(
 void main() {
   const logicalSize = Size(360, 420);
   final at = DateTime.utc(2026, 6, 20, 12, 34);
+
+  group('Request schedule display', () {
+    for (final example in requestScheduleCases.where(
+      (c) => c.watching != null,
+    )) {
+      testWidgets('Watching: ${example.name}', (tester) async {
+        final beacon = example.applyTo(
+          Beacon(
+            id: 'watched-ladder',
+            title: 'Borrow a ladder',
+            author: const Profile(id: 'author', displayName: 'Alex River'),
+            createdAt: DateTime.utc(2026, 3),
+            updatedAt: DateTime.utc(2026, 3),
+          ),
+        );
+        await withClock(
+          Clock.fixed(example.now),
+          () => _pumpRow(
+            tester,
+            item: InboxItem(
+              beaconId: beacon.id,
+              latestForwardAt: beacon.createdAt,
+              status: InboxItemStatus.watching,
+              beacon: beacon,
+            ),
+            logicalSize: logicalSize,
+          ),
+        );
+
+        expect(find.text('Borrow a ladder'), findsOneWidget);
+        final label = find.text(example.watching!, findRichText: true);
+        expect(label, findsOneWidget);
+        if (example.quiet) {
+          final context = tester.element(label);
+          expect(
+            tester.renderObject<RenderParagraph>(label).text.style?.color,
+            isNot(
+              isIn([context.tt.danger, Theme.of(context).colorScheme.error]),
+            ),
+          );
+          expect(
+            find.text('Deadline passed', findRichText: true),
+            findsNothing,
+          );
+        }
+      });
+    }
+  });
 
   group('Existing semantic colors', () {
     testWidgets('a watched Request with enough help keeps its green status', (

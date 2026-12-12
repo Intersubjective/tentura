@@ -681,12 +681,14 @@ class BeaconCardMetaItem extends StatelessWidget {
     required this.icon,
     required this.child,
     this.mainAxisSize = MainAxisSize.min,
+    this.wrapText = false,
     super.key,
   });
 
   final IconData icon;
   final Widget child;
   final MainAxisSize mainAxisSize;
+  final bool wrapText;
 
   @override
   Widget build(BuildContext context) {
@@ -694,9 +696,16 @@ class BeaconCardMetaItem extends StatelessWidget {
     return Row(
       mainAxisSize: mainAxisSize,
       children: [
-        Icon(icon, size: 16, color: scheme.onSurfaceVariant),
-        const SizedBox(width: 4),
-        if (mainAxisSize == MainAxisSize.max) Flexible(child: child) else child,
+        Icon(
+          icon,
+          size: wrapText ? context.tt.inlineMetaIconSize : 16,
+          color: scheme.onSurfaceVariant,
+        ),
+        SizedBox(width: wrapText ? context.tt.iconTextGap : 4),
+        if (wrapText || mainAxisSize == MainAxisSize.max)
+          Flexible(child: child)
+        else
+          child,
       ],
     );
   }

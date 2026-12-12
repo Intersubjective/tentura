@@ -25,14 +25,21 @@ class TenturaPhoto extends StatelessWidget {
     AlignmentGeometry alignment = defaultAlignment,
     Widget? background,
     ImageFrameBuilder? frameBuilder,
+    ImageErrorWidgetBuilder? errorBuilder,
+    int? cacheExtent,
   }) : this(
-         image: NetworkImage(url),
+         image: ResizeImage.resizeIfNeeded(
+           cacheExtent,
+           cacheExtent,
+           NetworkImage(url),
+         ),
          radius: radius,
          key: key,
          fit: fit,
          alignment: alignment,
          background: background,
          frameBuilder: frameBuilder,
+         errorBuilder: errorBuilder,
        );
 
   static const defaultAlignment = Alignment(0, -0.4);

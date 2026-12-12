@@ -15,7 +15,6 @@ import 'package:tentura/features/my_work/ui/widget/my_work_status_line.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 import 'package:tentura/ui/presenter/beacon_phase_cta.dart';
-import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
@@ -268,14 +267,13 @@ bool _myWorkHasObligationRows(BuildContext context, MyWorkCardViewModel vm) =>
 
 /// Whether the card carries a last-event line at all.
 ///
-/// Not for a lifecycle change — «Срок обзора истёк» under «Закрыт · 9 сент»
-/// says the status a second time — and not the «обновлено N назад» fallback
-/// when there is no event: the header's freshness slot («неакт. 13 д») is
-/// that same fact.
+/// Publication repeats the author byline, and lifecycle changes repeat status.
+/// Keep only substantive events here, without the generic updated fallback.
 bool myWorkWhatsNewLineVisible(MyWorkCardViewModel vm) {
   final last = vm.lastActivityEvent;
   return last != null &&
-      last.event.type != BeaconActivityEventTypeBits.beaconLifecycleChanged;
+      last.event.type != BeaconActivityEventTypeBits.beaconLifecycleChanged &&
+      last.event.type != BeaconActivityEventTypeBits.beaconPublished;
 }
 
 /// Last-event preview — stays inside the card [InkWell] child.
@@ -528,38 +526,28 @@ void _openSendDraft(BuildContext context, String id) {
   );
 }
 
-({BeaconPhaseStatusPresentation? phaseStatus}) _myWorkCardHeaderStatus(
-  MyWorkStatusLineData data, {
-  String? roomSubtitle,
-}) {
-  final pres = myWorkHeaderPhaseStatus(data, roomSubtitle: roomSubtitle);
-  if (pres.statusLine.trim().isEmpty) {
-    return (phaseStatus: null);
-  }
-  return (phaseStatus: pres);
-}
-
 Widget _myWorkSharedPreviewHeader(
   BuildContext context, {
   required MyWorkCardViewModel vm,
   required String currentUserId,
-  required BeaconPhaseStatusPresentation? phaseStatus,
   required Widget menu,
   String? statusSemanticsIdentifier,
 }) {
   final l10n = L10n.of(context)!;
+  final phaseStatus = myWorkHeaderPhaseStatus(
+    myWorkStatusLine(l10n: l10n, vm: vm, showActiveToday: false),
+    roomSubtitle: vm.roomInboxSubtitle,
+  );
   final data = BeaconRequestPreviewData.fromBeacon(
     l10n,
     vm.beacon,
     now: DateTime.now(),
-    phaseStatus: phaseStatus,
+    phaseStatus: phaseStatus.statusLine.trim().isEmpty ? null : phaseStatus,
   );
   return BeaconRequestPreviewIdentity(
     data: data,
     currentUserId: currentUserId,
-    // Same tile as the event rows' avatars, so the whole card hangs off one
-    // keyline.
-    identitySize: context.tt.avatarSize,
+    statusAsEyebrow: true,
     trailing: menu,
     // Two lines: at one, "Teen Garden Food Drive Fundra…" ×3 hid the part
     // that told the Requests apart.
@@ -606,11 +594,6 @@ class _AuthoredActiveCard extends StatelessWidget {
     final b = vm.beacon;
 
     final closureRepo = GetIt.I<ClosureRepository>();
-    final statusLine = myWorkStatusLine(l10n: l10n, vm: vm);
-    final headerStatus = _myWorkCardHeaderStatus(
-      statusLine,
-      roomSubtitle: vm.roomInboxSubtitle.isEmpty ? null : vm.roomInboxSubtitle,
-    );
 
     final needsForwardCta = myWorkNeedsForwardCta(vm);
     final showCloseNowCta = vm.showCloseNowCta;
@@ -727,7 +710,6 @@ class _AuthoredActiveCard extends StatelessWidget {
             context,
             vm: vm,
             currentUserId: currentUserId,
-            phaseStatus: headerStatus.phaseStatus,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
             menu: BeaconOverflowMenu(
               beacon: b,
@@ -784,7 +766,6 @@ class _AuthoredActiveCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          const SizedBox(height: 6),
           MyWorkCardMetadataRow(
             beacon: b,
             viewModel: vm,
@@ -818,11 +799,6 @@ class _HelpOfferedActiveCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final b = vm.beacon;
-    final statusLine = myWorkStatusLine(l10n: l10n, vm: vm);
-    final headerStatus = _myWorkCardHeaderStatus(
-      statusLine,
-      roomSubtitle: vm.roomInboxSubtitle.isEmpty ? null : vm.roomInboxSubtitle,
-    );
 
     // #597: the same quiet Forward as on the author's card, so a helper can
     // pass the Request on without opening the overflow menu.
@@ -864,7 +840,6 @@ class _HelpOfferedActiveCard extends StatelessWidget {
             context,
             vm: vm,
             currentUserId: currentUserId,
-            phaseStatus: headerStatus.phaseStatus,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
             menu: BeaconOverflowMenu(
               beacon: b,
@@ -891,7 +866,6 @@ class _HelpOfferedActiveCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          const SizedBox(height: 6),
           MyWorkCardMetadataRow(
             beacon: b,
             viewModel: vm,
@@ -925,11 +899,6 @@ class _DraftAuthoredCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final b = vm.beacon;
-    final statusLine = myWorkStatusLine(l10n: l10n, vm: vm);
-    final headerStatus = _myWorkCardHeaderStatus(
-      statusLine,
-      roomSubtitle: vm.roomInboxSubtitle.isEmpty ? null : vm.roomInboxSubtitle,
-    );
 
     return BeaconCardShell(
       bodyMinHeight: 0,
@@ -964,7 +933,6 @@ class _DraftAuthoredCard extends StatelessWidget {
             context,
             vm: vm,
             currentUserId: currentUserId,
-            phaseStatus: headerStatus.phaseStatus,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
             menu: BeaconOverflowMenu(
               beacon: b,
@@ -974,7 +942,6 @@ class _DraftAuthoredCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          const SizedBox(height: 6),
           MyWorkCardMetadataRow(
             beacon: b,
             viewModel: vm,
@@ -1006,14 +973,8 @@ class _FinishedAuthoredCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
     final b = vm.beacon;
     final closureRepo = GetIt.I<ClosureRepository>();
-    final statusLine = myWorkStatusLine(l10n: l10n, vm: vm);
-    final headerStatus = _myWorkCardHeaderStatus(
-      statusLine,
-      roomSubtitle: vm.roomInboxSubtitle.isEmpty ? null : vm.roomInboxSubtitle,
-    );
     return BeaconCardShell(
       bodyMinHeight: 0,
       muted: true,
@@ -1031,7 +992,6 @@ class _FinishedAuthoredCard extends StatelessWidget {
             context,
             vm: vm,
             currentUserId: currentUserId,
-            phaseStatus: headerStatus.phaseStatus,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
             menu: BeaconOverflowMenu(
               beacon: b,
@@ -1088,7 +1048,6 @@ class _FinishedAuthoredCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          const SizedBox(height: 6),
           MyWorkCardMetadataRow(
             beacon: b,
             viewModel: vm,
@@ -1120,13 +1079,7 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
     final b = vm.beacon;
-    final statusLine = myWorkStatusLine(l10n: l10n, vm: vm);
-    final headerStatus = _myWorkCardHeaderStatus(
-      statusLine,
-      roomSubtitle: vm.roomInboxSubtitle.isEmpty ? null : vm.roomInboxSubtitle,
-    );
     return BeaconCardShell(
       bodyMinHeight: 0,
       muted: true,
@@ -1144,7 +1097,6 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
             context,
             vm: vm,
             currentUserId: currentUserId,
-            phaseStatus: headerStatus.phaseStatus,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
             menu: BeaconOverflowMenu(
               beacon: b,
@@ -1171,7 +1123,6 @@ class _FinishedHelpOfferedCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          const SizedBox(height: 6),
           MyWorkCardMetadataRow(
             beacon: b,
             viewModel: vm,

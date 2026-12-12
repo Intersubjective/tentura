@@ -1,5 +1,6 @@
+import 'package:clock/clock.dart';
+
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/calendar_day_display.dart';
 
 /// Calendar-relative deadline copy: overdue / due today / due tomorrow / short weekday.
@@ -11,27 +12,29 @@ import 'package:tentura/ui/util/calendar_day_display.dart';
   DateTime? endAt, {
   DateTime? startAt,
   DateTime? now,
+  DateTime? deadlineDate,
 }) {
   if (endAt == null) return null;
-  final endLocal = endAt.toLocal();
-  final nowLocal = (now ?? DateTime.now()).toLocal();
-  if (!endLocal.isAfter(nowLocal)) {
+  final nowLocal = (now ?? clock.now()).toLocal();
+  final pickedDay = startAt == null ? deadlineDate : null;
+  final cutoff = viewerDeadlineCutoff(endAt, deadlineDate: pickedDay);
+  if (!nowLocal.isBefore(cutoff)) {
     if (startAt != null) {
       return (text: l10n.inboxDeadlineEnded, overdue: false);
     }
     return (text: l10n.myWorkStatusOverdue, overdue: true);
   }
-  if (isSameLocalDay(endLocal, nowLocal)) {
+  final day = pickedDay ?? endAt.toLocal();
+  final endDay = DateTime(day.year, day.month, day.day);
+  final todayDay = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
+  final daysAhead = calendarDaysBetween(todayDay, endDay);
+  if (daysAhead == 0) {
     return (text: l10n.myWorkStatusDueToday, overdue: false);
   }
-  final tomorrow = nowLocal.add(const Duration(days: 1));
-  if (isSameLocalDay(endLocal, tomorrow)) {
+  if (daysAhead == 1) {
     return (text: l10n.myWorkStatusDueTomorrow, overdue: false);
   }
-  final endDay = DateTime(endLocal.year, endLocal.month, endLocal.day);
-  final todayDay = DateTime(nowLocal.year, nowLocal.month, nowLocal.day);
   final label = formatFutureCalendarDayLabel(l10n, endDay, todayDay);
-  final daysAhead = calendarDaysBetween(todayDay, endDay);
   if (daysAhead < 7) {
     return (text: l10n.myWorkStatusDueWeekday(label), overdue: false);
   }

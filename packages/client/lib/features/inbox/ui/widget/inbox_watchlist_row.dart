@@ -150,7 +150,13 @@ class InboxWatchlistRow extends StatelessWidget {
     final showDetails = beaconViewHasDetailsContent(beacon);
     final showForwardInFooter = showForwardCta && onTap != null;
     final showFooter = showCtaRow || showForwardInFooter;
-    final deadline = _deadlineLine(context, l10n, beacon.endAt, beacon.startAt);
+    final deadline = _deadlineLine(
+      context,
+      l10n,
+      beacon.endAt,
+      beacon.startAt,
+      beacon.deadlineDate,
+    );
 
     return BeaconCardShell(
       onTap: onOpenBeacon,
@@ -285,11 +291,13 @@ class InboxWatchlistRow extends StatelessWidget {
     L10n l10n,
     DateTime? endAt,
     DateTime? startAt,
+    DateTime? deadlineDate,
   ) {
     final meta = beaconCardCalendarDeadlineStatus(
       l10n,
       endAt,
       startAt: startAt,
+      deadlineDate: deadlineDate,
     );
     if (meta == null) return null;
     final theme = Theme.of(context);

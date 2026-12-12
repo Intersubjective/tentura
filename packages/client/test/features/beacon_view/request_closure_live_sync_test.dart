@@ -246,8 +246,9 @@ void main() {
                 desk.state.nonArchivedCards.single.beacon.status,
                 BeaconStatus.open,
               );
+              // The Requests card renders its lifecycle as an uppercase eyebrow.
               final closedStatus = find.textContaining(
-                RegExp(r'^Закрыт(?: · |$)'),
+                RegExp(r'^ЗАКРЫТ(?: · |$)'),
               );
               expect(closedStatus, findsNothing);
               expect(tester.takeException(), isNull);

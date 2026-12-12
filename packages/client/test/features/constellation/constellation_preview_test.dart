@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -28,6 +29,7 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/field_sheet_checks.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/request_schedule_cases.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
@@ -637,6 +639,49 @@ void main() {
   testWidgets('Field preview uses the Open lifecycle label', (tester) async {
     await _pumpPreview(tester, request: _request(id: 'open'));
     expect(find.text(l10n.constellationRequestStatusOpen), findsOneWidget);
+  });
+
+  group('Request schedule display', () {
+    for (final example in requestScheduleCases) {
+      testWidgets('Field preview: ${example.name}', (tester) async {
+        await _pumpPreviewSheet(
+          tester,
+          ConstellationRequestPreviewSheet(
+            request: ConstellationRequest(
+              id: 'ladder',
+              authorId: 'author',
+              title: 'Borrow a ladder',
+              status: example.status.smallintValue,
+              startAt: example.startAt,
+              endAt: example.endAt,
+              deadlineDate: example.deadlineDate,
+            ),
+            authorDisplayName: 'Ann',
+            now: example.now,
+          ),
+        );
+
+        expect(find.text('Borrow a ladder'), findsOneWidget);
+        final label = find.text(example.schedule, findRichText: true);
+        expect(label, findsOneWidget);
+        if (example.quiet) {
+          final context = tester.element(label);
+          expect(
+            tester.renderObject<RenderParagraph>(label).text.style?.color,
+            isNot(
+              isIn([
+                Theme.of(context).colorScheme.error,
+                context.tt.danger,
+                context.tt.warn,
+              ]),
+            ),
+            reason: 'A historical or absolute date is not an overdue warning.',
+          );
+          expect(find.text('Deadline passed'), findsNothing);
+          expect(find.textContaining('due in'), findsNothing);
+        }
+      });
+    }
   });
 
   group('forbidden copy', () {
