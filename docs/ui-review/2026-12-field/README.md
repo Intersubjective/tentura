@@ -64,7 +64,7 @@ Retain the accessible List, the selected connection highlight, reversible action
 
 [Side-by-side phone walkthrough in Russian](compare.html) · Open this comparison from a checkout so the relative screenshots resolve.
 
-Download [field.html](field.html) and open it locally in Chrome. It is a standalone Russian interaction study with four contacts, six Requests, two addressed Posts and no server calls. Refresh after changing the emulated viewport. The application still uses its existing layout.
+Download [field.html](field.html) and open it locally in Chrome. It is a standalone Russian interaction study with six contacts, six Requests, two addressed Posts and no server calls. Refresh after changing the emulated viewport. The application still uses its existing layout.
 
 | Browse | Inspect | Arrange |
 | --- | --- | --- |
@@ -79,16 +79,20 @@ The phone header is 57 px tall including its divider. Search temporarily replace
 | [320×568](concept/320home.png) | 435 px | [322 px](concept/320lena.png) | [Long Request, scrolled](concept/320scroll.png) |
 | [375×667](concept/375home.png) | 534 px | [421 px](concept/375lena.png) | [Profile](concept/375pop.png) |
 
-All six previews fit without internal scrolling at both phone sizes. Tap a person to select them, then tap their avatar in the preview to open their profile. The avatar is also a keyboard button labelled «Открыть профиль». Try opening «Отвезти книги» and scrolling the modal. Close stays visible and returns to the preview. Verify large text, real browser toolbars and the software keyboard separately.
+All eight previews fit without internal scrolling at both phone sizes. Tap a person to select them, then tap their avatar in the preview to open their profile. The avatar is also a keyboard button labelled «Открыть профиль». Try opening «Отвезти книги» and scrolling the modal. Close stays visible and returns to the preview. Verify large text, real browser toolbars and the software keyboard separately.
 
-**Camera check.** Select a visible person. Their neighbours should stay in place. Pan so the next selection will fall under the [phone sheet](concept/375follow.png) or [desktop panel](concept/1024follow.png). The graph slides just far enough to reveal the avatar and label, preserving scale, edges and magnet position relative to the nodes. Close to return to the original view. Panning or zooming manually cancels that return. Reduced motion skips the animation.
+**Camera check.** Select any object in browse mode. On a phone it glides to the centre of the visible map above the [preview](concept/375follow.png), even when it was already visible. Desktop only pans enough to reveal an object hidden by the [side panel](concept/1024follow.png) or a map edge. The scale and relative positions stay fixed. Dismiss the preview and verify that the camera stays where you left it. Reduced motion skips the animation. Group selection keeps the map still.
 
 1. Find Лена and open «Все запросы» → «Отвезти книги». Can you see what she needs, why it is visible and how to go back to her? On the phone the selection moves above the sheet. Desktop reserves space beside the map.
 2. Filter to friends, search for “лен” and switch between List and Map. Does the result stay predictable? Clear from the filter dialog.
-3. Choose «Расставить». Drag «Друзья» or choose «На карту». Move the label, undo, finish and return. Search and filters return after arranging. This study temporarily shows the whole network during arrangement. Check whether people expect their filters to continue applying.
-4. Compare finding the same action in today's always-visible tag strip. If people miss it in arrangement, test a shortcut from the tag filter before restoring another permanent row.
+3. Open [filters](concept/375tagfilter.png) and choose «Друзья». Multiple tags match anyone in at least one group. The list shows matches while the [map](concept/375focused.png) keeps other people visible in the background. Use «Выбрать всех» or go straight from filters to «Выбрать на карте».
+4. Add Оля and Марк with a [rectangle](concept/375marquee.png). Tap Саша twice to add and remove him. Check that the original three friends remain selected. «Рамка» switches between selecting and panning. Drag a selected avatar to move the group. «Теги» edits membership independently of layout.
+5. Open «Порядок» and preview a row, [circle](concept/375circle.png), [sector](concept/320arc.png) or [grid](concept/1440grid.png). Adjust size and rotation, drag the group and try cancelling. Apply and undo. On phones the editing actions temporarily replace the bottom navigation.
+6. Tap a coloured polygon or its label to inspect the group, filter, select everyone or place a magnet. Try dragging the label directly, moving the magnet and removing it.
 
-The prototype concentrates on hierarchy and recovery. Its magnets snap to a central region to keep the example readable. It has no production layout engine, working app navigation, persistent data, live updates, Post editing, sending, bulk selection or pinch recogniser. Reload resets the demo. Test those paths in the running Flutter client.
+On desktop, [drag a rectangle](concept/1440marquee.png) from empty space. Hold Alt to subtract. Use Shift, Ctrl or Cmd with a click to toggle people. Pan with Space and drag or the middle mouse button. Right-click a destination to move the group. Ctrl/Cmd+Z undoes a change and Shift+Ctrl/Cmd+Z redoes it.
+
+The study supports one magnet at a time. In tight spaces collision avoidance can distort a formation. Reload resets the demo. Test production layout, app navigation, persistence, live updates, Post editing, sending and pinch gestures in the running Flutter client.
 
 ### Try different relationships
 
