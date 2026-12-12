@@ -40,7 +40,7 @@ See [Beacon visibility & sharing](../CONTEXT.md#beacon-visibility--sharing) and 
 | **Child Request member** viewing the parent Request or another Request ancestor (`contextAncestor` only) | ✅ |
 | **Post member** viewing a Request budded from that Post with no independent access to the bud (neither invited nor ticked and otherwise uninvolved) | ❌ |
 
-Discovery applies to `open`, `needsMoreHelp`, and `enoughHelp` and uses the symmetric peer predicate in the global context (`ctx = ''`). The bond never grants discovery. MeritRank by itself is never a read gate. Discovery grants content access and operation eligibility subject to each operation's existing gates. Discussion admission and involvement visibility require separate access.
+Discovery applies to `open`, `needsMoreHelp`, and `enoughHelp` and uses the symmetric peer predicate in the global context (`ctx = ''`). The bond never grants discovery. MeritRank by itself is never a read gate. Discovery grants content access and operation eligibility subject to each operation's existing gates. Since [m0280](../packages/server/lib/data/database/migration/m0280.dart) (#776), qualifying discovery passes the involvement gate too. This grants neither discussion admission nor access to private offer messages. The Field discovery payload itself need not include involvement data.
 
 A bud is a fresh Request with the normal Request audience: its author, people
 invited or ticked by the author, forward recipients, admitted participants and
@@ -81,14 +81,14 @@ Level = 0 if bit 0; else 1 if bits 1-2; else 2 if bits 3-7; else 3.
 | Apply (offer help), open-family only | — | — | ✅ | (already) | ✅ | ✅ *(new, D2)* | ❌ |
 | Forward / invite, `allowsForward` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ *(new, D2)* | ❌ |
 | Fork as lineage source | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ *(new, D2)* | ❌ |
-| Involvement (forward chain, offerers, rejections) | ✅ | ✅ | ✅ | ✅ | ❌‡ | ❌‡ | ❌ |
+| Involvement (forward chain, offerers, rejections) | ✅ | ✅ | ✅ | ✅ | ✅ | ❌‡ | ❌ |
 | List children | ✅ | ✅ | ✅ filtered† | ✅ filtered† | ✅ filtered† | ✅ filtered† | ❌ |
 | Create child | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Parent reference shown as a link | if level(parent) ≤ 2 | ← same | ← | ← | ← | ← | ❌ |
 
 \* `contextAncestor` or `contextChild`.
 † Children filtered per child by the same access function.
-‡ Unless otherwise involved (e.g. forward sender).
+‡ An independent grant such as trusted discovery or an active forward edge can still qualify the viewer.
 
 **Admitted helpers** (`canReadAdmittedHelpers` / `beacon_can_read_admitted_helpers`, m0174) follows content audience (level ≤ 2): who is already admitted as a helper (`room_access = 3`, not author), plus the author on the face pile / Active helpers fold. It is **not** involvement — offer notes, unacked applicants, forward chain, Chat, and Plan stay behind existing gates.
 

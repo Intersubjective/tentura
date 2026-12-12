@@ -3,6 +3,7 @@
 // a trailing "without own tags" section. Selections on the tag row narrow the
 // list; automatic tags only ever filter, they never become sections.
 
+import 'package:flutter/material.dart' show FilterChip, Locale, SearchBar, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -11,6 +12,7 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cu
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
 
 import '../../support/constellation_tag_lens_body_harness.dart';
+import '../../support/phone_surface.dart';
 
 const _groupToggle = Key('constellation.text.group_by_tags');
 const _withoutTagsSection = Key('constellation.text.tag_section.none');
@@ -110,6 +112,50 @@ void main() {
   ];
 
   group('list view grouped by own tags', () {
+    for (final phone in [false, true]) {
+      testWidgets(
+        'restores List search and grouping after Map (phone: $phone)',
+        (
+          tester,
+        ) async {
+          if (phone) await usePhoneSurface(tester);
+          final mounted = await mountTagLensBody(
+            tester,
+            field: _peopleField(),
+            locale: Locale(phone ? 'ru' : 'en'),
+            surfaceSize: phone ? kPhoneSurface : const Size(1440, 900),
+          );
+          Future<void> switchTo(ConstellationViewMode mode) async {
+            mounted.field.setViewMode(mode);
+            await settleTagLensBody(tester);
+          }
+
+          await switchTo(ConstellationViewMode.text);
+          final search = find.byKey(const Key('constellation.text.search'));
+          final toggle = find.byKey(_groupToggle);
+          await _groupByTags(tester);
+          await tester.enterText(search, 'Dan');
+          await settleTagLensBody(tester);
+          await switchTo(ConstellationViewMode.map);
+          expect(search, findsNothing);
+          await switchTo(ConstellationViewMode.text);
+          expect(tester.widget<SearchBar>(search).controller!.text, 'Dan');
+          expect(tester.widget<FilterChip>(toggle).selected, isTrue);
+          expect(find.byKey(_person('dan')), findsOneWidget);
+          expect(find.byKey(_person('ann')), findsNothing);
+
+          await tester.tap(
+            find.byKey(const Key('constellation.text.search.clear')),
+          );
+          await _groupByTags(tester);
+          await switchTo(ConstellationViewMode.map);
+          await switchTo(ConstellationViewMode.text);
+          expect(tester.widget<FilterChip>(toggle).selected, isFalse);
+          expect(find.byKey(_person('ann')), findsOneWidget);
+        },
+      );
+    }
+
     testWidgets('is a flat list until the grouping toggle is switched on', (
       tester,
     ) async {

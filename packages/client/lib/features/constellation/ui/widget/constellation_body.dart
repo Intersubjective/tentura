@@ -2294,7 +2294,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 builder: (context, filter) => ConstellationTagRow(
                   ownTags: ownTags,
                   onPlaceMagnet:
-                      state.tagView == null && widget.peopleTagsEnabled
+                      state.tagView == null &&
+                          widget.peopleTagsEnabled &&
+                          state.viewMode == ConstellationViewMode.map
                       ? _placeTagMagnet
                       : null,
                   onMagnetDrop: _placeTagMagnet,
@@ -3135,6 +3137,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           Positioned.fill(
             child: ConstellationTagMagnetLayer(
               cubit: cubit,
+              onMagnetDrop: _placeTagMagnet,
               tags: _peopleTags?.tags ?? const [],
               frameHolder: _frameHolder,
             ),

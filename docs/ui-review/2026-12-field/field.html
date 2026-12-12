@@ -1,0 +1,2699 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Поле · Проверка сценариев</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --ink: #193337;
+      --accent: #116a61;
+      --line: #dbe5e1;
+      --shadow: 0 4px 18px #204a4212;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font: 16px/1.45 system-ui;
+      background: white;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+    }
+    header,
+    .row,
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    header {
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 22px;
+      margin-right: 16px;
+    }
+    h2 {
+      font-size: 20px;
+      line-height: 1.2;
+    }
+    button,
+    input {
+      color: inherit;
+      font: inherit;
+      border: 0;
+      border-radius: 12px;
+      min-height: 44px;
+      background: white;
+      padding: 8px 14px;
+    }
+    button {
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 550;
+    }
+    button:hover {
+      box-shadow: inset 0 0 0 2px #116a6166;
+    }
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #009b90;
+      outline-offset: 1px;
+    }
+    input {
+      background: #f2f5f4;
+      min-width: 0;
+      flex: 1;
+      max-width: 400px;
+      margin-right: auto;
+    }
+    nav {
+      background: #f2f5f4;
+      border-radius: 14px;
+      padding: 3px;
+      gap: 2px;
+    }
+    nav button {
+      background: transparent;
+    }
+    nav [aria-pressed="true"] {
+      background: white;
+      box-shadow: 0 1px 5px #102e2820;
+    }
+    .outline {
+      border: 1px solid var(--line);
+    }
+    .primary {
+      background: var(--accent);
+      color: white;
+    }
+    main {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+    aside .row .avatar {
+      display: grid;
+      place-items: center;
+      padding: 0;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      flex: none;
+    }
+    aside .avatar .portrait {
+      width: 44px;
+      height: 44px;
+    }
+    #space {
+      overflow: clip;
+      flex: 1;
+      min-width: 0;
+      position: relative;
+      background:
+        radial-gradient(#cdded9 0.85px, transparent 1px) 0 0/24px 24px,
+        #f2f7f5;
+    }
+    #map,
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #map {
+      cursor: grab;
+      overflow: clip;
+    }
+    #scene {
+      position: absolute;
+      inset: 0;
+    }
+    #scene > svg {
+      overflow: visible;
+    }
+    line {
+      stroke: #94b6ae;
+      stroke-width: 1.6;
+    }
+    line.active {
+      stroke: #0b7969;
+      stroke-width: 3;
+    }
+    .node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+      display: grid;
+      justify-items: center;
+      gap: 3px;
+      padding: 0;
+      background: transparent;
+    }
+    .node b {
+      border-radius: 50%;
+      width: 52px;
+      height: 52px;
+      display: grid;
+      place-items: center;
+      background: var(--tone);
+      border: 3px solid white;
+      box-shadow: 0 2px 6px #19333720;
+      font-size: 17px;
+    }
+    .node span {
+      background: white;
+      border-radius: 8px;
+      padding: 2px 8px;
+      box-shadow: var(--shadow);
+    }
+    .node[aria-pressed="true"] b,
+    .request[aria-pressed="true"],
+    .node.focus b {
+      outline: 3px solid var(--accent);
+    }
+    .request {
+      padding: 10px 14px;
+      text-align: left;
+      background: white;
+      box-shadow: var(--shadow);
+      border-left: 4px solid #e69950;
+      justify-items: start;
+    }
+    small,
+    #status {
+      font-size: 13px;
+      color: #496763;
+      font-weight: 450;
+    }
+    #camera {
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      box-shadow: var(--shadow);
+      border-radius: 14px;
+      background: white;
+    }
+    #status {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      max-width: 85%;
+      padding: 1px 5px;
+      border-radius: 6px;
+      background: #f2f7f5;
+      pointer-events: none;
+    }
+    #list {
+      height: 100%;
+      overflow: auto;
+      padding: 16px;
+    }
+    .item {
+      display: flex;
+      text-align: left;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto 8px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+    }
+    .item small {
+      display: block;
+    }
+    aside {
+      width: 360px;
+      padding: 22px;
+      border-left: 1px solid var(--line);
+      background: white;
+      overflow: auto;
+    }
+    aside > * + *,
+    dialog > * + * {
+      margin-top: 14px;
+    }
+    aside .row,
+    .between {
+      justify-content: space-between;
+    }
+    aside .item {
+      border: 1px solid var(--line);
+    }
+    dialog {
+      border: none;
+      border-radius: 22px;
+      width: min(410px, 94%);
+      padding: 22px;
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #102e2840;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      min-height: 46px;
+      gap: 10px;
+    }
+    input[type="checkbox"] {
+      flex: none;
+      width: 22px;
+      accent-color: var(--accent);
+      margin: 0;
+    }
+    #bar {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .tag {
+      background: #f3eaff;
+      color: #573580;
+      border: 1px solid #dac6f5;
+      touch-action: none;
+      cursor: grab;
+    }
+    #magnet {
+      position: absolute;
+      box-shadow: var(--shadow);
+      transform: translate(-50%, -50%);
+    }
+    [hidden] {
+      display: none !important;
+    }
+
+    .phone,
+    footer,
+    #find,
+    #switchView {
+      display: none;
+    }
+    .icon {
+      width: 22px;
+      height: 22px;
+      position: static;
+      display: block;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      pointer-events: none;
+    }
+    #detail {
+      padding: 0;
+      max-height: 85dvh;
+    }
+    #detail .row {
+      position: sticky;
+      top: 0;
+      padding: 12px 16px;
+      background: white;
+      border-bottom: 1px solid var(--line);
+    }
+    #detail section {
+      padding: 0 16px 16px;
+    }
+    #detail p {
+      margin: 12px 0;
+    }
+    #detail .item {
+      border: 1px solid var(--line);
+    }
+    @media (max-width: 760px) {
+      header,
+      body.editing header {
+        display: flex;
+        padding: 6px 10px;
+        gap: 4px;
+        min-height: 56px;
+      }
+      header h1 {
+        margin-right: auto;
+        white-space: nowrap;
+      }
+      header nav,
+      header input,
+      #camera .step,
+      .wide,
+      body.editing #find,
+      body.editing #switchView {
+        display: none;
+      }
+      #find,
+      #switchView,
+      header button,
+      .phone {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      header button {
+        min-width: 44px;
+        padding: 8px;
+        position: relative;
+      }
+      header #filters,
+      header #arrange {
+        border: 0;
+        background: white;
+        color: var(--ink);
+      }
+      #arrange .icon {
+        color: var(--accent);
+      }
+      body.editing #arrange {
+        padding: 8px 14px;
+        background: var(--accent);
+        color: white;
+      }
+      body.searching header > :not(#query) {
+        display: none;
+      }
+      body.searching #query {
+        max-width: none;
+        display: block;
+      }
+      header button.active::after {
+        content: "";
+        position: absolute;
+        right: 5px;
+        top: 5px;
+        background: #d97632;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+      }
+      main {
+        flex-direction: column;
+      }
+      footer {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        padding: 9px 0 max(9px, env(safe-area-inset-bottom));
+        border-top: 1px solid var(--line);
+        font-size: 11px;
+        flex-shrink: 0;
+        min-height: 76px;
+        color: #516361;
+      }
+      footer div {
+        display: grid;
+        justify-items: center;
+        gap: 3px;
+      }
+      footer span {
+        padding: 5px 15px;
+        border-radius: 18px;
+      }
+      footer [aria-current] span {
+        background: #d6eee7;
+        color: #09675b;
+      }
+      footer [aria-current] {
+        color: #09675b;
+        font-weight: 650;
+      }
+      aside {
+        width: 100%;
+        flex: none;
+        max-height: none;
+        overflow: visible;
+        border: 0;
+        border-top: 1px solid var(--line);
+        padding: 8px 12px 10px;
+      }
+      aside .title {
+        min-width: 0;
+      }
+      aside .title > * {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      aside h2 {
+        font-size: 17px;
+      }
+      aside .row button {
+        min-width: 44px;
+        white-space: nowrap;
+      }
+      aside .row .related {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        background: #eef5f2;
+        min-width: 0;
+        flex: 1;
+      }
+      aside > * + * {
+        margin-top: 6px;
+      }
+      #camera {
+        bottom: 8px;
+        left: 8px;
+      }
+      #fit {
+        height: 44px;
+        width: 44px;
+        display: grid;
+        place-items: center;
+      }
+      #status {
+        font-size: 12px;
+        top: 3px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      .node b {
+        width: 42px;
+        height: 42px;
+        font-size: 14px;
+      }
+      .request {
+        padding: 6px 9px;
+      }
+      button {
+        padding: 7px 10px;
+        font-size: 14px;
+      }
+      #detail {
+        width: calc(100% - 24px);
+      }
+    }
+    body.editing #query,
+    body.editing #filters,
+    body.editing nav {
+      display: none;
+    }
+    body.editing header {
+      display: flex;
+      justify-content: space-between;
+    }
+    button:disabled:not(.node) {
+      opacity: 0.45;
+    }
+
+    .node.muted {
+      opacity: 0.55;
+    }
+    .request.own {
+      border-color: var(--accent);
+    }
+    .request.joint {
+      background: #d6eee7;
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+    }
+    h3 {
+      font-size: 15px;
+      margin: 18px 0 8px;
+    }
+    h3:first-of-type {
+      color: var(--accent);
+    }
+    #detail .row button {
+      min-width: 44px;
+    }
+    #detail .row h2 {
+      flex: 1;
+    }
+    #detail h2 {
+      font-size: 18px;
+    }
+    .item span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #moreResults {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+    }
+    .art {
+      position: static;
+      display: block;
+      width: 40px;
+      height: 40px;
+      flex: none;
+      pointer-events: none;
+    }
+    .portrait {
+      border-radius: 50%;
+    }
+    .cover {
+      border-radius: 9px;
+    }
+    .node b .art {
+      width: 100%;
+      height: 100%;
+    }
+    .node.me b {
+      border-color: var(--accent);
+    }
+    .node.me:disabled {
+      opacity: 1;
+    }
+    .node.request {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .request small {
+      display: block;
+      font-size: 12px;
+    }
+    .item span,
+    aside h2,
+    aside .title {
+      flex: 1;
+    }
+    #detail h2 {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 760px) {
+      .node.request {
+        padding: 5px 7px;
+        gap: 5px;
+        font-size: 13px;
+      }
+      .node.request .art {
+        width: 31px;
+        height: 34px;
+      }
+      .node.request small {
+        font-size: 11px;
+      }
+      aside .row {
+        gap: 5px;
+      }
+      aside .title small {
+        font-size: 12px;
+      }
+      #detail .row {
+        gap: 5px;
+        padding: 10px;
+      }
+      #detail .art,
+      aside .art {
+        width: 36px;
+        height: 36px;
+      }
+    }
+
+    #map {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    #scene .node {
+      z-index: 2;
+    }
+    #scene .node.chosen b {
+      outline: 3px solid #006a59;
+      box-shadow: 0 0 0 6px white;
+    }
+    .chosen:after {
+      content: "✓";
+      position: absolute;
+      top: -6px;
+      right: -5px;
+      padding: 0 4px;
+      color: white;
+      background: #006a59;
+      line-height: 20px;
+      border: 2px solid white;
+      border-radius: 20px;
+      font-size: 13px;
+    }
+    #scene .node.outside {
+      opacity: 0.34;
+    }
+    #scene .node.chosen {
+      opacity: 1;
+    }
+    #scene .hull {
+      cursor: pointer;
+      pointer-events: visiblePainted;
+    }
+    .tagName {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      z-index: 1;
+      min-height: 32px;
+      padding: 3px 9px;
+      font-size: 13px;
+      color: var(--tag);
+      border: 1px solid currentColor;
+      background: white;
+      border-radius: 18px;
+      white-space: nowrap;
+      touch-action: none;
+    }
+    .tagName[aria-pressed="true"] {
+      color: white;
+      background: var(--tag);
+      border-color: white;
+    }
+    #box {
+      position: absolute;
+      border: 1.5px solid #087c69;
+      background: #0b917522;
+      pointer-events: none;
+      z-index: 4;
+    }
+    #map.box {
+      cursor: crosshair;
+    }
+    #map.box .chosen {
+      cursor: move;
+    }
+    #history {
+      display: flex;
+      gap: 2px;
+    }
+    #history button {
+      font-size: 23px;
+      padding: 0;
+      min-width: 44px;
+    }
+    #bar {
+      order: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      border-top: 1px solid var(--line);
+      border-bottom: 0;
+    }
+    #bar button,
+    #tagEdit button,
+    #tagMenu button,
+    .shapes button,
+    #tagFilters button {
+      background: #edf4f2;
+    }
+    #bar button[aria-pressed="true"],
+    #tagFilters button[aria-pressed="true"] {
+      background: #d2ede6;
+      box-shadow: inset 0 0 0 1px #177966;
+    }
+    #bar button.primary,
+    #tagEdit button.primary,
+    #tagMenu button.primary {
+      background: var(--accent);
+    }
+    #tagMenu .tag {
+      background: var(--wash);
+      color: var(--tag);
+      cursor: pointer;
+    }
+    #tagMenu p,
+    #tagEdit p,
+    #who {
+      color: #496763;
+      margin: 8px 0;
+    }
+    #tagMenu button,
+    #tagEdit button {
+      min-height: 44px;
+    }
+    #tagMenu .row,
+    #tagEdit .row {
+      flex-wrap: wrap;
+    }
+    #tagEdit .between,
+    #tagMenu .between {
+      gap: 4px;
+    }
+    #tagEdit input {
+      width: 100%;
+      margin: 0;
+    }
+    #tagEdit .members {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 8px;
+    }
+    #tagFilters {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 6px 0;
+    }
+    #tagFilters button {
+      padding: 6px 10px;
+    }
+    .swatch {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      background: var(--tag);
+      border-radius: 50%;
+      margin-right: 5px;
+    }
+    #tagFilters button[aria-pressed="true"]::after {
+      content: " ✓";
+    }
+    #tagSelect {
+      width: 100%;
+      margin-top: 5px;
+    }
+    .shapes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    #lens {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      background: white;
+      max-width: calc(100% - 12px);
+      padding: 2px 6px;
+      white-space: nowrap;
+      z-index: 5;
+    }
+    #lens span {
+      font-size: 14px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #lens button {
+      padding: 6px 8px;
+      min-width: 44px;
+    }
+    #camera,
+    #status,
+    #magnet {
+      z-index: 3;
+    }
+    #layoutBar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #layoutBar label {
+      font-size: 13px;
+      gap: 4px;
+      min-width: 0;
+    }
+    #layoutBar input {
+      width: 110px;
+      min-height: 36px;
+      padding: 0;
+      accent-color: var(--accent);
+      margin: 0;
+    }
+    #boxMode::before {
+      content: "⬚ ";
+      font-size: 18px;
+    }
+
+    body.editing footer {
+      display: none;
+    }
+    body.editing header {
+      min-height: 75px;
+    }
+    body.editing h1 {
+      font-size: 18px;
+    }
+    @media (min-width: 761px) {
+      #bar {
+        position: absolute;
+        bottom: 14px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 6;
+        border: 1px solid var(--line);
+        background: white;
+        box-shadow: var(--shadow);
+        border-radius: 18px;
+        white-space: nowrap;
+      }
+      #status {
+        background: #f2f7f5;
+      }
+    }
+    @media (max-width: 760px) {
+      body.editing header {
+        min-height: 57px;
+        gap: 0;
+      }
+      body.editing h1 {
+        font-size: 16px;
+      }
+      #bar {
+        height: 76px;
+        min-height: 76px;
+        gap: 5px;
+        padding: 4px 6px;
+        flex-wrap: nowrap;
+      }
+      #bar > button {
+        flex: 1;
+      }
+      #layoutBar {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0 8px;
+      }
+      #layoutBar label {
+        min-height: 32px;
+        font-size: 12px;
+      }
+      #layoutBar input {
+        width: 100%;
+        min-height: 30px;
+      }
+      #layoutBar button {
+        min-height: 34px;
+        padding: 4px;
+      }
+      #tagMenu,
+      #tagEdit,
+      #arrangements,
+      dialog {
+        padding: 14px;
+      }
+      #map .tagName {
+        font-size: 12px;
+        padding: 3px 7px;
+        min-height: 32px;
+      }
+      #status {
+        font-size: 11px;
+      }
+      #tagFilters button {
+        font-size: 13px;
+      }
+    }
+
+    @media (max-width: 760px) {
+      #lens {
+        padding: 0 6px;
+        top: 6px;
+        left: 8px;
+        right: 8px;
+        transform: none;
+        max-width: none;
+        box-shadow: none;
+      }
+      #lens span {
+        flex: 1;
+      }
+      body:has(#lens:not([hidden])) header > * {
+        visibility: hidden;
+      }
+      body:has(#lens:not([hidden])) #lens {
+        position: fixed;
+        z-index: 10;
+      }
+    }
+    #history button[disabled] {
+      opacity: 0.3;
+    }
+    body.editing #camera {
+      bottom: 8px;
+    }
+    #scene .tagName {
+      cursor: grab;
+    }
+    #map.box .tagName {
+      cursor: pointer;
+    }
+    #layoutBar input:focus {
+      outline-offset: 0;
+    }
+    #bar button:disabled {
+      opacity: 0.55;
+    }
+    #map.box .node.chosen {
+      cursor: move;
+    }
+
+    #magnet {
+      background: white;
+      border-color: var(--tag);
+      color: var(--tag);
+    }
+    @media (min-width: 761px) {
+      #map:not(.box) {
+        cursor: default;
+      }
+      #bar {
+        bottom: 12px;
+      }
+      #tagEdit {
+        max-height: 85dvh;
+      }
+    }
+
+    #layoutBar label {
+      grid-column: span 2;
+    }
+    #layoutBar button {
+      grid-column: span 3;
+    }
+    @media (max-width: 760px) {
+      #layoutBar {
+        grid-template-columns: repeat(6, 1fr);
+      }
+      #layoutBar label {
+        grid-column: span 3;
+      }
+      #layoutBar:has(label:nth-of-type(3):not([hidden])) label {
+        grid-column: span 2;
+      }
+    }
+  </style>
+  <header>
+    <h1>Поле</h1>
+    <button id="find"></button><button id="switchView"></button>
+    <input
+      type="search"
+      id="query"
+      placeholder="Люди, запросы и посты"
+      aria-label="Поиск по людям, запросам и постам"
+    />
+    <nav><button id="showMap">Карта</button><button id="showList">Список</button></nav>
+    <button id="filters" class="outline">Фильтры</button>
+    <div id="history" hidden>
+      <button id="undo" aria-label="Отменить">↶</button><button id="redo" aria-label="Повторить">↷</button>
+    </div>
+    <button id="arrange" class="primary">Расставить</button>
+  </header>
+  <div id="bar" hidden>
+    <button id="boxMode" aria-pressed="true" title="Тянуть рамку или двигать карту">Рамка</button>
+    <button id="editTags">Теги</button>
+    <button id="order" class="primary">Порядок</button>
+    <div id="layoutBar" hidden>
+      <label>Размер<input type="range" min="65" max="155" id="size" /></label
+      ><label>Угол<input type="range" min="-180" max="180" id="angle" /></label
+      ><label hidden>Дуга<input type="range" min="60" max="330" id="span" /></label
+      ><button id="cancelLayout">Отмена</button><button class="primary" id="applyLayout">Применить</button>
+    </div>
+  </div>
+  <dialog id="tagMenu" aria-label="Личный тег"></dialog>
+  <dialog id="tagEdit" aria-label="Выбранные люди"></dialog>
+  <dialog id="arrangements" aria-label="Упорядочить людей">
+    <div class="row between">
+      <h2>Упорядочить</h2>
+      <button data-dismiss>Закрыть</button>
+    </div>
+    <p id="who"></p>
+    <div class="shapes">
+      <button data-shape="grid">▦ Сетка</button><button data-shape="row">↔ В ряд</button
+      ><button data-shape="circle">◯ Круг</button><button data-shape="arc">◠ Сектор</button>
+    </div>
+    <small>Выберите форму. На карте можно настроить размер и поворот до применения.</small>
+  </dialog>
+  <main>
+    <section id="space" aria-label="Поле">
+      <div id="lens" hidden>
+        <span></span><button id="pickLens" class="primary"></button
+        ><button id="clearLens" aria-label="Сбросить тег">×</button>
+      </div>
+      <div id="map">
+        <div id="box" hidden></div>
+        <div id="scene"></div>
+      </div>
+      <div id="list" hidden></div>
+      <button id="moreResults" class="primary" hidden>Открыть список</button>
+      <div id="status" role="status"></div>
+      <div id="camera" class="row">
+        <button id="fit">Показать всё</button
+        ><button class="step" id="minus" aria-label="Отдалить">−</button
+        ><button class="step" id="plus" aria-label="Приблизить">+</button>
+      </div>
+      <button class="tag" id="magnet" hidden>Магнит</button>
+    </section>
+    <aside hidden></aside>
+  </main>
+  <dialog id="filterDialog">
+    <div class="row between">
+      <h2>Что показывать</h2>
+      <button id="cancel">Закрыть</button>
+    </div>
+    <label><input id="people" type="checkbox" checked />Люди</label>
+    <label><input id="requests" type="checkbox" checked />Запросы</label>
+    <label><input id="posts" type="checkbox" checked />Посты</label>
+    <h3>Личные теги</h3>
+    <div id="tagFilters"></div>
+    <small>Любой из выбранных тегов. На карте остальные люди останутся видны бледнее.</small
+    ><button class="primary" id="tagSelect" hidden></button>
+    <div class="row between">
+      <button id="clear">Сбросить</button><button id="apply" class="primary">Применить</button>
+    </div>
+  </dialog>
+  <dialog id="detail" aria-labelledby="detailTitle"></dialog>
+  <footer aria-label="Навигация приложения в макете"></footer>
+  <script>
+    // Standalone UX study. Only fixed demo strings enter HTML templates.
+    const $ = (s) => document.querySelector(s);
+    const map = $("#map"),
+      scene = $("#scene"),
+      list = $("#list"),
+      panel = $("aside"),
+      dialog = $("#filterDialog"),
+      magnet = $("#magnet");
+
+    const icons = {
+      find: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+      list: "M8 5h13M8 12h13M8 19h13M3 5h.3M3 12h.3M3 19h.3",
+      map: "M8 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M21 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M12 19a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M8 7l8 2M6 9l3 7M12 17l5-5",
+      arrange: "M12 3v18M9 6l3-3 3 3M9 18l3 3 3-3M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3",
+      filter:
+        "M3 6h4m4 0h10M3 17h10m4 0h4M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+      fit: "M3 9V4h5M16 4h5v5M3 15v5h5M16 20h5v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+      close: "M6 6l12 12M18 6L6 18",
+      requests: "M3 7h18v13H3zM8 7V4h8v3M3 12h18M10 12v2h4v-2",
+      posts: "M4 5h16v13H9l-5 3zM8 9h8M8 13h5",
+      activity: "M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 2 4 0",
+      people: "M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 20v-1a6 5 0 0 1 12 0v1M16 5a4 4 0 0 1 0 7M17 15q5 0 5 5",
+    };
+    const icon = (name) =>
+      '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="' + icons[name] + '"/></svg>';
+    const mobile = matchMedia("(max-width:760px)");
+    const detail = $("#detail");
+    $("footer").innerHTML = ["Запросы", "Посты", "Активность", "Поле", "Люди"]
+      .map(
+        (name, i) =>
+          "<div " +
+          (i === 3 ? 'aria-current="page"' : "") +
+          "><span>" +
+          icon(["requests", "posts", "activity", "map", "people"][i]) +
+          "</span>" +
+          name +
+          "</div>",
+      )
+      .join("");
+    function tool(id, name, label, wide) {
+      const el = $(id);
+      el.title = label;
+      el.setAttribute("aria-label", label);
+      el.innerHTML = mobile.matches ? icon(name) : wide || label;
+    }
+    function searchMode(active) {
+      document.body.classList.toggle("searching", active);
+      renderTools();
+      if (active) $("#query").focus();
+      else $("#query").blur();
+    }
+    const nodes = [
+      ["Вы", 50, 50, 0, "#a6dace"],
+      ["Лена", 17, 34, 0, "#fed6ac"],
+      ["Саша", 82, 64, 0, "#e1ccfb"],
+      ["Оля", 85, 20, 0, "#bddff6"],
+      ["Иван", 13, 78, 0, "#f5c5ce"],
+      [
+        "Отвезти книги",
+        24,
+        12,
+        1,
+        "В субботу в 11 утра нужно отвезти три коробки книг в школу.</p><p><strong>Что понадобится</strong></p><p>Ищу человека с машиной. Коробки помещаются в обычный багажник, каждую можно поднять одному. С погрузкой помогу.</p><p><strong>Где встретимся</strong></p><p>У главного входа в библиотеку. До школы около пятнадцати минут. У ворот нас встретит учитель и покажет, где разгрузиться.</p><p>Если вам удобнее чуть позже, напишите. Важно успеть до полудня, пока открыта школьная библиотека.",
+      ],
+      ["Собрать шкаф", 74, 88, 2, "Нужна помощь со сборкой шкафа в воскресенье после обеда."],
+      ["Мила", 37, 71, 0, "#e1cbe4"],
+      ["Марк", 58, 29, 0, "#c8e8d1"],
+    ];
+    let selected = -1,
+      expanded = false,
+      asList = false,
+      editing = false,
+      scope = [true, true, true],
+      point = null,
+      historyStack = [],
+      zoom = 1,
+      pan = [0, 0];
+    const matches = (i) =>
+      i > 0 &&
+      scope[+isRequest(i)] &&
+      (!asList || allowed(isRequest(i) ? nodes[i][3] : i)) &&
+      nodes[i][0].toLowerCase().includes($("#query").value.trim().toLowerCase());
+    const description = (i) =>
+      isRequest(i)
+        ? "Запрос · " + nodes[nodes[i][3]][0]
+        : "Взаимный контакт" +
+          tags
+            .filter((g) => g.ids.includes(i))
+            .map((g) => " · " + g.name)
+            .join("");
+    const card = (i) =>
+      '<button class="item" data-id="' +
+      i +
+      '">' +
+      thumb(i) +
+      "<span>" +
+      nodes[i][0] +
+      "<small>" +
+      description(i) +
+      "</small></span>›</button>";
+    // The demo only contains readable Requests and disclosed admitted helpers.
+    // 0 is the viewer. A Request occurs once, even when both people work on it.
+    // Original inline illustrations keep this example standalone and offline.
+    function picture(markup, cls) {
+      return '<svg class="art ' + cls + '" aria-hidden="true" viewBox="0 0 64 64">' + markup + "</svg>";
+    }
+    function portrait(i) {
+      const [skin, hair, shirt] = [
+        ["#efb58a", "#3e2e33", "#1d645e"],
+        ["#ffcc9e", "#903e28", "#a4452f"],
+        ["#bc7f5a", "#372324", "#443765"],
+        ["#ffd6ad", "#55322f", "#245b97"],
+        ["#ebaa7c", "#6d4631", "#91394f"],
+      ][i === 7 ? 3 : i === 8 ? 0 : i];
+      const fringe = [
+        "M14 30Q8 4 32 6Q55 3 50 31L43 19Q28 25 19 21Z",
+        "M15 37Q6 13 25 8Q46 0 51 24L48 35Q44 19 31 16Q25 23 16 26Z",
+        "M14 29Q6 19 14 15Q12 6 22 8Q27 0 35 6Q43 1 46 10Q57 11 51 29L45 20Q30 24 19 20Z",
+        "M14 36Q10 10 31 9Q56 8 49 34L43 20L40 25L38 19L35 25H19Z",
+        "M15 29Q9 17 19 12L14 10Q32 0 48 13L52 28L44 18L19 21Z",
+      ][i === 7 ? 3 : i === 8 ? 0 : i];
+      return picture(
+        '<rect width="64" height="64" fill="' +
+          nodes[i][4] +
+          '"/>' +
+          (i === 1 || i === 3 ? '<ellipse cx="32" cy="33" rx="21" ry="25" fill="' + hair + '"/>' : "") +
+          (i === 3 ? '<circle cx="40" cy="9" r="10" fill="' + hair + '"/>' : "") +
+          '<path fill="' +
+          shirt +
+          '" d="M5 68Q8 48 32 48T59 68"/><g fill="' +
+          skin +
+          '"><rect x="26" y="41" width="12" height="13" rx="5"/><circle cx="16" cy="32" r="4"/><circle cx="48" cy="32" r="4"/><ellipse cx="32" cy="30" rx="16" ry="19"/></g><path fill="' +
+          hair +
+          '" d="' +
+          fringe +
+          '"/>' +
+          (i === 2 || i === 4
+            ? '<path fill="' + hair + '" d="M16 33Q24 46 32 38Q40 46 48 33Q46 51 32 51Q18 51 16 33"/>'
+            : "") +
+          '<g fill="#382726"><circle cx="25" cy="31" r="1.7"/><circle cx="39" cy="31" r="1.7"/></g><path d="M28 40Q32 43 36 40" fill="none" stroke="' +
+          (i === 2 || i === 4 ? "#fff" : "#9f463c") +
+          '" stroke-width="1.6" stroke-linecap="round"/>' +
+          (i === 0 || i === 3
+            ? '<g fill="none" stroke="#382726" stroke-width="1.6"><circle cx="25" cy="31" r="6"/><circle cx="39" cy="31" r="6"/><path d="M31 31h2"/></g>'
+            : ""),
+        "portrait",
+      );
+    }
+    function cover(kind) {
+      const drawings = {
+        books:
+          '<rect width="64" height="64" fill="#bedbd0"/><path fill="#407063" d="M0 50L64 36V64H0Z"/><g transform="rotate(-9 32 32)">' +
+          ["#295478", "#bc5437", "#d78927"]
+            .map(
+              (c, i) =>
+                '<g transform="translate(' +
+                (8 + i * 3) +
+                " " +
+                (41 - 13 * i) +
+                ')"><rect width="' +
+                (47 - i * 3) +
+                '" height="13" rx="3" fill="' +
+                c +
+                '"/><path fill="#fff3d4" d="M8 3H44V10H8Q4 6 8 3Z"/></g>',
+            )
+            .join("") +
+          "</g>",
+        plants:
+          '<rect width="64" height="64" fill="#f3ddb5"/><path fill="#287767" d="M31 42Q37 14 9 10Q10 34 29 31L30 44M33 35Q33 10 55 6Q55 31 36 29L34 44"/><path fill="#b14e31" d="M15 36H50L45 60H20Z"/><path fill="#e28351" d="M12 32H53V40H12Z"/>',
+        lake: '<rect width="64" height="64" fill="#f1c099"/><circle cx="43" cy="19" r="10" fill="#fff3bc"/><path d="M0 32L20 9L46 37L60 22L74 41H0Z" fill="#637b87"/><path d="M0 24L22 40L38 29L64 41V64H0Z" fill="#2c5751"/><path d="M0 42H64V64H0Z" fill="#5198aa"/><path d="M36 46H54M31 51H46M39 56H51" stroke="#fff1d2" stroke-width="2"/>',
+      };
+      return kind ? picture(drawings[kind], "cover") : "";
+    }
+    const thumb = (i) => (!isRequest(i) ? portrait(i) : cover(work[i - 5].cover));
+    const posts = [
+      {
+        title: "Утро у озера",
+        author: 1,
+        cover: "lake",
+        text: "После похода остались фотографии. Делюсь с нашей группой.",
+      },
+      { title: "Встречаемся у причала", author: 3, text: "В субботу в десять. Возьмите термосы." },
+    ];
+    function postCard(post) {
+      return (
+        '<button class="item" data-post="' +
+        posts.indexOf(post) +
+        '">' +
+        cover(post.cover) +
+        "<span>" +
+        post.title +
+        "<small>Пост · " +
+        nodes[post.author][0] +
+        " · Вы получатель</small></span>›</button>"
+      );
+    }
+    function personPosts(i) {
+      const visible = posts.filter((p) => p.author === i);
+      return visible.length ? "<h3>Посты для вас</h3>" + visible.map(postCard).join("") : "";
+    }
+
+    const work = [
+      { title: nodes[5][0], cover: "books", author: 1, helpers: [], body: nodes[5][4] },
+      { title: nodes[6][0], author: 2, helpers: [0, 1, 3], body: nodes[6][4] },
+      {
+        title: "Найти репетитора",
+        author: 1,
+        helpers: [3],
+        body: "Ищу преподавателя математики для восьмиклассника.",
+      },
+      {
+        title: "Перевезти рассаду",
+        cover: "plants",
+        author: 4,
+        helpers: [1],
+        body: "В пятницу нужно отвезти рассаду в школьный сад.",
+      },
+      {
+        title: "Подготовить выставку",
+        author: 4,
+        helpers: [1],
+        body: "В субботу будем развешивать фотографии в библиотеке.",
+      },
+      {
+        title: "Устроить книжный обмен",
+        author: 3,
+        helpers: [0],
+        body: "В воскресенье расставим столы и разложим книги во дворе.",
+      },
+    ];
+    const member = (w, i) => w.author === i || w.helpers.includes(i);
+    const together = (w, i) => member(w, i) && member(w, 0);
+    const personWork = (i) => work.filter((w) => member(w, i));
+    const subtitle = (w, i) => {
+      const who = "Автор · " + nodes[w.author][0];
+      if (!member(w, 0)) return who;
+      return who + (i === w.author || !i ? " · Вы помогаете" : " · " + nodes[i][0] + " и вы помогаете");
+    };
+    function workRow(w, i) {
+      return (
+        '<button class="item" data-work="' +
+        work.indexOf(w) +
+        '">' +
+        cover(w.cover) +
+        "<span>" +
+        w.title +
+        "<small>" +
+        subtitle(w, i) +
+        "</small></span>›</button>"
+      );
+    }
+    function groups(i, onlyShared = false) {
+      const all = personWork(i);
+      const sections = [
+        ["Вместе с вами", all.filter((w) => together(w, i))],
+        ["Автор", all.filter((w) => !together(w, i) && w.author === i)],
+        ["Помогает", all.filter((w) => !together(w, i) && w.author !== i)],
+      ];
+      return sections
+        .slice(0, onlyShared ? 1 : 3)
+        .map(([label, rows]) =>
+          rows.length
+            ? "<h3>" + label + " · " + rows.length + "</h3>" + rows.map((w) => workRow(w, i)).join("")
+            : "",
+        )
+        .join("");
+    }
+    function summary(i) {
+      const all = personWork(i),
+        shared = all.filter((w) => together(w, i));
+      if (!all.length) return "<small>Нет доступных запросов</small>";
+      const total =
+        all.length === 1
+          ? ""
+          : '<button id="allWork" class="outline">Все запросы · ' + all.length + "</button>";
+      if (!shared.length)
+        return (
+          '<div class="row"><button id="allWork" class="related">Запросы · ' +
+          all.length +
+          " ›</button></div>"
+        );
+      const action =
+        shared.length === 1
+          ? '<button class="related" data-work="' +
+            work.indexOf(shared[0]) +
+            '">' +
+            shared[0].title +
+            " ›</button>"
+          : '<button class="related" id="sharedWork">' + shared.length + " общих ›</button>";
+      return '<div class="row">' + action + total + "</div>";
+    }
+    let backTo = null;
+    function modal(title, content, back = false, art = "") {
+      detail.innerHTML =
+        '<div class="row between">' +
+        (back ? '<button id="returnWork" aria-label="Назад">←</button>' : "") +
+        art +
+        '<h2 id="detailTitle">' +
+        title +
+        '</h2><button id="dismiss" aria-label="Закрыть подробности">' +
+        icon("close") +
+        "</button></div><section>" +
+        content +
+        "</section>";
+      if (!detail.open) detail.showModal();
+      detail.scrollTop = 0;
+      $("#dismiss").focus({ preventScroll: true });
+    }
+    function showWork(shared = false) {
+      backTo = null;
+      const label = shared ? "Вместе с вами" : "Запросы";
+      modal(
+        nodes[selected][0] + " · " + label,
+        "<small>Только доступные вам запросы</small>" + groups(selected, shared),
+        false,
+        portrait(selected),
+      );
+      detail.dataset.view = shared ? "shared" : "all";
+    }
+    function openWork(w) {
+      backTo = detail.open ? { view: detail.dataset.view, scroll: detail.scrollTop } : null;
+      const involved = member(w, 0);
+      modal(
+        w.title,
+        "<small>Автор · " +
+          nodes[w.author][0] +
+          "</small><p>" +
+          w.body +
+          "</p><p>" +
+          (involved
+            ? "Вы помогаете в этом запросе."
+            : "Запрос доступен в поле благодаря взаимной видимости с автором.") +
+          "</p>" +
+          (w.helpers.length
+            ? "<p><strong>Помогают</strong><br>" + w.helpers.map((i) => nodes[i][0]).join(", ") + "</p>"
+            : "") +
+          card(w.author),
+        !!backTo,
+        cover(w.cover),
+      );
+      detail.dataset.view = "request";
+    }
+    function showDetail() {
+      if (isRequest(selected)) {
+        openWork(work[selected - 5]);
+        return;
+      }
+      backTo = null;
+      modal(
+        nodes[selected][0],
+        "<small>" +
+          description(selected) +
+          "</small><p>Вы доверяете друг другу.</p>" +
+          groups(selected) +
+          personPosts(selected),
+        false,
+        portrait(selected),
+      );
+      detail.dataset.view = "profile";
+    }
+    function inspect() {
+      panel.hidden = selected < 1;
+      if (panel.hidden) return;
+      const i = selected,
+        req = isRequest(i),
+        n = nodes[i],
+        related = n[3];
+      const shared = personWork(i).filter((w) => together(w, i));
+      const image = req
+        ? thumb(i)
+        : '<button id="open" class="avatar" aria-label="Открыть профиль" title="Открыть профиль">' +
+          portrait(i) +
+          "</button>";
+      if (mobile.matches) {
+        const link = req
+          ? '<button class="related" data-id="' + related + '">Автор · ' + nodes[related][0] + "</button>"
+          : "";
+
+        const subtitle =
+          shared.length === 1 && shared[0].author === i
+            ? "Вы помогаете автору"
+            : shared.length
+              ? "Вместе с вами"
+              : description(i);
+        panel.innerHTML =
+          '<div class="row">' +
+          image +
+          '<div class="title"><h2>' +
+          n[0] +
+          "</h2><small>" +
+          subtitle +
+          "</small></div>" +
+          '<button id="close" aria-label="Закрыть">' +
+          icon("close") +
+          "</button></div>" +
+          (req
+            ? '<div class="row">' + link + '<button id="open" class="primary">Открыть запрос</button></div>'
+            : summary(i));
+        return;
+      }
+      panel.innerHTML =
+        '<div class="row">' +
+        image +
+        "<h2>" +
+        n[0] +
+        '</h2><button id="close">Закрыть</button></div><small>' +
+        description(i) +
+        "</small>" +
+        (req
+          ? expanded
+            ? "<p>" + n[4] + "</p>"
+            : '<div><button id="open" class="primary">Открыть запрос</button></div>'
+          : "") +
+        (req
+          ? "<p>" +
+            (member(work[i - 5], 0)
+              ? "Вы помогаете в этом запросе."
+              : "Запрос доступен в поле благодаря взаимной видимости с автором.") +
+            "</p>" +
+            card(related)
+          : groups(i) + personPosts(i));
+      panel.scrollTop = 0;
+    }
+    function draw() {
+      document.body.classList.toggle("editing", editing);
+      if (editing && document.body.classList.contains("searching")) searchMode(false);
+      const ids = editing ? people : nodes.map((_, i) => i).filter(matches);
+      $("#showMap").ariaPressed = String(!asList);
+      $("#showList").ariaPressed = String(asList);
+      tool("#switchView", asList ? "map" : "list", asList ? "Показать карту" : "Показать список");
+      tool("#find", "find", "Поиск");
+      tool("#fit", "fit", "Показать всё");
+      tool("#arrange", "arrange", "Расставить");
+      if (editing) {
+        $("#arrange").textContent = "Готово";
+        $("#arrange").title = "Готово";
+        $("#arrange").setAttribute("aria-label", "Готово");
+      }
+      const query = $("#query").value.trim();
+      $("#find").classList.toggle("active", !!query);
+      $("#bar").hidden = !editing;
+      renderTools();
+      const filtered = !scope[0] || !scope[1] || !scope[2] || !!lens.length;
+      tool(
+        "#filters",
+        "filter",
+        filtered ? "Фильтры включены" : "Фильтры",
+        filtered ? "Фильтры •" : "Фильтры",
+      );
+      $("#filters").classList.toggle("active", filtered);
+      list.hidden = !asList;
+      map.hidden = $("#camera").hidden = asList;
+      magnet.hidden = asList || !point || (!editing && !ids.some((i) => tags[point.tag].ids.includes(i)));
+      // The map shows two sample satellites. Keep the rest searchable in List.
+      const extra = work
+        .slice(2)
+        .filter(
+          (w) => scope[1] && allowed(w.author) && w.title.toLowerCase().includes(query.toLowerCase()),
+        );
+      const shownPosts = posts.filter(
+        (p) => scope[2] && allowed(p.author) && p.title.toLowerCase().includes(query.toLowerCase()),
+      );
+      const more = extra.length + shownPosts.length;
+      const count = ids.length + more;
+      const prefix = mobile.matches && query ? "«" + query + "» · " : "";
+      $("#status").textContent = editing
+        ? "Расстановка · только для вас"
+        : asList
+          ? prefix
+            ? prefix + count
+            : ""
+          : prefix +
+            (!count
+              ? "Нет совпадений"
+              : more
+                ? "На карте " + ids.length + " · ещё " + more + " в списке"
+                : "На карте " + ids.length);
+      $("#moreResults").hidden = editing || asList || !more || !!ids.length;
+      list.style.paddingTop = mobile.matches && query ? "30px" : "";
+      if (asList) {
+        list.innerHTML =
+          ids.map(card).join("") +
+            extra.map((w) => workRow(w, null)).join("") +
+            shownPosts.map(postCard).join("") || "Нет совпадений. Измените поиск или фильтры.";
+        return;
+      }
+      // The panel clips the scene. Only a viewport resize changes its layout.
+      const w = $("main").clientWidth,
+        h = $("main").clientHeight,
+        unit = Math.min(900, w),
+        height = Math.min(720, h - 40);
+      const xy = (u, v) => [
+        w / 2 + ((u - 50) * unit * zoom) / 100,
+        (h - 40) / 2 + ((v - 50) * height * zoom) / 100,
+      ];
+      origin = xy(0, 0);
+      stretch = [(unit * zoom) / 100, (height * zoom) / 100];
+      const pos = nodes.map((n) => xy(n[1], n[2]));
+      if (mobile.matches && zoom === 1) {
+        pos[5][1] = Math.max(54, pos[5][1]);
+        pos[5][0] = Math.max(87, pos[5][0]);
+        pos[1][1] = Math.max(pos[5][1] + 76, pos[1][1]);
+        pos[6][0] = Math.min(w - 78, pos[6][0]);
+        pos[2][1] = Math.min(pos[6][1] - 76, pos[2][1]);
+      }
+      for (const [id, p] of Object.entries(positions)) pos[id] = project(p);
+      if (point) magnetPositions(pos, w, h);
+      if (point || Object.keys(positions).length) clearSatellites(pos, w, h);
+      screenPoints = pos;
+      $("#status").hidden = !editing && !!lens.length && !asList;
+      if (editing)
+        $("#status").textContent = layout
+          ? "Тяните группу для перемещения"
+          : boxMode
+            ? mobile.matches
+              ? "Тап или рамка добавляют · тяните за аватар"
+              : "Рамка добавляет · Alt убирает · правый клик перемещает группу · пробел и мышь двигают карту"
+            : "Тяните карту · тап по человеку меняет выбор";
+      const visible = ids.length ? [0, ...ids] : [];
+      let lines = "",
+        buttons = "";
+      for (const i of visible) {
+        const [name, , , parent, tone] = nodes[i],
+          [x, y] = pos[i],
+          [a, b] = pos[parent];
+        if (i && visible.includes(parent))
+          lines +=
+            '<line class="' +
+            (selected === i || selected === parent ? "active" : "") +
+            '" x1="' +
+            x +
+            '" y1="' +
+            y +
+            '" x2="' +
+            a +
+            '" y2="' +
+            b +
+            '"/>';
+        const peer = selected > 0 && !isRequest(selected);
+        const connection = peer && isRequest(i) && member(work[i - 5], selected);
+        const mutual = connection && together(work[i - 5], selected);
+        const style = mutual
+          ? " joint"
+          : connection
+            ? " own"
+            : peer && i !== selected && i !== 0
+              ? " muted"
+              : "";
+        buttons +=
+          "<button " +
+          (i ? 'data-id="' + i + '"' : "disabled") +
+          ' class="node ' +
+          (isRequest(i) ? "request" : "") +
+          style +
+          (picked.has(i) ? " chosen" : "") +
+          (!editing && i && !allowed(isRequest(i) ? parent : i) ? " outside" : "") +
+          '" aria-pressed="' +
+          (i === selected || picked.has(i)) +
+          '" style="left:' +
+          x +
+          "px;top:" +
+          y +
+          'px">' +
+          (isRequest(i)
+            ? thumb(i) +
+              "<div><small>" +
+              (mutual ? "Вместе с вами" : description(i)) +
+              "</small><div>" +
+              name +
+              "</div></div>"
+            : '<b style="--tone:' + tone + '">' + portrait(i) + "</b><span>" + name + "</span>") +
+          "</button>";
+      }
+      const { paths, labels } = regions(visible, pos);
+      scene.innerHTML =
+        '<svg aria-hidden="true">' +
+        paths +
+        '<g pointer-events="none">' +
+        lines +
+        "</g></svg>" +
+        labels +
+        buttons;
+    }
+
+    // The camera is shared by the graph, tag polygons and magnets. Closing
+    // a preview keeps its final position. A new gesture interrupts the glide.
+    let animation = 0;
+    function setPan(next) {
+      pan = next;
+      scene.style.translate = magnet.style.translate = pan[0] + "px " + pan[1] + "px";
+    }
+    function interrupt() {
+      cancelAnimationFrame(animation);
+    }
+    function glide(next) {
+      cancelAnimationFrame(animation);
+      const from = pan,
+        start = performance.now();
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setPan(next);
+        return;
+      }
+      function tick(time) {
+        const t = Math.min(1, Math.max(0, (time - start) / 260));
+        const eased = t * t * (3 - 2 * t);
+        setPan(next.map((v, i) => from[i] + (v - from[i]) * eased));
+        if (t < 1) animation = requestAnimationFrame(tick);
+      }
+      animation = requestAnimationFrame(tick);
+    }
+    function revealSelection() {
+      if (asList || selected < 1) return;
+      const node = scene.querySelector('[data-id="' + selected + '"]');
+      if (!node) return;
+      const bounds = map.getBoundingClientRect(),
+        box = node.getBoundingClientRect();
+      // Keep the entire label clear of both the panel and floating controls.
+      const margin = 12;
+      const shift = (low, high, min, max) =>
+        low < min ? min + margin - low : high > max ? max - margin - high : 0;
+      const dx = mobile.matches
+        ? (bounds.left + bounds.right - box.left - box.right) / 2
+        : shift(box.left, box.right, bounds.left, bounds.right);
+      let top = bounds.top,
+        bottom = bounds.bottom;
+      for (const id of ["#status", "#camera"]) {
+        const r = $(id).getBoundingClientRect();
+        if (box.left + dx >= r.right || box.right + dx <= r.left) continue;
+        if (id === "#camera") bottom = Math.min(bottom, r.top);
+        else top = Math.max(top, r.bottom);
+      }
+      const dy = mobile.matches
+        ? (bounds.top + bounds.bottom - box.top - box.bottom) / 2
+        : shift(box.top, box.bottom, top, bottom);
+      if (!dx && !dy) return;
+      glide([pan[0] + dx, pan[1] + dy]);
+    }
+    function select(i = -1) {
+      cancelAnimationFrame(animation);
+      selected = i;
+      expanded = false;
+      inspect();
+      draw();
+      if (i > 0) revealSelection();
+    }
+    function fit() {
+      interrupt();
+      setPan([0, 0]);
+      zoom = 1;
+      select();
+    }
+    function edit(enabled) {
+      if (layout) endLayout(false);
+      editing = enabled;
+      if (enabled) {
+        asList = false;
+        boxMode = true;
+      } else picked.clear();
+      select();
+    }
+    document.addEventListener("click", (e) => {
+      if (document.body.classList.contains("searching") && !e.target.closest("header")) searchMode(false);
+      if (suppress) return;
+      const target = e.target.closest("button,[data-tag]");
+      if (target && toolsClick(e, target)) return;
+      if (!target) {
+        if (e.target.closest("#map") && !layout) {
+          if (selected > 0) select();
+          else if (editing && picked.size) {
+            picked.clear();
+            draw();
+          }
+        }
+        return;
+      }
+      if (target.dataset.post !== undefined) {
+        const post = posts[+target.dataset.post];
+        backTo = detail.open ? { view: detail.dataset.view, scroll: detail.scrollTop } : null;
+        modal(
+          post.title,
+          "<small>Пост · Вы получатель</small><p>" + post.text + "</p>" + card(post.author),
+          !!backTo,
+          cover(post.cover),
+        );
+        detail.dataset.view = "post";
+        return;
+      }
+      if (target.dataset.work !== undefined) {
+        openWork(work[+target.dataset.work]);
+        return;
+      }
+      if (target.dataset.id) {
+        if (detail.open) detail.close();
+        const id = +target.dataset.id;
+        if (!layout && (editing || e.ctrlKey || e.shiftKey || e.metaKey)) togglePerson(id);
+        else if (!editing) select(id);
+        return;
+      }
+      switch (target.id) {
+        case "find":
+          searchMode(true);
+          break;
+        case "moreResults":
+        case "switchView":
+          asList = !asList;
+          select();
+          break;
+        case "allWork":
+          showWork();
+          break;
+        case "sharedWork":
+          showWork(true);
+          break;
+        case "returnWork": {
+          const old = backTo;
+          if (old.view === "profile") showDetail();
+          else showWork(old.view === "shared");
+          detail.scrollTop = old.scroll;
+          break;
+        }
+        case "dismiss":
+          detail.close();
+          break;
+        case "arrange":
+          edit(!editing);
+          break;
+        case "showMap":
+        case "showList":
+          editing = false;
+          asList = target.id === "showList";
+          select();
+          break;
+        case "fit":
+          fit();
+          break;
+        case "close":
+          select();
+          break;
+        case "open":
+          if (mobile.matches || !isRequest(selected)) showDetail();
+          else {
+            expanded = true;
+            inspect();
+            draw();
+          }
+          break;
+        case "filters":
+          filters();
+          break;
+        case "cancel":
+          dialog.close();
+          break;
+        case "clear":
+          scope = [true, true, true];
+          lens = [];
+          $("#query").value = "";
+          dialog.close();
+          select();
+          break;
+        case "apply":
+          scope = Array.from(dialog.querySelectorAll("input"), (el) => el.checked);
+          lens = showFilterTags();
+          dialog.close();
+          select();
+          break;
+        case "minus":
+        case "plus":
+          scale(target.id === "minus" ? 0.85 : 1.2);
+          break;
+      }
+    });
+    $("#query").oninput = () => {
+      editing = false;
+      fit();
+    };
+    onkeydown = (e) => {
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "Escape" && layout) {
+        endLayout(false);
+        return;
+      }
+      if (e.target.tagName !== "INPUT") {
+        if (e.code === "Space") {
+          spaceDown = true;
+          if (e.target.tagName !== "BUTTON") e.preventDefault();
+        }
+        if (editing && (e.ctrlKey || e.metaKey) && !layout) {
+          if (e.key.toLowerCase() === "a") {
+            e.preventDefault();
+            selectPeople(people);
+            return;
+          }
+          if (e.key.toLowerCase() === "z") {
+            e.preventDefault();
+            if (e.shiftKey) restore(redoStack, historyStack);
+            else restore(historyStack, redoStack);
+            return;
+          }
+        }
+        if (e.key === "Escape" && picked.size) {
+          picked.clear();
+          draw();
+          return;
+        }
+      }
+      if (document.body.classList.contains("searching") && ["Escape", "Enter"].includes(e.key)) {
+        searchMode(false);
+        return;
+      }
+      if (e.key === "Escape" && !dialog.open && !detail.open) {
+        if (selected > 0) select();
+        else if (editing) edit(false);
+      }
+    };
+    function scale(k) {
+      interrupt();
+      zoom = Math.max(0.65, Math.min(2.4, zoom * k));
+      draw();
+    }
+    map.onwheel = (e) => {
+      e.preventDefault();
+      scale(e.deltaY > 0 ? 0.9 : 1.1);
+    };
+
+    // Map membership, the current filter and the temporary selection are independent.
+    const people = [1, 2, 3, 4, 7, 8];
+    const isRequest = (i) => i === 5 || i === 6;
+    const palette = ["#7850aa", "#176b9b", "#ac5032", "#567827", "#944365"];
+    let tags = [
+      { name: "Друзья", ids: [1, 4, 7] },
+      { name: "Клуб", ids: [2, 3, 8] },
+    ];
+    let lens = [],
+      picked = new Set(),
+      boxMode = true,
+      spaceDown = false,
+      menuTag = 0;
+    let positions = {},
+      redoStack = [],
+      layout = null,
+      screenPoints = [],
+      origin,
+      stretch;
+    const tagPeople = (filter) => people.filter((i) => filter.some((t) => tags[t]?.ids.includes(i)));
+    const allowed = (i) => !lens.length || tagPeople(lens).includes(i);
+    const token = (t) =>
+      "--tag:" + palette[t % palette.length] + ";--wash:" + palette[t % palette.length] + "20";
+    const dot = (t) => '<span class="swatch" style="' + token(t) + '"></span>';
+    const names = (ids) => [...ids].map((i) => nodes[i][0]).join(", ");
+    function snapshot() {
+      return structuredClone({ positions, tags, point });
+    }
+    function save(previous = snapshot()) {
+      historyStack.push(previous);
+      redoStack = [];
+    }
+    function restore(from, to) {
+      if (!from.length) return;
+      to.push(snapshot());
+      ({ positions, tags, point } = from.pop());
+      lens = lens.filter((t) => tags[t]);
+      draw();
+    }
+    function project([u, v]) {
+      return [origin[0] + u * stretch[0], origin[1] + v * stretch[1]];
+    }
+    function world([x, y]) {
+      return [(x - origin[0]) / stretch[0], (y - origin[1]) / stretch[1]];
+    }
+    function screenPoint(i) {
+      return screenPoints[i].map((v, j) => v + pan[j]);
+    }
+    function convex(points) {
+      const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const half = (arr) => {
+        const out = [];
+        for (const p of arr) {
+          while (out.length >= 2 && cross(out.at(-2), out.at(-1), p) <= 0) out.pop();
+          out.push(p);
+        }
+        return out.slice(0, -1);
+      };
+      const sorted = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      return [...half(sorted), ...half(sorted.reverse())];
+    }
+    function regions(visible, pos) {
+      let paths = "",
+        labels = "";
+      const occupied = visible.map((i) => [...pos[i], isRequest(i) ? 84 : 29, 35]);
+      if (point) occupied.push([...pos.at(-1), 60, 24]);
+      const order = tags
+        .map((_, t) => t)
+        .sort((a, b) => Number(lens.includes(a)) - Number(lens.includes(b)));
+      for (const t of order) {
+        const group = tags[t],
+          pts = group.ids.filter((i) => visible.includes(i)).map((i) => pos[i]);
+        if (!pts.length) continue;
+        const color = palette[t % palette.length],
+          active = lens.includes(t);
+        const radius = (mobile.matches ? 32 : 47) * zoom;
+        const hull = convex(pts);
+        const shape =
+          pts.length === 1
+            ? '<circle cx="' + pts[0][0] + '" cy="' + pts[0][1] + '" r="' + radius + '"/>'
+            : '<polygon points="' +
+              hull.join(" ") +
+              '" stroke="' +
+              color +
+              '" stroke-width="' +
+              2 * radius +
+              '" stroke-linejoin="round"/>';
+        paths +=
+          '<g class="hull" data-tag="' +
+          t +
+          '" fill="' +
+          color +
+          '" opacity="' +
+          (active ? 0.31 : lens.length ? 0.045 : 0.15) +
+          '">' +
+          shape +
+          "</g>";
+        if (point?.tag === t) continue;
+        const x = pts.reduce((a, p) => a + p[0], 0) / pts.length,
+          y = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+        const half = group.name.length * 3.8 + 20;
+        const choices = [[x, y]];
+        for (let d = 20; d <= 160; d += 16)
+          for (let k = 0; k < 12; k++)
+            choices.push([x + d * Math.cos((k * Math.PI) / 6), y + d * Math.sin((k * Math.PI) / 6)]);
+        const place = choices.find(
+          ([a, b]) =>
+            a > half &&
+            a < $("main").clientWidth - half &&
+            b > 41 &&
+            b < $("main").clientHeight - 30 &&
+            !occupied.some(([u, v, w, h]) => Math.abs(u - a) < w + half && Math.abs(v - b) < h + 17),
+        );
+        if (!place) continue;
+        const [a, b] = place;
+        occupied.push([a, b, half, 17]);
+        labels +=
+          '<button class="tagName" data-tag="' +
+          t +
+          '" aria-pressed="' +
+          active +
+          '" style="left:' +
+          a +
+          "px;top:" +
+          b +
+          "px;" +
+          token(t) +
+          '">' +
+          group.name +
+          " · " +
+          group.ids.length +
+          "</button>";
+      }
+      return { paths, labels };
+    }
+    function selectPeople(ids) {
+      for (const i of ids) picked.add(i);
+      if (!editing) edit(true);
+      else draw();
+    }
+    function togglePerson(i) {
+      if (!people.includes(i)) return;
+      if (picked.has(i)) picked.delete(i);
+      else picked.add(i);
+      if (!editing) edit(true);
+      else draw();
+    }
+    function showTag(t) {
+      menuTag = t;
+      const tag = tags[t],
+        count = tag.ids.filter((i) => !picked.has(i)).length;
+      const menu = $("#tagMenu");
+      menu.innerHTML =
+        '<div class="row between"><h2>' +
+        dot(t) +
+        tag.name +
+        " · " +
+        tag.ids.length +
+        "</h2><button data-dismiss>Закрыть</button></div><p>" +
+        names(tag.ids) +
+        '</p><div class="row"><button id="pickTag" class="primary" ' +
+        (!count ? "disabled" : "") +
+        ">" +
+        (editing ? "Добавить · " + count : "Выбрать всех") +
+        "</button>" +
+        (!editing ? '<button id="focusTag">Фильтр по тегу</button>' : "") +
+        '</div><div class="row"><button id="place">' +
+        (point?.tag === t ? "Убрать магнит" : "На карту как магнит") +
+        '</button><button id="members">Состав</button></div>';
+      menu.showModal();
+    }
+    function showFilterTags() {
+      const pending = Array.from(
+        $("#tagFilters").querySelectorAll("[aria-pressed=true]"),
+        (e) => +e.dataset.filter,
+      );
+      const count = tagPeople(pending).length;
+      $("#tagSelect").hidden = !count;
+      $("#tagSelect").textContent = "Выбрать на карте · " + count;
+      return pending;
+    }
+    function filters() {
+      dialog.querySelectorAll("input").forEach((el, i) => (el.checked = scope[i]));
+      $("#tagFilters").innerHTML = tags
+        .map(
+          (g, t) =>
+            '<button data-filter="' +
+            t +
+            '" aria-pressed="' +
+            lens.includes(t) +
+            '">' +
+            dot(t) +
+            g.name +
+            " · " +
+            g.ids.length +
+            "</button>",
+        )
+        .join("");
+      showFilterTags();
+      dialog.showModal();
+    }
+    function editTags(t = null) {
+      const menu = $("#tagEdit");
+      const members = t !== null;
+      menu.innerHTML =
+        '<div class="row between"><h2>' +
+        (members ? tags[t].name : "Теги") +
+        "</h2><button data-dismiss>Закрыть</button></div>" +
+        (members
+          ? '<div class="members">' +
+            people
+              .map(
+                (i) =>
+                  '<label><input type="checkbox" value="' +
+                  i +
+                  '" ' +
+                  (tags[t].ids.includes(i) ? "checked" : "") +
+                  ">" +
+                  nodes[i][0] +
+                  "</label>",
+              )
+              .join("") +
+            '</div><button class="primary" id="saveMembers">Сохранить</button>'
+          : "<p>" +
+            (picked.size ? "Выбраны: " + names(picked) : "Добавьте людей в выделение") +
+            "</p>" +
+            tags
+              .map(
+                (tag, k) =>
+                  '<div class="row between"><button data-add="' +
+                  k +
+                  '">' +
+                  dot(k) +
+                  tag.name +
+                  " · " +
+                  tag.ids.length +
+                  " → выбор</button>" +
+                  (picked.size
+                    ? '<button data-assign="' +
+                      k +
+                      '">' +
+                      ([...picked].every((i) => tag.ids.includes(i)) ? "Снять тег" : "Дать тег") +
+                      "</button>"
+                    : "") +
+                  "</div>",
+              )
+              .join("") +
+            (picked.size
+              ? '<form class="row"><input aria-label="Название тега" placeholder="Новый тег" maxlength="14" required><button class="primary">Создать</button></form>'
+              : ""));
+      if (menu.querySelector("form"))
+        menu.querySelector("form").onsubmit = (e) => {
+          e.preventDefault();
+          const input = menu.querySelector("input"),
+            name = input.value.trim();
+          if (!name || tags.some((g) => g.name.toLowerCase() === name.toLowerCase())) {
+            input.setCustomValidity("Введите новое название");
+            input.reportValidity();
+            input.oninput = () => input.setCustomValidity("");
+            return;
+          }
+          save();
+          const text = document.createElement("span");
+          text.textContent = name;
+          tags.push({ name: text.innerHTML, ids: [...picked] });
+          menu.close();
+          draw();
+        };
+      menu.showModal();
+    }
+    function renderTools() {
+      $("#boxMode").title = boxMode ? "Перейти к перемещению карты" : "Перейти к выделению рамкой";
+      $("#arrange").hidden = !!layout;
+      if (point) magnet.style.setProperty("--tag", palette[point.tag % palette.length]);
+      document.querySelector("h1").textContent = editing ? "Выбрано · " + picked.size : "Поле";
+      $("#history").hidden = !editing;
+      $("#undo").disabled = !historyStack.length || !!layout;
+      $("#redo").disabled = !redoStack.length || !!layout;
+      $("#order").disabled = picked.size < 2;
+      $("#boxMode").ariaPressed = String(boxMode);
+      $("#boxMode").textContent = boxMode ? "Рамка" : "Карта";
+      map.classList.toggle("box", editing && boxMode);
+      $("#layoutBar").hidden = !layout;
+      for (const el of $("#bar").children) if (el.id !== "layoutBar") el.hidden = !!layout;
+      $("#lens").hidden =
+        editing || !lens.length || selected > 0 || document.body.classList.contains("searching");
+      if (!$("#lens").hidden) {
+        $("#lens span").innerHTML = lens.map((t) => tags[t].name).join(" + ");
+        $("#pickLens").textContent = "Выбрать всех · " + tagPeople(lens).length;
+      }
+    }
+
+    function rememberPositions(ids = people) {
+      return Object.fromEntries([...ids].map((i) => [i, screenPoints[i].slice()]));
+    }
+    function placeGroup(shape) {
+      const ids = [...picked],
+        n = ids.length;
+      const visible = map.getBoundingClientRect();
+      const w = visible.width,
+        h = visible.height;
+      const scale = +$("#size").value / 100;
+      const turn = (+$("#angle").value * Math.PI) / 180;
+      const centre = layout.centre;
+      const gap = mobile.matches ? 90 : 124;
+      const arc = (+$("#span").value * Math.PI) / 180;
+      const coords = ids.map((i, k) => {
+        const cols = Math.ceil(Math.sqrt(n));
+        const span = shape === "circle" ? (2 * Math.PI * k) / n : arc * (k / (n - 1) - 0.5);
+        const r =
+          shape === "circle"
+            ? Math.max(gap * 0.88, gap / (2 * Math.sin(Math.PI / n)))
+            : Math.max(gap, (gap * (n - 1)) / arc);
+        const x = shape === "grid" ? (k % cols) * gap : shape === "row" ? k * gap : r * Math.sin(span);
+        const y = shape === "grid" ? Math.floor(k / cols) * gap : shape === "row" ? 0 : -r * Math.cos(span);
+        return [
+          (x * Math.cos(turn) - y * Math.sin(turn)) * scale,
+          (x * Math.sin(turn) + y * Math.cos(turn)) * scale,
+        ];
+      });
+      const range = (j) => [Math.min(...coords.map((p) => p[j])), Math.max(...coords.map((p) => p[j]))];
+      const [left, right] = range(0),
+        [top, bottom] = range(1);
+      const ratio = Math.min(
+        1,
+        (w - 82) / Math.max(1, right - left),
+        (h - 108) / Math.max(1, bottom - top),
+      );
+      const offset = (v, a, b, limit, margin) =>
+        Math.max(margin - a * ratio, Math.min(limit - margin - b * ratio, v - ((a + b) * ratio) / 2));
+      const cx = offset(centre[0], left, right, w, 44),
+        cy = offset(centre[1], top, bottom, h, 64);
+      const desired = coords.map(([x, y]) => [cx + x * ratio, cy + y * ratio]);
+      const obstacles = [0, ...people.filter((i) => !picked.has(i))].map(screenPoint);
+      if (point) obstacles.push([...screenPoints.at(-1).map((v, j) => v + pan[j]), 90, 68]);
+      let placed = clearPlaces(
+        desired,
+        obstacles,
+        mobile.matches ? 65 : 76,
+        mobile.matches ? 79 : 94,
+        w,
+        h,
+      );
+      if (shape === "grid" && !turn) {
+        const pitch = Math.max(mobile.matches ? 81 : 96, gap * scale);
+        const available = [];
+        for (let a = w / 2 - Math.floor((w / 2 - 39) / pitch) * pitch; a <= w - 39; a += pitch) {
+          for (let b = h / 2 - Math.floor((h / 2 - 62) / pitch) * pitch; b <= h - 45; b += pitch) {
+            if (obstacles.every(([x, y]) => Math.abs(a - x) > 65 || Math.abs(b - y) > 78))
+              available.push([a, b]);
+          }
+        }
+        const distance = (x, y) => Math.hypot(x - centre[0], y - centre[1]);
+        if (available.length >= ids.length)
+          placed = available
+            .sort((a, b) => distance(...a) - distance(...b))
+            .slice(0, ids.length)
+            .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+      }
+      ids.forEach((i, k) => (positions[i] = world(placed[k].map((v, j) => v - pan[j]))));
+      draw();
+    }
+    function startLayout(shape) {
+      const centres = [...picked].map(screenPoint);
+      layout = {
+        shape,
+        before: snapshot(),
+        centre: [0, 1].map((j) => centres.reduce((sum, p) => sum + p[j], 0) / centres.length),
+      };
+      $("#span").parentElement.hidden = shape !== "arc";
+      $("#span").value = 180;
+      $("#size").value = 100;
+      $("#angle").value = shape === "row" && mobile.matches ? 90 : 0;
+      placeGroup(shape);
+    }
+    function endLayout(apply) {
+      if (!layout) return;
+      if (apply) save(layout.before);
+      else positions = layout.before.positions;
+      layout = null;
+      draw();
+    }
+    for (const input of ["#size", "#angle", "#span"]) $(input).oninput = () => placeGroup(layout.shape);
+    function magnetMove(target) {
+      save();
+      if (point) for (const i of tags[point.tag].ids) delete positions[i];
+      point = target;
+      if (point) for (const i of tags[point.tag].ids) delete positions[i];
+      draw();
+    }
+    function toolsClick(e, target) {
+      const d = target.dataset;
+      if (d.dismiss !== undefined) {
+        target.closest("dialog").close();
+        return true;
+      }
+      if (d.filter !== undefined) {
+        target.ariaPressed = String(target.ariaPressed !== "true");
+        showFilterTags();
+        return true;
+      }
+      if (d.tag !== undefined) {
+        if (layout) return true;
+        if (e.shiftKey || e.ctrlKey || e.metaKey || editing) selectPeople(tags[+d.tag].ids);
+        else showTag(+d.tag);
+        return true;
+      }
+      if (d.shape) {
+        $("#arrangements").close();
+        startLayout(d.shape);
+        return true;
+      }
+      if (d.add !== undefined) {
+        $("#tagEdit").close();
+        selectPeople(tags[+d.add].ids);
+        return true;
+      }
+      if (d.assign !== undefined) {
+        const tag = tags[+d.assign];
+        save();
+        tag.ids = [...picked].every((i) => tag.ids.includes(i))
+          ? tag.ids.filter((i) => !picked.has(i))
+          : [...new Set([...tag.ids, ...picked])];
+        if (point && !tags[point.tag].ids.length) point = null;
+        $("#tagEdit").close();
+        draw();
+        return true;
+      }
+      switch (target.id) {
+        case "members":
+          $("#tagMenu").close();
+          editTags(menuTag);
+          break;
+        case "saveMembers":
+          save();
+          tags[menuTag].ids = Array.from(
+            document.querySelectorAll("#tagEdit input:checked"),
+            (el) => +el.value,
+          );
+          if (!tags[menuTag].ids.length && point?.tag === menuTag) point = null;
+          $("#tagEdit").close();
+          draw();
+          break;
+        case "focusTag":
+          $("#tagMenu").close();
+          lens = [menuTag];
+          select();
+          break;
+        case "pickTag":
+          $("#tagMenu").close();
+          selectPeople(tags[menuTag].ids);
+          break;
+        case "pickLens":
+          selectPeople(tagPeople(lens));
+          break;
+        case "clearLens":
+          lens = [];
+          draw();
+          break;
+        case "tagSelect":
+          dialog.close();
+          selectPeople(tagPeople(showFilterTags()));
+          break;
+        case "editTags":
+          editTags();
+          break;
+        case "boxMode":
+          boxMode = !boxMode;
+          draw();
+          break;
+        case "order":
+          $("#who").textContent = names(picked);
+          $("#arrangements").showModal();
+          break;
+        case "applyLayout":
+          endLayout(true);
+          break;
+        case "cancelLayout":
+          endLayout(false);
+          break;
+        case "undo":
+          restore(historyStack, redoStack);
+          break;
+        case "redo":
+          restore(redoStack, historyStack);
+          break;
+        case "place":
+          $("#tagMenu").close();
+          magnetMove(
+            point?.tag === menuTag
+              ? null
+              : {
+                  tag: menuTag,
+                  centre: world([map.clientWidth / 2 - pan[0], map.clientHeight / 2 - pan[1]]),
+                },
+          );
+          break;
+        case "magnet":
+          showTag(point.tag);
+          break;
+        default:
+          return false;
+      }
+      return true;
+    }
+    let drag = null,
+      suppress = false;
+    function startDrag(e) {
+      if (!e.isPrimary || e.button > 1) return;
+      const node = e.target.closest(".node");
+      const person = Number(node?.dataset.id);
+      const chip = e.target.closest(".tagName");
+      const mode =
+        spaceDown || e.button === 1
+          ? "pan"
+          : chip && !editing
+            ? "tag"
+            : e.currentTarget === magnet
+              ? "magnet"
+              : editing && people.includes(person)
+                ? "move"
+                : node
+                  ? null
+                  : (editing && boxMode) || e.shiftKey || (!editing && e.pointerType === "mouse")
+                    ? "box"
+                    : "pan";
+      if (!mode || (layout && mode === "magnet")) return;
+      interrupt();
+      drag = {
+        x: e.clientX,
+        y: e.clientY,
+        el: e.currentTarget,
+        mode,
+        person,
+        tag: chip ? Number(chip.dataset.tag) : null,
+        pan,
+        before: snapshot(),
+        selection: new Set(picked),
+        erase: e.altKey,
+      };
+      if (e.button === 1) e.preventDefault();
+    }
+    function dragUpdate(e) {
+      const g = drag;
+      if (!g || !e.isPrimary) return;
+      const dx = e.clientX - g.x,
+        dy = e.clientY - g.y;
+      if (!g.started && Math.hypot(dx, dy) < 6) return;
+      if (!g.started) {
+        if (!g.el.hasPointerCapture(e.pointerId) && !e.buttons && e.pointerType === "mouse") {
+          drag = null;
+          return;
+        }
+        g.started = true;
+        g.el.setPointerCapture(e.pointerId);
+        if (g.mode === "move") {
+          if (!picked.has(g.person) && !layout) picked.add(g.person);
+          g.original = rememberPositions(picked);
+        }
+      }
+      if (g.mode === "pan") {
+        setPan([g.pan[0] + dx, g.pan[1] + dy]);
+        return;
+      }
+      if (g.mode === "tag") {
+        const b = map.getBoundingClientRect();
+        const centre = world([e.clientX - b.left - pan[0], e.clientY - b.top - pan[1]]);
+        if (!point || point.tag !== g.tag) for (const id of tags[g.tag].ids) delete positions[id];
+        point = { tag: g.tag, centre };
+        draw();
+        return;
+      }
+      if (g.mode === "magnet") {
+        const src = project(g.before.point.centre);
+        point = { tag: point.tag, centre: world([src[0] + dx, src[1] + dy]) };
+        draw();
+        return;
+      }
+      if (g.mode === "move") {
+        for (const [id, p] of Object.entries(g.original)) positions[id] = world([p[0] + dx, p[1] + dy]);
+        draw();
+        return;
+      }
+      if (layout) return;
+      const r = map.getBoundingClientRect(),
+        x = Math.min(g.x, e.clientX) - r.left,
+        y = Math.min(g.y, e.clientY) - r.top;
+      const box = $("#box");
+      box.hidden = false;
+      Object.assign(box.style, {
+        left: x + "px",
+        top: y + "px",
+        width: Math.abs(dx) + "px",
+        height: Math.abs(dy) + "px",
+      });
+      picked = new Set(g.selection);
+      for (const i of people) {
+        const [a, b] = screenPoint(i);
+        if (
+          scene.querySelector('[data-id="' + i + '"]') &&
+          a >= x &&
+          a <= x + Math.abs(dx) &&
+          b >= y &&
+          b <= y + Math.abs(dy)
+        ) {
+          if (g.erase) picked.delete(i);
+          else picked.add(i);
+        }
+      }
+      draw();
+    }
+    function finishDrag(e) {
+      const g = drag;
+      if (!g) return;
+      drag = null;
+      $("#box").hidden = true;
+      if (!g.started) return;
+      suppress = true;
+      setTimeout(() => (suppress = false), 0);
+      const bounds = map.getBoundingClientRect();
+      if (
+        e.type === "pointercancel" ||
+        (["tag", "magnet"].includes(g.mode) &&
+          (e.clientX < bounds.left ||
+            e.clientY < bounds.top ||
+            e.clientX > bounds.right ||
+            e.clientY > bounds.bottom))
+      ) {
+        positions = g.before.positions;
+        point = g.before.point;
+        picked = g.selection;
+        draw();
+        return;
+      }
+      if (g.mode === "box" && picked.size && !editing) edit(true);
+      if (g.mode === "move" && layout)
+        layout.centre = layout.centre.map((v, j) => v + (j ? e.clientY - g.y : e.clientX - g.x));
+      else if (g.mode === "move" || g.mode === "magnet" || g.mode === "tag") save(g.before);
+      renderTools();
+    }
+    for (const el of [map, magnet]) el.addEventListener("pointerdown", startDrag);
+    window.addEventListener("pointermove", dragUpdate);
+    window.addEventListener("pointerup", finishDrag);
+    window.addEventListener("pointercancel", finishDrag);
+
+    onkeyup = (e) => {
+      if (e.code === "Space") spaceDown = false;
+    };
+    onblur = () => (spaceDown = false);
+    map.oncontextmenu = (e) => {
+      if (!editing || !picked.size || layout) return;
+      e.preventDefault();
+      const r = map.getBoundingClientRect();
+      const pts = [...picked].map(screenPoint);
+      const delta = [e.clientX - r.left, e.clientY - r.top].map(
+        (v, j) => v - pts.reduce((a, p) => a + p[j], 0) / pts.length,
+      );
+      save();
+      for (const i of picked) positions[i] = world(screenPoints[i].map((v, j) => v + delta[j]));
+      draw();
+    };
+
+    // Preserve rigid formations first. In tight spaces, reserve the nearest
+    // free place for each avatar instead of obscuring an unselected person.
+    function clearPlaces(targets, occupied, padX, padY, w, h) {
+      const loX = 39,
+        hiX = w - 39,
+        loY = 62,
+        hiY = h - 46;
+      const hits = ([x, y], boxes) =>
+        boxes.some(([a, b, dx = padX, dy = padY]) => Math.abs(a - x) < dx && Math.abs(b - y) < dy);
+      const fits = (ps) =>
+        ps.every(
+          ([x, y], i) =>
+            x >= loX &&
+            x <= hiX &&
+            y >= loY &&
+            y <= hiY &&
+            !hits([x, y], occupied) &&
+            !hits([x, y], ps.slice(0, i)),
+        );
+      if (fits(targets)) return targets;
+      const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+      const mid = targets.reduce(
+        (m, p) => [m[0] + p[0] / targets.length, m[1] + p[1] / targets.length],
+        [0, 0],
+      );
+      let best = Infinity,
+        solution = null;
+      for (const factor of [1, 0.93, 1.08, 0.85, 1.16]) {
+        const ps = targets.map((p) => p.map((v, j) => mid[j] + (v - mid[j]) * factor));
+        if (ps.some((p, i) => hits(p, ps.slice(0, i)))) continue;
+        const xs = ps.map((p) => p[0]),
+          ys = ps.map((p) => p[1]);
+        const x0 = loX - Math.min(...xs),
+          x1 = hiX - Math.max(...xs),
+          y0 = loY - Math.min(...ys),
+          y1 = hiY - Math.max(...ys);
+        if (x0 > x1 || y0 > y1) continue;
+        const candidates = (lo, hi) => [
+          clamp(0, lo, hi),
+          hi,
+          ...Array.from({ length: Math.min(100, Math.ceil((hi - lo) / 6)) }, (_, j) => lo + j * 6),
+        ];
+        for (const dx of candidates(x0, x1))
+          for (const dy of candidates(y0, y1)) {
+            const score = dx * dx + dy * dy + Math.abs(factor - 1) * 18000;
+            if (score >= best) continue;
+            const proposal = ps.map(([x, y]) => [x + dx, y + dy]);
+            if (fits(proposal)) {
+              solution = proposal;
+              best = score;
+            }
+          }
+      }
+      if (solution) return solution;
+      const taken = occupied.slice();
+      return targets.map(([x, y]) => {
+        let best = Infinity,
+          place = [clamp(x, loX, hiX), clamp(y, loY, hiY)];
+        for (let a = loX; a <= hiX; a += 6)
+          for (let b = loY; b <= hiY; b += 6) {
+            const cost = (a - x) ** 2 + (b - y) ** 2;
+            if (cost < best && !hits([a, b], taken)) {
+              best = cost;
+              place = [a, b];
+            }
+          }
+        taken.push(place);
+        return place;
+      });
+    }
+    function clearSatellites(pos, w, h) {
+      const occupied = [0, ...people].map((i) => pos[i]);
+      if (point) occupied.push([...pos.at(-1), 60]);
+      for (const id of [5, 6]) {
+        const width = id === 5 ? 84 : 66;
+        const [x, y] = pos[id];
+        const clear = (a, b) =>
+          occupied.every(([u, v, half = 28]) => Math.abs(a - u) >= width + half || Math.abs(b - v) >= 65);
+        if (!clear(x, y)) {
+          let best = Infinity;
+          for (let a = width; a < w - width + 1; a += 5)
+            for (let b = 48; b < h - 26; b += 5) {
+              const distance = (x - a) ** 2 + (y - b) ** 2;
+              if (distance < best && clear(a, b) && !(a < width + 58 && b > h - 92)) {
+                best = distance;
+                pos[id] = [a, b];
+              }
+            }
+        }
+        occupied.push([...pos[id], width - 5]);
+      }
+    }
+    function magnetPositions(pos, w, h) {
+      const [x, y] = project(point.centre);
+      const members = tags[point.tag].ids;
+      if (!members.length) return;
+      const reach = (mobile.matches ? 99 : 146) * zoom;
+      const wanted = members.map((id, j) => {
+        const angle = (j / members.length) * 2 * Math.PI - Math.PI / 2;
+        return [x + Math.cos(angle) * reach, y + Math.sin(angle) * reach];
+      });
+      const occupied = [0, ...people.filter((i) => !members.includes(i))].map((i) => pos[i]);
+      const label = clearPlaces([[x, y]], occupied, 88, 64, w, h)[0];
+      const placed = clearPlaces(
+        wanted,
+        [...occupied, [...label, 87, 62], [w - 78, h - 65, 96, 76], [85, 54, 115, 68]],
+        66,
+        80,
+        w,
+        h,
+      );
+      members.forEach((id, j) => (pos[id] = placed[j]));
+      pos.push(label);
+      magnet.style.left = label[0] + "px";
+      magnet.style.top = label[1] + "px";
+      magnet.innerHTML = tags[point.tag].name + " · " + members.length;
+    }
+
+    mobile.onchange = () => {
+      searchMode(false);
+      detail.close();
+      inspect();
+      draw();
+    };
+    onresize = () => {
+      cancelAnimationFrame(animation);
+      draw();
+      revealSelection();
+    };
+    draw();
+  </script>
+</html>

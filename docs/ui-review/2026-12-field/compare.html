@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>
+    Поле · Что меняется
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 900px;
+      margin: auto;
+      padding: 16px;
+      background: #f3f6f5;
+      color: #193337;
+      font: 16px/1.5 system-ui;
+    }
+    header,
+    nav,
+    section {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    nav {
+      justify-content: flex-start;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: 23px;
+    }
+    a {
+      color: #116a61;
+    }
+    button {
+      font: inherit;
+      cursor: pointer;
+      background: white;
+      color: inherit;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 12px;
+    }
+    button[aria-pressed="true"] {
+      color: white;
+      background: #116a61;
+    }
+    figure {
+      margin: 0;
+      width: 49%;
+      text-align: center;
+    }
+    img {
+      display: block;
+      width: 100%;
+      max-width: 375px;
+      margin: auto;
+      max-height: 68vh;
+      object-fit: contain;
+    }
+    figcaption {
+      font-weight: 600;
+      margin: 8px;
+    }
+    article {
+      min-height: 110px;
+    }
+    small {
+      color: #48645f;
+    }
+    p {
+      margin: 12px 0;
+    }
+  </style>
+  <header>
+    <h1>Поле на телефоне</h1>
+    <a href="field.html">Открыть макет ↗</a>
+  </header>
+  <nav><button>Обзор</button><button>Человек</button><button>Теги</button><button>Рамка</button><button>Порядок</button><button>Магнит</button></nav>
+  <article>
+    <p></p>
+    <small></small>
+  </article>
+  <section>
+    <figure>
+      <figcaption>До исправлений</figcaption>
+      <img alt="Исходный экран" />
+    </figure>
+    <figure>
+      <figcaption>Макет</figcaption>
+      <img alt="Предложение" />
+    </figure>
+  </section>
+  <p>
+    <small
+      >Оба экрана 375 × 667. Данные в примерах разные. В макете нижняя навигация занимает 76 пикселей с разделителем. Для карты остаётся 534 пикселя по высоте.</small
+    >
+  </p>
+  <script>
+    const data = [
+      [
+        "m-mobileFit",
+        "concept/375home",
+        "Два ряда переключателей и подсказка конкурируют с графом. Лупа открывает поиск. Тап по карте скрывает строку и сохраняет запрос. Переключение вида, фильтры и расстановка занимают по одной кнопке. Цветные полигоны показывают группы прямо на карте.",
+        "Что проверить — удаётся ли найти нужный фильтр и понять, почему часть объектов скрыта?",
+      ],
+      [
+        "m-mPerson",
+        "concept/375lena",
+        "Чтобы узнать, чем занят человек, приходилось раскрывать и прокручивать панель. Теперь короткая карточка показывает общее дело и число доступных запросов. Профиль открывается по аватару. На телефоне выбранный объект плавно перемещается в центр карты над карточкой. Масштаб сохраняется. При закрытии карта остаётся на месте. Прокручивать можно только подробности в отдельном окне.",
+        "Что проверить — можно ли открыть запрос Лены, затем вернуться к ней, сохранив ориентир на карте?",
+      ],
+      [
+        "m-mFilter",
+        "concept/375tagfilter",
+        "Можно выбрать несколько личных тегов. В списке останутся совпадения. На карте остальные люди побледнеют, но их по-прежнему можно добавить к выбору.",
+        "Что проверить — понятно ли, чем «Применить» отличается от «Выбрать на карте»?",
+      ],
+      [
+        "m-arrTaps",
+        "concept/375marquee",
+        "Трое друзей уже выбраны. Рамкой добавляем ещё двоих из клуба. Тап по человеку меняет только его выделение.",
+        "Что проверить — удаётся ли добавить людей за пределами группы, сохранив прежний выбор?",
+      ],
+      [
+        "m-mobileArrange",
+        "concept/375circle",
+        "В меню «Порядок» можно собрать выбранных людей в ряд, сетку, круг или сектор. Результат виден до применения.",
+        "Что проверить — получается ли передвинуть всю группу и отменить пробную расстановку?",
+      ],
+      [
+        "m-magWait",
+        "concept/375placed",
+        "Раньше нужно было догадаться об удержании. После размещения меню могло оказаться за экраном. В приложении оба дефекта уже исправлены в рабочей ветке. Макет дополнительно показывает состав группы, кнопку размещения и отмену.",
+        "Что проверить — догадается ли человек перетащить подпись тега и поймёт ли, что меняется только его карта?",
+      ],
+    ];
+    const buttons = [...document.querySelectorAll("button")];
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          buttons.forEach((x) => (x.ariaPressed = String(x === b)));
+          document.querySelectorAll("img").forEach((img, j) => (img.src = data[i][j] + ".png"));
+          document.querySelector("p").textContent = data[i][2];
+          document.querySelector("small").textContent = data[i][3];
+        }),
+    );
+    buttons[0].click();
+  </script>
+</html>

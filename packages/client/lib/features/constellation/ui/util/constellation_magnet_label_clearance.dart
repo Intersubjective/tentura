@@ -14,8 +14,12 @@ Rect clearMagnetOfLabels(
   final obstacles = [for (final label in labels) label.inflate(gap)];
   bool clear(Rect r) => !obstacles.any(r.overlaps);
 
+  // A dropped magnet may be clear of nodes but partly outside the map.
+  // Keep the whole control reachable while its anchor is in view. Panning
+  // the anchor offscreen must still take its label with it.
+  final keepInside = fittedViewport != null || bounds.contains(wanted.center);
   var limit = fittedViewport ?? bounds;
-  if (fittedViewport != null) {
+  if (keepInside) {
     // An oversized control can still fit on the other axis.
     limit = Rect.fromLTRB(
       wanted.width > limit.width ? wanted.left : limit.left,
@@ -29,16 +33,16 @@ Rect clearMagnetOfLabels(
       r.top >= limit.top &&
       r.right <= limit.right &&
       r.bottom <= limit.bottom;
-  if ((fittedViewport == null || inside(wanted)) && clear(wanted)) {
+  if ((!keepInside || inside(wanted)) && clear(wanted)) {
     return wanted;
   }
 
   // Each step is also tried pulled back onto the map, so a label near the map
   // edge still leaves a clear spot that is fully visible.
-  final candidatesFrom = fittedViewport == null
+  final candidatesFrom = !keepInside
       ? obstacles.where(wanted.overlaps)
       : obstacles.where(limit.overlaps);
-  final fittedPosition = fittedViewport == null ? null : _within(wanted, limit);
+  final fittedPosition = keepInside ? _within(wanted, limit) : null;
   final candidates = <Rect>[
     ?fittedPosition,
     for (final o in candidatesFrom)
@@ -53,7 +57,7 @@ Rect clearMagnetOfLabels(
   for (final candidate in candidates) {
     if (inside(candidate) && clear(candidate)) return candidate;
   }
-  // Fit-all keeps the control accessible even if no clear spot fits.
+  // Keep the menu accessible even if no clear spot fits.
   if (fittedPosition != null) return fittedPosition;
   for (final candidate in candidates) {
     if (clear(candidate)) return candidate;

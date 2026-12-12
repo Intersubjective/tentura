@@ -13,6 +13,7 @@ import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_tag_lens_body_harness.dart';
+import '../../support/phone_surface.dart';
 
 Finder _chip(String name) => find.descendant(
   of: find.byType(ConstellationTagRow),
@@ -163,6 +164,80 @@ ConstellationField _withPinnedBob() {
 
 void main() {
   group('own tag magnets on the Field', () {
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      testWidgets('direct drag places and moves a magnet with ${kind.name}', (
+        tester,
+      ) async {
+        final phone = kind == PointerDeviceKind.touch;
+        if (phone) await usePhoneSurface(tester);
+        final body = await mountTagLensBody(
+          tester,
+          locale: Locale(phone ? 'ru' : 'en'),
+          surfaceSize: phone ? kPhoneSurface : const Size(1440, 900),
+        );
+        const name = 'Neighbour';
+        final map = tester.getRect(_map());
+        Future<void> drag(Finder from, Offset to) async {
+          final start = tester.getCenter(from);
+          final target = body.field.graphController.globalToScene(to)!;
+          final gesture = await tester.startGesture(start, kind: kind);
+          for (var i = 1; i <= 12; i++) {
+            await gesture.moveTo(Offset.lerp(start, to, i / 12)!);
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await gesture.up();
+          await _drift(tester);
+          expect(body.field.tagMagnets[tagLensNeighbour.id], target);
+          expect(body.field.tagMagnets, hasLength(1));
+          expect(body.lens.state.isEmpty, isTrue);
+          _expectMagnet(tester, name);
+        }
+
+        await drag(_chip(name), map.center);
+        await drag(_magnet(name), map.topLeft + const Offset(125, 110));
+        expect(body.rig.repository.appliedOps, isEmpty);
+      });
+    }
+
+    testWidgets('horizontal swipes scroll tags without placing a magnet', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final body = await mountTagLensBody(
+        tester,
+        locale: const Locale('ru'),
+        surfaceSize: kPhoneSurface,
+      );
+      final chip = _chip('Neighbour');
+      final before = tester.getCenter(chip);
+      await tester.drag(chip, const Offset(-110, 0));
+      await settleTagLensBody(tester);
+      expect(tester.getCenter(chip).dx, lessThan(before.dx));
+      expect(body.field.tagMagnets, isEmpty);
+    });
+
+    testWidgets('phone drop near the edge keeps the magnet menu reachable', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final body = await mountTagLensBody(
+        tester,
+        locale: const Locale('ru'),
+        surfaceSize: kPhoneSurface,
+      );
+      final map = tester.getRect(_map());
+      final target = Offset(map.right - 8, map.center.dy);
+      await _dropTag(tester, body, 'Neighbour', target);
+      _expectMagnet(tester, 'Neighbour');
+      final remove = find.byTooltip('Убрать');
+      expect(remove.hitTestable(), findsOneWidget);
+      await tester.tap(remove);
+      await settleTagLensBody(tester);
+      await tester.tap(find.text('Убрать').last);
+      await settleTagLensBody(tester);
+      expect(body.field.tagMagnets, isEmpty);
+    });
+
     testWidgets('dropping an own tag creates a label at the drop position', (
       tester,
     ) async {

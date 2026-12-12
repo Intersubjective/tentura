@@ -11,8 +11,10 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/util/field_topo_contours.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_topo_backdrop.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_hull_layer.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_tag_lens_body_harness.dart';
+import '../../support/phone_surface.dart';
 
 class _Camera extends ChangeNotifier {
   double scale = 1;
@@ -161,6 +163,40 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(ConstellationFieldTopoBackdrop.debugPaintCount, paints);
+    });
+
+    // Run on Chrome as well as the VM. CanvasKit transfers image ownership
+    // to ImageShader and asserts if the cache disposes the same handle again.
+    testWidgets('evicts zoom tiles and releases the remaining tiles on exit', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final camera = _Camera();
+      addTearDown(camera.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: ConstellationFieldTopoBackdrop(
+            camera: camera,
+            cameraScale: () => camera.scale,
+          ),
+        ),
+      );
+      await _settle(tester);
+      final initial = _painter(tester).shader!;
+      for (final scale in [0.6, 0.3]) {
+        camera.zoomTo(scale);
+        await _settle(tester);
+      }
+      expect(initial.debugDisposed, isTrue);
+      final last = _painter(tester).shader!;
+      expect(last.debugDisposed, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(last.debugDisposed, isTrue);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('fades out at far overview zoom', (tester) async {
