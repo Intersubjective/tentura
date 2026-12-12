@@ -8483,6 +8483,10 @@
   "@postBudClosePost": {
     "description": "Checkbox in the bud invite step."
   },
+  "postCloseForbiddenError": "Only the author of the post can close it",
+  "@postCloseForbiddenError": {
+    "description": "Error when someone other than the Post author tries to close the Post."
+  },
   "postBudDiscoverableWarning": "Only the post's members saw the post. If you make the request visible to everyone, others will see it too.",
   "@postBudDiscoverableWarning": {
     "description": "Warning under the discoverability control of the bud form."

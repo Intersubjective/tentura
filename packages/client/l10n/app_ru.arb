@@ -6263,6 +6263,7 @@
   },
   "postBudInviteNoteHint": "Почему зовёте (необязательно)",
   "postBudClosePost": "Закрыть пост и продолжить в запросе",
+  "postCloseForbiddenError": "Закрыть пост может только его автор",
   "postBudDiscoverableWarning": "Пост видели только его участники. Если сделать запрос видимым для всех, его увидят и другие.",
   "postBudForwardingWarning": "В посте пересылка была выключена. Запрос можно пересылать.",
   "postBudNotInvitedSnack": "Не удалось позвать: {names}",
