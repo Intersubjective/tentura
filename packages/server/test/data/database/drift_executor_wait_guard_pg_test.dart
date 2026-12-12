@@ -50,6 +50,15 @@ Future<void> main() async {
     return rows.first.first! as int;
   }
 
+  // DROP DATABASE broadcasts a process barrier even to other databases.
+  // While handling it, a backend can still be idle in transaction but briefly
+  // report no ClientRead wait. Keep lifecycle DDL outside the tests that assert
+  // the exact socket wait, without changing the guard's diagnostic snapshot.
+  Future<void> Function() withoutLifecycleSignals(
+    Future<void> Function() body,
+  ) =>
+      () => withDisposablePgLifecycleLock(target.adminEnv, body);
+
   Future<bool> backendGone(int pid) async {
     final clock = Stopwatch()..start();
     while (clock.elapsed < const Duration(seconds: 3)) {
@@ -76,7 +85,7 @@ Future<void> main() async {
   group('database activity snapshot', () {
     test(
       'lists only the test database, with state, wait event and last query',
-      () async {
+      withoutLifecycleSignals(() async {
         final connection = await openConnection();
         final pid = await backendPid(connection);
         await connection.execute('BEGIN');
@@ -104,7 +113,7 @@ Future<void> main() async {
           reason: 'the admin probe must not report itself',
         );
         await connection.execute('ROLLBACK');
-      },
+      }),
     );
 
     test('reports the lock a blocked backend is waiting on', () async {
@@ -142,7 +151,7 @@ Future<void> main() async {
     test(
       'a statement sent to the root executor while a transaction holds it '
       'fails within seconds with the scope stack and backend activity',
-      () async {
+      withoutLifecycleSignals(() async {
         final connection = await openConnection();
         final pid = await backendPid(connection);
         final guard = DbWaitGuard.forTarget(target, deadline: _deadline);
@@ -189,14 +198,14 @@ Future<void> main() async {
         );
         expect(timeout.toString(), contains(_previousStatement));
         expect(await backendGone(pid), isTrue);
-      },
+      }),
       timeout: _guardTestTimeout,
     );
 
     test(
       'a statement sent to a transaction executor while its savepoint holds '
       'it fails within seconds and the stack shows both levels',
-      () async {
+      withoutLifecycleSignals(() async {
         final connection = await openConnection();
         final pid = await backendPid(connection);
         final guard = DbWaitGuard.forTarget(target, deadline: _deadline);
@@ -247,7 +256,7 @@ Future<void> main() async {
         );
         expect(timeout.toString().toUpperCase(), contains('SAVEPOINT'));
         expect(await backendGone(pid), isTrue);
-      },
+      }),
       timeout: _guardTestTimeout,
     );
 
@@ -352,7 +361,7 @@ Future<void> main() async {
     test(
       'dumps the scope stack and backend activity once while the action is '
       'still running, then lets it finish',
-      () async {
+      withoutLifecycleSignals(() async {
         final connection = await openConnection();
         final guard = DbWaitGuard.forTarget(
           target,
@@ -392,7 +401,7 @@ Future<void> main() async {
           hasLength(1),
           reason: 'one dump per guarded action',
         );
-      },
+      }),
       timeout: const Timeout(Duration(seconds: 30)),
     );
 
