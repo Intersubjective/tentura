@@ -497,6 +497,12 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
         );
       }
     },
+    'phantom contacts set' => () => phantoms.phantomContactsSet(
+      ownerId: owner,
+      id: phantom,
+      emails: const ['neighbour@example.com'],
+      keepContacts: false,
+    ),
     'phantom capability label set' => () async {
       await phantoms.setCapabilityLabels(
         ownerId: owner,

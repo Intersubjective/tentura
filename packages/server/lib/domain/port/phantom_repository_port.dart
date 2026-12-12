@@ -84,11 +84,18 @@ abstract interface class PhantomRepositoryPort {
     ConstellationAnchorPosition? position,
   });
 
+  Future<({String name, String? emoji})?> lockOwnedProfile(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+  );
+
   Future<String?> findImportedPerson(
     OwnerGraphScope scope,
     String ownerId,
-    List<String> normalizedEmails,
-  );
+    List<String> normalizedEmails, {
+    String? phantomId,
+  });
 
   Future<void> saveImportedContactPoints(
     OwnerGraphScope scope, {

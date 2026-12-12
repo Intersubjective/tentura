@@ -28,6 +28,34 @@ final class McpPrivateWriteRefusal implements Exception {
   final Map<String, Object?> output;
 }
 
+/// Private tools claim the same lease and replay the same audit result, but
+/// each supplies its own domain transaction(s) through commitChunk.
+Future<AgentOperationResult> runMcpPrivateWrite(
+  AgentOperationPort operations,
+  AgentOperationKey key,
+  Map<String, Object?> arguments,
+  Future<AgentOperationResult> Function(AgentOperationAcquired) write,
+) async {
+  final claim = await operations.claim(key, arguments);
+  switch (claim) {
+    case AgentOperationAcquired():
+      final result = await write(claim);
+      await operations.complete(key, claim.fence, result);
+      return result;
+    case AgentOperationDone(:final result):
+      return result;
+    case AgentOperationInProgress(:final retryAfterSeconds):
+      throw McpPrivateWriteRefusal({
+        'code': 'operation_in_progress',
+        'retry_after_seconds': retryAfterSeconds,
+      });
+    case AgentOperationIdReused():
+      throw const McpPrivateWriteRefusal({'code': 'operation_id_reused'});
+    case AgentOperationAwaitingConfirmation():
+      throw StateError('Private writes cannot require confirmation');
+  }
+}
+
 /// Adapts the two wire confirmation formats to the same operation claim.
 final class McpToolCall {
   McpToolCall(

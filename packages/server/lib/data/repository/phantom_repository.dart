@@ -268,11 +268,32 @@ VALUES ($1, true) ON CONFLICT (viewer_id) DO NOTHING
   }
 
   @override
+  Future<({String name, String? emoji})?> lockOwnedProfile(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final row = await _database
+        .customSelect(
+          r'SELECT display_name, emoji FROM public.phantom WHERE id = $1 AND owner_id = $2 FOR UPDATE',
+          variables: [Variable.withString(id), Variable.withString(ownerId)],
+        )
+        .getSingleOrNull();
+    if (row == null) return null;
+    return (
+      name: row.read<String>('display_name'),
+      emoji: row.readNullable<String>('emoji'),
+    );
+  }
+
+  @override
   Future<String?> findImportedPerson(
     OwnerGraphScope scope,
     String ownerId,
-    List<String> normalizedEmails,
-  ) async {
+    List<String> normalizedEmails, {
+    String? phantomId,
+  }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     final hashes = [
       for (final email in normalizedEmails)
@@ -287,13 +308,14 @@ VALUES ($1, true) ON CONFLICT (viewer_id) DO NOTHING
 SELECT p.id
 $phantomEmailMatchRowsSql
 JOIN public.phantom p ON p.id = contact.phantom_id
-WHERE p.owner_id = \$3 AND p.merged_at IS NULL
+WHERE p.owner_id = \$3 AND ${phantomId == null ? 'p.merged_at IS NULL' : r'p.id = $4'}
 ORDER BY p.id LIMIT 1
 ''',
           variables: [
             for (final parameter in emailMatchParameters(hashes))
               Variable(parameter),
             Variable.withString(ownerId),
+            if (phantomId != null) Variable.withString(phantomId),
           ],
         )
         .getSingleOrNull();

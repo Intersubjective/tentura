@@ -617,6 +617,47 @@ final class PhantomCase {
     }
   }
 
+  /// Append contact points without looking up accounts or spending checks.
+  Future<void> phantomContactsSet({
+    required String ownerId,
+    required String id,
+    required List<String> emails,
+    required bool keepContacts,
+  }) {
+    final normalized = emails.map(normalizeAuthEmail).toSet();
+    if (normalized.length > kContactImportMaxDetailsPerKind ||
+        normalized.any(
+          (email) =>
+              email.length > kContactImportMaxEmailLength ||
+              !isValidAuthEmailFormat(email),
+        )) {
+      throw const IdWrongException(
+        description: 'Invalid email contact details',
+      );
+    }
+    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      if (await _repository.lockOwnedProfile(scope, ownerId, id) == null) {
+        throw IdNotFoundException(id: id);
+      }
+      for (final email in normalized) {
+        final existing = await _repository.findImportedPerson(
+          scope,
+          ownerId,
+          [email],
+          phantomId: id,
+        );
+        if (existing != null) continue;
+        await _repository.saveImportedContactPoints(
+          scope,
+          ownerId: ownerId,
+          id: id,
+          email: (normalized: email, keep: keepContacts),
+          keptPhone: null,
+        );
+      }
+    });
+  }
+
   Future<List<String>> capabilityLabels({
     required String ownerId,
     required String id,
@@ -641,6 +682,23 @@ final class PhantomCase {
       return true;
     });
   }
+
+  /// Unlike a full profile replacement, omitted fields keep their locked values.
+  Future<bool> patchProfile({
+    required String ownerId,
+    required String id,
+    String? name,
+    String? emoji,
+  }) => _ownerGraph.run({ownerId}, ownerId, (scope) async {
+    final current = await _repository.lockOwnedProfile(scope, ownerId, id);
+    if (current == null) throw IdNotFoundException(id: id);
+    return update(
+      ownerId: ownerId,
+      id: id,
+      name: name ?? current.name,
+      emoji: emoji ?? current.emoji,
+    );
+  });
 
   Future<bool> update({
     required String ownerId,

@@ -31,11 +31,14 @@ import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/notification_preference_repository_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/agent_person_update.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/contact_case.dart';
 import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
@@ -82,6 +85,7 @@ import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
+import 'controllers/mcp/mcp_person_update.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
@@ -531,6 +535,7 @@ class RootRouter {
       settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
       secret: _env.privateKey.seed,
     );
+    late final operations = AgentOperationRepository(GetIt.I<TenturaDb>());
     late final mcp = McpStubController(
       resource: _mcpResource,
       publicOrigin: publicOrigin,
@@ -540,9 +545,15 @@ class RootRouter {
       registry: loadMcpAgentGuide(
         principalTools: {
           mcpContactsCheckName: mcpContactsCheck(GetIt.I<ContactCheckCase>()),
-          mcpPeopleAddName: mcpPeopleAdd(
-            GetIt.I<PhantomCase>(),
-            AgentOperationRepository(GetIt.I<TenturaDb>()),
+          mcpPeopleAddName: mcpPeopleAdd(GetIt.I<PhantomCase>(), operations),
+          mcpPersonUpdateName: mcpPersonUpdate(
+            AgentPersonUpdate(
+              GetIt.I<OwnerGraphTransactionPort>(),
+              GetIt.I<PhantomCase>(),
+              GetIt.I<ContactCase>(),
+              GetIt.I<PersonNoteCase>(),
+            ),
+            operations,
           ),
           ...peopleReads.tools,
         },

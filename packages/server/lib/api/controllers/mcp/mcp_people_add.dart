@@ -85,32 +85,15 @@ McpPrincipalTool mcpPeopleAdd(
     );
     try {
       final contacts = readPhantomImportRows(rows);
-      final claim = await operations.claim(key, arguments);
-      switch (claim) {
-        case AgentOperationAcquired():
-          await people.importRows(
-            ownerId: agent.user.id,
-            contacts: contacts,
-            keepContacts: true,
-            agent: AgentPeopleImport(operations, key, claim),
-          );
-          await operations.complete(
-            key,
-            claim.fence,
-            AgentOperationResult({'count': contacts.length}),
-          );
-        case AgentOperationDone():
-          break;
-        case AgentOperationInProgress(:final retryAfterSeconds):
-          throw McpPrivateWriteRefusal({
-            'code': 'operation_in_progress',
-            'retry_after_seconds': retryAfterSeconds,
-          });
-        case AgentOperationIdReused():
-          throw const McpPrivateWriteRefusal({'code': 'operation_id_reused'});
-        case AgentOperationAwaitingConfirmation():
-          throw StateError('Private import cannot require confirmation');
-      }
+      await runMcpPrivateWrite(operations, key, arguments, (claim) async {
+        await people.importRows(
+          ownerId: agent.user.id,
+          contacts: contacts,
+          keepContacts: true,
+          agent: AgentPeopleImport(operations, key, claim),
+        );
+        return AgentOperationResult({'count': contacts.length});
+      });
       // Effect order preserves the original indexes even after import receipts expire.
       final effects = await operations.effects(key);
       return {

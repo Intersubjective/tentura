@@ -21,19 +21,19 @@ PhantomImportRow _readContact(Object? row) {
     return PhantomImportRow(
       (
         name: name,
-        emails: _contactValues(fields['emails']),
-        phones: _contactValues(fields['phones']),
+        emails: readContactValues(fields['emails']),
+        phones: readContactValues(fields['phones']),
       ),
-      emoji: _text(fields['emoji']),
-      note: _text(fields['note']),
-      tagIds: _contactValues(fields['tagIds']),
-      capabilities: _contactValues(fields['capabilities']),
+      emoji: readContactText(fields['emoji']),
+      note: readContactText(fields['note']),
+      tagIds: readContactValues(fields['tagIds']),
+      capabilities: readContactValues(fields['capabilities']),
     );
   }
   throw const IdWrongException(description: 'Invalid contact row');
 }
 
-List<String> _contactValues(Object? values) => switch (values) {
+List<String> readContactValues(Object? values) => switch (values) {
   null => const [],
   final List<Object?> items => [
     for (final item in items)
@@ -45,7 +45,7 @@ List<String> _contactValues(Object? values) => switch (values) {
   _ => throw const IdWrongException(description: 'Invalid contact detail'),
 };
 
-String? _text(Object? value) => switch (value) {
+String? readContactText(Object? value) => switch (value) {
   null => null,
   final String text => text,
   _ => throw const IdWrongException(description: 'Invalid contact detail'),
