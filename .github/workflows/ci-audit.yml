@@ -1,0 +1,125 @@
+name: CI audit
+
+on:
+  schedule:
+    - cron: '15 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  server-mr:
+    name: Server MeritRank
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.checkout.outputs.commit }}
+    env:
+      POSTGRES_PORT: '5433'
+      POSTGRES_PASSWORD: password
+      TENTURA_PG_TESTS_REQUIRED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        id: checkout
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/setup-audit-tests
+      - name: Migrate and run server MeritRank tests
+        shell: bash
+        working-directory: packages/server
+        run: |
+          dart run bin/utils/run_migrations_once.dart
+          files=$(python3 ../../scripts/ci_select_tests.py test --tag mr)
+          mapfile -t suites <<< "$files"
+          dart test -j 1 --tags mr --exclude-tags perf,load "${suites[@]}"
+
+  client-pg:
+    name: Client PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.checkout.outputs.commit }}
+    env:
+      POSTGRES_PORT: '5433'
+      POSTGRES_PASSWORD: password
+      TENTURA_PG_TESTS_REQUIRED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        id: checkout
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/setup-audit-tests
+      - name: Generate client code
+        run: bash scripts/ci_codegen.sh client
+      - name: Run client PostgreSQL tests
+        shell: bash
+        working-directory: packages/client
+        run: |
+          files=$(python3 ../../scripts/ci_select_tests.py test --tag pg)
+          mapfile -t suites <<< "$files"
+          flutter test --no-pub --dart-define=ENV=test --dart-define-from-file=env/test.env --tags pg "${suites[@]}"
+
+  report:
+    name: Report audit results
+    needs: [server-mr, client-pg]
+    if: always()
+    runs-on: ubuntu-latest
+    # Serialize lookup and creation across scheduled runs and manual reruns.
+    concurrency:
+      group: ci-audit-report
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
+      SERVER_SHA: ${{ needs.server-mr.outputs.sha }}
+      CLIENT_SHA: ${{ needs.client-pg.outputs.sha }}
+      SERVER_RESULT: ${{ needs.server-mr.result == 'success' && 'success' || 'failure' }}
+      CLIENT_RESULT: ${{ needs.client-pg.result == 'success' && 'success' || 'failure' }}
+    steps:
+      - name: Summarize audit
+        if: always()
+        run: |
+          {
+            echo '### CI audit of main'
+            printf 'Server MR: %s (%s)\n\n' "$SERVER_RESULT" "${SERVER_SHA:-not checked out}"
+            printf 'Client PG: %s (%s)\n' "$CLIENT_RESULT" "${CLIENT_SHA:-not checked out}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ensure the audit label exists
+        if: always() && contains(needs.*.result, 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh label create ci-audit --color B60205 --description 'Daily CI audit failure' --force
+
+      - name: Report failure in today's audit issue
+        if: always() && contains(needs.*.result, 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          day=$(date -u +%F)
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body=$(printf 'Server MR: %s (%s)\n\nClient PG: %s (%s)\n\nRun: %s' \
+            "$SERVER_RESULT" "${SERVER_SHA:-not checked out}" \
+            "$CLIENT_RESULT" "${CLIENT_SHA:-not checked out}" "$run_url")
+          # Avoid search-index lag when a failing run has just opened today's issue.
+          limit=100
+          while :; do
+            issues=$(gh issue list --state all --label ci-audit --limit "$limit" --json number,title)
+            issue=$(jq -r --arg day "$day" 'map(select(.title | contains($day))) | .[0].number // empty' <<< "$issues")
+            if [ -n "$issue" ] || [ "$(jq length <<< "$issues")" -lt "$limit" ]; then
+              break
+            fi
+            limit=$((limit * 2))
+          done
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$body"
+          else
+            gh issue create --label ci-audit --title "CI audit failure — $day" --body "$body"
+          fi
