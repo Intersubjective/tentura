@@ -42,6 +42,12 @@ The [Request](d-newReq.png) and [Post](d-newPost.png) creation flows use a spati
 
 **Try first** — keep touch panning in browse mode, as intended by [#938](https://github.com/Intersubjective/tentura/issues/938). Use a single selection toolbar with named actions and a clear exit. Make sector geometry an advanced option inside arrangement. Separate changes to personal layout from choosing recipients. Let users start from an explicit list of names, opt into radius selection, review the final recipients and return without losing a draft.
 
+#### Move two people together with a personal tag
+
+On both [desktop](d-magnetReady.png) and [phone](m-magRemoved.png), dragging the tag straight onto the map [did nothing](m-magPlain.png). Holding first and then dragging [worked](d-magDragged.png). Dragging the new label [left it in place](d-magMove.png). Holding it opened [Remove](d-magHold.png). On the phone, even a successful drop [hid that menu beyond the right edge](m-magWait.png) until [Fit all](m-magFit.png). In local storage on the server, the saved magnet matched the personal tag. Both unpinned people moved towards it.
+
+Keep tap for filtering. Allow dragging from the strip and moving an existing magnet. Preserve sideways scrolling in the strip. Keep an explicit menu action for people who cannot drag. When presenting the action, explain what moves, including why pinned people stay put. Automatic tags have no magnet action.
+
 ## Proposed information hierarchy to test
 
 | State | Phone | Desktop |
@@ -69,6 +75,10 @@ Retain the accessible List, the selected connection highlight, reversible action
 | [#1557](https://github.com/Intersubjective/tentura/issues/1557) | Fit all still cuts off the start of names at the left edge on phones |
 | [#1558](https://github.com/Intersubjective/tentura/issues/1558) | Arranging hint overlaps the collapse control for an expanded Request group |
 | [#1559](https://github.com/Intersubjective/tentura/issues/1559) | Field on phones: leaving Arranging exposes extra arrangement actions for the same selection |
+| [#1560](https://github.com/Intersubjective/tentura/issues/1560) | direct drag does nothing and a placed magnet cannot be moved by its label |
+| [#1561](https://github.com/Intersubjective/tentura/issues/1561) | a successful drop can leave the magnet menu outside the phone screen |
+
+The screenshots document the baseline. This branch fixes #1551, #1553, #1560 and #1561. Retested in Chrome with a full refresh. Dragging directly and relocating the same magnet worked with both mouse and touch. The saved position survived reload.
 
 Keyboard focus also moved to [Skip to content behind the creation menu](d-keyTab.png) after ArrowDown and Tab. Tracked by [#1521](https://github.com/Intersubjective/tentura/issues/1521).
 
