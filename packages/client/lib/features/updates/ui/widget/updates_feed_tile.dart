@@ -593,7 +593,7 @@ class _UpdatesFeedRowHoverToolbar extends StatelessWidget {
                 minWidth: kMinInteractiveDimension,
                 minHeight: kMinInteractiveDimension,
               ),
-              tooltip: markUnseenLabel,
+              tooltip: L10n.of(context)!.updatesRowMenuTooltip,
               icon: const Icon(Icons.more_horiz),
               onPressed: onMore,
             ),

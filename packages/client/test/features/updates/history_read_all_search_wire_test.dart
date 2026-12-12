@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -18,6 +19,7 @@ import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/screen/updates_screen.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/search_field_expectations.dart';
@@ -47,6 +49,16 @@ const _timestamp = '2026-11-01T08:00:00Z';
 Future<void> _withHistorySearch(
   WidgetTester tester,
   Future<void> Function(Finder, _Feed) check,
+) => _withWireHistory(tester, const Locale('en'), (feed) async {
+  await tester.tap(find.byTooltip('Search updates'));
+  await tester.pumpAndSettle();
+  await check(find.byType(TextField), feed);
+});
+
+Future<void> _withWireHistory(
+  WidgetTester tester,
+  Locale locale,
+  Future<void> Function(_Feed) check,
 ) async {
   await usePhoneSurface(tester);
   await tester.runAsync(
@@ -63,12 +75,10 @@ Future<void> _withHistorySearch(
       ensureNoopAttentionActorProfilesRegistered();
       final semantics = tester.ensureSemantics();
       try {
-        await _pumpHistoryScreen(tester);
+        await _pumpHistoryScreen(tester, locale: locale);
         await feed.waitForSearch(_history, '');
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Search updates'));
-        await tester.pumpAndSettle();
-        await check(find.byType(TextField), feed);
+        await check(feed);
       } finally {
         semantics.dispose();
         await tester.pumpWidget(const SizedBox.shrink());
@@ -83,14 +93,17 @@ Future<void> withWireHistorySearchField(
   Future<void> Function(Finder) check,
 ) => _withHistorySearch(tester, (field, _) => check(field));
 
-Future<void> _pumpHistoryScreen(WidgetTester tester) async {
+Future<void> _pumpHistoryScreen(
+  WidgetTester tester, {
+  Locale locale = const Locale('en'),
+}) async {
   await tester.pumpWidget(
     StackRouterScope(
       controller: _HistoryRouter(),
       stateHash: 0,
       child: MaterialApp(
         theme: TenturaTheme.light(),
-        locale: const Locale('en'),
+        locale: locale,
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: const MediaQuery(
@@ -154,6 +167,34 @@ Future<void> withHistorySearchField(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'History hover More has a menu tooltip on a Russian phone',
+    (tester) => _withWireHistory(tester, const Locale('ru'), (_) async {
+      final tile = find.descendant(
+        of: find.byKey(const ValueKey(_readId)),
+        matching: find.byType(UpdatesFeedTile),
+      );
+      expect(tile, findsOneWidget);
+      expect(tester.widget<UpdatesFeedTile>(tile).receipt.isSeen, isTrue);
+
+      const menuLabel = 'Действия с событием';
+      const markLabel = 'Снять отметку о прочтении';
+      Finder inTile(Finder matching) =>
+          find.descendant(of: tile, matching: matching);
+      expect(inTile(find.byTooltip(menuLabel)), findsOneWidget);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(tile));
+      await tester.pump();
+
+      final more = inTile(find.widgetWithIcon(IconButton, Icons.more_horiz));
+      expect(tester.widget<IconButton>(more).tooltip, menuLabel);
+      expect(inTile(find.byTooltip(markLabel)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }),
+  );
 
   testWidgets(
     'History searches receipt IDs and Clear restores both rows',
