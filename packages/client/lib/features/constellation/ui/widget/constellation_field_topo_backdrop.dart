@@ -76,7 +76,10 @@ class _BakedTile {
 
   void dispose() {
     shader.dispose();
-    image.dispose();
+    // Flutter 3.47 CanvasKit's CkImageShader.dispose releases the source
+    // image itself (#1551). Native and Skwasm leave the handle to the caller.
+    const usesSkwasm = bool.fromEnvironment('FLUTTER_WEB_USE_SKWASM');
+    if (!kIsWeb || usesSkwasm) image.dispose();
   }
 }
 
