@@ -214,6 +214,9 @@ abstract interface class AgentOperationPort {
     required Future<void> Function() settleBudget,
   });
 
+  /// Committed effects in input order, including chunks from a previous lease.
+  Future<List<AgentOperationEffect>> effects(AgentOperationKey key);
+
   Future<void> complete(
     AgentOperationKey key,
     int fence,

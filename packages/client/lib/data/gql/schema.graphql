@@ -8496,6 +8496,10 @@ input v2_PhantomImportContactInput {
   name: String!
   emails: [String!]
   phones: [String!]
+  tagIds: [String!]
+  capabilities: [String!]
+  emoji: String
+  note: String
 }
 
 type v2_EffectiveLimits {
@@ -8505,7 +8509,13 @@ type v2_EffectiveLimits {
 
 type v2_PhantomImportResult {
   created: [v2_PhantomImportCreated!]!
+  existing: [v2_PhantomImportExisting!]!
   refused: [v2_PhantomImportRefused!]!
+}
+
+type v2_PhantomImportExisting {
+  rowIndex: Int!
+  id: String!
 }
 
 type v2_PhantomImportCreated {

@@ -12,9 +12,13 @@ typedef PhantomImportedContact = ({
   int? checkedEmailMask,
 });
 typedef PhantomImportKey = ({String id, String digest});
+typedef PhantomImportChunk = ({
+  List<PhantomImportedContact> created,
+  Map<int, String> existing,
+});
 typedef PhantomImportProgress = ({
   DateTime startedAt,
-  List<PhantomImportedContact>? chunk,
+  PhantomImportChunk? chunk,
 });
 
 const phantomImportReplayRejected = IdWrongException(
@@ -80,6 +84,12 @@ abstract interface class PhantomRepositoryPort {
     ConstellationAnchorPosition? position,
   });
 
+  Future<String?> findImportedPerson(
+    OwnerGraphScope scope,
+    String ownerId,
+    List<String> normalizedEmails,
+  );
+
   Future<void> saveImportedContactPoints(
     OwnerGraphScope scope, {
     required String ownerId,
@@ -108,7 +118,7 @@ abstract interface class PhantomRepositoryPort {
     PhantomImportKey key,
     int chunkIndex,
     DateTime startedAt,
-    List<PhantomImportedContact> created,
+    PhantomImportChunk chunk,
   );
 
   /// Returns false when the caller has no matching person.

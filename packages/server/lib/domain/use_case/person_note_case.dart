@@ -35,6 +35,15 @@ final class PersonNoteCase {
         description: 'Cannot add a note about yourself',
       );
     }
+    validateBody(body);
+    return _ownerGraph.run(
+      {ownerId},
+      ownerId,
+      (scope) => _repository.upsert(scope, ownerId, subject, body),
+    );
+  }
+
+  static void validateBody(String body) {
     if (body.runes.length > _maxBodyLength) {
       throw const PayloadTooLargeException(
         description: 'A note must be at most $_maxBodyLength characters long',
@@ -45,11 +54,6 @@ final class PersonNoteCase {
         description: 'The note contains an invalid character',
       );
     }
-    return _ownerGraph.run(
-      {ownerId},
-      ownerId,
-      (scope) => _repository.upsert(scope, ownerId, subject, body),
-    );
   }
 
   Future<bool> delete(String ownerId, PersonSubject subject) => _ownerGraph.run(

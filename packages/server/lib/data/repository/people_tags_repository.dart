@@ -411,10 +411,20 @@ WHERE owner_id = $1 AND id = ANY($2::text[]) AND merged_at IS NULL
   }
 
   @override
+  Future<void> requireOwnedTags(String ownerId, Iterable<String> ids) async {
+    final tagIds = {for (final t in await _list(ownerId)) t.id};
+    if (!tagIds.containsAll(ids)) {
+      throw PeopleTagsException(
+        peopleTagsCode: PeopleTagsExceptionCode.tagNotFound,
+      );
+    }
+  }
+
+  @override
   Future<void> addImportedPhantoms(
     OwnerGraphScope scope, {
     required String ownerId,
-    required List<String> phantomIds,
+    required Map<String, List<String>> tagsByPhantom,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
     final tags = await _list(ownerId);
@@ -428,16 +438,17 @@ WHERE owner_id = $1 AND id = ANY($2::text[]) AND merged_at IS NULL
       await _insert(ownerId, tag);
     }
     await _applyMembers(scope, ownerId, [
-      for (final id in phantomIds)
-        (
-          op: PersonTagMemberOp(
-            tagId: tag.id,
-            personId: id,
-            add: true,
-            source: kPersonTagSourceManual,
+      for (final MapEntry(key: id, value: tagIds) in tagsByPhantom.entries)
+        for (final tagId in {tag.id, ...tagIds})
+          (
+            op: PersonTagMemberOp(
+              tagId: tagId,
+              personId: id,
+              add: true,
+              source: kPersonTagSourceManual,
+            ),
+            isPhantom: true,
           ),
-          isPhantom: true,
-        ),
     ], const []);
   }
 
@@ -447,12 +458,7 @@ WHERE owner_id = $1 AND id = ANY($2::text[]) AND merged_at IS NULL
     List<({PersonTagMemberOp op, bool isPhantom})> operations,
     List<String> activeAdds,
   ) async {
-    final tagIds = {for (final t in await _list(ownerId)) t.id};
-    if (operations.any((entry) => !tagIds.contains(entry.op.tagId))) {
-      throw PeopleTagsException(
-        peopleTagsCode: PeopleTagsExceptionCode.tagNotFound,
-      );
-    }
+    await requireOwnedTags(ownerId, operations.map((entry) => entry.op.tagId));
     final peopleToAdd = {
       for (final (:op, :isPhantom) in operations)
         if (op.add && !isPhantom) op.personId,

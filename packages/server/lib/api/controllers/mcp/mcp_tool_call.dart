@@ -23,6 +23,11 @@ final class McpOperatorToolRefusal implements Exception {
   final String message;
 }
 
+final class McpPrivateWriteRefusal implements Exception {
+  const McpPrivateWriteRefusal(this.output);
+  final Map<String, Object?> output;
+}
+
 /// Adapts the two wire confirmation formats to the same operation claim.
 final class McpToolCall {
   McpToolCall(
@@ -76,7 +81,12 @@ final class McpToolCall {
     bool exfiltrationConfirmId = false,
   }) async {
     if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
-      final output = await tool.invoke(arguments);
+      final Map<String, Object?> output;
+      try {
+        output = await tool.invoke(arguments);
+      } on McpPrivateWriteRefusal catch (refusal) {
+        return _result(refusal.output, error: true);
+      }
       if (output case {
         'markdown': McpMarkdown(:final text),
       } when tool.readOnlyHint) {

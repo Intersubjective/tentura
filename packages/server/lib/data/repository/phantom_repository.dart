@@ -268,6 +268,39 @@ VALUES ($1, true) ON CONFLICT (viewer_id) DO NOTHING
   }
 
   @override
+  Future<String?> findImportedPerson(
+    OwnerGraphScope scope,
+    String ownerId,
+    List<String> normalizedEmails,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final hashes = [
+      for (final email in normalizedEmails)
+        ..._contactKeys.candidateHashesForNormalizedEmail(
+          email,
+          _contactKeys.versions,
+        ),
+    ];
+    final match = await _database
+        .customSelect(
+          '''
+SELECT p.id
+$phantomEmailMatchRowsSql
+JOIN public.phantom p ON p.id = contact.phantom_id
+WHERE p.owner_id = \$3 AND p.merged_at IS NULL
+ORDER BY p.id LIMIT 1
+''',
+          variables: [
+            for (final parameter in emailMatchParameters(hashes))
+              Variable(parameter),
+            Variable.withString(ownerId),
+          ],
+        )
+        .getSingleOrNull();
+    return match?.read<String>('id');
+  }
+
+  @override
   Future<void> saveImportedContactPoints(
     OwnerGraphScope scope, {
     required String ownerId,
@@ -339,13 +372,13 @@ WHERE created_at <= now() - make_interval(secs => $1)
     final row = await _database
         .customSelect(
           r'''
-SELECT first.created_at, chunk.created_ids, chunk.match_results,
+SELECT first.created_at, chunk.created_ids, chunk.existing_ids, chunk.match_results,
   chunk.checked_email_counts, chunk.checked_email_masks,
   first.payload_digest IS NOT DISTINCT FROM $4 AS same_payload,
   NOT EXISTS (
     SELECT 1
     FROM public.phantom_import_chunk AS saved
-    CROSS JOIN LATERAL unnest(saved.created_ids) AS ids(id)
+    CROSS JOIN LATERAL unnest(saved.created_ids || array_remove(saved.existing_ids, NULL)) AS ids(id)
     LEFT JOIN public.phantom AS person
       ON person.id = ids.id AND person.owner_id = saved.owner_id
       AND person.merged_at IS NULL
@@ -372,26 +405,33 @@ FOR KEY SHARE OF first
     }
     final chunk = switch ((
       row.data['created_ids'],
+      row.data['existing_ids'],
       row.data['match_results'],
       row.data['checked_email_counts'],
       row.data['checked_email_masks'],
     )) {
-      (null, null, null, null) => null,
+      (null, null, null, null, null) => null,
       (
         final List<String> ids,
+        final List<String?> existingIds,
         final List<bool?>? matches,
         final List<int>? checkedEmailCounts,
         final List<int>? checkedEmailMasks,
       ) =>
-        [
-          for (final (index, id) in ids.indexed)
-            (
-              id: id,
-              alreadyOnTentura: matches?[index],
-              checkedEmailCount: checkedEmailCounts?[index],
-              checkedEmailMask: checkedEmailMasks?[index],
-            ),
-        ],
+        (
+          existing: {
+            for (final (index, id) in existingIds.indexed) index: ?id,
+          },
+          created: [
+            for (final (index, id) in ids.indexed)
+              (
+                id: id,
+                alreadyOnTentura: matches?[index],
+                checkedEmailCount: checkedEmailCounts?[index],
+                checkedEmailMask: checkedEmailMasks?[index],
+              ),
+          ],
+        ),
       _ => throw StateError('Invalid saved contact import result'),
     };
     return (
@@ -409,15 +449,16 @@ FOR KEY SHARE OF first
     PhantomImportKey key,
     int chunkIndex,
     DateTime startedAt,
-    List<PhantomImportedContact> created,
+    PhantomImportChunk chunk,
   ) async {
+    final (:created, :existing) = chunk;
     requireOwnerGraphScope(_database, scope, ownerId);
     await _database.customStatement(
       r'''
 INSERT INTO public.phantom_import_chunk
   (owner_id, client_op_id, chunk_index, created_ids, match_results,
-   checked_email_counts, checked_email_masks, payload_digest, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+   checked_email_counts, checked_email_masks, payload_digest, created_at, existing_ids)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ''',
       [
         ownerId,
@@ -436,6 +477,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         ]),
         key.digest,
         TypedValue(Type.timestampTz, startedAt),
+        TypedValue<List<String?>>(Type.textArray, [
+          if (existing.isNotEmpty)
+            for (var i = 0; i <= existing.keys.last; i++) existing[i],
+        ]),
       ],
     );
   }

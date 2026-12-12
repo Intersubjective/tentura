@@ -23,6 +23,101 @@ Future<void> main() {
   return McpPgFixture.register(
     'tools_list',
     (fixture) {
+      group('Adding people through MCP', () {
+        const name = 'tentura_people_add';
+
+        test(
+          'people.write discovers a private batch write without photos or invites',
+          () async {
+            final harness = fixture();
+            final token = (await harness.issue(
+              scopes: ['people.write'],
+            )).access;
+            final probe = createMcpProbe(
+              harness.oauth.api,
+              Uri.parse(harness.oauth.origin),
+              requestContext: const {},
+            );
+            final tools = listedMcpTools(await listMcpTools(probe, token));
+            final matches = tools.where((tool) => tool['name'] == name);
+            expect(
+              matches,
+              hasLength(1),
+              reason: 'Missing $name for people.write',
+            );
+            final tool = matches.single;
+            expect(
+              tool['annotations'],
+              allOf(
+                containsPair('readOnlyHint', false),
+                containsPair('openWorldHint', false),
+                containsPair('destructiveHint', false),
+              ),
+            );
+            final schema = tool['inputSchema']! as JsonObject;
+            expect(schema['type'], 'object');
+            expect(
+              schema['required'],
+              unorderedEquals(['operation_id', 'rows']),
+            );
+            final fields = schema['properties']! as JsonObject;
+            final string = containsPair('type', 'string');
+            final strings = allOf(
+              containsPair('type', 'array'),
+              containsPair('items', string),
+            );
+            expect(fields['operation_id'], string);
+            final rows = fields['rows']! as JsonObject;
+            expect(rows['type'], 'array');
+            final item = rows['items']! as JsonObject;
+            expect(item['type'], 'object');
+            expect(item['required'], ['name']);
+            final row = item['properties']! as JsonObject;
+            for (final field in ['name', 'emoji', 'note']) {
+              expect(row[field], string, reason: field);
+            }
+            expect(row['emails'], strings);
+            expect(row['tagIds'] ?? row['tag_ids'], strings);
+            expect(row['capabilities'] ?? row['capability_slugs'], strings);
+            final excluded = RegExp('photo|avatar|invit', caseSensitive: false);
+            expect(
+              [...fields.keys, ...row.keys].where(excluded.hasMatch),
+              isEmpty,
+            );
+          },
+        );
+
+        test(
+          'a read grant cannot discover the write and is challenged for exactly people.write',
+          () async {
+            final harness = fixture();
+            final token = (await harness.issue(
+              scopes: ['tentura.read'],
+            )).access;
+            final probe = createMcpProbe(
+              harness.oauth.api,
+              Uri.parse(harness.oauth.origin),
+              requestContext: const {},
+            );
+            expect(
+              listedMcpToolNames(await listMcpTools(probe, token)),
+              isNot(contains(name)),
+            );
+            final denied = await probe.post(
+              'tools/call',
+              token: token,
+              revision: '2025-11-25',
+              params: const {'name': name, 'arguments': <String, Object?>{}},
+            );
+            expect(denied.statusCode, 403, reason: denied.body);
+            expect(
+              denied.headers['www-authenticate'],
+              contains('scope="people.write"'),
+            );
+          },
+        );
+      });
+
       group('People and Field tool discovery', () {
         test(
           'advertises People and Field tools as private read-only operations',

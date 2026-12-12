@@ -55,6 +55,7 @@ import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
@@ -79,6 +80,7 @@ import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
+import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
@@ -538,6 +540,10 @@ class RootRouter {
       registry: loadMcpAgentGuide(
         principalTools: {
           mcpContactsCheckName: mcpContactsCheck(GetIt.I<ContactCheckCase>()),
+          mcpPeopleAddName: mcpPeopleAdd(
+            GetIt.I<PhantomCase>(),
+            AgentOperationRepository(GetIt.I<TenturaDb>()),
+          ),
           ...peopleReads.tools,
         },
       ),
