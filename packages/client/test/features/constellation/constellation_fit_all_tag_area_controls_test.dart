@@ -508,9 +508,12 @@ void main() {
       await _settle(tester);
 
       final dropPoints = {
-        _qaTag: Offset(safe.left + 40, safe.center.dy + 170),
-        tagLensWorkshop: Offset(safe.right - 40, safe.center.dy - 135),
-        tagLensGarden: Offset(safe.center.dx, safe.top - 40),
+        _qaTag: Offset(safe.left - 40, safe.center.dy + 170),
+        tagLensWorkshop: Offset(
+          _viewport(tester).right + 40,
+          safe.center.dy - 135,
+        ),
+        tagLensGarden: Offset(safe.center.dx, -40),
       };
       for (final MapEntry(key: tag, value: point) in dropPoints.entries) {
         _place(cubit, tag, point);

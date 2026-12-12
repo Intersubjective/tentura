@@ -216,6 +216,28 @@ void main() {
       expect(body.field.tagMagnets, isEmpty);
     });
 
+    testWidgets('phone drop near the edge keeps the magnet menu reachable', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final body = await mountTagLensBody(
+        tester,
+        locale: const Locale('ru'),
+        surfaceSize: kPhoneSurface,
+      );
+      final map = tester.getRect(_map());
+      final target = Offset(map.right - 8, map.center.dy);
+      await _dropTag(tester, body, 'Neighbour', target);
+      _expectMagnet(tester, 'Neighbour');
+      final remove = find.byTooltip('Убрать');
+      expect(remove.hitTestable(), findsOneWidget);
+      await tester.tap(remove);
+      await settleTagLensBody(tester);
+      await tester.tap(find.text('Убрать').last);
+      await settleTagLensBody(tester);
+      expect(body.field.tagMagnets, isEmpty);
+    });
+
     testWidgets('dropping an own tag creates a label at the drop position', (
       tester,
     ) async {

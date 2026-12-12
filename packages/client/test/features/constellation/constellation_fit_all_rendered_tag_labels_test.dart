@@ -41,7 +41,7 @@ const _anchors = {
   'hal': (0.45, 0.0),
 };
 
-const _tagOffsetFromCanvasCentre = Offset(-30, 30);
+const _tagOffsetFromCanvasCentre = Offset(-350, 30);
 
 Offset get _tagScenePoint {
   final centre = constellationCanvasCentrePoint();
@@ -288,7 +288,7 @@ void main() {
         final desktopSafe = _safeRect(tester);
         _place(
           cubit,
-          graph.viewportLocalToScene(Offset(40, desktopSafe.center.dy + 100)),
+          graph.viewportLocalToScene(Offset(-40, desktopSafe.center.dy + 100)),
         );
         await _settle(tester);
         expect(_controlRect(tester).left, lessThan(desktopSafe.left));
@@ -312,8 +312,17 @@ void main() {
         await _tapFitAll(tester);
         final safe = _safeRect(tester);
         final insets = _buttonInsets(tester);
-        // The nearby people push the rendered control to the left of its
-        // anchor. Fit must accommodate the whole chip where it actually lands.
+        // Nearby people used to push this chip off the left edge.
+        final centre = constellationCanvasCentrePoint();
+        _place(cubit, Offset(centre.x - 30, centre.y + 30));
+        await _settle(tester);
+        final map = Offset.zero & tester.getSize(_magnetLayer);
+        expect(_inside(_controlRect(tester), map), isTrue);
+        await _tapFitAll(tester);
+        expect(_inside(_controlRect(tester), safe), isTrue);
+        expect(_clippedNodes(cubit, safe), isEmpty);
+
+        // Only a genuinely offscreen anchor should now require recovery.
         _place(cubit, _tagScenePoint);
         await _settle(tester);
         expect(_controlRect(tester).left, lessThan(safe.left));
