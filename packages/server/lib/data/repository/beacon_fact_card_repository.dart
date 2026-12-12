@@ -553,6 +553,7 @@ SET attachments_json = COALESCE((
       'mime', a.mime,
       'sizeBytes', a.size_bytes,
       'fileName', a.file_name,
+      'fileKey', NULLIF(a.file_url, ''),
       'imageId', COALESCE(i.id::text, ''),
       'imageAuthorId', COALESCE(i.author_id, ''),
       'blurHash', COALESCE(i.hash, ''),

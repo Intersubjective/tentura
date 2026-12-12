@@ -6,10 +6,12 @@ import 'dart:typed_data';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:postgres/postgres.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/attention_dispatch_repository.dart';
 import 'package:tentura_server/data/repository/beacon_access_repository.dart';
+import 'package:tentura_server/data/repository/beacon_fact_card_repository.dart';
 import 'package:tentura_server/data/repository/beacon_hierarchy_outbox_repository.dart';
 import 'package:tentura_server/data/repository/beacon_hierarchy_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
@@ -19,21 +21,20 @@ import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_item_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
+import 'package:tentura_server/data/repository/image_object_gc_repository.dart';
+import 'package:tentura_server/data/repository/image_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/post_lock_repository.dart';
+import 'package:tentura_server/data/repository/upload_quota_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_repository.dart';
 import 'package:tentura_server/domain/entity/task_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/discussion_product_policy.dart';
-import 'package:tentura_server/domain/port/beacon_fact_card_repository_port.dart';
-import 'package:tentura_server/domain/port/image_object_gc_port.dart';
-import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/invite_genealogy_repository_port.dart';
 import 'package:tentura_server/domain/port/polling_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
-import 'package:tentura_server/domain/port/upload_quota_repository_port.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_lifecycle_effects_case.dart';
@@ -112,6 +113,117 @@ Future<void> main() async {
     });
 
     test(
+      'the Post owns root media cleanup, while deleting a reply collects its photo',
+      () async {
+        const draft = 'Brootdeldraft01';
+        const draftRoot = 'Rrootdeldraft01';
+        const reply = 'Rrootdelreply01';
+        await writer.execute("""
+INSERT INTO public.beacon (id, user_id, title, description, status, kind, is_discoverable)
+VALUES ('$draft', '$_author', '', '', 3, 1, false)
+""");
+        await writer.execute("""
+INSERT INTO public.beacon_room_message (id, beacon_id, author_id, body)
+VALUES ('$draftRoot', '$draft', '$_author', 'Draft root'),
+       ('$reply', '$_post', '$_author', 'Ordinary reply')
+""");
+        await writer.execute("""
+UPDATE public.beacon SET post_root_message_id = '$draftRoot' WHERE id = '$draft';
+""");
+
+        Future<String> addPhoto(String messageId) async {
+          final id =
+              (await writer.execute("""
+INSERT INTO public.image (author_id) VALUES ('$_author') RETURNING id::text
+""")).single.single!
+                  as String;
+          await writer.execute(
+            Sql.named('''
+INSERT INTO public.beacon_room_message_attachment (message_id, kind, image_id)
+VALUES (@message, ${BeaconRoomMessageAttachmentKind.image}, @image::uuid)
+'''),
+            parameters: {'message': messageId, 'image': id},
+          );
+          return id;
+        }
+
+        Future<Result> gcRows() => writer.execute('''
+SELECT image_id::text, author_id FROM public.image_object_gc
+''');
+
+        final draftPhoto = await addPhoto(draftRoot);
+        final publishedPhoto = await addPhoto(_postRoot);
+        final replyPhoto = await addPhoto(reply);
+        // The draft's saved attachment is owned by the Post, even when its
+        // recorded root references the same image.
+        await writer.execute(
+          Sql.named('''
+INSERT INTO public.post_draft_attachment (beacon_id, kind, image_id)
+VALUES (@draft, ${BeaconRoomMessageAttachmentKind.image}, @image::uuid)
+'''),
+          parameters: {'draft': draft, 'image': draftPhoto},
+        );
+
+        expect(
+          await room.deleteMessage(
+            beaconId: draft,
+            messageId: draftRoot,
+            userId: _author,
+          ),
+          isTrue,
+        );
+        expect(await messageExists(draftRoot), isFalse);
+        expect(await gcRows(), [
+          [draftPhoto, _author],
+        ]);
+
+        expect(
+          await room.deleteMessage(
+            beaconId: _post,
+            messageId: reply,
+            userId: _author,
+          ),
+          isTrue,
+        );
+        expect(await messageExists(reply), isFalse);
+        final afterReply = await gcRows();
+
+        expect(
+          await room.deleteMessage(
+            beaconId: _post,
+            messageId: _postRoot,
+            userId: _author,
+          ),
+          isTrue,
+        );
+        expect((await postRow()).first, 2);
+        expect(await messageExists(_postRoot), isTrue);
+        expect(
+          (await writer.execute(
+            Sql.named(
+              'SELECT image_id::text FROM public.beacon_room_message_attachment WHERE message_id = @root',
+            ),
+            parameters: {'root': _postRoot},
+          )).single.single,
+          publishedPhoto,
+        );
+        expect(
+          await gcRows(),
+          unorderedEquals(afterReply),
+          reason: 'the status transition does not enqueue published root media',
+        );
+        expect(
+          afterReply,
+          unorderedEquals([
+            [draftPhoto, _author],
+            [replyPhoto, _author],
+          ]),
+          reason: 'draft and reply photos are queued once each',
+        );
+      },
+    );
+
+    test(
       'member deleting their own message leaves the Post and root',
       () async {
         const messageId = 'Rrootdelmember01';
@@ -179,7 +291,12 @@ Future<void> main() async {
   });
 }
 
-BeaconCase _buildBeaconCase(TenturaDb db, Env env) {
+BeaconCase _buildBeaconCase(
+  TenturaDb db,
+  Env env,
+  ImageRepository images,
+  ImageObjectGcRepository imageGc,
+) {
   final logger = Logger('PostRootDeletePgTest');
   final uow = MutatingUnitOfWork(db);
   final attention = TransactionalAttentionCase(
@@ -208,8 +325,8 @@ BeaconCase _buildBeaconCase(TenturaDb db, Env env) {
   );
   return BeaconCase(
     BeaconRepository(db),
-    _UnusedImages(),
-    _UnusedImageGc(),
+    images,
+    imageGc,
     _Tasks(),
     CommitmentQueryCase(commitments, help, env: env, logger: logger),
     access,
@@ -232,7 +349,11 @@ BeaconCase _buildBeaconCase(TenturaDb db, Env env) {
   TenturaDb db,
   Env env,
 ) {
-  final logger = Logger('PostFirstResponsePgTest');
+  final logger = Logger('PostRootDeletePgTest');
+  final storage = _Storage();
+  final imageGc = ImageObjectGcRepository(db, storage);
+  final quota = UploadQuotaRepository(db);
+  final images = ImageRepository(db, storage, quota, imageGc, env, logger);
   final uow = MutatingUnitOfWork(db);
   final attention = TransactionalAttentionCase(
     uow,
@@ -260,18 +381,18 @@ BeaconCase _buildBeaconCase(TenturaDb db, Env env) {
     room: BeaconRoomCase(
       roomRepository,
       CoordinationItemRepository(db),
-      _UnusedFactCards(),
-      _UnusedImages(),
+      BeaconFactCardRepository(db, roomRepository),
+      images,
       _Tasks(),
-      _Storage(),
+      storage,
       _UnusedPolling(),
-      _Quota(),
+      quota,
       blocks,
       uow,
       BeaconHierarchyRepository(db),
       const ProductionDiscussionProductPolicy(),
       beaconRepository: BeaconRepository(db),
-      beaconCase: _buildBeaconCase(db, env),
+      beaconCase: _buildBeaconCase(db, env, images, imageGc),
       postLock: PostLockRepository(db),
       attentionIntents: intents,
       attention: attention,
@@ -285,6 +406,7 @@ BeaconCase _buildBeaconCase(TenturaDb db, Env env) {
 Future<void> _seed(Connection writer) async {
   await writer.execute('''
 TRUNCATE TABLE
+  public.image_object_gc,
   public.post_first_response,
   public.notification_outbox,
   public.attention_occurrence_recipient,
@@ -353,11 +475,6 @@ VALUES ('$_requestRoot', '$_request', '$_author', 'Welcome')
 final class _UnusedGenealogy extends Fake
     implements InviteGenealogyRepositoryPort {}
 
-final class _UnusedImages extends Fake implements ImageRepositoryPort {}
-
-final class _UnusedFactCards extends Fake
-    implements BeaconFactCardRepositoryPort {}
-
 final class _UnusedPolling extends Fake implements PollingRepositoryPort {}
 
 final class _Tasks extends Fake implements TaskRepositoryPort {
@@ -376,14 +493,3 @@ final class _Storage extends Fake implements RemoteStoragePort {
     return path;
   }
 }
-
-final class _Quota extends Fake implements UploadQuotaRepositoryPort {
-  @override
-  Future<bool> tryReserveDailyBytes({
-    required String userId,
-    required int bytes,
-    required int dailyCapBytes,
-  }) async => true;
-}
-
-final class _UnusedImageGc extends Fake implements ImageObjectGcPort {}

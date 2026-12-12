@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' show min;
 
@@ -41,13 +42,45 @@ import 'participant_activity_sql.dart';
 import '../mapper/coordination_row_mappers.dart';
 import 'offer_accepted_dismissal_repository.dart';
 import 'published_child_lookup.dart';
+import 'room_media_references_sql.dart';
 
 /// Beacon Room messages + participants — Postgres via Drift.
 @LazySingleton(as: BeaconRoomRepositoryPort)
-class BeaconRoomRepository implements BeaconRoomRepositoryPort {
+class BeaconRoomRepository implements RoomFileUploadReservationPort {
   const BeaconRoomRepository(this._db);
 
   final TenturaDb _db;
+
+  static const _fileReservation = #roomFileUploadReservation;
+
+  @override
+  Future<T> withReservedFilePath<T>(
+    String key,
+    Future<T> Function(String path) uploadAndPublish,
+  ) async {
+    final token = generateId('A');
+    final reserved = await _db
+        .customSelect(
+          r'SELECT public.reserve_room_file_upload($1, $2) AS reserved',
+          variables: [Variable<String>(key), Variable<String>(token)],
+        )
+        .getSingle();
+    if (!reserved.read<bool>('reserved')) {
+      return uploadAndPublish('$key/$token');
+    }
+
+    try {
+      return await runZoned(
+        () => uploadAndPublish(key),
+        zoneValues: {_fileReservation: (key: key, token: token)},
+      );
+    } finally {
+      await _db.customStatement(
+        r'DELETE FROM public.room_file_upload WHERE token = $1',
+        [token],
+      );
+    }
+  }
 
   @override
   Future<Map<String, String>> postRootExcerpts(
@@ -1405,11 +1438,77 @@ RETURNING *
         );
   }
 
-  Future<void> deleteRoomMessage({required String messageId}) => _db
-      .managers
-      .beaconRoomMessages
-      .filter((m) => m.id.equals(messageId))
-      .delete();
+  @override
+  Future<void> deleteRoomMessage({
+    required String messageId,
+  }) => _db.withJoinedTransaction(() async {
+    // Join the authorized use case's transaction when open. Otherwise this
+    // boundary still commits media retirement and the message delete together.
+    // Lock the source against an attachment insert or a Fact pin before taking
+    // the cleanup snapshot. Post roots never go through this repository call.
+    await _db.customStatement(
+      r'SELECT id FROM public.beacon_room_message WHERE id = $1 FOR UPDATE',
+      [messageId],
+    );
+    // The collector takes the same lock when acknowledging a referenced key.
+    // Use a separate statement so the eligibility check sees commits made by
+    // the previous lock holder, and take multiple keys in a stable order.
+    await _db.customStatement(
+      r'''
+SELECT public.lock_private_object_gc_key(key)
+FROM (
+  SELECT DISTINCT file_url AS key FROM public.beacon_room_message_attachment
+  WHERE message_id = $1 AND file_url <> '' ORDER BY key
+) AS keys
+''',
+      [messageId],
+    );
+    await _db.customStatement(
+      '''
+WITH attachments AS MATERIALIZED (
+  SELECT id, image_id, file_url FROM public.beacon_room_message_attachment
+  WHERE message_id = \$1
+),
+eligible_images AS (
+  SELECT DISTINCT i.id
+  FROM attachments a JOIN public.image i ON i.id = a.image_id
+  WHERE NOT EXISTS (
+    SELECT 1 FROM public.beacon_room_message_attachment other
+    WHERE other.image_id = i.id AND other.message_id <> \$1
+  )
+  AND NOT ${factAttachmentReferenceSql('imageId', 'i.id::text')}
+  AND NOT EXISTS (SELECT 1 FROM public.post_draft_attachment d WHERE d.image_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM public.beacon_image b WHERE b.image_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM public.beacon_image_stage s WHERE s.image_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM public.beacon b WHERE b.cover_thumb_image_id = i.id)
+  AND NOT EXISTS (SELECT 1 FROM public."user" u WHERE u.image_id = i.id)
+),
+purged_images AS (
+  DELETE FROM public.image i USING eligible_images e WHERE i.id = e.id
+  RETURNING i.id, i.author_id
+),
+queued_images AS (
+  INSERT INTO public.image_object_gc (image_id, author_id)
+  SELECT id, author_id FROM purged_images
+  ON CONFLICT (image_id) DO NOTHING
+)
+INSERT INTO public.private_object_gc (object_key)
+SELECT DISTINCT a.file_url FROM attachments a
+WHERE a.file_url <> ''
+  AND NOT (${roomFileReferenceSql('a.file_url', excludingMessage: r'$1')})
+  AND NOT EXISTS (
+    SELECT 1 FROM attachments sibling
+    WHERE sibling.file_url = a.file_url
+      AND ${factAttachmentReferenceSql('id', 'sibling.id', file: true)}
+  )
+ON CONFLICT (object_key) DO NOTHING
+''',
+      [messageId],
+    );
+    await _db.managers.beaconRoomMessages
+        .filter((m) => m.id.equals(messageId))
+        .delete();
+  });
 
   Future<BeaconParticipantRecord?> findParticipant({
     required String beaconId,
@@ -2997,6 +3096,7 @@ WHERE author_id = \$1 AND created_at >= \$2
     return rows.read<int>('c');
   }
 
+  @override
   Future<int> countAttachmentsForMessage(String messageId) async {
     final rows = await (_db.select(
       _db.beaconRoomMessageAttachments,
@@ -3004,6 +3104,7 @@ WHERE author_id = \$1 AND created_at >= \$2
     return rows.length;
   }
 
+  @override
   Future<BeaconRoomMessageAttachmentRecord?> getRoomMessageAttachmentById(
     String attachmentId,
   ) async => (await (_db.select(
@@ -3036,6 +3137,7 @@ WHERE author_id = \$1 AND created_at >= \$2
         .isNotEmpty;
   }
 
+  @override
   Future<void> insertRoomMessageAttachmentImage({
     required String attachmentId,
     required String messageId,
@@ -3070,6 +3172,7 @@ WHERE author_id = \$1 AND created_at >= \$2
         );
   });
 
+  @override
   Future<void> insertRoomMessageAttachmentFile({
     required String attachmentId,
     required String messageId,
@@ -3087,6 +3190,29 @@ WHERE author_id = \$1 AND created_at >= \$2
       sizeBytes: sizeBytes,
     )) {
       return;
+    }
+    if (Zone.current[_fileReservation] case (
+      :final String key,
+      :final String token,
+    ) when key == storagePath) {
+      // Hold the same key lock as the collector until the reference commits.
+      // An expired upload must never publish a path the collector can remove.
+      await _db.customStatement(
+        r'SELECT public.lock_private_object_gc_key($1)',
+        [key],
+      );
+      final reservation = await _db
+          .customSelect(
+            'SELECT token FROM public.room_file_upload '
+            r'WHERE token = $1 AND expires_at > clock_timestamp()',
+            variables: [Variable<String>(token)],
+          )
+          .getSingleOrNull();
+      if (reservation == null) {
+        throw const BeaconCreateException(
+          description: 'File upload expired; please retry',
+        );
+      }
     }
     await _db
         .into(_db.beaconRoomMessageAttachments)

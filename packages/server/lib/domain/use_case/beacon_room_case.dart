@@ -881,19 +881,9 @@ class BeaconRoomCase extends UseCaseBase {
           mentionRecipientIds.isNotEmpty || otherDirectedIds.isNotEmpty;
       final postAuthorId = await _postAuthorId(beaconId);
 
-      // Complete object-store I/O before opening the attention transaction.
-      final attachment = payload == null
-          ? null
-          : await _uploadAttachment(
-              userId: userId,
-              bytes: payload,
-              uploadFilename: attachmentFilename,
-              uploadMimeType: attachmentMimeType,
-              uniqueFile: postAuthorId != null,
-            );
-
       Future<Map<String, Object?>> persist(
         AttentionTransaction? transaction,
+        UploadedRoomAttachment? attachment,
       ) async {
         // Questions: re-check the policy right before the insert (a ban or a
         // withdrawal may have landed since the first check).
@@ -979,43 +969,58 @@ class BeaconRoomCase extends UseCaseBase {
         return {'id': row.id, 'beaconId': row.beaconId};
       }
 
-      final Map<String, Object?> result;
-      try {
-        // One transaction for the message and its first attachment, so a
-        // retry that finds the message by its key never misses the attachment
-        // (#654).
-        result = !hasDirected && postAuthorId == null
-            ? await _unitOfWork.run(
-                actorUserId: userId,
-                action: () => persist(null),
-              )
-            : await _attention!.runAction(
-                actorUserId: userId,
-                action: persist,
-              );
-      } on RoomMessageClientIdTakenException {
-        // The retry raced the first send, which committed first; this one
-        // rolled back whole (#654).
-        final sent = await _room.getRoomMessageByClientId(
-          authorId: userId,
-          clientMessageId: sendKey!,
-        );
-        if (sent == null) rethrow;
-        return _alreadySent(sent, beaconId: beaconId);
-      } catch (error) {
-        if (attachment != null &&
-            _hierarchyRepository.isReadOnlyRoomWriteError(error)) {
-          await _compensateAttachment(
-            attachment,
-            userId,
-            uniqueFile: postAuthorId != null,
+      Future<Map<String, Object?>> persistWithUpload(
+        UploadedRoomAttachment? attachment,
+      ) async {
+        final Map<String, Object?> result;
+        try {
+          // One transaction for the message and its first attachment, so a
+          // retry that finds the message by its key never misses the attachment
+          // (#654).
+          result = !hasDirected && postAuthorId == null
+              ? await _unitOfWork.run(
+                  actorUserId: userId,
+                  action: () => persist(null, attachment),
+                )
+              : await _attention!.runAction(
+                  actorUserId: userId,
+                  action: (transaction) => persist(transaction, attachment),
+                );
+        } on RoomMessageClientIdTakenException {
+          // The retry raced the first send, which committed first; this one
+          // rolled back whole (#654).
+          final sent = await _room.getRoomMessageByClientId(
+            authorId: userId,
+            clientMessageId: sendKey!,
           );
+          if (sent == null) rethrow;
+          return _alreadySent(sent, beaconId: beaconId);
+        } catch (error) {
+          if (attachment != null &&
+              _hierarchyRepository.isReadOnlyRoomWriteError(error)) {
+            await _compensateAttachment(
+              attachment,
+              userId,
+              uniqueFile: postAuthorId != null,
+            );
+          }
+          rethrow;
         }
-        rethrow;
+        // TaskWorker commits independently, so enqueue only after message commit.
+        await scheduleAttachmentHash(attachment);
+        return result;
       }
-      // TaskWorker commits independently, so enqueue only after message commit.
-      await scheduleAttachmentHash(attachment);
-      return result;
+
+      // Complete object-store I/O before opening the attention transaction.
+      if (payload == null) return persistWithUpload(null);
+      return _uploadAttachment(
+        userId: userId,
+        bytes: payload,
+        uploadFilename: attachmentFilename,
+        uploadMimeType: attachmentMimeType,
+        uniqueFile: postAuthorId != null,
+        onUploaded: persistWithUpload,
+      );
     });
   }
 
@@ -2254,27 +2259,33 @@ class BeaconRoomCase extends UseCaseBase {
     }
     final position = count;
     final uniqueFile = await _postAuthorId(beaconId) != null;
-    final attachment = await _uploadAttachment(
+    await _uploadAttachment(
       userId: userId,
       bytes: bytes,
       uploadFilename: uploadFilename,
       uploadMimeType: uploadMimeType,
       uniqueFile: uniqueFile,
+      onUploaded: (attachment) async {
+        try {
+          await _insertUploadedAttachment(
+            messageId: messageId,
+            mutatingUserId: mutatingUserId,
+            attachment: attachment,
+            position: position,
+          );
+        } catch (error) {
+          if (_hierarchyRepository.isReadOnlyRoomWriteError(error)) {
+            await _compensateAttachment(
+              attachment,
+              userId,
+              uniqueFile: uniqueFile,
+            );
+          }
+          rethrow;
+        }
+        await scheduleAttachmentHash(attachment);
+      },
     );
-    try {
-      await _insertUploadedAttachment(
-        messageId: messageId,
-        mutatingUserId: mutatingUserId,
-        attachment: attachment,
-        position: position,
-      );
-    } catch (error) {
-      if (_hierarchyRepository.isReadOnlyRoomWriteError(error)) {
-        await _compensateAttachment(attachment, userId, uniqueFile: uniqueFile);
-      }
-      rethrow;
-    }
-    await scheduleAttachmentHash(attachment);
   }
 
   /// Completes upload I/O before a caller opens its message transaction.
@@ -2295,6 +2306,7 @@ class BeaconRoomCase extends UseCaseBase {
       uploadFilename: uploadFilename,
       uploadMimeType: uploadMimeType,
       uniqueFile: true,
+      onUploaded: Future.value,
     );
   }
 
@@ -2306,12 +2318,13 @@ class BeaconRoomCase extends UseCaseBase {
     required String userId,
   }) => _compensateAttachment(attachment, userId, uniqueFile: true);
 
-  Future<UploadedRoomAttachment> _uploadAttachment({
+  Future<T> _uploadAttachment<T>({
     required String userId,
     required Uint8List bytes,
+    required bool uniqueFile,
+    required Future<T> Function(UploadedRoomAttachment) onUploaded,
     String? uploadFilename,
     String? uploadMimeType,
-    bool uniqueFile = false,
   }) async {
     final displayName = attachmentDisplayName(uploadFilename ?? 'file');
     var mime = _normalizeAttachmentMime(uploadMimeType, displayName);
@@ -2321,43 +2334,52 @@ class BeaconRoomCase extends UseCaseBase {
     }
     final useImagePipeline =
         sniffedMime != null || _attachmentLooksLikeImage(mime, displayName);
-    String? imageId;
-    String? storagePath;
     if (useImagePipeline) {
-      imageId = await _imageRepository.put(
+      final imageId = await _imageRepository.put(
         authorId: userId,
         bytes: Stream.value(bytes),
       );
-    } else {
-      // Image attachments reserve quota inside ImageRepository.put; file
-      // attachments are written straight to storage, so reserve here.
-      await _uploadQuota.reserveUploadBytes(
-        userId: userId,
-        bytes: bytes.length,
-        dailyCapBytes: env.uploadDailyCapBytes,
-      );
-      storagePath = roomAttachmentStorageKey(bytes);
-      if (uniqueFile) storagePath = '$storagePath/${generateId("A")}';
-      final meta = <String, String>{
-        kHeaderContentType: mime,
-      };
-      final acl = env.kS3PutObjectAclValue;
-      if (acl != null) {
-        meta['x-amz-acl'] = acl;
-      }
+      return onUploaded((
+        imageId: imageId,
+        storagePath: null,
+        mime: mime,
+        sizeBytes: bytes.length,
+        displayName: displayName,
+      ));
+    }
+
+    // Image attachments reserve quota inside ImageRepository.put.
+    await _uploadQuota.reserveUploadBytes(
+      userId: userId,
+      bytes: bytes.length,
+      dailyCapBytes: env.uploadDailyCapBytes,
+    );
+    final key = roomAttachmentStorageKey(bytes);
+    final acl = env.kS3PutObjectAclValue;
+    Future<T> putThenPublish(String storagePath) async {
       await _remoteStorage.putObject(
         storagePath,
         Stream.value(bytes),
-        metadata: meta,
+        metadata: {
+          kHeaderContentType: mime,
+          'x-amz-acl': ?acl,
+        },
       );
+      return onUploaded((
+        imageId: null,
+        storagePath: storagePath,
+        mime: mime,
+        sizeBytes: bytes.length,
+        displayName: displayName,
+      ));
     }
-    return (
-      imageId: imageId,
-      storagePath: storagePath,
-      mime: mime,
-      sizeBytes: bytes.length,
-      displayName: displayName,
-    );
+
+    // A reusable key must not be collected between PUT and publication.
+    if (_room case final RoomFileUploadReservationPort reservations
+        when !uniqueFile) {
+      return reservations.withReservedFilePath(key, putThenPublish);
+    }
+    return putThenPublish(uniqueFile ? '$key/${generateId("A")}' : key);
   }
 
   Future<void> _compensateAttachment(

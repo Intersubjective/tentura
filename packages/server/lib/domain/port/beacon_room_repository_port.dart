@@ -3,6 +3,16 @@ import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/beacon_activity_event_record.dart';
 import 'package:tentura_server/domain/entity/room_read_watermark_record.dart';
 
+/// Reserves a reusable room file path through publication. If the collector
+/// already claimed the path, the upload receives a fresh path instead.
+abstract interface class RoomFileUploadReservationPort
+    implements BeaconRoomRepositoryPort {
+  Future<T> withReservedFilePath<T>(
+    String key,
+    Future<T> Function(String path) uploadAndPublish,
+  );
+}
+
 abstract class BeaconRoomRepositoryPort {
   Future<Map<String, String>> attachmentsJsonByMessageIds(
     Iterable<String> messageIds,
@@ -25,6 +35,9 @@ abstract class BeaconRoomRepositoryPort {
     required Duration window,
   });
 
+  /// Delete an authorized message and retire unreferenced media atomically,
+  /// joining the caller's transaction when open. Post roots use their parent
+  /// lifecycle.
   Future<void> deleteRoomMessage({required String messageId});
 
   Future<BeaconParticipantRecord?> findParticipant({
