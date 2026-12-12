@@ -5,24 +5,28 @@ import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_count_badge.dart';
 
-/// Section title with an optional count badge, subtitle, and trailing widget.
+/// Section title with an optional count badge, inline hint, subtitle, and
+/// trailing widget.
 class TenturaSectionHeader extends StatelessWidget {
   const TenturaSectionHeader({
     required this.label,
     super.key,
     this.count,
     this.attentionCount = false,
-    String? subtitle,
-    String? helperText,
+    this.subtitle,
+    this.helperText,
     this.trailing,
     this.inset = false,
     this.semanticsIdentifier,
-  }) : subtitle = subtitle ?? helperText;
+  });
 
   final String label;
   final int? count;
   final bool attentionCount;
   final String? subtitle;
+
+  /// Muted hint next to the heading; wraps below when space is limited.
+  final String? helperText;
   final Widget? trailing;
 
   /// Applies the responsive screen gutter on both sides.
@@ -30,34 +34,44 @@ class TenturaSectionHeader extends StatelessWidget {
 
   final String? semanticsIdentifier;
 
-  String? get helperText => subtitle;
-
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
 
+    final heading = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            label.toUpperCase(),
+            style: TenturaText.sectionTitle(tt.text),
+          ),
+        ),
+        if (count case final value?) ...[
+          SizedBox(width: tt.iconTextGap),
+          if (attentionCount)
+            TenturaCountBadge.attention(count: value)
+          else
+            TenturaCountBadge.neutral(count: value),
+        ],
+      ],
+    );
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                label.toUpperCase(),
-                style: TenturaText.sectionTitle(tt.text),
-              ),
-            ),
-            if (count case final value?) ...[
-              SizedBox(width: tt.iconTextGap),
-              if (attentionCount)
-                TenturaCountBadge.attention(count: value)
-              else
-                TenturaCountBadge.neutral(count: value),
+        if (helperText case final hint?)
+          Wrap(
+            spacing: tt.iconTextGap,
+            runSpacing: tt.tightGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              heading,
+              Text(hint, style: TenturaText.bodySmall(tt.textMuted)),
             ],
-          ],
-        ),
+          )
+        else
+          heading,
         if (subtitle case final detail?) ...[
           SizedBox(height: tt.tightGap),
           Text(

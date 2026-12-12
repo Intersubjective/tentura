@@ -3101,13 +3101,9 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkShowingArchived": "Showing archived requests",
-  "@myWorkShowingArchived": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkShowActive": "Show active",
-  "@myWorkShowActive": {
-    "context": "MyWorkScreen"
+  "myWorkArchivedIntro": "Archived requests are hidden from your desk.",
+  "@myWorkArchivedIntro": {
+    "description": "Muted introduction above the archived Requests list."
   },
   "myWorkEmptyAuthoredBody": "Requests you create appear here.",
   "@myWorkEmptyAuthoredBody": {
@@ -3676,7 +3672,7 @@
   "@myWorkArchive": {
     "context": "MyWorkScreen"
   },
-  "myWorkUnarchive": "Unarchive",
+  "myWorkUnarchive": "Restore",
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
   },

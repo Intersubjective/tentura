@@ -245,7 +245,7 @@ void main() {
     }
   });
 
-  testWidgets('redesign on: section headers and obligation count at 360×1200', (
+  testWidgets('section headers count visible Requests, not receipts', (
     tester,
   ) async {
     final attentionRepo = StubAttentionRepository()
@@ -288,7 +288,8 @@ void main() {
 
     await _pumpMyWork(tester, cubit: cubit, homeAttention: homeAttention);
 
-    expect(sectionHeaderCountBadge('NEEDS YOU', '3'), findsOneWidget);
+    expect(sectionHeaderCountBadge('NEEDS YOU', '1'), findsOneWidget);
+    expect(sectionHeaderCountBadge('NEEDS YOU', '3'), findsNothing);
     expect(find.textContaining('IN PROGRESS'), findsOneWidget);
     unawaited(cubit.close());
     unawaited(homeAttention.close());
@@ -367,6 +368,20 @@ void main() {
 
       final l10n = L10nEn();
       expect(find.text(l10n.myWorkCaughtUp), findsOneWidget);
+      final panel = find.byType(CaughtUpPanel);
+      final tt = tester.element(panel).tt;
+      expectCountBadge(
+        tester,
+        badge: sectionHeaderCountBadge('IN PROGRESS', '1'),
+        count: '1',
+        background: tt.neutralCounter,
+        foreground: tt.onNeutralCounter,
+      );
+      final icon = tester.widget<Icon>(
+        find.descendant(of: panel, matching: find.byType(Icon)),
+      );
+      expect(icon.color, tt.textMuted);
+      expect(icon.color, isNot(tt.good));
       expect(
         find.text('Still my work'),
         findsOneWidget,

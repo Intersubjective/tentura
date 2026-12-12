@@ -648,6 +648,13 @@ class _MyWorkListBody extends StatelessWidget {
                 ),
         ),
       ),
+      if (state.filter == MyWorkFilter.archived && !archiveLoading)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: tt.rowGap),
+            child: TenturaNotice(message: l10n.myWorkArchivedIntro),
+          ),
+        ),
     ];
     if (cards.isEmpty) {
       return BlocSelector<
@@ -761,7 +768,6 @@ class _MyWorkListBody extends StatelessWidget {
         slivers: [
           ...chrome,
           ..._myWorkRedesignSlivers(
-            context: context,
             l10n: l10n,
             tt: tt,
             state: state,
@@ -776,7 +782,6 @@ class _MyWorkListBody extends StatelessWidget {
 }
 
 List<Widget> _myWorkRedesignSlivers({
-  required BuildContext context,
   required L10n l10n,
   required TenturaTokens tt,
   required MyWorkState state,
@@ -785,10 +790,8 @@ List<Widget> _myWorkRedesignSlivers({
   required GlobalKey Function(String beaconId) cardKey,
 }) {
   final slivers = <Widget>[
-    SliverPadding(
-      padding: EdgeInsets.only(top: tt.rowGap),
-      sliver: const SliverToBoxAdapter(child: SizedBox.shrink()),
-    ),
+    if (state.filter != MyWorkFilter.archived)
+      SliverToBoxAdapter(child: SizedBox(height: tt.rowGap)),
     // D18 — "My Desk can be attention-clear while authored / active-help
     // Requests remain." One quiet line, above work that is still listed: it
     // says nothing is *waiting on a response*, and deliberately nothing about
@@ -803,28 +806,6 @@ List<Widget> _myWorkRedesignSlivers({
       SliverToBoxAdapter(
         child: CaughtUpPanel(title: l10n.myWorkCaughtUp, compact: true),
       ),
-    // #491 — the Archived filter outlives a re-entry of the Requests tab
-    // (the cubit sits above the tab shell), so say plainly that this is the
-    // archive and offer one tap back to Active (the sort is kept).
-    if (state.filter == MyWorkFilter.archived &&
-        state.nonArchivedCards.isNotEmpty)
-      SliverToBoxAdapter(
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.myWorkShowingArchived,
-                style: TenturaText.bodySmall(tt.textMuted),
-              ),
-            ),
-            TenturaTextAction(
-              label: l10n.myWorkShowActive,
-              onPressed: () =>
-                  context.read<MyWorkCubit>().setFilter(MyWorkFilter.active),
-            ),
-          ],
-        ),
-      ),
   ];
   for (final group in sections) {
     if (group.section != MyWorkDeskSection.unlabeled) {
@@ -834,12 +815,6 @@ List<Widget> _myWorkRedesignSlivers({
         MyWorkDeskSection.finished => l10n.myWorkSectionFinished,
         MyWorkDeskSection.unlabeled => '',
       };
-      final count = group.section == MyWorkDeskSection.needsYou
-          ? myWorkNeedsYouObligationReceiptCount(
-              group.cards,
-              state.attentionByBeacon,
-            )
-          : null;
       final helper = group.section == MyWorkDeskSection.finished
           ? l10n.myWorkFinishedHint
           : null;
@@ -847,7 +822,8 @@ List<Widget> _myWorkRedesignSlivers({
         SliverToBoxAdapter(
           child: TenturaSectionHeader(
             label: headerLabel,
-            count: count,
+            count: group.cards.length,
+            attentionCount: group.section == MyWorkDeskSection.needsYou,
             helperText: helper,
           ),
         ),
@@ -875,25 +851,6 @@ List<Widget> _myWorkRedesignSlivers({
             child: tile,
           );
         },
-      ),
-    );
-  }
-  // #269 — the archive is one tap away at the end of the list too, not only
-  // through the filter menu or the empty state (same words as that
-  // shortcut); hidden while nothing is archived or the archive is shown.
-  if (state.filter != MyWorkFilter.archived && state.archivedCountHint > 0) {
-    slivers.add(
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.only(top: tt.rowGap),
-          child: Center(
-            child: TenturaTextAction(
-              label: l10n.myWorkEmptyArchiveShortcut(state.archivedCountHint),
-              onPressed: () =>
-                  context.read<MyWorkCubit>().setFilter(MyWorkFilter.archived),
-            ),
-          ),
-        ),
       ),
     );
   }

@@ -6,16 +6,21 @@ import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 
+import '../../support/count_badge_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/request_cover_fixture.dart';
@@ -104,6 +109,8 @@ Future<void> _withRequestCard(
   bool own = true,
   DateTime? now,
   BeaconDisplayStatusDto? displayStatus,
+  MyWorkBeaconAttention? requestAttention,
+  Brightness brightness = Brightness.light,
   Map<String, Object?>? latestActivity,
   Locale locale = const Locale('en'),
   Size size = requestsPhone,
@@ -111,7 +118,11 @@ Future<void> _withRequestCard(
 }) async {
   final sent = <WireSent>[];
   final realtime = buildTestRealtimeSync();
-  final attention = buildStubAttentionCase(realtimeSyncCase: realtime.case_);
+  final attention = buildStubAttentionCase(
+    realtimeSyncCase: realtime.case_,
+    repository: StubAttentionRepository()
+      ..myWorkAttentionResult = [?requestAttention],
+  );
   addTearDown(realtime.port.dispose);
   addTearDown(attention.dispose);
   await tester.runAsync(
@@ -176,6 +187,7 @@ Future<void> _withRequestCard(
               tester,
               desk,
               size: size,
+              brightness: brightness,
               locale: locale,
               textScale: textScale,
             );
@@ -243,6 +255,118 @@ bool _hasFill(Widget widget, Color fill) => switch (widget) {
 void main() {
   setUpRequestsTitleTests();
   setUpAll(loadBundledBodyFont);
+
+  testWidgets('one Request with three help offers counts as one decision', (
+    tester,
+  ) async {
+    final now = DateTime.utc(2026, 9, 10, 12);
+    const offerers = ['Uofferer0001', 'Uofferer0002', 'Uofferer0003'];
+    await _withRequestCard(
+      tester,
+      {
+        ..._request(now: now),
+        'help_offers': [
+          for (final id in offerers)
+            {'__typename': 'beacon_help_offer', 'user': _user(id, id)},
+        ],
+        'help_offers_aggregate': _aggregate('beacon_help_offer', 3),
+        'unanswered_help_offers': _aggregate('beacon_help_offer', 3),
+      },
+      (card) {
+        final tt = tester.element(card).tt;
+        expectCountBadge(
+          tester,
+          badge: sectionHeaderCountBadge('NEEDS YOU', '1'),
+          count: '1',
+          background: tt.attentionCounter,
+          foreground: tt.onAttentionCounter,
+        );
+        expect(find.byType(BeaconCardShell), findsOneWidget);
+        expect(find.text('IN PROGRESS'), findsNothing);
+      },
+      now: now,
+      requestAttention: MyWorkBeaconAttention(
+        beaconId: _requestId,
+        unseenCount: 0,
+        liveObligations: [
+          for (final id in offerers)
+            AttentionReceipt(
+              id: 'offer-$id',
+              category: 'coordination',
+              kind: 'helpOfferSubmitted',
+              priority: 'normal',
+              title: id,
+              body: 'I can lend one',
+              actionUrl: '/#/',
+              createdAt: now,
+              collapsedCount: 1,
+              presentationKey: 'help_offer_submitted',
+              presentationPayloadJson: '{}',
+              surface: AttentionSurface.myWork,
+              beaconId: _requestId,
+              targetEntityId: id,
+              requiresAction: true,
+            ),
+        ],
+      ),
+    );
+  });
+
+  for (final brightness in Brightness.values) {
+    for (final (size, locale, scale) in [
+      (requestsPhone, const Locale('en'), 1.0),
+      (requestsDesktop, const Locale('en'), 1.0),
+      (kPhoneSurface, const Locale('ru'), 1.3),
+    ]) {
+      testWidgets(
+        'Finished count and hint at ${size.width} ${locale.languageCode} '
+        '${brightness.name}',
+        (tester) async {
+          final now = DateTime.utc(2026, 9, 10, 12);
+          await _withRequestCard(
+            tester,
+            {
+              ..._request(now: now),
+              'status': BeaconStatus.closed.smallintValue,
+            },
+            (card) {
+              final context = tester.element(card);
+              final l10n = L10n.of(context)!;
+              final tt = context.tt;
+              final title = l10n.myWorkSectionFinished.toUpperCase();
+              expectCountBadge(
+                tester,
+                badge: sectionHeaderCountBadge(title, '1'),
+                count: '1',
+                background: tt.neutralCounter,
+                foreground: tt.onNeutralCounter,
+              );
+              final hint = descendantOf(
+                find.byType(TenturaSectionHeader),
+                find.text(l10n.myWorkFinishedHint),
+              );
+              expect(hint, findsOneWidget);
+              final paragraph = tester.renderObject<RenderParagraph>(hint);
+              expect(paragraph.text.style?.color, tt.textMuted);
+              expect(paragraph.didExceedMaxLines, isFalse);
+              if (size == requestsDesktop) {
+                expect(
+                  tester.getCenter(hint).dy,
+                  closeTo(tester.getCenter(find.text(title)).dy, 1),
+                );
+              }
+              expect(tester.takeException(), isNull);
+            },
+            now: now,
+            size: size,
+            locale: locale,
+            textScale: scale,
+            brightness: brightness,
+          );
+        },
+      );
+    }
+  }
 
   group('Requests preview and logistics', () {
     testWidgets('Requests puts the uppercase lifecycle above the title', (

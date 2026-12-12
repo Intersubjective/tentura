@@ -31,7 +31,6 @@ import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_c
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
-import 'package:tentura/ui/l10n/l10n_ru.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/test_realtime_sync.dart';
@@ -39,11 +38,8 @@ import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
 import 'my_work_test_support.dart';
 
-// #491: the Requests filter is session state held above the tab shell, so an
-// Archived choice outlives the visit (URL re-entry of #/home/work keeps it)
-// and the screen then shows only archived work, which reads as data loss.
-// The screen must say it is showing the archive and offer one tap back to
-// Active requests (sort kept).
+// The Archived filter outlives a tab visit. Its intro explains why the
+// cards are hidden elsewhere; the filter chips provide the way back.
 
 const _accountId = 'user-491';
 const _liveId = 'beacon-live';
@@ -198,16 +194,18 @@ typedef _Harness = ({
 });
 
 /// One live (non-archived) request on the desk and one in the archive.
-Future<_Harness> _boot() async {
+Future<_Harness> _boot({bool hasArchivedRequest = true}) async {
   final myWorkRepo = FakeMyWorkRepository()
     ..initResult = (
       authoredNonArchived: [_beacon(_liveId, 'Live request')],
       helpOfferedNonArchived: const [],
       obligationBeacons: const [],
-      archivedCountHint: 1,
+      archivedCountHint: hasArchivedRequest ? 1 : 0,
     )
     ..archivedResult = (
-      authoredArchived: [_beacon(_archivedId, 'Archived request')],
+      authoredArchived: [
+        if (hasArchivedRequest) _beacon(_archivedId, 'Archived request'),
+      ],
       helpOfferedArchived: const [],
     );
   final boot = await _bootAttention(
@@ -279,13 +277,11 @@ void main() {
   });
 
   testWidgets(
-    'Archived filter says it is showing the archive and one tap returns to '
-    'Active with the sort kept',
+    'Archived shows the intro and Restore; the Active chip keeps the sort',
     (tester) async {
       final h = await _boot();
       await _pumpMyWork(tester, cubit: h.cubit, homeAttention: h.homeAttention);
 
-      // Preconditions: the desk starts on Active and shows the live request.
       expect(h.cubit.state.filter, MyWorkFilter.active);
       expect(_shownCardIds(tester), {_liveId});
 
@@ -293,33 +289,31 @@ void main() {
       await _pumpFor(tester, 4);
       await _showArchived(tester, h.cubit);
 
-      // The repro: only the archived request is listed, the live one is gone.
       expect(h.cubit.state.filter, MyWorkFilter.archived);
       expect(_shownCardIds(tester), {_archivedId});
 
-      // The screen names what it is showing and offers the way back.
+      final intro = find.text('Archived requests are hidden from your desk.');
+      expect(intro, findsOneWidget);
+      final card = find.byType(MyWorkCardRouter);
       expect(
-        find.text(l10n.myWorkShowingArchived, findRichText: true),
+        tester.getBottomLeft(intro).dy,
+        lessThan(tester.getTopLeft(card).dy),
+      );
+      expect(
+        find.descendant(of: card, matching: find.text('Restore')),
         findsOneWidget,
       );
-      final showActive = find.text(l10n.myWorkShowActive, findRichText: true);
-      expect(showActive, findsOneWidget);
+      expect(find.text('Show active'), findsNothing);
 
-      await tester.ensureVisible(showActive);
-      await tester.tap(showActive);
+      final active = find.widgetWithText(FilterChip, l10n.myWorkFilterActive);
+      await tester.ensureVisible(active);
+      await tester.tap(active);
       await _pumpFor(tester);
 
       expect(h.cubit.state.filter, MyWorkFilter.active);
       expect(h.cubit.state.sort, MyWorkSort.alphabetical);
       expect(_shownCardIds(tester), {_liveId});
-      expect(
-        find.text(l10n.myWorkShowingArchived, findRichText: true),
-        findsNothing,
-      );
-      expect(
-        find.text(l10n.myWorkShowActive, findRichText: true),
-        findsNothing,
-      );
+      expect(intro, findsNothing);
 
       unawaited(h.cubit.close());
       unawaited(h.homeAttention.close());
@@ -327,29 +321,23 @@ void main() {
     },
   );
 
-  testWidgets('Active filter shows no archive notice', (tester) async {
-    final h = await _boot();
+  testWidgets('the empty Archived filter still explains the archive', (
+    tester,
+  ) async {
+    final h = await _boot(hasArchivedRequest: false);
     await _pumpMyWork(tester, cubit: h.cubit, homeAttention: h.homeAttention);
+    await _showArchived(tester, h.cubit);
 
-    expect(h.cubit.state.filter, MyWorkFilter.active);
-    expect(_shownCardIds(tester), {_liveId});
     expect(
-      find.text(l10n.myWorkShowingArchived, findRichText: true),
-      findsNothing,
+      find.text('Archived requests are hidden from your desk.'),
+      findsOneWidget,
     );
-    expect(find.text(l10n.myWorkShowActive, findRichText: true), findsNothing);
+    expect(find.text(l10n.myWorkEmptyArchived), findsOneWidget);
+    expect(_shownCardIds(tester), isEmpty);
 
     unawaited(h.cubit.close());
     unawaited(h.homeAttention.close());
     unawaited(h.accounts.close());
-  });
-
-  test('archive notice copy is translated in Russian', () {
-    final ru = L10nRu();
-    expect(ru.myWorkShowingArchived, isNotEmpty);
-    expect(ru.myWorkShowActive, isNotEmpty);
-    expect(ru.myWorkShowingArchived, isNot(l10n.myWorkShowingArchived));
-    expect(ru.myWorkShowActive, isNot(l10n.myWorkShowActive));
   });
 
   test('a fresh Requests desk (app start) opens on Active', () async {

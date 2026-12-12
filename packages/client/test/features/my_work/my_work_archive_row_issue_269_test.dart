@@ -38,12 +38,7 @@ import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
 import 'my_work_test_support.dart';
 
-// #269: the archive was reachable only through the filter menu; the
-// "Archived (N)" shortcut existed only in the empty state. Owner decision:
-// an "Archived (N)" / «Архив (N)» row sits at the bottom of the Requests
-// list also when the list is not empty, opens the Archived filter, and is
-// hidden when nothing is archived (N = 0) or when the archive is already
-// shown. It reuses the empty-state key `myWorkEmptyArchiveShortcut`.
+// RQ6 keeps the Archived chip as the entry point when the desk has cards.
 
 const _accountId = 'user-269';
 const _liveId = 'beacon-live';
@@ -285,8 +280,7 @@ void main() {
   }
 
   testWidgets(
-    'non-empty list with 3 archived: Archived (3) row at the end opens the '
-    'archive',
+    'non-empty list with 3 archived uses the chip, not an end-of-list shortcut',
     (tester) async {
       final h = await _boot(archivedCount: 3);
       await _pumpMyWork(
@@ -298,37 +292,21 @@ void main() {
 
       expect(h.cubit.state.filter, MyWorkFilter.active);
       expect(_shownCardIds(tester), {_liveId, _secondLiveId});
-
-      final row = find.text(
-        l10n.myWorkEmptyArchiveShortcut(3),
-        findRichText: true,
+      expect(
+        find.text(l10n.myWorkEmptyArchiveShortcut(3), findRichText: true),
+        findsNothing,
       );
-      expect(row, findsOneWidget);
-      await tester.ensureVisible(row);
-      await _pumpFor(tester);
 
-      // At the bottom: below every card in the list.
-      final rowTop = tester.getRect(row).top;
-      final cards = find.byType(MyWorkCardRouter);
-      for (var i = 0; i < cards.evaluate().length; i++) {
-        expect(
-          rowTop,
-          greaterThanOrEqualTo(tester.getRect(cards.at(i)).bottom),
-        );
-      }
-
-      await tester.tap(row);
+      final chip = find.widgetWithText(FilterChip, l10n.myWorkFilterArchived);
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
       for (var i = 0; i < 32 && !h.cubit.state.archivedDataFetched; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       await _pumpFor(tester);
 
       expect(h.cubit.state.filter, MyWorkFilter.archived);
-      // Inside the archive the row would point at itself: it is gone.
-      expect(
-        find.text(l10n.myWorkEmptyArchiveShortcut(3), findRichText: true),
-        findsNothing,
-      );
+      expect(_shownCardIds(tester), hasLength(3));
 
       close(h);
     },

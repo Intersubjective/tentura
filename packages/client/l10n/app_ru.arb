@@ -2842,13 +2842,9 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkShowingArchived": "Показаны архивные запросы",
-  "@myWorkShowingArchived": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkShowActive": "Показать активные",
-  "@myWorkShowActive": {
-    "context": "MyWorkScreen"
+  "myWorkArchivedIntro": "Архивные запросы скрыты из рабочего списка.",
+  "@myWorkArchivedIntro": {
+    "description": "Muted introduction above the archived Requests list."
   },
   "myWorkEmptyAuthoredBody": "Здесь появятся запросы, которые вы создадите.",
   "@myWorkEmptyAuthoredBody": {
