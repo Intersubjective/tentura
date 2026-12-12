@@ -113,6 +113,7 @@ class ConstellationTagRow extends StatelessWidget {
       builder: (context) => ConstellationTagMagnetControl(
         actionLabel: L10n.of(context)!.constellationPlaceAsMagnet,
         onAction: () => place(tag),
+        inScrollableRow: layout == ConstellationTagRowLayout.scroll,
         onDrop: (position) => onMagnetDrop?.call(tag, position),
         child: chip,
       ),
