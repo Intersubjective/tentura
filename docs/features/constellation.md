@@ -94,7 +94,7 @@ Constellation occupies the slot formerly used by **Updates** (D17). Updates hist
 
 Active, published requests are **discoverable by default** to everyone mutually visible with the author. The author may opt out per request via **Let people find this request** on create/edit (**Info** tab → Details card). Authors change discoverability on published requests through **edit mode** today — there is no inline toggle on the published request view screen yet (see Limitations).
 
-Discoverability widens the shared content read wall (`beacon_can_read_content`, m0162). Discovery grants the same content reads and operation eligibility as a forward recipient, but **does not** grant involvement visibility or discussion admission.
+Discoverability widens the shared content read wall (`beacon_can_read_content`, m0162). Discovery grants the same content reads and operation eligibility as a forward recipient. Since m0280 (#776), qualifying discovery also grants Request involvement reads. Discussion admission and private help-offer messages remain separately gated.
 
 Migrations: **m0160** (`is_discoverable`), **m0161** (symmetric visibility), **m0162** (read wall), **m0163** (trust edges), **m0163a** (visibility cache).
 
