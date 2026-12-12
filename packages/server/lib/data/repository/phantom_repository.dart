@@ -15,6 +15,7 @@ import '../database/contact_match_storage.dart';
 import '../database/tentura_db.dart';
 import 'constellation_viewer_tx.dart';
 import 'owner_graph_unit_of_work.dart';
+import 'postgres_effective_limits_service.dart';
 import 'shared_phantom_sql.dart';
 
 @LazySingleton(as: PhantomRepositoryPort)
@@ -220,6 +221,15 @@ FROM public.phantom WHERE owner_id = $1 AND merged_at IS NULL
   }
 
   @override
+  Future<int> activePhantomCap(OwnerGraphScope scope, String ownerId) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final limits = await PostgresEffectiveLimitsService(
+      _database,
+    ).forOwner(ownerId);
+    return limits.activePhantomCap;
+  }
+
+  @override
   Future<void> insert(
     OwnerGraphScope scope, {
     required String ownerId,
@@ -330,7 +340,7 @@ WHERE created_at <= now() - make_interval(secs => $1)
         .customSelect(
           r'''
 SELECT first.created_at, chunk.created_ids, chunk.match_results,
-  chunk.checked_email_counts,
+  chunk.checked_email_counts, chunk.checked_email_masks,
   first.payload_digest IS NOT DISTINCT FROM $4 AS same_payload,
   NOT EXISTS (
     SELECT 1
@@ -364,12 +374,14 @@ FOR KEY SHARE OF first
       row.data['created_ids'],
       row.data['match_results'],
       row.data['checked_email_counts'],
+      row.data['checked_email_masks'],
     )) {
-      (null, null, null) => null,
+      (null, null, null, null) => null,
       (
         final List<String> ids,
         final List<bool?>? matches,
         final List<int>? checkedEmailCounts,
+        final List<int>? checkedEmailMasks,
       ) =>
         [
           for (final (index, id) in ids.indexed)
@@ -377,6 +389,7 @@ FOR KEY SHARE OF first
               id: id,
               alreadyOnTentura: matches?[index],
               checkedEmailCount: checkedEmailCounts?[index],
+              checkedEmailMask: checkedEmailMasks?[index],
             ),
         ],
       _ => throw StateError('Invalid saved contact import result'),
@@ -403,8 +416,8 @@ FOR KEY SHARE OF first
       r'''
 INSERT INTO public.phantom_import_chunk
   (owner_id, client_op_id, chunk_index, created_ids, match_results,
-   checked_email_counts, payload_digest, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+   checked_email_counts, checked_email_masks, payload_digest, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ''',
       [
         ownerId,
@@ -417,6 +430,9 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         ),
         TypedValue(Type.integerArray, [
           for (final row in created) row.checkedEmailCount,
+        ]),
+        TypedValue(Type.integerArray, [
+          for (final row in created) row.checkedEmailMask,
         ]),
         key.digest,
         TypedValue(Type.timestampTz, startedAt),

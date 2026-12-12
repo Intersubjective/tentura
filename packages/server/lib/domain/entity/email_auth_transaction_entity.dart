@@ -11,6 +11,7 @@ class EmailAuthTransactionEntity {
     required this.expiresAt,
     this.inviteCode,
     this.linkAccountId,
+    this.oauthTxId,
   });
 
   final String id;
@@ -20,6 +21,7 @@ class EmailAuthTransactionEntity {
   /// Non-null when this transaction links the email to an existing account
   /// (Settings link mode) instead of resolve-or-create login.
   final String? linkAccountId;
+  final String? oauthTxId;
   final DateTime createdAt;
   final DateTime expiresAt;
 }

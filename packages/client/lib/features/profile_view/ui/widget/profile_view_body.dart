@@ -480,6 +480,10 @@ class _ProfileCapabilitySection extends StatelessWidget {
                 PersonTagsBlock(
                   personId: profile.id,
                   showHeading: !isFriend,
+                  trust: (
+                    viewerTrusts: profile.viewerExplicitlyTrustsSubject,
+                    trustsViewer: profile.subjectExplicitlyTrustsViewer,
+                  ),
                 ),
               ],
             ],

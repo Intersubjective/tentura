@@ -3826,6 +3826,31 @@ enum invitation_update_column {
 }
 
 """mutation root"""
+type v2_AgentGrant {
+  id: String!
+  clientName: String
+  verified: Boolean!
+  scopes: [String!]
+  version: String!
+  policy: v2_AgentGrantPolicy!
+  createdAt: String!
+  lastUsedAt: String
+  revoked: Boolean!
+  revokedAt: String
+}
+
+type v2_AgentGrantPolicy {
+  confirmMode: String!
+  admissionMode: String!
+  dailyOutwardBudget: Int
+}
+
+input v2_AgentGrantPolicyInput {
+  confirmMode: String!
+  admissionMode: String!
+  dailyOutwardBudget: Int
+}
+
 type mutation_root {
   postUpdateDraft(id: String!, body: String!, forwardPolicy: Int!, lifetimeHours: Int): v2_Beacon!
   postDraftAttachmentAdd(beaconId: String!, upload: v2_Upload): String!
@@ -3977,6 +4002,8 @@ type mutation_root {
   """
   delete_user_context_by_pk(context_name: String!, user_id: String!): user_context
   emailSendTest: v2_EmailTestSendResult!
+  agentGrantUpdate(id: String!, scopes: [String!], policy: v2_AgentGrantPolicyInput!, version: String!): Boolean!
+  agentGrantRevoke(id: String!): Boolean!
   emailDiscoverabilitySet(enabled: Boolean!): Boolean!
   evaluationDraftDelete(evaluatedUserId: String!, id: String!): Boolean!
   evaluationDraftSave(evaluatedUserId: String!, id: String!, note: String, reasonTags: [String!], value: Int!): Boolean!
@@ -4822,6 +4849,7 @@ input polling_variant_stream_cursor_value_input {
 }
 
 type query_root {
+  myEffectiveLimits: v2_EffectiveLimits!
   joinerReview: v2_JoinerReview!
   personFieldItems(personId: String!, bucket: String!, query: String, cursor: String): v2_PersonFieldItemsPage!
   personNote(subjectUserId: String, subjectPhantomId: String): [v2_PersonNoteSection!]
@@ -5229,6 +5257,7 @@ type query_root {
     """filter the rows returned"""
     where: edge_bool_exp
   ): [edge!]!
+  myAgentGrants: [v2_AgentGrant!]
   emailDiscoverability: Boolean!
   evaluationDraftParticipants(id: String!): [v2_EvaluationParticipant!]
   evaluationDrafts(id: String!): [v2_EvaluationDraftRow!]
@@ -8467,6 +8496,11 @@ input v2_PhantomImportContactInput {
   name: String!
   emails: [String!]
   phones: [String!]
+}
+
+type v2_EffectiveLimits {
+  activePhantomCap: Int!
+  contactCheckDaily: Int!
 }
 
 type v2_PhantomImportResult {

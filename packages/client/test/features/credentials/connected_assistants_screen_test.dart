@@ -1,0 +1,472 @@
+@TestOn('vm')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/credentials/domain/entity/agent_grant.dart';
+import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/relative_time.dart';
+
+import 'connected_assistants_test_support.dart';
+
+const _assistant = 'Claude';
+const _longName = 'Ассистент для совместной работы и обсуждений организации';
+const _ru = Locale('ru');
+const _english = Locale('en');
+const _scopeList = [retainedScope, removableScope];
+
+void main() {
+  accessWidgetTest('switching off a scope sends only the remaining scope', (
+    tester,
+    app,
+  ) async {
+    await _openGrant(tester, app);
+
+    final control = _discussionSwitch();
+    expect(tester.widget<Switch>(control).value, isTrue);
+    await tapAccessControl(tester, control);
+
+    expect(app.server.updates, [
+      _update(scopes: [retainedScope]),
+    ]);
+  });
+
+  accessWidgetTest(
+    'a removed scope stays visible and cannot be granted again',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+
+      final control = _discussionSwitch();
+      expect(tester.widget<Switch>(control).onChanged, isNotNull);
+      await tapAccessControl(tester, control);
+
+      expect(app.server.updates, [
+        _update(scopes: [retainedScope]),
+      ]);
+      final removed = tester.widget<Switch>(control);
+      expect(removed.value, isFalse);
+      expect(removed.onChanged, isNull);
+      await tester.tap(control, warnIfMissed: false);
+      await settleAccessScreen(tester);
+      expect(tester.widget<Switch>(control).value, isFalse);
+      expect(app.server.updates, hasLength(1));
+    },
+  );
+
+  accessWidgetTest(
+    'confirming revocation moves the active grant into collapsed history',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final revoke = _copy(r'^Revoke( access)?$');
+      final dialog = find.byType(TenturaConfirmDialog);
+
+      await tapAccessControl(tester, revoke);
+      expect(dialog, findsOneWidget);
+      expect(app.server.revocations, isEmpty);
+      await tapAccessControl(
+        tester,
+        find.descendant(
+          of: dialog,
+          matching: find.text(lookupL10n(_english).buttonCancel),
+        ),
+      );
+      expect(app.server.revocations, isEmpty);
+
+      await tapAccessControl(tester, revoke);
+      final readsBeforeRevoke = app.server.reads;
+      final prompt = tester.widget<TenturaConfirmDialog>(dialog);
+      await tapAccessControl(
+        tester,
+        find.descendant(
+          of: dialog,
+          matching: find.text(
+            prompt.confirmLabel ??
+                MaterialLocalizations.of(tester.element(dialog)).okButtonLabel,
+          ),
+        ),
+      );
+
+      expect(app.server.revocations, [grantId]);
+      expect(app.server.reads, greaterThan(readsBeforeRevoke));
+      expect(dialog, findsNothing);
+      expect(accessSectionHeading('Connected assistants'), findsOneWidget);
+      expect(_tile(_assistant), findsNothing);
+
+      final history = accessSectionHeading('Revoked');
+      await tapAccessControl(tester, history);
+      final revokedTile = _tile(_assistant);
+      expect(revokedTile, findsOneWidget);
+      expect(
+        tester.getTopLeft(revokedTile).dy,
+        greaterThan(tester.getTopLeft(history).dy),
+      );
+      await tapAccessControl(tester, history);
+      expect(revokedTile, findsNothing);
+    },
+  );
+
+  accessWidgetTest(
+    'an unverified assistant is labelled Unverified in its tile',
+    (
+      tester,
+      app,
+    ) async {
+      await _openList(tester, app, [assistantGrant(verified: false)]);
+
+      final tile = _tile(_assistant);
+      expect(tile, findsOneWidget);
+      expect(_in(tile, _copy(r'\bunverified\b')), findsWidgets);
+      expect(_in(tile, _copy(r'\bverified\b')), findsNothing);
+    },
+  );
+
+  accessWidgetTest('Russian grant list and detail fit a 375 × 667 screen', (
+    tester,
+    app,
+  ) async {
+    await _openList(
+      tester,
+      app,
+      [assistantGrant(name: _longName)],
+      locale: _ru,
+    );
+
+    expect(accessSectionHeading('Подключённые ассистенты'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tapAccessControl(tester, _tile(_longName));
+    expect(find.byType(Switch), findsWidgets);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  accessWidgetTest('confirmation can change to none and back to the default', (
+    tester,
+    app,
+  ) async {
+    await _openGrant(tester, app);
+
+    await tapAccessControl(tester, _copy(r'^Confirm nothing$'));
+    expect(app.server.updates, [_update(confirmMode: 'none')]);
+
+    await tapAccessControl(
+      tester,
+      _copy(r'^Confirm negative actions( \(default\))?$'),
+    );
+    expect(app.server.updates, [
+      _update(confirmMode: 'none'),
+      _update(revision: 1),
+    ]);
+  });
+
+  accessWidgetTest('revoked grants appear only in collapsed history', (
+    tester,
+    app,
+  ) async {
+    const oldClient = 'Previous assistant';
+    await _openList(tester, app, [
+      assistantGrant(),
+      assistantGrant(
+        id: '60e1679e-4e15-4f82-aab6-c720109efabf',
+        name: oldClient,
+        revoked: true,
+      ),
+    ]);
+
+    expect(_tile(_assistant), findsOneWidget);
+    expect(find.text(oldClient), findsNothing);
+    final history = find.text('Revoked');
+    await tapAccessControl(tester, history);
+    expect(_tile(oldClient), findsOneWidget);
+    expect(_tile(_assistant), findsOneWidget);
+    expect(
+      tester.getTopLeft(_tile(oldClient)).dy,
+      greaterThan(tester.getTopLeft(history).dy),
+    );
+    await tapAccessControl(tester, history);
+    expect(find.text(oldClient), findsNothing);
+    expect(_tile(_assistant), findsOneWidget);
+  });
+
+  accessWidgetTest(
+    'an empty assistant list explains how to connect to the server',
+    (
+      tester,
+      app,
+    ) async {
+      await _openList(tester, app, []);
+      expect(app.server.reads, greaterThan(0));
+      final section = find.byWidgetPredicate(
+        (widget) =>
+            widget is TenturaMenuGroup &&
+            widget.title == 'Connected assistants',
+        description: 'the Connected assistants menu group',
+      );
+      expect(section, findsOneWidget);
+      expect(
+        _in(
+          section,
+          find.textContaining(
+            serverAbsoluteUri('/mcp').toString(),
+            findRichText: true,
+          ),
+        ),
+        findsWidgets,
+      );
+      expect(_in(section, _copy(r'\bconnect\b')), findsWidgets);
+      expect(_in(section, find.byType(TenturaMenuTile)), findsNothing);
+    },
+  );
+
+  accessWidgetTest(
+    'refresh shows an assistant returned by the account API',
+    (
+      tester,
+      app,
+    ) async {
+      await _openList(tester, app, []);
+      final readsBeforeRefresh = app.server.reads;
+      expect(readsBeforeRefresh, greaterThan(0));
+      const addedClient = 'Assistant registered after opening Settings';
+      expect(_tile(addedClient), findsNothing);
+
+      app.server.addGrant(assistantGrant(name: addedClient, verified: false));
+      await tester.drag(find.byType(ListView), const Offset(0, 360));
+      await settleAccessScreen(tester);
+
+      expect(app.server.reads, greaterThan(readsBeforeRefresh));
+      final fetched = _tile(addedClient);
+      expect(fetched, findsOneWidget);
+      expect(_in(fetched, _copy(r'\bunverified\b')), findsWidgets);
+    },
+  );
+
+  accessWidgetTest(
+    'a verified assistant tile shows its name and last-used time',
+    (
+      tester,
+      app,
+    ) async {
+      final now = DateTime.now();
+      final lastUsed = now.subtract(const Duration(hours: 2, minutes: 5));
+      await _openList(tester, app, [assistantGrant(lastUsed: lastUsed)]);
+
+      final tile = _tile(_assistant);
+      expect(tile, findsOneWidget);
+      expect(_in(tile, _copy(r'\bverified\b')), findsWidgets);
+      expect(_in(tile, _copy(r'\bunverified\b')), findsNothing);
+      final relative = compactRelativeTimeAgo(
+        when: lastUsed,
+        now: now,
+        l10n: lookupL10n(_english),
+      );
+      expect(
+        _in(tile, find.textContaining(relative, findRichText: true)),
+        findsWidgets,
+      );
+    },
+  );
+
+  accessWidgetTest(
+    'a confirmation edit sends the version read from the grant list',
+    (
+      tester,
+      app,
+    ) async {
+      await _openList(tester, app, [assistantGrant()], locale: _ru);
+      await tapAccessControl(tester, _tile(_assistant));
+      final l10n = lookupL10n(_ru);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+
+      expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  accessWidgetTest(
+    'successive edits in one sheet use the new version and display both changes',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final l10n = lookupL10n(_english);
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+      final firstEditShowedError = find.byType(SnackBar).evaluate().isNotEmpty;
+      await _saveBudget(tester, '50');
+
+      expect(app.server.updates, [
+        _update(confirmMode: 'all_outward'),
+        _update(confirmMode: 'all_outward', budget: 50, revision: 1),
+      ]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.allOutward);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '50',
+      );
+      expect(firstEditShowedError, isFalse);
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
+  accessWidgetTest(
+    'a stale edit shows an error and reloads the other tab’s policy in the open sheet',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+      final l10n = lookupL10n(_english);
+      final readsBeforeEdit = app.server.reads;
+      expect(_selectedConfirmation(tester), AgentConfirmMode.negativeOnly);
+      app.server.editPolicyInAnotherTab(grantId, {
+        'confirmMode': 'none',
+        'dailyOutwardBudget': 75,
+      });
+
+      await tapAccessControl(tester, find.text(l10n.assistantGrantConfirmAll));
+
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(app.server.reads, greaterThan(readsBeforeEdit));
+      expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+      expect(_selectedConfirmation(tester), AgentConfirmMode.none);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '75',
+      );
+    },
+  );
+
+  accessWidgetTest(
+    'editing each policy setting preserves the other grant settings',
+    (
+      tester,
+      app,
+    ) async {
+      await _openGrant(tester, app);
+
+      await tapAccessControl(tester, _copy(r'^Confirm all visible actions$'));
+      expect(app.server.updates, [_update(confirmMode: 'all_outward')]);
+
+      final knownPeople = _copy(r'^Known people only$');
+      if (knownPeople.hitTestable().evaluate().isEmpty) {
+        await tapAccessControl(tester, _copy(r'^(Any|Anyone|Any person)$'));
+      }
+      await tapAccessControl(tester, knownPeople.hitTestable());
+      expect(app.server.updates, [
+        _update(confirmMode: 'all_outward'),
+        _update(
+          confirmMode: 'all_outward',
+          admissionMode: 'known_only',
+          revision: 1,
+        ),
+      ]);
+
+      await _saveBudget(tester, '5');
+      expect(app.server.updates, [
+        _update(confirmMode: 'all_outward'),
+        _update(
+          confirmMode: 'all_outward',
+          admissionMode: 'known_only',
+          revision: 1,
+        ),
+        _update(
+          confirmMode: 'all_outward',
+          admissionMode: 'known_only',
+          budget: 5,
+          revision: 2,
+        ),
+      ]);
+    },
+  );
+}
+
+Future<void> _openList(
+  WidgetTester tester,
+  AccessApp app,
+  List<Map<String, Object?>> grants, {
+  Locale locale = _english,
+}) async {
+  await app.start(locale: locale, grants: grants);
+  expect(find.byType(CredentialsScreen), findsOneWidget);
+  expect(
+    accessSectionHeading(lookupL10n(locale).signInMethodsYours),
+    findsOneWidget,
+  );
+  expect(find.textContaining(credentialEmailAddress), findsOneWidget);
+}
+
+Future<void> _openGrant(WidgetTester tester, AccessApp app) async {
+  await _openList(tester, app, [assistantGrant()]);
+  await tapAccessControl(tester, _tile(_assistant));
+  expect(app.server.reads, greaterThan(0));
+}
+
+AgentConfirmMode? _selectedConfirmation(WidgetTester tester) => tester
+    .widget<RadioGroup<AgentConfirmMode>>(
+      find.byType(RadioGroup<AgentConfirmMode>),
+    )
+    .groupValue;
+
+Future<void> _saveBudget(WidgetTester tester, String value) async {
+  final budget = find.byType(TextField);
+  expect(budget, findsOneWidget);
+  await tester.ensureVisible(budget);
+  await tester.enterText(budget, value);
+  final save = _copy(r'^(Save|Apply)$').hitTestable();
+  if (save.evaluate().isNotEmpty) {
+    await tapAccessControl(tester, save);
+  } else {
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleAccessScreen(tester);
+  }
+}
+
+Finder _copy(String pattern) => find.textContaining(
+  RegExp(pattern, caseSensitive: false),
+  findRichText: true,
+);
+
+Finder _tile(String name) => find.widgetWithText(TenturaMenuTile, name);
+
+Finder _in(Finder parent, Finder child) =>
+    find.descendant(of: parent, matching: child);
+
+Finder _discussionSwitch() => _in(
+  find.ancestor(
+    of: _copy(r'\bdiscussions?\b'),
+    matching: find.byWidgetPredicate(
+      (widget) => widget is TenturaMenuTile || widget is ListTile,
+    ),
+  ),
+  find.byType(Switch),
+);
+
+Map<String, Object?> _update({
+  List<String> scopes = _scopeList,
+  String confirmMode = 'negative_only',
+  String admissionMode = 'any',
+  int budget = 9,
+  int revision = 0,
+}) => {
+  'id': grantId,
+  'version': grantVersions[revision],
+  'scopes': unorderedEquals(scopes),
+  'policy': {
+    'confirmMode': confirmMode,
+    'admissionMode': admissionMode,
+    'dailyOutwardBudget': budget,
+  },
+};

@@ -1,42 +1,49 @@
-// Funnel analytics. Decision (Phase 0): the Sentry browser SDK is the ONLY
-// permitted external dependency, and it is loaded from its CDN as a plain
-// <script> in index.html (deps-light, no npm). Events fire BEFORE any WASM —
-// a first-class Phase 0 deliverable — so the invite funnel is observable
-// independent of the app.
-const VISIT_KEY = 'tentura_visit_id';
+// Landing error reporting starts before the app boots. The error-only Sentry
+// browser SDK is the landing's only external script (no npm or bundler).
 let ready = false;
 
-const BROWSER_EXTENSION_DENY = [
-  /extensions\//i,
-  /^chrome:\/\//i,
-  /^moz-extension:/i,
-];
+// Only these public landing scripts are useful in an error report. A frame's
+// query, fragment and function name (or an inline frame on an invite URL) can
+// contain user data.
+const LANDING_SCRIPTS = new Set([
+  '/analytics.js', '/app_preload.js', '/auth.js', '/beacon_overlay.js',
+  '/bfcache.js', '/browser_compatibility.js', '/invite_entry.js', '/main.js',
+  '/onboarding.js', '/preview.js', '/webview.js',
+]);
 
-function buildTracePropagationTargets(apiBase, origin) {
-  const targets = ['/api/v2/'];
-  try {
-    const o = new URL(origin);
-    targets.push(`${o.origin}/api/v2/`);
-  } catch (_) {
-    /* invalid origin in tests */
-  }
-  if (apiBase) {
-    try {
-      const base = new URL(apiBase, origin);
-      targets.push(`${base.origin}/api/v2/`);
-    } catch (_) {
-      /* invalid apiBase */
-    }
-  }
-  return targets;
+function safeFrame(frame) {
+  const origin = window.location.origin;
+  if (typeof frame.filename !== 'string' || !frame.filename.startsWith(`${origin}/`)) return [];
+  const path = frame.filename.slice(origin.length).split(/[?#]/, 1)[0];
+  if (!LANDING_SCRIPTS.has(path)) return [];
+  return [{
+    filename: origin + path,
+    lineno: typeof frame.lineno === 'number' ? frame.lineno : undefined,
+    colno: typeof frame.colno === 'number' ? frame.colno : undefined,
+  }];
 }
 
-function stripEventPii(event) {
-  if (event.user) {
-    delete event.user.email;
-    delete event.user.username;
-  }
-  return event;
+function errorReport(event, environment, release) {
+  const frames = event.exception?.values?.[0]?.stacktrace?.frames?.flatMap(safeFrame);
+  // Project the SDK event onto an allowlist, rather than trying to redact
+  // emails, auth secrets, and IDs from arbitrary error and request strings.
+  return {
+    event_id: event.event_id,
+    timestamp: event.timestamp,
+    platform: 'javascript',
+    environment,
+    release,
+    // Ask Sentry Relay not to infer the user IP from the transport connection.
+    sdk: { settings: { infer_ip: 'never' } },
+    breadcrumbs: event.breadcrumbs
+      ?.filter((item) => item.category === 'funnel')
+      .map(({ category, message }) => ({ category, message })),
+    exception: { values: [{
+      type: 'Error',
+      value: event.extra?.funnel_event ?? 'Unhandled landing error',
+      ...(frames?.length ? { stacktrace: { frames } } : {}),
+    }] },
+  };
 }
 
 function randomHex(byteCount) {
@@ -53,56 +60,20 @@ export function initAnalytics() {
   const sentryRelease = cfg.sentryRelease || '';
   const Sentry = window.Sentry;
   if (!dsn || !Sentry) return;
-  const apiBase = cfg.apiBase || '';
   Sentry.init({
     dsn,
     environment: sentryEnvironment || undefined,
     release: sentryRelease || undefined,
     sendDefaultPii: false,
-    enableLogs: true,
-    tracesSampleRate: 1.0,
-    tracePropagationTargets: buildTracePropagationTargets(
-      apiBase,
-      typeof location !== 'undefined' ? location.origin : 'https://localhost',
-    ),
-    integrations: [
-      Sentry.browserTracingIntegration(),
-      Sentry.replayIntegration({
-        maskAllText: true,
-        maskAllInputs: true,
-        blockAllMedia: true,
-      }),
-    ],
-    replaysSessionSampleRate: 1.0,
-    replaysOnErrorSampleRate: 1.0,
+    sendClientReports: false,
+    transportOptions: { fetchOptions: { referrerPolicy: 'no-referrer', credentials: 'omit' } },
+    integrations: (defaults) => defaults.filter(({ name }) =>
+      name === 'InboundFilters' || name === 'GlobalHandlers'),
     ignoreErrors: ['SocketException'],
-    denyUrls: BROWSER_EXTENSION_DENY,
-    beforeSend: stripEventPii,
+    denyUrls: [/extensions\//i, /^chrome:\/\//i, /^moz-extension:/i],
+    beforeSend: (event) => errorReport(event, sentryEnvironment || undefined, sentryRelease || undefined),
   });
   ready = true;
-}
-
-export function initVisit({ env, hasCode }) {
-  let visitId;
-  try {
-    visitId = sessionStorage.getItem(VISIT_KEY);
-    if (!visitId) {
-      visitId = `V${randomHex(16)}`;
-      sessionStorage.setItem(VISIT_KEY, visitId);
-    }
-  } catch {
-    visitId = `V${randomHex(16)}`;
-  }
-  const Sentry = window.Sentry;
-  if (Sentry && ready) {
-    const scope = Sentry.getCurrentScope();
-    scope.setTag('visit_id', visitId);
-    scope.setTag('tier', env?.tier ?? '');
-    scope.setTag('os', env?.os ?? '');
-    scope.setTag('inApp', env?.inApp ? '1' : '0');
-    scope.setTag('hasCode', hasCode ? '1' : '0');
-  }
-  return visitId;
 }
 
 export function newAttemptId(kind) {
@@ -110,31 +81,10 @@ export function newAttemptId(kind) {
   return `${prefix}${randomHex(16)}`;
 }
 
-export function setAttemptId(id, method) {
-  if (!id) return;
-  const Sentry = window.Sentry;
-  if (!Sentry || !ready) return;
-  const scope = Sentry.getCurrentScope();
-  scope.setTag('auth_attempt_id', id);
-  scope.setTag('auth_method', method);
-}
-
-export function setAccount(accountId) {
-  try {
-    sessionStorage.removeItem(VISIT_KEY);
-  } catch {
-    /* storage blocked */
-  }
-  const Sentry = window.Sentry;
-  if (!Sentry || !ready) return;
-  Sentry.setUser({ id: accountId });
-  Sentry.getCurrentScope().setTag('visit_id', '');
-}
-
-export function track(event, data = {}) {
+// `event` is an application-defined step name, never a user-provided value.
+export function track(event) {
   if (!ready) return;
-  const Sentry = window.Sentry;
-  Sentry.addBreadcrumb({ message: `funnel:${event}`, category: 'funnel', level: 'info', data });
+  window.Sentry.addBreadcrumb({ message: `funnel:${event}`, category: 'funnel', level: 'info' });
 }
 
 function isUserInputEmailError(err) {
@@ -152,19 +102,15 @@ export function isExpectedError(err) {
   return Boolean(err) && (err.expected === true || isUserInputEmailError(err));
 }
 
-export function trackError(event, err, data = {}) {
+export function trackError(event, err) {
   if (!ready) return;
   const Sentry = window.Sentry;
-  Sentry.addBreadcrumb({
-    category: 'funnel',
-    message: event,
-    data: { ...data, error: String(err) },
-  });
+  Sentry.addBreadcrumb({ category: 'funnel', message: event });
   // User-input validation (empty or malformed email, TENTURA-LANDING-E) and
   // other expected 4xx answers (#762, #788) must not become Sentry issues.
   // Keep breadcrumbs; skip captureException.
   if (isExpectedError(err)) return;
-  Sentry.captureException(err, { extra: { funnel_event: event, ...data } });
+  Sentry.captureException(err, { extra: { funnel_event: event } });
 }
 
 export function resetAnalyticsForTests() {

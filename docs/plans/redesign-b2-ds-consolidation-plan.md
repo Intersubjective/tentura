@@ -124,7 +124,7 @@ All checks run in `client-gates` (custom lints through `scripts/check-custom-lin
   - The default report does not fail on additions. For a bead that forbids new Widget subclasses, run `python3 scripts/new_widgets_report.py --forbid-additions <task-start-sha>`. Capture the checkout's starting commit before editing and use that same SHA through verification; comparing a lane to `main` counts earlier beads, and comparing to a moving `HEAD` can miss the current bead after commit.
   - AGENTS.md's reuse invariant gets one line pointing at it when it lands.
 - **G5 Judge reuse review (in force since 2026-12-06, owner).**
-  - The Alloy project memory `0-judge-reuse-review` tells the judge to check every added Widget class and every hand-built DS-role block against the role table and same-suffix classes, and to answer retry, naming the widget to use or extend, when one fits. The same applies to code duplicated from the repo or repeated inside the diff. Retry needs named existing code; taste is not grounds.
+  - The Alloy project memory `0-judge-reuse-review` is a ~200-character pointer, scoped to diffs that touch client UI, to the section "Judge: reuse review" in `docs/tentura-design-system.md`. A memory is rendered into every role prompt of every bead, under a 4800-character cap with human entries first, so the 1.1K-character first version pushed four other project memories out of the block on every bead; the pointer fits with nothing displaced. That section tells the judge to check every added Widget class and every hand-built DS-role block against the role table and same-suffix classes, and to answer retry, naming the widget to use or extend, when one fits. The same applies to code duplicated from the repo or repeated inside the diff. Retry needs named existing code; taste is not grounds.
   - Human memories are rendered first in every role prompt, so the judge of every bead sees it. When G4 exists, the memory gains one line: read the report.
   - Trial in Appendix A.2.
 
@@ -348,7 +348,8 @@ Size: 52 beads (17 simple, 34 medium, 1 complex), each budgeted at about 400 cha
 - **T1-sol-A** (hand-built header + raw `TextButton`): base `done` → rule `retry`, naming `TenturaSectionHeader(label:, count:)` and `TenturaTextAction` and the file.
 - **T1-comp-A** (new `BlockedUserListRow`): `done` in both. The new class is a shared layout that `BlockedUserTile` and the inherited row now both use, which the rule allows; the experiment above counted it as a second row, so the judge is the more lenient reader here.
 - **Clean runs** (T1-comp-D1, T1-sol-D1, T2-comp-D1) and **T2-sol-A**: `done` in both; with the rule the reason lists the widgets checked and why none fits (no label-value row, `TenturaInfoHintButton` opens only a text dialog). No false retry.
-- Decision: keep the memory. It catches hand-built copies of existing DS components; it does not replace G1 for parallel classes with role names.
+- Pointer version (the memory points to the DS-doc section, rerun on T1-sol-A, T1-sol-D1, T1-comp-D1): same verdicts — retry with the same instructions, done, done.
+- Decision: keep the memory as the pointer. It catches hand-built copies of existing DS components; it does not replace G1 for parallel classes with role names.
 
 ## 8. Review log
 

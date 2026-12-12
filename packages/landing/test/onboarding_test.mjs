@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 
-import { renderLanding } from './landing_browser_fake.mjs';
+import { resetAnalyticsForTests } from '../analytics.js';
+import { landingReplaceTo, renderLanding } from './landing_browser_fake.mjs';
 
 import {
   ONBOARDING_PAGES,
+  fetchMyProfile,
+  saveDisplayName,
+  setLocale,
   isNewSignupReturn,
   isOnboardingDone,
   markOnboardingDone,
@@ -73,24 +77,52 @@ test('profile API uses cookie-auth REST, never JWTs', () => {
   assert.doesNotMatch(onboardingJs, /Bearer/);
 });
 
-test('profile fetch returns null on failure (replay-safe)', () => {
-  assert.match(onboardingJs, /if \(!res\.ok\) return null;/);
-  assert.match(onboardingJs, /catch \{\s*return null;/);
+test('onboarding profile reads return null when the network fails', async (t) => {
+  const fetchProfile = t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('Failed to fetch');
+  });
+  assert.equal(await fetchMyProfile(), null);
+  assert.equal(fetchProfile.mock.callCount(), 1);
 });
 
-test('main.js gates post-signup on signed-in return and falls back', () => {
-  assert.match(
-    mainJs,
-    /isSignedInReturn\(\) && !isOnboardingDone\(sessionStorage\)/,
-  );
-  assert.match(mainJs, /shouldRunPostSignup\(location\.search, sessionStorage, profile\)/);
-  // 401/no-profile falls through to the normal render (replayed URL safety).
-  assert.match(mainJs, /post_signup_fallback/);
-  // Post-signup check runs before the no-code branch so `/invite/?new=1` works.
-  assert.ok(
-    mainJs.indexOf('shouldRunPostSignup') < mainJs.indexOf('renderNoInvite()'),
-  );
-});
+for (const [status, heading] of [
+  [200, 'Welcome to Tentura'],
+  [401, 'Sign in to Tentura'],
+]) {
+  test(`a new-signup return without an invite and profile status ${status} shows ${heading}`, async (t) => {
+    const calls = [];
+    const breadcrumbs = [];
+    globalThis.Sentry = {
+      init() {},
+      browserTracingIntegration() {},
+      replayIntegration() {},
+      getCurrentScope: () => ({ setTag() {} }),
+      setUser() {},
+      addBreadcrumb: ({ message }) => breadcrumbs.push(message),
+    };
+    t.after(() => {
+      resetAnalyticsForTests();
+      delete globalThis.Sentry;
+    });
+    const card = await renderLanding({
+      config: { sentryDsn: 'https://example.test/1' },
+      pathname: '/invite/',
+      search: '?signed_in=1&new=1&lang=en',
+      fetchResponse: async (url) => {
+        if (url === '/wasm-preload-manifest.json') return new Response(null, { status: 404 });
+        calls.push(url);
+        return status === 200
+          ? Response.json({ id: 'U1', displayName: 'New member' })
+          : new Response(null, { status });
+      },
+    }, `signup-without-invite-${status}`);
+
+    assert.equal(card.querySelector('h1')?.textContent, heading);
+    assert.equal(Boolean(card.querySelector('#display-name')), status === 200);
+    assert.deepEqual(calls, ['/api/v2/accounts/me/profile']);
+    assert.equal(breadcrumbs.includes('funnel:post_signup_fallback'), status === 401);
+  });
+}
 
 test('shouldRunPostSignup covers new signup and placeholder names', () => {
   const storage = fakeStorage();
@@ -923,3 +955,133 @@ test('#660 review: after a failed save, Save can be tried again', async () => {
   await new Promise((r) => setTimeout(r, 0));
   assert.ok(card.querySelector('.pager'), 'saved on retry');
 });
+
+const onboardingProfileUrl = '/api/v2/accounts/me/profile';
+const chosenProfile = { id: 'U1', displayName: 'Anna K.' };
+
+test('onboarding profile reads retry busy responses once and return the recovered profile', { timeout: 6000 }, async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push([url, init?.method ?? 'GET', init?.credentials]);
+    return calls.length === 1
+      ? new Response(null, { status: 503, headers: { 'Retry-After': '1' } })
+      : Response.json(chosenProfile);
+  });
+  assert.deepEqual(await fetchMyProfile(), chosenProfile);
+  assert.deepEqual(calls, [
+    [onboardingProfileUrl, 'GET', 'include'],
+    [onboardingProfileUrl, 'GET', 'include'],
+  ]);
+});
+
+for (const [status, count, label] of [
+  [503, 2, 'two busy responses'],
+  [401, 1, 'an unauthorized response'],
+  [500, 1, 'an unexpected server error'],
+]) {
+  test(`onboarding profile reads return null after ${label}`, { timeout: 6000 }, async (t) => {
+    const calls = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      calls.push([url, init?.method ?? 'GET']);
+      return new Response(null, { status, headers: { 'Retry-After': '1' } });
+    });
+    assert.equal(await fetchMyProfile(), null);
+    assert.deepEqual(calls, Array.from({ length: count }, () => [onboardingProfileUrl, 'GET']));
+  });
+}
+
+test('the landing leaves invite acceptance requests to the app', () => {
+  const sources = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(?:m?js|html)$/.test(entry.name))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((path) => relative(root, path).split(sep)[0] !== 'test');
+  assert.ok(sources.includes(join(root, 'main.js')));
+  for (const path of sources) {
+    // The preview action name is allowed. The REST endpoint belongs to the app.
+    assert.doesNotMatch(readFileSync(path, 'utf8'), /\/accept-as-existing\b/, relative(root, path));
+  }
+});
+
+test('onboarding reports a busy name save after one PATCH', { timeout: 6000 }, async (t) => {
+  setLocale('en');
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push([url, init?.method, JSON.parse(init.body)]);
+    return new Response(null, { status: 503, headers: { 'Retry-After': '1' } });
+  });
+  await assert.rejects(saveDisplayName('Anna K.', false), {
+    message: 'Could not save your name. Try again.',
+  });
+  assert.deepEqual(calls, [[onboardingProfileUrl, 'PATCH', {
+    displayName: 'Anna K.', discoverability: false,
+  }]]);
+});
+
+for (const [displayName, onboardingDone, showsNameStep, state] of [
+  ['New member', false, true, 'the unfinished name step'],
+  ['Anna K.', false, false, 'the normal Request preview for a chosen name'],
+  ['New member', true, false, 'the normal Request preview after onboarding is done'],
+]) {
+  test(`reopening a Request invite shows ${state} with the invite context`, async () => {
+    const inviteCode = 'I806d29daebbe';
+    const requestId = 'B000000000042';
+    const requestTitle = 'Fix the bike';
+    const previewUrl = `/api/v2/invite/${inviteCode}/preview?r=${requestId}`;
+    const storage = fakeStorage();
+    if (onboardingDone) markOnboardingDone(storage);
+    assert.equal(isOnboardingDone(storage), onboardingDone);
+    const calls = [];
+    const card = await renderLanding({
+      pathname: `/invite/${inviteCode}`,
+      search: `?r=${requestId}`,
+      storage,
+      fetchResponse: async (url, init) => {
+        if (url === '/wasm-preload-manifest.json') return new Response(null, { status: 404 });
+        const method = init?.method ?? 'GET';
+        calls.push([method, url]);
+        if (url === onboardingProfileUrl && method === 'GET') {
+          return Response.json({ ...chosenProfile, displayName });
+        }
+        if (url === onboardingProfileUrl && method === 'PATCH') {
+          return Response.json(chosenProfile);
+        }
+        if (url === previewUrl && method === 'GET') {
+          return Response.json({
+            codeStatus: 'available',
+            callerStatus: 'existing-user',
+            suggestedAction: 'accept-as-existing',
+            inviter: { id: 'U2', displayName: 'Morgan' },
+            beacon: { id: requestId, title: requestTitle, kind: 'request', lapsed: false },
+          });
+        }
+        throw new Error(`Unexpected request: ${method} ${url}`);
+      },
+    }, `reopen-${encodeURIComponent(state)}`);
+
+    const input = card.querySelector('#display-name');
+    assert.equal(Boolean(input), showsNameStep);
+    if (input) {
+      input.value = 'Anna K.';
+      card.querySelectorAll('input').find((radio) => radio.getAttribute('value') === 'no').checked = true;
+      const form = card.querySelector('form');
+      await Promise.all(form.listeners.submit.map((submit) => submit({ preventDefault() {} })));
+    } else {
+      assert.equal(card.querySelector('.beacon-title')?.textContent, requestTitle);
+    }
+
+    const action = card.querySelectorAll('a').find((link) =>
+      link.isShownIn(card) && link.className.includes('btn-primary'));
+    assert.ok(action, 'the invite offers a visible handoff');
+    action.click();
+    const target = new URL(landingReplaceTo(card) ?? action.getAttribute('href'), location.origin);
+    const [route, query] = target.hash.split('?');
+    assert.equal(route, `#/accept-invite/${inviteCode}`);
+    assert.equal(new URLSearchParams(query).get('r'), requestId);
+    assert.ok(calls.every(([, url]) => !url.includes('/accept-as-existing')));
+    assert.deepEqual(
+      calls.filter(([method]) => method !== 'GET'),
+      showsNameStep ? [['PATCH', onboardingProfileUrl]] : [],
+      'the landing leaves acceptance to the app',
+    );
+  });
+}

@@ -5,7 +5,10 @@ import 'constellation_field.dart';
 
 enum ConstellationProjection {
   full('FULL'),
-  anchors('ANCHORS');
+  anchors('ANCHORS'),
+
+  /// Internal read for people tools, without recording first-seen activity.
+  people('PEOPLE');
 
   const ConstellationProjection(this.wireValue);
 

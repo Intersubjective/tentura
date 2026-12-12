@@ -176,10 +176,25 @@ WHERE beacon_id = $1 AND epoch = $2
     r'''
 UPDATE public.beacon_closure
 SET closes_at = now() - interval '1 second'
-WHERE beacon_id = $1 AND status = 0
+WHERE beacon_id = $1 AND status = 0 AND closes_at > now()
 ''',
     variables: [Variable<String>(beaconId)],
   );
+
+  @override
+  Future<bool> ageLiveEpoch(String beaconId, Duration minimumAge) async =>
+      await _database.customUpdate(
+        r'''
+UPDATE public.beacon_closure
+SET opened_at = LEAST(opened_at, now() - make_interval(secs => $2))
+WHERE beacon_id = $1 AND status = 0
+''',
+        variables: [
+          Variable<String>(beaconId),
+          Variable<int>(minimumAge.inSeconds),
+        ],
+      ) !=
+      0;
 
   @override
   Future<String> seedQaRequestWithHelpers({

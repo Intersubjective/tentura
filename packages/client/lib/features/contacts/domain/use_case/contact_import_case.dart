@@ -27,6 +27,9 @@ final class ContactImportCase {
   final ImagePicked? Function(Uint8List) preparePhoto;
   final Future<void> Function(PhantomNoteSubject, ImagePicked) uploadPhoto;
 
+  Future<int> activePhantomCap() async =>
+      (await _people.myEffectiveLimits()).activePhantomCap;
+
   Future<List<PhantomImportOutcome>> run(
     List<ContactImportEntry> entries, {
     required bool keepContacts,

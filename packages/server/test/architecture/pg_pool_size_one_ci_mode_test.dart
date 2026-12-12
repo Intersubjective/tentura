@@ -65,13 +65,57 @@ bool _isPoolOverrideSupport(String path) =>
     path.contains('disposable_pg_target') ||
     path.contains('single_connection_cross_handle_probe');
 
-/// True when the source sizes a pool by anything other than a literal 1:
-/// `maxConnectionCount:`, `pgMaxConnectionCount` or `POSTGRES_MAXCONN`.
-bool _sizesPoolAboveOne(String source) {
-  final sizing = RegExp(r'maxConnectionCount:\s*([^,)\s]+)');
-  return sizing.allMatches(source).any((m) => m.group(1) != '1') ||
+const _poolSizeNames = 'maxConnectionCount|connections';
+const _poolSizeArgument = '(?<![\\w.])(?:$_poolSizeNames):\\s*';
+
+/// True when the source can set a pool size above one. A fixture can forward
+/// the caller's optional size if its own default leaves the size unchanged or
+/// sets it to one. The test-source scan checks any explicit caller override.
+bool _sizesPoolAboveOne(String source, {bool fixture = false}) {
+  final sizing = RegExp('$_poolSizeArgument([^,)\\s]+)');
+  final parameters = RegExp(
+    r'\bint(\?)?\s+('
+    '$_poolSizeNames'
+    r')\s*(?:=\s*([^,}]+))?[,}]',
+  ).allMatches(source);
+  final forwardedSize = RegExp(
+    '$_poolSizeArgument($_poolSizeNames)'
+    r'(?:\s*\?\?\s*testPoolSizeOverride\(\))?\s*[,)]',
+  );
+  // Recognize a local constant passed directly to the next call. Restrict the
+  // match to that statement so a declaration in another scope cannot exempt it.
+  final fixedSingleConnectionOffsets = fixture
+      ? RegExp(
+          r'\bconst\s+(?:int\s+)?([a-zA-Z_]\w*)\s*=\s*1\s*;\s*'
+          r'(?:final\s+\w+\s*=\s*|return\s+)?\w+\(\s*'
+          '(?=$_poolSizeArgument'
+          r'\1\s*[,)])',
+        ).allMatches(source).map((match) => match.end).toSet()
+      : const <int>{};
+
+  bool forwardsOptionalSize(RegExpMatch use) {
+    final name = forwardedSize.matchAsPrefix(source, use.start)?[1];
+    if (name == null) return false;
+    final declarations = parameters.where((parameter) => parameter[2] == name);
+    return declarations.isNotEmpty &&
+        declarations.every((parameter) {
+          final defaultValue = parameter[3]?.trim();
+          return defaultValue == '1' ||
+              (parameter[1] == '?' && defaultValue == null);
+        });
+  }
+
+  // Like a literal maxConnectionCount of 1, this map entry caps the pool.
+  final environmentSizing = RegExp(
+    r'''POSTGRES_MAXCONN(?!['"]\s*:\s*(?:'1'|"1")\s*[,}])''',
+  );
+  return sizing.allMatches(source).any((m) {
+        return m.group(1) != '1' &&
+            !fixedSingleConnectionOffsets.contains(m.start) &&
+            !(fixture && forwardsOptionalSize(m));
+      }) ||
       source.contains('pgMaxConnectionCount') ||
-      source.contains('POSTGRES_MAXCONN');
+      environmentSizing.hasMatch(source);
 }
 
 final _tagDeclarations = [
@@ -174,7 +218,7 @@ void main() {
         for (final file in _dartFilesUnderTest())
           if (!file.path.endsWith('_test.dart') &&
               !_isPoolOverrideSupport(file.path) &&
-              _sizesPoolAboveOne(file.readAsStringSync()))
+              _sizesPoolAboveOne(file.readAsStringSync(), fixture: true))
             file.path.split('/').last,
       ];
       expect(

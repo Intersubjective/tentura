@@ -1,0 +1,363 @@
+import 'dart:convert';
+
+import 'package:clock/clock.dart';
+import 'package:crypto/crypto.dart';
+import 'package:sentry/sentry.dart';
+import 'package:uuid/uuid.dart';
+
+import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
+import 'package:tentura_server/domain/port/agent_budget_port.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
+import 'package:tentura_server/domain/util/agent_operation_digest.dart';
+
+import 'mcp_read_output.dart';
+import 'mcp_registry.dart';
+
+/// A user-facing domain refusal translated by an operator tool adapter.
+final class McpOperatorToolRefusal implements Exception {
+  const McpOperatorToolRefusal(this.code, this.message);
+
+  final String code;
+  final String message;
+}
+
+/// Adapts the two wire confirmation formats to the same operation claim.
+final class McpToolCall {
+  McpToolCall(
+    this._openOperations,
+    this._budget,
+    List<int> secret, {
+    this._exfiltration,
+  }) : _mac = Hmac(
+         sha256,
+         Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
+       );
+
+  final AgentOperationPort Function() _openOperations;
+  final AgentBudgetPort _budget;
+  final AgentExfiltrationPolicy? _exfiltration;
+  final Hmac _mac;
+
+  static final _statePattern = RegExp(
+    r'^([A-Za-z0-9_-]{1,128})\.([0-9a-f]{64})$',
+  );
+
+  Future<void> checkBurst(String grantId) =>
+      _budget.checkBurst(grantId, clock.now());
+
+  /// An operator tool runs without a puppet and does not create an agent operation.
+  Future<Map<String, Object?>> callOperatorTool(
+    McpTool tool,
+    Map<String, Object?> arguments,
+  ) async {
+    try {
+      return _result(await tool.invoke(arguments));
+    } on CredentialConflictException {
+      return _result({'code': 'credential_conflict'}, error: true);
+    } on ContactConflictException {
+      return _result({'code': 'credential_conflict'}, error: true);
+    } on McpOperatorToolRefusal catch (refusal) {
+      return _result({
+        'code': refusal.code,
+        'message': refusal.message,
+      }, error: true);
+    }
+  }
+
+  Future<Map<String, Object?>> call({
+    required AgentPrincipal principal,
+    required String name,
+    required McpTool tool,
+    required Map<String, Object?> arguments,
+    required Map<String, Object?> params,
+    required bool modern,
+    bool exfiltrationConfirmId = false,
+  }) async {
+    if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
+      final output = await tool.invoke(arguments);
+      if (output case {
+        'markdown': McpMarkdown(:final text),
+      } when tool.readOnlyHint) {
+        return _result({'markdown': text}, text: text);
+      }
+      return _result(
+        tool.readOnlyHint ? encodeMcpReadOutput(output, principal) : output,
+      );
+    }
+
+    final id = arguments['operation_id'];
+    final confirm = arguments['confirm'];
+    if ((id != null && id is! String) ||
+        (confirm != null && confirm is! bool)) {
+      throw const FormatException('Invalid operation controls');
+    }
+    final supportsForm = modern && _supportsForm(params['_meta']);
+    final formAttempt =
+        params.containsKey('inputResponses') ||
+        (confirm != true && params.containsKey('requestState'));
+    final token = params['requestState'];
+    final state =
+        formAttempt && modern && token is String && token.length <= 193
+        ? _statePattern.firstMatch(token)
+        : null;
+    final echoedId = state?.group(1);
+    final operationId = switch (id) {
+      final String explicit => explicit,
+      _ => echoedId ?? const Uuid().v4(),
+    };
+
+    final key = AgentOperationKey(
+      grantId: principal.grantId,
+      tool: name,
+      operationId: operationId,
+    );
+    final business = agentBusinessArguments(arguments);
+    final recipientField = switch (name) {
+      'request_forward' => 'recipient_ids',
+      'tentura_request_share' => 'recipients',
+      _ => null,
+    };
+    final units = recipientField == null
+        ? 1
+        : _recipientCount(business[recipientField]);
+    final AgentConfirmationProof? proof;
+    if (formAttempt) {
+      final signature = state?.group(2);
+      if (echoedId != operationId ||
+          signature == null ||
+          !_acceptedForm(params['inputResponses'], operationId)) {
+        return _refused;
+      }
+      final hash = agentOperationArgumentHash(business);
+      proof = AgentFormProof(
+        (expiry) => _matchesSignature(signature, _sign(key, hash, expiry)),
+      );
+    } else {
+      proof = confirm == true ? const AgentConfirmIdProof() : null;
+    }
+
+    final privateMatch = tool.openWorldHint
+        ? await _checkOutwardText(principal.userId, business.values)
+        : null;
+    final canPromptForm =
+        supportsForm && !(exfiltrationConfirmId && privateMatch != null);
+    final requiresConfirmation =
+        privateMatch != null ||
+        switch (principal.policy.confirmMode) {
+          AgentConfirmMode.negativeOnly => tool.destructiveHint,
+          AgentConfirmMode.allOutward => true,
+          AgentConfirmMode.none => false,
+        };
+    final operations = _openOperations();
+    final claim = await operations.claim(
+      key,
+      business,
+      confirmation: (
+        now: clock.now,
+        requiredPath: requiresConfirmation
+            ? (canPromptForm
+                  ? AgentConfirmationPath.form
+                  : AgentConfirmationPath.confirmId)
+            : null,
+        canPromptForm: canPromptForm,
+        proof: proof,
+      ),
+    );
+    switch (claim) {
+      case AgentOperationAcquired(:final fence):
+        final outcome = await _budget.runOutward(
+          principal: principal,
+          now: clock.now(),
+          units: units,
+          forward: recipientField != null,
+          perform: () async {
+            final output = await tool.invoke(business);
+            final performed = switch (output['performed_count']) {
+              final int count => count,
+              null when recipientField == null => 1,
+              _ => throw StateError('MCP tool did not report affected people'),
+            };
+            await operations.complete(
+              key,
+              fence,
+              AgentOperationResult.fromToolOutput(output),
+            );
+            return (value: _result(output), performed: performed);
+          },
+          refuse: (retry) async {
+            await operations.releaseForRetry(key, fence);
+            return rateLimited(retry);
+          },
+        );
+        if (outcome.forwardAlertCount case final count?) {
+          await Sentry.captureEvent(
+            SentryEvent(
+              level: SentryLevel.warning,
+              message: SentryMessage('Agent forward recipient burst'),
+              tags: {
+                'agent.grant_id': principal.grantId,
+                'agent.forward_recipient_count': count.toString(),
+              },
+            ),
+            withScope: (scope) async {
+              await scope.clear();
+              for (final key in scope.contexts.keys) {
+                await scope.removeContexts(key);
+              }
+            },
+          );
+        }
+        return outcome.value;
+      case AgentOperationDone(:final result):
+        return _result(result.fields);
+      case AgentOperationAwaitingConfirmation(:final challenge):
+        if (challenge == null) return _refused;
+        final reason = switch (privateMatch) {
+          AgentPrivateTextMatch.contactDetail =>
+            'The outward text contains a stored contact detail. ',
+          AgentPrivateTextMatch.privateNoteFragment =>
+            'The outward text contains a private note fragment. ',
+          null => '',
+        };
+        final summary = '${reason}Confirm the action “${tool.title}”.';
+        if (challenge.path == AgentConfirmationPath.confirmId) {
+          return _result({
+            'code': 'confirmation_required',
+            'operation_id': operationId,
+            'summary': summary,
+          }, error: true);
+        }
+        final signature = _sign(
+          key,
+          agentOperationArgumentHash(business),
+          challenge.expiresAt,
+        );
+        return {
+          'resultType': 'input_required',
+          'requestState': '$operationId.$signature',
+          'inputRequests': {
+            operationId: {
+              'method': 'elicitation/create',
+              'params': {
+                'mode': 'form',
+                'message': summary,
+                'requestedSchema': {
+                  'type': 'object',
+                  'properties': {
+                    'confirm': {'type': 'boolean', 'title': 'Confirm'},
+                  },
+                  'required': ['confirm'],
+                },
+              },
+            },
+          },
+        };
+      case AgentOperationInProgress(:final retryAfterSeconds):
+        return _result({
+          'code': 'operation_in_progress',
+          'retry_after_seconds': retryAfterSeconds,
+        }, error: true);
+      case AgentOperationIdReused():
+        return _result({'code': 'operation_id_reused'}, error: true);
+    }
+  }
+
+  Future<AgentPrivateTextMatch?> _checkOutwardText(
+    String ownerId,
+    Iterable<Object?> arguments,
+  ) {
+    final policy = _exfiltration;
+    if (policy == null) {
+      throw StateError('Outward text privacy policy is unavailable');
+    }
+    return policy.check(ownerId, arguments.expand(_textValues));
+  }
+
+  // The tool annotations identify outward calls. Their business arguments can
+  // carry text directly or inside lists and objects, including forward notes.
+  static Iterable<String> _textValues(Object? value) sync* {
+    switch (value) {
+      case final String text:
+        yield text;
+      case final List<Object?> items:
+        yield* items.expand(_textValues);
+      case final Map<String, Object?> fields:
+        yield* fields.values.expand(_textValues);
+    }
+  }
+
+  static int _recipientCount(Object? value) {
+    if (value is! List<Object?> ||
+        value.isEmpty ||
+        !value.every(
+          (recipient) => recipient is String && recipient.isNotEmpty,
+        )) {
+      throw const FormatException('Expected a nonempty list of recipient IDs');
+    }
+    return value.length;
+  }
+
+  static Map<String, Object?> rateLimited(int retryAfterSeconds) => _result({
+    'code': 'rate_limited',
+    'retry_after_seconds': retryAfterSeconds,
+  }, error: true);
+
+  static bool _supportsForm(Object? meta) => switch (meta) {
+    {
+      'io.modelcontextprotocol/clientCapabilities': {
+        'elicitation': {'form': final Map<String, Object?> _},
+      },
+    } =>
+      true,
+    _ => false,
+  };
+
+  static bool _acceptedForm(Object? input, String challenge) =>
+      input is Map<String, Object?> &&
+      switch (input[challenge]) {
+        {'action': 'accept', 'content': {'confirm': true}} => true,
+        _ => false,
+      };
+
+  String _sign(AgentOperationKey key, String hash, DateTime expiry) => _mac
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            key.grantId,
+            key.tool,
+            key.operationId,
+            hash,
+            expiry.microsecondsSinceEpoch,
+            key.operationId, // Challenge ID in inputRequests.
+            AgentConfirmationPath.form.value,
+          ]),
+        ),
+      )
+      .toString();
+
+  static bool _matchesSignature(String provided, String expected) {
+    var mismatch = 0;
+    for (var index = 0; index < expected.length; index++) {
+      mismatch |= provided.codeUnitAt(index) ^ expected.codeUnitAt(index);
+    }
+    return mismatch == 0;
+  }
+
+  static final _refused = _result({
+    'code': 'confirmation_refused',
+  }, error: true);
+
+  static Map<String, Object?> _result(
+    Map<String, Object?> output, {
+    bool error = false,
+    String? text,
+  }) => {
+    if (error) 'isError': true,
+    'structuredContent': output,
+    'content': [
+      {'type': 'text', 'text': text ?? jsonEncode(output)},
+    ],
+  };
+}

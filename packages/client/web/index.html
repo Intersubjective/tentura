@@ -45,15 +45,25 @@
   </style>
 
   <style id="splash-screen-style">
+  /* Pre-Flutter shell colours: TenturaColorPalette light/dark bg + textMuted (#1487). */
     html {
-      height: 100%
+      height: 100%;
+      --tentura-shell-surface: #EFF3F8;
+      --tentura-shell-text-muted: #465563;
     }
+
+  @media (prefers-color-scheme: dark) {
+    html {
+      --tentura-shell-surface: #0E1216;
+      --tentura-shell-text-muted: #BBC7D2;
+    }
+  }
 
     body {
       margin: 0;
       min-height: 100%;
       background-size: 100% 100%;
-      background-color: #F4F4F4;
+      background-color: var(--tentura-shell-surface);
     }
 
     .center {
@@ -105,14 +115,86 @@
       right: 0;
     }
 
-    @media (prefers-color-scheme: dark) {
-      body {
-        background-color: #0A1826;
+    #web-bootstrap-status {
+      box-sizing: border-box;
+      position: fixed;
+      left: 50%;
+      bottom: max(24px, env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: min(320px, calc(100vw - 32px));
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.4;
+      color: var(--tentura-shell-text-muted);
+      text-align: center;
+      pointer-events: none;
+    }
+
+    #web-bootstrap-status .web-bootstrap-spinner {
+      width: 28px;
+      height: 28px;
+      border: 2px solid color-mix(in srgb, var(--tentura-shell-text-muted) 35%, transparent);
+      border-top-color: var(--tentura-shell-text-muted);
+      border-radius: 50%;
+      animation: web-bootstrap-spin 0.9s linear infinite;
+    }
+
+    @keyframes web-bootstrap-spin {
+      to {
+        transform: rotate(360deg);
       }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #web-bootstrap-status .web-bootstrap-spinner {
+        display: none;
+      }
+
+      #web-bootstrap-status .web-bootstrap-status-text {
+        display: block;
+      }
+    }
+
+    #web-bootstrap-status .web-bootstrap-status-text {
+      display: none;
+      margin: 0;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #web-bootstrap-status .web-bootstrap-status-text {
+        display: block;
+      }
+    }
+
+    #web-bootstrap-hint {
+      display: none;
+      margin: 0;
+    }
+
+    #web-bootstrap-status.web-bootstrap-hint-visible #web-bootstrap-hint {
+      display: block;
     }
   </style>
   <script id="splash-screen-script">
+    var webBootstrapHintTimer;
+
+    function disposeWebBootstrapStatus() {
+      if (webBootstrapHintTimer != null) {
+        clearTimeout(webBootstrapHintTimer);
+        webBootstrapHintTimer = null;
+      }
+      document.getElementById("web-bootstrap-status")?.remove();
+    }
+
     function removeSplashFromWeb() {
+      disposeWebBootstrapStatus();
       document.getElementById("splash")?.remove();
       document.getElementById("splash-branding")?.remove();
       document.body.style.background = "transparent";
@@ -125,6 +207,40 @@
     <source srcset="splash/img/dark-1x.png 1x, splash/img/dark-2x.png 2x, splash/img/dark-3x.png 3x, splash/img/dark-4x.png 4x" media="(prefers-color-scheme: dark)">
     <img class="center" aria-hidden="true" src="splash/img/light-1x.png" alt="">
   </picture>
+
+  <div id="web-bootstrap-status" role="status" aria-live="polite" aria-busy="true">
+    <div class="web-bootstrap-spinner" aria-hidden="true"></div>
+    <p class="web-bootstrap-status-text" id="web-bootstrap-status-text"></p>
+    <p id="web-bootstrap-hint"></p>
+  </div>
+
+  <script id="web-bootstrap-status-script">
+    (function () {
+      var WEB_BOOTSTRAP_COPY = {
+        en: {
+          status: "Loading…",
+          hint: "Still loading — on a slow connection this can take a minute.",
+        },
+        ru: {
+          status: "Загрузка…",
+          hint: "Ещё загружаем — при медленном интернете это может занять пару минут.",
+        },
+      };
+      var HINT_DELAY_MS = 5000;
+      var root = document.getElementById("web-bootstrap-status");
+      if (!root || typeof disposeWebBootstrapStatus !== "function") return;
+      var lang = (navigator.language || "en").toLowerCase();
+      var copy = lang.indexOf("ru") === 0 ? WEB_BOOTSTRAP_COPY.ru : WEB_BOOTSTRAP_COPY.en;
+      var statusEl = document.getElementById("web-bootstrap-status-text");
+      var hintEl = document.getElementById("web-bootstrap-hint");
+      if (statusEl) statusEl.textContent = copy.status;
+      if (hintEl) hintEl.textContent = copy.hint;
+      root.setAttribute("aria-label", copy.status);
+      webBootstrapHintTimer = window.setTimeout(function () {
+        root.classList.add("web-bootstrap-hint-visible");
+      }, HINT_DELAY_MS);
+    })();
+  </script>
 
   <script id="sw-update-reload">
     (function () {

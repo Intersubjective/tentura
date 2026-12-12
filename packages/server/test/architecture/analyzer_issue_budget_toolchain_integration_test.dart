@@ -16,12 +16,15 @@ Map<String, int> _readBudgets(File file) {
       .readAsLinesSync()
       .where((line) => line.trim().isNotEmpty)
       .where((line) => !line.trimLeft().startsWith('#'));
+  // Key by every field but the count: `<package> <count>` rows (analyzer) and
+  // `<package> <rule> <count>` rows (custom lints) each get their own budget,
+  // so a rule's debt can never grow by being offset against another rule.
   final budgets = <String, int>{};
   for (final row in rows) {
     final fields = row.trim().split(RegExp(r'\s+'));
     final count = int.parse(fields.last);
     budgets.update(
-      fields.first,
+      fields.sublist(0, fields.length - 1).join(' '),
       (total) => total + count,
       ifAbsent: () => count,
     );

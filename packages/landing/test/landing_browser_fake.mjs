@@ -93,6 +93,7 @@ export class FakeNode {
  *   preview?: object,
  *   previewFails?: boolean,
  *   languages?: string[],
+ *   config?: object,
  *   storage?: Storage,
  *   fetchResponse?: typeof fetch,
  * }} options
@@ -105,6 +106,7 @@ export function installBrowserFake(options) {
     preview,
     previewFails = false,
     languages = ['en-US'],
+    config = {},
     storage,
     fetchResponse,
   } = options;
@@ -113,7 +115,7 @@ export function installBrowserFake(options) {
   const state = { replaceTo: null };
   globalThis.window = globalThis;
   globalThis.addEventListener ??= () => {};
-  globalThis.TENTURA = { googleEnabled: true };
+  globalThis.TENTURA = { googleEnabled: true, ...config };
   globalThis.document = {
     title: '',
     documentElement: { lang: 'en' },

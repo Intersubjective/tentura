@@ -1,0 +1,3 @@
+import 'agent_eval_runner.dart' as runner;
+
+Future<void> main(List<String> args) => runner.main(args);

@@ -27,11 +27,14 @@ import 'package:tentura_server/env.dart';
 import '../../domain/use_case/invitation_case_mocks.mocks.dart';
 import '../../support/build_test_invitation_case.dart';
 import '../../support/invalid_json_body.dart';
+import '../../support/shelf_test_peer.dart';
 import '../../support/test_attention_harness.dart';
 
 final class _FakeTxRepo implements EmailAuthTransactionRepositoryPort {
   EmailAuthTransactionEntity? _tx;
   var _consumed = false;
+  final _createdByIpHash = <String, int>{};
+  final checkedIpHashes = <String>[];
 
   /// Every token [peekByToken] was asked about, in order.
   final peekedTokens = <String>[];
@@ -51,6 +54,7 @@ final class _FakeTxRepo implements EmailAuthTransactionRepositoryPort {
     String? linkAccountId,
     String? transactionId,
   }) async {
+    _createdByIpHash.update(ipHash, (count) => count + 1, ifAbsent: () => 1);
     _tx = EmailAuthTransactionEntity(
       id: 'Etest',
       normalizedEmail: normalizedEmail,
@@ -93,7 +97,10 @@ final class _FakeTxRepo implements EmailAuthTransactionRepositoryPort {
   Future<int> countRecentByIpHash({
     required String ipHash,
     required Duration window,
-  }) async => 0;
+  }) async {
+    checkedIpHashes.add(ipHash);
+    return _createdByIpHash[ipHash] ?? 0;
+  }
 
   @override
   Future<int> countRecentByInviteCode({
@@ -103,12 +110,16 @@ final class _FakeTxRepo implements EmailAuthTransactionRepositoryPort {
 }
 
 final class _FakeEmailSender implements EmailSenderPort {
+  final recipients = <String>[];
+
   @override
   Future<void> sendMagicLink({
     required String to,
     required String verifyUrl,
     String? inviterName,
-  }) async {}
+  }) async {
+    recipients.add(to);
+  }
 
   @override
   Future<void> sendNotificationEmail({
@@ -164,6 +175,7 @@ EmailAuthCase _buildEmailAuthCase({
   required _FakeTxRepo txRepo,
   required MockUserRepositoryPort userRepo,
   required MockVerifiedContactRepositoryPort contactRepo,
+  _FakeEmailSender? sender,
 }) {
   final invitationRepo = MockInvitationRepositoryPort();
   when(
@@ -203,7 +215,7 @@ EmailAuthCase _buildEmailAuthCase({
   );
   return EmailAuthCase(
     txRepo,
-    _FakeEmailSender(),
+    sender ?? _FakeEmailSender(),
     credentialAuthCase,
     userRepo,
     sessionCase,
@@ -217,12 +229,15 @@ void main() {
   late _FakeTxRepo txRepo;
   late Env env;
 
-  setUp(() {
+  void configureController({_FakeEmailSender? sender}) {
     txRepo = _FakeTxRepo();
     env = Env(
       environment: 'test',
       publicOrigin: 'https://dev.tentura.io',
       isNeedInvite: false,
+      resendApiKey: sender == null ? null : 'test-resend-key',
+      resendFromEmail: sender == null ? null : 'Tentura <auth@tentura.test>',
+      emailAuthMaxPerIp: sender == null ? null : 2,
     );
     final userRepo = MockUserRepositoryPort();
     when(
@@ -236,6 +251,7 @@ void main() {
       txRepo: txRepo,
       userRepo: userRepo,
       contactRepo: MockVerifiedContactRepositoryPort(),
+      sender: sender,
     );
     controller = AuthEmailController(
       env,
@@ -252,7 +268,48 @@ void main() {
         logger: Logger('AuthEmailControllerTest'),
       ),
     );
-  });
+  }
+
+  setUp(configureController);
+
+  test(
+    'forwarded addresses from a direct peer cannot extend email sign-in allowance',
+    () async {
+      final sender = _FakeEmailSender();
+      configureController(sender: sender);
+      const peer = '203.0.113.9';
+      const addresses = [
+        'one@example.com',
+        'two@example.com',
+        'three@example.com',
+      ];
+      for (final (index, address) in addresses.indexed) {
+        final response = await controller.start(
+          Request(
+            'POST',
+            Uri.parse('https://dev.tentura.io/api/v2/auth/email/start'),
+            headers: {
+              'content-type': 'application/json',
+              'x-forwarded-for': '198.51.100.${index + 1}',
+            },
+            context: shelfTestPeer(peer),
+            body: jsonEncode({'email': address}),
+          ),
+        );
+        expect(response.statusCode, 200);
+        expect(
+          jsonDecode(await response.readAsString()),
+          containsPair('ok', true),
+        );
+      }
+
+      expect(sender.recipients, addresses.take(env.emailAuthMaxPerIp).toList());
+      expect(
+        txRepo.checkedIpHashes,
+        List.filled(addresses.length, EmailAuthCase.hashFingerprint(peer)),
+      );
+    },
+  );
 
   test('GET verify renders confirm without consuming token', () async {
     txRepo.seed(

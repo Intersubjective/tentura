@@ -7,6 +7,7 @@ import 'package:tentura_server/data/service/pg_notification_service.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
 import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
+import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/closure_draft_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
@@ -36,6 +37,7 @@ void main() {
 
     expect(getIt.isRegistered<HelpOfferRepositoryPort>(), isTrue);
     expect(getIt.get<HelpOfferRepositoryPort>(), isNotNull);
+    expect(getIt.get<AuthCase>(), isA<AuthCase>());
 
     // Closure ports: A17 replaced the A11b no-op receipts binding with the
     // outbox-writing one; A14 replaced the placeholder finalizer.

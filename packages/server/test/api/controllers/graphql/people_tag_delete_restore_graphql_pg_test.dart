@@ -476,6 +476,33 @@ RETURNING id
             .toList();
         expect(phantoms, hasLength(2));
 
+        // Count statements even when the over-capacity restore rolls back.
+        await writer.execute('CREATE SEQUENCE restore_member_inserts');
+        addTearDown(
+          () => writer.execute('DROP SEQUENCE restore_member_inserts'),
+        );
+        await writer.execute(r'''
+CREATE FUNCTION count_restore_member_insert() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM nextval('restore_member_inserts');
+  RETURN NULL;
+END;
+$$
+''');
+        addTearDown(
+          () => writer.execute(
+            'DROP FUNCTION count_restore_member_insert() CASCADE',
+          ),
+        );
+        for (final table in ['person_tag_member', 'phantom_tag_member']) {
+          await writer.execute('''
+CREATE TRIGGER count_restore_member_insert
+AFTER INSERT ON public.$table
+FOR EACH STATEMENT EXECUTE FUNCTION count_restore_member_insert()
+''');
+        }
+
         await restoreTag({
           ...snapshot,
           'members': [...people.take(999), phantoms.first],
@@ -488,6 +515,14 @@ RETURNING id
           ...snapshot,
           'members': [...people.take(999), ...phantoms],
         }, clientOpId: nextOp());
+        final inserts = await writer.execute(
+          'SELECT last_value FROM restore_member_inserts',
+        );
+        expect(
+          inserts.single.single,
+          4,
+          reason: 'One insert per member kind per restore',
+        );
       });
 
       test(

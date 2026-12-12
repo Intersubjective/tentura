@@ -11,12 +11,21 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
    `dart test` / `flutter test`, and never a whole package without a tag
    filter: an untagged `dart test` in `packages/server` mixes `mr`, `perf` and
    ordinary suites at `-j 8`, which is how timing-sensitive tests fail.
-2. **One wrapped run at a time, machine-wide.** `run_with_test_cleanup.sh`
-   queues on a `flock` (`~/.cache/tentura-tests.lock`, holder in
-   `tentura-tests.lock.holder`). A second run waits and logs
-   `queued behind another test run (...)`; nested wrapped runs inherit the
-   lock. `--no-lock` / `TENTURA_TEST_LOCK=off` only for a run you know is alone
-   (the wrapper selftests use it on purpose).
+2. **One wrapped run per resource lane, machine-wide.** A second run in the
+   same lane waits on its `flock` and logs the lock and holder. The lock
+   directory uses `XDG_CACHE_HOME` when set. Nested wraps inherit the lock.
+   Untyped commands take both locks, in shared-instance then CPU order.
+   Reserve `--no-lock` / `TENTURA_TEST_LOCK=off` for isolated runs.
+
+   | Lane | Default lock path | Profiles |
+   |---|---|---|
+   | shared-instance | `~/.cache/tentura-tests-shared-instance.lock` | `server-pg`, `server-mr`, multi-connection, perf, load, rss-isolated |
+   | CPU | `~/.cache/tentura-tests-cpu.lock` | PostgreSQL-free `client-all`, `client-files`, and `client-affected` work, plus `server-unit` |
+
+   Client files with `pg`-tagged tests need both locks. Generated CI bundles
+   also take both because they can import tagged suites. `client-files`
+   keeps the whole selected VM batch together when it contains any of these
+   files, so filters and shard options keep their original selection.
 3. **Tiered verification** (Alloy and by hand):
 
    | When | Server | Client |
@@ -59,6 +68,8 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
 | `client-files`, `client-affected`, `client-all`, `client-gates` | same idea for `packages/client` | ≤ 8 |
 
 `-j` = clamp(MemAvailable / budget, 1, cap); budgets 1.0–1.5 GB per suite.
+The runner reads and logs MemAvailable and the selected job count when each
+profile starts. `server-mr` uses one job.
 Tag runs pass only the files that carry the tag (`scripts/ci_select_tests.py`):
 `dart test --tags X` otherwise loads and compiles every suite to find them.
 
@@ -80,3 +91,96 @@ Known load-sensitive tests (pass alone, can fail when the machine is busy):
 `test/perf/*` (budgets), `beacon_readable_ids_parity_pg_test` (5× faster),
 `analyzer_issue_budget_toolchain_integration_test` (now excluded from
 `server-unit`; `server-gates` covers it).
+
+## Overlap allow-matrix
+
+The default for unlisted profile pairs is serial. The allow-matrix in
+`scripts/run_tests.sh` permits `server-mr + client-all` and
+`server-mr + client-affected`. In those pairs, the PostgreSQL-free client
+batch can overlap with MeritRank. Client files declaring a `pg` tag run after
+MeritRank completes, with both locks. This split also applies to standalone
+`client-all` and `client-affected`, preserving the same test batches for
+the serial comparison. Passing `server-unit` as the third profile of
+an allowed group opts in to running it after the client profile on the CPU
+lane of the same stage. Use that opt-in after the unit interference checks.
+The installed landing recipes keep their independent server-unit check and
+select the MeritRank and affected client pair as one gate command.
+
+Run `python3 scripts/landing_gate_lane_ranking.py` after regenerating the local
+Alloy recipes and before the ranking reaches the recipe’s 21-day age limit.
+It installs the combined command in the generated recipes and publishes the
+ranking. `--dry-run --include-server-unit` previews a stage with all three
+profiles.
+
+## Shared-resource interference audit
+
+Use a prepared checkout with dependencies and generated sources in place.
+Run dependency upgrades, SDK setup, and workspace-wide code generation
+before the paired gate. Those maintenance commands require both locks.
+
+| Resource | Owner / isolation | Test or reason |
+|---|---|---|
+| `/tmp` | Unscoped cleanup takes both locks | Scoped sweeps ignore the legacy system temp root. The Dart sweep fixture points that root at the live peer and checks preservation. |
+| `TMPDIR` | Separate `tentura-test-cpu` and `tentura-test-shared-instance` subdirectories | The Dart sweep fixture observes different effective roots from wrapped commands. |
+| `dart_test.kernel.*` | Per-lane TMPDIR | The Dart fixture holds a kernel by descriptor and reopens it after the peer sweeps. |
+| Flutter tool files | CPU lane TMPDIR | The Dart fixture verifies held workspace survival and stale workspace cleanup. |
+| Test temp files | Per-lane TMPDIR | Dart and Node temp helpers inherit the wrapper’s TMPDIR. |
+| `tentura-test-cleanup` state | Per-lane state directory | The Dart fixture checks different state paths and the Python orphan test waits for the CPU exit reaper. |
+| Leftover sweep | Per-lane root | The Dart fixture checks that a peer remains live while the current lane removes its own leftovers. |
+| Orphan kill | Own TMPDIR and run tag | The Python orphan test uses real tagged processes and observes the peer before and after the CPU exit sweep. |
+| Fixed TCP ports | Shared-instance lane or both locks for fixed service endpoints | PostgreSQL-free client fixtures use in-process or loopback test endpoints. Client PostgreSQL integration fixtures run with both locks. |
+| Unix sockets | Shared-instance lane for fixed service sockets, otherwise under the lane’s temp root | The client runner talks to its Chrome instance over a loopback port and does not use a fixed service socket. |
+| Test server endpoints | Shared-instance lane | Server fixtures that start their own listening servers request loopback port 0. |
+| Hasura endpoints | Shared-instance lane | Server PostgreSQL integration tests use the shared service. Client widget and browser fixtures exercise client behavior with test transport. |
+| MeritRank endpoints | Shared-instance lane | MR runs wait for the same lock in `test_test_cleanup_lanes.py`. |
+| MinIO endpoints | Shared-instance lane | Integration tests own the object-store service. Flutter fixture runs do not need that service. |
+| Chrome/WebDriver endpoints | CPU lane and browser-assigned port | `run_overlapping_dot_touch.mjs` discovers its own debugging port in a per-run temp directory. |
+| `postgres-test` container | Shared-instance lane or both locks | The wrapper selects it for eligible wrapped tests. Tagged client fixtures such as `request_update_view_recording_wire_test.dart` use real PostgreSQL and can run only after the paired MeritRank profile finishes. |
+| Disposable database names | Shared-instance lane and per-test disposable databases | `disposable_pg_target.dart` assigns database names and tears down its databases. |
+| Database connection limits | Shared-instance lane and profile concurrency caps | The runner caps server-pg concurrency and keeps MR and multi-connection profiles serial. |
+| Database lock limits | Shared-instance lane and per-database sessions | The disposable database fixture sets its own lock and idle-transaction limits. |
+| Migration advisory lock | Shared-instance lane or both locks | The disposable database harness clones a schema template and acquires the migration advisory lock when building it. Client fixtures can use the same test cluster. |
+| MeritRank container | Shared-instance lane | The PG harness also holds a MeritRank suite lock and the wrapper excludes other shared-instance runs. |
+| `.dart_tool` | Package-local test outputs, workspace package config prepared before overlap | The paired Flutter commands use `--no-pub`. Workspace dependency refresh and unscoped cache cleanup take both locks. |
+| `build_runner` output | Exclusive preparation | The suite uses generated sources from the prepared workspace. The gate’s base setup does code generation before its rerun starts. |
+| Pub cache locks | Exclusive dependency preparation and SDK-managed cache locks | Client runs use the prepared package configuration and skip implicit pub resolution. |
+| Flutter lockfile | CPU lane | Flutter invocations and the native browser runner share the CPU lock. SDK setup takes both locks. |
+| Generated l10n | CPU lane for client output | Localization fixture generation uses a temporary package, and server MR reads server sources. |
+| Generated Freezed output | Exclusive preparation | Neither overlapped profile runs workspace Freezed generation. |
+| Git working-tree files | Exclusive for shared writes, fixture-owned paths for test data | The client affected selector uses a temporary index and its own snapshot stamp. MR temp reports belong to individual tests. |
+| `XDG_RUNTIME_DIR` capacity | Per-lane subdirectories on the same RAM-backed mount | The wrapper checks free space, chunks server files and caps both profiles. The host gate verifies the aggregate slice peak. |
+
+## Serial and combined wall time
+
+On 2026-12-07, the `server-mr` and `client-all` recording with both locks
+reserved under `alloy.slice` measured the following wall times before the
+client PostgreSQL batch was split out. The serial run took 1847.577 s and
+both profiles passed.
+
+| Run | Wall time | Outcome |
+|---|---:|---|
+| Combined 1 | 1481.087 s | Both profiles passed |
+| Combined 2 | 1571.390 s | Both profiles passed |
+| Combined 3 | 1448.219 s | Client passed. Three MeritRank cases in `profile_trust_withdrawal_graph_direction_pg_test.dart` timed out. |
+
+The recorded slice `memory.peak` was 35.38 GiB against the 43 GiB ceiling.
+The verifier found no kernel-sweep errors. The concurrent log showed client
+fixtures using PostgreSQL while the MeritRank tests were in flight. The
+logs and command results are in
+`/tmp/tentura-lane-evidence-lc5h-reserved.Y8ilFDYm/recording`. Full-suite
+acceptance requires a new recording with the PostgreSQL batch split.
+
+Use a quiet window on the owner host with the integration services running.
+The recorder reserves both test locks before timing begins and holds them
+through all four measurements. The paired profiles can still run concurrently
+inside that reservation. Other wrapped tests wait until the recorder exits.
+
+```bash
+systemd-run --user --scope --slice=alloy.slice \
+  python3 scripts/verify_landing_gate_lanes.py --record /tmp/tentura-lane-evidence
+```
+
+The recorder retains the serial run and three combined runs. It checks each
+profile outcome, the logs for kernel errors, elapsed times, lane job counts,
+and the slice peak. Supply `--include-server-unit` after approving its
+interference audit. Replay an existing recording with `--verify`.

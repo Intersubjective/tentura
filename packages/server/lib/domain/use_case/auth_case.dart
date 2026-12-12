@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:uuid/uuid.dart';
 import 'package:injectable/injectable.dart';
@@ -7,8 +8,10 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/auth_request_intent.dart';
 
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
+import 'package:tentura_server/domain/entity/account_session_entity.dart';
 import 'package:tentura_server/domain/entity/invite_accepted_notification_intent.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/port/access_jwt_revocation_port.dart';
 import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/invitation_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
@@ -35,6 +38,7 @@ final class AuthCase extends UseCaseBase {
     this._emailDiscoverability,
     this._unitOfWork,
     this._phantomMergeWake = const PhantomMergeWakePort.disabled(),
+    this._accessJwtRevocation = const AccessJwtRevocationCheck.unavailable(),
   }) : _attentionIntents = attentionIntents,
        _attention = attention;
 
@@ -46,6 +50,7 @@ final class AuthCase extends UseCaseBase {
     required TransactionalAttentionCase attention,
     required EmailDiscoverabilityPort emailDiscoverability,
     required MutatingUnitOfWorkPort unitOfWork,
+    required AccessJwtRevocationCheck accessJwtRevocation,
     required Env env,
     required Logger logger,
     PhantomMergeWakePort phantomMergeWake,
@@ -58,6 +63,7 @@ final class AuthCase extends UseCaseBase {
   final EmailDiscoverabilityPort? _emailDiscoverability;
   final MutatingUnitOfWorkPort? _unitOfWork;
   final PhantomMergeWakePort _phantomMergeWake;
+  final AccessJwtRevocationCheck _accessJwtRevocation;
 
   late final _roles = {UserRoles.user};
 
@@ -77,9 +83,16 @@ final class AuthCase extends UseCaseBase {
     return JwtEntity(
       sub: jwt.subject!,
       roles: UserRoles.values.where((e) => roleList.contains(e.name)).toSet(),
+      sessionId: payload[_keySessionId] as String? ?? '',
       credentialId: payload[_keyCredentialId] as String? ?? '',
     )..validate();
   }
+
+  /// Requires the bindings of a verified access token to remain active.
+  FutureOr<bool> isAccessJwtActive(JwtEntity jwt) =>
+      jwt.sessionId.isEmpty && jwt.credentialId.isEmpty
+      ? true
+      : _accessJwtRevocation.isActive(jwt);
 
   Future<JwtEntity> signIn({
     required String authRequestToken,
@@ -314,10 +327,28 @@ final class AuthCase extends UseCaseBase {
     );
   }
 
-  /// Short-lived API access token (Hasura V1 + V2 + WS). Same shape as signIn.
-  JwtEntity issueAccessToken(String accountId) => _issueJwt(accountId);
+  /// Short-lived API access token (Hasura V1 + V2 + WS).
+  JwtEntity issueAccessToken(
+    String accountId, {
+    AccountSessionEntity? session,
+  }) {
+    if (session != null && session.accountId != accountId) {
+      throw const UnauthorizedException(
+        description: 'Session belongs to a different account',
+      );
+    }
+    return _issueJwt(
+      accountId,
+      sessionId: session?.id,
+      credentialId: session?.credentialId,
+    );
+  }
 
-  JwtEntity _issueJwt(String subject, {String? credentialId}) {
+  JwtEntity _issueJwt(
+    String subject, {
+    String? sessionId,
+    String? credentialId,
+  }) {
     final jwtId = _uuid.v8();
     final hasCid = credentialId != null && credentialId.isNotEmpty;
     return JwtEntity(
@@ -326,11 +357,13 @@ final class AuthCase extends UseCaseBase {
       roles: _roles,
       iss: _issuer,
       exp: env.jwtExpiresIn.inSeconds,
+      sessionId: sessionId ?? '',
       credentialId: hasCid ? credentialId : '',
       rawToken:
           JWT(
             {
               AuthRequestIntent.keyRoles: _roles.join(','),
+              _keySessionId: ?sessionId,
               if (hasCid) _keyCredentialId: credentialId,
             },
             jwtId: jwtId,
@@ -345,6 +378,8 @@ final class AuthCase extends UseCaseBase {
   }
 
   static const _uuid = Uuid();
+
+  static const _keySessionId = 'sid';
 
   /// JWT claim carrying the authenticating `account_credential.id`.
   static const _keyCredentialId = 'cid';

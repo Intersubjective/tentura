@@ -47,8 +47,12 @@ abstract class ClosureRepositoryPort {
   });
 
   /// QA only: `closes_at = now() - 1 second` on the live (evaluating) epoch of
-  /// [beaconId], so the next sweep pass finalizes it.
+  /// [beaconId] if not already due, so the next sweep pass can finalize it.
   Future<void> expireLiveEpoch(String beaconId);
+
+  /// QA only: backdates the evaluating epoch to at least [minimumAge],
+  /// leaving its deadline intact. Returns false if there is no evaluating epoch.
+  Future<bool> ageLiveEpoch(String beaconId, Duration minimumAge);
 
   /// QA only: inserts an open, published request owned by [authorId] with one
   /// acknowledged help offer per [helperIds] entry; returns the request id.

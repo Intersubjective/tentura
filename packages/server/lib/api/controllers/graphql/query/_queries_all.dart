@@ -1,5 +1,6 @@
 import 'package:graphql_schema2/graphql_schema2.dart';
 
+import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
 import '../person_note_fields.dart';
 import '../phantom_link_proposal_fields.dart';
@@ -41,6 +42,7 @@ import 'query_forward_reasons.dart';
 import 'query_invite_genealogy.dart';
 import 'query_invitation.dart';
 import 'query_mutual_friends.dart';
+import 'query_my_effective_limits.dart';
 import 'query_lineage_suggestions.dart';
 import 'query_person_shared_contexts.dart';
 import 'query_notification_preferences.dart';
@@ -54,6 +56,7 @@ import 'query_post_bud.dart';
 import 'query_offer_accepted_dismissal.dart';
 
 List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
+  const AgentGrantFields().list,
   ...QueryAttention().all,
   ...QueryAuthorInvite().all,
   ...QueryBeaconDisplay().all,
@@ -96,6 +99,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryForwardInbound().all,
   ...QueryForwardReasons().all,
   ...QueryMutualFriends().all,
+  const QueryMyEffectiveLimits().fieldForViewer,
   ...QueryLineageSuggestions().all,
   ...QueryNotificationPreferences().all,
   const EmailDiscoverabilityFields().read,

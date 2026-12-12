@@ -7,6 +7,8 @@ import 'package:test/test.dart';
 import 'package:tentura_server/api/controllers/account_profile_controller.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
@@ -22,12 +24,11 @@ final class _FakeUserRepository implements UserRepositoryPort {
 
   String? lastUpdatedDisplayName;
 
-  /// When set, every call throws it (an unexpected repository failure).
-  Error? error;
+  Never Function()? fail;
 
   @override
   Future<UserEntity> getById(String id) async {
-    if (error case final e?) throw e;
+    fail?.call();
     return user;
   }
 
@@ -41,7 +42,7 @@ final class _FakeUserRepository implements UserRepositoryPort {
     bool setHandle = false,
     String? handle,
   }) async {
-    if (error case final e?) throw e;
+    fail?.call();
     lastUpdatedDisplayName = displayName;
     if (displayName != null) {
       user = UserEntity(id: user.id, displayName: displayName);
@@ -89,14 +90,41 @@ void main() {
     String method, {
     String? accountId,
     Object? body,
+    Map<String, String> headers = const {},
   }) => Request(
     method,
     Uri.parse('http://localhost/api/v2/accounts/me/profile'),
     body: body == null ? null : jsonEncode(body),
-    headers: body == null ? null : {'content-type': 'application/json'},
+    headers: {
+      ...headers,
+      if (body != null) 'content-type': 'application/json',
+    },
     context: accountId == null
         ? null
         : {kContextJwtKey: JwtEntity(sub: accountId)},
+  );
+
+  test(
+    'profile admission refusal returns a retryable response without a severe log',
+    () async {
+      userRepo.fail = () => throw ConstellationException(
+        constellationCode: ConstellationExceptionCode.retryLater,
+        retryAfter: const Duration(seconds: 2),
+      );
+      final log = LogCapture('AccountProfileController');
+      addTearDown(log.cancel);
+
+      final res = await controller.get(request('GET', accountId: 'Uabc'));
+
+      expect(
+        (
+          res.statusCode,
+          res.headers['retry-after'],
+          log.records.where((r) => r.level >= Level.SEVERE).length,
+        ),
+        (503, '2', 0),
+      );
+    },
   );
 
   group('GET', () {
@@ -182,39 +210,50 @@ void main() {
   });
 
   group('unexpected errors', () {
-    late LogCapture log;
-    late StateError error;
+    const displayName = 'Grace Private Display Name';
+    const session = '__Host-tentura_session=private-session-value';
+    const authorization = 'Bearer private-bearer-value';
 
-    setUp(() {
-      error = StateError('db down');
-      userRepo.error = error;
-      log = LogCapture('AccountProfileController');
-      addTearDown(log.cancel);
-    });
+    for (final (method, logMessage) in [
+      ('GET', 'profile.get failed'),
+      ('PATCH', 'profile.patch failed'),
+    ]) {
+      test(
+        'profile $method unexpected fault returns 500 and logs without request secrets',
+        () async {
+          final injectedFault = StateError('db down');
+          userRepo.fail = () => throw injectedFault;
+          final log = LogCapture('AccountProfileController');
+          addTearDown(log.cancel);
 
-    void expectLoggedFailure(String message) {
-      expect(log.records, hasLength(1));
-      final record = log.records.single;
-      expect(record.level, Level.SEVERE);
-      expect(record.message, message);
-      expect(record.error, same(error));
-      expect(record.stackTrace, isNotNull);
-    }
+          final req = request(
+            method,
+            accountId: 'Uabc',
+            body: {'displayName': displayName},
+            headers: {'cookie': session, 'authorization': authorization},
+          );
+          final res = await (method == 'GET'
+              ? controller.get(req)
+              : controller.patch(req));
 
-    test('GET answers the bare 500, logged first', () async {
-      final res = await controller.get(request('GET', accountId: 'Uabc'));
-      expect(res.statusCode, 500);
-      expect(await res.readAsString(), 'Internal Server Error');
-      expectLoggedFailure('profile.get failed');
-    });
-
-    test('PATCH answers the bare 500, logged first', () async {
-      final res = await controller.patch(
-        request('PATCH', accountId: 'Uabc', body: {'displayName': 'Grace'}),
+          expect(res.statusCode, 500);
+          expect(await res.readAsString(), 'Internal Server Error');
+          expect(log.records, hasLength(1));
+          final record = log.records.single;
+          expect(record.level, Level.SEVERE);
+          expect(record.message, logMessage);
+          expect(record.error, same(injectedFault));
+          expect(record.stackTrace, isNotNull);
+          final logged = logRecordText(record);
+          for (final secret in [
+            displayName,
+            'private-session-value',
+            'private-bearer-value',
+          ]) {
+            expect(logged, isNot(contains(secret)));
+          }
+        },
       );
-      expect(res.statusCode, 500);
-      expect(await res.readAsString(), 'Internal Server Error');
-      expectLoggedFailure('profile.patch failed');
-    });
+    }
   });
 }

@@ -789,15 +789,13 @@ class _PostTile extends StatelessWidget {
                                   post,
                                   RelativeTimestampTicker.now(),
                                 ),
-                                builder: (context, label) {
-                                  if (label.isEmpty) {
+                                builder: (context, metadata) {
+                                  if (metadata.isEmpty) {
                                     return const SizedBox.shrink();
                                   }
-                                  return Text(
-                                    label,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
+                                  return TenturaStatusText(
+                                    metadata.label,
+                                    tone: metadata.tone,
                                   );
                                 },
                               ),

@@ -1,4 +1,4 @@
-import { initAnalytics, initVisit, track, trackError, setAttemptId, setAccount, newAttemptId } from './analytics.js';
+import { initAnalytics, track, trackError, newAttemptId } from './analytics.js';
 import { detectEnvironment, androidIntentUrl } from './webview.js';
 import { parseInviteCode, parseInviteCodeRaw, fetchPreview, requestContextQuery } from './preview.js';
 import { startEmailMagicLink, startTestLogin } from './auth.js';
@@ -115,7 +115,7 @@ function beaconOverlay(p) {
       body.classList.toggle('is-expanded', expanded);
       toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
       toggle.textContent = expanded ? t('Show less') : t('Show more');
-      track('beacon_snippet_toggled', { expanded });
+      track('beacon_snippet_toggled');
     });
     children.push(toggle);
   }
@@ -154,22 +154,18 @@ function appRecoverUrl(inviteCode) {
     url.searchParams.set('invite', inviteCode);
     if (requestId) url.searchParams.set('r', requestId);
   }
-  return { href: url.toString(), attemptId };
+  return url.toString();
 }
 
 function ctaRecoverSeed(inviteCode) {
-  const { href, attemptId } = appRecoverUrl(inviteCode);
   return el(
     'a',
     {
       // A rare recovery path: a text link, not a second full-weight button
       // under "Email me a sign-in link".
       class: 'hint-link',
-      href,
-      onclick: () => {
-        setAttemptId(attemptId, 'seed');
-        track('seed_recovery_clicked');
-      },
+      href: appRecoverUrl(inviteCode),
+      onclick: () => track('seed_recovery_clicked'),
     },
     t(RECOVER_SEED_LINK_LABEL),
   );
@@ -209,7 +205,7 @@ function ctaOpenInBrowser() {
       {
         class: 'btn btn-primary',
         href: androidIntentUrl(location.href),
-        onclick: () => track('cta_open_browser', { os: 'android' }),
+        onclick: () => track('cta_open_browser'),
       },
       t('Open in your browser'),
     );
@@ -220,7 +216,7 @@ function ctaOpenInBrowser() {
       class: 'btn btn-primary',
       type: 'button',
       onclick: async () => {
-        track('cta_open_browser', { os: 'ios' });
+        track('cta_open_browser');
         try {
           await navigator.clipboard.writeText(location.href);
         } catch (_) {
@@ -263,10 +259,7 @@ function ctaGoogleSignIn(inviteCode) {
     {
       class: 'btn btn-secondary',
       href: url.toString(),
-      onclick: () => {
-        setAttemptId(attemptId, 'google');
-        track('google_start_clicked', { hasInvite: Boolean(inviteCode) });
-      },
+      onclick: () => track('google_start_clicked'),
     },
     t('Continue with Google'),
   );
@@ -414,11 +407,10 @@ function renderEmailMagicLinkForm() {
     submit.textContent = t('Sending…');
     track('email_start_clicked');
     try {
-      const attemptId = await startEmailMagicLink({
+      await startEmailMagicLink({
         email: emailInput.value,
         code: parseInviteCode(),
       });
-      if (attemptId) setAttemptId(attemptId, 'email');
       track('email_start_accepted');
       successEl.replaceChildren(
         el('p', { class: 'email-success-title' }, t('Check your email')),
@@ -573,7 +565,7 @@ function renderInviteEntryForm(prefill) {
       input.focus();
       return;
     }
-    track('cta_invite_entry', { method: 'manual' });
+    track('cta_invite_entry');
     location.assign(withPreservedLocale(invitePathForCode(result.code)));
   };
 
@@ -964,12 +956,19 @@ function renderNoInvite() {
     el('a', { href: `mailto:${PRIVACY_EMAIL}` }, PRIVACY_EMAIL),
     '.',
   );
-  card.replaceChildren(el('div', { class: 'content' }, ...children, privacyContact));
-}
-
-function applyGoogleReturnAttemptId() {
-  const id = new URLSearchParams(location.search).get('auth_attempt_id');
-  if (id) setAttemptId(id, 'google');
+  const footer = el(
+    'footer',
+    {},
+    el(
+      'p',
+      {},
+      el('a', { href: '/privacy' }, t('Privacy policy')),
+      ' · ',
+      el('a', { href: '/terms/ai-assistants' }, t('AI assistant terms')),
+    ),
+    privacyContact,
+  );
+  card.replaceChildren(el('div', { class: 'content' }, ...children, footer));
 }
 
 /** Legacy app hash routes on `/` → canonical `/invite/:code` (keeps query + locale). */
@@ -999,39 +998,13 @@ async function main() {
     if (redirectAppHashInviteToPath()) return;
     const rawCode = parseInviteCodeRaw();
     const code = parseInviteCode();
-    initVisit({ env, hasCode: Boolean(code) });
     startAppPreload({ env, track });
-    track('landing_view', { tier: env.tier, hasCode: Boolean(code) });
+    track('landing_view');
 
-    if (isSignedInReturn()) {
-      persistPostJoinBeacon();
-      applyGoogleReturnAttemptId();
-    }
-
-    if (isSignedInReturn() && !isOnboardingDone(sessionStorage)) {
-      const profile = await fetchMyProfile();
-      if (profile && shouldRunPostSignup(location.search, sessionStorage, profile)) {
-        setAccount(profile.id);
-        track('post_signup_view', {
-          hasCode: Boolean(code),
-          nameOnly: !isNewSignupReturn(location.search),
-        });
-        renderPostSignup({
-          card,
-          profile,
-          setState,
-          setPageTitle,
-          track,
-          openProductUrl,
-          storage: sessionStorage,
-          nameOnly: !isNewSignupReturn(location.search),
-        });
-        return;
-      }
-      if (isNewSignupReturn(location.search)) {
-        track('post_signup_fallback');
-      }
-    }
+    const signedInReturn = isSignedInReturn();
+    const newSignup = isNewSignupReturn(location.search);
+    const onboardingPending = !isOnboardingDone(sessionStorage);
+    if (signedInReturn) persistPostJoinBeacon();
 
     if (rawCode && code && rawCode !== code && INVITE_CODE_PATTERN.test(code)) {
       const next = withPreservedLocale(
@@ -1041,18 +1014,56 @@ async function main() {
       return;
     }
 
-    if (!code) {
-      renderNoInvite();
-      clearAuthErrorFromUrl();
-      return;
-    }
+    let profile = signedInReturn && onboardingPending ? await fetchMyProfile() : null;
+    if (newSignup && onboardingPending && !profile) track('post_signup_fallback');
+
     try {
-      const preview = await fetchPreview(code, requestId);
-      track('preview_loaded', {
-        codeStatus: preview.codeStatus,
-        callerStatus: preview.callerStatus,
-        hasBeacon: Boolean(preview.beacon),
-      });
+      let preview;
+      let previewFailure;
+      // A brand-new signup already redeemed the invite. Its Request context
+      // comes from the preview saved in this tab before signing in.
+      if (code && !(newSignup && profile)) {
+        try {
+          preview = await fetchPreview(code, requestId);
+          track('preview_loaded');
+        } catch (e) {
+          // A failed preview must not block name onboarding for a signed-in
+          // return; it still ends in the error state on every other path.
+          previewFailure = e;
+        }
+      }
+
+      // Used links keep their existing direct handoff or closure message.
+      const reopenedInvite = !signedInReturn && preview?.codeStatus === 'available' &&
+        ['existing-user', 'already-friends', 'is-inviter'].includes(preview.callerStatus);
+      if (reopenedInvite && onboardingPending) profile = await fetchMyProfile();
+
+      if (shouldRunPostSignup(location.search, sessionStorage, profile, { reopenedInvite })) {
+        if (preview) persistPostJoinBeacon(preview);
+        const nameOnly = !newSignup;
+        track('post_signup_view');
+        renderPostSignup({
+          card,
+          profile,
+          setState,
+          setPageTitle,
+          track,
+          openProductUrl: preview?.suggestedAction === 'accept-as-existing'
+            ? () => openAcceptInviteUrl(code)
+            : openProductUrl,
+          storage: sessionStorage,
+          nameOnly,
+        });
+        return;
+      }
+
+      if (previewFailure) throw previewFailure;
+
+      if (!preview) {
+        renderNoInvite();
+        clearAuthErrorFromUrl();
+        return;
+      }
       render(preview);
     } catch (e) {
       trackError('preview_error', e);

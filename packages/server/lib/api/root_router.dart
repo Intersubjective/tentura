@@ -1,14 +1,71 @@
+import 'dart:async';
+
 import 'package:get_it/get_it.dart';
 import 'package:injectable/injectable.dart';
+import 'package:logging/logging.dart';
 import 'package:shelf_plus/shelf_plus.dart';
 import 'package:shelf_cors_headers/shelf_cors_headers.dart';
 
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
+import 'package:tentura_server/data/database/tentura_db.dart'
+    show DatabaseConnectionUser, TenturaDb;
+import 'package:tentura_server/data/repository/agent_beacon_read_repository.dart';
+import 'package:tentura_server/data/repository/agent_budget_repository.dart';
+import 'package:tentura_server/data/repository/agent_operation_repository.dart';
+import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
+import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
+import 'package:tentura_server/data/repository/candidate_familiarity_repository.dart';
+import 'package:tentura_server/data/repository/dev_participant_blocked_repository.dart';
+import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
+import 'package:tentura_server/data/repository/notification_outbox_repository.dart';
+import 'package:tentura_server/data/service/email/qa_email_sink.dart';
+import 'package:tentura_server/domain/notification/notification_identity.dart';
+import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
+import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+import 'package:tentura_server/domain/port/attention_query_port.dart';
+import 'package:tentura_server/domain/port/beacon_repository_port.dart';
+import 'package:tentura_server/domain/port/closure_repository_port.dart';
+import 'package:tentura_server/domain/port/effective_limits_service.dart';
+import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
+import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/notification_preference_repository_port.dart';
+import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
+import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
+import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
+import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/contact_check_case.dart';
+import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
+import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
+import 'package:tentura_server/domain/use_case/closure_expiry_fixture_case.dart';
+import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
+import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/deadline_reminder_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/dev_account_case.dart';
+import 'package:tentura_server/domain/use_case/dev_notification_evidence_case.dart';
+import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
+import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
+import 'package:tentura_server/domain/use_case/invitation_case.dart';
+import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
+import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
+import 'package:tentura_server/domain/use_case/people_tags_case.dart';
+import 'package:tentura_server/domain/use_case/person_context_case.dart';
+import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/session_case.dart';
+import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/user_case.dart';
+import 'package:tentura_server/domain/util/oauth_refresh_grace.dart';
 
 import 'controllers/account_credentials_controller.dart';
 import 'controllers/account_profile_controller.dart';
+import 'controllers/agent_client_registration_controller.dart';
 import 'controllers/auth_email_controller.dart';
+import 'controllers/dev_login_controller.dart';
 import 'controllers/unsubscribe_controller.dart';
 import 'controllers/auth_google_controller.dart';
 import 'controllers/firebase_sw_controller.dart';
@@ -18,6 +75,17 @@ import 'controllers/health_controller.dart';
 import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
+import 'controllers/mcp/mcp_agent_guide.dart';
+import 'controllers/mcp/mcp_contacts_check.dart';
+import 'controllers/mcp/mcp_dev_evidence.dart';
+import 'controllers/mcp/mcp_dev_users.dart';
+import 'controllers/mcp/mcp_people_reads.dart';
+import 'controllers/mcp/mcp_stub_controller.dart';
+import 'controllers/mcp/mcp_tool_call.dart';
+import 'controllers/oauth/oauth_authorize_controller.dart';
+import 'controllers/oauth/oauth_authorize_page.dart';
+import 'controllers/oauth/oauth_discovery_controller.dart';
+import 'controllers/oauth/oauth_token_controller.dart';
 import 'controllers/qa_email_sink_controller.dart';
 import 'controllers/qa_integration_controller.dart';
 import 'controllers/qa_send_fcm_controller.dart';
@@ -25,6 +93,9 @@ import 'controllers/private_avatar_download_controller.dart';
 import 'controllers/push_action_controller.dart';
 import 'controllers/room_attachment_download_controller.dart';
 import 'controllers/session_controller.dart';
+import 'http/client_ip_resolver.dart';
+import 'http/dev_login_path.dart';
+import 'http/oauth_google_sign_in.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
 
@@ -93,24 +164,157 @@ class RootRouter {
 
   final PushActionController _pushActionController;
 
+  static final _log = Logger('RootRouter');
+  static const _mcpPath = '/mcp';
+  static const _devMcpPath = '/_qa/mcp';
+  static const _agentCorsPaths = {
+    _mcpPath,
+    OAuthDiscoveryController.tokenPath,
+    AgentClientRegistrationController.path,
+    OAuthDiscoveryController.revokePath,
+  };
+
+  late final _issuer = Uri.parse(_env.serverUri.origin);
+  late final _mcpResource = _issuer.resolve(_mcpPath);
+
+  @postConstruct
+  Future<void> registerMcpResource() async {
+    if (_env.agentApiEnabled) {
+      await GetIt.I<AgentAuthRepositoryPort>().ensureResource(_mcpResource);
+    }
+  }
+
+  McpDeveloperAccess _developerAccess(
+    String token,
+    Future<Uri> Function(String) issueLoginUrl,
+  ) {
+    final puppets = GetIt.I<DevPuppetRepositoryPort<DatabaseConnectionUser>>();
+    return McpDeveloperAccess(
+      token: token,
+      instructions: mcpDeveloperInstructions,
+      resolveAgent: (userId) async {
+        final (:principal, :grant) = await puppets.resolvePrincipalWithGrant(
+          userId,
+        );
+        final user = await GetIt.I<UserCase>().getProfile(id: userId);
+        return (principal: principal, grant: grant, user: user);
+      },
+      tools: mcpDevUserTools(
+        DevAccountCase(
+          puppets,
+          GetIt.I<CredentialAuthCase>(),
+          GetIt.I<InvitationCase>(),
+          GetIt.I<MutatingUnitOfWorkPort>(),
+        ),
+        evidenceTools: mcpDevEvidenceTools(
+          resolveActor: puppets.resolvePrincipal,
+          lookupPuppet: puppets.findByUserId,
+          emailSink: QaEmailSink(_env),
+          notifications: DevNotificationEvidenceCase(
+            NotificationOutboxRepository(GetIt.I<TenturaDb>()).forDevEvidence,
+            GetIt.I<NotificationPreferenceRepositoryPort>(),
+            GetIt.I<NotificationIdentityPort>(),
+          ),
+        ),
+        issueLoginUrl: issueLoginUrl,
+        eraseUser: (userId) async {
+          if (!await puppets.isPuppet(userId)) {
+            throw const DevPuppetPrincipalRefused(
+              DevPuppetRefusalKind.notPuppet,
+            );
+          }
+          await GetIt.I<UserCase>().deleteById(id: userId);
+        },
+        blockParticipant: (actorId, requestId, userId) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          if (!await puppets.isPuppet(userId)) {
+            throw const DevPuppetPrincipalRefused(
+              DevPuppetRefusalKind.notPuppet,
+            );
+          }
+          final result =
+              await DevParticipantBlockedRepository(
+                GetIt.I<TenturaDb>(),
+              ).block(
+                requestId: requestId,
+                authorId: principal.userId,
+                userId: userId,
+              );
+          switch (result) {
+            case DevParticipantBlockedResult.blocked:
+              return;
+            case DevParticipantBlockedResult.requestNotFound:
+              throw const McpOperatorToolRefusal(
+                'request_not_found',
+                'Request not found',
+              );
+            case DevParticipantBlockedResult.notAuthor:
+              throw const McpOperatorToolRefusal(
+                'not_author',
+                'Only the Request author can run this fixture',
+              );
+            case DevParticipantBlockedResult.requestNotOpen:
+              throw const McpOperatorToolRefusal(
+                'request_not_open',
+                'Request must be open',
+              );
+            case DevParticipantBlockedResult.participantNotFound:
+              throw const McpOperatorToolRefusal(
+                'participant_not_found',
+                'Participant not found',
+              );
+          }
+        },
+        advanceDeadline: (actorId, requestId, phase) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          return DevRequestDeadlineCase(
+            DevRequestDeadlineRepository(GetIt.I<TenturaDb>()),
+            GetIt.I<MutatingUnitOfWorkPort>(),
+            GetIt.I<DeadlineReminderSweepCase>(),
+            GetIt.I<StaleRequestReminderSweepCase>(),
+          ).run(requestId: requestId, authorId: principal.userId, phase: phase);
+        },
+        expirePost: (actorId, postId) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          await GetIt.I<PostExpirySweepCase>().runDue(
+            qaTarget: (postId: postId, authorId: principal.userId),
+          );
+        },
+        adjustClosure: (actorId, requestId, mode) async {
+          final principal = await puppets.resolvePrincipal(actorId);
+          await ClosureExpiryFixtureCase(
+            GetIt.I<ClosureRepositoryPort>(),
+            GetIt.I<ClosureFinalizeSweepCase>(),
+          ).runAsAuthor(
+            beaconId: requestId,
+            authorId: principal.userId,
+            mode: mode,
+            beacons: GetIt.I<BeaconRepositoryPort>(),
+            unitOfWork: GetIt.I<MutatingUnitOfWorkPort>(),
+          );
+        },
+      ),
+    );
+  }
+
   Handler routeHandler() {
+    late final resources = AgentResourceRegistry(
+      GetIt.I<AgentAuthRepositoryPort>(),
+    );
+    late final oauthAuthorize = OAuthAuthorizeCase(
+      GetIt.I<AgentAuthRepositoryPort>(),
+      resources,
+      GetIt.I<CimdClientResolver>(),
+      GetIt.I<SessionCase>(),
+      GetIt.I<MutatingUnitOfWorkPort>(),
+      termsVersion: _env.agentTermsVersion,
+      users: GetIt.I<UserCase>(),
+    );
     final router = Router().plus
       ..use(
         logRequests(
           logger: (message, isError) =>
               sanitizedRequestLogger(message, isError: isError),
-        ),
-      )
-      ..use(
-        corsHeaders(
-          headers: {
-            ACCESS_CONTROL_ALLOW_CREDENTIALS: 'false',
-            // Browsers match Origin against scheme://host[:port], not a bare host.
-            ACCESS_CONTROL_ALLOW_ORIGIN: _env.serverUri.origin,
-            ACCESS_CONTROL_ALLOW_HEADERS:
-                'sentry-trace, baggage, content-type, authorization, '
-                '$kHeaderQueryContext, accept, user-agent',
-          },
         ),
       )
       ..use(sentryRequestTracing(env: _env))
@@ -158,7 +362,7 @@ class RootRouter {
         use: _authMiddleware.verifyBearerJwt,
       )
       ..get(
-        '/api/auth/google/start',
+        oauthGoogleStartPath,
         _authGoogleController.start,
       )
       ..post(
@@ -172,7 +376,12 @@ class RootRouter {
       )
       ..get(
         '/api/auth/google/callback',
-        _authGoogleController.callback,
+        (Request request) => _authGoogleController.callback(
+          request,
+          onNewOAuthAccount: _env.agentApiEnabled
+              ? oauthAuthorize.requireProfileSetup
+              : null,
+        ),
       )
       ..post(
         '/api/v2/auth/email/start',
@@ -274,6 +483,213 @@ class RootRouter {
         );
     }
 
-    return router.call;
+    final devMcpBearer = _env.devMcpBearer;
+    if (_env.devMcpEnabled && devMcpBearer == null) {
+      _log.severe(
+        'DEV_MCP_ENABLED requires ENVIRONMENT=dev and a DEV_MCP_TOKEN of at least 32 characters',
+      );
+    }
+    late final publicOrigin = _env.publicOrigin.isEmpty
+        ? _issuer
+        : Uri.parse(_env.publicOrigin);
+    late final devLogin = DevLoginController(
+      publicOrigin,
+      DevLoginLinkCase(
+        GetIt.I<DevPuppetRepositoryPort<DatabaseConnectionUser>>(),
+        GetIt.I<SessionCase>(),
+        GetIt.I<MutatingUnitOfWorkPort>(),
+      ),
+      GetIt.I<SessionCase>(),
+    );
+    final developer = devMcpBearer == null
+        ? null
+        : _developerAccess(devMcpBearer, devLogin.issueUrl);
+    late final peopleReadRepository = AgentPeopleReadRepository(
+      GetIt.I<TenturaDb>(),
+    );
+    late final peopleReads = McpPeopleReads(
+      field: GetIt.I<ConstellationFieldCase>(),
+      tags: GetIt.I<PeopleTagsCase>(),
+      notes: GetIt.I<PersonNoteCase>(),
+      contexts: GetIt.I<PersonContextCase>(),
+      contacts: GetIt.I<UserContactRepositoryPort>(),
+      limits: GetIt.I<EffectiveLimitsService>(),
+      attention: GetIt.I<AttentionQueryPort>(),
+      contactChecksToday: peopleReadRepository.contactChecksToday,
+      voteToward: peopleReadRepository.voteToward,
+      candidateFamiliarity: CandidateFamiliarityCase(
+        CandidateFamiliarityRepository(GetIt.I<TenturaDb>()).read,
+        GetIt.I<BeaconHelpOffererForwardPathCase>(),
+        GetIt.I<PersonNoteCase>(),
+        GetIt.I<PeopleTagsCase>(),
+      ),
+      beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
+      room: GetIt.I<BeaconRoomCase>(),
+      coordination: GetIt.I<CoordinationCase>(),
+      settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
+      secret: _env.privateKey.seed,
+    );
+    late final mcp = McpStubController(
+      resource: _mcpResource,
+      publicOrigin: publicOrigin,
+      resources: resources,
+      bearer: AgentBearerCase(GetIt.I<AgentAuthRepositoryPort>()),
+      developer: developer,
+      registry: loadMcpAgentGuide(
+        principalTools: {
+          mcpContactsCheckName: mcpContactsCheck(GetIt.I<ContactCheckCase>()),
+          ...peopleReads.tools,
+        },
+      ),
+      toolCall: McpToolCall(
+        () => AgentOperationRepository(GetIt.I<TenturaDb>()),
+        AgentBudgetRepository(GetIt.I<TenturaDb>()),
+        _env.privateKey.seed,
+        exfiltration: AgentExfiltrationPolicy(
+          AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
+          _env.contactMatchKeyRing,
+        ),
+      ),
+    );
+
+    if (developer != null) {
+      router
+        ..post(_devMcpPath, (Request request) => mcp.postDeveloper(request))
+        ..get('$devLoginPath<token>', devLogin.redeem);
+    }
+    if (_env.agentApiEnabled) {
+      late final discovery = OAuthDiscoveryController(_issuer, resources);
+      late final authorize = OAuthAuthorizeController(
+        oauthAuthorize,
+        _issuer,
+        _authEmailController,
+        needInvite: _env.isNeedInvite,
+        googleEnabled: _authGoogleController.isConfigured,
+      );
+      late final tokens = OAuthTokenController(
+        OAuthTokenCase(
+          GetIt.I<AgentAuthRepositoryPort>(),
+          resources,
+          GetIt.I<MutatingUnitOfWorkPort>(),
+          OAuthRefreshGrace(_env.privateKey.seed),
+        ),
+      );
+      late final limits = GetIt.I<OAuthRateLimiterPort>();
+      Future<Response> limited(
+        Request request,
+        OAuthRateBucket bucket,
+        FutureOr<Response> Function(String ip) next,
+      ) async {
+        final ip = ClientIpResolver.resolve(request, _env.trustedProxyCidrs);
+        try {
+          await limits.check(bucket, ip);
+          return await next(ip);
+        } on OAuthRateLimitExceeded catch (limit) {
+          final seconds =
+              (limit.retryAfter.inMicroseconds / Duration.microsecondsPerSecond)
+                  .ceil();
+          return Response(
+            429,
+            headers: {
+              'retry-after': seconds.toString(),
+              'cache-control': 'no-store',
+            },
+          );
+        }
+      }
+
+      const protectedResource = OAuthDiscoveryController.protectedResourcePath;
+      router
+        ..get(_mcpPath, (Request request) => mcp.get(request))
+        ..post(_mcpPath, (Request request) => mcp.post(request))
+        ..get(
+          OAuthDiscoveryController.authorizationServerPath,
+          (Request request) => discovery.authorizationServer(request),
+        )
+        ..get(
+          OAuthDiscoveryController.authorizePath,
+          (Request request) => limited(
+            request,
+            OAuthRateBucket.authorize,
+            (ip) => authorize.get(request, clientIp: ip),
+          ),
+        )
+        ..post(
+          '${OAuthDiscoveryController.authorizePath}/decision',
+          (Request request) => authorize.decision(request),
+        )
+        ..post(
+          OAuthDiscoveryController.tokenPath,
+          (Request request) => limited(
+            request,
+            OAuthRateBucket.token,
+            (_) => tokens.token(request),
+          ),
+        )
+        ..post(
+          OAuthDiscoveryController.revokePath,
+          (Request request) => tokens.revoke(request),
+        )
+        ..post(
+          oauthEmailStartPath,
+          (Request request) => authorize.startEmail(request),
+        )
+        ..post(
+          oauthEmailCodePath,
+          (Request request) => authorize.confirmEmailCode(request),
+        )
+        ..post(
+          oauthProfilePath,
+          (Request request) => authorize.saveProfile(request),
+        )
+        ..get(
+          protectedResource,
+          (Request request) => discovery.protectedResource(_mcpPath),
+        )
+        ..get(
+          '$protectedResource/<resourcePath|.+>',
+          (Request request, String resourcePath) =>
+              discovery.protectedResource('/$resourcePath'),
+        )
+        ..post(
+          AgentClientRegistrationController.path,
+          (Request request) => limited(
+            request,
+            OAuthRateBucket.register,
+            (_) => GetIt.I<AgentClientRegistrationController>().post(request),
+          ),
+        );
+    }
+
+    final apiHandler = corsHeaders(
+      headers: {
+        ACCESS_CONTROL_ALLOW_CREDENTIALS: 'false',
+        ACCESS_CONTROL_ALLOW_ORIGIN: _env.serverUri.origin,
+        ACCESS_CONTROL_ALLOW_HEADERS:
+            'sentry-trace, baggage, content-type, authorization, '
+            '$kHeaderQueryContext, accept, user-agent',
+      },
+    )(router.call);
+    final agentHandler = corsHeaders(
+      headers: const {
+        ACCESS_CONTROL_ALLOW_CREDENTIALS: 'false',
+        ACCESS_CONTROL_ALLOW_ORIGIN: '*',
+        ACCESS_CONTROL_ALLOW_HEADERS:
+            'Authorization, Content-Type, Mcp-Protocol-Version, '
+            'Mcp-Method, Mcp-Name, Mcp-Session-Id',
+        ACCESS_CONTROL_EXPOSE_HEADERS: 'WWW-Authenticate',
+      },
+    )(router.call);
+
+    return (request) {
+      final path = '/${request.url.path}';
+      if (path.startsWith('/api/')) return apiHandler(request);
+      if (_env.agentApiEnabled &&
+          (_agentCorsPaths.contains(path) ||
+              path.startsWith('/.well-known/oauth-'))) {
+        return agentHandler(request);
+      }
+      return router.call(request);
+    };
   }
 }

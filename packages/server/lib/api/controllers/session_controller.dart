@@ -23,11 +23,14 @@ final class SessionController extends BaseController {
   /// `POST /api/v2/session/access-token` — mint Bearer from session cookie.
   Future<Response> accessToken(Request request) async {
     final token = readCookie(request, _sessionCase.sessionCookieName());
-    final accountId = await _sessionCase.resolveAccountId(token);
-    if (accountId == null) {
+    final session = await _sessionCase.resolveSession(token);
+    if (session == null) {
       return Response.unauthorized('session required');
     }
-    final body = await _sessionCase.accessTokenForAccount(accountId);
+    final body = await _sessionCase.accessTokenForAccount(
+      session.accountId,
+      session: session,
+    );
     return Response.ok(
       jsonEncode(body),
       headers: {

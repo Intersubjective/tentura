@@ -70,10 +70,12 @@ final class EmailAuthLoginConfirmed extends EmailAuthConfirmOutcome {
     required this.sessionToken,
     required this.requestLapsed,
     this.inviteCode,
+    this.oauthTxId,
   });
 
   final String sessionToken;
   final String? inviteCode;
+  final String? oauthTxId;
 
   /// True only when a brand-new account was created (drives `new=1` redirect).
   bool get isNewAccount => requestLapsed != null;

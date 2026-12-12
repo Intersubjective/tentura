@@ -1,6 +1,7 @@
 @Tags(['repo-files'])
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -279,14 +280,19 @@ void main() {
             wrapper.path,
             '--sweep-only',
           ],
-          environment: {
-            ...Platform.environment,
-            'TMPDIR': sweepTmp.path,
-            'TENTURA_TEST_CLEANUP_SYSTEM_TMP': sharedTmp.path,
-            'PATH': '${bin.path}:${Platform.environment['PATH']}',
-            'LD_PRELOAD': procViewLibrary.path,
-            'CLEANUP_SWEEP_PROC_VIEW': procView.path,
-          }..remove('TENTURA_TEST_CLEANUP_RUN'),
+          environment:
+              {
+                  ...Platform.environment,
+                  'TMPDIR': sweepTmp.path,
+                  'TENTURA_TEST_CLEANUP_SYSTEM_TMP': sharedTmp.path,
+                  'PATH': '${bin.path}:${Platform.environment['PATH']}',
+                  'LD_PRELOAD': procViewLibrary.path,
+                  'CLEANUP_SWEEP_PROC_VIEW': procView.path,
+                  'TENTURA_TEST_LOCK': 'off',
+                }
+                ..remove('TENTURA_TEST_CLEANUP_RUN')
+                ..remove('TENTURA_TEST_LOCK_HELD')
+                ..remove('TENTURA_TEST_LANE'),
           includeParentEnvironment: false,
         );
         final diagnostics = '${result.stdout}\n${result.stderr}';
@@ -306,6 +312,68 @@ void main() {
         }
       });
     }
+  });
+
+  group('test cleanup lanes', () {
+    test(
+      'concurrent lanes keep held kernels and workspaces available',
+      () async {
+        final harness = await _LaneSweepHarness.create(
+          executable,
+          procViewLibrary,
+        );
+        final owner = await harness.holdArtifacts();
+        final cpu = await harness.cpuTmpdir();
+        // Model the legacy system-temp sweep seeing lane A's filesystem root.
+        // Lane B should still limit its sweep to lane B, even when these files
+        // have no paths in any visible command line.
+        final sweep = await harness.sweepCpu(systemTmp: owner.tmpdir);
+        _expectLaneCommandSucceeded(sweep);
+
+        final kernel = File('${owner.tmpdir}/dart_test.kernel.held');
+        final workspace = Directory('${owner.tmpdir}/flutter_tools.held');
+        final afterSweep = (
+          kernel: kernel.existsSync(),
+          workspace: workspace.existsSync(),
+        );
+        final ownerState = Directory('${owner.tmpdir}/tentura-test-cleanup');
+        final cpuState = Directory('$cpu/tentura-test-cleanup');
+        final stateDirsExist = ownerState.existsSync() && cpuState.existsSync();
+        final result = await owner.finish();
+
+        _expectLaneCommandSucceeded(result);
+        expect(afterSweep, (
+          kernel: true,
+          workspace: true,
+        ), reason: _laneCommandDiagnostics(sweep));
+        expect(stateDirsExist, isTrue);
+        expect(ownerState.path, isNot(cpuState.path));
+        expect(owner.tmpdir, isNot(cpu));
+      },
+    );
+
+    test('a sweep cleans its own dead workspaces while a peer runs', () async {
+      final harness = await _LaneSweepHarness.create(
+        executable,
+        procViewLibrary,
+      );
+      // The previous wrapped CPU command has exited before these leftovers
+      // are seeded in its lane. No live process references either name.
+      final cpu = await harness.cpuTmpdir();
+      final stale = await File(
+        '$cpu/dart_test.kernel.abandoned',
+      ).writeAsString('abandoned kernel');
+      final workspace = await Directory(
+        '$cpu/flutter_tools.abandoned',
+      ).create();
+      final owner = await harness.holdArtifacts();
+      final sweep = await harness.sweepCpu();
+      _expectLaneCommandSucceeded(sweep);
+      final diagnostics = _laneCommandDiagnostics(sweep);
+      expect(stale.existsSync(), isFalse, reason: diagnostics);
+      expect(workspace.existsSync(), isFalse, reason: diagnostics);
+      _expectLaneCommandSucceeded(await owner.finish());
+    });
   });
 
   group('fixture publication through the sweep runner', () {
@@ -437,6 +505,156 @@ void main() {
       },
     );
   });
+}
+
+String _laneCommandDiagnostics(ProcessResult result) =>
+    '${result.stdout}\n${result.stderr}';
+
+void _expectLaneCommandSucceeded(ProcessResult result) {
+  expect(result.exitCode, 0, reason: _laneCommandDiagnostics(result));
+  expect(result.stderr, isNot(contains('Cannot open file')));
+}
+
+class _LaneSweepHarness {
+  _LaneSweepHarness(this.root, this.executable, this.wrapper, this.environment);
+
+  final Directory root;
+  final File executable;
+  final File wrapper;
+  final Map<String, String> environment;
+
+  static Future<_LaneSweepHarness> create(
+    File executable,
+    File procView,
+  ) async {
+    final root = await Directory.systemTemp.createTemp('cleanup-lanes-');
+    addTearDown(() => root.delete(recursive: true));
+    final scripts = await Directory('${root.path}/scripts').create();
+    final wrapper = await File(
+      '../../scripts/run_with_test_cleanup.sh',
+    ).copy('${scripts.path}/run_with_test_cleanup.sh');
+    final tmp = await Directory('${root.path}/tmp').create();
+    await Directory('${root.path}/proc').create();
+    return _LaneSweepHarness(
+      root,
+      executable,
+      wrapper,
+      {
+        ...Platform.environment,
+        'TMPDIR': tmp.path,
+        'TENTURA_TEST_CLEANUP_SYSTEM_TMP': tmp.path,
+        'XDG_CACHE_HOME': '${root.path}/cache',
+        'LD_PRELOAD': procView.path,
+        'CLEANUP_SWEEP_PROC_VIEW': '${root.path}/proc',
+        'SELFTEST_ISOLATED': '1',
+        'TENTURA_TEST_PG': 'shared',
+      }..remove('TENTURA_TEST_CLEANUP_RUN'),
+    );
+  }
+
+  List<String> _arguments(List<String> arguments) => [
+    '--kill-after=2s',
+    '18s',
+    'bash',
+    wrapper.path,
+    '--no-lock',
+    ...arguments,
+  ];
+
+  Future<String> cpuTmpdir() async {
+    final result = await Process.run(
+      'timeout',
+      _arguments([
+        '--timeout',
+        '6s',
+        '--inactivity',
+        '0',
+        '--',
+        'printenv',
+        'TMPDIR',
+      ]),
+      environment: {...environment, 'TENTURA_TEST_LANE': 'cpu'},
+      includeParentEnvironment: false,
+    );
+    _expectLaneCommandSucceeded(result);
+    final path = (result.stdout as String).trim();
+    expect(
+      Directory(path).existsSync(),
+      isTrue,
+      reason: _laneCommandDiagnostics(result),
+    );
+    return path;
+  }
+
+  Future<ProcessResult> sweepCpu({String? systemTmp}) => Process.run(
+    'timeout',
+    _arguments(['--sweep-only']),
+    environment: {
+      ...environment,
+      'TENTURA_TEST_LANE': 'cpu',
+      if (systemTmp != null) 'TENTURA_TEST_CLEANUP_SYSTEM_TMP': systemTmp,
+    },
+    includeParentEnvironment: false,
+  );
+
+  Future<({String tmpdir, Future<ProcessResult> Function() finish})>
+  holdArtifacts() async {
+    final process = await Process.start(
+      'timeout',
+      _arguments([
+        '--timeout',
+        '12s',
+        '--inactivity',
+        '0',
+        '--',
+        executable.path,
+        '--hold-test-artifacts',
+      ]),
+      environment: {...environment, 'TENTURA_TEST_LANE': 'shared-instance'},
+      includeParentEnvironment: false,
+    );
+    final diagnostics = process.stderr.transform(utf8.decoder).join();
+    final lines = StreamIterator(
+      process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+    );
+    Future<ProcessResult>? finished;
+    Future<ProcessResult> finish() => finished ??= () async {
+      process.stdin.writeln('release');
+      await process.stdin.close();
+      final code = await process.exitCode;
+      return ProcessResult(process.pid, code, '', await diagnostics);
+    }();
+    addTearDown(() async {
+      await lines.cancel();
+      await finish();
+    });
+    final values = <String>[];
+    for (var field = 0; field < 3; field++) {
+      expect(
+        await lines.moveNext().timeout(const Duration(seconds: 6)),
+        isTrue,
+      );
+      values.add(lines.current);
+    }
+    final [tmpdir, run, fixturePid] = values;
+    await Link('${root.path}/proc/$fixturePid').create('/proc/$fixturePid');
+    expect(
+      File('$tmpdir/tentura-test-cleanup/$run/wrapper.pid').existsSync(),
+      isTrue,
+    );
+    final openPaths = Directory('/proc/$fixturePid/fd')
+        .listSync(followLinks: false)
+        .whereType<Link>()
+        .map((descriptor) => descriptor.targetSync());
+    expect(
+      openPaths,
+      containsAll([
+        '$tmpdir/dart_test.kernel.held',
+        '$tmpdir/flutter_tools.held',
+      ]),
+    );
+    return (tmpdir: tmpdir, finish: finish);
+  }
 }
 
 void _expectHealthySweep(_Outcome outcome) {
@@ -602,16 +820,21 @@ Future<_Outcome> _sweepRunner(
       sweepScript.path,
       '--sweep-only',
     ],
-    environment: {
-      ...environment,
-      'TMPDIR': sweepTmp.path,
-      // The proc view below hides this suite's own runner, so the sweep
-      // would take the real /tmp kernels (CI keeps them there) for leftovers.
-      'TENTURA_TEST_CLEANUP_SYSTEM_TMP': sweepTmp.path,
-      'PATH': '${bin.path}:${Platform.environment['PATH']}',
-      'LD_PRELOAD': procViewLibrary.path,
-      'CLEANUP_SWEEP_PROC_VIEW': procView.path,
-    }..remove('TENTURA_TEST_CLEANUP_RUN'),
+    environment:
+        {
+            ...environment,
+            'TMPDIR': sweepTmp.path,
+            // The proc view below hides this suite's own runner, so the sweep
+            // would take the real /tmp kernels (CI keeps them there) for leftovers.
+            'TENTURA_TEST_CLEANUP_SYSTEM_TMP': sweepTmp.path,
+            'PATH': '${bin.path}:${Platform.environment['PATH']}',
+            'LD_PRELOAD': procViewLibrary.path,
+            'CLEANUP_SWEEP_PROC_VIEW': procView.path,
+            'TENTURA_TEST_LOCK': 'off',
+          }
+          ..remove('TENTURA_TEST_CLEANUP_RUN')
+          ..remove('TENTURA_TEST_LOCK_HELD')
+          ..remove('TENTURA_TEST_LANE'),
     includeParentEnvironment: false,
   );
   if (checkClientCacheSweep) {

@@ -1,5 +1,3 @@
-// The analyzer is only reachable transitively; this is a test-only AST check.
-// ignore_for_file: depend_on_referenced_packages
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';

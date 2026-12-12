@@ -37,3 +37,39 @@ abstract class EmailSenderPort {
     required AccountDeletionRequestEmailPayload payload,
   });
 }
+
+abstract interface class EmailCodeSenderPort implements EmailSenderPort {
+  @override
+  Future<void> sendMagicLink({
+    required String to,
+    required String verifyUrl,
+    String? inviterName,
+    String? code,
+  });
+}
+
+extension SendEmailSignIn on EmailSenderPort {
+  Future<void> sendEmailSignIn({
+    required String to,
+    required String verifyUrl,
+    String? inviterName,
+    String? code,
+  }) {
+    if (code == null) {
+      return sendMagicLink(
+        to: to,
+        verifyUrl: verifyUrl,
+        inviterName: inviterName,
+      );
+    }
+    if (this case final EmailCodeSenderPort sender) {
+      return sender.sendMagicLink(
+        to: to,
+        verifyUrl: verifyUrl,
+        inviterName: inviterName,
+        code: code,
+      );
+    }
+    throw StateError('The email sender does not support sign-in codes');
+  }
+}

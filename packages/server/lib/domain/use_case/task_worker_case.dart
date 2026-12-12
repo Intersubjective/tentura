@@ -8,10 +8,12 @@ import 'package:meta/meta.dart';
 
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
+import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/capability_cell_port.dart';
 import 'package:tentura_server/domain/port/notification_outbox_repository_port.dart';
+import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/private_object_gc_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
@@ -121,6 +123,8 @@ final class TaskWorkerCase extends UseCaseBase {
       phantomForwardDelivery: phantomForwardDelivery,
       privateObjectGc: privateObjectGc,
       verifiedContactRekey: verifiedContactRekey,
+      agentAuthRepository: GetIt.I.maybeGet<AgentAuthRepositoryPort>(),
+      oauthRateLimiter: GetIt.I.maybeGet<OAuthRateLimiterPort>(),
       env: env,
       logger: logger,
     ),
@@ -161,6 +165,8 @@ final class TaskWorkerCase extends UseCaseBase {
     this._phantomMerge,
     this._phantomForwardDelivery,
     this._verifiedContactRekey = const VerifiedContactRekeyPort.disabled(),
+    this._agentAuthRepository,
+    this._oauthRateLimiter,
     this._clock = DateTime.timestamp,
   });
 
@@ -200,6 +206,8 @@ final class TaskWorkerCase extends UseCaseBase {
   final PhantomMergeCase? _phantomMerge;
   final PhantomForwardDeliveryCase? _phantomForwardDelivery;
   final VerifiedContactRekeyPort _verifiedContactRekey;
+  final AgentAuthRepositoryPort? _agentAuthRepository;
+  final OAuthRateLimiterPort? _oauthRateLimiter;
 
   /// Reads "now" for every cadence check; tests drive it by hand.
   final DateTime Function() _clock;
@@ -235,6 +243,13 @@ final class TaskWorkerCase extends UseCaseBase {
       (_) => _phantomRepository?.sweepExpiredImportChunks(),
     ),
     _Job(const Duration(minutes: 15), (_) => _verifiedContactRekey.rekey()),
+    _Job(
+      const Duration(hours: 1),
+      (now) => _agentAuthRepository?.deleteUnusedDynamicClients(
+        unusedSince: now.subtract(const Duration(days: 7)),
+      ),
+    ),
+    _Job(const Duration(hours: 1), (_) => _oauthRateLimiter?.pruneExpired()),
     // Trust publisher: cadence 10 s; nudge() forces the next tick.
     _Job(
       const Duration(seconds: 10),

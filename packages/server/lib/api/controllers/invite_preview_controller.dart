@@ -4,6 +4,7 @@ import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura_server/api/http/cookies.dart';
+import 'package:tentura_server/api/http/db_admission_response.dart';
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/enum.dart';
@@ -52,6 +53,8 @@ final class InvitePreviewController extends BaseController {
         headers: _previewHeaders(request),
       );
     } catch (e, st) {
+      final busy = dbAdmissionResponse(e);
+      if (busy != null) return busy.change(headers: _previewHeaders(request));
       _log.severe('invite.preview failed', e, st);
       return Response.internalServerError();
     }

@@ -162,6 +162,11 @@
 		reverse_proxy 127.0.0.1:2080
 	}
 
+	@agent_api path /mcp /oauth/* /.well-known/oauth-*
+	handle @agent_api {
+		reverse_proxy 127.0.0.1:2080
+	}
+
 	handle_path /api/* {
 		reverse_proxy 127.0.0.1:8080
 	}
@@ -258,11 +263,23 @@
 		header Cache-Control "no-store"
 	}
 
+	# Public legal documents use the landing root, as in the deployed Caddyfile.
+	handle /privacy {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		rewrite * /privacy.html
+		file_server
+	}
+	handle /terms/ai-assistants {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		rewrite * /terms-ai.html
+		file_server
+	}
+
 	# Hot reload: proxy to flutter run --web-port=8888 (default).
 	# Static-only: LOCAL_USE_FLUTTER_PROXY=off → serve packages/client/build/web.
 	@use_flutter {
 		expression "{$LOCAL_USE_FLUTTER_PROXY:}" != "off"
-		not path /api/* /shared/* /firebase-messaging-sw.js /invite/* /
+		not path /api/* /shared/* /firebase-messaging-sw.js /invite/* / /mcp /oauth/* /.well-known/oauth-* /privacy /terms/ai-assistants
 	}
 	handle @use_flutter {
 		reverse_proxy {$LOCAL_FLUTTER_UPSTREAM:127.0.0.1:8888} {

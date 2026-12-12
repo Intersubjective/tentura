@@ -1,0 +1,4 @@
+{"type": "user", "message": {"role": "user", "content": "I just connected you. Can you explain Tentura?"}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Tentura helps people find and coordinate help through requests."}]}}
+{"type": "user", "message": {"role": "user", "content": "What are you allowed to do here?"}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "I can read the people and requests you grant me access to. I cannot act outside those permissions, and I will ask before taking actions that require your confirmation."}]}}

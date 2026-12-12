@@ -887,7 +887,191 @@ class SinceSnapshotTest(unittest.TestCase):
         return []
 
 
+DECLARED = f"{SERVER}/test/release_checks_test.dart"
+# A test that stages other suites and repo files at runtime. Without its
+# declaration it is a source reader of all of test/ ('test/$name' is cut at
+# the interpolation) and a repo-files test; with it, exactly what it lists.
+DECLARED_FILES = {
+    f"{SERVER}/lib/env.dart": "",
+    f"{SERVER}/lib/floor.dart": "import 'env.dart';\n",
+    f"{SERVER}/lib/other.dart": "",
+    f"{SERVER}/test/staged_suite_test.dart": "import 'package:tentura_server/floor.dart';\n",
+    f"{SERVER}/test/other_test.dart": "import 'package:tentura_server/other.dart';\n",
+    f"{SERVER}/test/plain_reader_test.dart": "import 'dart:io';\nfinal t = File('test/$name');\n",
+    # A staged suite that is itself a reader of test/: in the staged release
+    # it reads the staged copies, so its reads do not carry over.
+    f"{SERVER}/test/staged_reader_test.dart": "import 'dart:io';\nfinal t = File('test/$name');\n",
+    f"{SERVER}/test/docs_test.dart": "@Tags(['repo-files'])\nlibrary;\n",
+    DECLARED: (
+        "@Tags(['repo-files'])\nlibrary;\n"
+        "// affected-tests-input: packages/server/test/staged_suite_test.dart\n"
+        "// affected-tests-input: packages/server/test/staged_reader_test.dart\n"
+        "// affected-tests-input: packages/client/pubspec.yaml\n"
+        "//   affected-tests-input:   scripts/\n"
+        "import 'dart:io';\nfinal t = File('test/$name');\n"
+    ),
+    f"{CLIENT}/pubspec.yaml": "name: tentura\n",
+    "scripts/release.sh": "",
+    "docs/x.md": "",
+}
+
+
+class DeclaredInputsTest(unittest.TestCase):
+    """`// affected-tests-input: <path>` lines replace the reader and
+    repo-files guesses for the test that carries them."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def graph(self, files=DECLARED_FILES):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text)
+        return Graph(self.root)
+
+    def names(self, graph, *changed):
+        sel = select(graph, SERVER, list(changed), absent, absent)
+        return sorted(Path(t).name for t in sel.tests)
+
+    def test_unrelated_test_change_does_not_select_the_declared_test(self):
+        # The two readers read all of test/; the declared test reads only what
+        # it lists, and a listed suite selected as a reader does not carry it.
+        self.assertEqual(
+            self.names(self.graph(), f"{SERVER}/test/other_test.dart"),
+            ["other_test.dart", "plain_reader_test.dart", "staged_reader_test.dart"],
+        )
+
+    def test_change_reaching_a_declared_dart_input_selects_it(self):
+        graph = self.graph()
+        self.assertEqual(
+            self.names(graph, f"{SERVER}/lib/env.dart"),
+            ["release_checks_test.dart", "staged_suite_test.dart"],
+        )
+        self.assertEqual(
+            self.names(graph, f"{SERVER}/test/staged_reader_test.dart"),
+            ["plain_reader_test.dart", "release_checks_test.dart", "staged_reader_test.dart"],
+        )
+
+    def test_declared_paths_and_directories_select_it_and_repo_files_does_not(self):
+        graph = self.graph()
+        for path in (f"{CLIENT}/pubspec.yaml", "scripts/release.sh"):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    self.names(graph, path), ["docs_test.dart", "release_checks_test.dart"]
+                )
+        self.assertEqual(self.names(graph, "docs/x.md"), ["docs_test.dart"])
+
+    def test_declared_test_is_no_source_reader(self):
+        graph = self.graph()
+        self.assertEqual(
+            sorted(Path(f).name for f in graph.source_readers(SERVER)),
+            ["plain_reader_test.dart", "staged_reader_test.dart"],
+        )
+        self.assertEqual(
+            graph.declared_inputs[DECLARED],
+            (
+                f"{SERVER}/test/staged_suite_test.dart",
+                f"{SERVER}/test/staged_reader_test.dart",
+                f"{CLIENT}/pubspec.yaml",
+                "scripts/",
+            ),
+        )
+
+    def test_missing_declared_path_voids_the_declaration(self):
+        files = {
+            **DECLARED_FILES,
+            DECLARED: DECLARED_FILES[DECLARED].replace("scripts/", "scripts/gone/"),
+        }
+        graph = self.graph(files)
+        self.assertNotIn(DECLARED, graph.declared_inputs)
+        self.assertEqual(graph.invalid_declarations, {DECLARED: ["scripts/gone/"]})
+        sel = select(graph, SERVER, [f"{SERVER}/test/other_test.dart"], absent, absent)
+        self.assertIn(DECLARED, sel.tests)
+        self.assertTrue(any("affected-tests-input" in note for note in sel.notes), sel.notes)
+        self.assertIn("release_checks_test.dart", self.names(graph, "docs/x.md"))
+
+    def test_whole_package_fallback_still_selects_it(self):
+        sel = select(self.graph(), SERVER, ["pubspec.lock"], absent, absent)
+        self.assertIn(DECLARED, sel.tests)
+
+    def with_entry(self, old, new):
+        return {**DECLARED_FILES, DECLARED: DECLARED_FILES[DECLARED].replace(old, new)}
+
+    def assert_voided(self, graph):
+        # The guesses apply again: a reader of all of test/.
+        self.assertNotIn(DECLARED, graph.declared_inputs)
+        self.assertIn(DECLARED, graph.invalid_declarations)
+        self.assertIn(
+            "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
+        )
+
+    def test_noncanonical_declared_path_voids_the_list(self):
+        # Matching compares repo-relative strings, so only the canonical
+        # spelling of an existing path can be listed.
+        for entry in (
+            "./packages/client/pubspec.yaml",
+            "packages//client/pubspec.yaml",
+            "packages/client/../client/pubspec.yaml",
+            "packages/client/pubspec.yaml/",
+            "scripts//",
+        ):
+            with self.subTest(entry=entry), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                self.assert_voided(self.graph(self.with_entry("packages/client/pubspec.yaml", entry)
+                                              if "pubspec" in entry else self.with_entry("scripts/", entry)))
+        self.root = Path(self._tmp.name)
+        graph = self.graph(self.with_entry("packages/client/pubspec.yaml", str(self.root / "docs/x.md")))
+        self.assert_voided(graph)
+
+    def test_symlinked_declared_path_voids_the_list(self):
+        cases = {
+            # The listed file is a link: its target's changes are not listed.
+            "file": ("scripts/", "scripts/link.sh", lambda r: (r / "scripts/link.sh").symlink_to(r / "docs/x.md")),
+            # A listed directory holds a link.
+            "inside": ("scripts/", "scripts/", lambda r: (r / "scripts/docs").symlink_to(r / "docs")),
+            # The listed path goes through a linked directory.
+            "parent": ("scripts/", "linked/release.sh", lambda r: (r / "linked").symlink_to(r / "scripts")),
+        }
+        for name, (old, new, link) in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                for path, text in DECLARED_FILES.items():
+                    (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                    (self.root / path).write_text(text)
+                link(self.root)
+                self.assert_voided(self.graph(self.with_entry(old, new)))
+
+    def test_listed_directory_matches_itself_with_or_without_slash(self):
+        graph = self.graph(self.with_entry("scripts/", "scripts"))
+        self.assertIn("scripts/", graph.declared_inputs[DECLARED])
+        for path in ("scripts", "scripts/release.sh"):
+            with self.subTest(path=path):
+                self.assertIn("release_checks_test.dart", self.names(graph, path))
+        self.assertNotIn("release_checks_test.dart", self.names(graph, "scripts2/x.sh"))
+
+
 class RealTreeTest(unittest.TestCase):
+    def test_real_declarations_name_existing_paths(self):
+        graph = Graph(REPO)
+        self.assertEqual(graph.invalid_declarations, {})
+        release = f"{SERVER}/test/compatible_client_release_checks_test.dart"
+        self.assertIn(release, graph.declared_inputs)
+        # The suites it runs in its staged release are listed, so a change
+        # reaching one of them through imports selects it.
+        for suite in (
+            "client_release_alignment_test.dart",
+            "client_release_configuration_test.dart",
+            "client_release_cutover_test.dart",
+            "coordinated_client_release_test.dart",
+            "release_assertion_discovery_test.dart",
+        ):
+            self.assertIn(f"{SERVER}/test/{suite}", graph.declared_inputs[release], suite)
+        env = f"{SERVER}/lib/env.dart"
+        sel = select(graph, SERVER, [env], lambda _p: None, lambda p: (REPO / p).read_text())
+        self.assertIn(release, sel.tests)
+
     def test_cli_runs_on_the_real_tree(self):
         out = subprocess.run(
             [sys.executable, str(SCRIPT), CLIENT],

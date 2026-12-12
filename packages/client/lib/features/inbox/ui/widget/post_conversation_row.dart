@@ -46,13 +46,29 @@ class PostConversationRow extends StatelessWidget {
 
   /// Time left for an open Post (with ⏳, #248), «в архиве» once past deadline,
   /// «закрыт» when closed; null when there is no deadline and not archived.
-  String? _lifetimeMarker(L10n l10n) {
+  PostLifetimePlateMetadata? _lifetimeMetadata(L10n l10n) {
     if (post.isDraft) return null;
-    if (post.isClosed) return l10n.postClosedMarker;
-    if (post.isArchivedAt(now)) return l10n.postArchivedMarker;
+    if (post.isClosed) {
+      return PostLifetimePlateMetadata(
+        label: l10n.postClosedMarker,
+        warn: false,
+      );
+    }
+    if (post.isArchivedAt(now)) {
+      return PostLifetimePlateMetadata(
+        label: l10n.postArchivedMarker,
+        warn: false,
+      );
+    }
     final expiresAt = post.expiresAt;
     if (expiresAt == null) return null;
-    return postRemainingVisibleLabel(l10n, expiresAt.difference(now));
+    return postLifetimePlateMetadataForDeadline(
+      l10n,
+      now: now,
+      expiresAt: expiresAt,
+      archived: false,
+      visible: true,
+    );
   }
 
   @override
@@ -72,7 +88,8 @@ class PostConversationRow extends StatelessWidget {
     // the row names it once and keeps the age.
     final lastMessageText = post.lastMessageIsRoot ? '' : lastMessage;
     final muted = post.isMutedAt(now);
-    final lifetime = _lifetimeMarker(l10n);
+    final lifetimeMetadata = _lifetimeMetadata(l10n);
+    final lifetime = lifetimeMetadata?.label;
     final participantsLine =
         !post.isDraft && postConversationShowsParticipantsLine(post)
         ? postConversationParticipantsLine(l10n, post)
@@ -130,6 +147,7 @@ class PostConversationRow extends StatelessWidget {
                               child: TenturaStatusText(
                                 lifetime,
                                 key: const Key('PostConversation.Lifetime'),
+                                tone: lifetimeMetadata!.tone,
                                 maxLines: null,
                               ),
                             ),

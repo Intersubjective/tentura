@@ -4,6 +4,7 @@ import 'package:rxdart/rxdart.dart';
 import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/profile_relationship_reconcile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
@@ -132,6 +133,12 @@ final class ProfileViewCase extends UseCaseBase {
   }) async {
     await _likes.setLike(profile, amount: amount);
     final refetched = await _profiles.fetchById(profile.id);
-    return applyContactOverlay(refetched);
+    return applyContactOverlay(
+      reconcileAfterViewerTrustWrite(
+        before: profile,
+        fetched: refetched,
+        myVote: amount,
+      ),
+    );
   }
 }

@@ -12,6 +12,7 @@ import 'package:tentura_root/domain/enums.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/account_session_entity.dart';
+import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/email_auth_transaction_entity.dart';
 import 'package:tentura_server/domain/entity/verified_contact_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_activity_event_entity.dart';
@@ -37,6 +38,7 @@ import 'custom_types/mentions_text_array_type.dart';
 import 'table/account_credentials.dart';
 import 'table/account_verified_contacts.dart';
 import 'table/account_sessions.dart';
+import 'table/agent_auth_tables.dart';
 import 'table/email_auth_transactions.dart';
 import 'table/beacon_help_offers.dart';
 import 'table/beacon_help_offer_admission_events.dart';
@@ -114,6 +116,14 @@ part 'tentura_db.g.dart';
     AccountCredentials,
     AccountVerifiedContacts,
     AccountSessions,
+    AgentClients,
+    AgentGrants,
+    AgentTokenFamilies,
+    AgentTokens,
+    AgentAuthCodes,
+    OAuthResources,
+    OAuthAuthorizeTransactions,
+    OAuthRateLimits,
     EmailAuthTransactions,
     BeaconHelpOffers,
     BeaconHelpOfferAdmissionEvents,

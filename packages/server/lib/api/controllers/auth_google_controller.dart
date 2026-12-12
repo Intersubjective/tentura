@@ -5,9 +5,11 @@ import 'package:crypto/crypto.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
+import 'package:uuid/uuid.dart';
 
-import 'package:tentura_server/api/http/cookies.dart';
 import 'package:tentura_server/api/http/auth_invite_required_page.dart';
+import 'package:tentura_server/api/http/auth_page_language.dart';
+import 'package:tentura_server/api/http/cookies.dart';
 import 'package:tentura_server/api/http/oauth_return_uri.dart';
 import 'package:tentura_server/api/http/oauth_state_codec.dart';
 import 'package:tentura_server/api/http/oauth_warmup_interstitial_page.dart';
@@ -38,6 +40,8 @@ final class AuthGoogleController extends BaseController {
   final OidcCase _oidcCase;
   final SessionCase _sessionCase;
   final OAuthStateCodec _oauthStateCodec;
+
+  bool get isConfigured => _oidcProvider.isConfigured;
 
   /// `GET /api/auth/google/start?invite=…&returnTo=…&auth_attempt_id=…`
   Future<Response> start(Request request) async {
@@ -173,7 +177,7 @@ final class AuthGoogleController extends BaseController {
       value: signed,
       maxAgeSeconds: kOAuthStateExpiresIn,
     );
-    if (env.oauthPreloadEnabled) {
+    if (_shouldPreload(returnTo)) {
       return Response.ok(
         renderOAuthWarmupInterstitial(redirectUri: authorizeUri.toString()),
         headers: withSetCookie(
@@ -195,7 +199,10 @@ final class AuthGoogleController extends BaseController {
   }
 
   /// `GET /api/auth/google/callback?code=…&state=…`
-  Future<Response> callback(Request request) async {
+  Future<Response> callback(
+    Request request, {
+    Future<void> Function(String tx, String accountId)? onNewOAuthAccount,
+  }) async {
     if (!_oidcProvider.isConfigured) {
       return Response(503, body: 'Google OAuth is not configured');
     }
@@ -320,6 +327,15 @@ final class AuthGoogleController extends BaseController {
         identity,
         inviteId: payload.inviteId,
       );
+      if (resolved.isNewAccount && onNewOAuthAccount != null) {
+        final returnUri = Uri.parse(payload.returnTo);
+        if ((returnUri.path, returnUri.queryParametersAll['tx']) case (
+          '/oauth/authorize',
+          [final tx],
+        ) when Uuid.isValidUUID(fromString: tx)) {
+          await onNewOAuthAccount(tx, resolved.accountId);
+        }
+      }
       final sessionToken = await _sessionCase.createSession(
         accountId: resolved.accountId,
         credentialId: resolved.credentialId,
@@ -348,7 +364,7 @@ final class AuthGoogleController extends BaseController {
           maxAgeSeconds: _sessionCase.sessionCookieMaxAge().inSeconds,
         ),
       );
-      if (env.oauthPreloadEnabled) {
+      if (_shouldPreload(payload.returnTo)) {
         return Response.ok(
           renderOAuthWarmupInterstitial(redirectUri: destination),
           headers: {
@@ -367,8 +383,8 @@ final class AuthGoogleController extends BaseController {
         request: request,
       );
       return _inviteRequiredPage(
-        returnTo: payload.returnTo,
-        clearOauthCookie: true,
+        payload.returnTo,
+        ru: prefersRussianAuthPage(request.headers['accept-language']),
       );
     } catch (e, st) {
       _log.severe('Google OAuth login callback failed', e, st);
@@ -383,42 +399,28 @@ final class AuthGoogleController extends BaseController {
     }
   }
 
-  Response _inviteRequiredPage({
-    required String returnTo,
-    required bool clearOauthCookie,
-  }) {
-    final headers = <String, Object>{
-      kHeaderContentType: 'text/html; charset=utf-8',
-      kHeaderCacheControl: kCacheControlNoStore,
-    };
-    if (clearOauthCookie) {
-      return Response(
-        403,
-        body: renderAuthInviteRequiredPage(
-          landingUrl: publicLandingUrl(env.publicOrigin),
-          inviteUrl: invitePageUrlFromReturnTo(
-            returnTo: returnTo,
-            publicOrigin: env.publicOrigin,
-          ),
-        ),
-        headers: withSetCookie(
-          headers,
-          buildClearCookie(kCookieOAuthStateName),
-        ),
-      );
-    }
-    return Response(
-      403,
-      body: renderAuthInviteRequiredPage(
-        landingUrl: publicLandingUrl(env.publicOrigin),
-        inviteUrl: invitePageUrlFromReturnTo(
-          returnTo: returnTo,
-          publicOrigin: env.publicOrigin,
-        ),
+  bool _shouldPreload(String returnTo) =>
+      env.oauthPreloadEnabled && !isOAuthReturnTo(returnTo);
+
+  Response _inviteRequiredPage(String returnTo, {required bool ru}) => Response(
+    403,
+    body: renderAuthInviteRequiredPage(
+      landingUrl: publicLandingUrl(env.publicOrigin),
+      ru: ru,
+      inviteUrl: invitePageUrlFromReturnTo(
+        returnTo: returnTo,
+        publicOrigin: env.publicOrigin,
       ),
-      headers: headers,
-    );
-  }
+      oauthReturnTo: isOAuthReturnTo(returnTo) ? returnTo : null,
+    ),
+    headers: withSetCookie(
+      {
+        kHeaderContentType: 'text/html; charset=utf-8',
+        kHeaderCacheControl: kCacheControlNoStore,
+      },
+      buildClearCookie(kCookieOAuthStateName),
+    ),
+  );
 
   /// Friendly fail-closed response for a missing/mismatched OAuth state cookie:
   /// clears the (stale) state cookie and sends the user back to the landing page

@@ -41,3 +41,25 @@ abstract class EmailAuthTransactionRepositoryPort {
     required Duration window,
   });
 }
+
+typedef OAuthEmailCodeHash = ({String tx, String hash});
+
+abstract interface class TransactionalEmailAuthRepositoryPort
+    implements EmailAuthTransactionRepositoryPort {
+  /// Reads and locks the magic-link row until the caller's transaction ends.
+  Future<EmailAuthTokenPeekRow> lockByToken(String plaintextToken);
+
+  /// Binds the new email row and extends the live OAuth transaction to cover
+  /// its lifetime. Both writes join the caller's transaction.
+  Future<bool> bindCode({
+    required String emailTransactionId,
+    required OAuthEmailCodeHash continuation,
+  });
+
+  /// Records a wrong attempt or consumes a matching code. A rejection commits
+  /// its attempt count, while a successful claim shares the login transaction.
+  Future<EmailAuthTransactionEntity?> consumeByCode({
+    required String emailTransactionId,
+    required OAuthEmailCodeHash continuation,
+  });
+}

@@ -11,6 +11,7 @@ import 'package:tentura_root/domain/contact_import_limits.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
+import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
@@ -66,7 +67,8 @@ final class PhantomCase {
     this._forwardCase,
     this._pendingForwards,
     this._peopleTags,
-    this._contactChecks, {
+    this._contactChecks,
+    this._limits, {
     this._lockStepHook,
   });
 
@@ -77,6 +79,7 @@ final class PhantomCase {
   final PhantomPendingForwardRepositoryPort _pendingForwards;
   final ScopedPeopleTagsRepositoryPort _peopleTags;
   final ContactCheckCase _contactChecks;
+  final EffectiveLimitsService _limits;
   final LockStepHook? _lockStepHook;
 
   Future<String> create({
@@ -364,13 +367,18 @@ final class PhantomCase {
               (
                 id: row.id,
                 checkedEmailCount: row.checkedEmailCount,
+                checkedEmailMask: row.checkedEmailMask,
                 alreadyOnTentura: row.alreadyOnTentura == true
                     ? await _contactChecks.hasVisibleEmailMatch(
                         ownerId,
-                        switch (row.checkedEmailCount) {
-                          final count? =>
+                        switch ((row.checkedEmailMask, row.checkedEmailCount)) {
+                          (final mask?, _) => [
+                            for (final (i, email) in rows[index].emails.indexed)
+                              if (mask & (1 << i) != 0) email,
+                          ],
+                          (_, final count?) =>
                             rows[index].emails.take(count).toList(),
-                          null => rows[index].emails,
+                          _ => rows[index].emails,
                         },
                       )
                     : row.alreadyOnTentura,
@@ -385,9 +393,11 @@ final class PhantomCase {
         }
       }
 
+      final limits = await _limits.forOwner(ownerId);
       final remaining = await _repository.remainingActiveCapacity(
         scope,
         ownerId,
+        cap: limits.activePhantomCap,
       );
       final created = <PhantomImportedContact>[];
       var reachedDailyLimit = false;
@@ -400,9 +410,10 @@ final class PhantomCase {
           name: row.name,
           emoji: null,
         );
-        // The daily quota uses the transaction's UTC date and only increases
-        // within this transaction, so successful checks form a prefix.
+        // A cache hit can follow an unanswered email. Persist the exact
+        // checked set as well as the prefix recognized by older servers.
         var checkedEmailCount = 0;
+        var checkedEmailMask = 0;
         var anyEmailMatched = false;
         for (var i = 0; i < row.emails.length || i < row.phones.length; i++) {
           final email = i < row.emails.length ? row.emails[i] : null;
@@ -416,21 +427,24 @@ final class PhantomCase {
             keptPhone: i < row.phones.length ? row.phones[i] : null,
           );
           if (email == null) continue;
-          final check = await _contactChecks.checkNormalizedEmail(
+          final check = await _contactChecks.checkImportedEmail(
             ownerId,
             email,
           );
           if (check == null) continue;
-          checkedEmailCount++;
+          if (checkedEmailCount == i) checkedEmailCount++;
+          checkedEmailMask |= 1 << i;
           anyEmailMatched |= check.alreadyOnTentura;
           reachedDailyLimit |= check.reachedDailyLimit;
         }
         created.add((
           id: id,
           checkedEmailCount: checkedEmailCount,
+          checkedEmailMask: checkedEmailMask,
           alreadyOnTentura: anyEmailMatched
               ? true
-              : (checkedEmailCount > 0 && checkedEmailCount == row.emails.length
+              : (checkedEmailMask != 0 &&
+                        checkedEmailMask == (1 << row.emails.length) - 1
                     ? false
                     : null),
         ));

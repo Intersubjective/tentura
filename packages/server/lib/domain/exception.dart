@@ -109,7 +109,7 @@ final class PayloadTooLargeException extends ExceptionBase {
 /// Too many create/write operations from one actor in the configured window
 /// (spam / abuse control). Maps to 429.
 final class RateLimitedException extends ExceptionBase {
-  const RateLimitedException({String? description})
+  const RateLimitedException({String? description, this.retryAfterSeconds})
     : super(
         code: const GeneralExceptionCodes(
           GeneralExceptionCode.rateLimitedException,
@@ -118,6 +118,8 @@ final class RateLimitedException extends ExceptionBase {
             description ??
             'Too many requests, please slow down and retry later',
       );
+
+  final int? retryAfterSeconds;
 }
 
 final class PhantomCapReachedException extends ExceptionBase {

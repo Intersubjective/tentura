@@ -8,6 +8,7 @@ import 'package:tentura/data/service/remote_api_client/remote_request_client.dar
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/effective_limits.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import '../../domain/entity/joiner_review.dart';
@@ -17,6 +18,7 @@ import '../../domain/exception.dart';
 import '../../domain/port/phantom_repository_port.dart';
 import '../gql/_g/forward_request_to_placeholder.req.gql.dart';
 import '../gql/_g/joiner_review.req.gql.dart';
+import '../gql/_g/my_effective_limits.req.gql.dart';
 import '../gql/_g/phantom_add_to_my_map.req.gql.dart';
 import '../gql/_g/phantom_create.req.gql.dart';
 import '../gql/_g/phantom_create_batch.req.gql.dart';
@@ -117,6 +119,24 @@ final class PhantomRepository implements PhantomRepositoryPort {
       return outcomes;
     },
   );
+
+  @override
+  Future<EffectiveLimits> myEffectiveLimits() async {
+    const label = 'MyEffectiveLimits';
+    final response = await _remote
+        .request(
+          GMyEffectiveLimitsReq((b) => b.fetchPolicy = FetchPolicy.NoCache),
+        )
+        .firstLinkResponse(label: label);
+    final limits = response.dataOrThrow(label: label).myEffectiveLimits;
+    if (limits.activePhantomCap < 0 || limits.contactCheckDaily < 0) {
+      throw const FormatException('Invalid account limits');
+    }
+    return (
+      activePhantomCap: limits.activePhantomCap,
+      contactCheckDaily: limits.contactCheckDaily,
+    );
+  }
 
   @override
   Future<void> update({

@@ -27,7 +27,9 @@
 # wrapper batches direct pool-size-one PostgreSQL runs with explicit files and
 # uses CI's file selector for the serial multi-connection PostgreSQL check.
 # Scoped runs use a subdirectory of the selected TMPDIR, even when it was
-# supplied by the caller. Their sweeps stay within that lane.
+# supplied by the caller. Their sweeps stay within that lane. Dart tests
+# always get a private workspace so flat sweeps from older checkouts cannot
+# remove an active compiler kernel from a shared TMPDIR.
 #
 # TENTURA_TEST_LANE selects the cpu or shared-instance queue. Unclassified
 # commands take both locks. TENTURA_TEST_LOCK overrides the queue path;
@@ -375,7 +377,7 @@ PY
 # other wrapped runs are active, so sweep_run calls it before that check.
 sweep_nested_tmpdirs() {
   python3 - "${TMPDIR:-/tmp}" "$(dirname "$SELF")/.." "${NESTED_TMP_MIN_AGE_MIN:-10}" <<'PY'
-import os, pathlib, shutil, sys, time
+import fcntl, os, pathlib, shutil, sys, time
 
 tmp = pathlib.Path(sys.argv[1])
 repo = pathlib.Path(sys.argv[2]).resolve()
@@ -408,7 +410,8 @@ def nested_signature(d: pathlib.Path) -> bool:
     return any(d.glob("dart_test.*"))
 
 
-roots = [tmp]
+workspaces = tmp.parent if tmp.parent.name == ".dart-test-runs" else tmp / ".dart-test-runs"
+roots = [tmp, workspaces]
 if not os.environ.get("TENTURA_TEST_LANE"):
     roots += sorted(repo.glob("packages/*/.dart_tool"))
 now = time.time()
@@ -416,7 +419,7 @@ removed = []
 for root in roots:
     for d in root.glob("tentura-*"):
         try:
-            if d.is_symlink() or not d.is_dir() or d.name == "tentura-test-cleanup":
+            if d == tmp or d.is_symlink() or not d.is_dir() or d.name == "tentura-test-cleanup":
                 continue
             if now - d.stat().st_mtime < min_age:
                 continue
@@ -424,8 +427,18 @@ for root in roots:
             continue
         if not nested_signature(d) or busy(str(d.resolve())):
             continue
-        shutil.rmtree(d, ignore_errors=True)
-        removed.append(str(d))
+        try:
+            fd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        except OSError:
+            continue
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            shutil.rmtree(d, ignore_errors=True)
+            removed.append(str(d))
+        except OSError:
+            pass
+        finally:
+            os.close(fd)
 if removed:
     print("\n".join(removed))
 PY
@@ -607,6 +620,10 @@ sweep_run() {
   # after the command and its tagged descendants have been stopped.
   flock -u 7 2>/dev/null || true
   exec 7<&-
+  if [[ "${TMPDIR:-}" == */.dart-test-runs/tentura-dart-test."$run_id" ]]; then
+    rm -rf -- "$TMPDIR"
+    return
+  fi
   sleep 0.4
   local leaked
   leaked="$(sweep_nested_tmpdirs || true)"
@@ -848,10 +865,11 @@ run_pg_batches() {
 main() {
   local timeout="$DEFAULT_TIMEOUT" sweep_only=0 use_lock=1 lock_wait="3h"
   local inactivity="${TEST_INACTIVITY_TIMEOUT:-10m}"
+  local private_dart_workspace=0
   local -a cmd=()
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --reaper) shift; configure_workspace; run_reaper "$@"; exit 0 ;;
+      --reaper) shift; STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"; run_reaper "$@"; exit 0 ;;
       --run-pg-batches) shift; run_pg_batches "$@"; exit 0 ;;
       --sweep-only) sweep_only=1; shift ;;
       --timeout)
@@ -870,6 +888,9 @@ main() {
   # fd 7 is reserved for the workspace lease passed to the reaper.
   exec 7<&-
   if (( ! sweep_only )) && (( ${#cmd[@]} == 0 )); then usage; fi
+  if [[ "${cmd[0]:-}" && "${cmd[0]##*/}" == dart && "${cmd[1]:-}" == test ]]; then
+    private_dart_workspace=1
+  fi
   # A nested wrapper with no requested lane reuses its caller's lock.
   if [[ -z "${TENTURA_TEST_LANE:-}" ]]; then
     case "${TENTURA_TEST_LOCK_HELD:-}" in
@@ -922,6 +943,15 @@ main() {
 
   local run_id
   run_id="$(python3 -c 'import uuid; print(uuid.uuid4().hex)')"
+  if (( private_dart_workspace )); then
+    local workspaces="$TMPDIR/.dart-test-runs"
+    TMPDIR="$workspaces/tentura-dart-test.$run_id"
+    if ! mkdir -p "$workspaces" || ! mkdir "$TMPDIR"; then
+      log "could not create the private Dart test workspace"
+      exit 75
+    fi
+    STATE_ROOT="$TMPDIR/tentura-test-cleanup"
+  fi
   local marker="$STATE_ROOT/$run_id"
   create_marker "$marker"
   local deadline=$(( $(date +%s) + secs + 45 ))

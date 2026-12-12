@@ -12,11 +12,33 @@ import unittest
 
 SELFTEST = Path(__file__).resolve().with_name("run_with_test_cleanup_selftest.sh")
 WRAPPER = SELFTEST.with_name("run_with_test_cleanup.sh")
+REPO = SELFTEST.parent.parent
+
+# The earlier self-test checks run real web launchers and read the repository's
+# launch instructions. Supply those inputs without exposing build caches.
+WEB_LAUNCH_INPUTS = (
+    "scripts/with_web_compiler_tmp.sh",
+    "scripts/flutter-web-with-tmp.sh",
+    "DEVELOPMENT.md",
+    "docs/local-integration-tests.md",
+    "docs/production-deploy.md",
+    "docs/adr/0006-client-sentry-observability.md",
+    "packages/client/README.md",
+    "packages/client/integration_test/support/run_room_typing_browser.sh",
+    "scripts/run-flutter-web-local.sh",
+    "scripts/run_client_integration_web_local.sh",
+    "scripts/run_client_profile_web_bench_local.sh",
+    "scripts/run_realtime_multiclient_web_local.sh",
+    ".vscode/launch.json",
+    ".vscode/tasks.json",
+    "packages/client/.vscode/launch.json",
+    "packages/client/.vscode/tasks.json",
+)
 
 # Keep real process matching, but put the older peer first when it matches.
-# Observe the first session signal at the Bash builtin boundary. Stop there
-# so neither that signal nor the EXIT trap can kill a process selected by
-# an unrestricted process-table search.
+# Let the earlier web workspace checks signal their own fixture. Observe the
+# session-selection case at the Bash builtin boundary and stop there before
+# it or the EXIT trap can signal a process from an unrestricted search.
 SHELL_PROBE = r"""
 if [[ ${0##*/} == run_with_test_cleanup_selftest.sh ]]; then
   pgrep() {
@@ -32,11 +54,18 @@ if [[ ${0##*/} == run_with_test_cleanup_selftest.sh ]]; then
 
   kill() {
     local target="${@: -1}"
-    if [[ $1 == -0 ]]; then
+    if [[ $1 == -0 || $1 == -l ]]; then
       builtin kill "$@"
       return
     fi
     if [[ $target =~ ^-[0-9]+$ ]]; then
+      if [[ -z ${PGRP_MARK:-} ]]; then
+        local pid="${target#-}"
+        grep -zFxq "SESSION_PROBE_TOKEN=$SESSION_PROBE_TOKEN" "/proc/$pid/environ" &&
+          grep -zFxq "${0%/*}/with_web_compiler_tmp.sh" "/proc/$pid/cmdline" || return 1
+        builtin kill "$@"
+        return
+      fi
       command pgrep -f 'run_with_test_cleanup.sh --timeout 60s' > "$SESSION_PROBE_MATCHES" || true
       printf '%s %s\n' "${target#-}" "$$" > "$SESSION_PROBE_SIGNAL"
       trap - EXIT
@@ -122,6 +151,16 @@ class CleanupSelftestSessionTest(unittest.TestCase):
             shutil.copy2(SELFTEST, selftest)
             shutil.copy2(WRAPPER, wrapper)
             shutil.copy2(WRAPPER.with_name("run_with_test_output_watchdog.py"), scripts)
+            for name in WEB_LAUNCH_INPUTS:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO / name, target)
+            for directory in ("scripts/e2e_focus", "scripts/e2e_local_database"):
+                target = root / directory
+                target.mkdir()
+                for pattern in ("*.sh", "*.md"):
+                    for source in (REPO / directory).glob(pattern):
+                        shutil.copy2(source, target)
             probe = root / "probe.bash"
             probe.write_text(SHELL_PROBE)
             (root / "sitecustomize.py").write_text(PROC_SCOPE)

@@ -281,7 +281,7 @@
   "@semanticsAccountMenuHint": {
     "context": "HomeAccountAvatar"
   },
-  "alreadyHaveAccount": "У вас уже есть аккаунт?\nПолучите доступ, отсканировав QR-код на другом устройстве\nили используя сохранённый seed восстановления.",
+  "alreadyHaveAccount": "У вас уже есть аккаунт?\nПолучите доступ, отсканировав QR-код на другом устройстве\nили используя сохранённый ключ восстановления.",
   "@alreadyHaveAccount": {
     "context": "AuthLoginScreen"
   },
@@ -293,11 +293,11 @@
   "@recoverFromClipboard": {
     "context": "AuthLoginScreen"
   },
-  "recoverFromSeedHint": "Отсканируйте QR из резервной копии или вставьте сохранённый seed ниже.",
+  "recoverFromSeedHint": "Отсканируйте QR из резервной копии или вставьте сохранённый ключ восстановления ниже.",
   "@recoverFromSeedHint": {
     "context": "RecoverScreen"
   },
-  "recoverFromSeedFieldLabel": "Seed",
+  "recoverFromSeedFieldLabel": "Ключ восстановления",
   "@recoverFromSeedFieldLabel": {
     "context": "RecoverScreen"
   },
@@ -305,7 +305,7 @@
   "@recoverFromSeedAction": {
     "context": "RecoverScreen"
   },
-  "recoverFromSeedPrivacyNote": "Seed остаётся на этом устройстве и не попадает в URL.",
+  "recoverFromSeedPrivacyNote": "Ключ восстановления остаётся на этом устройстве и не попадает в URL.",
   "@recoverFromSeedPrivacyNote": {
     "context": "RecoverScreen"
   },
@@ -317,15 +317,15 @@
   "@recoverScanQrAction": {
     "context": "RecoverScreen"
   },
-  "recoverCameraNotFound": "Камера не найдена. Вставьте seed ниже.",
+  "recoverCameraNotFound": "Камера не найдена. Вставьте ключ восстановления ниже.",
   "@recoverCameraNotFound": {
     "context": "RecoverScreen"
   },
-  "recoverCameraBlocked": "Доступ к камере заблокирован. Вставьте seed ниже.",
+  "recoverCameraBlocked": "Доступ к камере заблокирован. Вставьте ключ восстановления ниже.",
   "@recoverCameraBlocked": {
     "context": "RecoverScreen"
   },
-  "showSeed": "Показать seed восстановления",
+  "showSeed": "Показать ключ восстановления",
   "@showSeed": {
     "context": "SettingsScreen"
   },
@@ -362,7 +362,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonTrusted": "Вы доверились · {relative}",
+  "friendsPeopleNewReasonTrusted": "Вы доверяете · {relative}",
   "@friendsPeopleNewReasonTrusted": {
     "context": "FriendsScreen",
     "placeholders": {
@@ -1963,6 +1963,14 @@
   "@settingsSectionApp": {
     "context": "SettingsScreen"
   },
+  "settingsPrivacyPolicy": "Политика конфиденциальности",
+  "@settingsPrivacyPolicy": {
+    "context": "SettingsScreen"
+  },
+  "settingsAiAssistantTerms": "Условия для ИИ-помощников",
+  "@settingsAiAssistantTerms": {
+    "context": "SettingsScreen"
+  },
   "settingsSectionDanger": "Опасная зона",
   "@settingsSectionDanger": {
     "context": "SettingsScreen"
@@ -2028,10 +2036,38 @@
   "@settingsRecalculateCounters": {
     "context": "DebugSettingsScreen"
   },
-  "signInMethods": "Способы входа",
-  "@signInMethods": {
-    "context": "SettingsScreen, CredentialsScreen"
-  },
+  "signInsAndAccess": "Входы и доступы",
+  "connectedAssistants": "Подключённые ассистенты",
+  "assistantGrantEmpty": "Нет активных ассистентов",
+  "assistantGrantConnect": "Подключите ассистента, указав в его настройках адрес подключения: {url}",
+  "assistantGrantUnnamed": "Ассистент без названия",
+  "assistantGrantVerified": "Проверен",
+  "assistantGrantUnverified": "Не проверен",
+  "assistantGrantRevoked": "Отозванные",
+  "assistantGrantPermissions": "Разрешения",
+  "assistantGrantConfirmation": "Подтверждение",
+  "assistantGrantConfirmNegative": "Подтверждать негативные действия (по умолчанию)",
+  "assistantGrantConfirmAll": "Подтверждать все видимые действия",
+  "assistantGrantConfirmNone": "Ничего не подтверждать",
+  "assistantGrantAdmission": "Кого можно допускать",
+  "assistantGrantAdmissionAny": "Всех",
+  "assistantGrantAdmissionKnown": "Только знакомых",
+  "assistantGrantAdmissionOff": "Никого",
+  "assistantGrantDailyBudget": "Дневной лимит видимых действий",
+  "assistantGrantBudgetHint": "Оставьте поле пустым, если лимит не нужен",
+  "assistantGrantBudgetInvalid": "Введите целое число от 0 до 2147483647.",
+  "assistantGrantRevoke": "Отозвать",
+  "assistantGrantRevokeTitle": "Отозвать доступ ассистента?",
+  "assistantGrantRevokeBody": "Ассистент потеряет доступ к вашей учётной записи.",
+  "assistantGrantScopeRead": "Читать данные в Тентуре",
+  "assistantGrantScopeProfile": "Редактировать профиль",
+  "assistantGrantScopeDiscussionsRead": "Читать обсуждения",
+  "assistantGrantScopeDiscussionsWrite": "Писать в обсуждениях",
+  "assistantGrantScopePeople": "Управлять списком людей",
+  "assistantGrantScopeField": "Упорядочивать поле",
+  "assistantGrantScopeRequests": "Управлять запросами",
+  "assistantGrantScopeAdmission": "Допускать людей",
+  "assistantGrantScopeTrust": "Управлять доверием",
   "signInMethodsEmpty": "Способы входа ещё не привязаны",
   "@signInMethodsEmpty": {
     "context": "CredentialsScreen"
@@ -2064,15 +2100,15 @@
   "@credentialEmail": {
     "context": "CredentialsScreen"
   },
-  "credentialRecoverySeed": "Seed восстановления",
+  "credentialRecoverySeed": "Ключ восстановления",
   "@credentialRecoverySeed": {
     "context": "CredentialsScreen"
   },
-  "recoverySeedAnotherTitle": "У вас уже есть seed восстановления",
+  "recoverySeedAnotherTitle": "У вас уже есть ключ восстановления",
   "@recoverySeedAnotherTitle": {
     "context": "CredentialsScreen"
   },
-  "recoverySeedAnotherBody": "Будет создан ещё один seed восстановления — новый, отдельный способ входа. Текущий seed восстановления продолжит работать. Новый будет показан только один раз, поэтому запишите его.",
+  "recoverySeedAnotherBody": "Будет создан ещё один ключ восстановления — новый, отдельный способ входа. Текущий ключ восстановления продолжит работать. Новый будет показан только один раз, поэтому запишите его.",
   "@recoverySeedAnotherBody": {
     "context": "CredentialsScreen"
   },
@@ -2092,7 +2128,7 @@
   "@linkEmailSend": {
     "context": "CredentialsScreen"
   },
-  "seedBackupTitle": "Сохраните seed восстановления",
+  "seedBackupTitle": "Сохраните ключ восстановления",
   "@seedBackupTitle": {
     "context": "ShowSeedDialog"
   },
@@ -2152,11 +2188,11 @@
   "@errorGenericAction": {},
   "copyErrorDetails": "Скопировать подробности",
   "@copyErrorDetails": {},
-  "seedCopied": "Seed восстановления скопирован!",
+  "seedCopied": "Ключ восстановления скопирован!",
   "@seedCopied": {
     "context": "ShowSeedDialog"
   },
-  "seedDialogWarning": "Это ваш seed восстановления — ключ к аккаунту. Любой, у кого он есть, сможет войти как вы. Храните его в тайне и офлайн: не делайте скриншотов и никому не отправляйте.",
+  "seedDialogWarning": "Это ваш ключ восстановления — доступ к аккаунту. Любой, у кого он есть, сможет войти как вы. Храните его в тайне и офлайн: не делайте скриншотов и никому не отправляйте.",
   "@seedDialogWarning": {
     "context": "ShowSeedDialog"
   },
@@ -5038,12 +5074,12 @@
   "itemShowMore": "ещё",
   "authSessionProblemBanner": "Не удалось проверить вашу сессию. Войдите снова.",
   "authSessionProblemFixAction": "Исправить вход",
-  "authSeedUnreadableBody": "Seed восстановления этого аккаунта не читается на этом устройстве. Он по-прежнему хранится здесь. Чтобы продолжить, восстановите аккаунт из seed восстановления ниже.",
+  "authSeedUnreadableBody": "Ключ восстановления этого аккаунта не читается на этом устройстве. Он по-прежнему хранится здесь. Чтобы продолжить, восстановите аккаунт из сохранённого ключа восстановления ниже.",
   "authRecoveryHubTitle": "Восстановление сессии",
   "authRecoverySignInAgain": "Войти снова",
   "authRecoveryResetLocalTitle": "Сбросить локальные данные",
   "authRecoveryResetLocalBody": "Будут удалены все аккаунты и ключи на этом устройстве. Аккаунт на сервере не удаляется.",
-  "authRecoveryResetSeedWarning": "После сброса вход с этого устройства может быть невозможен без seed восстановления или привязанного Google/email.",
+  "authRecoveryResetSeedWarning": "После сброса вход с этого устройства может быть невозможен без ключа восстановления или привязанного Google/email.",
   "buttonDismiss": "Закрыть",
   "beaconCreateFromAction": "Создать на основе этого запроса",
   "beaconLineageParentLinkLabel": "Создано на основе предыдущего запроса",
@@ -6866,6 +6902,16 @@
   "bootLockHeldTitle": "Тентура открыта в другой вкладке",
   "bootLockHeldBody": "Другая вкладка Тентуры ещё открывает свои данные и не отпускает их. Закройте другие вкладки Тентуры и попробуйте снова.",
   "bootLockHeldReload": "Попробовать снова",
+  "webBootstrapLoadingStatus": "Загрузка…",
+  "@webBootstrapLoadingStatus": {
+    "description": "Оболочка до Flutter: короткий статус загрузки при reduced motion и для скринридеров (#1487)",
+    "context": "Web bootstrap splash"
+  },
+  "webBootstrapSlowConnectionHint": "Ещё загружаем — при медленном интернете это может занять пару минут.",
+  "@webBootstrapSlowConnectionHint": {
+    "description": "Оболочка до Flutter: подсказка через несколько секунд, пока качается бандл (#1487)",
+    "context": "Web bootstrap splash"
+  },
   "roomNextStepSetByActor": "{actor} задал(а) следующий шаг: «{text}»",
   "roomNextStepSetBySelf": "Вы задали следующий шаг: «{text}»",
   "roomNextStepSetByFormerMember": "Бывший участник задал следующий шаг: «{text}»",

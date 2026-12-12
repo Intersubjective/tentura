@@ -1,6 +1,3 @@
-// The analyzer is reachable transitively through build_runner.
-// ignore_for_file: depend_on_referenced_packages
-
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';

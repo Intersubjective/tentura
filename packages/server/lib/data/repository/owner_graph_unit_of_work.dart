@@ -45,7 +45,7 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
           for (final owner in sortedOwners) {
             await lockAdvisoryScope(
               _database,
-              _ownerKey(owner),
+              ownerGraphScopeName(owner),
               onWait: onLockWait,
             );
           }
@@ -59,7 +59,10 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
     Future<T> Function(OwnerGraphScope scope) body,
   ) => withPostgresBoundedRetry(
     () => _database.withMutatingUser(ownerId, () async {
-      if (!await tryLockAdvisoryScope(_database, _ownerKey(ownerId))) {
+      if (!await tryLockAdvisoryScope(
+        _database,
+        ownerGraphScopeName(ownerId),
+      )) {
         return null;
       }
       return (value: await _runWithScope(Set.unmodifiable({ownerId}), body));
@@ -78,7 +81,7 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
     actorUserId,
     () => _runWithScope(Set.unmodifiable({ownerId}), body),
     maxAttempts: maxAttempts,
-    advisoryScope: _ownerKey(ownerId),
+    advisoryScope: ownerGraphScopeName(ownerId),
     beforeScopeAttempt: beforeScopeAttempt,
     afterScopeWait: afterScopeWait,
   );
@@ -99,8 +102,6 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
       held.isActive = false;
     }
   }
-
-  static String _ownerKey(String ownerId) => 'owner_graph:$ownerId';
 }
 
 /// Checks that the token covers this owner and belongs to the active

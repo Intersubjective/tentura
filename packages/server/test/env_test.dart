@@ -1,9 +1,42 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/env.dart';
 
 void main() {
+  group('Auth revocation cache TTL', () {
+    test('defaults to at most 30 seconds in production', () async {
+      final result = await _readRevocationCacheTtl(Environment.prod);
+      expect(
+        result,
+        containsPair(
+          'microseconds',
+          inInclusiveRange(0, const Duration(seconds: 30).inMicroseconds),
+        ),
+      );
+    });
+
+    test('reads the TTL override in seconds from the environment', () async {
+      final result = await _readRevocationCacheTtl(
+        Environment.prod,
+        overrideSeconds: 7,
+      );
+      expect(
+        result,
+        containsPair('microseconds', const Duration(seconds: 7).inMicroseconds),
+      );
+    });
+
+    test('disables the cache by default in the test environment', () async {
+      final result = await _readRevocationCacheTtl(Environment.test);
+      expect(result, containsPair('microseconds', 0));
+    });
+  });
+
   group('resolveServerEnvironment', () {
     test('enables dev only for an explicit dev value', () {
       expect(resolveServerEnvironment(Environment.dev), Environment.dev);
@@ -107,4 +140,26 @@ void main() {
       );
     });
   });
+}
+
+Future<Map<String, Object?>> _readRevocationCacheTtl(
+  String environment, {
+  int? overrideSeconds,
+}) async {
+  final packageConfig = await Isolate.packageConfig;
+  final result = await Process.run(
+    Platform.resolvedExecutable,
+    [
+      '--packages=${packageConfig!.toFilePath()}',
+      'test/support/auth_revocation_env_probe.dart',
+      environment,
+    ],
+    environment: {
+      if (overrideSeconds != null)
+        'AUTH_REVOCATION_CACHE_TTL_SECONDS': overrideSeconds.toString(),
+    },
+    includeParentEnvironment: false,
+  ).timeout(const Duration(seconds: 15));
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+  return jsonDecode(result.stdout as String) as Map<String, Object?>;
 }

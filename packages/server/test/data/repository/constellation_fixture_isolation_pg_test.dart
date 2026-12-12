@@ -63,8 +63,9 @@ Future<void> main() async {
         final starts = [
           for (final event in events)
             if (event['type'] == 'testStart' &&
-                (event['test']['name'] as String).endsWith(name))
-              event['test']['id'],
+                ((event['test']! as Map<String, dynamic>)['name'] as String)
+                    .endsWith(name))
+              (event['test']! as Map<String, dynamic>)['id'],
         ];
         expect(starts, hasLength(1), reason: output);
         return starts.single;

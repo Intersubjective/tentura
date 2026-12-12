@@ -639,6 +639,77 @@ void main() {
         locale: locale,
       );
     });
+    testWidgets(
+      'the account limit leaves 50 import places and warns about 10 of 60 selected',
+      (tester) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final names = List.generate(
+          60,
+          (index) => 'Контакт ${index.toString().padLeft(2, '0')}',
+        );
+        await _withField(
+          tester,
+          _ContactPicker(_names(names)),
+          (flow) async {
+            await flow.openPicker(label: l10n.personCreateImportContacts);
+            final search = _searchField(russian: true);
+            expect(search, findsOneWidget);
+            final capacity = find.text(l10n.contactImportCapacity(50));
+            final placesShown = capacity.hitTestable().evaluate().length;
+
+            for (final name in names) {
+              // Filter to the row to select it in the phone's lazy list.
+              await tester.enterText(search, name);
+              await _settle(tester);
+              await flow.tick(name);
+              expect(_selected(tester, name), isTrue);
+            }
+            await tester.enterText(search, '');
+            await _settle(tester);
+            expect(
+              find.text(l10n.contactImportPreview(60, 0, 60)),
+              findsOneWidget,
+            );
+            expect(flow.batches, isEmpty);
+
+            final requests = flow.wire.calls.where(
+              (call) => call.field == 'myEffectiveLimits',
+            );
+            expect(
+              (
+                placesShown,
+                find
+                    .text(l10n.contactImportOverCapacity(10))
+                    .hitTestable()
+                    .evaluate()
+                    .length,
+              ),
+              (1, 1),
+              reason:
+                  'The sheet should apply the 300-place account limit '
+                  'to 250 saved people and 60 selected contacts. '
+                  'Observed myEffectiveLimits requests: ${requests.length}.',
+            );
+            expect(requests, isNotEmpty);
+            for (final request in requests) {
+              expect(request.path, '/api/v2/graphql');
+              expect(request.isMutation, isFalse);
+            }
+          },
+          respond: (call) => call.field == 'myEffectiveLimits'
+              ? {
+                  '__typename': 'v2_EffectiveLimits',
+                  'activePhantomCap': 300,
+                  'contactCheckDaily': 250,
+                }
+              : null,
+          existingActiveCount: 250,
+          locale: locale,
+        );
+      },
+    );
+
     testWidgets('checking beyond capacity warns before any import is sent', (
       tester,
     ) async {
@@ -1612,11 +1683,14 @@ void main() {
             findsOneWidget,
           );
           expect(mark, findsOneWidget);
-          expect(
-            flow.wire.calls.skip(callsBeforePicking),
-            isEmpty,
-            reason: 'Matching uses people already loaded on the Field',
-          );
+          final calls = flow.wire.calls.skip(callsBeforePicking);
+          expect(calls, hasLength(1), reason: 'Matching uses the loaded Field');
+          final limits = calls.single;
+          expect(limits.field, 'myEffectiveLimits');
+          expect(limits.isMutation, isFalse);
+          expect(limits.path, '/api/v2/graphql');
+          expect(limits.variables, isEmpty);
+          expect(limits.file, isNull);
         });
       });
     }

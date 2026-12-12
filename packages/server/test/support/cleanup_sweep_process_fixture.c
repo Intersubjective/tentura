@@ -28,6 +28,7 @@ DIR *opendir(const char *path) {
 #include <signal.h>
 #include <stddef.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
 
@@ -88,6 +89,35 @@ int main(int argc, char **argv) {
     execvp(argv[4], &argv[4]);
     perror("fixture sandbox exec");
     return 2;
+  }
+
+  // Keep the paths out of argv. The caller must be able to reopen both
+  // artifacts after a sweep even though the runner only holds descriptors.
+  if (argc == 2 && strcmp(argv[1], "--hold-test-artifacts") == 0) {
+    const char *tmp = getenv("TMPDIR");
+    const char *run = getenv("TENTURA_TEST_CLEANUP_RUN");
+    if (!tmp || !run || chdir(tmp)) { perror("fixture TMPDIR"); return 2; }
+    int kernel = open("dart_test.kernel.held", O_CREAT | O_EXCL | O_RDWR, 0600);
+    if (kernel < 0 || write(kernel, "kernel", 6) != 6 ||
+        mkdir("flutter_tools.held", 0700)) {
+      perror("fixture artifacts"); return 2;
+    }
+    int directory = open("flutter_tools.held", O_RDONLY | O_DIRECTORY);
+    if (directory < 0) { perror("fixture workspace"); return 2; }
+    printf("%s\n%s\n%ld\n", tmp, run, (long)getpid());
+    fflush(stdout);
+    if (getchar() == EOF) return 2;
+    int reopened = open("dart_test.kernel.held", O_RDONLY);
+    char content[6];
+    if (reopened < 0 || read(reopened, content, sizeof(content)) != 6 ||
+        memcmp(content, "kernel", 6) || access("flutter_tools.held", F_OK)) {
+      fputs("Cannot open file: held test artifacts\n", stderr);
+      return 1;
+    }
+    close(reopened);
+    close(directory);
+    close(kernel);
+    return 0;
   }
 
   for (int index = 1; index < argc; ++index) {

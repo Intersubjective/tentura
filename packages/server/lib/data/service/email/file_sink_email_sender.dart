@@ -12,15 +12,17 @@ import 'package:tentura_server/env.dart';
 /// local and automated flows can read it from disk instead of a mailbox.
 /// Selected over `ResendEmailSender` in `EmailSenderModule`; never registered
 /// when the env var is unset.
-class FileSinkEmailSender implements EmailSenderPort {
-  FileSinkEmailSender(this._env);
+class FileSinkEmailSender implements EmailCodeSenderPort {
+  FileSinkEmailSender(Env env) : _directory = env.emailDebugSinkDir;
 
-  final Env _env;
+  FileSinkEmailSender.qa(Env env) : _directory = env.qaEmailCaptureDir;
+
+  final String _directory;
 
   static const _renderer = EmailTemplateRenderer();
 
   EmailSinkWriter get _writer => EmailSinkWriter(
-    _env.emailDebugSinkDir,
+    _directory,
     loggerName: 'FileSinkEmailSender',
   );
 
@@ -29,12 +31,14 @@ class FileSinkEmailSender implements EmailSenderPort {
     required String to,
     required String verifyUrl,
     String? inviterName,
+    String? code,
   }) async {
     _writer.write(to, {
       'kind': 'magicLink',
       'to': to,
       'verifyUrl': verifyUrl,
       'inviterName': inviterName,
+      'code': ?code,
     });
   }
 

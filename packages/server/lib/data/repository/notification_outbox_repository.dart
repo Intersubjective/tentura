@@ -100,6 +100,20 @@ in_app_preference_class, suppression_class, access_policy
     return rows.isEmpty ? null : readRowTimestamp(rows.first, 'm');
   }
 
+  /// Inspection includes emailed, read and seen receipts, without marking any.
+  Future<List<NotificationOutboxItemEntity>> forDevEvidence(String accountId) =>
+      _database
+          .customSelect(
+            '''
+SELECT $_columns, NULL::text AS post_body, NULL::text AS sender_name
+FROM public.notification_outbox WHERE account_id = \$1
+ORDER BY created_at DESC, id DESC
+''',
+            variables: [Variable(accountId)],
+          )
+          .map(_mapRow)
+          .get();
+
   @override
   Future<List<NotificationOutboxItemEntity>> pendingForAccount(
     String accountId,

@@ -52,6 +52,7 @@ import '../../domain/constellation_consts.dart';
 import '../../domain/constellation_minimap.dart';
 import '../../domain/layout/layout_geometry.dart';
 import '../../domain/constellation_trust_chain.dart';
+import '../../domain/constellation_field_map_person.dart';
 import '../../domain/constellation_field_unread_glow.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../../domain/radius_recipient_selection.dart';
@@ -277,7 +278,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
       _tagHullHitTester = null;
       return;
     }
-    final fieldIds = {for (final person in cubit.fieldPeople) person.id};
+    final fieldIds = _personIdsOnMap(cubit);
     final tags = [
       for (final tag in store.tags)
         if (store.peopleInTag(tag.id).any(fieldIds.contains)) tag,
@@ -2389,9 +2390,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 BlocBuilder<ConstellationTagLensCubit, ConstellationTagFilter>(
                   bloc: lensCubit,
                   builder: (context, filter) {
-                    final fieldIds = {
-                      for (final person in cubit.fieldPeople) person.id,
-                    };
+                    final fieldIds = _personIdsOnMap(cubit);
                     return ConstellationTagHullLayer(
                       controller: cubit.graphController,
                       tags: [
@@ -2464,9 +2463,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
               final field = cubit.state.field;
               final lens = _tagLensFor(cubit, lensCubit, filter);
               final people = {
-                for (final person
-                    in field?.peers ?? const <ConstellationPerson>[])
-                  if (lens.brightPersonIds.contains(person.id)) person.id,
+                ...lens.brightPersonIds,
+                ...lens.brightPhantomIds,
               };
               final tags = [
                 for (final tag in store.tags)
@@ -3099,12 +3097,17 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   ),
                 );
                 final store = _peopleTags;
-                if (store == null || node is! FieldPersonNode) {
+                final personId = switch (node) {
+                  FieldPersonNode(:final person) => person.id,
+                  FieldPhantomNode(:final phantom) => phantom.id,
+                  _ => null,
+                };
+                if (store == null || personId == null) {
                   return build(const []);
                 }
                 return StreamBuilder<void>(
                   stream: store.changes,
-                  builder: (_, _) => build(_ownTagsOf(store, node.person.id)),
+                  builder: (_, _) => build(_ownTagsOf(store, personId)),
                 );
               },
             ),
@@ -3368,23 +3371,29 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationTagLensCubit lensCubit,
     ConstellationTagFilter filter,
   ) {
-    final people = cubit.state.field?.peers ?? const <ConstellationPerson>[];
+    final field = cubit.state.field;
+    final people = field?.peers ?? const <ConstellationPerson>[];
+    final phantoms = field?.phantoms ?? const <Phantom>[];
     final cached = _tagLens;
     if (cached != null &&
         cached.filter == filter &&
-        identical(_tagLensPeople, people)) {
+        identical(_tagLensPeople, people) &&
+        identical(_tagLensPhantoms, phantoms)) {
       return cached;
     }
     _tagLensPeople = people;
+    _tagLensPhantoms = phantoms;
     return _tagLens = ConstellationTagLens(
       filter: filter,
       people: people,
+      phantoms: phantoms,
       ownTagIdsOf: lensCubit.ownTagIdsOf,
       viewerId: cubit.viewerId,
     );
   }
 
   List<ConstellationPerson>? _tagLensPeople;
+  List<Phantom>? _tagLensPhantoms;
 
   Widget _wrapConstellationMapNodeSemantics({
     required BuildContext context,
@@ -4622,10 +4631,20 @@ class _ConstellationFieldHoldHintBanner extends StatelessWidget {
   }
 }
 
+Set<String> _personIdsOnMap(ConstellationCubit cubit) =>
+    constellationFieldTagMemberIdsOnMap(
+      peerIdsOnMap: [for (final person in cubit.fieldPeople) person.id],
+      phantomIds: [
+        for (final phantom in cubit.state.field?.phantoms ?? const <Phantom>[])
+          phantom.id,
+      ],
+    );
+
 extension on ConstellationTagLens {
   /// People dim by themselves; Requests and Posts follow their author.
   bool isNodeDimmed(NodeDetails node) => switch (node) {
     FieldPersonNode() => isAuthorDimmed(node.id),
+    FieldPhantomNode(:final id) => isActive && !brightPhantomIds.contains(id),
     FieldBeaconNode() => isAuthorDimmed(node.userId),
     _ => false,
   };

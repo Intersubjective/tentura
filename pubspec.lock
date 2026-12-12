@@ -490,6 +490,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.4.1"
+  dart_mcp:
+    dependency: transitive
+    description:
+      name: dart_mcp
+      sha256: "5f6d8abf8547aa1ee20bce2f62ac3dc6b322cc007f73b250527e4fe152f307b1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.0-beta.0"
   dart_style:
     dependency: transitive
     description:
@@ -1458,6 +1466,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.12.0"
+  json_rpc_2:
+    dependency: transitive
+    description:
+      name: json_rpc_2
+      sha256: "82dfd37d3b2e5030ae4729e1d7f5538cbc45eb1c73d618b9272931facac3bec1"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.0"
   json_serializable:
     dependency: "direct dev"
     description:
@@ -1538,6 +1554,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.0"
+  mcp_dart:
+    dependency: transitive
+    description:
+      name: mcp_dart
+      sha256: f47de75b61061cb44c74f16ea20577b84f34981903a837091031744a69edc776
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.4.5"
   meta:
     dependency: "direct main"
     description:

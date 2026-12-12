@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' show max;
 
 import 'package:flutter/material.dart';
@@ -58,7 +59,11 @@ Future<void> showContactImportSheet(
     context: context,
     limitCompactHeight: true,
     builder: (_) => BlocProvider(
-      create: (_) => ContactImportCubit(import, contacts),
+      create: (_) {
+        final cubit = ContactImportCubit(import, contacts);
+        unawaited(cubit.loadLimits());
+        return cubit;
+      },
       child: _ContactImportSheet(
         onMap: onMap,
         activePersonIds: activePersonIds,
@@ -102,9 +107,10 @@ class _ContactImportSheet extends StatelessWidget {
         activeIds?.add(id);
       }
     }
-    final remaining = activeIds == null
+    final activePhantomCap = state.activePhantomCap;
+    final remaining = activeIds == null || activePhantomCap == null
         ? null
-        : max(0, kMaxActivePhantomsPerOwner - activeIds.length);
+        : max(0, activePhantomCap - activeIds.length);
     final overCapacity = remaining == null ? 0 : selectedCount - remaining;
     final countLine = l10n.contactImportPreview(
       state.rows.length - duplicates.length,

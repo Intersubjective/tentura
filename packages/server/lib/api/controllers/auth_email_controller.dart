@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
+import 'package:tentura_server/api/http/client_ip_resolver.dart';
 import 'package:tentura_server/api/http/cookies.dart';
 import 'package:tentura_server/api/http/auth_invite_required_page.dart';
 import 'package:tentura_server/api/http/email_auth_failure_page.dart';
@@ -128,6 +129,31 @@ final class AuthEmailController extends BaseController {
     }
   }
 
+  Future<EmailAuthStartResult> startForOAuth(
+    Request request, {
+    required String tx,
+    required String email,
+    String? inviteCode,
+  }) => _runEmailStart(
+    request,
+    email: email,
+    inviteCode: inviteCode,
+    oauthTxId: tx,
+  );
+
+  Future<Response?> confirmOAuthCode({
+    required String tx,
+    required String attemptId,
+    required String code,
+  }) async {
+    final login = await _emailAuthCase.confirmCode(
+      oauthTxId: tx,
+      emailTransactionId: attemptId,
+      code: code,
+    );
+    return login == null ? null : _loginResponse(login);
+  }
+
   /// A used, expired or unknown invite on the page is an expected answer
   /// (409 + reason), not a 500 the landing reports to Sentry (#788).
   Response _testLoginInviteFailure(ExceptionBase e) {
@@ -228,26 +254,10 @@ final class AuthEmailController extends BaseController {
       inviteCodeForRecovery = peek.inviteCode;
       final outcome = await _emailAuthCase.confirm(token);
       return switch (outcome) {
-        EmailAuthLoginConfirmed(
-          :final sessionToken,
-          :final inviteCode,
-          :final requestLapsed,
-        ) =>
-          Response.found(
-            _redirectAfterVerify(
-              inviteCode,
-              requestLapsed: requestLapsed,
-              requestId: requestId,
-            ),
-            headers: withSetCookie(
-              {kHeaderCacheControl: kCacheControlNoStore},
-              buildSetCookie(
-                name: _sessionCase.sessionCookieName(),
-                value: sessionToken,
-                maxAgeSeconds: _sessionCase.sessionCookieMaxAge().inSeconds,
-              ),
-            ),
-          ),
+        final EmailAuthLoginConfirmed login => _loginResponse(
+          login,
+          requestId: requestId,
+        ),
         EmailAuthLinkConfirmed() => _html(
           200,
           renderEmailLinkedSuccessPage(),
@@ -406,6 +416,27 @@ final class AuthEmailController extends BaseController {
 
   String get _landingUrl => publicLandingUrl(env.publicOrigin);
 
+  Response _loginResponse(EmailAuthLoginConfirmed login, {String? requestId}) {
+    final oauthTxId = login.oauthTxId;
+    return Response.found(
+      oauthTxId == null
+          ? _redirectAfterVerify(
+              login.inviteCode,
+              requestLapsed: login.requestLapsed,
+              requestId: requestId,
+            )
+          : oauthAuthorizeReturnTo(oauthTxId),
+      headers: withSetCookie(
+        {kHeaderCacheControl: kCacheControlNoStore},
+        buildSetCookie(
+          name: _sessionCase.sessionCookieName(),
+          value: login.sessionToken,
+          maxAgeSeconds: _sessionCase.sessionCookieMaxAge().inSeconds,
+        ),
+      ),
+    );
+  }
+
   String _redirectAfterVerify(
     String? inviteCode, {
     required bool? requestLapsed,
@@ -430,15 +461,17 @@ final class AuthEmailController extends BaseController {
     String? inviteCode,
     String? linkAccountId,
     String? attemptId,
+    String? oauthTxId,
   }) async {
     final result = await _emailAuthCase.start(
       email: email,
       inviteCode: inviteCode,
       requestId: _inviteRequestId(request, inviteCode),
       linkAccountId: linkAccountId,
-      ipFingerprint: _clientIp(request),
+      ipFingerprint: ClientIpResolver.resolve(request, env.trustedProxyCidrs),
       userAgentFingerprint: request.headers['user-agent'] ?? '',
       attemptId: attemptId,
+      oauthTxId: oauthTxId,
     );
     await emitEmailStartOutcome(
       request: request,
@@ -479,25 +512,6 @@ final class AuthEmailController extends BaseController {
     final requestId = _parseRequestId(value.substring(separator + 1));
     if (requestId == null) return (token: value, requestId: null);
     return (token: value.substring(0, separator), requestId: requestId);
-  }
-
-  // Used only as a rate-limit fingerprint for email-OTP start.
-  //
-  // SECURITY / DEPLOYMENT ASSUMPTION: `X-Forwarded-For` is client-controllable
-  // unless a trusted reverse proxy normalizes it. Taking the LAST entry is the
-  // defensive choice only when the immediate upstream is a trusted proxy that
-  // appends the real client IP (and clients cannot reach this app directly).
-  // The app cannot validate this itself — the deployment MUST terminate at a
-  // proxy that strips/overwrites inbound XFF; otherwise an attacker can rotate
-  // a forged header to bypass the per-IP throttle. If a deployment exposes the
-  // app without such a proxy, gate this behind a trusted-proxy config and fall
-  // back to the connection IP. Tracked as a deployment hardening item.
-  static String _clientIp(Request request) {
-    final forwarded = request.headers['x-forwarded-for'];
-    if (forwarded != null && forwarded.isNotEmpty) {
-      return forwarded.split(',').last.trim();
-    }
-    return 'unknown';
   }
 
   @override

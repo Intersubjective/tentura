@@ -13,6 +13,7 @@ import 'package:tentura_server/domain/port/verified_contact_repository_port.dart
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
+import 'package:tentura_server/domain/util/email_auth_util.dart';
 
 import '_use_case_base.dart';
 
@@ -43,6 +44,9 @@ final class CredentialAuthCase extends UseCaseBase {
   /// Returns the account id after login or signup. `isNewAccount` is true only
   /// when a brand-new account was created — login and credential-link into an
   /// existing account (verified-contact match) both report false.
+  /// [requireNew] never links or logs into an existing account.
+  /// [issueInvite] lets fresh-account callers defer issuing the invite until
+  /// after both identity checks, inside their encompassing transaction.
   Future<({String accountId, bool isNewAccount})> resolveOrCreate({
     required CredentialType type,
     required String identifier,
@@ -51,11 +55,23 @@ final class CredentialAuthCase extends UseCaseBase {
     Map<String, Object?>? publicData,
     List<AssertedContact> assertedContacts = const [],
     bool bypassInviteForNewAccount = false,
+    bool requireNew = false,
+    Future<String> Function()? issueInvite,
     void Function()? onRequestLapsed,
   }) async {
     final authoritative = AssertedContact.authoritativeOnly(assertedContacts);
 
-    final existing = await _findByCredential(type, identifier);
+    if (requireNew &&
+        await _userRepository.findCredentialId(
+              type: type,
+              identifier: identifier,
+            ) !=
+            null) {
+      throw const CredentialConflictException();
+    }
+    final existing = requireNew
+        ? null
+        : await _findByCredential(type, identifier);
     if (existing != null) {
       await _userRepository.addVerifiedContacts(
         accountId: existing.id,
@@ -67,9 +83,17 @@ final class CredentialAuthCase extends UseCaseBase {
     }
 
     final matchedAccountIds = await _verifiedContactRepository
-        .findAccountIdsByContacts(
-          authoritative.map((c) => (kind: c.kind, value: c.value)),
-        );
+        .findAccountIdsByContacts([
+          for (final contact in authoritative)
+            (kind: contact.kind, value: contact.value),
+          // A generated email is checked for collisions, not recorded as a
+          // verified contact. The operator did not prove mailbox ownership.
+          if (requireNew && type == CredentialType.emailOtp)
+            (kind: ContactKind.email, value: normalizeAuthEmail(identifier)),
+        ]);
+    if (requireNew && matchedAccountIds.isNotEmpty) {
+      throw const ContactConflictException();
+    }
     if (matchedAccountIds.length > 1) {
       throw const AmbiguousIdentityException();
     }
@@ -90,9 +114,10 @@ final class CredentialAuthCase extends UseCaseBase {
       type: type,
       identifier: identifier,
       displayName: displayName,
-      inviteId: inviteId,
+      inviteId: inviteId ?? await issueInvite?.call(),
       publicData: publicData,
       contacts: authoritative,
+      requireNew: requireNew,
       bypassInviteForNewAccount: bypassInviteForNewAccount,
       onRequestLapsed: onRequestLapsed,
     );
@@ -124,14 +149,16 @@ final class CredentialAuthCase extends UseCaseBase {
     required String identifier,
     required String displayName,
     required List<AssertedContact> contacts,
+    required bool requireNew,
+    required bool bypassInviteForNewAccount,
     String? inviteId,
     Map<String, Object?>? publicData,
-    bool bypassInviteForNewAccount = false,
     void Function()? onRequestLapsed,
   }) async {
     if (inviteId == null || inviteId.isEmpty) {
       final mayBypassInvite =
-          bypassInviteForNewAccount && env.isQaSimpleLoginEnabled;
+          bypassInviteForNewAccount &&
+          (requireNew ? env.devMcpBearer != null : env.isQaSimpleLoginEnabled);
       if (!mayBypassInvite && env.isNeedInvite) {
         throw const OidcInviteRequiredException();
       }
@@ -144,7 +171,8 @@ final class CredentialAuthCase extends UseCaseBase {
           contacts: contacts,
         );
         return (accountId: user.id, isNewAccount: true);
-      } on ContactConflictException catch (_) {
+      } on ContactConflictException {
+        if (requireNew) rethrow;
         return _retryLinkAfterContactConflict(
           type: type,
           identifier: identifier,
@@ -223,7 +251,8 @@ final class CredentialAuthCase extends UseCaseBase {
     final (String, bool) accepted;
     try {
       accepted = await attention.retryOnConflict(acceptInvite);
-    } on ContactConflictException catch (_) {
+    } on ContactConflictException {
+      if (requireNew) rethrow;
       return _retryLinkAfterContactConflict(
         type: type,
         identifier: identifier,

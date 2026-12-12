@@ -1,0 +1,44 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:mcp_dart/mcp_dart.dart';
+
+Future<void> main(List<String> args) async {
+  final [endpoint, revision, toolName] = args;
+  final client = McpClient(
+    const Implementation(name: 'Tentura conformance peer', version: '1.0'),
+    options: McpClientOptions(
+      protocol: revision == '2025-11-25'
+          ? McpProtocol.legacy
+          : McpProtocol.require2026,
+    ),
+  );
+  final transport = StreamableHttpClientTransport(
+    Uri.parse(endpoint),
+    opts: StreamableHttpClientTransportOptions(
+      requestInit: {
+        'headers': {
+          'Authorization':
+              'Bearer ${Platform.environment['MCP_PEER_ACCESS_TOKEN']!}',
+        },
+      },
+    ),
+  );
+  try {
+    await client.connect(transport);
+    final listed = (await client.listTools()).tools;
+    final tool = listed.singleWhere((tool) => tool.name == toolName);
+    final result = await client.callTool(CallToolRequest(name: tool.name));
+    if (result.isError) throw StateError('Tool returned an error');
+    final content = result.content.single as TextContent;
+    stdout.writeln(
+      jsonEncode({
+        'revision': client.getProtocolVersion(),
+        'listed': [for (final entry in listed) entry.name],
+        'content': jsonDecode(content.text),
+      }),
+    );
+  } finally {
+    await client.close();
+  }
+}

@@ -8,6 +8,36 @@ const _avatarRedirect =
 const _redirect = 'GET /api/v2/auth/google?returnTo=$_avatarRedirect&y=2';
 
 void main() {
+  test('redacts every magic-link token in the verify query', () {
+    final log = sanitizeRequestLogMessage(
+      'GET /auth/email/verify?t=first&%EF%BB%BFt=second&t=third&x=1',
+    );
+
+    expect(
+      log,
+      [
+        'GET /auth/email/verify?t=<redacted>',
+        '%EF%BB%BFt=<redacted>',
+        't=<redacted>',
+        'x=1',
+      ].join('&'),
+    );
+  });
+
+  test('redacts an encoded magic link inside a redirect query', () {
+    final login = Uri(
+      path: '/api/v2/auth/google',
+      queryParameters: {
+        'returnTo': '/auth/email/verify?t=token',
+        'x': '1',
+      },
+    );
+
+    final log = sanitizeRequestLogMessage('GET $login');
+
+    expect(log, 'GET /api/v2/auth/google?returnTo=<redacted>&x=1');
+  });
+
   test(
     'redacts a redirect avatar key alongside direct sensitive parameters',
     () {

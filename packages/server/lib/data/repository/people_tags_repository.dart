@@ -300,16 +300,21 @@ ORDER BY is_phantom, id
       )) {
         await _lockStepHook?.pause(LockStepHook.tagRestoreBeforeMemberFk);
       }
-      for (final member in snapshot.members) {
+      for (final kind in PersonTagSnapshotMemberKind.values) {
+        final members = snapshot.members.where((member) => member.kind == kind);
+        if (members.isEmpty) continue;
         await _database.customStatement(
-          switch (member.kind) {
+          switch (kind) {
             PersonTagSnapshotMemberKind.person =>
               r'''
 INSERT INTO public.person_tag_member
        (tag_id, owner_id, person_id, source, membership_id)
-SELECT $1, $2, u.id, $4, $5::text::uuid
-  FROM public."user" u
- WHERE u.id = $3 AND u.id <> $2
+SELECT $1, $2, u.id, m.source, m.membership_id::uuid
+  FROM unnest($3::text[], $4::smallint[], $5::text[]) WITH ORDINALITY
+       AS m(id, source, membership_id, snapshot_order)
+  JOIN public."user" u ON u.id = m.id
+ WHERE u.id <> $2
+ ORDER BY m.snapshot_order
    -- Recheck the parent after a concurrent delete before inserting the FK.
    FOR KEY SHARE OF u
 ON CONFLICT DO NOTHING
@@ -318,20 +323,29 @@ ON CONFLICT DO NOTHING
               r'''
 INSERT INTO public.phantom_tag_member
        (tag_id, owner_id, phantom_id, source, membership_id)
-SELECT $1, $2, p.id, $4, $5::text::uuid
-  FROM public.phantom p
- WHERE p.id = $3 AND p.owner_id = $2
+SELECT $1, $2, p.id, m.source, m.membership_id::uuid
+  FROM unnest($3::text[], $4::smallint[], $5::text[]) WITH ORDINALITY
+       AS m(id, source, membership_id, snapshot_order)
+  JOIN public.phantom p ON p.id = m.id
+ WHERE p.owner_id = $2
    AND (p.merged_at IS NULL OR p.merged_user_id IS NOT NULL
         OR p.current_merge_id IS NOT NULL)
+ ORDER BY m.snapshot_order
 ON CONFLICT DO NOTHING
 ''',
           },
           [
             snapshot.tag.id,
             ownerId,
-            member.id,
-            member.source,
-            member.membershipId,
+            TypedValue(Type.textArray, [
+              for (final member in members) member.id,
+            ]),
+            TypedValue(Type.smallIntegerArray, [
+              for (final member in members) member.source,
+            ]),
+            TypedValue(Type.textArray, [
+              for (final member in members) member.membershipId,
+            ]),
           ],
         );
       }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -157,54 +158,53 @@ class _SettingsCommandList extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: tt.sectionGap,
           children: [
-            FutureBuilder<String?>(
-              future: settingsCubit.tryGetCurrentAccountSeed(),
-              builder: (context, snapshot) {
-                final seed = snapshot.data;
-                return TenturaMenuGroup(
-                  title: l10n.settingsSectionAccount,
-                  children: [
-                    if (seed != null && seed.isNotEmpty)
-                      TenturaMenuTile(
-                        icon: Icons.remove_red_eye_outlined,
-                        title: l10n.showSeed,
-                        onTap: () async {
-                          if (context.mounted) {
-                            await ShowSeedDialog.show(context, seed: seed);
-                          }
-                        },
-                      ),
-                    TenturaMenuTile(
-                      icon: Icons.key_outlined,
-                      title: l10n.signInMethods,
-                      onTap: () => context.router.push(CredentialsRoute()),
-                    ),
-                    TenturaMenuTile(
-                      icon: Icons.notifications_outlined,
-                      title: l10n.notificationSettings,
-                      onTap: () => context.router.push(
-                        const NotificationSettingsRoute(),
-                      ),
-                    ),
-                    TenturaMenuTile(
-                      icon: Icons.alt_route_outlined,
-                      title: l10n.settingsRoutingMute,
-                      onTap: () =>
-                          context.router.push(const RoutingMuteRoute()),
-                    ),
-                    if (peopleTagsEnabled)
-                      TenturaMenuTile(
-                        key: const Key('settings.people_tags'),
-                        icon: Icons.sell_outlined,
-                        title: l10n.peopleTagsScreenTitle,
-                        onTap: () =>
-                            context.router.push(const PeopleTagsRoute()),
-                      ),
-                    const NoisyWallTile(),
-                    EmailDiscoverabilityControl(l10n: l10n),
-                  ],
-                );
-              },
+            TenturaMenuGroup(
+              title: l10n.settingsSectionAccount,
+              children: [
+                FutureBuilder<String?>(
+                  future: settingsCubit.tryGetCurrentAccountSeed(),
+                  builder: (context, snapshot) {
+                    final seed = snapshot.data;
+                    if (seed == null || seed.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return TenturaMenuTile(
+                      icon: Icons.remove_red_eye_outlined,
+                      title: l10n.showSeed,
+                      onTap: () async {
+                        if (context.mounted) {
+                          await ShowSeedDialog.show(context, seed: seed);
+                        }
+                      },
+                    );
+                  },
+                ),
+                TenturaMenuTile(
+                  icon: Icons.key_outlined,
+                  title: l10n.signInsAndAccess,
+                  onTap: () => context.router.push(CredentialsRoute()),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.notifications_outlined,
+                  title: l10n.notificationSettings,
+                  onTap: () =>
+                      context.router.push(const NotificationSettingsRoute()),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.alt_route_outlined,
+                  title: l10n.settingsRoutingMute,
+                  onTap: () => context.router.push(const RoutingMuteRoute()),
+                ),
+                if (peopleTagsEnabled)
+                  TenturaMenuTile(
+                    key: const Key('settings.people_tags'),
+                    icon: Icons.sell_outlined,
+                    title: l10n.peopleTagsScreenTitle,
+                    onTap: () => context.router.push(const PeopleTagsRoute()),
+                  ),
+                const NoisyWallTile(),
+                EmailDiscoverabilityControl(l10n: l10n),
+              ],
             ),
             TenturaMenuGroup(
               title: l10n.settingsSectionApp,
@@ -221,6 +221,20 @@ class _SettingsCommandList extends StatelessWidget {
                     opensPage: false,
                     onTap: () => settingsCubit.setIntroEnabled(true),
                   ),
+                TenturaMenuTile(
+                  icon: Icons.privacy_tip_outlined,
+                  title: l10n.settingsPrivacyPolicy,
+                  onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
+                    serverAbsoluteUri(kPathPrivacyPolicy),
+                  ),
+                ),
+                TenturaMenuTile(
+                  icon: Icons.description_outlined,
+                  title: l10n.settingsAiAssistantTerms,
+                  onTap: () => GetIt.I<PlatformRepositoryPort>().launchUserLink(
+                    serverAbsoluteUri(kPathAiAssistantTerms),
+                  ),
+                ),
                 const ResetCountersButton(),
                 if (isDebugRevealed)
                   TenturaMenuTile(

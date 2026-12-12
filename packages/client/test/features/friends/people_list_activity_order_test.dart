@@ -244,12 +244,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.text(
-          l10n.friendsPeopleNewReasonTrusted(l10n.relativeTimeDaysAgo(5)),
-        ),
-        findsOneWidget,
+      final trustedSubtitle = l10n.friendsPeopleNewReasonTrusted(
+        l10n.relativeTimeDaysAgo(5),
       );
+      expect(trustedSubtitle, startsWith('Вы доверяете'));
+      expect(trustedSubtitle, isNot(contains('доверились')));
+      expect(find.text(trustedSubtitle), findsOneWidget);
       expect(find.text('Дмитрий'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

@@ -1,3 +1,6 @@
+// The HTML parser is resolved by the Flutter workspace for this test.
+// ignore: depend_on_referenced_packages
+import 'package:html/parser.dart' as html;
 import 'package:test/test.dart';
 
 import 'package:tentura_server/data/service/email/templates/email_template_renderer.dart';
@@ -15,6 +18,40 @@ void main() {
     unsubscribeUrl: 'https://t.example/email/unsubscribe?token=tok',
     managePrefsUrl: 'https://t.example/#/notifications',
   );
+
+  group('Email footer privacy link', () {
+    const digest = EmailDigestContent(
+      sections: [
+        EmailDigestSection(
+          heading: 'Waiting on you',
+          entries: [
+            EmailDigestLine(
+              text: 'Review the plan',
+              url: 'https://t.example/a',
+            ),
+          ],
+        ),
+      ],
+      unsubscribeUrl: 'https://t.example/email/unsubscribe?token=digest',
+      managePrefsUrl: 'https://t.example/#/notifications',
+    );
+    for (final locale in ['en', 'ru']) {
+      test('notification in $locale links to privacy in both MIME parts', () {
+        _expectPrivacyFooter(
+          renderer.renderNotification(content: notification, locale: locale),
+          manage: notification.managePrefsUrl,
+          unsubscribe: notification.unsubscribeUrl,
+        );
+      });
+      test('digest in $locale links to privacy in both MIME parts', () {
+        _expectPrivacyFooter(
+          renderer.renderDigest(content: digest, locale: locale),
+          manage: digest.managePrefsUrl,
+          unsubscribe: digest.unsubscribeUrl,
+        );
+      });
+    }
+  });
 
   group('renderNotification', () {
     test('subject is the item title; html + text carry body and link', () {
@@ -78,4 +115,44 @@ void main() {
       expect(r.text, contains('- Ask A'));
     });
   });
+}
+
+void _expectPrivacyFooter(
+  RenderedEmail email, {
+  required String manage,
+  required String unsubscribe,
+}) {
+  final document = html.parseFragment(email.html);
+  final separator = document.querySelector('hr');
+  expect(separator, isNotNull, reason: 'the body ends at the footer separator');
+  final links = <String>[];
+  for (
+    var element = separator!.nextElementSibling;
+    element != null;
+    element = element.nextElementSibling
+  ) {
+    links.addAll(
+      element
+          .querySelectorAll('a[href]')
+          .where((link) => link.text.trim().isNotEmpty)
+          .map((link) => link.attributes['href']!),
+    );
+  }
+  expect(links, containsAll([manage, unsubscribe]));
+  final privacyLinks = links.where((href) {
+    final uri = Uri.tryParse(href);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.path == '/privacy';
+  });
+  expect(
+    privacyLinks,
+    hasLength(1),
+    reason: 'an absolute privacy link alongside Manage and Unsubscribe',
+  );
+  final textFooter = email.text.trim().split(RegExp(r'\n\s*\n')).last;
+  expect(textFooter, contains(manage));
+  expect(textFooter, contains(unsubscribe));
+  expect(textFooter, contains(privacyLinks.single));
 }

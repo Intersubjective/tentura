@@ -187,6 +187,28 @@ class SyntheticShardsTest(unittest.TestCase):
         # pg-tagged files run standalone; the heaviest is printed first.
         self.assertEqual(listed[0], "test/heavy_test.dart")
 
+    def test_font_loading_through_a_local_helper_keeps_a_file_standalone(self):
+        # A helper that registers a font leaks it to every later file in the
+        # bundle's isolate, whether the test calls the loader or the helper.
+        support = self.pkg / "test" / "support"
+        support.mkdir(parents=True, exist_ok=True)
+        (support / "fonts.dart").write_text(
+            "Future<void> loadBundledBodyFont() async {}\n")
+        (support / "probe.dart").write_text(
+            "import 'fonts.dart';\nFuture<void> phone() => loadBundledBodyFont();\n")
+        (support / "plain.dart").write_text("int answer() => 42;\n")
+        cases = {
+            "test/f/direct_test.dart": "import '../support/probe.dart';",
+            "test/f/nested_test.dart": "import 'package:x/x.dart';\nimport '../support/probe.dart' as p;",
+            "test/f/plain_test.dart": "import '../support/plain.dart';",
+        }
+        for rel, body in cases.items():
+            (self.pkg / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.pkg / rel).write_text(body + "\nvoid main() {}\n")
+        listed = run_select(self.pkg, ".", "--chunks", "1", "test/f", script=BUNDLES)
+        standalone = sorted(e for e in listed if "_bundle" not in e)
+        self.assertEqual(standalone, ["test/f/direct_test.dart", "test/f/nested_test.dart"])
+
     def test_pack_is_longest_first_onto_the_lightest(self):
         shards, loads = pack({"a": 5, "b": 4, "c": 3, "d": 3}, 2)
         self.assertEqual(shards, [["a", "d"], ["b", "c"]])

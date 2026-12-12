@@ -84,3 +84,26 @@ extension SentrySpanOrdering on SentrySpan {
       !startTimestamp.isBefore(other.startTimestamp) &&
       !endTimestamp!.isAfter(other.endTimestamp!);
 }
+
+/// Captures error and message events in-process without sending envelopes.
+final class SentryEventCapture {
+  final events = <SentryEvent>[];
+
+  Future<void> start() async {
+    await Sentry.close();
+    events.clear();
+    await Sentry.init((options) {
+      options
+        ..dsn = 'https://public@o123.ingest.sentry.io/1'
+        // Surface failures in test callbacks.
+        // ignore: invalid_use_of_internal_member
+        ..automatedTestMode = true
+        ..beforeSend = (event, hint) {
+          events.add(event);
+          return null;
+        };
+    });
+  }
+
+  Future<void> stop() => Sentry.close();
+}

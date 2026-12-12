@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:injectable/injectable.dart';
+import 'package:synchronized/synchronized.dart';
 
 import 'package:tentura_root/domain/entity/localizable.dart';
 import 'package:tentura/domain/exception/credential_exception.dart';
@@ -7,6 +8,7 @@ import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 
+import '../../domain/entity/agent_grant.dart';
 import '../../domain/use_case/credentials_case.dart';
 import 'credentials_state.dart';
 
@@ -27,6 +29,7 @@ class CredentialsCubit extends Cubit<CredentialsState> {
   final CredentialsCase _case;
   final PlatformRepositoryPort _platformRepository;
   final UiEffectPort _effects;
+  final _grantLock = Lock();
 
   void _emitSnackError(Object error) {
     _effects.emit(ShowError(error));
@@ -43,6 +46,13 @@ class CredentialsCubit extends Cubit<CredentialsState> {
   }
 
   Future<void> fetch() async {
+    await Future.wait([
+      _fetchCredentials(),
+      _grantLock.synchronized(_fetchAgentGrants),
+    ]);
+  }
+
+  Future<void> _fetchCredentials() async {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       final credentials = await _case.fetch();
@@ -58,11 +68,103 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     }
   }
 
+  Future<void> _fetchAgentGrants() async {
+    if (isClosed) return;
+    try {
+      final grants = await _case.fetchAgentGrants();
+      if (!isClosed) {
+        emit(state.copyWith(agentGrants: List.unmodifiable(grants)));
+      }
+    } on Object catch (error) {
+      if (!isClosed) _effects.emit(ShowError(error));
+    }
+  }
+
+  Future<bool> disableGrantScope(String id, String scope) => _updateGrant(
+    id,
+    (grant) => grant.copyWith(
+      scopes: grant.scopes.where((value) => value != scope).toList(),
+    ),
+  );
+
+  Future<bool> setGrantConfirmation(String id, AgentConfirmMode mode) =>
+      _updateGrant(
+        id,
+        (grant) => grant.copyWith.policy(confirmMode: mode),
+      );
+
+  Future<bool> setGrantAdmission(String id, AgentAdmissionMode mode) =>
+      _updateGrant(
+        id,
+        (grant) => grant.copyWith.policy(admissionMode: mode),
+      );
+
+  Future<bool> setGrantBudget(String id, int? budget) => _updateGrant(
+    id,
+    (grant) => grant.copyWith.policy(dailyOutwardBudget: budget),
+  );
+
+  Future<bool> _updateGrant(
+    String id,
+    AgentGrant Function(AgentGrant) change,
+  ) => _mutateGrant(id, (grant) async {
+    final updated = change(grant);
+    if (updated == grant) return;
+    try {
+      await _case.updateAgentGrant(updated);
+    } finally {
+      // Both a successful edit and a stale rejection require a fresh version.
+      await _fetchAgentGrants();
+    }
+  });
+
+  Future<bool> revokeAgentGrant(String id) => _mutateGrant(id, (grant) async {
+    await _case.revokeAgentGrant(id);
+    _replaceGrant(grant.copyWith(revoked: true));
+    await _fetchAgentGrants();
+  });
+
+  Future<bool> _mutateGrant(
+    String id,
+    Future<void> Function(AgentGrant) mutate,
+  ) async {
+    if (state.isUpdatingGrant) return false;
+    emit(state.copyWith(isUpdatingGrant: true));
+    try {
+      return await _grantLock.synchronized(() async {
+        final grant = state.agentGrants
+            ?.where((grant) => grant.id == id)
+            .firstOrNull;
+        if (isClosed || grant == null || grant.revoked) return false;
+        await mutate(grant);
+        return true;
+      });
+    } on Object catch (error) {
+      if (!isClosed) _effects.emit(ShowError(error));
+      return false;
+    } finally {
+      if (!isClosed) emit(state.copyWith(isUpdatingGrant: false));
+    }
+  }
+
+  void _replaceGrant(AgentGrant updated) {
+    final grants = state.agentGrants;
+    if (isClosed || grants == null) return;
+    emit(
+      state.copyWith(
+        agentGrants: List.unmodifiable([
+          for (final grant in grants)
+            if (grant.id == updated.id) updated else grant,
+        ]),
+      ),
+    );
+  }
+
   Future<void> remove(String id) async {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       await _case.remove(id);
-      await fetch();
+      await _fetchCredentials();
     } catch (e) {
       _emitSnackError(_case.mapRemoveError(e));
     }
@@ -73,7 +175,7 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       final seed = await _case.linkRecoverySeed();
-      await fetch();
+      await _fetchCredentials();
       _emitSnackMessage(const CredentialLinkedMessage('seed'));
       return seed;
     } catch (e) {
@@ -86,7 +188,7 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       await _case.linkGoogleNative();
-      await fetch();
+      await _fetchCredentials();
       _emitSnackMessage(const CredentialLinkedMessage('google'));
     } catch (e) {
       _emitSnackError(_case.mapLinkError(e));
@@ -115,7 +217,7 @@ class CredentialsCubit extends Cubit<CredentialsState> {
   }
 
   void notifyLinkedFromRedirect(String method) {
-    unawaited(fetch());
+    unawaited(_fetchCredentials());
     _emitSnackMessage(CredentialLinkedMessage(method));
   }
 }

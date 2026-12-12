@@ -26,6 +26,8 @@ One conversation inside the workspace is a **thread** / **тема**; the built-
 
 **Chat** (`labelBeaconTabChat` / «Чат») is the sanctioned **short tab-label form** of the discussion workspace on request detail — not a separate product noun. Keep **discussion** / **обсуждение** as the general workspace noun everywhere else (admission copy, push, sheets, `docs/features/beacon_room.md`).
 
+**Recovery key** / **ключ восстановления** (natural Russian inflections: «ключа восстановления», «ключу восстановления», …) is the user-facing name for the ed25519 device credential used to recover or add a sign-in method. English copy stays **recovery seed** / **seed** where it already does. Internal identifiers (`seed`, `linkSeed`, `ShowSeedDialog`, ARB keys `*Seed*`) are unchanged.
+
 ## Forbidden
 
 - `Request` domain entity, `request` table, `RequestRepository`, `/request/*` routes, `features/request_*` module.

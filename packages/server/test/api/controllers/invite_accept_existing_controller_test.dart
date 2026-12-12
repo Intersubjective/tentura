@@ -10,6 +10,8 @@ import 'package:tentura_server/api/controllers/invite_accept_existing_controller
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../domain/use_case/invitation_case_mocks.mocks.dart';
@@ -62,15 +64,21 @@ void main() {
     );
   }
 
-  Request request({String code = 'Iabc', String? userId = 'Ujoiner'}) =>
-      Request(
-        'POST',
-        Uri.parse('http://localhost/api/v2/invite/$code/accept-as-existing'),
-        context: {
-          'shelf_router/params': {'code': code},
-          if (userId != null) kContextJwtKey: JwtEntity(sub: userId),
-        },
-      );
+  Request request({
+    String code = 'Iabc',
+    String? userId = 'Ujoiner',
+    Map<String, String>? headers,
+    String? body,
+  }) => Request(
+    'POST',
+    headers: headers,
+    body: body,
+    Uri.parse('http://localhost/api/v2/invite/$code/accept-as-existing'),
+    context: {
+      'shelf_router/params': {'code': code},
+      if (userId != null) kContextJwtKey: JwtEntity(sub: userId),
+    },
+  );
 
   test('400 without an invite code', () async {
     final r = await controller.handler(request(code: ''));
@@ -150,23 +158,92 @@ void main() {
     expect(log.records, isEmpty);
   });
 
-  test('500 on an unexpected error, logged first', () async {
-    final error = StateError('db down');
-    when(
-      invitationRepo.getById(invitationId: anyNamed('invitationId')),
-    ).thenThrow(error);
-    final log = LogCapture('InviteAcceptExistingController');
-    addTearDown(log.cancel);
+  for (final busyAtWrite in [false, true]) {
+    final stage = busyAtWrite ? 'the write' : 'the first invite lookup';
+    test(
+      'acceptance admission refusal at $stage advises retry without replaying the operation',
+      () async {
+        final refusal = ConstellationException(
+          constellationCode: ConstellationExceptionCode.retryLater,
+          retryAfter: const Duration(seconds: 2),
+        );
+        final available = invitation();
+        var lookups = 0;
+        var writes = 0;
+        // A replay would proceed past the injected refusal. This catches
+        // restarting the acceptance and retrying the write within it.
+        when(
+          invitationRepo.getById(invitationId: 'Iabc'),
+        ).thenAnswer((_) async {
+          if (++lookups == 1 && !busyAtWrite) throw refusal;
+          return available;
+        });
+        when(
+          userRepo.bindMutual(
+            invitationId: 'Iabc',
+            userId: 'Ujoiner',
+          ),
+        ).thenAnswer((_) async {
+          if (++writes == 1 && busyAtWrite) throw refusal;
+          return false;
+        });
+        final log = LogCapture('InviteAcceptExistingController');
+        addTearDown(log.cancel);
 
-    final r = await controller.handler(request());
+        final response = await controller.handler(request());
 
-    expect(r.statusCode, 500);
-    expect(await r.readAsString(), 'Internal Server Error');
-    expect(log.records, hasLength(1));
-    final record = log.records.single;
-    expect(record.level, Level.SEVERE);
-    expect(record.message, 'invite.acceptExisting failed');
-    expect(record.error, same(error));
-    expect(record.stackTrace, isNotNull);
-  });
+        expect(
+          (
+            response.statusCode,
+            response.headers['retry-after'],
+            lookups,
+            writes,
+            log.records.where((r) => r.level >= Level.SEVERE).length,
+          ),
+          (503, '2', 1, busyAtWrite ? 1 : 0, 0),
+        );
+      },
+    );
+  }
+
+  test(
+    'acceptance unexpected fault returns 500 and logs without request secrets',
+    () async {
+      final error = StateError('db down');
+      when(
+        invitationRepo.getById(invitationId: anyNamed('invitationId')),
+      ).thenThrow(error);
+      final log = LogCapture('InviteAcceptExistingController');
+      addTearDown(log.cancel);
+
+      final r = await controller.handler(
+        request(
+          code: 'Iprivateinvite',
+          body: '{"displayName":"Private Display Name"}',
+          headers: {
+            'cookie': '__Host-tentura_session=private-session-value',
+            'authorization': 'Bearer private-bearer-value',
+          },
+        ),
+      );
+
+      expect(r.statusCode, 500);
+      expect(await r.readAsString(), 'Internal Server Error');
+      expect(log.records, hasLength(1));
+      final record = log.records.single;
+      expect(record.level, Level.SEVERE);
+      expect(record.message, 'invite.acceptExisting failed');
+      expect(record.error, same(error));
+      expect(record.stackTrace, isNotNull);
+      final logged = logRecordText(record);
+      for (final secret in [
+        'Iprivateinvite',
+        'Private Display Name',
+        'private-session-value',
+        'private-bearer-value',
+      ]) {
+        expect(logged, isNot(contains(secret)));
+      }
+    },
+  );
 }

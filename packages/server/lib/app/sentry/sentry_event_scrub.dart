@@ -7,6 +7,9 @@ const _scrubbedHeaderKeys = {
   'authorization',
   'cookie',
   'set-cookie',
+  'forwarded',
+  'x-forwarded-for',
+  'x-real-ip',
 };
 
 final _privatePersonOperation = RegExp(
@@ -46,7 +49,16 @@ SentryEvent? scrubAndFilterSentryEvent(SentryEvent event, Hint hint) {
   if (isBenignSentryEvent(event, hint)) {
     return null;
   }
-  return _scrubEvent(event);
+  _scrubEvent(event);
+  return event;
+}
+
+SentryTransaction scrubSentryTransaction(
+  SentryTransaction transaction,
+  Hint _,
+) {
+  _scrubEvent(transaction);
+  return transaction;
 }
 
 ServerException? _postgresError(SentryEvent event) {
@@ -63,6 +75,12 @@ ServerException? _postgresError(SentryEvent event) {
 
 SentryEvent _scrubPostgresEvent(SentryEvent event, ServerException error) {
   final operation = event.tags?['graphql.operation'];
+  final accountId = event.user?.id;
+  final acceptHeaders = {
+    for (final header
+        in event.request?.headers.entries ?? const <MapEntry<String, String>>[])
+      if (header.key.toLowerCase() == 'accept') 'accept': header.value,
+  };
   final diagnostics = [
     'PostgreSQL error',
     if (error.code case final code?) 'SQLSTATE=$code',
@@ -83,6 +101,10 @@ SentryEvent _scrubPostgresEvent(SentryEvent event, ServerException error) {
     level: event.level,
     transaction: event.transaction,
     throwable: error,
+    user: accountId == null ? null : SentryUser(id: accountId),
+    request: acceptHeaders.isEmpty
+        ? null
+        : SentryRequest(headers: acceptHeaders),
     tags: {'graphql.operation': ?operation},
     exceptions: [
       SentryException(
@@ -93,7 +115,7 @@ SentryEvent _scrubPostgresEvent(SentryEvent event, ServerException error) {
   );
 }
 
-SentryEvent _scrubEvent(SentryEvent event) {
+void _scrubEvent(SentryEvent event) {
   final request = event.request;
   if (request != null) {
     event.request = _scrubRequest(request);
@@ -104,34 +126,22 @@ SentryEvent _scrubEvent(SentryEvent event) {
     event.user = SentryUser(
       id: user.id,
       username: user.username,
-      email: user.email,
-      ipAddress: user.ipAddress,
     );
   }
-
-  return event;
 }
 
-SentryRequest _scrubRequest(SentryRequest request) {
-  final sanitizedHeaders = <String, String>{};
-  for (final entry in request.headers.entries) {
-    if (_scrubbedHeaderKeys.contains(entry.key.toLowerCase())) {
-      sanitizedHeaders[entry.key] = '[Filtered]';
-    } else {
-      sanitizedHeaders[entry.key] = entry.value;
-    }
-  }
-
-  return SentryRequest(
-    url: request.url,
-    method: request.method,
-    queryString: request.queryString,
-    fragment: request.fragment,
-    apiTarget: request.apiTarget,
-    headers: sanitizedHeaders,
-    env: request.env,
-  );
-}
+SentryRequest _scrubRequest(SentryRequest request) => SentryRequest(
+  url: request.url,
+  method: request.method,
+  queryString: request.queryString,
+  fragment: request.fragment,
+  apiTarget: request.apiTarget,
+  headers: sanitizeHttpHeaders(request.headers),
+  env: {
+    for (final entry in request.env.entries)
+      if (entry.key.toUpperCase() != 'REMOTE_ADDR') entry.key: entry.value,
+  },
+);
 
 Map<String, String> sanitizeHttpHeaders(Map<String, String> headers) {
   final sanitized = <String, String>{};
@@ -155,16 +165,4 @@ final class SentryRequestEventProcessor implements EventProcessor {
   SentryEvent? apply(SentryEvent event, Hint hint) {
     return event..request = event.request ?? request;
   }
-}
-
-String? clientIpFromHeaders(Map<String, String> headers) {
-  final forwarded = headers['x-forwarded-for'] ?? headers['X-Forwarded-For'];
-  if (forwarded != null && forwarded.isNotEmpty) {
-    return forwarded.split(',').first.trim();
-  }
-  final realIp = headers['x-real-ip'] ?? headers['X-Real-Ip'];
-  if (realIp != null && realIp.isNotEmpty) {
-    return realIp;
-  }
-  return null;
 }

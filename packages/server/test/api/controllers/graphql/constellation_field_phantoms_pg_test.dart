@@ -22,6 +22,7 @@ import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
+import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -292,6 +293,32 @@ Future<void> main() async {
         expect(_phantoms(withoutEntries), isEmpty);
       });
     }
+
+    test(
+      '250 private entries under a raised cap leave 150 Field peer slots',
+      () async {
+        final candidates = await fixture.addPeerCandidates();
+        _expectPeerBudget(
+          await field(visiblePeers: candidates),
+          candidates,
+          400,
+        );
+        await insertAccountLimitOverride(
+          fixture.writer,
+          _owner,
+          phantomActiveCap: 300,
+        );
+        final ids = await fixture.addPhantoms(250);
+
+        final snapshot = await field(visiblePeers: candidates);
+
+        _expectPeerBudget(snapshot, candidates, 150);
+        expect(
+          _phantoms(snapshot),
+          unorderedEquals([for (final id in ids) containsPair('id', id)]),
+        );
+      },
+    );
 
     test(
       'private entries leave a Field with no real contacts or peer records',

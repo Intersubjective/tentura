@@ -1015,6 +1015,13 @@ Future<void> _withPeople(
         return {'phantomCreate': _addedPersonId};
       }
       return switch (call.operationName) {
+        'MyEffectiveLimits' => {
+          'myEffectiveLimits': {
+            '__typename': 'EffectiveLimits',
+            'activePhantomCap': kMaxActivePhantomsPerOwner,
+            'contactCheckDaily': 200,
+          },
+        },
         'PhantomCreateBatch' => {
           'phantomCreateBatch': {
             '__typename': 'PhantomImportResult',

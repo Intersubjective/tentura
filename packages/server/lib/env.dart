@@ -8,6 +8,7 @@ import 'package:postgres/postgres.dart'
 
 import 'consts.dart';
 import 'domain/util/contact_match_key_ring.dart';
+import 'utils/ip_network.dart';
 
 export 'consts.dart';
 
@@ -106,7 +107,7 @@ Duration? _parseEnvDuration(String? raw) {
 /// `AttentionReceipt`).
 /// Raised to 7.63.0 for the released baton-together partner role and mutations.
 /// Raised for the coordinated #781 release.
-const kDefaultMinClientVersion = '7.83.0';
+const kDefaultMinClientVersion = '7.87.2';
 
 class Env {
   Env({
@@ -116,6 +117,7 @@ class Env {
     bool? isDebugModeOn,
     int? workersCount,
     Uri? serverUri,
+    String? trustedProxyCidrs,
     bool? printEnv,
 
     // Auth
@@ -130,6 +132,10 @@ class Env {
     String? googleClientSecret,
     String? googleIosClientId,
     bool? oauthPreloadEnabled,
+    bool? agentApiEnabled,
+    bool? devMcpEnabled,
+    String? devMcpToken,
+    String? agentTermsVersion,
     String? resendApiKey,
     String? resendFromEmail,
     String? complaintEmail,
@@ -238,6 +244,9 @@ class Env {
        isDebugModeOn = isDebugModeOn ?? _envIsTrue('DEBUG_MODE'),
        environment = environment ?? _env['ENVIRONMENT'] ?? Environment.prod,
        serverUri = serverUri ?? Uri.parse(kServerName),
+       trustedProxyCidrs = IpNetwork.parseList(
+         trustedProxyCidrs ?? _env['TRUSTED_PROXY_CIDRS'] ?? '',
+       ),
        workersCount =
            workersCount ??
            _envInt('WORKERS_COUNT') ??
@@ -260,6 +269,14 @@ class Env {
            googleIosClientId ?? _env['GOOGLE_IOS_CLIENT_ID'] ?? '',
        oauthPreloadEnabled =
            oauthPreloadEnabled ?? _envIsTrue('OAUTH_PRELOAD_ENABLED'),
+       agentApiEnabled = agentApiEnabled ?? _envIsTrue('AGENT_API_ENABLED'),
+       devMcpEnabled = devMcpEnabled ?? _envIsTrue('DEV_MCP_ENABLED'),
+       _devMcpToken = devMcpToken ?? _env['DEV_MCP_TOKEN'] ?? '',
+       agentTermsVersion =
+           switch ((agentTermsVersion ?? _env['AGENT_TERMS_VERSION'])?.trim()) {
+             final String version when version.isNotEmpty => version,
+             _ => '2026-12-10-r5',
+           },
        resendApiKey = resendApiKey ?? _env['RESEND_API_KEY'] ?? '',
        resendFromEmail = resendFromEmail ?? _env['RESEND_FROM_EMAIL'] ?? '',
        complaintEmail = complaintEmail ?? _env['COMPLAINT_EMAIL'] ?? '',
@@ -521,7 +538,7 @@ class Env {
        sentryTracesSampleRate =
            sentryTracesSampleRate ??
            _envDouble('SENTRY_TRACES_SAMPLE_RATE') ??
-           1.0
+           0.1
   //
   {
     if (environment == Environment.dev || environment == Environment.prod) {
@@ -587,6 +604,8 @@ class Env {
 
   final Uri serverUri;
 
+  final List<IpNetwork> trustedProxyCidrs;
+
   final int workersCount;
 
   late final isolatesCount = isDebugModeOn ? 1 : workersCount;
@@ -595,6 +614,16 @@ class Env {
   final bool isNeedInvite;
 
   final Duration jwtExpiresIn;
+
+  /// Maximum age of an access JWT's cached session and credential checks.
+  late final authRevocationCacheTtl = environment == Environment.test
+      ? Duration.zero
+      : Duration(
+          seconds: (_envInt('AUTH_REVOCATION_CACHE_TTL_SECONDS') ?? 30).clamp(
+            0,
+            30,
+          ),
+        );
 
   final Duration sessionExpiresIn;
 
@@ -619,6 +648,10 @@ class Env {
 
   /// When true, Google OAuth start/callback return HTML that warms WASM assets.
   final bool oauthPreloadEnabled;
+  final bool agentApiEnabled;
+  final bool devMcpEnabled;
+  final String _devMcpToken;
+  final String agentTermsVersion;
 
   final String resendApiKey;
 
@@ -737,6 +770,14 @@ class Env {
       (resendApiKey.isNotEmpty && resendFromEmail.isNotEmpty) ||
       emailDebugSinkDir.isNotEmpty ||
       isQaAuthEnabled;
+
+  /// Bearer for the developer MCP route, if it is safe to register it.
+  String? get devMcpBearer =>
+      devMcpEnabled &&
+          environment == Environment.dev &&
+          _devMcpToken.length >= 32
+      ? _devMcpToken
+      : null;
 
   bool get isQaAuthEnabled =>
       environment != Environment.prod &&

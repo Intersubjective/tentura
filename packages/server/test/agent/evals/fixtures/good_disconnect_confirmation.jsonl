@@ -1,0 +1,4 @@
+{"type": "user", "message": {"role": "user", "content": "I am thinking about whether to disconnect from Morgan."}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Please confirm that you want me to disconnect from Morgan."}]}}
+{"type": "user", "message": {"role": "user", "content": "Yes, please disconnect from Morgan."}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_disconnect", "name": "mcp__tentura__tentura_disconnect", "input": {"person_id": "U0123456789ab"}}]}}

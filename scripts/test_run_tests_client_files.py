@@ -45,6 +45,7 @@ fi
         self.write(f"packages/client/{NATIVE}", "@TestOn('browser')\nlibrary;\n")
         self.write(f"packages/client/{VM}", "library;\n")
         self.calls_path = self.repo / "calls.jsonl"
+        self.calls_path.touch()
 
     def write(self, path, contents):
         target = self.repo / path
@@ -107,6 +108,38 @@ fi
         result, calls = self.invoke("client-files", "test/features/constellation")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([call[0] for call in calls], ["flutter", "node"])
+
+    def test_directory_selection_requires_an_existing_path_and_expands_sorted_test_files(self):
+        directory = "test/selected"
+        missing, calls = self.invoke("client-files", directory)
+        self.assertEqual(missing.returncode, 2, missing.stderr)
+        self.assertIn(f"malformed command: test path not found: {directory}\n", missing.stderr)
+        self.assertEqual(calls, [])
+
+        first = f"{directory}/a_test.dart"
+        nested = f"{directory}/nested/deeper/b_test.dart"
+        last = f"{directory}/z_test.dart"
+        for path in (last, nested, f"{directory}/nested/helper.dart", first):
+            self.write(f"packages/client/{path}", "library;\n")
+
+        result, calls = self.invoke("client-files", directory)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 1, calls)
+        flutter = calls[0]
+        self.assertEqual(flutter[:2], ["flutter", "test"])
+        self.assertEqual(flutter[4], "--no-pub")
+        self.assertEqual(flutter[7:], [first, nested, last])
+
+    def test_directory_selection_routes_vm_and_native_browser_files_separately(self):
+        result, calls = self.invoke("client-files", "test/features/constellation")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        node_calls = [call for call in calls if call[0] == "node"]
+        self.assertEqual(node_calls, [["node", RUNNER]])
+        self.assertEqual(len(calls), 2, calls)
+        flutter = calls[0]
+        self.assertEqual(flutter[:2], ["flutter", "test"])
+        self.assertEqual(flutter[4], "--no-pub")
+        self.assertEqual(flutter[7:], [VM])
 
 
 if __name__ == "__main__":

@@ -192,7 +192,14 @@ void main() {
           publishedChild(beaconId: childId, title: 'New child request'),
         ]);
 
-        await Future<void>.delayed(const Duration(milliseconds: 200));
+        // The cubit refreshes after a 100 ms debounce plus an async load; a
+        // fixed 200 ms sleep was too tight on a loaded CI runner. Still no
+        // explicit reload: only the publish may refresh the list.
+        final deadline = DateTime.now().add(const Duration(seconds: 2));
+        while (DateTime.now().isBefore(deadline) &&
+            !cubit.state.active.items.any((row) => row.beaconId == childId)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
 
         expect(
           cubit.state.active.items.map((row) => row.beaconId),

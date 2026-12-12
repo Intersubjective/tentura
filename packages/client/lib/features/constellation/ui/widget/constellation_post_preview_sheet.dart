@@ -71,14 +71,12 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
               post,
               RelativeTimestampTicker.now(),
             ),
-            builder: (context, label) {
-              if (label.isEmpty) return const SizedBox.shrink();
-              return Text(
-                label,
+            builder: (context, metadata) {
+              if (metadata.isEmpty) return const SizedBox.shrink();
+              return TenturaStatusText(
+                metadata.label,
                 key: const Key('constellation.post_preview.lifetime'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+                tone: metadata.tone,
               );
             },
           ),

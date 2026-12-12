@@ -84,6 +84,9 @@ Exception mapRemoteFailure(Object? error) {
   if (error is SessionAuthRejectedException) {
     return error;
   }
+  if (error is HttpResponseEmptyException) {
+    return _mapHttpResponseEmpty(error);
+  }
   if (error is SessionHttpException) {
     if (error.statusCode == 401 || error.statusCode == 403) {
       return const AuthSessionLostException();
@@ -137,8 +140,13 @@ Exception mapRemoteFailure(Object? error) {
     }
   }
   // The response body could not be parsed as a GraphQL response (e.g. an HTML
-  // error page). The server still answered — surface what we can.
+  // error page). The server still answered — surface what we can. A zero-byte
+  // body that slipped past the HTTP client guard still decodes as an unexpected
+  // end of input and is treated like connectivity loss, not malformed text.
   if (error is gql.ResponseFormatException) {
+    if (_isEmptyBodyFormatFailure(error.originalException)) {
+      return const ConnectionUplinkException();
+    }
     return _remoteApiOrUnknown(
       '$_malformedResponsePrefix${error.originalException ?? error}',
     );
@@ -196,6 +204,10 @@ bool isTransientRemoteFailure(Object? error) {
   if (error is TimeoutException) {
     return true;
   }
+  if (error is HttpResponseEmptyException) {
+    final status = error.statusCode;
+    return (status >= 200 && status < 300) || _isTransientStatus(status);
+  }
   if (error is SessionHttpException) {
     return _isTransientStatus(error.statusCode);
   }
@@ -237,6 +249,26 @@ bool _looksLikeConnectivityFailure(String message) {
     'os error',
   ];
   return markers.any(message.contains);
+}
+
+Exception _mapHttpResponseEmpty(HttpResponseEmptyException error) {
+  final status = error.statusCode;
+  if (status == 401 || status == 403) {
+    return const AuthSessionLostException();
+  }
+  if (status >= 200 && status < 300) {
+    return const ConnectionUplinkException();
+  }
+  return ServerStatusException(status);
+}
+
+bool _isEmptyBodyFormatFailure(Object? original) {
+  if (original is FormatException) {
+    return original.offset == 0 &&
+        original.message.contains('Unexpected end of input');
+  }
+  final text = original?.toString() ?? '';
+  return text.contains('Unexpected end of input (at character 1)');
 }
 
 /// Maps a gql [ServerException] to a domain exception, or returns `null` when

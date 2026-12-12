@@ -1,0 +1,473 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gql/ast.dart';
+import 'package:gql/language.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+// Redirect the federated path provider to this test's temporary app directory.
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+// The federated plugin provides an in-memory backend for widget tests.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+// Keep the same platform store when the test restarts the app.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'package:tentura/app/di/di_current.config.dart';
+import 'package:tentura/app/router/root_router.dart';
+import 'package:tentura/consts.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
+import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
+import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
+import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_handler.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../data/service/_session_account_test_harness.dart';
+import '../../support/phone_surface.dart';
+
+const credentialEmailAddress = 'owner@example.test';
+const grantId = '70e1679e-4e15-4f82-aab6-c720109efabf';
+// Deliberately opaque wire values: a client must echo what it read.
+const grantVersions = ['v-f41c', 'v-823a', 'v-b716', 'v-182d'];
+const retainedScope = 'tentura.read';
+const removableScope = 'discussions.read';
+const defaultPolicy = <String, Object?>{
+  'confirmMode': 'negative_only',
+  'admissionMode': 'any',
+  'dailyOutwardBudget': 9,
+};
+const _accountId = 'Uviewer000001';
+const _contactId = 'Ucontact00001';
+
+Finder accessSectionHeading(String title) => find.textContaining(
+  RegExp(
+    '^${RegExp.escape(title)}(?: · [0-9]+)?\$',
+    caseSensitive: false,
+  ),
+);
+
+Future<void> settleAccessScreen(WidgetTester tester) async {
+  // Advance route transitions without waiting for unrelated repeating
+  // animations elsewhere in the signed-in shell.
+  for (var frame = 0; frame < 20; frame++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(tester.takeException(), isNull);
+}
+
+Future<void> tapAccessControl(WidgetTester tester, Finder finder) async {
+  expect(finder, findsOneWidget);
+  await tester.ensureVisible(finder);
+  // ensureVisible only moves the scroll offset; lay the list out at the new
+  // offset so the tap lands on the control instead of its old position.
+  await tester.pump();
+  await tester.tap(finder);
+  await settleAccessScreen(tester);
+}
+
+void accessWidgetTest(
+  String description,
+  Future<void> Function(WidgetTester, AccessApp) body,
+) {
+  testWidgets(description, (tester) async {
+    await usePhoneSurface(tester);
+    tester.view
+      ..physicalSize = kPhoneSurface
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final app = AccessApp.create(tester);
+    await body(tester, app);
+  });
+}
+
+class AccessApp {
+  AccessApp._(this.tester, this.server);
+
+  factory AccessApp.create(WidgetTester tester) {
+    final dir = Directory.systemTemp.createTempSync(
+      'connected-assistants-test-',
+    );
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    final previousPreferences = SharedPreferencesAsyncPlatform.instance;
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    addTearDown(
+      () => SharedPreferencesAsyncPlatform.instance = previousPreferences,
+    );
+    final previousPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestDirectories(dir.path);
+    addTearDown(() => PathProviderPlatform.instance = previousPathProvider);
+    const location = MethodChannel('flutter.baseflow.com/geolocator');
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(location, (_) async => false);
+    addTearDown(() => messenger.setMockMethodCallHandler(location, null));
+    PackageInfo.setMockInitialValues(
+      appName: 'Tentura',
+      packageName: 'tentura',
+      version: '1.0.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
+    final app = AccessApp._(tester, GrantServer());
+    addTearDown(() => dir.deleteSync(recursive: true));
+    addTearDown(app.stop);
+    return app;
+  }
+
+  final WidgetTester tester;
+  final GrantServer server;
+  RootRouter? _router;
+  RootRouter get router => _router!;
+  bool _initialized = false;
+
+  Future<void> start({
+    String path = kPathSignInMethods,
+    Locale locale = const Locale('en'),
+    List<Map<String, Object?>> grants = const [],
+  }) async {
+    grants.forEach(server.addGrant);
+    await tester.runAsync(() async {
+      final getIt = GetIt.I;
+      _initialized = true;
+      getIt
+        ..registerSingleton<RealtimeSocketFactory>(NoopRealtimeSocketFactory())
+        ..skipDoubleRegistration = true;
+      try {
+        await http.runWithClient(
+          () => getIt
+              .init(environment: 'dev')
+              .timeout(const Duration(seconds: 15)),
+          () => MockClient((request) async => server.respond(request)),
+        );
+      } finally {
+        getIt.skipDoubleRegistration = false;
+      }
+      // Startup also fills the unrelated contact cache. Let it finish before
+      // any test can unmount and close the database.
+      final contacts = getIt<ContactsCase>();
+      if (contacts.nameOf(_contactId) == null) {
+        await contacts.changes
+            .firstWhere((_) => contacts.nameOf(_contactId) != null)
+            .timeout(const Duration(seconds: 5));
+      }
+      await contacts.refresh().timeout(const Duration(seconds: 5));
+      await getIt<SettingsCubit>().setIntroEnabled(false);
+      getIt.pushNewScope(
+        init: (scope) => scope.registerSingleton<CredentialsRepository>(
+          _SignInMethods(),
+        ),
+      );
+      _router = getIt<RootRouter>();
+    });
+    expect(GetIt.I<AuthCubit>().state.currentAccountId, _accountId);
+    final router = _router!;
+    await tester.pumpWidget(
+      MaterialApp.router(
+        locale: locale,
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        routerConfig: router.config(
+          deepLinkBuilder: (_) => DeepLink.path(path),
+          includePrefixMatches: false,
+        ),
+        builder: (context, child) => MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: GetIt.I<ScreenCubit>()),
+            BlocProvider.value(value: GetIt.I<AuthCubit>()),
+            BlocProvider.value(value: GetIt.I<SettingsCubit>()),
+            BlocProvider.value(value: GetIt.I<ProfileCubit>()),
+          ],
+          child: UiEffectHandler(
+            effects: GetIt.I<UiEffectPort>(),
+            child: TenturaResponsiveScope(child: child!),
+          ),
+        ),
+      ),
+    );
+    await settleAccessScreen(tester);
+  }
+
+  Future<void> stop() async {
+    if (!_initialized) return;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settleAccessScreen(tester);
+    await tester.runAsync(
+      () => GetIt.I.reset().timeout(const Duration(seconds: 10)),
+    );
+    SharedPreferences.resetStatic();
+    _initialized = false;
+    _router = null;
+  }
+}
+
+// Keep the existing REST-backed sign-in methods populated while exercising
+// assistant grants through the production DI graph and the HTTP fixture.
+class _SignInMethods extends Fake implements CredentialsRepository {
+  @override
+  Future<List<CredentialEntity>> fetchCredentials() async => const [
+    CredentialEntity(
+      id: 'email-credential',
+      type: CredentialTypes.emailOtp,
+      identifier: credentialEmailAddress,
+    ),
+  ];
+}
+
+class _TestDirectories extends PathProviderPlatform {
+  _TestDirectories(this.path);
+
+  final String path;
+
+  @override
+  Future<String> getTemporaryPath() async => path;
+
+  @override
+  Future<String> getApplicationDocumentsPath() async => path;
+}
+
+Map<String, Object?> assistantGrant({
+  String id = grantId,
+  String name = 'Claude',
+  bool verified = true,
+  bool revoked = false,
+  DateTime? lastUsed,
+  List<String> scopes = const [retainedScope, removableScope],
+}) => {
+  '__typename': 'AgentGrant',
+  'id': id,
+  'version': grantVersions.first,
+  'clientName': name,
+  'verified': verified,
+  'scopes': scopes,
+  'policy': {'__typename': 'AgentGrantPolicy', ...defaultPolicy},
+  'createdAt': '2026-01-01T12:00:00Z',
+  'lastUsedAt': lastUsed?.toUtc().toIso8601String(),
+  'revoked': revoked,
+  'revokedAt': revoked ? '2026-01-02T12:00:00Z' : null,
+};
+
+/// Fakes the HTTP peer of the real app's GraphQL client. Operation aliases
+/// and variable names are chosen by the app. Assertions use server arguments.
+class GrantServer {
+  final _grants = <Map<String, Object?>>[];
+  final updates = <Map<String, Object?>>[];
+  final revocations = <Object?>[];
+  int reads = 0;
+  int _revision = 0;
+
+  void editPolicyInAnotherTab(String id, Map<String, Object?> changes) {
+    final grant = _grants.singleWhere((grant) => grant['id'] == id);
+    _storePolicy(grant, {
+      ...(grant['policy']! as Map<String, Object?>),
+      ...changes,
+    });
+  }
+
+  void _storePolicy(Map<String, Object?> grant, Map<String, Object?> policy) {
+    grant['policy'] = {'__typename': 'AgentGrantPolicy', ...policy};
+    grant['version'] = grantVersions[++_revision];
+  }
+
+  void addGrant(Map<String, Object?> grant) {
+    _grants.add(Map.of(grant));
+  }
+
+  http.Response respond(http.Request request) {
+    final path = request.url.path;
+    if (path.endsWith('/session/access-token')) {
+      return _json({
+        'subject': _accountId,
+        'access_token': 'test-token',
+        'expires_in': 3600,
+      });
+    }
+    if (request.body.isEmpty) return _json({});
+
+    final payload = jsonDecode(request.body) as Map<String, dynamic>;
+    final document = parseString(payload['query'] as String);
+    final operation = document.definitions
+        .whereType<OperationDefinitionNode>()
+        .singleWhere((op) => op.name?.value == payload['operationName']);
+    final variables = (payload['variables'] as Map<String, dynamic>?) ?? {};
+    final fields = operation.selectionSet.selections.whereType<FieldNode>();
+    try {
+      return _json({
+        'data': {
+          for (final field in fields)
+            (field.alias?.value ??
+                field.name.value): field.name.value == 'myAgentGrants'
+                ? _selectGrantFields(
+                    _resolve(path, field, variables),
+                    field.selectionSet,
+                    document,
+                  )
+                : _resolve(path, field, variables),
+        },
+      });
+    } on _StaleGrantVersion {
+      return _json({
+        'data': null,
+        'errors': [
+          {'message': 'The grant has changed since it was read.'},
+        ],
+      });
+    }
+  }
+
+  // Return only fields the production query selects, so the fixture cannot
+  // hide a missing field in the GraphQL document or its generated mapper.
+  static Object? _selectGrantFields(
+    Object? result,
+    SelectionSetNode? selectionSet,
+    DocumentNode document,
+  ) {
+    final fragments = {
+      for (final fragment
+          in document.definitions.whereType<FragmentDefinitionNode>())
+        fragment.name.value: fragment.selectionSet,
+    };
+
+    Iterable<FieldNode> fields(SelectionSetNode set) sync* {
+      for (final selection in set.selections) {
+        switch (selection) {
+          case FieldNode():
+            yield selection;
+          case InlineFragmentNode():
+            yield* fields(selection.selectionSet);
+          case FragmentSpreadNode():
+            yield* fields(fragments[selection.name.value]!);
+        }
+      }
+    }
+
+    Object? select(Object? value, SelectionSetNode? set) {
+      if (set == null || value == null) return value;
+      if (value is List<Object?>) {
+        return [for (final item in value) select(item, set)];
+      }
+      final object = value as Map<String, Object?>;
+      return {
+        for (final field in fields(set))
+          (field.alias ?? field.name).value: select(
+            object[field.name.value],
+            field.selectionSet,
+          ),
+      };
+    }
+
+    return select(result, selectionSet);
+  }
+
+  Object? _resolve(String path, FieldNode field, Map<String, dynamic> vars) {
+    final name = field.name.value;
+    switch (name) {
+      case 'myAgentGrants':
+        expect(path, kPathGraphQLEndpointV2);
+        reads++;
+        return _grants;
+      case 'agentGrantUpdate':
+        expect(path, kPathGraphQLEndpointV2);
+        final args = _arguments(field, vars);
+        updates.add(args);
+        final grant = _grants.singleWhere((grant) => grant['id'] == args['id']);
+        if (args['version'] != grant['version']) {
+          throw const _StaleGrantVersion();
+        }
+        grant['scopes'] = args['scopes'];
+        _storePolicy(grant, args['policy']! as Map<String, Object?>);
+        return true;
+      case 'agentGrantRevoke':
+        expect(path, kPathGraphQLEndpointV2);
+        final id = _arguments(field, vars)['id'];
+        revocations.add(id);
+        _grants.singleWhere((grant) => grant['id'] == id)
+          ..['revoked'] = true
+          ..['revokedAt'] = DateTime.now().toUtc().toIso8601String();
+        return true;
+      case 'user_by_pk':
+        return {
+          '__typename': 'user',
+          'id': _accountId,
+          'created_at': '2026-01-01T12:00:00Z',
+          'display_name': 'Mira',
+          'handle': 'mira',
+          'description': '',
+          'my_vote': 0,
+          'trusts_viewer': false,
+          'is_mutual_friend': false,
+          'image': null,
+          'scores': <Object>[],
+          'user_presence': null,
+          'user_availability': null,
+        };
+      case 'myContacts':
+        return [
+          {
+            'subjectId': _contactId,
+            'contactName': 'A contact',
+            'updatedAt': '2026-01-01T12:00:00Z',
+          },
+        ];
+      case 'noisyWallEnabled':
+      case 'emailDiscoverability':
+        return false;
+      case 'liveObligationBeacons':
+        return <String>[];
+      case '__typename':
+        return path == kPathGraphQLEndpointV2 ? 'Query' : 'query_root';
+      default:
+        return null;
+    }
+  }
+
+  static Map<String, Object?> _arguments(
+    FieldNode field,
+    Map<String, dynamic> vars,
+  ) => {
+    for (final arg in field.arguments) arg.name.value: _value(arg.value, vars),
+  };
+
+  static Object? _value(ValueNode node, Map<String, dynamic> vars) =>
+      switch (node) {
+        VariableNode(:final name) => vars[name.value],
+        StringValueNode(:final value) => value,
+        IntValueNode(:final value) => int.parse(value),
+        NullValueNode() => null,
+        ListValueNode(:final values) => [
+          for (final item in values) _value(item, vars),
+        ],
+        ObjectValueNode(:final fields) => {
+          for (final field in fields)
+            field.name.value: _value(field.value, vars),
+        },
+        _ => throw StateError('Unexpected grant argument: ${node.runtimeType}'),
+      };
+
+  static http.Response _json(Map<String, Object?> payload) => http.Response(
+    jsonEncode(payload),
+    200,
+    headers: {'content-type': 'application/json'},
+  );
+}
+
+class _StaleGrantVersion implements Exception {
+  const _StaleGrantVersion();
+}

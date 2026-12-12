@@ -44,7 +44,7 @@ const _requestTitle = 'Garden day';
 const _postId = 'Bladder0001';
 const _postTitle = 'Who has a ladder?';
 
-/// A Post with three and a half hours left: «3 h left».
+/// A Post with three and a half hours left: «4 h left» (hour ceiling).
 const _postLeft = Duration(hours: 3, minutes: 30);
 
 BeaconFactCopyDestination _request() => (
@@ -214,7 +214,7 @@ void main() {
       expect(find.textContaining(_postTitle), findsOneWidget);
 
       final left = postRemainingLabel(l10n, _postLeft);
-      expect(left, '3 h left');
+      expect(left, '4 h left');
       expect(
         find.descendant(
           of: _rowOf(_postTitle),

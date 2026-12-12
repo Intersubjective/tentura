@@ -1,10 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/consts.dart';
-import 'package:tentura_server/data/service/email/email_sink_writer.dart';
+import 'package:tentura_server/data/service/email/qa_email_sink.dart';
 
 import '../http/cookies.dart';
 import '../http/qa_request_gate.dart';
@@ -21,67 +20,32 @@ final class QaEmailSinkController extends BaseController {
       return Response.notFound(null);
     }
 
-    final rawEmail = request.url.queryParameters['email'] ?? '';
-    final email = _normalizeQaEmail(rawEmail);
-    if (email == null) {
-      return Response.badRequest(body: 'invalid QA email');
-    }
-
-    final fileName = EmailSinkWriter.sanitizeEmailForFileName(email);
-    final file = File('${env.qaEmailCaptureDir}/$fileName.json');
-    if (!file.existsSync()) {
+    final sink = QaEmailSink(env);
+    try {
+      final (:email, :record) = await sink.latest(
+        request.url.queryParameters['email'] ?? '',
+      );
       return Response.ok(
         jsonEncode({
-          'found': false,
+          'found': record != null,
           'email': email,
+          if (record != null) ...{
+            'kind': record.kind,
+            'verifyUrl': record.verifyUrl,
+            'sentAt': record.sentAt,
+          },
         }),
         headers: _jsonNoStore,
       );
+    } on QaEmailSinkRefusal catch (refusal) {
+      return switch (refusal) {
+        QaEmailSinkRefusal.disabled => Response.notFound(null),
+        QaEmailSinkRefusal.invalidEmail => Response.badRequest(
+          body: refusal.message,
+        ),
+        _ => Response.internalServerError(body: refusal.message),
+      };
     }
-
-    Map<String, dynamic> payload;
-    try {
-      payload = (jsonDecode(await file.readAsString()) as Map)
-          .cast<String, dynamic>();
-    } catch (_) {
-      return Response.internalServerError(
-        body: 'invalid debug sink payload',
-      );
-    }
-
-    final payloadEmail = payload['to'];
-    if (payloadEmail is! String || payloadEmail.toLowerCase() != email) {
-      return Response.internalServerError(
-        body: 'debug sink email mismatch',
-      );
-    }
-
-    return Response.ok(
-      jsonEncode({
-        'found': true,
-        'email': email,
-        'kind': payload['kind'],
-        'verifyUrl': payload['verifyUrl'],
-        'sentAt': payload['sentAt'],
-      }),
-      headers: _jsonNoStore,
-    );
-  }
-
-  String? _normalizeQaEmail(String raw) {
-    final email = raw.trim().toLowerCase();
-    final parts = email.split('@');
-    if (parts.length != 2) {
-      return null;
-    }
-    final local = parts[0];
-    final domain = parts[1];
-    if (local.isEmpty ||
-        domain.isEmpty ||
-        !env.qaEmailDomains.contains(domain)) {
-      return null;
-    }
-    return email;
   }
 
   Map<String, String> get _jsonNoStore => {

@@ -1,0 +1,226 @@
+final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
+final _entityId = RegExp(r'^[A-Z]{1,4}[0-9a-f]{12}$');
+final _tool = RegExp(r'^[a-z][a-z0-9_]{0,95}$');
+final _operationId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
+final _resultField = RegExp(r'^(?:[a-z][a-z0-9_]*_)?(?:id|ids|count)$');
+
+bool _isEntityId(String value) =>
+    _entityId.hasMatch(value) || _uuid.hasMatch(value);
+
+final class AgentOperationKey {
+  AgentOperationKey({
+    required this.grantId,
+    required this.tool,
+    required this.operationId,
+  }) {
+    if (!_uuid.hasMatch(grantId) ||
+        !_tool.hasMatch(tool) ||
+        !_operationId.hasMatch(operationId)) {
+      throw const FormatException('Invalid agent operation key');
+    }
+  }
+
+  final String grantId;
+  final String tool;
+  final String operationId;
+}
+
+sealed class AgentOperationClaim {
+  const AgentOperationClaim();
+}
+
+final class AgentOperationAcquired extends AgentOperationClaim {
+  AgentOperationAcquired(this.fence, Iterable<int> completedChunks)
+    : completedChunks = Set.unmodifiable(completedChunks);
+
+  final int fence;
+  final Set<int> completedChunks;
+}
+
+final class AgentOperationInProgress extends AgentOperationClaim {
+  const AgentOperationInProgress(this.retryAfterSeconds);
+  final int retryAfterSeconds;
+}
+
+final class AgentOperationDone extends AgentOperationClaim {
+  const AgentOperationDone(this.result);
+  final AgentOperationResult result;
+}
+
+final class AgentOperationIdReused extends AgentOperationClaim {
+  const AgentOperationIdReused();
+}
+
+final class AgentOperationAwaitingConfirmation extends AgentOperationClaim {
+  const AgentOperationAwaitingConfirmation([this.challenge]);
+
+  final AgentConfirmationChallenge? challenge;
+}
+
+enum AgentConfirmationPath {
+  form('form'),
+  confirmId('confirm_id');
+
+  const AgentConfirmationPath(this.value);
+  final String value;
+}
+
+typedef AgentConfirmationChallenge = ({
+  AgentConfirmationPath path,
+  DateTime expiresAt,
+});
+
+sealed class AgentConfirmationProof {
+  const AgentConfirmationProof();
+
+  bool accepts(AgentConfirmationChallenge challenge);
+}
+
+final class AgentConfirmIdProof extends AgentConfirmationProof {
+  const AgentConfirmIdProof();
+
+  @override
+  bool accepts(AgentConfirmationChallenge challenge) =>
+      challenge.path == AgentConfirmationPath.confirmId;
+}
+
+final class AgentFormProof extends AgentConfirmationProof {
+  const AgentFormProof(this._verify);
+
+  final bool Function(DateTime expiresAt) _verify;
+
+  @override
+  bool accepts(AgentConfirmationChallenge challenge) =>
+      challenge.path == AgentConfirmationPath.form &&
+      _verify(challenge.expiresAt);
+}
+
+typedef AgentConfirmationRequest = ({
+  DateTime Function() now,
+  AgentConfirmationPath? requiredPath,
+  bool canPromptForm,
+  AgentConfirmationProof? proof,
+});
+
+final class AgentOperationStaleFence implements Exception {
+  const AgentOperationStaleFence();
+  String get code => 'stale_fence';
+}
+
+enum AgentEffectKind {
+  user,
+  phantom,
+  contact,
+  tag,
+  request,
+  post,
+  message,
+  invitation,
+  anchor,
+  tie,
+  vote,
+  admission,
+  item,
+  profile,
+}
+
+enum AgentEffectOutcome {
+  created,
+  updated,
+  deleted,
+  skipped,
+  failed,
+  linked,
+  unlinked,
+  revoked,
+  accepted,
+  declined,
+  queued,
+}
+
+final class AgentOperationEffect {
+  AgentOperationEffect({
+    required this.kind,
+    required this.entityId,
+    required this.outcome,
+  }) {
+    if (!_isEntityId(entityId)) {
+      throw const FormatException('Invalid agent effect entity ID');
+    }
+  }
+
+  final AgentEffectKind kind;
+  final String entityId;
+  final AgentEffectOutcome outcome;
+}
+
+/// The durable result is an audit summary. Its fields contain only IDs and
+/// counts. Write callers can return additional data outside the audit result.
+final class AgentOperationResult {
+  AgentOperationResult(Map<String, Object?> fields)
+    : fields = Map.unmodifiable({
+        for (final MapEntry(key: field, :value) in fields.entries)
+          field: _validateField(field, value),
+      });
+
+  final Map<String, Object> fields;
+
+  /// Tool responses may include data the durable audit must never store.
+  factory AgentOperationResult.fromToolOutput(Map<String, Object?> output) =>
+      AgentOperationResult({
+        for (final MapEntry(key: field, :value) in output.entries)
+          field: ?_auditField(field, value),
+      });
+
+  static Object _validateField(String field, Object? value) =>
+      _auditField(field, value) ??
+      (throw const FormatException('Invalid agent audit result field'));
+
+  static Object? _auditField(String field, Object? value) {
+    final fieldKind = _resultField.stringMatch(field)?.split('_').last;
+    return switch ((fieldKind, value)) {
+      ('id', final String id) when _isEntityId(id) => id,
+      ('ids', final List<Object?> ids)
+          when ids.every((id) => id is String && _isEntityId(id)) =>
+        List<Object?>.unmodifiable(ids),
+      ('count', final int count) when count >= 0 => count,
+      _ => null,
+    };
+  }
+}
+
+typedef AgentChunkTransaction =
+    Future<void> Function(
+      Future<void> Function() body,
+    );
+
+abstract interface class AgentOperationPort {
+  Future<AgentOperationClaim> claim(
+    AgentOperationKey key,
+    Map<String, Object?> arguments, {
+    AgentConfirmationRequest? confirmation,
+  });
+
+  /// [transact] starts and commits a top-level domain transaction. It can
+  /// acquire the tool's domain locks before invoking the body. Mutation and
+  /// settlement callbacks must use that transaction and record an outcome for
+  /// each attempted effect, including skips.
+  Future<void> commitChunk(
+    AgentOperationKey key, {
+    required int fence,
+    required int chunkIndex,
+    required AgentChunkTransaction transact,
+    required Future<List<AgentOperationEffect>> Function() mutate,
+    required Future<void> Function() settleBudget,
+  });
+
+  Future<void> complete(
+    AgentOperationKey key,
+    int fence,
+    AgentOperationResult result, {
+    String? undoHandle,
+  });
+
+  /// Makes a claim that dispatched no effect eligible for retry.
+  Future<void> releaseForRetry(AgentOperationKey key, int fence);
+}

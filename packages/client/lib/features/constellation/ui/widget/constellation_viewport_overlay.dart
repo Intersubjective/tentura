@@ -129,8 +129,8 @@ class _ConstellationViewportOverlayState
   final _transitionTick = ValueNotifier<int>(0);
   // Plate widgets by node: an identical widget instance is not rebuilt when
   // the label layer is re-placed, so a layout transition keeps them as built.
-  final _plateCache =
-      <GraphNodeId, ((String, int, double, TextStyle, EdgeInsets), Widget)>{};
+  final _plateCache = <GraphNodeId,
+      ((String, int, double, TextStyle, EdgeInsets, bool), Widget)>{};
   final _draggedPlates = <GraphNodeId, Widget>{};
   final _chipAuthorGraphId = <String, GraphNodeId>{};
 
@@ -257,8 +257,8 @@ class _ConstellationViewportOverlayState
     return moved;
   }
 
-  // Text, line budget and plate width of a node's label; empty text = none.
-  (String, int, double) _labelSpec(
+  // Text, line budget, plate width, and lifetime warn for a node's label plate.
+  (String, int, double, bool) _labelSpec(
     NodeDetails node,
     L10n l10n,
     TenturaTokens tt,
@@ -273,8 +273,14 @@ class _ConstellationViewportOverlayState
                 person.shownName,
       1,
       tt.graphLabelMaxWidthPerson,
+      false,
     ),
-    FieldPhantomNode(:final label) => (label, 1, tt.graphLabelMaxWidthPerson),
+    FieldPhantomNode(:final label) => (
+      label,
+      1,
+      tt.graphLabelMaxWidthPerson,
+      false,
+    ),
     FieldBeaconNode(request: final request?) => _requestLabelSpec(
       request,
       l10n,
@@ -288,10 +294,10 @@ class _ConstellationViewportOverlayState
       labelStyle: labelStyle,
       labelPadding: labelPadding,
     ),
-    _ => ('', 1, tt.graphLabelMaxWidthPerson),
+    _ => ('', 1, tt.graphLabelMaxWidthPerson, false),
   };
 
-  (String, int, double) _postLabelSpec(
+  (String, int, double, bool) _postLabelSpec(
     ConstellationPost post,
     L10n l10n,
     TenturaTokens tt,
@@ -302,14 +308,16 @@ class _ConstellationViewportOverlayState
     final now = RelativeTimestampTicker.now();
     final plateWidth = tt.graphLabelMaxWidthRequest;
     final maxLineWidth = plateWidth - labelPadding.horizontal;
-    final lifetime = post.expiresAt == null
-        ? ''
-        : postLifetimeLineForDeadline(
+    final lifetimeMetadata = post.expiresAt == null
+        ? const PostLifetimePlateMetadata.empty()
+        : postLifetimePlateMetadataForDeadline(
             l10n,
             now: now,
             expiresAt: post.expiresAt,
             archived: !constellationPostActive(post, now),
+            visible: true,
           );
+    final lifetime = lifetimeMetadata.label;
     final rawExcerpt = post.rootExcerpt;
     final excerpt = lifetime.isEmpty
         ? rawExcerpt
@@ -321,12 +329,12 @@ class _ConstellationViewportOverlayState
             direction: Directionality.of(context),
           );
     if (lifetime.isEmpty) {
-      return (excerpt, 2, plateWidth);
+      return (excerpt, 2, plateWidth, false);
     }
-    return ('$excerpt\n$lifetime', 2, plateWidth);
+    return ('$excerpt\n$lifetime', 2, plateWidth, lifetimeMetadata.warn);
   }
 
-  (String, int, double) _requestLabelSpec(
+  (String, int, double, bool) _requestLabelSpec(
     ConstellationRequest request,
     L10n l10n,
     TenturaTokens tt,
@@ -336,6 +344,7 @@ class _ConstellationViewportOverlayState
         constellationPinStateLabel(l10n, request.pinState),
         2,
         tt.graphLabelMaxWidthRequest,
+        false,
       );
     }
     final title = request.title.isEmpty ? l10n.beaconViewTitle : request.title;
@@ -346,6 +355,7 @@ class _ConstellationViewportOverlayState
       annotation == null ? title : '$title\n$annotation',
       annotation == null ? 2 : kConstellationRequestMapLabelMaxLines,
       tt.graphLabelMaxWidthRequest,
+      false,
     );
   }
 
@@ -589,7 +599,7 @@ class _ConstellationViewportOverlayState
                     ring: ring,
                   );
 
-              final (labelText, maxLines, plateWidth) = _labelSpec(
+              final (labelText, maxLines, plateWidth, _) = _labelSpec(
                 node,
                 l10n,
                 tt,
@@ -794,7 +804,12 @@ class _ConstellationViewportOverlayState
                 if (node == null) {
                   continue;
                 }
-                final (text, maxLines, plateWidth) = _labelSpec(
+                final (
+                  text,
+                  maxLines,
+                  plateWidth,
+                  lifetimeLineWarn,
+                ) = _labelSpec(
                   node,
                   l10n,
                   tt,
@@ -808,6 +823,7 @@ class _ConstellationViewportOverlayState
                   plateWidth,
                   labelStyle,
                   labelPadding,
+                  lifetimeLineWarn,
                 );
                 final cached = _plateCache[graphId];
                 final plate = cached != null && cached.$1 == plateKey
@@ -821,6 +837,7 @@ class _ConstellationViewportOverlayState
                             plateWidth: plateWidth,
                             style: labelStyle,
                             padding: labelPadding,
+                            lifetimeLineWarn: lifetimeLineWarn,
                           ),
                         ),
                       );
@@ -1097,6 +1114,7 @@ class _LabelPlate extends StatelessWidget {
     required this.plateWidth,
     required this.style,
     required this.padding,
+    this.lifetimeLineWarn = false,
     super.key,
   });
 
@@ -1105,11 +1123,13 @@ class _LabelPlate extends StatelessWidget {
   final double plateWidth;
   final TextStyle style;
   final EdgeInsets padding;
+  final bool lifetimeLineWarn;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
+    final label = _labelText(context, tt);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surface,
@@ -1120,15 +1140,42 @@ class _LabelPlate extends StatelessWidget {
         padding: padding,
         child: SizedBox(
           width: plateWidth - padding.horizontal,
-          child: Text(
-            text,
-            maxLines: maxLines,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-            textAlign: TextAlign.center,
-          ),
+          child: label,
         ),
       ),
+    );
+  }
+
+  Widget _labelText(BuildContext context, TenturaTokens tt) {
+    const align = TextAlign.center;
+    final breakAt = text.indexOf('\n');
+    if (lifetimeLineWarn && breakAt >= 0) {
+      final line1 = text.substring(0, breakAt);
+      final line2 = text.substring(breakAt + 1);
+      return Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: line1, style: style),
+            const TextSpan(text: '\n'),
+            TextSpan(
+              text: line2,
+              style: style.copyWith(
+                color: tenturaToneColor(tt, TenturaTone.warn),
+              ),
+            ),
+          ],
+        ),
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        textAlign: align,
+      );
+    }
+    return Text(
+      text,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+      textAlign: align,
     );
   }
 }

@@ -382,6 +382,16 @@ When a theme or consolidation change adds, renames or retires a component, updat
 
 [DSC-47 close note](plans/redesign-b2-ds-consolidation-close.md) records the widget declaration changes across the epic.
 
+### Judge: reuse review
+
+For the Alloy judge, on beads whose diff touches client UI. The project memory `0-judge-reuse-review` points here.
+
+1. **What to check.** List every Widget class the diff adds, public or private `_X`. Also list every hand-built block that plays a role from the table above: a row, a header with a count, an empty state, a dialog, a sheet header or actions, a badge, an avatar or face pile, a notice, an inline text action.
+2. **Where to look.** For each item, find its role in the table. Then grep `packages/client/lib` for existing classes with the same role suffix: in `design_system/`, in `ui/widget/` and in the same feature.
+3. **When to retry.** If an existing widget fits, or would fit with one added parameter, slot or named constructor, the bead is not done. Answer retry and name the widget to use or extend, and the file to delete or fold. Treat code the same way when it copies something already in the repo, or repeats itself inside the diff: a second helper doing the same job, a block pasted twice.
+4. **What is allowed.** A new class is fine when nothing fits and it is built from design-system primitives. A class that only composes a design-system component and adds behaviour is also fine.
+5. **Limit.** Retry only when you can name the existing code. Taste, naming and layout preferences are not grounds for retry.
+
 ## Sheet anatomy
 
 Open the sheet with `showTenturaAdaptiveSheet`. The route owns the safe area

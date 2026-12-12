@@ -62,6 +62,9 @@ base class WebsocketSessionHandlerBase {
 
   final _sessions = <WebSocketSession, WebsocketUserSession>{};
 
+  // The socket may close or receive another auth message during a DB lookup.
+  final _pendingSignIns = Expando<Future<bool>>();
+
   /// Reverse index: userId -> set of WebSocket sessions for that user.
   final _sessionsByUserId = <String, Set<WebSocketSession>>{};
 
@@ -303,6 +306,7 @@ base class WebsocketSessionHandlerBase {
   /// [presenceOfflineGrace] unless they came back meanwhile, here or on
   /// another worker.
   Future<void> onSessionGone(WebSocketSession session) async {
+    _pendingSignIns[session] = null;
     final jwt = removeSession(session);
     if (jwt == null || hasSessionsForUser(jwt.sub)) return;
     final userId = jwt.sub;
@@ -384,9 +388,23 @@ base class WebsocketSessionHandlerBase {
   ) async {
     switch (message['intent']) {
       case AuthRequestIntent.cnameSignIn:
-        final jwt = authCase.parseAndVerifyJwt(
-          token: message['token']! as String,
-        );
+        _pendingSignIns[session] = null;
+        final jwt = _parseSignInJwt(message['token']);
+        final active = authCase.isAccessJwtActive(jwt);
+        if (active is Future<bool>) {
+          _pendingSignIns[session] = active;
+          try {
+            final accepted = await active;
+            if (!identical(_pendingSignIns[session], active)) return;
+            if (!accepted) throw const UnauthorizedException();
+          } finally {
+            if (identical(_pendingSignIns[session], active)) {
+              _pendingSignIns[session] = null;
+            }
+          }
+        } else if (!active) {
+          throw const UnauthorizedException();
+        }
         if (!_supportsClientVersion(message['client_version'])) {
           await onSessionGone(session);
           session.send(_authUpgradeRequiredResponse);
@@ -426,6 +444,7 @@ base class WebsocketSessionHandlerBase {
         );
 
       case AuthRequestIntent.cnameSignOut:
+        _pendingSignIns[session] = null;
         final jwt = removeSession(session);
         if (jwt != null) {
           session.send(_authLogOutResponse);
@@ -437,6 +456,16 @@ base class WebsocketSessionHandlerBase {
         }
 
       default:
+    }
+  }
+
+  JwtEntity _parseSignInJwt(Object? token) {
+    if (token is! String) throw const UnauthorizedException();
+    try {
+      return authCase.parseAndVerifyJwt(token: token);
+    } on Exception catch (error) {
+      logger.fine('WebSocket JWT verification failed', error);
+      throw const UnauthorizedException();
     }
   }
 

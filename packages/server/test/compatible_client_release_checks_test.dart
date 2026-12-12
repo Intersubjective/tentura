@@ -1,6 +1,31 @@
 @Tags(['repo-files'])
 library;
 
+// What this suite stages and runs at runtime, for scripts/affected_tests.py
+// (keep it in step with setUp and the suites passed to expectReleaseCheckExit
+// below; a path that no longer exists voids the list).
+// affected-tests-input: packages/server/test/client_release_alignment_test.dart
+// affected-tests-input: packages/server/test/client_release_configuration_test.dart
+// affected-tests-input: packages/server/test/client_release_cutover_test.dart
+// affected-tests-input: packages/server/test/coordinated_client_release_test.dart
+// affected-tests-input: packages/server/test/release_assertion_discovery_test.dart
+// affected-tests-input: packages/server/test/support/client_floor_probe.dart
+// affected-tests-input: packages/server/test/support/shipped_client_version.dart
+// affected-tests-input: packages/client/test/hook/client_release_version_test.dart
+// affected-tests-input: packages/client/test/hook/web_bootstrap_build_time_version_test.dart
+// affected-tests-input: packages/server/pubspec.yaml
+// affected-tests-input: packages/server/dart_test.yaml
+// affected-tests-input: packages/client/pubspec.yaml
+// affected-tests-input: packages/client/dart_test.yaml
+// affected-tests-input: packages/client/hook/
+// affected-tests-input: packages/client/l10n/
+// affected-tests-input: packages/client/lib/
+// affected-tests-input: packages/client/tool/
+// affected-tests-input: packages/client/web/
+// affected-tests-input: .env.example
+// affected-tests-input: deploy.sh
+// affected-tests-input: scripts/
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,6 +42,7 @@ const _cutoverTest = 'client_release_cutover_test.dart';
 const _cutoverVersionTest =
     'the client declares the patch release without a build suffix';
 const _serverTest = 'coordinated_client_release_test.dart';
+const _clientFloorProbe = 'test/support/client_floor_probe.dart';
 const _alignmentTest = 'client_release_alignment_test.dart';
 const _coordinatedReleaseAcceptance =
     'the coordinated release check accepts the existing floor';
@@ -28,9 +54,32 @@ const _samplePath = '.env.example';
 void main() {
   final repo = Directory.current.absolute.parent.parent;
   final sourcePackages = repo.uri.resolve('packages/');
+  final sourceConfig = File.fromUri(
+    repo.uri.resolve('.dart_tool/package_config.json'),
+  );
   late Directory release;
   late File packageConfig;
   late Uri testRunner;
+  Directory? runnerCache;
+
+  Future<String> compileTestRunner() async {
+    final cache = Directory.systemTemp.createTempSync('tentura_test_runner_');
+    runnerCache = cache;
+    final kernel = cache.uri.resolve('test.dill').toFilePath();
+    final result = await Process.run(Platform.resolvedExecutable, [
+      '--packages=${sourceConfig.path}',
+      '--snapshot-kind=kernel',
+      '--snapshot=$kernel',
+      testRunner.toFilePath(),
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    return kernel;
+  }
+
+  // Compile the runner once, outside the per-child deadline. Each child still
+  // loads the actual test suite using its staged package configuration.
+  late final runnerKernel = compileTestRunner();
+  tearDownAll(() => runnerCache?.deleteSync(recursive: true));
 
   File stagedFile(String path) => File.fromUri(release.uri.resolve(path));
 
@@ -50,9 +99,6 @@ void main() {
     release = Directory.systemTemp.createTempSync('tentura_client_release_');
     addTearDown(() => release.deleteSync(recursive: true));
 
-    final sourceConfig = File.fromUri(
-      repo.uri.resolve('.dart_tool/package_config.json'),
-    );
     final config = jsonDecode(sourceConfig.readAsStringSync());
     final packages = switch (config) {
       {'packages': final List<Object?> packages} => packages,
@@ -101,6 +147,7 @@ void main() {
       'packages/client/tool',
       'packages/client/web',
       'packages/server/dart_test.yaml',
+      'packages/server/$_clientFloorProbe',
       'packages/server/test/support/shipped_client_version.dart',
       'deploy.sh',
       'scripts',
@@ -125,10 +172,28 @@ void main() {
     }
   });
 
+  Map<String, String> releaseEnvironment() => Map.of(Platform.environment)
+    ..remove('MIN_CLIENT_VERSION')
+    ..remove('WEB_BUILD_ID');
+
+  Future<void> expectStagedServerUsesCompiledFloor() async {
+    final result = await Process.run(
+      Platform.resolvedExecutable,
+      ['--packages=${packageConfig.path}', _clientFloorProbe],
+      workingDirectory: release.uri.resolve('packages/server/').toFilePath(),
+      environment: releaseEnvironment(),
+      includeParentEnvironment: false,
+    );
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, '$kDefaultMinClientVersion\n');
+  }
+
   Future<void> expectReleaseCheckExit(
     String package,
     String testPath, {
     String? testName,
+    String? testNamePattern,
+    Map<String, String>? environment,
     int expectedExitCode = 0,
     bool boundProcess = false,
   }) async {
@@ -142,6 +207,7 @@ void main() {
 
     // Both the test entry point and its working directory are in the fixture.
     // Relative reads such as ../client/pubspec.yaml use the staged release.
+    final runner = await runnerKernel;
     final result = await Process.run(
       boundProcess ? 'timeout' : Platform.resolvedExecutable,
       [
@@ -151,15 +217,18 @@ void main() {
           Platform.resolvedExecutable,
         ],
         '--packages=${packageConfig.path}',
-        File.fromUri(testRunner).path,
+        runner,
         testFile,
         '--reporter=expanded',
+        // Load these staged VM checks without a separate frontend server or
+        // its temporary kernel, so loader failures can't mask floor assertions.
+        if (testPath == _alignmentTest || testPath == _cutoverTest)
+          '--compiler=source',
         if (testName != null) '--plain-name=$testName',
+        if (testNamePattern != null) '--name=$testNamePattern',
       ],
       workingDirectory: releasePackage.toFilePath(),
-      environment: Map.of(Platform.environment)
-        ..remove('MIN_CLIENT_VERSION')
-        ..remove('WEB_BUILD_ID'),
+      environment: environment ?? releaseEnvironment(),
       includeParentEnvironment: false,
     );
     expect(
@@ -168,10 +237,23 @@ void main() {
       reason: '${result.stdout}\n${result.stderr}',
     );
     if (expectedExitCode != 0) {
+      if (testNamePattern != null) {
+        expect(
+          result.stdout,
+          matches(
+            RegExp(r'^\S+ \+0 -1: Some tests failed\.$', multiLine: true),
+          ),
+        );
+      }
       expect(result.stdout, contains('Expected:'));
       expect(result.stdout, contains('Actual:'));
     } else if (boundProcess) {
-      expect(result.stdout, contains('All tests passed!'));
+      expect(
+        result.stdout,
+        testNamePattern == null
+            ? contains('All tests passed!')
+            : matches(RegExp(r'^\S+ \+1: All tests passed!$', multiLine: true)),
+      );
     }
   }
 
@@ -399,13 +481,7 @@ void main() {
         _coordinatedReleaseAcceptance,
         () async {
           await Future.wait([
-            // Only the runtime Env assertion needs a separate process with
-            // MIN_CLIENT_VERSION removed. Start it alongside the file reads.
-            expectReleaseCheckExit(
-              'server',
-              _serverTest,
-              testName: coordinated.compiledFloorTestName,
-            ),
+            expectStagedServerUsesCompiledFloor(),
             coordinated.expectClientReleaseTerminology(
               Directory.fromUri(release.uri.resolve('packages/client/l10n/')),
             ),
@@ -495,6 +571,92 @@ void main() {
       );
       await expectConfiguration(exitCode: 1);
     });
+  });
+
+  test(
+    'the client pubspec must match the pinned version in ordinary and release checks',
+    () async {
+      const suite = 'client_release_configuration_test.dart';
+      const dependency = 'server/test/$_serverTest';
+      File.fromUri(sourcePackages.resolve(dependency)).copySync(
+        stagedFile('packages/$dependency').path,
+      );
+      final serverPubspec = stagedFile('packages/server/pubspec.yaml');
+      File.fromUri(sourcePackages.resolve('server/pubspec.yaml')).copySync(
+        serverPubspec.path,
+      );
+
+      // Give the staged checks the checkout's release history without sharing
+      // its working files. The staged manifest alone advances to a later minor.
+      final checkout = release.uri.resolve('history/').toFilePath();
+      final clone = await Process.run('git', [
+        'clone',
+        '--quiet',
+        '--shared',
+        '--no-checkout',
+        repo.path,
+        checkout,
+      ]);
+      expect(clone.exitCode, 0, reason: '${clone.stderr}');
+      Directory('$checkout/.git').renameSync(stagedFile('.git').path);
+
+      final original = File.fromUri(repo.uri.resolve(_clientPubspecPath));
+      final releaseVersion = Pubspec.parse(
+        original.readAsStringSync(),
+      ).version!;
+      Future<void> checkClientVersion({
+        String? releaseBase,
+        int exitCode = 0,
+      }) => expectReleaseCheckExit(
+        'server',
+        suite,
+        // Select the manifest assertion in both modes. The separate release
+        // diff check requires a complete coordinated release checkout.
+        testNamePattern:
+            r'^Package release versions the client pubspec declares only version(?: \S+)?$',
+        environment: releaseEnvironment()
+          ..remove('TENTURA_RELEASE_BASE')
+          ..addAll({'TENTURA_RELEASE_BASE': ?releaseBase}),
+        expectedExitCode: exitCode,
+        boundProcess: true,
+      );
+
+      setClientVersion(releaseVersion);
+      await checkClientVersion(releaseBase: 'HEAD');
+      await checkClientVersion();
+
+      final pubspec = stagedFile(_clientPubspecPath);
+      final singleVersion = pubspec.readAsStringSync();
+      pubspec.writeAsStringSync('$singleVersion\nversion: $releaseVersion\n');
+      await checkClientVersion(exitCode: 1);
+      pubspec.writeAsStringSync(singleVersion);
+
+      setClientVersion(
+        Version(releaseVersion.major, releaseVersion.minor + 1, 0),
+      );
+      await checkClientVersion(releaseBase: 'HEAD', exitCode: 1);
+      await checkClientVersion(exitCode: 1);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test('the compatible patch check runs without a second test suite', () async {
+    const coordinatedPath = 'server/test/$_serverTest';
+    final suite = stagedFile('packages/$coordinatedPath');
+    suite.parent.createSync(recursive: true);
+    // Keep the real file assertions available, but make an attempt to start
+    // the coordinated suite fail with a distinct error.
+    suite.writeAsStringSync('''
+export '${sourcePackages.resolve(coordinatedPath)}';
+
+void main() => throw StateError('Unexpected nested coordinated suite');
+''');
+
+    await expectReleaseCheckExit(
+      'server',
+      'compatible_client_release_checks_test.dart',
+      testName: _coordinatedReleaseAcceptance,
+    );
   });
 
   test(

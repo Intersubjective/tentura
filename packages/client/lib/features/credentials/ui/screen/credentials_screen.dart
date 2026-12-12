@@ -9,10 +9,13 @@ import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/accordion_expansion.dart';
 
+import '../../domain/entity/agent_grant.dart';
 import '../../domain/entity/credential_entity.dart';
 import '../../domain/entity/credential_types.dart';
 import '../bloc/credentials_cubit.dart';
+import '../widget/agent_grant_detail_sheet.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
@@ -94,7 +97,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
         appBar: TenturaTopBar.of(
           context,
           leading: const AutoLeadingWithFallback(fallbackPath: kPathSettings),
-          title: Text(l10n.signInMethods),
+          title: Text(l10n.signInsAndAccess),
           progress: BlocSelector<CredentialsCubit, CredentialsState, bool>(
             selector: (state) => state.isLoading,
             builder: TenturaTopBar.loadingBar,
@@ -125,9 +128,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
     );
   }
 
-  /// Existing methods, then the ones that can be added — each a titled
-  /// group on the menu keyline, so "Add sign-in method" no longer reads as
-  /// one more existing method.
+  /// Existing sign-in methods, available methods, then assistant access.
   List<Widget> _sections(
     BuildContext context,
     L10n l10n,
@@ -200,7 +201,65 @@ class _CredentialsScreenState extends State<CredentialsScreen>
           ],
         ),
       ],
+      if (state.agentGrants case final grants?)
+        _assistantSection(context, l10n, grants),
     ];
+  }
+
+  Widget _assistantSection(
+    BuildContext context,
+    L10n l10n,
+    List<AgentGrant> grants,
+  ) {
+    final active = grants.where((grant) => !grant.revoked).toList();
+    final revoked = grants.where((grant) => grant.revoked).toList();
+    return TenturaMenuGroup(
+      title: l10n.connectedAssistants,
+      children: [
+        if (active.isEmpty)
+          TenturaEmptyState(
+            icon: Icons.link,
+            title: l10n.assistantGrantEmpty,
+            body: l10n.assistantGrantConnect(
+              serverAbsoluteUri('/mcp').toString(),
+            ),
+          ),
+        for (final grant in active) _assistantTile(context, l10n, grant),
+        if (revoked.isNotEmpty)
+          AccordionExpansionTile(
+            id: 'revoked-assistant-access',
+            maintainState: false,
+            title: Text(l10n.assistantGrantRevoked),
+            children: [
+              for (final grant in revoked) _assistantTile(context, l10n, grant),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _assistantTile(
+    BuildContext context,
+    L10n l10n,
+    AgentGrant grant,
+  ) {
+    final used = grant.lastUsedAt;
+    return TenturaMenuTile(
+      icon: Icons.smart_toy_outlined,
+      title: grant.clientName ?? l10n.assistantGrantUnnamed,
+      subtitle: [
+        if (grant.verified)
+          l10n.assistantGrantVerified
+        else
+          l10n.assistantGrantUnverified,
+        if (used != null) _activityTime(l10n, used),
+      ].join(' · '),
+      onTap: () => showAgentGrantDetails(
+        context,
+        context.read<CredentialsCubit>(),
+        grant,
+      ),
+    );
   }
 
   Future<void> _linkGoogle(BuildContext context) async {
@@ -340,11 +399,14 @@ class _CredentialsScreenState extends State<CredentialsScreen>
     final head = label == null ? identifier : '$label · $identifier';
     final created = credential.createdAt;
     if (created == null) return head;
-    final age = CredentialsScreen.formatTimestamp(
-      created,
+    return '$head · ${_activityTime(l10n, created)}';
+  }
+
+  String _activityTime(L10n l10n, DateTime at) {
+    return CredentialsScreen.formatTimestamp(
+      at,
       now: DateTime.now(),
       l10n: l10n,
     );
-    return '$head · $age';
   }
 }

@@ -123,8 +123,8 @@ void main() {
             PostLifetimeTicker(
               expiresAt: expiry,
               archived: false,
-              builder: (_, label) {
-                tickerLabel = label;
+              builder: (_, metadata) {
+                tickerLabel = metadata.label;
                 return const SizedBox.shrink();
               },
             ),

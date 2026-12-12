@@ -1700,6 +1700,47 @@ class BeaconRoomCase extends UseCaseBase {
     );
   }
 
+  /// Read room content for a visible Request without opening Questions or
+  /// changing read state. A null section means the viewer cannot read it.
+  Future<
+    ({
+      List<Map<String, Object?>>? members,
+      List<Map<String, Object?>>? messages,
+      List<Map<String, Object?>>? questions,
+    })
+  >
+  readRequestRoom({
+    required String beaconId,
+    required String userId,
+    required bool includeDiscussions,
+  }) async {
+    final canUseRoom = await _canUseRoom(beaconId: beaconId, userId: userId);
+    final members = canUseRoom ? await _listParticipants(beaconId) : null;
+    if (!includeDiscussions) {
+      return (members: members, messages: null, questions: null);
+    }
+
+    final messages = canUseRoom
+        ? await _room.listMessagesEnriched(
+            beaconId: beaconId,
+            viewerUserId: userId,
+          )
+        : null;
+    final access = await _questionsAccess(beaconId: beaconId, userId: userId);
+    if (!access.canRead) {
+      return (members: members, messages: messages, questions: null);
+    }
+    final lobbyId = await _lobby?.findLobby(beaconId);
+    final questions = lobbyId == null
+        ? const <Map<String, Object?>>[]
+        : await _room.listMessagesEnriched(
+            beaconId: beaconId,
+            viewerUserId: userId,
+            threadItemId: lobbyId,
+          );
+    return (members: members, messages: messages, questions: questions);
+  }
+
   /// Room members (same visibility envelope as chat): author, steward, or
   /// admitted participants.
   Future<List<Map<String, Object?>>> listParticipants({
@@ -1712,6 +1753,10 @@ class BeaconRoomCase extends UseCaseBase {
         description: 'Room access required',
       );
     }
+    return _listParticipants(beaconId);
+  }
+
+  Future<List<Map<String, Object?>>> _listParticipants(String beaconId) async {
     final rows = await _room.listParticipants(beaconId);
     final userIds = rows.map((r) => r.userId).toSet().toList();
     final lastSeenByUserId = await _room.mainRoomLastSeenByUserIds(

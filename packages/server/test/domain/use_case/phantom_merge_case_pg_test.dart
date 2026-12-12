@@ -31,6 +31,7 @@ import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
+import '../../support/account_limit_override_fixture.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
@@ -1042,6 +1043,33 @@ SELECT @tag, @owner, id, 0 FROM unnest(@ids::text[]) AS id
           containsPair('reason', 'phantom_cap_reached'),
         );
       });
+
+      test(
+        'undoing a merge reactivates an entry once the owner has a higher cap',
+        () async {
+          await fixture.prepareInviteLinkWithTagsAndPin();
+          await fixture.seedActiveEntriesAtCap();
+          expect(await fixture.activeEntryCount(), 200);
+          final before = await fixture.unlinkSnapshot();
+          _expectUnlinkRefused(
+            await fixture.api.unmerge(fixture.phantom),
+            containsPair('reason', 'phantom_cap_reached'),
+          );
+          expect(await fixture.unlinkSnapshot(), before);
+
+          await insertAccountLimitOverride(
+            fixture.writer,
+            _owner,
+            phantomActiveCap: 300,
+          );
+
+          expect(await fixture.api.unmerge(fixture.phantom), {
+            'data': {'phantomUnmerge': true},
+          });
+          expect(await fixture.activeEntryCount(), 201);
+          expect(await fixture.phantomRow(), containsPair('merged_at', null));
+        },
+      );
 
       test(
         'refuses to reactivate a map entry whose linked account was erased',

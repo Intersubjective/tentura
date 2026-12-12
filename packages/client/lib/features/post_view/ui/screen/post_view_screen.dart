@@ -616,15 +616,30 @@ class _MembersLine extends StatelessWidget {
         ? author
         : l10n.postHeaderAuthorMembers(author, members);
     final expiresAt = post.expiresAt;
-    final lifetime = post.isPostArchivedAt(now)
-        ? l10n.postArchivedMarker
+    final lifetimeMetadata = post.isPostArchivedAt(now)
+        ? PostLifetimePlateMetadata(
+            label: l10n.postArchivedMarker,
+            warn: false,
+          )
         : expiresAt == null
-        ? ''
-        : postRemainingLabel(l10n, expiresAt.difference(now));
+        ? const PostLifetimePlateMetadata.empty()
+        : postLifetimePlateMetadataForDeadline(
+            l10n,
+            now: now,
+            expiresAt: expiresAt,
+            archived: false,
+          );
+    final lifetime = lifetimeMetadata.label;
     if (who.isEmpty && lifetime.isEmpty) return const SizedBox.shrink();
     if (who.isEmpty || lifetime.isEmpty) {
+      if (who.isEmpty) {
+        return TenturaStatusText(
+          lifetime,
+          tone: lifetimeMetadata.tone,
+        );
+      }
       return Text(
-        who.isEmpty ? lifetime : who,
+        who,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: style,
@@ -643,7 +658,10 @@ class _MembersLine extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: style,
           ),
-          Text(lifetime, maxLines: 1, style: style),
+          TenturaStatusText(
+            lifetime,
+            tone: lifetimeMetadata.tone,
+          ),
         ],
       );
     }
@@ -658,7 +676,13 @@ class _MembersLine extends StatelessWidget {
             style: style,
           ),
         ),
-        Text(l10n.postHeaderAuthorMembers('', lifetime), style: style),
+        Text(' · ', style: style),
+        Flexible(
+          child: TenturaStatusText(
+            lifetime,
+            tone: lifetimeMetadata.tone,
+          ),
+        ),
       ],
     );
   }

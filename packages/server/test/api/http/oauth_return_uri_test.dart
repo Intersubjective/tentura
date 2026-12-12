@@ -45,6 +45,26 @@ void main() {
   });
 
   group('destinationAfterOAuthCallback', () {
+    test('an OAuth authorization return flags only new accounts', () {
+      const returnTo = '$origin/oauth/authorize?tx=X';
+      String destinationFor({required bool isNewAccount}) =>
+          destinationAfterOAuthCallback(
+            returnTo: returnTo,
+            publicOrigin: origin,
+            isNewAccount: isNewAccount,
+          );
+      expect(destinationFor(isNewAccount: false), returnTo);
+      final destination = Uri.parse(
+        destinationFor(isNewAccount: true),
+      );
+      expect(destination.origin, origin);
+      expect(destination.path, '/oauth/authorize');
+      expect(destination.queryParametersAll, {
+        'tx': ['X'],
+        'new': ['1'],
+      });
+    });
+
     test('appends signed_in for invite return', () {
       expect(
         destinationAfterOAuthCallback(

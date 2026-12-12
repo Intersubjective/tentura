@@ -1,0 +1,6 @@
+query MyEffectiveLimits {
+  myEffectiveLimits {
+    activePhantomCap
+    contactCheckDaily
+  }
+}

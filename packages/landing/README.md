@@ -84,6 +84,14 @@ CICD just **tars the static files** into `landing-*.tar.gz`; `deploy.sh`
 extracts them to `./landing`, which `compose.prod.yaml` mounts at `/srv/landing`
 (Caddy `{$LANDING_ROOT}`). No Node/npm in the pipeline.
 
+## Legal pages
+
+Caddy serves `/privacy` and `/terms/ai-assistants` from this archive. Before
+publishing, confirm release clearance and the actual effective date in
+[`docs/legal`](../../docs/legal/), then run `python3 scripts/render_legal.py`
+from the repository root and include the regenerated HTML. After deploying to
+dev, run `TENTURA_CHECK_DEV_DEPLOYMENT=1 python3 -m unittest scripts.test_dev_legal_pages`.
+
 ## Routes / states
 
 - **Signed-out `/`:** `renderNoInvite()` — invite-only explanation, manual invite
@@ -103,21 +111,25 @@ extracts them to `./landing`, which `compose.prod.yaml` mounts at `/srv/landing`
   a 3-page onboarding pager, then **Open Tentura**. One-shot
   `sessionStorage` guard; without a session cookie the flow falls back to the
   normal render. WASM keeps warming in the background the whole time.
-- Funnel events fire via Sentry **before** any WASM boot; app asset warmup starts
-  immediately in the background (see `app_preload.js`). Tracing + fully masked
-  Session Replay are enabled when `sentryDsn` is set; see ADR 0009.
+- Landing error capture starts before WASM boots. App asset warmup starts
+  independently in the background (see `app_preload.js`).
 
-## Analytics / funnel identity
+## Error reporting
 
-`analytics.js` initializes Sentry (tracing + replay), assigns an ephemeral
-`visit_id` in `sessionStorage`, and emits funnel events as **breadcrumbs only**
-(no standalone Issues). When the user chooses an auth method, `auth_attempt_id`
-is set on the Sentry scope and carried through email (server-returned), Google
-OAuth (signed state + return URL), or seed recovery (`/recover?auth_attempt_id=…`).
-After signup, `setUser` uses the account id and clears `visit_id`.
-`captureException` (via `trackError`) is the only Issue-creating path in
-`analytics.js`; auth outcome events on server and client are likewise
-breadcrumb-only (ADR 0009).
+When `sentryDsn` is set, `analytics.js` uses the error-only SDK. Landing Session
+Replay, tracing, logs and SDK session tracking are disabled. `track()` records
+fixed step names as breadcrumbs attached to errors, not standalone events.
+Expected validation failures add a breadcrumb without opening a Sentry issue.
+
+The error report contains technical metadata, fixed step names and stack
+locations in public landing scripts, not the original error text, inputs,
+request URLs, or account, visit or sign-in attempt IDs. Google and seed recovery
+still pass the attempt ID to the server or app as before (ADR 0009).
+
+The SDK sends no IP field and asks Sentry not to infer the IP; also enable
+**Prevent Storing of IP Addresses** in the landing Sentry project. Direct HTTPS
+connections to the SDK CDN and ingest still expose network addresses to those
+endpoints; the browser is not anonymous to them.
 
 ## App background warmup
 
