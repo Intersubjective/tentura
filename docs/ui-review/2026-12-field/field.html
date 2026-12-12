@@ -103,7 +103,21 @@
       display: flex;
       overflow: hidden;
     }
+    aside .row .avatar {
+      display: grid;
+      place-items: center;
+      padding: 0;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      flex: none;
+    }
+    aside .avatar .portrait {
+      width: 44px;
+      height: 44px;
+    }
     #space {
+      overflow: clip;
       flex: 1;
       min-width: 0;
       position: relative;
@@ -122,6 +136,14 @@
     }
     #map {
       cursor: grab;
+      overflow: clip;
+    }
+    #scene {
+      position: absolute;
+      inset: 0;
+    }
+    #scene > svg {
+      overflow: visible;
     }
     line {
       stroke: #94b6ae;
@@ -289,7 +311,6 @@
     .phone,
     footer,
     #find,
-    #accept,
     #switchView {
       display: none;
     }
@@ -367,17 +388,16 @@
       #arrange .icon {
         color: var(--accent);
       }
-      body.editing #arrange,
-      #accept {
+      body.editing #arrange {
         padding: 8px 14px;
         background: var(--accent);
         color: white;
       }
-      body.searching header > :not(#query):not(#accept) {
+      body.searching header > :not(#query) {
         display: none;
       }
-      body.searching #query,
-      body.searching #accept {
+      body.searching #query {
+        max-width: none;
         display: block;
       }
       header button.active::after {
@@ -636,7 +656,6 @@
       placeholder="Люди, запросы и посты"
       aria-label="Поиск по людям, запросам и постам"
     />
-    <button id="accept">Готово</button>
     <nav><button id="showMap">Карта</button><button id="showList">Список</button></nav>
     <button id="filters" class="outline">Фильтры</button>
     <button id="arrange" class="primary">Расставить</button>
@@ -649,7 +668,7 @@
   </div>
   <main>
     <section id="space" aria-label="Поле">
-      <div id="map"></div>
+      <div id="map"><div id="scene"></div></div>
       <div id="list" hidden></div>
       <button id="moreResults" class="primary" hidden>Открыть список</button>
       <div id="status" role="status"></div>
@@ -681,6 +700,7 @@
     // Standalone UX study. Only fixed demo strings enter HTML templates.
     const $ = (s) => document.querySelector(s);
     const map = $("#map"),
+      scene = $("#scene"),
       list = $("#list"),
       panel = $("aside"),
       dialog = $("dialog"),
@@ -951,7 +971,7 @@
         return (
           '<div class="row"><button id="allWork" class="related">Запросы · ' +
           all.length +
-          ' ›</button><button id="open" class="primary">Профиль</button></div>'
+          " ›</button></div>"
         );
       const action =
         shared.length === 1
@@ -1040,11 +1060,16 @@
         n = nodes[i],
         related = n[3];
       const shared = personWork(i).filter((w) => together(w, i));
+      const image = req
+        ? thumb(i)
+        : '<button id="open" class="avatar" aria-label="Открыть профиль" title="Открыть профиль">' +
+          portrait(i) +
+          "</button>";
       if (mobile.matches) {
         const link = req
           ? '<button class="related" data-id="' + related + '">Автор · ' + nodes[related][0] + "</button>"
           : "";
-        const profile = shared.length ? '<button id="open">Профиль</button>' : "";
+
         const subtitle =
           shared.length === 1 && shared[0].author === i
             ? "Вы помогаете автору"
@@ -1053,13 +1078,12 @@
               : description(i);
         panel.innerHTML =
           '<div class="row">' +
-          thumb(i) +
+          image +
           '<div class="title"><h2>' +
           n[0] +
           "</h2><small>" +
           subtitle +
           "</small></div>" +
-          profile +
           '<button id="close" aria-label="Закрыть">' +
           icon("close") +
           "</button></div>" +
@@ -1070,17 +1094,17 @@
       }
       panel.innerHTML =
         '<div class="row">' +
-        thumb(i) +
+        image +
         "<h2>" +
         n[0] +
         '</h2><button id="close">Закрыть</button></div><small>' +
         description(i) +
         "</small>" +
-        (expanded
-          ? "<p>" + (req ? n[4] : "Вы доверяете друг другу.") + "</p>"
-          : '<div><button id="open" class="primary">' +
-            (req ? "Открыть запрос" : "Открыть профиль") +
-            "</button></div>") +
+        (req
+          ? expanded
+            ? "<p>" + n[4] + "</p>"
+            : '<div><button id="open" class="primary">Открыть запрос</button></div>'
+          : "") +
         (req
           ? "<p>" +
             (member(work[i - 5], 0)
@@ -1157,19 +1181,19 @@
             shownPosts.map(postCard).join("") || "Нет совпадений. Измените поиск или фильтры.";
         return;
       }
-      const w = map.clientWidth,
-        h = map.clientHeight,
+      // The panel clips the scene. Only a viewport resize changes its layout.
+      const w = $("main").clientWidth,
+        h = $("main").clientHeight,
         unit = Math.min(900, w),
         height = Math.min(720, h - 40);
       const xy = (u, v) => [
-        w / 2 + pan[0] + ((u - 50) * unit * zoom) / 100,
-        (h - 40) / 2 + pan[1] + ((v - 50) * height * zoom) / 100,
+        w / 2 + ((u - 50) * unit * zoom) / 100,
+        (h - 40) / 2 + ((v - 50) * height * zoom) / 100,
       ];
       const pos = nodes.map((n) => xy(n[1], n[2]));
       if (point) {
         const [x, rawY] = xy(...point);
-        const y =
-          mobile.matches && zoom === 1 ? Math.max(144 + pan[1], Math.min(h - 144 + pan[1], rawY)) : rawY;
+        const y = mobile.matches && zoom === 1 ? Math.max(144, Math.min(h - 144, rawY)) : rawY;
         const gap = Math.min(155, Math.max(86, height * 0.26)) * zoom;
         const dx = Math.min(150, Math.max(86, w * 0.25)) * zoom;
         const cx = xy(50, 50)[0];
@@ -1185,23 +1209,13 @@
       }
       if (mobile.matches && zoom === 1 && !point) {
         // Leave room for the result count and avoid clipping Request cards.
-        pos[5][1] = Math.max(54 + pan[1], pos[5][1]);
+        pos[5][1] = Math.max(54, pos[5][1]);
         pos[1][1] = Math.max(pos[5][1] + 76, pos[1][1]);
         pos[2][1] = Math.min(pos[6][1] - 76, pos[2][1]);
 
-        pos[6][0] = Math.min(w - 78 + pan[0], pos[6][0]);
+        pos[6][0] = Math.min(w - 78, pos[6][0]);
       }
-      if (mobile.matches && zoom === 1) pos[5][0] = Math.max(87 + pan[0], pos[5][0]);
-      if (!panel.hidden && mobile.matches && pan[0] === 0 && pan[1] === 0) {
-        const [x, y] = pos[selected];
-        const margin = selected === 5 ? 87 : selected >= 5 ? 76 : 40;
-        const shiftX = Math.min(w - margin, Math.max(margin, x)) - x;
-        const shiftY = Math.min(h - 48, Math.max(54, y)) - y;
-        for (const p of pos) {
-          p[0] += shiftX;
-          p[1] += shiftY;
-        }
-      }
+      if (mobile.matches && zoom === 1) pos[5][0] = Math.max(87, pos[5][0]);
       if (point) {
         const [x, y] = pos.at(-1);
         magnet.style.left = x + "px";
@@ -1260,17 +1274,75 @@
             : '<b style="--tone:' + tone + '">' + portrait(i) + "</b><span>" + name + "</span>") +
           "</button>";
       }
-      map.innerHTML = '<svg aria-hidden="true">' + lines + "</svg>" + buttons;
+      scene.innerHTML = '<svg aria-hidden="true">' + lines + "</svg>" + buttons;
     }
 
+    // Move the scene, links and magnet as one unit. Manual input takes
+    // over at the current animation frame, without reverting the camera.
+    let animation = 0,
+      returnPan = null;
+    function setPan(next) {
+      pan = next;
+      scene.style.translate = magnet.style.translate = pan[0] + "px " + pan[1] + "px";
+    }
+    function interrupt() {
+      cancelAnimationFrame(animation);
+      returnPan = null;
+    }
+    function glide(next) {
+      cancelAnimationFrame(animation);
+      const from = pan,
+        start = performance.now();
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setPan(next);
+        return;
+      }
+      function tick(time) {
+        const t = Math.min(1, Math.max(0, (time - start) / 260));
+        const eased = t * t * (3 - 2 * t);
+        setPan(next.map((v, i) => from[i] + (v - from[i]) * eased));
+        if (t < 1) animation = requestAnimationFrame(tick);
+      }
+      animation = requestAnimationFrame(tick);
+    }
+    function revealSelection() {
+      if (asList || selected < 1) return;
+      const node = scene.querySelector('[data-id="' + selected + '"]');
+      if (!node) return;
+      const bounds = map.getBoundingClientRect(),
+        box = node.getBoundingClientRect();
+      // Keep the entire label clear of both the panel and floating controls.
+      const margin = 12;
+      const shift = (low, high, min, max) => (low < min ? min - low : high > max ? max - high : 0);
+      const dx = shift(box.left, box.right, bounds.left + margin, bounds.right - margin);
+      let top = bounds.top + margin,
+        bottom = bounds.bottom - margin;
+      for (const id of ["#status", "#camera"]) {
+        const r = $(id).getBoundingClientRect();
+        if (box.left + dx >= r.right + margin || box.right + dx <= r.left - margin) continue;
+        if (id === "#camera") bottom = Math.min(bottom, r.top - margin);
+        else top = Math.max(top, r.bottom + margin);
+      }
+      const dy = shift(box.top, box.bottom, top, bottom);
+      if (!dx && !dy) return;
+      returnPan ??= pan;
+      glide([pan[0] + dx, pan[1] + dy]);
+    }
     function select(i = -1) {
+      cancelAnimationFrame(animation);
       selected = i;
       expanded = false;
       inspect();
       draw();
+      if (i > 0) revealSelection();
+      else {
+        if (returnPan) glide(returnPan);
+        returnPan = null;
+      }
     }
     function fit() {
-      pan = [0, 0];
+      interrupt();
+      setPan([0, 0]);
       zoom = 1;
       select();
     }
@@ -1313,9 +1385,6 @@
         case "find":
           searchMode(true);
           break;
-        case "accept":
-          searchMode(false);
-          break;
         case "moreResults":
         case "switchView":
           asList = !asList;
@@ -1353,7 +1422,7 @@
           select();
           break;
         case "open":
-          if (mobile.matches) showDetail();
+          if (mobile.matches || selected < 5) showDetail();
           else {
             expanded = true;
             inspect();
@@ -1413,6 +1482,7 @@
       }
     };
     function scale(k) {
+      interrupt();
       zoom = Math.max(0.65, Math.min(2.4, zoom * k));
       draw();
     }
@@ -1424,6 +1494,7 @@
     for (const el of [map, magnet, $("#tag")]) {
       el.onpointerdown = (e) => {
         if (e.button || !e.isPrimary || (el === map && e.target.closest("button"))) return;
+        interrupt();
         el.setPointerCapture(e.pointerId);
         drag = { x: e.clientX, y: e.clientY, pan, el };
       };
@@ -1434,8 +1505,7 @@
         if (!drag.moved && Math.hypot(dx, dy) < 6) return;
         drag.moved = true;
         if (el === map) {
-          pan = [drag.pan[0] + dx, drag.pan[1] + dy];
-          draw();
+          setPan([drag.pan[0] + dx, drag.pan[1] + dy]);
           return;
         }
         if (!drag.ghost) {
@@ -1487,7 +1557,11 @@
       inspect();
       draw();
     };
-    onresize = draw;
+    onresize = () => {
+      cancelAnimationFrame(animation);
+      draw();
+      revealSelection();
+    };
     draw();
   </script>
 </html>
