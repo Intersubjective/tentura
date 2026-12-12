@@ -7173,5 +7173,10 @@
   "updatesClosureCancelledByHeadline": "{name} отменил(а) подведение итогов",
   "updatesRequestStaleQuietBody": "{days, plural, one{{days} день} few{{days} дня} many{{days} дней} other{{days} дня}} без движения. Закройте, продлите или напишите новости",
   "updatesRequestStaleDeadlineBody": "Срок прошёл {date}. Закройте или продлите запрос",
-  "postRowMentionedBy": "{name} упоминает вас"
+  "postRowMentionedBy": "{name} упоминает вас",
+  "settingsPushChoice": "Разрешить push-уведомления на этом устройстве",
+  "settingsMapsChoice": "Разрешить карты и геолокацию",
+  "mapsConsentBody": "Разрешите Тентуре загружать Карты Google и запрашивать геолокацию устройства. Это можно отключить в настройках.",
+  "mapsConsentAllow": "Разрешить",
+  "mapsConsentDecline": "Не сейчас"
 }

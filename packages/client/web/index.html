@@ -22,19 +22,6 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js"></script>
   <script src="google_maps_config.js"></script>
-  <script>
-    (function () {
-      var apiKey = window.tenturaGoogleMapsApiKey || "";
-      if (!apiKey) return;
-      var script = document.createElement("script");
-      script.async = true;
-      script.src =
-        "https://maps.googleapis.com/maps/api/js?key=" +
-        encodeURIComponent(apiKey) +
-        "&loading=async";
-      document.head.appendChild(script);
-    })();
-  </script>
 
   <!-- Circular crop preview for avatar only (class toggled from Flutter). -->
   <style>
@@ -261,18 +248,5 @@
 
   <script src="flutter_bootstrap.js?v=0.0.0-dev" async=""></script>
 
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('firebase-messaging-sw.js', {
-          scope: '/firebase-cloud-messaging-push-scope',
-        }).then(function () {
-          console.info('FCM service worker registered');
-        }).catch(function (e) {
-          console.warn('FCM service worker registration failed:', e);
-        });
-      });
-    }
-  </script>
 
 </body></html>

@@ -173,27 +173,43 @@ class SettingsRepository implements SettingsRepositoryPort {
   /// In-app notification permission prompt
   ///
   @override
-  Future<bool> getNotificationPromptDismissed() => _database.managers.settings
-      .filter((f) => f.key.equals(_kNotificationPromptDismissedKey))
-      .getSingleOrNull()
-      .then((v) => v?.valueBool ?? false);
+  Future<bool> getNotificationPromptDismissed() =>
+      _readDeviceFlag(_kNotificationPromptDismissedKey);
 
-  //
-  //
   @override
   Future<void> setNotificationPromptDismissed(bool value) =>
-      _database.managers.settings.create(
-        (o) => o(
-          key: _kNotificationPromptDismissedKey,
-          valueBool: Value(value),
-        ),
-        mode: InsertMode.insertOrReplace,
-        onConflict: DoUpdate(
-          (_) => SettingsCompanion(
-            valueBool: Value(value),
-          ),
-        ),
-      );
+      _writeDeviceFlag(_kNotificationPromptDismissedKey, value);
+
+  @override
+  Future<bool> getMapsAndLocationEnabled() =>
+      _readDeviceFlag('mapsAndLocationEnabled');
+
+  @override
+  Future<void> setMapsAndLocationEnabled(bool value) =>
+      _writeDeviceFlag('mapsAndLocationEnabled', value);
+
+  @override
+  Future<bool> getPushNotificationsEnabled() =>
+      _readDeviceFlag('pushNotificationsEnabled');
+
+  @override
+  Future<void> setPushNotificationsEnabled(bool value) =>
+      _writeDeviceFlag('pushNotificationsEnabled', value);
+
+  Future<bool> _readDeviceFlag(String key) async {
+    final row = await (_database.select(
+      _database.settings,
+    )..where((table) => table.key.equals(key))).getSingleOrNull();
+    return row?.valueBool ?? false;
+  }
+
+  Future<void> _writeDeviceFlag(String key, bool value) async {
+    await _database
+        .into(_database.settings)
+        .insertOnConflictUpdate(
+          SettingsCompanion.insert(key: key, valueBool: Value(value)),
+        );
+  }
 
   static const _kAppIdKey = 'appId';
   static const _kLastFcmRegistrationKey = 'lastFcmRegistration';

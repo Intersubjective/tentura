@@ -20,7 +20,11 @@ import '../../support/beacon_create_case_factory.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fake_beacon_ports.dart';
 
-class _GeoRepositoryMock extends Mock implements GeoRepository {}
+class _GeoRepositoryMock extends Mock implements GeoRepository {
+  // These tests exercise the picker after the device opted in.
+  @override
+  Future<bool> prepareMaps() async => true;
+}
 
 /// One Request-editor row that opens an overlay, plus how to count the
 /// overlays currently stacked for it.

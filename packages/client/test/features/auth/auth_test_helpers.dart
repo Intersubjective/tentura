@@ -84,6 +84,18 @@ class TestSettingsRepository implements SettingsRepositoryPort {
   final List<String>? order;
 
   @override
+  Future<bool> getMapsAndLocationEnabled() async => false;
+
+  @override
+  Future<void> setMapsAndLocationEnabled(bool value) async {}
+
+  @override
+  Future<bool> getPushNotificationsEnabled() async => false;
+
+  @override
+  Future<void> setPushNotificationsEnabled(bool value) async {}
+
+  @override
   Future<String?> getAppId() async => null;
 
   @override

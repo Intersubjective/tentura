@@ -26,7 +26,7 @@ void main() {
   setUp(() {
     local = FakeFcmLocal();
     remote = FakeFcmRemote();
-    settings = FakeSettings(appId: appId);
+    settings = FakeSettings(appId: appId, pushNotificationsEnabled: true);
     case_ = FcmCase(local, remote, settings);
   });
 
@@ -178,7 +178,7 @@ void main() {
     });
 
     test('creates and persists appId when none exists', () async {
-      settings = FakeSettings();
+      settings = FakeSettings(pushNotificationsEnabled: true);
       case_ = FcmCase(local, remote, settings);
       local.token = tokenT;
 
@@ -267,7 +267,7 @@ void main() {
     });
 
     test('skips server delete when appId is missing', () async {
-      settings = FakeSettings();
+      settings = FakeSettings(pushNotificationsEnabled: true);
       case_ = FcmCase(local, remote, settings);
       await settings.setLastFcmRegistration(
         const LastFcmRegistration(
@@ -464,7 +464,28 @@ class FakeFcmRemote implements FcmRemoteRepositoryPort {
 }
 
 class FakeSettings implements SettingsRepositoryPort {
-  FakeSettings({this.appId});
+  FakeSettings({this.appId, this.pushNotificationsEnabled = false});
+
+  bool mapsAndLocationEnabled = false;
+
+  @override
+  Future<bool> getMapsAndLocationEnabled() async => mapsAndLocationEnabled;
+
+  @override
+  Future<void> setMapsAndLocationEnabled(bool value) async {
+    mapsAndLocationEnabled = value;
+  }
+
+  // Device choice, independent of OS permission and banner dismissal.
+  bool pushNotificationsEnabled;
+
+  @override
+  Future<bool> getPushNotificationsEnabled() async => pushNotificationsEnabled;
+
+  @override
+  Future<void> setPushNotificationsEnabled(bool value) async {
+    pushNotificationsEnabled = value;
+  }
 
   String? appId;
   int setAppIdCalls = 0;

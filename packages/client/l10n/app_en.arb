@@ -12424,5 +12424,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "settingsPushChoice": "Allow push notifications on this device",
+  "settingsMapsChoice": "Allow Maps and device location",
+  "mapsConsentBody": "Allow Tentura to load Google Maps and request your device location. You can turn this off in Settings.",
+  "mapsConsentAllow": "Allow",
+  "mapsConsentDecline": "Not now"
 }

@@ -20,7 +20,7 @@ import '../../data/service/google_maps_errors.dart';
 import '../../data/service/google_places_service.dart';
 import '../../domain/entity/location.dart';
 import '../../domain/entity/place.dart';
-import '../util/google_maps_js_ready.dart';
+import '../../data/service/google_maps_sdk.dart';
 
 final _log = Logger('ChooseLocationDialog');
 
@@ -43,7 +43,7 @@ class ChooseLocationDialog extends StatefulWidget {
     BuildContext context, {
     Coordinates? center,
   }) async {
-    if (!GetIt.I<Env>().isGoogleMapsConfigured) {
+    if (GeoRepository.mapsKey(GetIt.I<Env>()).isEmpty) {
       return Future.value();
     }
     final result = await showAdaptiveDialog<Location>(
@@ -89,15 +89,35 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
   Timer? _webMapsReadyPoll;
   String? _searchError;
 
-  bool get _mapsConfigured => GetIt.I<Env>().isGoogleMapsConfigured;
+  bool get _mapsConfigured => GeoRepository.mapsKey(GetIt.I<Env>()).isNotEmpty;
+  bool? _consent;
+  bool _savingConsent = false;
 
   @override
   void initState() {
     super.initState();
     _selected = _center;
-    if (kIsWeb) {
+    unawaited(_prepareMaps());
+  }
+
+  Future<void> _prepareMaps() async {
+    final enabled = await _geoRepository.prepareMaps();
+    if (!mounted) return;
+    setState(() => _consent = enabled);
+    if (enabled && kIsWeb) {
       _pollWebMapsReady();
       suspendWebSemantics();
+    }
+  }
+
+  Future<void> _allowMaps() async {
+    if (_savingConsent) return;
+    _savingConsent = true;
+    try {
+      await _geoRepository.setMapsAndLocationEnabled(true);
+      if (mounted) await _prepareMaps();
+    } finally {
+      _savingConsent = false;
     }
   }
 
@@ -142,7 +162,7 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
     // its registry before the widget's own async dispose looks it up.
     _debounce?.cancel();
     _webMapsReadyPoll?.cancel();
-    if (kIsWeb) {
+    if (kIsWeb && _consent == true) {
       resumeWebSemantics();
     }
     super.dispose();
@@ -151,6 +171,26 @@ class _ChooseLocationDialogState extends State<ChooseLocationDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    if (_consent == null) {
+      return const Center(child: TenturaCircularProgress());
+    }
+    if (_consent == false) {
+      return TenturaConfirmDialog(
+        title: l10n.settingsMapsChoice,
+        content: l10n.mapsConsentBody,
+        confirmLabel: l10n.mapsConsentAllow,
+        cancelLabel: l10n.mapsConsentDecline,
+        confirmIdentifier: 'privacy-maps-allow',
+        cancelIdentifier: 'privacy-maps-decline',
+        onDecision: (allowed) {
+          if (allowed) {
+            unawaited(_allowMaps());
+          } else {
+            Navigator.of(context).pop();
+          }
+        },
+      );
+    }
     final tt = context.tt;
     final selected = _selected;
 

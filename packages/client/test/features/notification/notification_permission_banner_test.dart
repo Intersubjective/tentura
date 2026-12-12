@@ -107,6 +107,30 @@ void main() {
     expect(_title, findsNothing);
   });
 
+  testWidgets(
+    'turning on from the banner saves the device choice and registers once',
+    (
+      tester,
+    ) async {
+      final h = await _pump(tester, NotificationPermissionStatus.notDetermined);
+      h.local.permissionAfterRequest = NotificationPermissionStatus.granted;
+      expect(h.settings.pushNotificationsEnabled, isFalse);
+      expect(h.local.requestPermissionCalls, 0);
+      expect(h.remote.registerCalls, 0);
+
+      await tester.tap(_allow);
+      await tester.pumpAndSettle();
+
+      expect(h.local.requestPermissionCalls, 1);
+      expect(h.remote.registerCalls, 1);
+      expect(
+        (await h.settings.getLastFcmRegistration())?.accountId,
+        'Utest0000001',
+      );
+      expect(h.settings.pushNotificationsEnabled, isTrue);
+    },
+  );
+
   testWidgets('blocking in the browser dialog also hides the banner', (
     tester,
   ) async {

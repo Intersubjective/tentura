@@ -1,18 +1,58 @@
 import 'dart:async';
 
 import 'package:logging/logging.dart';
+import 'package:get_it/get_it.dart';
+import 'package:synchronized/synchronized.dart';
 import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'package:tentura/app/sentry/report_user_facing_error.dart';
 import 'package:tentura/domain/entity/coordinates.dart';
+import 'package:tentura/env.dart';
+import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
+
+import '../service/google_maps_sdk.dart';
 
 @Singleton(env: [Environment.dev, Environment.prod])
 class GeoRepository {
   GeoRepository(this._logger);
 
   final Logger _logger;
+
+  final _choiceLock = Lock();
+
+  static String mapsKey(Env env) => resolvedGoogleMapsKey(env.googleMapsApiKey);
+
+  Future<bool> mapsAndLocationEnabled() async =>
+      await GetIt.I
+          .maybeGet<SettingsRepositoryPort>()
+          ?.getMapsAndLocationEnabled() ??
+      false;
+
+  Future<void> setMapsAndLocationEnabled(bool enabled) =>
+      _choiceLock.synchronized(() async {
+        await GetIt.I<SettingsRepositoryPort>().setMapsAndLocationEnabled(
+          enabled,
+        );
+        if (enabled) {
+          _loadMaps();
+          if (!kIsWeb) unawaited(getMyCoords());
+        } else {
+          _myCoords = null;
+          lastPickedCoordinates = null;
+        }
+      });
+
+  Future<bool> prepareMaps() => _choiceLock.synchronized(() async {
+    if (!await mapsAndLocationEnabled()) return false;
+    _loadMaps();
+    return true;
+  });
+
+  void _loadMaps() {
+    if (kIsWeb) loadGoogleMapsSdk(mapsKey(GetIt.I<Env>()));
+  }
 
   Coordinates? _myCoords;
 
@@ -32,6 +72,7 @@ class GeoRepository {
   Future<Coordinates?> getMyCoords({
     Duration timeLimit = const Duration(seconds: 30),
   }) async {
+    if (!await mapsAndLocationEnabled()) return null;
     if (_myCoords != null) return _myCoords;
 
     if (await _checkLocationPermission()) {
@@ -42,6 +83,7 @@ class GeoRepository {
             timeLimit: timeLimit,
           ),
         );
+        if (!await mapsAndLocationEnabled()) return null;
         return _myCoords = Coordinates(
           lat: position.latitude,
           long: position.longitude,
@@ -69,6 +111,7 @@ class GeoRepository {
         return true;
       }
 
+      if (!await mapsAndLocationEnabled()) return false;
       permission = await Geolocator.requestPermission();
       if (permission == LocationPermission.whileInUse ||
           permission == LocationPermission.always) {

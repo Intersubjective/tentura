@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -13,6 +14,8 @@ import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/notification/ui/widget/notification_permission_device_tile.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
+import 'package:tentura/features/notification/ui/bloc/fcm_state.dart';
 
 @RoutePage()
 class NotificationSettingsScreen extends StatelessWidget
@@ -32,6 +35,7 @@ class NotificationSettingsScreen extends StatelessWidget
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final push = GetIt.I.maybeGet<FcmCubit>();
     return HomeRailFrame(
       selectedTab: HomeTab.me,
       child: Scaffold(
@@ -60,6 +64,20 @@ class NotificationSettingsScreen extends StatelessWidget
                       label: l10n.notificationSettingsPush,
                       inset: true,
                     ),
+                    if (push != null)
+                      BlocSelector<FcmCubit, FcmState, bool>(
+                        bloc: push,
+                        selector: (state) => state.pushEnabled,
+                        builder: (_, enabled) => Semantics(
+                          identifier: 'privacy-push-notifications',
+                          child: SwitchListTile(
+                            title: Text(l10n.settingsPushChoice),
+                            value: enabled,
+                            onChanged: (value) =>
+                                unawaited(push.setPushEnabled(value)),
+                          ),
+                        ),
+                      ),
                     const NotificationPermissionDeviceTile(),
                     for (final c in NotificationSettingsCategory.values.where(
                       (category) =>

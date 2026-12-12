@@ -80,7 +80,11 @@ Finder _timingFieldInkWell() => find.ancestor(
 Finder _descriptionField() =>
     find.byKey(TestIds.key(TestIds.requestDescription));
 
-class _GeoRepositoryMock extends Mock implements GeoRepository {}
+class _GeoRepositoryMock extends Mock implements GeoRepository {
+  // These tests exercise the picker after the device opted in.
+  @override
+  Future<bool> prepareMaps() async => true;
+}
 
 Widget _infoTabHarness(
   BeaconCreateCubit cubit, {

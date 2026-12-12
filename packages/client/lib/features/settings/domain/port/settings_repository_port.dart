@@ -2,6 +2,14 @@ import 'package:tentura/features/notification/domain/entity/last_fcm_registratio
 
 /// Drift-backed settings (implemented by `SettingsRepository`).
 abstract class SettingsRepositoryPort {
+  Future<bool> getMapsAndLocationEnabled();
+
+  Future<void> setMapsAndLocationEnabled(bool value);
+
+  Future<bool> getPushNotificationsEnabled();
+
+  Future<void> setPushNotificationsEnabled(bool value);
+
   Future<String?> getAppId();
 
   Future<void> setAppId(String value);

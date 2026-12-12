@@ -24,6 +24,9 @@ import 'package:tentura/features/geo/data/service/google_places_service.dart';
 import 'package:tentura/features/geo/domain/entity/location.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
+
+import '../../../notification/fcm_case_test.dart' show FakeSettings;
 
 const _prediction = GooglePlacePrediction(
   placeId: 'museumplein',
@@ -110,6 +113,9 @@ void main() {
   void register(GooglePlacesService places) {
     geocodingService = _FakeGeocodingService();
     GetIt.I.registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'));
+    GetIt.I.registerSingleton<SettingsRepositoryPort>(
+      FakeSettings()..mapsAndLocationEnabled = true,
+    );
     GetIt.I.registerSingleton<GeoRepository>(GeoRepository(Logger('test')));
     GetIt.I.registerSingleton<GooglePlacesService>(places);
     GetIt.I.registerSingleton<GoogleGeocodingService>(geocodingService);

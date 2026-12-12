@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura/app/router/root_router.dart';
@@ -7,6 +9,7 @@ import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/geo/data/repository/geo_repository.dart';
 import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -44,6 +47,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// for this visit only.
   bool _isDebugRevealed = false;
 
+  Future<bool>? _mapsChoice;
+
+  Future<void> _setMapsChoice(GeoRepository geo, bool enabled) async {
+    final saving = geo.setMapsAndLocationEnabled(enabled).then((_) => enabled);
+    setState(() {
+      _mapsChoice = saving;
+    });
+    await saving;
+  }
+
   Future<void> _confirmResetLocal(BuildContext context) async {
     final l10n = L10n.of(context)!;
     final cubit = GetIt.I<SettingsCubit>();
@@ -71,6 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final visibleVersion = cubit.state.visibleVersion;
+    final geo = GetIt.I.maybeGet<GeoRepository>();
     return HomeRailFrame(
       selectedTab: HomeTab.me,
       child: Scaffold(
@@ -100,6 +114,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     label: l10n.labelTheme,
                     child: const ThemeSwitchButton(),
                   ),
+                  if (geo != null)
+                    FutureBuilder<bool>(
+                      future: _mapsChoice ??= geo.mapsAndLocationEnabled(),
+                      builder: (context, snapshot) {
+                        final enabled = snapshot.data;
+                        if (enabled == null) return const SizedBox.shrink();
+                        final saving =
+                            snapshot.connectionState != ConnectionState.done;
+                        void change(bool value) =>
+                            unawaited(_setMapsChoice(geo, value));
+                        return Semantics(
+                          identifier: 'privacy-maps-and-location',
+                          child: TenturaMenuTile(
+                            icon: Icons.location_on_outlined,
+                            title: l10n.settingsMapsChoice,
+                            opensPage: false,
+                            onTap: saving ? null : () => change(!enabled),
+                            trailing: Switch(
+                              value: enabled,
+                              onChanged: saving ? null : change,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   _SettingsCommandList(
                     l10n: l10n,
                     authCubit: authCubit,

@@ -12,6 +12,9 @@ class TenturaConfirmDialog extends StatelessWidget {
     this.cancelLabel,
     this.destructive = false,
     this.confirmKey,
+    this.confirmIdentifier,
+    this.cancelIdentifier,
+    this.onDecision,
     this.semanticLabel,
     this.emphasizeCancel = false,
     this.adaptive = true,
@@ -24,6 +27,9 @@ class TenturaConfirmDialog extends StatelessWidget {
   final String? cancelLabel;
   final bool destructive;
   final Key? confirmKey;
+  final String? confirmIdentifier;
+  final String? cancelIdentifier;
+  final ValueChanged<bool>? onDecision;
 
   /// Explicit accessible name for the dialog, including when it has no title.
   final String? semanticLabel;
@@ -80,10 +86,19 @@ class TenturaConfirmDialog extends StatelessWidget {
     final cancelText = Text(cancelLabel ?? l10n.cancelButtonLabel);
     final confirmText = Text(confirmLabel ?? l10n.okButtonLabel);
     final keepEmphasized = emphasizeCancel && !destructive;
-    void cancel() => Navigator.of(context).pop(false);
-    void confirm() => Navigator.of(context).pop(true);
+    void decide(bool confirmed) {
+      final callback = onDecision;
+      if (callback == null) {
+        Navigator.of(context).pop(confirmed);
+      } else {
+        callback(confirmed);
+      }
+    }
 
-    final actions = keepEmphasized
+    void cancel() => decide(false);
+    void confirm() => decide(true);
+
+    final buttons = keepEmphasized
         ? [
             TextButton(key: confirmKey, onPressed: confirm, child: confirmText),
             FilledButton(onPressed: cancel, child: cancelText),
@@ -109,6 +124,16 @@ class TenturaConfirmDialog extends StatelessWidget {
     final constraints = BoxConstraints(maxWidth: tt?.contentMaxWidth ?? 560);
     // Call the constructors directly so their optional defaults are retained
     // on Flutter web (DDC loses the defaults on the conditional tear-off).
+    final identifiers = keepEmphasized
+        ? [confirmIdentifier, cancelIdentifier]
+        : [cancelIdentifier, confirmIdentifier];
+    final actions = [
+      for (final (index, button) in buttons.indexed)
+        if (identifiers[index] case final identifier?)
+          Semantics(identifier: identifier, child: button)
+        else
+          button,
+    ];
     return _useAdaptive
         ? AlertDialog.adaptive(
             constraints: constraints,

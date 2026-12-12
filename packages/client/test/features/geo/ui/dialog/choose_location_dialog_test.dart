@@ -16,6 +16,9 @@ import 'package:tentura/features/geo/data/service/google_places_service.dart';
 import 'package:tentura/features/geo/domain/entity/location.dart';
 import 'package:tentura/features/geo/ui/dialog/choose_location_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/features/settings/domain/port/settings_repository_port.dart';
+
+import '../../../notification/fcm_case_test.dart' show FakeSettings;
 
 const _selectedFromSearch = Coordinates(lat: 52.358, long: 4.881);
 const _selectedFromMapTap = Coordinates(lat: 52.37, long: 4.9);
@@ -185,6 +188,9 @@ void main() {
     geocodingService = _FakeGeocodingService();
 
     GetIt.I.registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'));
+    GetIt.I.registerSingleton<SettingsRepositoryPort>(
+      FakeSettings()..mapsAndLocationEnabled = true,
+    );
     GetIt.I.registerSingleton<GeoRepository>(GeoRepository(Logger('test')));
     GetIt.I.registerSingleton<GooglePlacesService>(placesService);
     GetIt.I.registerSingleton<GoogleGeocodingService>(geocodingService);
@@ -282,6 +288,9 @@ void main() {
     final delayedGeocoding = _DelayedGeocodingService();
     await GetIt.I.reset();
     GetIt.I.registerSingleton<Env>(const Env(googleMapsApiKey: 'test-key'));
+    GetIt.I.registerSingleton<SettingsRepositoryPort>(
+      FakeSettings()..mapsAndLocationEnabled = true,
+    );
     GetIt.I.registerSingleton<GeoRepository>(GeoRepository(Logger('test')));
     GetIt.I.registerSingleton<GooglePlacesService>(placesService);
     GetIt.I.registerSingleton<GoogleGeocodingService>(delayedGeocoding);
@@ -387,6 +396,9 @@ void main() {
   ) async {
     await GetIt.I.reset();
     GetIt.I.registerSingleton<Env>(const Env());
+    GetIt.I.registerSingleton<SettingsRepositoryPort>(
+      FakeSettings()..mapsAndLocationEnabled = true,
+    );
     GetIt.I.registerSingleton<GeoRepository>(GeoRepository(Logger('test')));
     GetIt.I.registerSingleton<GooglePlacesService>(placesService);
     GetIt.I.registerSingleton<GoogleGeocodingService>(geocodingService);

@@ -192,7 +192,11 @@ void main() {
     (tester) async {
       final effects = FakeUiEffectPort();
       final fcmLocal = _NoTokenFcmLocal();
-      final fcmCase = FcmCase(fcmLocal, FakeFcmRemote(), FakeSettings());
+      final fcmCase = FcmCase(
+        fcmLocal,
+        FakeFcmRemote(),
+        FakeSettings(pushNotificationsEnabled: true),
+      );
       final authCase = buildTestAuthCase(EmptyAuthLocal(), EmptyAuthRemote());
       final fcmCubit = FcmCubit(fcmCase, authCase);
       addTearDown(fcmCubit.close);
