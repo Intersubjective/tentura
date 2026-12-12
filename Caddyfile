@@ -152,9 +152,24 @@
 	}
 }
 
+# The candidate proxy must load its configuration before the public switch
+# is committed. This listener is only reachable inside the proxy container.
+http://127.0.0.1:8082 {
+	bind 127.0.0.1
+	respond "OK"
+}
+
 # Single host — invite static shell + WASM app + API (same origin).
-{$SERVER_NAME:localhost} {
+(tentura_tls) {
 	tls {$ACME_EMAIL:internal}
+}
+
+# The private deploy smoke proxy runs the same routes over plain HTTP.
+(tentura_preview) {
+}
+
+{$SERVER_NAME:localhost} {
+	import {$TENTURA_CADDY_TLS:tentura_tls}
 
 	request_body {
 		max_size {$CLIENT_MAX_BODY_SIZE:12MB}

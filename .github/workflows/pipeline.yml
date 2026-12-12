@@ -953,8 +953,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Only the content tag: `latest` (what the VPS runs) and the version tag
-      # move in deploy-dev, after every test shard passed.
+      # Publish the content tag for reuse. After validation, deploy-dev pins it
+      # to the exact commit being deployed.
       - name: Build and push server image
         run: |
           set -euo pipefail
@@ -1020,8 +1020,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The VPS pulls `latest`; point it (and the version tag) at the image
-      # built from HEAD's server inputs, now that every shard passed.
+      # Publish the validated commit tag from the already-built server image.
       - name: Promote the server image
         run: |
           set -euo pipefail
@@ -1029,7 +1028,7 @@ jobs:
           version=${version_line//+/-}
           version=${version//\//-}
           docker buildx imagetools create \
-            -t ${{ env.IMAGE_NAME }}:latest \
+            -t ${{ env.IMAGE_NAME }}:sha-${{ github.sha }} \
             -t ${{ env.IMAGE_NAME }}:"$version" \
             ${{ env.IMAGE_NAME }}:srv-${{ needs.changes.outputs.server_key }}
 
