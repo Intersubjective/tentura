@@ -17,6 +17,7 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart
 import 'package:tentura_server/domain/use_case/room_write_guard.dart';
 import 'package:tentura_server/domain/use_case/room_message_rate_limit.dart';
 import 'package:tentura_server/domain/policy/room_access_policy.dart';
+import 'package:tentura_server/domain/policy/text_length_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_lobby_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
@@ -601,14 +602,6 @@ class BeaconRoomCase extends UseCaseBase {
     return msg;
   }
 
-  void _assertBodyWithinLimit(String trimmedBody) {
-    if (trimmedBody.length > kMaxRoomMessageBodyLength) {
-      throw const BeaconCreateException(
-        description: 'Message is too long',
-      );
-    }
-  }
-
   Future<({List<String> ids, List<Map<String, Object?>> spans})>
   _resolveMentions({
     required String beaconId,
@@ -825,7 +818,7 @@ class BeaconRoomCase extends UseCaseBase {
         logger: logger,
       );
       final trimmed = body.trim();
-      _assertBodyWithinLimit(trimmed);
+      TextLengthPolicy.assertRoomBodyWithinLimit(trimmed);
       Uint8List? payload;
       if (attachmentBytes != null) {
         payload = await readUint8StreamWithLimit(
@@ -2102,7 +2095,7 @@ class BeaconRoomCase extends UseCaseBase {
           description: 'Message body cannot be empty',
         );
       }
-      _assertBodyWithinLimit(trimmed);
+      TextLengthPolicy.assertRoomBodyWithinLimit(trimmed);
       final existing = <ValidatedMentionSpan>[
         for (final span in msg.mentionSpans)
           if (span['userId'] case final String userId)

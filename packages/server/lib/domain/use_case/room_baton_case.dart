@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart
 import 'package:tentura_server/domain/use_case/room_write_guard.dart';
 import 'package:tentura_server/domain/use_case/room_message_rate_limit.dart';
 import 'package:tentura_server/domain/policy/room_access_policy.dart';
+import 'package:tentura_server/domain/policy/text_length_policy.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
@@ -83,9 +84,7 @@ class RoomBatonCase extends UseCaseBase {
     actorUserId: actorId,
     action: (transaction) async {
       final body = text.trim();
-      if (body.length > kMaxRoomMessageBodyLength) {
-        throw const BeaconCreateException(description: 'Message is too long');
-      }
+      TextLengthPolicy.assertRoomBodyWithinLimit(body);
       final replyTo = replyToMessageId == null
           ? null
           : await _room.getRoomMessageById(replyToMessageId);
@@ -470,9 +469,7 @@ class RoomBatonCase extends UseCaseBase {
         throw const BatonNotFoundException();
       }
       final body = text.trim();
-      if (body.length > kMaxRoomMessageBodyLength) {
-        throw const BeaconCreateException(description: 'Message is too long');
-      }
+      TextLengthPolicy.assertRoomBodyWithinLimit(body);
       final replyToId = message.replyToMessageId;
       if (body.isEmpty && replyToId == null) {
         throw const BatonMessageNotEligibleException();

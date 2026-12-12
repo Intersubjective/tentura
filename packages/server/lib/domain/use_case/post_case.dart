@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/entity/post_draft_attachment.dart';
 import 'package:tentura_server/domain/entity/post_publish_result.dart';
 import 'package:tentura_server/domain/entity/post_summary.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/policy/beacon_creation_policy.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
 
@@ -103,6 +104,11 @@ class PostCase {
             lifetimeHours > BeaconPostLifetime.maxHours)) {
       throw const PostLifetimeInvalidException();
     }
+    // Refuse oversized text before either publication transaction can write.
+    final text = BeaconCreationPolicy.normalizeStandaloneDescription(
+      body,
+      kind: BeaconKind.post,
+    );
     final stampedInThisCall = post.status == BeaconStatus.draft;
     if (stampedInThisCall) {
       await _attention.runAction<void>(
@@ -114,7 +120,7 @@ class PostCase {
             beaconId: beaconId,
           );
           if (current.status != BeaconStatus.draft) return;
-          await _publicationAttachments(beaconId, body);
+          await _publicationAttachments(beaconId, text);
           final resolvedForward = forwardPolicy ?? current.forwardPolicy;
           final draftLifetimeHours =
               lifetimeHours ??
@@ -186,11 +192,11 @@ class PostCase {
         }
         // Read under the Post lock: an addition either committed before
         // this point and moves now, or sees a published Post and is refused.
-        final saved = await _publicationAttachments(beaconId, body);
+        final saved = await _publicationAttachments(beaconId, text);
         final message = await _roomCase.createMessage(
           beaconId: beaconId,
           userId: authorId,
-          body: body,
+          body: text,
           explicitMentionUserIds: mentionUserIds,
           explicitMentionOffsets: mentionOffsets,
           explicitMentionLengths: mentionLengths,
@@ -220,7 +226,7 @@ class PostCase {
     String body,
   ) async {
     final saved = await _beaconRepository.postDraftAttachments(beaconId);
-    if (body.trim().isEmpty && saved.isEmpty) {
+    if (body.isEmpty && saved.isEmpty) {
       throw const BeaconCreateException(
         description: 'A Post needs text or an attachment',
       );
@@ -345,6 +351,11 @@ class PostCase {
         description: 'Post is not an editable draft',
       );
     }
+    final text = BeaconCreationPolicy.normalizeStandaloneDescription(
+      body,
+      kind: BeaconKind.post,
+      draft: true,
+    );
     await _attention.runAction<void>(
       actorUserId: authorId,
       action: (_) async {
@@ -362,7 +373,7 @@ class PostCase {
         await _beaconRepository.updatePostDraft(
           beaconId: beaconId,
           userId: authorId,
-          description: body,
+          description: text,
           forwardPolicy: forwardPolicy,
           lifetimeHours: lifetimeHours,
         );

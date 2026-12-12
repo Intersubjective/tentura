@@ -14,6 +14,7 @@ import 'package:tentura_root/domain/entity/beacon_post_lifetime.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/env.dart';
@@ -238,6 +239,54 @@ Future<void> main() async {
         expect(row[0], _draftBody);
         expect(row[1], BeaconForwardPolicyValue.open.value);
         expect(row[2], 24);
+      },
+    );
+
+    test(
+      'autosaves 2,048 graphemes and preserves draft fields at 2,049',
+      () async {
+        const cluster = 'e\u0301';
+        final body = cluster * 2048;
+        Future<List<Object?>> savedFields() async => (await writer.execute(
+          Sql.named('''
+            SELECT description, forward_policy, post_lifetime_hours
+            FROM public.beacon WHERE id = @id
+          '''),
+          parameters: {'id': _beacon},
+        )).single.toList();
+
+        expect(
+          await posts.updatePostDraft(
+            authorId: _author,
+            beaconId: _beacon,
+            body: body,
+            forwardPolicy: BeaconForwardPolicyValue.open,
+            lifetimeHours: 24,
+          ),
+          _beacon,
+        );
+        final saved = [body, BeaconForwardPolicyValue.open.value, 24];
+        expect(await savedFields(), saved);
+
+        await expectLater(
+          posts.updatePostDraft(
+            authorId: _author,
+            beaconId: _beacon,
+            body: cluster * 2049,
+            forwardPolicy: BeaconForwardPolicyValue.closed,
+            lifetimeHours: 6,
+          ),
+          throwsA(
+            isA<BeaconCreateException>().having(
+              (e) => e.code.codeNumber,
+              'code',
+              const BeaconExceptionCodes(
+                BeaconExceptionCode.beaconCreateException,
+              ).codeNumber,
+            ),
+          ),
+        );
+        expect(await savedFields(), saved);
       },
     );
 

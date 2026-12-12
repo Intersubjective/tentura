@@ -3,6 +3,8 @@ import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/exception.dart';
 
+import 'text_length_policy.dart';
+
 /// Shared normalization and media-independent validation for beacon creation.
 abstract final class BeaconCreationPolicy {
   BeaconCreationPolicy._();
@@ -25,7 +27,10 @@ abstract final class BeaconCreationPolicy {
       if (kind == BeaconKind.post || draft) return '';
       throw const BeaconCreateException(description: 'Description is required');
     }
-    if (t.length > kBeaconDescriptionMaxLength) {
+    final tooLong = kind == BeaconKind.post
+        ? TextLengthPolicy.exceeds(t, kBeaconDescriptionMaxLength)
+        : t.length > kBeaconDescriptionMaxLength;
+    if (tooLong) {
       throw const BeaconCreateException(description: 'Description is too long');
     }
     return t;
