@@ -6,7 +6,7 @@ This is an expert walkthrough of the current application. Priorities are hypothe
 
 ## Scope and evidence
 
-Local 7.87.3 at `f6f04d99a`, Russian Chrome, Playwright and Chrome DevTools Protocol, Flutter debug. The Field and graph sources matched `ec18c2198`. Main windows were 1440×900 with a mouse and 375×667 with touch emulation, DPR 1 and page scale 1. The browser was refreshed after viewport configuration. Additional QA accounts supplied an empty network, an existing help offer, a forwarded Request and a Post. All screenshots in this directory show the existing UI. [Desktop](d-start.png) · [Phone](m-mobileFit.png).
+Local 7.87.3 at `f6f04d99a`, Russian Chrome, Playwright and Chrome DevTools Protocol, Flutter debug. The Field and graph sources matched `ec18c2198`. Main windows were 1440×900 with a mouse and 375×667 with touch emulation, DPR 1 and page scale 1. The browser was refreshed after viewport configuration. Additional QA accounts supplied an empty network, an existing help offer, a forwarded Request and a Post. The walkthrough screenshots show the original UI. The separate `concept/` directory illustrates the proposal. [Desktop](d-start.png) · [Phone](m-mobileFit.png).
 
 The [B2 theme](https://github.com/Intersubjective/tentura/issues/1392), [shared components](https://github.com/Intersubjective/tentura/issues/1399) and [Field restyle](https://github.com/Intersubjective/tentura/issues/1393) cover visual treatment. The decisions below concern navigation, information priority and what persists across transitions. Reuse the search and return behaviour planned for [People](https://github.com/Intersubjective/tentura/issues/1383).
 
@@ -59,6 +59,23 @@ Keep tap for filtering. Allow dragging from the strip and moving an existing mag
 | Create | Make the object type and recipients explicit. Put spatial selection behind a deliberate choice. | Keep optional map selection alongside a persistent recipient list. |
 
 Retain the accessible List, the selected connection highlight, reversible actions and the separation between browsing and moving nodes. Remove the permanent drag lesson, duplicated profile editing, empty metadata and persistent empty filter rows from the main journey before considering new controls.
+
+## Try the proposed structure
+
+Download [field.html](field.html) and open it locally in Chrome. It is a standalone Russian interaction study with six sample objects and no server calls. Refresh after changing the emulated viewport. The application still uses its existing layout.
+
+| Browse | Inspect | Arrange |
+| --- | --- | --- |
+| [![Map](concept/375home.png)](concept/375home.png) | [![Person](concept/375lena.png)](concept/375lena.png) | [![Magnet](concept/375placed.png)](concept/375placed.png) |
+
+[Desktop with the selected person beside the map](concept/1440lena.png)
+
+1. Find Лена and open her Request. Can you see what she needs, why it is visible and how to go back to her? On the phone the selection moves above the sheet. Desktop reserves space beside the map.
+2. Filter to friends, search for “лен” and switch between List and Map. Does the result stay predictable? Clear from the filter dialog.
+3. Choose «Расставить». Drag «Друзья» or choose «На карту». Move the label, undo, finish and return. Search and filters return after arranging. This study temporarily shows the whole network during arrangement. Check whether people expect their filters to continue applying.
+4. Compare finding the same action in today's always-visible tag strip. If people miss it in arrangement, test a shortcut from the tag filter before restoring another permanent row.
+
+The prototype concentrates on hierarchy and recovery. Its magnets snap to a central region to keep the example readable. It has no production layout engine, app navigation, persistent data, live updates, Post editing, sending, bulk selection or pinch recogniser. Reload resets the demo. Test those paths in the running Flutter client.
 
 ## QA register
 
