@@ -3026,23 +3026,37 @@
     "context": "ForwardBeaconScreen",
     "description": "Tooltip of the «Already involved» recipients tab when the item is a post."
   },
-  "myWorkFilterAll": "All",
-  "@myWorkFilterAll": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryNeedsYou": "{count, plural, one{{count} needs you} other{{count} need you}}",
+  "@myWorkSummaryNeedsYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterAuthored": "Authored",
-  "@myWorkFilterAuthored": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryInProgress": "{count, plural, other{{count} in progress}}",
+  "@myWorkSummaryInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOffered": "Help offered",
-  "@myWorkFilterHelpOffered": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryFinished": "{count, plural, other{{count} finished}}",
+  "@myWorkSummaryFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOfferedChip": "Helping",
-  "@myWorkFilterHelpOfferedChip": {
-    "context": "MyWorkScreen",
-    "description": "Short filter label for the top bar on narrow phones (#1107); menu keeps myWorkFilterHelpOffered."
-  },
+  "myWorkFilterHelping": "Helping",
+  "myWorkFilterCreatedByMe": "Created by me",
+  "myWorkFilterAllRequests": "All requests",
+  "myWorkFilterSortTitle": "Filter and sort",
+  "myWorkSortSectionLabel": "Sort",
+  "myWorkShowSectionLabel": "Show",
+  "myWorkScopeNone": "None",
   "myWorkFilterArchived": "Archived",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -3065,10 +3079,6 @@
   },
   "myWorkSortAlphabetical": "A–Z",
   "@myWorkSortAlphabetical": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkSortMenuTooltip": "Change sort order",
-  "@myWorkSortMenuTooltip": {
     "context": "MyWorkScreen"
   },
   "myWorkFilterMenuTooltip": "Choose filter",

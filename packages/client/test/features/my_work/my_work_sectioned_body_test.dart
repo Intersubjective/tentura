@@ -478,7 +478,7 @@ void main() {
     unawaited(boot.accounts.close());
   });
 
-  testWidgets('a 360 dp bar turns the filter and sort labels into icons', (
+  testWidgets('a 360 dp bar uses one labelled action for filter and sort', (
     tester,
   ) async {
     final attentionRepo = StubAttentionRepository()
@@ -507,21 +507,20 @@ void main() {
     await _pumpMyWork(tester, cubit: cubit, homeAttention: homeAttention);
 
     final bar = find.byType(AppBar);
-    final controls = tester
-        .widgetList<TenturaTopBarControl>(
-          find.descendant(of: bar, matching: find.byType(TenturaTopBarControl)),
-        )
-        .toList();
-    expect(controls, hasLength(2));
-    expect(controls.every((c) => c.collapsed), isTrue);
-    // Labels live on in the tooltips; nothing in the bar is ellipsized.
     expect(
-      find.descendant(of: bar, matching: find.text('Newest first')),
-      findsNothing,
+      find.descendant(of: bar, matching: find.byTooltip('Filter and sort')),
+      findsOneWidget,
     );
     expect(
-      find.descendant(of: bar, matching: find.byIcon(Icons.filter_list)),
+      find.descendant(of: bar, matching: find.byIcon(Icons.tune)),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: bar,
+        matching: find.byType(TenturaTitleFilterControls),
+      ),
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
 
@@ -559,22 +558,22 @@ void main() {
     await _pumpMyWork(tester, cubit: cubit, homeAttention: homeAttention);
 
     expect(cubit.state.sort, MyWorkSort.recent);
-    expect(find.byTooltip('Change sort order: Newest first'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Change sort order: Newest first'));
-    await tester.pump();
-
+    final trigger = find.byTooltip('Filter and sort');
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    expect(cubit.state.sort, MyWorkSort.recent);
+    await tester.tap(find.text('Oldest first'));
+    await tester.pumpAndSettle();
     expect(cubit.state.sort, MyWorkSort.oldest);
-    expect(find.byTooltip('Change sort order: Oldest first'), findsOneWidget);
-
+    expect(find.byType(BottomSheet), findsNothing);
     unawaited(cubit.close());
     unawaited(homeAttention.close());
     unawaited(boot.accounts.close());
   });
 
-  // #431: the sort icon was the same swap arrow for every order; each order
-  // now shows its own icon.
-  testWidgets('each sort order shows its own icon', (tester) async {
+  testWidgets('each sort order can be chosen directly from the sheet', (
+    tester,
+  ) async {
     final attentionRepo = StubAttentionRepository()
       ..myWorkAttentionResult = const [];
     final myWorkRepo = FakeMyWorkRepository()
@@ -599,29 +598,18 @@ void main() {
     );
 
     await _pumpMyWork(tester, cubit: cubit, homeAttention: homeAttention);
-    final bar = find.byType(AppBar);
-    Finder icon(IconData data) =>
-        find.descendant(of: bar, matching: find.byIcon(data));
-
-    expect(cubit.state.sort, MyWorkSort.recent);
-    expect(icon(Icons.arrow_downward), findsOneWidget);
-    expect(icon(Icons.swap_vert), findsNothing);
-
-    await tester.tap(icon(Icons.arrow_downward));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(cubit.state.sort, MyWorkSort.oldest);
-    expect(icon(Icons.arrow_upward), findsOneWidget);
-    expect(icon(Icons.arrow_downward), findsNothing);
-
-    // The button debounces taps on the wall clock: let real time pass.
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 300)),
-    );
-    await tester.tap(icon(Icons.arrow_upward));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(cubit.state.sort, MyWorkSort.alphabetical);
-    expect(icon(Icons.sort_by_alpha), findsOneWidget);
-    expect(icon(Icons.arrow_upward), findsNothing);
+    for (final (label, sort) in [
+      ('A–Z', MyWorkSort.alphabetical),
+      ('Oldest first', MyWorkSort.oldest),
+      ('Newest first', MyWorkSort.recent),
+    ]) {
+      await tester.tap(find.byTooltip('Filter and sort'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(cubit.state.sort, sort);
+      expect(find.byType(BottomSheet), findsNothing);
+    }
 
     unawaited(cubit.close());
     unawaited(homeAttention.close());

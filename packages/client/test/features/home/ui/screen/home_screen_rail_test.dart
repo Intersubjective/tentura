@@ -201,22 +201,6 @@ void main() {
       final create = find.bySemanticsLabel('New request');
       final topBar = find.byType(TenturaTopBar);
       expect(topBar, findsOneWidget);
-      final topBarControls = find.descendant(
-        of: topBar,
-        matching: find.byType(TenturaTopBarControl),
-      );
-      final l10n = L10n.of(tester.element(topBar))!;
-      expect(
-        tester
-            .widgetList<TenturaTopBarControl>(topBarControls)
-            .map(
-              (control) => control.tooltip,
-            ),
-        unorderedEquals([
-          l10n.myWorkFilterMenuTooltip,
-          l10n.myWorkSortMenuTooltip,
-        ]),
-      );
       final tapTargets = find.byWidgetPredicate(
         (widget) => switch (widget) {
           GestureDetector() => widget.onTap != null,
@@ -226,17 +210,10 @@ void main() {
         },
         description: 'enabled tap target',
       );
-      final filterAndSortTargets = find
-          .descendant(
-            of: topBarControls,
-            matching: tapTargets,
-          )
-          .evaluate()
-          .toSet();
       expect(
-        find.descendant(of: topBar, matching: tapTargets).evaluate(),
-        everyElement(isIn(filterAndSortTargets)),
-        reason: 'the Requests top bar has only filter and sort actions',
+        find.descendant(of: topBar, matching: tapTargets),
+        findsNothing,
+        reason: 'desktop sort is in the page title and create is in the rail',
       );
       expect(create, findsOneWidget);
       expect(inRail(create), findsOneWidget);

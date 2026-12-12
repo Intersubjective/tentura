@@ -2767,23 +2767,37 @@
   "@forwardScopeInvolvedHintPost": {
     "context": "ForwardBeaconScreen"
   },
-  "myWorkFilterAll": "Все",
-  "@myWorkFilterAll": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryNeedsYou": "{count, plural, one{{count} запрос требует внимания} few{{count} запроса требуют внимания} many{{count} запросов требуют внимания} other{{count} запроса требуют внимания}}",
+  "@myWorkSummaryNeedsYou": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterAuthored": "Мои",
-  "@myWorkFilterAuthored": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryInProgress": "{count, plural, one{{count} запрос в работе} few{{count} запроса в работе} many{{count} запросов в работе} other{{count} запроса в работе}}",
+  "@myWorkSummaryInProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOffered": "Помощь предложена",
-  "@myWorkFilterHelpOffered": {
-    "context": "MyWorkScreen"
+  "myWorkSummaryFinished": "{count, plural, one{{count} запрос завершён} few{{count} запроса завершено} many{{count} запросов завершено} other{{count} запроса завершено}}",
+  "@myWorkSummaryFinished": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
-  "myWorkFilterHelpOfferedChip": "Помогаю",
-  "@myWorkFilterHelpOfferedChip": {
-    "context": "MyWorkScreen",
-    "description": "Короткая подпись фильтра в верхней панели на узких экранах (#1107); в меню — myWorkFilterHelpOffered."
-  },
+  "myWorkFilterHelping": "Помогаю",
+  "myWorkFilterCreatedByMe": "Созданы мной",
+  "myWorkFilterAllRequests": "Все запросы",
+  "myWorkFilterSortTitle": "Фильтры и сортировка",
+  "myWorkSortSectionLabel": "Сортировка",
+  "myWorkShowSectionLabel": "Показать",
+  "myWorkScopeNone": "Без ограничения",
   "myWorkFilterArchived": "Архив",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
@@ -2806,10 +2820,6 @@
   },
   "myWorkSortAlphabetical": "А–Я",
   "@myWorkSortAlphabetical": {
-    "context": "MyWorkScreen"
-  },
-  "myWorkSortMenuTooltip": "Изменить сортировку",
-  "@myWorkSortMenuTooltip": {
     "context": "MyWorkScreen"
   },
   "myWorkFilterMenuTooltip": "Фильтр списка",

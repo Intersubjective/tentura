@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
-import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/home/ui/widget/own_paused_chip.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
@@ -52,6 +51,7 @@ class MyWorkScreen extends StatefulWidget implements AutoRouteWrapper {
 class _MyWorkScreenState extends State<MyWorkScreen> {
   final ScrollController _listScrollController = ScrollController();
   final _pageTitleKey = GlobalKey();
+  final _filterChips = TenturaFilterChipRow<MyWorkFilter>();
   var _titleScrolledOff = false;
   final _cardKeys = <String, GlobalKey>{};
 
@@ -138,15 +138,20 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
         alignment: useExpandedPane
             ? TenturaTopBarAlignment.fullWidth
             : TenturaTopBarAlignment.content,
-        title: _MyWorkTitleControls(
-          showTitle: _titleScrolledOff,
+        title: TenturaPageTitle.toolbarTitle(
+          context,
+          _titleScrolledOff ? l10n.myWork : null,
         ),
-        actions: HomeRailLayout.usesExtendedRail(context)
-            ? null
-            : [createButton],
-        account: useCompactTopBar
-            ? const HomeAccountAvatarButton()
-            : homeTopBarAccount(context),
+        actions: [
+          if (!useExpandedPane) createButton,
+          if (useCompactTopBar)
+            IconButton(
+              tooltip: l10n.myWorkFilterSortTitle,
+              onPressed: () => unawaited(_showMyWorkFilterSort(context)),
+              icon: const Icon(Icons.tune),
+            ),
+        ],
+        account: useCompactTopBar ? const HomeAccountAvatarButton() : null,
         bottom: useCompactTopBar && isPaused
             ? const _MyWorkTopBarPausedBottom()
             : null,
@@ -164,10 +169,8 @@ class _MyWorkScreenState extends State<MyWorkScreen> {
           child: _MyWorkBody(
             listScrollController: _listScrollController,
             cardKey: _cardKey,
-            pageTitle: TenturaPageTitle.sliver(
-              key: _pageTitleKey,
-              title: l10n.myWork,
-            ),
+            pageTitleKey: _pageTitleKey,
+            filterChips: _filterChips,
           ),
         ),
       ),
@@ -216,67 +219,8 @@ class _MyWorkTopBarPausedBottom extends StatelessWidget
   }
 }
 
-String _labelForFilter(L10n l10n, MyWorkFilter f) =>
-    myWorkFilterDisplayLabel(l10n, f, forTopBarChip: false);
-
-Future<void> _showMyWorkFilterMenu(
-  BuildContext buttonContext,
-  L10n l10n,
-) async {
-  final selected = await showAnchoredPopupMenu<MyWorkFilter>(
-    anchorContext: buttonContext,
-    items: [
-      for (final f in kMyWorkFilterMenuOrder)
-        PopupMenuItem<MyWorkFilter>(
-          value: f,
-          child: Text(_labelForFilter(l10n, f)),
-        ),
-    ],
-  );
-  if (selected != null && buttonContext.mounted) {
-    buttonContext.read<MyWorkCubit>().setFilter(selected);
-  }
-}
-
-/// The title with the filter and sort controls after it. Their labels name
-/// the current filter and sort; when the bar is too narrow for them, the sort
-/// and then the filter turn into icon buttons (labels move to tooltips).
-class _MyWorkTitleControls extends StatelessWidget {
-  const _MyWorkTitleControls({required this.showTitle});
-
-  final bool showTitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    return BlocSelector<
-      MyWorkCubit,
-      MyWorkState,
-      ({MyWorkFilter filter, MyWorkSort sort})
-    >(
-      selector: (s) => (filter: s.filter, sort: s.sort),
-      builder: (context, view) => TenturaTitleFilterControls(
-        title: l10n.myWork,
-        showTitle: showTitle,
-        filterLabel: myWorkFilterDisplayLabel(
-          l10n,
-          view.filter,
-          forTopBarChip: true,
-        ),
-        filterTooltip: l10n.myWorkFilterMenuTooltip,
-        onFilterPressed: () => unawaited(_showMyWorkFilterMenu(context, l10n)),
-        trailingControl: (
-          label: _labelForSort(l10n, view.sort),
-          builder: (collapsed) => _MyWorkSortButton(
-            label: _labelForSort(l10n, view.sort),
-            sort: view.sort,
-            collapsed: collapsed,
-          ),
-        ),
-      ),
-    );
-  }
-}
+String _labelForFilter(L10n l10n, MyWorkFilter filter) =>
+    myWorkFilterDisplayLabel(l10n, filter, forTopBarChip: false);
 
 String _labelForSort(L10n l10n, MyWorkSort sort) => switch (sort) {
   MyWorkSort.recent => l10n.myWorkSortRecent,
@@ -284,69 +228,157 @@ String _labelForSort(L10n l10n, MyWorkSort sort) => switch (sort) {
   MyWorkSort.alphabetical => l10n.myWorkSortAlphabetical,
 };
 
-MyWorkSort _myWorkSortAfter(MyWorkSort current) => switch (current) {
-  MyWorkSort.recent => MyWorkSort.oldest,
-  MyWorkSort.oldest => MyWorkSort.alphabetical,
-  MyWorkSort.alphabetical => MyWorkSort.recent,
+MyWorkFilter? _extraScope(MyWorkFilter filter) => switch (filter) {
+  MyWorkFilter.authored || MyWorkFilter.all => filter,
+  _ => null,
 };
 
-/// #431: the icon names the current order, like the label does.
-IconData _iconForSort(MyWorkSort sort) => switch (sort) {
-  MyWorkSort.recent => Icons.arrow_downward,
-  MyWorkSort.oldest => Icons.arrow_upward,
-  MyWorkSort.alphabetical => Icons.sort_by_alpha,
-};
+// Both surfaces use the same choices and actions. Merely opening or
+// dismissing either surface never writes a filter or sort preference.
+typedef _Choice = ({String label, bool checked, VoidCallback apply});
 
-class _MyWorkSortButton extends StatefulWidget {
-  const _MyWorkSortButton({
-    required this.label,
-    required this.sort,
-    required this.collapsed,
-  });
-
-  final String label;
-  final MyWorkSort sort;
-  final bool collapsed;
-
-  @override
-  State<_MyWorkSortButton> createState() => _MyWorkSortButtonState();
+Future<void> _showMyWorkFilterSort(BuildContext context) async {
+  final l10n = L10n.of(context)!;
+  final cubit = context.read<MyWorkCubit>();
+  final state = cubit.state;
+  final scope = _extraScope(state.filter);
+  final sortChoices = <_Choice>[
+    for (final sort in MyWorkSort.values)
+      (
+        label: _labelForSort(l10n, sort),
+        checked: state.sort == sort,
+        apply: () => cubit.setSort(sort),
+      ),
+  ];
+  final showChoices = <_Choice>[
+    (
+      label: l10n.myWorkScopeNone,
+      checked: scope == null,
+      apply: () {
+        if (scope != null) cubit.setFilter(MyWorkFilter.active);
+      },
+    ),
+    for (final filter in [MyWorkFilter.authored, MyWorkFilter.all])
+      (
+        label: _labelForFilter(l10n, filter),
+        checked: scope == filter,
+        apply: () => cubit.setFilter(filter),
+      ),
+  ];
+  final groups = [
+    (label: l10n.myWorkSortSectionLabel, choices: sortChoices),
+    (label: l10n.myWorkShowSectionLabel, choices: showChoices),
+  ];
+  final VoidCallback? apply;
+  if (context.windowClass == WindowClass.compact) {
+    apply = await showTenturaAdaptiveSheet<VoidCallback>(
+      context: context,
+      useBottomSafeArea: true,
+      builder: (context) => TenturaSheetBody(
+        header: TenturaSheetHeader(
+          title: l10n.myWorkFilterSortTitle,
+          subtitle: state.filter == MyWorkFilter.helpOffered
+              ? l10n.myWorkFilterHelping
+              : null,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final group in groups) ...[
+              Text(
+                group.label,
+                style: TenturaText.labelLarge(context.tt.text),
+              ),
+              RadioGroup<_Choice>(
+                groupValue: group.choices.singleWhere(
+                  (choice) => choice.checked,
+                ),
+                onChanged: (choice) => Navigator.pop(context, choice?.apply),
+                child: Column(
+                  children: [
+                    for (final choice in group.choices)
+                      RadioListTile<_Choice>(
+                        value: choice,
+                        title: Text(choice.label),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  } else {
+    apply = await showAnchoredPopupMenu<VoidCallback>(
+      anchorContext: context,
+      items: [
+        for (final group in groups) ...[
+          PopupMenuItem<VoidCallback>(
+            enabled: false,
+            child: Text(
+              group.label,
+              style: TenturaText.labelLarge(context.tt.text),
+            ),
+          ),
+          for (final choice in group.choices)
+            PopupMenuItem<VoidCallback>(
+              value: choice.apply,
+              child: Semantics(
+                checked: choice.checked,
+                inMutuallyExclusiveGroup: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: context.tt.iconTextGap,
+                  children: [
+                    Icon(
+                      choice.checked
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    Flexible(child: Text(choice.label)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+  if (context.mounted) apply?.call();
 }
 
-class _MyWorkSortButtonState extends State<_MyWorkSortButton> {
-  static const _debounce = Duration(milliseconds: 220);
-
-  DateTime? _lastTap;
-
-  void _onPressed() {
-    final now = DateTime.now();
-    if (_lastTap != null && now.difference(_lastTap!) < _debounce) {
-      return;
-    }
-    _lastTap = now;
-    final cubit = context.read<MyWorkCubit>();
-    cubit.setSort(_myWorkSortAfter(cubit.state.sort));
-  }
-
-  @override
-  Widget build(BuildContext context) => TenturaTopBarControl(
-    label: widget.label,
-    icon: _iconForSort(widget.sort),
-    tooltip: L10n.of(context)!.myWorkSortMenuTooltip,
-    collapsed: widget.collapsed,
-    onPressed: _onPressed,
-  );
+String? _deskSummary(L10n l10n, List<MyWorkDeskSectionGroup> sections) {
+  final parts = [
+    for (final group in sections)
+      ?(switch (group.section) {
+        MyWorkDeskSection.needsYou => l10n.myWorkSummaryNeedsYou(
+          group.cards.length,
+        ),
+        MyWorkDeskSection.inProgress => l10n.myWorkSummaryInProgress(
+          group.cards.length,
+        ),
+        MyWorkDeskSection.finished => l10n.myWorkSummaryFinished(
+          group.cards.length,
+        ),
+        MyWorkDeskSection.unlabeled => null,
+      }),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }
 
 class _MyWorkBody extends StatelessWidget {
   const _MyWorkBody({
     required this.listScrollController,
     required this.cardKey,
-    required this.pageTitle,
+    required this.pageTitleKey,
+    required this.filterChips,
   });
 
   final ScrollController listScrollController;
   final GlobalKey Function(String beaconId) cardKey;
-  final Widget pageTitle;
+  final GlobalKey pageTitleKey;
+  final TenturaFilterChipRow<MyWorkFilter> filterChips;
 
   bool _shouldRebuild(MyWorkState p, MyWorkState c) {
     if (p.firstLoadDone != c.firstLoadDone ||
@@ -392,7 +424,8 @@ class _MyWorkBody extends StatelessWidget {
             tt: tt,
             scrollController: listScrollController,
             cardKey: cardKey,
-            pageTitle: pageTitle,
+            pageTitleKey: pageTitleKey,
+            filterChips: filterChips,
           );
           return TenturaFirstLoadGate(
             ready: state.firstLoadDone,
@@ -462,7 +495,8 @@ class _MyWorkListBody extends StatelessWidget {
     required this.tt,
     required this.scrollController,
     required this.cardKey,
-    required this.pageTitle,
+    required this.pageTitleKey,
+    required this.filterChips,
   });
 
   final MyWorkState state;
@@ -471,7 +505,8 @@ class _MyWorkListBody extends StatelessWidget {
   final TenturaTokens tt;
   final ScrollController scrollController;
   final GlobalKey Function(String beaconId) cardKey;
-  final Widget pageTitle;
+  final GlobalKey pageTitleKey;
+  final TenturaFilterChipRow<MyWorkFilter> filterChips;
 
   @override
   Widget build(BuildContext context) {
@@ -491,14 +526,55 @@ class _MyWorkListBody extends StatelessWidget {
             : null,
       );
     }
-    if (state.filter == MyWorkFilter.archived &&
+    final archiveLoading =
+        state.filter == MyWorkFilter.archived &&
         !state.archivedDataFetched &&
-        state.archivedFetchInProgress) {
-      return const Center(
-        child: TenturaCircularProgress(adaptive: true),
-      );
-    }
+        state.archivedFetchInProgress;
     final cards = state.visibleCards;
+    final sections = deriveMyWorkSections(
+      cards: cards,
+      attentionByBeacon: state.attentionByBeacon,
+      filter: state.filter,
+    );
+    final scope = _extraScope(state.filter);
+    final chrome = [
+      TenturaPageTitle.sliver(
+        key: pageTitleKey,
+        title: l10n.myWork,
+        subtitle: _deskSummary(l10n, sections),
+        trailing: context.windowClass == WindowClass.compact
+            ? null
+            : Builder(
+                builder: (anchor) => TextButton.icon(
+                  onPressed: () => unawaited(_showMyWorkFilterSort(anchor)),
+                  icon: const Icon(Icons.arrow_drop_down),
+                  iconAlignment: IconAlignment.end,
+                  label: Text(_labelForSort(l10n, state.sort)),
+                ),
+              ),
+      ),
+      SliverToBoxAdapter(
+        child: filterChips.build(
+          context,
+          items: [
+            for (final filter in kMyWorkPrimaryFilters)
+              (
+                value: filter,
+                label: _labelForFilter(l10n, filter),
+                count: filter == MyWorkFilter.drafts ? state.draftCount : 0,
+              ),
+          ],
+          selected: state.filter,
+          onSelected: cubit.setFilter,
+          extraScope: scope == null
+              ? null
+              : (
+                  label: _labelForFilter(l10n, scope),
+                  onRemove: () => cubit.setFilter(MyWorkFilter.active),
+                ),
+        ),
+      ),
+    ];
     final explainer = SliverToBoxAdapter(
       child: EmailDiscoverabilityControl.explainer(l10n: l10n),
     );
@@ -524,19 +600,55 @@ class _MyWorkListBody extends StatelessWidget {
                   controller: scrollController,
                   physics: const AlwaysScrollableScrollPhysics(),
                   slivers: [
-                    pageTitle,
+                    ...chrome,
                     explainer,
-                    switch (decision) {
-                      OrientationDecision.show => SliverToBoxAdapter(
-                        child: OrientationInviterBuilder(
-                          builder: (context, inviter) => HomeOrientationPanel(
-                            inviter: inviter,
-                            onOpenInviter: inviter == null
-                                ? null
-                                : () => context
-                                      .read<ScreenCubit>()
-                                      .showBeaconsOf(inviter.id),
+                    if (archiveLoading)
+                      const SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: TenturaCircularProgress(adaptive: true),
+                        ),
+                      )
+                    else
+                      switch (decision) {
+                        OrientationDecision.show => SliverToBoxAdapter(
+                          child: OrientationInviterBuilder(
+                            builder: (context, inviter) => HomeOrientationPanel(
+                              inviter: inviter,
+                              onOpenInviter: inviter == null
+                                  ? null
+                                  : () => context
+                                        .read<ScreenCubit>()
+                                        .showBeaconsOf(inviter.id),
+                              inboxNeedsMeCount: inboxNeedsMeCount,
+                              onCreateBeacon: () => context
+                                  .read<ScreenCubit>()
+                                  .showBeaconCreate(),
+                              onOpenInbox: () =>
+                                  AutoTabsRouter.of(context).setActiveIndex(
+                                    HomeTabSpec.forTab(HomeTab.inbox).index,
+                                  ),
+                              onOpenConstellation: () =>
+                                  AutoTabsRouter.of(context).setActiveIndex(
+                                    HomeTabSpec.forTab(
+                                      HomeTab.constellation,
+                                    ).index,
+                                  ),
+                              onOpenTab: (tab) => AutoTabsRouter.of(
+                                context,
+                              ).setActiveIndex(HomeTabSpec.forTab(tab).index),
+                              onDismiss: () =>
+                                  context.read<HomeActivationCubit>().dismiss(),
+                            ),
+                          ),
+                        ),
+                        OrientationDecision.ordinaryEmpty => SliverToBoxAdapter(
+                          child: MyWorkEmptyBody(
+                            filter: state.filter,
+                            draftCount: state.draftCount,
+                            archivedCountHint: state.archivedCountHint,
                             inboxNeedsMeCount: inboxNeedsMeCount,
+                            inboxLoadComplete: inboxLoadComplete,
                             onCreateBeacon: () =>
                                 context.read<ScreenCubit>().showBeaconCreate(),
                             onOpenInbox: () =>
@@ -549,45 +661,20 @@ class _MyWorkListBody extends StatelessWidget {
                                     HomeTab.constellation,
                                   ).index,
                                 ),
-                            onOpenTab: (tab) => AutoTabsRouter.of(
-                              context,
-                            ).setActiveIndex(HomeTabSpec.forTab(tab).index),
-                            onDismiss: () =>
-                                context.read<HomeActivationCubit>().dismiss(),
+                            onShowDrafts: () =>
+                                cubit.setFilter(MyWorkFilter.drafts),
+                            onShowArchived: () =>
+                                cubit.setFilter(MyWorkFilter.archived),
                           ),
                         ),
-                      ),
-                      OrientationDecision.ordinaryEmpty => SliverToBoxAdapter(
-                        child: MyWorkEmptyBody(
-                          filter: state.filter,
-                          draftCount: state.draftCount,
-                          archivedCountHint: state.archivedCountHint,
-                          inboxNeedsMeCount: inboxNeedsMeCount,
-                          inboxLoadComplete: inboxLoadComplete,
-                          onCreateBeacon: () =>
-                              context.read<ScreenCubit>().showBeaconCreate(),
-                          onOpenInbox: () =>
-                              AutoTabsRouter.of(context).setActiveIndex(
-                                HomeTabSpec.forTab(HomeTab.inbox).index,
-                              ),
-                          onOpenConstellation: () =>
-                              AutoTabsRouter.of(context).setActiveIndex(
-                                HomeTabSpec.forTab(HomeTab.constellation).index,
-                              ),
-                          onShowDrafts: () =>
-                              cubit.setFilter(MyWorkFilter.drafts),
-                          onShowArchived: () =>
-                              cubit.setFilter(MyWorkFilter.archived),
-                        ),
-                      ),
-                      OrientationDecision.undecided =>
-                        const SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(
-                            child: TenturaCircularProgress(adaptive: true),
+                        OrientationDecision.undecided =>
+                          const SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: TenturaCircularProgress(adaptive: true),
+                            ),
                           ),
-                        ),
-                    },
+                      },
                   ],
                 ),
               );
@@ -602,7 +689,7 @@ class _MyWorkListBody extends StatelessWidget {
         controller: scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          pageTitle,
+          ...chrome,
           explainer,
           ..._myWorkRedesignSlivers(
             context: context,
@@ -610,6 +697,7 @@ class _MyWorkListBody extends StatelessWidget {
             tt: tt,
             state: state,
             cards: cards,
+            sections: sections,
             cardKey: cardKey,
           ),
         ],
@@ -624,13 +712,9 @@ List<Widget> _myWorkRedesignSlivers({
   required TenturaTokens tt,
   required MyWorkState state,
   required List<MyWorkCardViewModel> cards,
+  required List<MyWorkDeskSectionGroup> sections,
   required GlobalKey Function(String beaconId) cardKey,
 }) {
-  final sections = deriveMyWorkSections(
-    cards: cards,
-    attentionByBeacon: state.attentionByBeacon,
-    filter: state.filter,
-  );
   final slivers = <Widget>[
     SliverPadding(
       padding: EdgeInsets.only(top: tt.rowGap),

@@ -1,0 +1,265 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
+import 'package:tentura/domain/attention/port/attention_account_port.dart';
+import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/closure/data/repository/closure_repository.dart';
+import 'package:tentura/features/home/domain/entity/home_activation.dart';
+import 'package:tentura/features/home/domain/port/home_orientation_preferences_port.dart';
+import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
+import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
+import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
+import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
+import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import 'my_work_test_support.dart';
+
+const requestsTestViewerId = 'Uviewer000001';
+const requestsTestViewerName = 'Desk owner';
+const requestsPhone = Size(390, 844);
+const requestsDesktop = Size(1440, 900);
+
+class RequestsDeskStub extends Cubit<MyWorkState> implements MyWorkCubit {
+  RequestsDeskStub(super.initialState);
+
+  final filters = <MyWorkFilter>[];
+  final sorts = <MyWorkSort>[];
+
+  @override
+  void setFilter(MyWorkFilter filter) {
+    filters.add(filter);
+    emit(state.copyWith(filter: filter));
+  }
+
+  @override
+  void setSort(MyWorkSort sort) {
+    sorts.add(sort);
+    emit(state.copyWith(sort: sort));
+  }
+
+  void finishLoading(MyWorkState loaded) => emit(loaded);
+
+  @override
+  Future<void> fetch({bool showLoading = true}) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _OrientationPreferences extends Fake
+    implements HomeOrientationPreferencesPort {
+  @override
+  Future<bool> isActivated({required String userId}) async => true;
+
+  @override
+  Future<bool> isOrientationDismissed({required String userId}) async => true;
+
+  @override
+  Future<OrientationDebugOverride> getDebugOverride() async =>
+      OrientationDebugOverride.auto;
+}
+
+class _Accounts implements AttentionAccountPort {
+  @override
+  Stream<String> get currentAccountChanges => const Stream.empty();
+}
+
+class _SignedInAuth extends Fake implements AuthCubit {
+  @override
+  AuthState get state => AuthState(
+    currentAccountId: requestsTestViewerId,
+    updatedAt: DateTime.utc(2026),
+  );
+
+  @override
+  Stream<AuthState> get stream => const Stream.empty();
+}
+
+class _Profile extends Fake implements ProfileCubit {
+  @override
+  ProfileState get state => const ProfileState(
+    profile: Profile(
+      id: requestsTestViewerId,
+      displayName: requestsTestViewerName,
+    ),
+  );
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
+}
+
+MyWorkCardViewModel _card(
+  String id, [
+  MyWorkCardKind kind = MyWorkCardKind.authoredActive,
+]) {
+  final helping = kind == MyWorkCardKind.helpOfferedActive;
+  return MyWorkCardViewModel(
+    beaconId: id,
+    kind: kind,
+    role: helping ? MyWorkCardRole.helpOffered : MyWorkCardRole.authored,
+    beacon: Beacon.empty.copyWith(
+      id: id,
+      title: 'Garden project $id',
+      author: helping
+          ? const Profile(id: 'neighbor')
+          : _Profile().state.profile,
+      status: switch (kind) {
+        MyWorkCardKind.authoredFinished => BeaconStatus.closed,
+        MyWorkCardKind.authoredDraft => BeaconStatus.draft,
+        _ => BeaconStatus.open,
+      },
+    ),
+  );
+}
+
+MyWorkBeaconAttention _needsYou(String id) => MyWorkBeaconAttention(
+  beaconId: id,
+  unseenCount: 0,
+  liveObligations: [
+    for (final n in [1, 2])
+      AttentionReceipt(
+        id: '$id-receipt-$n',
+        category: 'asksOfMe',
+        kind: 'needsMe',
+        priority: 'normal',
+        title: 'Review needed',
+        body: 'Please review',
+        actionUrl: '/#/',
+        createdAt: DateTime.utc(2026, 9, 10),
+        collapsedCount: 1,
+        presentationPayloadJson: '{}',
+        surface: AttentionSurface.myWork,
+        beaconId: id,
+        requiresAction: true,
+      ),
+  ],
+);
+
+MyWorkState loadedRequests({
+  int needsYou = 0,
+  int inProgress = 0,
+  int helping = 0,
+  int finished = 0,
+  int drafts = 0,
+}) => MyWorkState(
+  firstLoadDone: true,
+  archivedDataFetched: true,
+  attentionLoaded: true,
+  nonArchivedCards: [
+    for (var n = 0; n < needsYou; n++) _card('review-$n'),
+    for (var n = 0; n < inProgress; n++) _card('open-$n'),
+    for (var n = 0; n < helping; n++)
+      _card('help-$n', MyWorkCardKind.helpOfferedActive),
+    for (var n = 0; n < finished; n++)
+      _card('finished-$n', MyWorkCardKind.authoredFinished),
+    for (var n = 0; n < drafts; n++)
+      _card('draft-$n', MyWorkCardKind.authoredDraft),
+  ],
+  attentionByBeacon: {
+    for (var n = 0; n < needsYou; n++) 'review-$n': _needsYou('review-$n'),
+  },
+);
+
+Future<void> mountRequests(
+  WidgetTester tester,
+  MyWorkCubit desk, {
+  Size size = requestsPhone,
+  Brightness brightness = Brightness.light,
+  Locale locale = const Locale('en'),
+  double textScale = 1,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = size;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  final activation = HomeActivationCubit(_OrientationPreferences());
+  await activation.bindAccount(requestsTestViewerId);
+  activation.reportMyWork(
+    accountId: requestsTestViewerId,
+    myWorkCardCount: desk.state.nonArchivedCards.length,
+    draftCount: desk.state.draftCount,
+    archivedCountHint: 0,
+    myWorkLoaded: true,
+  );
+  final attention = buildStubAttentionCase();
+  final homeAttention = HomeAttentionCubit(
+    attention,
+    _Accounts(),
+    Logger('requests-title-area'),
+  );
+  addTearDown(attention.dispose);
+  addTearDown(homeAttention.close);
+  addTearDown(activation.close);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: brightness == Brightness.light
+          ? TenturaTheme.light()
+          : TenturaTheme.dark(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      locale: locale,
+      home: TenturaResponsiveScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<MyWorkCubit>.value(value: desk),
+            BlocProvider<HomeActivationCubit>.value(value: activation),
+            BlocProvider<HomeAttentionCubit>.value(value: homeAttention),
+            BlocProvider<ProfileCubit>.value(value: GetIt.I<ProfileCubit>()),
+            BlocProvider(create: (_) => HomeTabReselectCubit()),
+            BlocProvider(create: (_) => ScreenCubit.local()),
+            BlocProvider(
+              create: (_) =>
+                  InboxOperationalCubit()
+                    ..report(needsMeCount: 0, loadComplete: true),
+            ),
+          ],
+          child: const MyWorkScreen(),
+        ),
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 200));
+  expect(tester.takeException(), isNull);
+}
+
+RequestsDeskStub stubRequestsDesk(MyWorkState state) {
+  final desk = RequestsDeskStub(state);
+  addTearDown(desk.close);
+  return desk;
+}
+
+Finder get requestsPageTitle => find.byType(TenturaPageTitle);
+Finder descendantOf(Finder parent, Finder child) =>
+    find.descendant(of: parent, matching: child);
+
+Finder get requestsChipRow => find.byKey(TenturaFilterChipRow.scrollKey);
+
+Finder requestsChip(String label) =>
+    descendantOf(requestsChipRow, find.text(label));
+
+void setUpRequestsTitleTests() {
+  setUp(() {
+    GetIt.I
+      ..registerSingleton<Logger>(Logger('requests-title-area'))
+      ..registerSingleton<AuthCubit>(_SignedInAuth())
+      ..registerSingleton<ProfileCubit>(_Profile())
+      ..registerSingleton<BeaconRepository>(FakeBeaconRepository())
+      ..registerSingleton<ClosureRepository>(FakeMyWorkClosureRepository());
+  });
+  tearDown(() => GetIt.I.reset());
+}

@@ -34,6 +34,7 @@ export 'components/tentura_sheet_body.dart';
 export 'components/tentura_sheet_dismiss_guard.dart';
 export 'components/tentura_sheet_header.dart';
 export 'components/tentura_count_badge.dart';
+export 'components/tentura_filter_chip_row.dart';
 export 'components/tentura_hairline_divider.dart';
 export 'components/tentura_vertical_hairline.dart';
 export 'components/tentura_vertical_resize_handle.dart';

@@ -104,12 +104,15 @@ class TenturaPageTitle extends StatelessWidget {
           if (trailing == null)
             heading
           else
-            Row(
-              children: [
-                Expanded(child: heading),
-                SizedBox(width: tt.iconTextGap),
-                trailing,
-              ],
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: tt.iconTextGap,
+                runSpacing: tt.tightGap,
+                children: [heading, trailing],
+              ),
             ),
           if (subtitle != null) ...[
             SizedBox(height: tt.tightGap),
