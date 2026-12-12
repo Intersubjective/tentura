@@ -516,6 +516,45 @@
     button:disabled:not(.node) {
       opacity: 0.45;
     }
+
+    .node.muted {
+      opacity: 0.55;
+    }
+    .request.own {
+      border-color: var(--accent);
+    }
+    .request.joint {
+      background: #d6eee7;
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+    }
+    h3 {
+      font-size: 15px;
+      margin: 18px 0 8px;
+    }
+    h3:first-of-type {
+      color: var(--accent);
+    }
+    #detail .row button {
+      min-width: 44px;
+    }
+    #detail .row h2 {
+      flex: 1;
+    }
+    #detail h2 {
+      font-size: 18px;
+    }
+    .item span {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    #moreResults {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+    }
   </style>
   <header>
     <h1>Поле</h1>
@@ -536,6 +575,7 @@
     <section id="space" aria-label="Поле">
       <div id="map"></div>
       <div id="list" hidden></div>
+      <button id="moreResults" class="primary" hidden>Открыть список</button>
       <div id="status" role="status"></div>
       <div id="camera" class="row">
         <button id="fit">Показать всё</button
@@ -610,31 +650,6 @@
       if (active) $("#query").focus();
       else $("#query").blur();
     }
-    function showDetail() {
-      const n = nodes[selected],
-        req = selected >= 5,
-        related = req ? n[3] : selected + 4;
-      detail.innerHTML =
-        '<div class="row between"><h2 id="detailTitle">' +
-        n[0] +
-        '</h2><button id="dismiss" aria-label="Закрыть подробности">' +
-        icon("close") +
-        "</button></div><section><small>" +
-        description(selected) +
-        "</small><p>" +
-        (req ? n[4] : "Вы доверяете друг другу.") +
-        "</p><p>" +
-        (req
-          ? "Вы видите запрос, потому что доверяете автору."
-          : related < nodes.length
-            ? "Открытые запросы"
-            : "Сейчас нет открытых запросов") +
-        "</p>" +
-        (related < nodes.length ? card(related) : "") +
-        "</section>";
-      detail.showModal();
-      detail.scrollTop = 0;
-    }
     const nodes = [
       ["Вы", 50, 50, 0, "#a6dace"],
       ["Лена", 25, 34, 0, "#fed6ac"],
@@ -678,35 +693,178 @@
       "<small>" +
       description(i) +
       "</small></span>›</button>";
+    // The demo only contains readable Requests and disclosed admitted helpers.
+    // 0 is the viewer. A Request occurs once, even when both people work on it.
+    const work = [
+      { title: nodes[5][0], author: 1, helpers: [], body: nodes[5][4] },
+      { title: nodes[6][0], author: 2, helpers: [0, 1, 3], body: nodes[6][4] },
+      {
+        title: "Найти репетитора",
+        author: 1,
+        helpers: [3],
+        body: "Ищу преподавателя математики для восьмиклассника.",
+      },
+      {
+        title: "Перевезти рассаду",
+        author: 4,
+        helpers: [1],
+        body: "В пятницу нужно отвезти рассаду в школьный сад.",
+      },
+      {
+        title: "Подготовить выставку",
+        author: 4,
+        helpers: [1],
+        body: "В субботу будем развешивать фотографии в библиотеке.",
+      },
+      {
+        title: "Устроить книжный обмен",
+        author: 3,
+        helpers: [0],
+        body: "В воскресенье расставим столы и разложим книги во дворе.",
+      },
+    ];
+    const member = (w, i) => w.author === i || w.helpers.includes(i);
+    const together = (w, i) => member(w, i) && member(w, 0);
+    const personWork = (i) => work.filter((w) => member(w, i));
+    const subtitle = (w, i) => {
+      const who = "Автор · " + nodes[w.author][0];
+      if (!member(w, 0)) return who;
+      return who + (i === w.author || !i ? " · Вы помогаете" : " · " + nodes[i][0] + " и вы помогаете");
+    };
+    function workRow(w, i) {
+      return (
+        '<button class="item" data-work="' +
+        work.indexOf(w) +
+        '"><span>' +
+        w.title +
+        "<small>" +
+        subtitle(w, i) +
+        "</small></span>›</button>"
+      );
+    }
+    function groups(i, onlyShared = false) {
+      const all = personWork(i);
+      const sections = [
+        ["Вместе с вами", all.filter((w) => together(w, i))],
+        ["Автор", all.filter((w) => !together(w, i) && w.author === i)],
+        ["Помогает", all.filter((w) => !together(w, i) && w.author !== i)],
+      ];
+      return sections
+        .slice(0, onlyShared ? 1 : 3)
+        .map(([label, rows]) =>
+          rows.length
+            ? "<h3>" + label + " · " + rows.length + "</h3>" + rows.map((w) => workRow(w, i)).join("")
+            : "",
+        )
+        .join("");
+    }
+    function summary(i) {
+      const all = personWork(i),
+        shared = all.filter((w) => together(w, i));
+      if (!all.length) return "<small>Нет доступных запросов</small>";
+      const total = '<button id="allWork" class="outline">Все запросы · ' + all.length + "</button>";
+      if (!shared.length)
+        return (
+          '<div class="row"><button id="allWork" class="related">Запросы · ' +
+          all.length +
+          ' ›</button><button id="open" class="primary">Профиль</button></div>'
+        );
+      const action =
+        shared.length === 1
+          ? '<button class="related" data-work="' +
+            work.indexOf(shared[0]) +
+            '">' +
+            shared[0].title +
+            " ›</button>"
+          : '<button class="related" id="sharedWork">' + shared.length + " запроса ›</button>";
+      return '<div class="row">' + action + total + "</div>";
+    }
+    let backTo = null;
+    function modal(title, content, back = false) {
+      detail.innerHTML =
+        '<div class="row between">' +
+        (back ? '<button id="returnWork" aria-label="Назад">←</button>' : "") +
+        '<h2 id="detailTitle">' +
+        title +
+        '</h2><button id="dismiss" aria-label="Закрыть подробности">' +
+        icon("close") +
+        "</button></div><section>" +
+        content +
+        "</section>";
+      if (!detail.open) detail.showModal();
+      detail.scrollTop = 0;
+      $("#dismiss").focus({ preventScroll: true });
+    }
+    function showWork(shared = false) {
+      backTo = null;
+      const label = shared ? "Вместе с вами" : "Запросы";
+      modal(
+        nodes[selected][0] + " · " + label,
+        "<small>Только доступные вам запросы</small>" + groups(selected, shared),
+      );
+      detail.dataset.view = shared ? "shared" : "all";
+    }
+    function openWork(w) {
+      backTo = detail.open ? { view: detail.dataset.view, scroll: detail.scrollTop } : null;
+      const involved = member(w, 0);
+      modal(
+        w.title,
+        "<small>Автор · " +
+          nodes[w.author][0] +
+          "</small><p>" +
+          w.body +
+          "</p><p>" +
+          (involved
+            ? "Вы помогаете в этом запросе."
+            : "Запрос доступен в поле благодаря взаимной видимости с автором.") +
+          "</p>" +
+          (w.helpers.length
+            ? "<p><strong>Помогают</strong><br>" + w.helpers.map((i) => nodes[i][0]).join(", ") + "</p>"
+            : "") +
+          card(w.author),
+        !!backTo,
+      );
+      detail.dataset.view = "request";
+    }
+    function showDetail() {
+      if (selected >= 5) {
+        openWork(work[selected - 5]);
+        return;
+      }
+      backTo = null;
+      modal(
+        nodes[selected][0],
+        "<small>" + description(selected) + "</small><p>Вы доверяете друг другу.</p>" + groups(selected),
+      );
+      detail.dataset.view = "profile";
+    }
     function inspect() {
       panel.hidden = selected < 1;
       if (panel.hidden) return;
       const i = selected,
         req = i >= 5,
         n = nodes[i],
-        related = req ? n[3] : i + 4;
+        related = n[3];
+      const shared = personWork(i).filter((w) => together(w, i));
       if (mobile.matches) {
-        const link =
-          related < nodes.length
-            ? '<button class="related" data-id="' +
-              related +
-              '">' +
-              (req ? "Автор · " : "Запрос · ") +
-              nodes[related][0] +
-              "</button>"
-            : "";
+        const link = req
+          ? '<button class="related" data-id="' + related + '">Автор · ' + nodes[related][0] + "</button>"
+          : "";
+        const profile = shared.length ? '<button id="open">Профиль</button>' : "";
+        const subtitle = shared.length ? "Вместе с вами" : description(i);
         panel.innerHTML =
           '<div class="row"><div class="title"><h2>' +
           n[0] +
           "</h2><small>" +
-          description(i) +
-          '</small></div><button id="close" aria-label="Закрыть">' +
+          subtitle +
+          "</small></div>" +
+          profile +
+          '<button id="close" aria-label="Закрыть">' +
           icon("close") +
-          '</button></div><div class="row">' +
-          link +
-          '<button id="open" class="primary">' +
-          (req ? "Открыть запрос" : "Профиль") +
-          "</button></div>";
+          "</button></div>" +
+          (req
+            ? '<div class="row">' + link + '<button id="open" class="primary">Открыть запрос</button></div>'
+            : summary(i));
         return;
       }
       panel.innerHTML =
@@ -716,21 +874,18 @@
         description(i) +
         "</small>" +
         (expanded
-          ? "<p>" +
-            (req
-              ? n[4]
-              : "Профиль · Вы с " +
-                ["", "Леной", "Сашей", "Олей", "Иваном"][i] +
-                " доверяете друг другу.") +
-            "</p>"
+          ? "<p>" + (req ? n[4] : "Вы доверяете друг другу.") + "</p>"
           : '<div><button id="open" class="primary">' +
             (req ? "Открыть запрос" : "Открыть профиль") +
             "</button></div>") +
         (req
-          ? "<p>Вы видите запрос, потому что доверяете автору.</p>" + card(related)
-          : related < nodes.length
-            ? card(related)
-            : "<p>Сейчас нет открытых запросов</p>");
+          ? "<p>" +
+            (member(work[i - 5], 0)
+              ? "Вы помогаете в этом запросе."
+              : "Запрос доступен в поле благодаря взаимной видимости с автором.") +
+            "</p>" +
+            card(related)
+          : groups(i));
       panel.scrollTop = 0;
     }
     function draw() {
@@ -764,19 +919,33 @@
       list.hidden = !asList;
       map.hidden = $("#camera").hidden = asList;
       magnet.hidden = asList || !point || (!editing && !ids.some((i) => i === 1 || i === 2));
-      $("#status").textContent = asList
-        ? ""
-        : !ids.length
-          ? "Нет совпадений"
-          : editing
-            ? "Расстановка · только для вас"
-            : ids.length + " из 6";
-      if (!editing && mobile.matches && query) {
-        $("#status").textContent = "«" + query + "» · " + ids.length + " из 6";
-      }
+      // The map shows two sample satellites. Keep the rest searchable in List.
+      const extra = work
+        .slice(2)
+        .filter(
+          (w) =>
+            scope[1] && (!scope[2] || w.author <= 2) && w.title.toLowerCase().includes(query.toLowerCase()),
+        );
+      const count = ids.length + extra.length;
+      const prefix = mobile.matches && query ? "«" + query + "» · " : "";
+      $("#status").textContent = editing
+        ? "Расстановка · только для вас"
+        : asList
+          ? prefix
+            ? prefix + count
+            : ""
+          : prefix +
+            (!count
+              ? "Нет совпадений"
+              : extra.length
+                ? "На карте " + ids.length + " · ещё " + extra.length + " в списке"
+                : "На карте " + ids.length);
+      $("#moreResults").hidden = editing || asList || !extra.length || !!ids.length;
       list.style.paddingTop = mobile.matches && query ? "30px" : "";
       if (asList) {
-        list.innerHTML = ids.map(card).join("") || "Нет совпадений. Измените поиск или фильтры.";
+        list.innerHTML =
+          ids.map(card).join("") + extra.map((w) => workRow(w, null)).join("") ||
+          "Нет совпадений. Измените поиск или фильтры.";
         return;
       }
       const w = map.clientWidth,
@@ -848,11 +1017,22 @@
             '" y2="' +
             b +
             '"/>';
+        const peer = selected > 0 && selected < 5;
+        const connection = peer && i >= 5 && member(work[i - 5], selected);
+        const mutual = connection && together(work[i - 5], selected);
+        const style = mutual
+          ? " joint"
+          : connection
+            ? " own"
+            : peer && i !== selected && i !== 0
+              ? " muted"
+              : "";
         buttons +=
           "<button " +
           (i && !editing ? 'data-id="' + i + '"' : "disabled") +
           ' class="node ' +
           (i >= 5 ? "request" : "") +
+          style +
           '" aria-pressed="' +
           (i === selected) +
           '" style="left:' +
@@ -861,7 +1041,7 @@
           y +
           'px">' +
           (i >= 5
-            ? "<small>" + description(i) + "</small>" + name
+            ? "<small>" + (mutual ? "Вместе с вами" : description(i)) + "</small>" + name
             : '<b style="--tone:' + tone + '">' + name[0] + "</b><span>" + name + "</span>") +
           "</button>";
       }
@@ -893,6 +1073,10 @@
       if (document.body.classList.contains("searching") && !e.target.closest("header")) searchMode(false);
       const target = e.target.closest("button");
       if (!target) return;
+      if (target.dataset.work !== undefined) {
+        openWork(work[+target.dataset.work]);
+        return;
+      }
       if (target.dataset.id) {
         if (detail.open) detail.close();
         if (!editing) select(+target.dataset.id);
@@ -905,10 +1089,24 @@
         case "accept":
           searchMode(false);
           break;
+        case "moreResults":
         case "switchView":
           asList = !asList;
           select();
           break;
+        case "allWork":
+          showWork();
+          break;
+        case "sharedWork":
+          showWork(true);
+          break;
+        case "returnWork": {
+          const old = backTo;
+          if (old.view === "profile") showDetail();
+          else showWork(old.view === "shared");
+          detail.scrollTop = old.scroll;
+          break;
+        }
         case "dismiss":
           detail.close();
           break;
