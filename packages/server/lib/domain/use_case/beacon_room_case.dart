@@ -1120,18 +1120,12 @@ class BeaconRoomCase extends UseCaseBase {
     if (page.isEmpty) return;
     final postAuthorId = await _postAuthorId(beaconId);
     if (postAuthorId == null || postAuthorId == userId) return;
-    final seen = await _room.getMainRoomLastSeen(
-      beaconId: beaconId,
-      userId: userId,
-    );
-    if (seen != null) return;
     final newest = page
         .map((message) => DateTime.parse(message['createdAt']! as String))
         .reduce((a, b) => a.isAfter(b) ? a : b);
-    await _room.markBeaconRoomSeen(
-      userId: userId,
+    await _room.recordPostFirstOpen(
       beaconId: beaconId,
-      threadItemId: null,
+      userId: userId,
       at: newest,
     );
   }

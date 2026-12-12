@@ -2321,6 +2321,51 @@ LEFT JOIN LATERAL (
     };
   }
 
+  @override
+  Future<void> recordPostFirstOpen({
+    required String beaconId,
+    required String userId,
+    required DateTime at,
+  }) => _db.withMutatingUser(userId, () async {
+    // Only the winning insert can publish. The activity query shares the
+    // statement's original snapshot, so it tests opened *before* this insert.
+    await _db.customStatement(
+      '''
+WITH first_seen AS (
+  INSERT INTO public.beacon_room_seen
+    (user_id, beacon_id, thread_item_id, last_seen_at)
+  VALUES (\$1, \$2, NULL, \$3::timestamptz)
+  ON CONFLICT (user_id, beacon_id) WHERE thread_item_id IS NULL DO NOTHING
+  RETURNING user_id, beacon_id
+), field_seen AS (
+  INSERT INTO public.beacon_field_seen (user_id, beacon_id)
+  SELECT user_id, beacon_id FROM first_seen
+  ON CONFLICT (user_id, beacon_id) DO NOTHING
+)
+SELECT public.emit_realtime_entity_change(
+  'participant', opened.beacon_id, 'update', ARRAY(
+    SELECT recipient.user_id
+    FROM unnest(public.realtime_room_recipients(opened.beacon_id))
+      AS recipient(user_id)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.beacon_forward_edge e
+      WHERE e.beacon_id = opened.beacon_id
+        AND e.recipient_id = recipient.user_id AND e.recipient_rejected
+    )
+  )
+)
+FROM first_seen opened
+JOIN public.beacon_participant p USING (beacon_id, user_id)
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM (${participantActivitySql(beaconIdsSql: r'ARRAY[$2]::text[]')}) activity
+  WHERE activity.user_id = opened.user_id AND activity.active_at IS NOT NULL
+)
+''',
+      [userId, beaconId, at.toUtc().toIso8601String()],
+    );
+  });
+
   // DORMANT(item-threads): item-thread seen upsert branch when threadItemId is non-null.
   // Rooms are General-only (guard: beacon_room_message_general_only_guard, DiscussionScopeDisabledException); thread_item_id is always NULL for new rows. Do not design for this path. See #192.
   @override

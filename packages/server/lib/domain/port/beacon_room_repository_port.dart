@@ -248,6 +248,15 @@ abstract class BeaconRoomRepositoryPort {
   /// without an update has no readers.
   Future<List<RoomReadWatermarkRecord>> latestUpdateReaders(String beaconId);
 
+  /// Records a Post recipient's first General fetch, at the newest message
+  /// on the returned page. Leaves an existing watermark alone and publishes
+  /// a participant update only if the recipient was not already opened.
+  Future<void> recordPostFirstOpen({
+    required String beaconId,
+    required String userId,
+    required DateTime at,
+  });
+
   Future<DateTime> markBeaconRoomSeen({
     required String userId,
     required String beaconId,

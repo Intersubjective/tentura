@@ -59,10 +59,12 @@ final class PostsCase {
   /// addressed Post all show up as one, and the list is cheap to refetch.
   /// Message changes also invalidate the preview: deleting the last reply
   /// need not change the beacon itself, including for archived Posts.
+  /// Participant changes also invalidate the opened summary.
   Stream<void> get changes => _realtimeSyncCase
       .changesFor(const {
         RealtimeEntityKind.beacon,
         RealtimeEntityKind.roomMessage,
+        RealtimeEntityKind.participant,
       })
       .map((_) {});
 

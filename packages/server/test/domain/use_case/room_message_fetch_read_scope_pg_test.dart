@@ -13,6 +13,7 @@ import 'package:tentura_server/api/controllers/graphql/query/query_beacon_room.d
 import 'package:tentura_server/api/controllers/graphql/query/query_post.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
+import 'package:tentura_server/data/repository/beacon_lobby_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
 import 'package:tentura_server/data/repository/beacon_room_repository.dart';
 import 'package:tentura_server/data/repository/coordination_item_repository.dart';
@@ -20,6 +21,7 @@ import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/polling_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/discussion_product_policy.dart';
 import 'package:tentura_server/domain/port/beacon_fact_card_repository_port.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
@@ -37,6 +39,7 @@ const _author = 'UrfsAuthor001';
 const _member = 'UrfsMember001';
 const _declined = 'UrfsDeclined1';
 const _other = 'UrfsOther0001';
+const _outsider = 'UrfsOutside01';
 const _post = 'BrfsPost00001';
 const _request = 'BrfsRequest01';
 const _postRoot = 'MrfsPostRoot1';
@@ -62,6 +65,7 @@ Future<void> main() async {
   late Connection listener;
   late StreamSubscription<String> subscription;
   late QueryPost postQuery;
+  late BeaconLobbyRepository lobby;
   late _PageReadHookRoomRepository roomRepository;
   late BeaconRoomCase room;
   late QueryBeaconRoom roomQuery;
@@ -76,6 +80,7 @@ Future<void> main() async {
       postCase: PostPublishHarness.build(database, target.databaseEnv).posts,
     );
     roomRepository = _PageReadHookRoomRepository(database);
+    lobby = BeaconLobbyRepository(database);
     room = BeaconRoomCase(
       roomRepository,
       CoordinationItemRepository(database),
@@ -90,6 +95,7 @@ Future<void> main() async {
       FakeBeaconHierarchyRepository(),
       const ProductionDiscussionProductPolicy(),
       beaconRepository: BeaconRepository(database),
+      lobby: lobby,
       env: target.databaseEnv,
       logger: Logger('RoomMessageFetchReadScopePgTest'),
     );
@@ -130,7 +136,7 @@ Future<void> main() async {
     }
   }
 
-  Future<void> startObservingReceipts() async {
+  Future<void> startObservingChanges() async {
     await drainNotifications();
     notifications.clear();
   }
@@ -149,9 +155,27 @@ Future<void> main() async {
     ];
   }
 
+  Future<List<Map<String, dynamic>>> participantChangesFor(
+    String beaconId,
+  ) async {
+    await drainNotifications();
+    return notifications
+        .where(
+          (event) =>
+              event['entity'] == 'participant' && event['id'] == beaconId,
+        )
+        .toList();
+  }
+
   Future<void> insertUsers() async {
     await writer.execute('TRUNCATE public."user" CASCADE');
-    for (final (index, id) in [_author, _member, _declined, _other].indexed) {
+    for (final (index, id) in [
+      _author,
+      _member,
+      _declined,
+      _other,
+      _outsider,
+    ].indexed) {
       await writer.execute(
         Sql.named('''
           INSERT INTO public."user" (id, display_name, public_key)
@@ -203,6 +227,22 @@ Future<void> main() async {
     ''');
   }
 
+  Future<void> declinePostRecipient() async {
+    await writer.execute('''
+      UPDATE public.beacon_forward_edge SET recipient_rejected = true
+      WHERE beacon_id = '$_post' AND recipient_id = '$_declined'
+    ''');
+    await writer.execute('''
+      UPDATE public.beacon_participant SET room_access = 0
+      WHERE beacon_id = '$_post' AND user_id = '$_declined'
+    ''');
+    final declined = await roomRepository.findParticipant(
+      beaconId: _post,
+      userId: _declined,
+    );
+    expect(declined?.roomAccess, 0, reason: 'fixture: the recipient declined');
+  }
+
   /// One Request by [_author] with [_member] admitted to its room.
   Future<void> seedRequest() async {
     await insertUsers();
@@ -236,13 +276,14 @@ Future<void> main() async {
     required String id,
     required Duration offset,
     String authorId = _author,
+    String? threadItemId,
   }) async {
     final rows = await writer.execute(
       Sql.named('''
         INSERT INTO public.beacon_room_message
-          (id, beacon_id, author_id, body, created_at)
+          (id, beacon_id, author_id, body, created_at, thread_item_id)
         VALUES (@id, @beacon, @author, @body,
-                now() + make_interval(secs => @secs))
+                now() + make_interval(secs => @secs), @thread)
         RETURNING created_at
       '''),
       parameters: {
@@ -250,6 +291,7 @@ Future<void> main() async {
         'beacon': beaconId,
         'author': authorId,
         'body': 'Message $id',
+        'thread': threadItemId,
         'secs': offset.inSeconds,
       },
     );
@@ -277,12 +319,16 @@ Future<void> main() async {
     return (rows.single.single! as DateTime).toUtc();
   }
 
-  Future<List<DateTime>> seenRows(String beaconId, String userId) async {
+  Future<List<DateTime>> seenRows(
+    String beaconId,
+    String userId, {
+    bool allScopes = false,
+  }) async {
     final rows = await writer.execute(
       Sql.named('''
         SELECT last_seen_at FROM public.beacon_room_seen
         WHERE beacon_id = @beacon AND user_id = @user
-          AND thread_item_id IS NULL
+          ${allScopes ? '' : 'AND thread_item_id IS NULL'}
       '''),
       parameters: {'beacon': beaconId, 'user': userId},
     );
@@ -295,15 +341,28 @@ Future<void> main() async {
     String beaconId,
     String viewer, {
     String? beforeIso,
+    String? threadItemId,
   }) async {
     final rows =
         await roomQuery.roomMessageList.resolve!(null, {
               kGlobalInputQueryJwt: JwtEntity(sub: viewer),
               'beaconId': beaconId,
               'beforeIso': ?beforeIso,
+              'threadItemId': ?threadItemId,
             })
             as List;
     return [for (final row in rows) Map<String, Object?>.from(row as Map)];
+  }
+
+  // A positive control for paths that open nothing: the same listener must
+  // see an authorized recipient's actual first open.
+  Future<void> expectPostOpenChange() async {
+    await startObservingChanges();
+    expect(
+      await fetchMessages(_post, _member),
+      contains(containsPair('id', _postRoot)),
+    );
+    expect(await participantChangesFor(_post), hasLength(1));
   }
 
   /// The room's peer read watermarks as the client loads them right after
@@ -382,30 +441,77 @@ Future<void> main() async {
   });
 
   group('A Post recipient opening the Post', () {
-    test('marks the recipient as opened for the author', () async {
-      await seedPost([_member, _other]);
-      final before = await postListRow(_author);
-      expect(before['notOpenedCount'], 2);
+    test(
+      'updates Details and Posts and notifies the eligible audience once',
+      () async {
+        await seedPost([_member, _other, _declined]);
+        await declinePostRecipient();
+        final before = await postListRow(_author);
+        expect(before['notOpenedCount'], 2);
+        final beforeDetails = await room.listParticipants(
+          beaconId: _post,
+          userId: _author,
+        );
+        expect(
+          beforeDetails.singleWhere((row) => row['userId'] == _member),
+          containsPair('opened', false),
+        );
+        expect(
+          beforeDetails.singleWhere((row) => row['userId'] == _other),
+          containsPair('roomAccess', 3),
+        );
+        await startObservingChanges();
 
-      await fetchMessages(_post, _member);
+        expect(
+          await fetchMessages(_post, _member),
+          contains(containsPair('id', _postRoot)),
+        );
 
-      expect(
-        await postListRow(_author),
-        containsPair('notOpenedCount', (before['notOpenedCount']! as int) - 1),
-      );
-      final sheet = await room.listParticipants(
-        beaconId: _post,
-        userId: _author,
-      );
-      expect(
-        sheet.singleWhere((row) => row['userId'] == _member),
-        containsPair('opened', true),
-      );
-    });
+        expect(
+          await postListRow(_author),
+          containsPair(
+            'notOpenedCount',
+            (before['notOpenedCount']! as int) - 1,
+          ),
+        );
+        final sheet = await room.listParticipants(
+          beaconId: _post,
+          userId: _author,
+        );
+        expect(
+          sheet.singleWhere((row) => row['userId'] == _member),
+          containsPair('opened', true),
+        );
+        final changes = await participantChangesFor(_post);
+        expect(changes, hasLength(1));
+        expect(changes.single, containsPair('event', 'update'));
+        expect(changes.single['user_ids'], containsAll([_author, _other]));
+        expect(changes.single['user_ids'], isNot(contains(_declined)));
+        expect(changes.single['user_ids'], isNot(contains(_outsider)));
+      },
+    );
+
+    test(
+      'concurrent first opens record one watermark and one change',
+      () async {
+        await seedPost([_member]);
+        await startObservingChanges();
+
+        final pages = await Future.wait([
+          fetchMessages(_post, _member),
+          fetchMessages(_post, _member),
+        ]);
+
+        expect(pages, everyElement(contains(containsPair('id', _postRoot))));
+        expect(await seenRows(_post, _member), hasLength(1));
+        expect(await participantChangesFor(_post), hasLength(1));
+      },
+    );
 
     test('does not mark a reply that arrives while the page is being read '
         'as read', () async {
       await seedPost([_member]);
+      await startObservingChanges();
       final page = <String, Object?>{};
       roomRepository.afterPageRead = (messages) async {
         roomRepository.afterPageRead = null;
@@ -442,6 +548,7 @@ Future<void> main() async {
       expect(band.unreadCount, 1);
       expect(band.firstUnreadMessageId, reply.id);
       expect(await postListRow(_member), containsPair('unreadCount', 1));
+      expect(await participantChangesFor(_post), hasLength(1));
     });
 
     test('again after opening it before keeps the unread band on the first '
@@ -477,13 +584,16 @@ Future<void> main() async {
           id: 'MrfsReqMsg01',
           offset: const Duration(minutes: 1),
         );
-        await startObservingReceipts();
+        await startObservingChanges();
 
         final messages = await fetchMessages(_request, _member);
 
         expect(messages, contains(containsPair('id', 'MrfsReqMsg01')));
         expect(await seenRows(_request, _member), isEmpty);
         expect(await seenReceiptsFor(_request, _member), isEmpty);
+        expect(await participantChangesFor(_request), isEmpty);
+        await seedPost([_member]);
+        await expectPostOpenChange();
       },
     );
 
@@ -505,7 +615,7 @@ Future<void> main() async {
         id: 'MrfsReqNew02',
         offset: const Duration(minutes: 2),
       );
-      await startObservingReceipts();
+      await startObservingChanges();
 
       final band = await openRoom(_request, _member);
 
@@ -517,19 +627,23 @@ Future<void> main() async {
 
     test('for the author of a Post', () async {
       await seedPost([_member]);
-      await startObservingReceipts();
+      await startObservingChanges();
 
       await fetchMessages(_post, _author);
 
       expect(await seenRows(_post, _author), isEmpty);
       expect(await seenReceiptsFor(_post, _author), isEmpty);
+      expect(await participantChangesFor(_post), isEmpty);
+      await expectPostOpenChange();
     });
 
     test(
       'for a Post recipient refetching after they already opened it',
       () async {
         await seedPost([_member]);
+        await startObservingChanges();
         await fetchMessages(_post, _member);
+        final firstOpen = await participantChangesFor(_post);
         final opened = await seenRows(_post, _member);
         expect(opened, hasLength(1));
         final reply = await postMessage(
@@ -537,7 +651,7 @@ Future<void> main() async {
           id: 'MrfsReply001',
           offset: const Duration(minutes: 1),
         );
-        await startObservingReceipts();
+        await startObservingChanges();
 
         final messages = await fetchMessages(_post, _member);
 
@@ -545,14 +659,18 @@ Future<void> main() async {
         expect(await seenRows(_post, _member), opened);
         expect(await seenReceiptsFor(_post, _member), isEmpty);
         expect(await postListRow(_member), containsPair('unreadCount', 1));
+        expect(await participantChangesFor(_post), isEmpty);
+        expect(firstOpen, hasLength(1));
       },
     );
 
     test('for a Post recipient loading an older page', () async {
       await seedPost([_member]);
-      await startObservingReceipts();
+      final before = (await postListRow(_author))['notOpenedCount'];
+      expect(before, 1);
+      await startObservingChanges();
 
-      await fetchMessages(
+      final older = await fetchMessages(
         _post,
         _member,
         beforeIso: DateTime.timestamp()
@@ -560,9 +678,131 @@ Future<void> main() async {
             .toIso8601String(),
       );
 
+      expect(older, contains(containsPair('id', _postRoot)));
       expect(await seenRows(_post, _member), isEmpty);
       expect(await seenReceiptsFor(_post, _member), isEmpty);
+      expect(await participantChangesFor(_post), isEmpty);
+      expect(
+        await postListRow(_author),
+        containsPair('notOpenedCount', before),
+      );
+      await expectPostOpenChange();
     });
+  });
+
+  group('Participant invalidation follows an authorized Post open', () {
+    test(
+      'agent discussion listing returns messages without opening the Post',
+      () async {
+        await seedPost([_member]);
+        await startObservingChanges();
+
+        final snapshot = await room.readRequestRoom(
+          beaconId: _post,
+          userId: _member,
+          includeDiscussions: true,
+        );
+
+        expect(snapshot.messages, contains(containsPair('id', _postRoot)));
+        expect(await seenRows(_post, _member), isEmpty);
+        expect(await participantChangesFor(_post), isEmpty);
+        final details = await room.listParticipants(
+          beaconId: _post,
+          userId: _author,
+        );
+        expect(
+          details.singleWhere((row) => row['userId'] == _member),
+          containsPair('opened', false),
+        );
+        await expectPostOpenChange();
+      },
+    );
+
+    test(
+      'reading Request Questions writes no seen row or participant change',
+      () async {
+        await seedRequest();
+        final thread = await lobby.ensureLobby(
+          beaconId: _request,
+          authorId: _author,
+        );
+        final question = await postMessage(
+          beaconId: _request,
+          id: 'MrfsQuestion1',
+          offset: Duration.zero,
+          threadItemId: thread,
+        );
+        await startObservingChanges();
+
+        final messages = await fetchMessages(
+          _request,
+          _member,
+          threadItemId: thread,
+        );
+
+        expect(messages, contains(containsPair('id', question.id)));
+        expect(await seenRows(_request, _member, allScopes: true), isEmpty);
+        expect(await participantChangesFor(_request), isEmpty);
+        await seedPost([_member]);
+        await expectPostOpenChange();
+      },
+    );
+
+    test(
+      'declined recipients and outsiders cannot open the Post or notify its author',
+      () async {
+        await seedPost([_member, _declined]);
+        await declinePostRecipient();
+        expect(
+          await roomRepository.findParticipant(
+            beaconId: _post,
+            userId: _outsider,
+          ),
+          isNull,
+        );
+        await startObservingChanges();
+
+        for (final viewer in [_declined, _outsider]) {
+          await expectLater(
+            fetchMessages(_post, viewer),
+            throwsA(isA<UnauthorizedException>()),
+          );
+          expect(await seenRows(_post, viewer, allScopes: true), isEmpty);
+          expect(await participantChangesFor(_post), isEmpty);
+        }
+        await expectPostOpenChange();
+      },
+    );
+
+    test(
+      'explicit read-through advances the watermark without repeating the first-open change',
+      () async {
+        await seedPost([_member]);
+        await startObservingChanges();
+        await fetchMessages(_post, _member);
+        final initial = (await watermarkOf(_post, _member))!;
+        final firstOpen = await participantChangesFor(_post);
+        final reply = await postMessage(
+          beaconId: _post,
+          id: 'MrfsReadNext1',
+          offset: const Duration(minutes: 1),
+        );
+        await startObservingChanges();
+
+        await room.markThreadSeen(
+          beaconId: _post,
+          userId: _member,
+          threadId: 'general',
+          readThroughAtIso: reply.createdAt.toIso8601String(),
+        );
+
+        final advanced = await watermarkOf(_post, _member);
+        expect(advanced, reply.createdAt);
+        expect(advanced!.isBefore(initial), isFalse);
+        expect(await participantChangesFor(_post), isEmpty);
+        expect(firstOpen, hasLength(1));
+      },
+    );
   });
 
   group('Post participant count', () {
