@@ -6,6 +6,8 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/port/user_erasure_port.dart';
 
 import '../database/tentura_db.dart';
+import 'room_media_references_sql.dart';
+import 'room_message_media_cleanup.dart';
 
 /// Non-personal placeholders satisfying live beacon CHECK constraints (§4.5).
 abstract final class UserErasureScrubPlaceholders {
@@ -116,10 +118,8 @@ DELETE FROM public.beacon_image_stage WHERE beacon_id = ANY(
         ARRAY(SELECT jsonb_array_elements_text($1::jsonb)))''',
       [jsonEncode(beaconIds)],
     );
-    if (imageIds.isNotEmpty) {
-      await _deleteImageRows(imageIds: imageIds, authorId: ownerId);
-    }
-    return imageIds;
+    if (imageIds.isEmpty) return const [];
+    return _deleteImageRows(userId: ownerId, imageIds: imageIds);
   }
 
   @override
@@ -155,14 +155,18 @@ FROM public.beacon WHERE kind = 0 AND $ownedDrafts
 ''',
       parameters,
     );
+    await deleteRoomMessagesWithMedia(
+      _database,
+      'm.beacon_id IN (SELECT id FROM public.beacon WHERE $ownedDrafts)',
+      parameters,
+      erasingUserId: ownerId,
+    );
     await _database.customStatement(
       'DELETE FROM public.beacon WHERE $ownedDrafts',
       parameters,
     );
-    if (imageIds.isNotEmpty) {
-      await _deleteImageRows(imageIds: imageIds, authorId: ownerId);
-    }
-    return imageIds;
+    if (imageIds.isEmpty) return const [];
+    return _deleteImageRows(userId: ownerId, imageIds: imageIds);
   }
 
   @override
@@ -183,16 +187,12 @@ WHERE observer_user_id = $1 OR subject_user_id = $1
   @override
   Future<void> deleteOrdinaryRoomMessagesAuthoredByUser({
     required String userId,
-  }) async {
-    await _database.customStatement(
-      r'''
-DELETE FROM public.beacon_room_message
-WHERE author_id = $1
-  AND system_message_kind IS NULL
-''',
-      [userId],
-    );
-  }
+  }) => deleteRoomMessagesWithMedia(
+    _database,
+    r'm.author_id = $1 AND m.system_message_kind IS NULL',
+    [userId],
+    erasingUserId: userId,
+  );
 
   @override
   Future<List<String>> deleteOwnedImageRows({required String userId}) async {
@@ -201,18 +201,7 @@ WHERE author_id = $1
       r'UPDATE public."user" SET image_id = NULL WHERE id = $1',
       [userId],
     );
-    final rows = await _database
-        .customSelect(
-          r'SELECT id::text AS id FROM public.image WHERE author_id = $1',
-          variables: [Variable<String>(userId)],
-        )
-        .get();
-    final imageIds = [for (final row in rows) row.read<String>('id')];
-    if (imageIds.isEmpty) {
-      return const [];
-    }
-    await _deleteImageRows(imageIds: imageIds, authorId: userId);
-    return imageIds;
+    return _deleteImageRows(userId: userId);
   }
 
   Future<List<String>> _collectBeaconOwnedImageIds({
@@ -251,17 +240,39 @@ WHERE image_id IS NOT NULL
     return [for (final row in rows) row.read<String>('id')];
   }
 
-  Future<void> _deleteImageRows({
-    required List<String> imageIds,
-    required String authorId,
+  /// Intermediate beacon scrubs leave referenced images for the final pass.
+  /// By then message cleanup has already detached any shared message images
+  /// that should survive; the final pass removes everything still owned.
+  Future<List<String>> _deleteImageRows({
+    required String userId,
+    List<String>? imageIds,
   }) async {
-    await _database.customStatement(
-      r'''
-DELETE FROM public.image
-WHERE author_id = $1
-  AND id = ANY(ARRAY(SELECT jsonb_array_elements_text($2::jsonb))::uuid[])
+    final predicate = imageIds == null
+        ? r'i.owner_id = $1'
+        : r'''
+i.owner_id = $1 AND i.id IN (
+  SELECT jsonb_array_elements_text($2::jsonb)::uuid
+)
+''';
+    final parameters = [userId, if (imageIds != null) jsonEncode(imageIds)];
+    if (imageIds != null) {
+      // Stabilize the reference check against concurrent FK inserts.
+      await _database.customStatement('''
+SELECT i.id FROM public.image i WHERE $predicate ORDER BY i.id FOR UPDATE
+''', parameters);
+    }
+    final keepReferenced = imageIds == null
+        ? ''
+        : "AND NOT (${roomImageReferenceSql('i.id')})";
+    final deleted = await _database
+        .customSelect(
+          '''
+DELETE FROM public.image i WHERE $predicate $keepReferenced
+RETURNING i.id::text AS id
 ''',
-      [authorId, jsonEncode(imageIds)],
-    );
+          variables: [for (final value in parameters) Variable<String>(value)],
+        )
+        .get();
+    return [for (final row in deleted) row.read<String>('id')];
   }
 }

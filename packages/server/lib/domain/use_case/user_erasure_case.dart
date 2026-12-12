@@ -207,8 +207,8 @@ final class UserErasureCase extends UseCaseBase implements AccountErasureCase {
           await _erasure.deleteUserScopedEvaluationAndCapabilityRows(
             userId: id,
           );
-          await enqueueGc(await _erasure.deleteOwnedImageRows(userId: id));
           await _erasure.deleteOrdinaryRoomMessagesAuthoredByUser(userId: id);
+          await enqueueGc(await _erasure.deleteOwnedImageRows(userId: id));
           await _users.deleteById(id: id);
         },
         retryOnConflict: true,
