@@ -1,11 +1,8 @@
-import 'dart:io';
-
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
-import 'package:analyzer/diagnostic/diagnostic.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+
+import 'fixtures/success_container_token_api.dart';
 
 List<Color> _containers(TenturaTokens tokens) => [
   tokens.goodContainer,
@@ -33,40 +30,23 @@ void main() {
   });
 
   group('Semantic colors', () {
-    test(
-      'expose success containers through the typed ThemeExtension API',
-      () async {
-        final flutter = await Process.run('which', ['flutter']);
-        expect(flutter.exitCode, 0, reason: flutter.stderr.toString());
-        final executable = File((flutter.stdout as String).trim());
-        final bin = File(executable.resolveSymbolicLinksSync()).parent.path;
-        final fixture = File(
-          'test/design_system/fixtures/success_container_token_api.dart',
-        ).absolute.path;
-        final contexts = AnalysisContextCollection(
-          includedPaths: [fixture],
-          sdkPath: '$bin/cache/dart-sdk',
-        );
-        try {
-          final result = await contexts
-              .contextFor(fixture)
-              .currentSession
-              .getErrors(fixture);
-          expect(result, isA<ErrorsResult>());
-          expect(
-            (result as ErrorsResult).diagnostics
-                .where((diagnostic) => diagnostic.severity == Severity.error)
-                .map((diagnostic) => diagnostic.message),
-            isEmpty,
-          );
-        } finally {
-          await contexts.dispose();
-        }
-      },
-    );
-
     const lightContainers = [Color(0xFFB7F1C4), Color(0xFF00210C)];
     const darkContainers = [Color(0xFF00522A), Color(0xFFB7F1C4)];
+
+    test('expose success containers through the typed ThemeExtension API', () {
+      final light = (fill: lightContainers.first, ink: lightContainers.last);
+      final dark = (fill: darkContainers.first, ink: darkContainers.last);
+      // Compile the typed calls with this suite instead of resolving the
+      // fixture with a second analyzer at test runtime.
+      expect(themeExtensionSuccessColors(), [
+        light,
+        (fill: const Color(0xFF123456), ink: const Color(0xFF654321)),
+        light,
+        light,
+        dark,
+        for (final _ in WindowClass.values) light,
+      ]);
+    });
 
     test('expose the exact light and dark success colors from the palette', () {
       final light = TenturaTokens.fromPalette(TenturaColorPalette.light);
