@@ -3906,6 +3906,8 @@
   "labelBeaconTabLog": "Журнал",
   "labelBeaconTabNow": "Обзор",
   "labelBeaconTabChat": "Обсуждение",
+  "requestDiscussionPaneTitle": "Обсуждение",
+  "requestDiscussionOnlyYou": "Пока только вы",
   "beaconChildRequestsTitle": "Дочерние запросы",
   "beaconCreateChildRequest": "Создать дочерний запрос",
   "beaconChildCommandConflict": "Не удалось отправить запрос. Попробуйте ещё раз.",

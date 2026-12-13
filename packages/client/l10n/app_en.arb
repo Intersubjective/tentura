@@ -4269,6 +4269,14 @@
   "labelBeaconTabLog": "Log",
   "labelBeaconTabNow": "Overview",
   "labelBeaconTabChat": "Discussion",
+  "requestDiscussionPaneTitle": "Discussion",
+  "requestDiscussionOnlyYou": "Only you so far",
+  "@requestDiscussionPaneTitle": {
+    "description": "Heading of a Request’s desktop Discussion pane."
+  },
+  "@requestDiscussionOnlyYou": {
+    "description": "Discussion subtitle for the author when no helper has joined yet."
+  },
   "beaconChildRequestsTitle": "Child requests",
   "beaconCreateChildRequest": "Create child request",
   "beaconChildCommandConflict": "Couldn't submit this request. Please try again.",

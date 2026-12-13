@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 
@@ -5,7 +6,9 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
 import 'package:tentura/ui/widget/beacon_image_gallery.dart';
+import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -23,7 +26,20 @@ const _emptyOffers = {
   'aggregate': null,
 };
 
-final _response = {
+const _helper = Profile(id: 'Uhelper000001', displayName: 'Jo');
+const _helperRows = [
+  {
+    '__typename': 'beacon_help_offer',
+    'user': {
+      '__typename': 'user',
+      'id': 'Uhelper000001',
+      'display_name': 'Jo',
+      'description': '',
+    },
+  },
+];
+
+Map<String, dynamic> _response({required bool withHelper}) => {
   '__typename': 'query_root',
   'blocked_request_author': <Object>[],
   'beacon_by_pk': {
@@ -69,12 +85,73 @@ final _response = {
     'post_draft_attachments': <Object>[],
     'active_help_offers': <Object>[],
     'participant_help_offers': <Object>[],
-    'admitted_helpers': <Object>[],
+    'admitted_helpers': withHelper ? _helperRows : <Object>[],
     'help_offers_aggregate': _emptyOffers,
     'unanswered_help_offers': _emptyOffers,
-    'admitted_helpers_aggregate': _emptyOffers,
+    'admitted_helpers_aggregate': withHelper
+        ? {
+            '__typename': 'beacon_help_offer_aggregate',
+            'aggregate': {
+              '__typename': 'beacon_help_offer_aggregate_fields',
+              'count': 1,
+            },
+          }
+        : _emptyOffers,
   },
 };
+
+Future<BeaconViewCubit> _loadRequest(
+  WidgetTester tester, {
+  bool withHelper = false,
+}) async {
+  final sent = <WireSent>[];
+  final realtime = buildTestRealtimeSync();
+  addTearDown(realtime.port.dispose);
+  late BeaconViewCubit cubit;
+  await tester.runAsync(() async {
+    await withRemoteWire(
+      {
+        'BeaconFetchById': _response(withHelper: withHelper),
+        'BeaconAdmittedHelpersRoster': {
+          '__typename': 'query_root',
+          'beacon_by_pk': {
+            '__typename': 'beacon',
+            'id': _requestId,
+            'admitted_helpers': withHelper ? _helperRows : <Object>[],
+          },
+        },
+      },
+      sent,
+      (remote) async {
+        final repo = BeaconRepository(remote, realtime.port);
+        cubit = BeaconViewCubit(
+          id: _requestId,
+          myProfile: _author,
+          beaconViewCase: buildTestBeaconViewCase(
+            beaconRepo: repo,
+            realtimeSyncCase: realtime.case_,
+          ),
+          effects: FakeUiEffectPort(),
+        );
+        addTearDown(() => tester.runAsync(repo.dispose));
+        addTearDown(() => tester.runAsync(cubit.close));
+        if (!cubit.state.beaconContextLoaded) {
+          await cubit.stream
+              .firstWhere((s) => s.beaconContextLoaded)
+              .timeout(const Duration(seconds: 5));
+        }
+        await pumpEventQueue();
+      },
+    );
+  });
+  expect(
+    sent
+        .where((request) => request.operationName == 'BeaconFetchById')
+        .map((request) => request.variables['id']),
+    contains(_requestId),
+  );
+  return cubit;
+}
 
 void main() {
   tearDown(unregisterBeaconViewHarnessGetIt);
@@ -82,52 +159,7 @@ void main() {
   testWidgets(
     'A Request read from GraphQL puts its title, status and photo in the body',
     (tester) async {
-      final sent = <WireSent>[];
-      final realtime = buildTestRealtimeSync();
-      addTearDown(realtime.port.dispose);
-      late BeaconViewCubit cubit;
-      await tester.runAsync(() async {
-        await withRemoteWire(
-          {
-            'BeaconFetchById': _response,
-            'BeaconAdmittedHelpersRoster': {
-              '__typename': 'query_root',
-              'beacon_by_pk': {
-                '__typename': 'beacon',
-                'id': _requestId,
-                'admitted_helpers': <Object>[],
-              },
-            },
-          },
-          sent,
-          (remote) async {
-            final repo = BeaconRepository(remote, realtime.port);
-            cubit = BeaconViewCubit(
-              id: _requestId,
-              myProfile: _author,
-              beaconViewCase: buildTestBeaconViewCase(
-                beaconRepo: repo,
-                realtimeSyncCase: realtime.case_,
-              ),
-              effects: FakeUiEffectPort(),
-            );
-            addTearDown(() => tester.runAsync(repo.dispose));
-            addTearDown(() => tester.runAsync(cubit.close));
-            if (!cubit.state.beaconContextLoaded) {
-              await cubit.stream
-                  .firstWhere((s) => s.beaconContextLoaded)
-                  .timeout(const Duration(seconds: 5));
-            }
-            await pumpEventQueue();
-          },
-        );
-      });
-      expect(
-        sent
-            .where((request) => request.operationName == 'BeaconFetchById')
-            .map((request) => request.variables['id']),
-        contains(_requestId),
-      );
+      final cubit = await _loadRequest(tester);
       expect(cubit.state.beacon.displayImages.single.id, _imageId);
       await pumpBeaconViewHarness(
         tester,
@@ -148,6 +180,42 @@ void main() {
         find.byType(BeaconImageGallery),
       );
       expect(inside(gallery, find.byType(TenturaPhotoCollage)), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Desktop Discussion shows the admitted helper in its participant subtitle',
+    (tester) async {
+      final cubit = await _loadRequest(tester, withHelper: true);
+      expect(cubit.state.beacon.admittedHelperCount, 1);
+      expect(cubit.state.beacon.admittedHelperUsers.single.id, _helper.id);
+      await pumpBeaconViewHarness(
+        tester,
+        size: const Size(1440, 900),
+        beaconState: cubit.state,
+        beaconViewCubit: cubit,
+        threadsState: beaconViewHarnessThreadsState(authorId: _author.id),
+        host: beaconViewHarnessHost(beaconId: _requestId),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final discussion = find.byType(BeaconRoomSurface);
+      expect(discussion, findsOneWidget);
+      expect(inside(discussion, find.text('Only you so far')), findsNothing);
+      final pile = inside(
+        discussion,
+        find.byType(BeaconInvolvedPeopleFacePile),
+      );
+      expect(pile, findsOneWidget);
+      expect(inside(discussion, find.text('Discussion')), findsOneWidget);
+      final avatars = tester.widget<TenturaAvatarStack>(
+        inside(pile, find.byType(TenturaAvatarStack)),
+      );
+      expect(
+        avatars.profiles.map((profile) => profile.id),
+        containsAll([_author.id, _helper.id]),
+      );
     },
   );
 }

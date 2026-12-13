@@ -479,8 +479,9 @@ Future<_Harness> _pumpHarness(
       BlocProvider<ThreadsCubit>.value(value: threadsCubit),
       BlocProvider<ThreadHostCubit>.value(value: harnessHost),
       BlocProvider<BeaconHierarchyCubit>(
-        create: (_) =>
-            harnessHierarchy = createBeaconViewHarnessHierarchyCubit(_kBeaconId),
+        create: (_) => harnessHierarchy = createBeaconViewHarnessHierarchyCubit(
+          _kBeaconId,
+        ),
       ),
       BlocProvider<ProfileCubit>.value(
         value: _MockProfileCubit(beaconState.myProfile),
@@ -862,6 +863,9 @@ void main() {
       );
       late final BeaconHierarchyCubit harnessHierarchy;
 
+      await tester.binding.setSurfaceSize(_kCompact);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
       await tester.pumpPeopleTagsWidget(
         StackRouterScope(
           controller: router,
@@ -908,6 +912,7 @@ void main() {
       await _tapChatTab(tester);
       expect(find.byType(ThreadDetail), findsOneWidget);
 
+      await tester.binding.setSurfaceSize(_kExpanded);
       mediaKey.currentState!.resize(_kExpanded);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -915,6 +920,7 @@ void main() {
       expect(router.pushCount, 0);
       expect(router.popCount, 0);
       expect(find.byType(ThreadDetail), findsOneWidget);
+      expect(find.byKey(TestIds.key(TestIds.beaconTabRoom)), findsNothing);
       expect(_tabs(tester).selectedIndex, 0);
     });
 

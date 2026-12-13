@@ -14,16 +14,23 @@ class TenturaSectionHeader extends StatelessWidget {
     this.count,
     this.attentionCount = false,
     this.subtitle,
+    this.subtitleContent,
+    this.uppercase = true,
     this.helperText,
     this.trailing,
     this.inset = false,
     this.semanticsIdentifier,
-  });
+  }) : assert(
+         subtitle == null || subtitleContent == null,
+         'Supply either a text subtitle or subtitle content, not both.',
+       );
 
   final String label;
   final int? count;
   final bool attentionCount;
   final String? subtitle;
+  final Widget? subtitleContent;
+  final bool uppercase;
 
   /// Muted hint next to the heading; wraps below when space is limited.
   final String? helperText;
@@ -43,7 +50,7 @@ class TenturaSectionHeader extends StatelessWidget {
       children: [
         Flexible(
           child: Text(
-            label.toUpperCase(),
+            uppercase ? label.toUpperCase() : label,
             style: TenturaText.sectionTitle(tt.text),
           ),
         ),
@@ -78,6 +85,10 @@ class TenturaSectionHeader extends StatelessWidget {
             detail,
             style: TenturaText.bodySmall(tt.textMuted),
           ),
+        ],
+        if (subtitleContent case final content?) ...[
+          SizedBox(height: tt.tightGap),
+          content,
         ],
       ],
     );

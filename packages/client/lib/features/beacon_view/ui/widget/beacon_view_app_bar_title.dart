@@ -20,6 +20,7 @@ class BeaconDetailHeader extends StatelessWidget {
     required this.phaseStatus,
     this.showAuthor = false,
     this.onAuthorTap,
+    this.trailing,
     super.key,
   });
 
@@ -27,6 +28,7 @@ class BeaconDetailHeader extends StatelessWidget {
   final BeaconPhaseStatusPresentation phaseStatus;
   final bool showAuthor;
   final VoidCallback? onAuthorTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -36,24 +38,35 @@ class BeaconDetailHeader extends StatelessWidget {
     final tags = resolveCapabilityRequirementTags(beacon.needs);
     final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
     final title = beacon.title.isEmpty ? l10n.beaconViewTitle : beacon.title;
+    final status = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: tt.iconTextGap,
+      runSpacing: tt.tightGap,
+      children: [
+        TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
+        if (phaseStatus.slot2 case final cue?)
+          TenturaStatusText(
+            cue,
+            tone: phaseStatus.slot2Tone ?? phaseStatus.slot1Tone,
+            maxLines: null,
+          ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: tt.iconTextGap,
-          runSpacing: tt.tightGap,
-          children: [
-            TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
-            if (phaseStatus.slot2 case final cue?)
-              TenturaStatusText(
-                cue,
-                tone: phaseStatus.slot2Tone ?? phaseStatus.slot1Tone,
-                maxLines: null,
-              ),
-          ],
-        ),
+        if (trailing case final action?)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: status),
+              SizedBox(width: tt.iconTextGap),
+              action,
+            ],
+          )
+        else
+          status,
         SizedBox(height: tt.tightGap),
         Row(
           children: [
