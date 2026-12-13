@@ -118,6 +118,64 @@ Future<void> main() {
         );
       });
 
+      test(
+        'People removal and suggested ties are listed with people.write and their action hints',
+        () async {
+          final harness = fixture();
+          final writer = (await harness.issue(scopes: ['people.write'])).access;
+          final reader = (await harness.issue(scopes: ['tentura.read'])).access;
+          final probe = createMcpProbe(
+            harness.oauth.api,
+            Uri.parse(harness.oauth.origin),
+            requestContext: const {},
+          );
+          final writable = listedMcpTools(await listMcpTools(probe, writer));
+          final readOnlyNames = listedMcpToolNames(
+            await listMcpTools(probe, reader),
+          );
+          final peopleWriteSecurity = containsPair(
+            'securitySchemes',
+            contains(
+              allOf(
+                containsPair('type', 'oauth2'),
+                containsPair('scopes', ['people.write']),
+              ),
+            ),
+          );
+          expect(
+            writable.where(
+              (tool) => const {
+                'tentura_person_remove',
+                'tentura_ties_set',
+              }.contains(tool['name']),
+            ),
+            unorderedEquals([
+              allOf(
+                containsPair('name', 'tentura_person_remove'),
+                peopleWriteSecurity,
+                containsPair(
+                  'annotations',
+                  containsPair('destructiveHint', true),
+                ),
+              ),
+              allOf(
+                containsPair('name', 'tentura_ties_set'),
+                peopleWriteSecurity,
+                containsPair(
+                  'annotations',
+                  allOf(
+                    containsPair('destructiveHint', false),
+                    containsPair('openWorldHint', false),
+                  ),
+                ),
+              ),
+            ]),
+          );
+          expect(readOnlyNames, isNot(contains('tentura_person_remove')));
+          expect(readOnlyNames, isNot(contains('tentura_ties_set')));
+        },
+      );
+
       group('People and Field tool discovery', () {
         test(
           'advertises People and Field tools as private read-only operations',

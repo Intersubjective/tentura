@@ -10,6 +10,7 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_read_output.dart';
@@ -28,19 +29,23 @@ final class McpPrivateWriteRefusal implements Exception {
   final Map<String, Object?> output;
 }
 
-/// Private tools claim the same lease and replay the same audit result, but
-/// each supplies its own domain transaction(s) through commitChunk.
+/// Private tools claim the same lease and replay the same audit result.
+/// A write that completes the claim inside its domain transaction sets
+/// [completesInTransaction]; chunked writes complete after their final chunk.
 Future<AgentOperationResult> runMcpPrivateWrite(
   AgentOperationPort operations,
   AgentOperationKey key,
   Map<String, Object?> arguments,
-  Future<AgentOperationResult> Function(AgentOperationAcquired) write,
-) async {
+  Future<AgentOperationResult> Function(AgentOperationAcquired) write, {
+  bool completesInTransaction = false,
+}) async {
   final claim = await operations.claim(key, arguments);
   switch (claim) {
     case AgentOperationAcquired():
       final result = await write(claim);
-      await operations.complete(key, claim.fence, result);
+      if (!completesInTransaction) {
+        await operations.complete(key, claim.fence, result);
+      }
       return result;
     case AgentOperationDone(:final result):
       return result;
@@ -62,6 +67,7 @@ final class McpToolCall {
     this._openOperations,
     this._budget,
     List<int> secret, {
+    this._ownerGraph,
     this._exfiltration,
   }) : _mac = Hmac(
          sha256,
@@ -70,6 +76,7 @@ final class McpToolCall {
 
   final AgentOperationPort Function() _openOperations;
   final AgentBudgetPort _budget;
+  final OwnerGraphTransactionPort? _ownerGraph;
   final AgentExfiltrationPolicy? _exfiltration;
   final Hmac _mac;
 
@@ -205,30 +212,56 @@ final class McpToolCall {
     );
     switch (claim) {
       case AgentOperationAcquired(:final fence):
-        final outcome = await _budget.runOutward(
-          principal: principal,
-          now: clock.now(),
-          units: units,
-          forward: recipientField != null,
-          perform: () async {
-            final output = await tool.invoke(business);
-            final performed = switch (output['performed_count']) {
-              final int count => count,
-              null when recipientField == null => 1,
-              _ => throw StateError('MCP tool did not report affected people'),
-            };
-            await operations.complete(
-              key,
-              fence,
-              AgentOperationResult.fromToolOutput(output),
+        final owner = principal.userId;
+        Future<AgentBudgetOutcome<Map<String, Object?>>> dispatch() =>
+            _budget.runOutward(
+              principal: principal,
+              now: clock.now(),
+              units: units,
+              forward: recipientField != null,
+              perform: () async {
+                final output = await tool.invoke(business);
+                final performed = switch (output['performed_count']) {
+                  final int count => count,
+                  null when recipientField == null => 1,
+                  _ => throw StateError(
+                    'MCP tool did not report affected people',
+                  ),
+                };
+                await operations.complete(
+                  key,
+                  fence,
+                  AgentOperationResult.fromToolOutput(output),
+                );
+                return (
+                  value: _resultWithNotice(tool, output),
+                  performed: performed,
+                );
+              },
+              refuse: (retry) async {
+                await operations.releaseForRetry(key, fence);
+                return rateLimited(retry);
+              },
             );
-            return (value: _result(output), performed: performed);
-          },
-          refuse: (retry) async {
-            await operations.releaseForRetry(key, fence);
-            return rateLimited(retry);
-          },
-        );
+        // Negative tools are budgeted even when they do not write outward.
+        // Their owner transaction must start before the budget transaction
+        // so the owner lock, debit, mutation and completion stay together.
+        final AgentBudgetOutcome<Map<String, Object?>> outcome;
+        try {
+          if (tool.openWorldHint) {
+            outcome = await dispatch();
+          } else {
+            if (_ownerGraph == null) {
+              throw StateError(
+                'Private destructive tools require an owner transaction',
+              );
+            }
+            outcome = await _ownerGraph.run({owner}, owner, (_) => dispatch());
+          }
+        } on McpPrivateWriteRefusal catch (refusal) {
+          await operations.releaseForRetry(key, fence);
+          return _result(refusal.output, error: true);
+        }
         if (outcome.forwardAlertCount case final count?) {
           await Sentry.captureEvent(
             SentryEvent(
@@ -249,7 +282,7 @@ final class McpToolCall {
         }
         return outcome.value;
       case AgentOperationDone(:final result):
-        return _result(result.fields);
+        return _resultWithNotice(tool, result.fields);
       case AgentOperationAwaitingConfirmation(:final challenge):
         if (challenge == null) return _refused;
         final reason = switch (privateMatch) {
@@ -386,6 +419,18 @@ final class McpToolCall {
   static final _refused = _result({
     'code': 'confirmation_refused',
   }, error: true);
+
+  // A fixed tool notice is public output, not part of the IDs-only audit.
+  static Map<String, Object?> _resultWithNotice(
+    McpTool tool,
+    Map<String, Object?> output,
+  ) => _result({
+    ...output,
+    if (tool.outputSchema case {
+      'properties': {'notice': {'const': final String notice}},
+    })
+      'notice': notice,
+  });
 
   static Map<String, Object?> _result(
     Map<String, Object?> output, {

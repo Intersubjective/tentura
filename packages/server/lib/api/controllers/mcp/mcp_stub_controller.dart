@@ -440,6 +440,10 @@ final class McpStubController {
         ? _withActor(tool.inputSchema)
         : tool.inputSchema,
     'outputSchema': tool.outputSchema,
+    if (tool.requiredScopes.isNotEmpty)
+      'securitySchemes': [
+        {'type': 'oauth2', 'scopes': tool.requiredScopes},
+      ],
     'annotations': {
       'readOnlyHint': tool.readOnlyHint,
       'openWorldHint': tool.openWorldHint,

@@ -59,6 +59,7 @@ import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
@@ -85,8 +86,10 @@ import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
+import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
+import 'controllers/mcp/mcp_ties_set.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
 import 'controllers/oauth/oauth_authorize_page.dart';
@@ -555,6 +558,8 @@ class RootRouter {
             ),
             operations,
           ),
+          mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
+          mcpTiesSetName: mcpTiesSet(GetIt.I<PhantomTieCase>(), operations),
           ...peopleReads.tools,
         },
       ),
@@ -562,6 +567,7 @@ class RootRouter {
         () => AgentOperationRepository(GetIt.I<TenturaDb>()),
         AgentBudgetRepository(GetIt.I<TenturaDb>()),
         _env.privateKey.seed,
+        ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         exfiltration: AgentExfiltrationPolicy(
           AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
           _env.contactMatchKeyRing,
