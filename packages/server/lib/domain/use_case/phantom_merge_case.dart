@@ -258,32 +258,23 @@ final class PhantomMergeCase {
 
   Future<({PhantomMergeResult? value})?> _runJob(PhantomMergeJobLease job) =>
       _merges.tryInOwnerScope(job, (scope) async {
-        await _lockStepHook?.pause(LockStepHook.mergeAfterScope);
-        if (!await _merges.lockClaim(scope, job)) return null;
-        final connectionInviteId = job.deferredConnectionInviteId;
-        if (_blocks case final UserBlockWriteLocks locks
-            when connectionInviteId != null) {
-          await locks.lockInviteSender(job.target.ownerId);
+        final invitation = job.invitation;
+        if (invitation != null) {
+          await _lockStepHook?.pause(LockStepHook.mergeAfterScope);
         }
-        final result = await _mergeInScope(scope, job.target, job.origin);
-        if (result == PhantomMergeGuardFailure.blocked) {
-          await _pendingForwards.lapseBlocked(
-            scope,
-            phantomId: job.target.phantomId,
-            senderId: job.target.ownerId,
-          );
-        } else if (result is PhantomMerged && connectionInviteId != null) {
-          await _merges.completeDeferredConnection(
-            scope,
-            job.target,
-            invitationId: connectionInviteId,
-          );
+        if (!await _merges.lockClaim(scope, job)) return null;
+        final PhantomMergeResult? result;
+        if (invitation == null) {
+          await _merges.copyLabels(scope, job.target, mergeId: job.id);
+          result = null;
+        } else {
+          result = await _runInvitation(scope, job.target, invitation);
         }
         final finished = await _merges.finishJob(
           scope,
           job,
           skipReason: switch (result) {
-            PhantomMerged() => null,
+            PhantomMerged() || null => null,
             PhantomMergeGuardFailure() => result.reason,
           },
         );
@@ -296,6 +287,33 @@ final class PhantomMergeCase {
         }
         return result;
       });
+
+  Future<PhantomMergeResult> _runInvitation(
+    OwnerGraphScope scope,
+    PhantomMergeTarget target,
+    PhantomMergeInvitation invitation,
+  ) async {
+    final connectionInviteId = invitation.deferredConnectionInviteId;
+    if (_blocks case final UserBlockWriteLocks locks
+        when connectionInviteId != null) {
+      await locks.lockInviteSender(target.ownerId);
+    }
+    final result = await _mergeInScope(scope, target, invitation.origin);
+    if (result == PhantomMergeGuardFailure.blocked) {
+      await _pendingForwards.lapseBlocked(
+        scope,
+        phantomId: target.phantomId,
+        senderId: target.ownerId,
+      );
+    } else if (result is PhantomMerged && connectionInviteId != null) {
+      await _merges.completeDeferredConnection(
+        scope,
+        target,
+        invitationId: connectionInviteId,
+      );
+    }
+    return result;
+  }
 
   Future<void> _recordError(
     PhantomMergeJobLease job,
@@ -314,7 +332,9 @@ final class PhantomMergeCase {
         error: error.toString(),
         retryAt: retryAt,
       );
-      if (updated && terminal) await _merges.recordLinkCard(scope, job);
+      if (updated && terminal && job.invitation != null) {
+        await _merges.recordLinkCard(scope, job);
+      }
       return updated;
     });
     if (recorded == null) {
