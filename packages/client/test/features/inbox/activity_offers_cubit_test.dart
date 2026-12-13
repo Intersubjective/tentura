@@ -221,7 +221,11 @@ void main() {
     test('inserts at top when not scrolled away', () {
       fakeAsync((time) {
         final first = [_offer('B1', DateTime.utc(2026))];
-        wireActivityOffersV2(inbox: repo, attention: attentionRepo, items: first);
+        wireActivityOffersV2(
+          inbox: repo,
+          attention: attentionRepo,
+          items: first,
+        );
         repo.openForwardsCount = 1;
         cubit = buildCubit();
 
@@ -356,7 +360,7 @@ void main() {
           .where((row) => row.beaconId != 'B3')
           .toList();
       forwardRepo.emitDeskChange('B3');
-      await _settle(20);
+      await _waitFor(() => cubit.state.items.isEmpty);
       expect(cubit.state.items, isEmpty);
 
       final restored = _offer('B3', DateTime.utc(2026, 7));
@@ -365,7 +369,12 @@ void main() {
       ];
       repo.inboxItemsByBeacon['B3'] = restored;
       forwardRepo.emitDeskChange('B3');
-      await _settle(20);
+      await _waitFor(
+        () =>
+            cubit.state.items.length == 1 &&
+            cubit.state.items.single.latestForwardAt ==
+                restored.latestForwardAt,
+      );
 
       expect(cubit.state.items.single.beaconId, 'B3');
       expect(
