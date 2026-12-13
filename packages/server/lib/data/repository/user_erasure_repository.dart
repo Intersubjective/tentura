@@ -21,6 +21,36 @@ class UserErasureRepository implements UserErasurePort {
 
   final TenturaDb _database;
 
+  /// Read-only, point-in-time inventory for the operator. Null means no account.
+  Future<
+    ({int ownedBeacons, int childCommands, int roomAttachments, int images})?
+  >
+  preview({required String userId}) async {
+    final row = await _database
+        .customSelect(
+          r'''
+SELECT
+  (SELECT count(*) FROM public.beacon WHERE user_id = u.id) AS owned_beacons,
+  (SELECT count(*) FROM public.beacon_child_commands WHERE actor_user_id = u.id) AS child_commands,
+  (SELECT count(*) FROM public.beacon_room_message_attachment a
+   JOIN public.beacon_room_message m ON m.id = a.message_id
+   WHERE m.author_id = u.id AND m.system_message_kind IS NULL) AS room_attachments,
+  (SELECT count(*) FROM public.image WHERE owner_id = u.id) AS images
+FROM public."user" u WHERE u.id = $1
+''',
+          variables: [Variable.withString(userId)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : (
+            ownedBeacons: row.read<int>('owned_beacons'),
+            childCommands: row.read<int>('child_commands'),
+            roomAttachments: row.read<int>('room_attachments'),
+            images: row.read<int>('images'),
+          );
+  }
+
   @override
   Future<List<OwnedPublishedBeaconRow>> listOwnedPublishedBeacons({
     required String userId,

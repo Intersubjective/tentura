@@ -43,8 +43,8 @@ import 'pg_test_public_keys.dart';
 import 's3_errors.dart';
 import 'user_erasure_test_stack.dart';
 
-const roomMediaAuthor = 'Uroommedia001';
-const roomMediaKeeper = 'Uroommedia002';
+const roomMediaAuthor = 'Uad0000000001';
+const roomMediaKeeper = 'Uad0000000002';
 const _beacon = 'Broommedia001';
 const sharedPhotoAttachmentId = 'Aroommedia001';
 final roomPhotoBytes = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0]);
@@ -236,10 +236,10 @@ SELECT id FROM public.beacon_room_message_attachment WHERE message_id = @id
       isTrue,
     );
     expect(await rooms.getRoomMessageById(messageId), isNull);
-    await _collect();
+    await collectQueuedObjects();
   }
 
-  Future<void> _collect() async {
+  Future<void> collectQueuedObjects() async {
     _cleanupPasses++;
     await _worker.tick();
   }
@@ -249,12 +249,13 @@ SELECT id FROM public.beacon_room_message_attachment WHERE message_id = @id
     for (final id in messageIds) {
       expect(await rooms.getRoomMessageById(id), isNull, reason: 'message $id');
     }
-    await _collect();
+    await collectQueuedObjects();
   }
 }
 
 final class RoomMediaMemoryStorage implements RemoteStoragePort {
   final objects = <String, Uint8List>{};
+  final deletedKeys = <String>[];
 
   @override
   Future<Uint8List> getObject(String path) async =>
@@ -274,6 +275,7 @@ final class RoomMediaMemoryStorage implements RemoteStoragePort {
 
   @override
   Future<void> removeObject(String path) async {
+    deletedKeys.add(path);
     objects.remove(path);
   }
 }

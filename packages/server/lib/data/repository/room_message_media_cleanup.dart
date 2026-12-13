@@ -61,12 +61,12 @@ queued_images AS (
 ),
 queued_files AS (
   INSERT INTO public.private_object_gc (object_key)
-  SELECT DISTINCT a.file_url FROM attachments a
-  WHERE a.file_url <> ''
-    AND NOT (${roomFileReferenceSql('a.file_url', excludingMessages: doomedIds)})
+  SELECT DISTINCT doomed.file_url FROM attachments doomed
+  WHERE doomed.file_url <> ''
+    AND NOT (${roomFileReferenceSql('doomed.file_url', excludingMessages: doomedIds)})
     AND NOT EXISTS (
       SELECT 1 FROM attachments sibling
-      WHERE sibling.file_url = a.file_url
+      WHERE sibling.file_url = doomed.file_url
         AND ${factAttachmentReferenceSql('id', 'sibling.id', file: true)}
     )
   ON CONFLICT (object_key) DO NOTHING
