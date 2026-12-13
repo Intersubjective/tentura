@@ -11,6 +11,7 @@ import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_state.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/threads_state.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/thread_detail.dart';
+import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/ui/beacon/beacon_room_lease.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -20,6 +21,7 @@ class BeaconRoomSurface extends StatefulWidget {
   const BeaconRoomSurface({
     required this.host,
     required this.roomLease,
+    this.contextLoad = BeaconContextLoad.loaded,
     this.legacyThreadId,
     this.messageId,
     this.messageLinkToken,
@@ -37,6 +39,7 @@ class BeaconRoomSurface extends StatefulWidget {
 
   final RoomHost host;
   final BeaconRoomLease roomLease;
+  final BeaconContextLoad contextLoad;
 
   /// When set to a non-[RequestThread.generalId] value, shows legacy-unavailable.
   final String? legacyThreadId;
@@ -260,6 +263,10 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
           ),
         ),
       );
+    }
+
+    if (widget.contextLoad != BeaconContextLoad.loaded) {
+      return const Center(child: TenturaCircularProgress(adaptive: true));
     }
 
     return BlocBuilder<ThreadsCubit, ThreadsState>(

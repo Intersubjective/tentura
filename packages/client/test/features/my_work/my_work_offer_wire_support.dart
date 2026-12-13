@@ -266,6 +266,11 @@ class DeskOfferWireServer {
             for (final offer in offered) _offer(offer, v2: true),
           ],
         };
+      case 'MyHelpOffer':
+        final mine = offered
+            .where((offer) => offer.person.id == requestsTestViewerId)
+            .firstOrNull;
+        return {'myHelpOffer': mine == null ? null : _offer(mine, v2: true)};
       case 'BeaconHelpOfferKeepStandby':
         if (request.variables['beaconId'] != offerDeskId ||
             request.variables['offerUserId'] != helper?.id) {

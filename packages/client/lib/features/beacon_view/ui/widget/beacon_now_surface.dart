@@ -374,11 +374,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                   onAuthorTap: () =>
                       screenCubit.showProfile(state.beacon.author.id),
                   onAuthorHudAction: authorHudAction,
-                  onOfferHelp:
-                      !state.isBeaconMine &&
-                          state.beacon.status.isOpenFamily &&
-                          !state.isHelpOffered &&
-                          state.beacon.allowsNewHelpOfferAsNonAuthor
+                  onOfferHelp: state.canOfferHelp
                       ? () => _runOfferHelpFlow(context, l10n)
                       : null,
                   onLeavePostChat: state.isPostOriginParticipant

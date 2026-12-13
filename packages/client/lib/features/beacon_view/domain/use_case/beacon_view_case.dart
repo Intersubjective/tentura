@@ -584,19 +584,9 @@ final class BeaconViewCase extends UseCaseBase {
   String _pinnedFactsSeenKey(String userId, String beaconId) =>
       '$userId\t$beaconId';
 
-  /// Room API; returns empty when caller is not allowed (e.g. no room access).
-  Future<List<BeaconParticipant>> fetchRoomParticipants(String beaconId) async {
-    try {
-      return await _beaconRoomCase.fetchParticipants(beaconId);
-    } on Object catch (error, stackTrace) {
-      logger.fine(
-        'fetchRoomParticipants: falling back to empty',
-        error,
-        stackTrace,
-      );
-      return [];
-    }
-  }
+  /// Membership consumers must distinguish a failed read from an empty room.
+  Future<List<BeaconParticipant>> fetchRoomParticipants(String beaconId) =>
+      _beaconRoomCase.fetchParticipants(beaconId);
 
   /// Latest private room state slice; `null` when the viewer cannot use the room API.
   Future<CoordinationItem?> fetchOpenCoordinationBlocker(

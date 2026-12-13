@@ -456,10 +456,7 @@ Widget _beaconViewAppBarOverflowMenu({
     onUpdatePlan: onUpdatePlan,
     onAddPlan: onAddPlan,
     onForward: onForward,
-    onOfferHelp:
-        !hideOfferHelpWithdraw &&
-            !state.isHelpOffered &&
-            b.allowsNewHelpOfferAsNonAuthor
+    onOfferHelp: !hideOfferHelpWithdraw && state.canOfferHelp
         ? () async {
             await beaconViewRunOfferHelpDialog(context, cubit, l10n);
           }

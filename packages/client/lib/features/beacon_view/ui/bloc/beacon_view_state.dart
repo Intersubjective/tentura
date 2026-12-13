@@ -246,9 +246,64 @@ class TimelineCreation extends TimelineEntry {
 /// its trail never changes.
 final _viewerTrailMemo = Expando<List<ForwardEdge>>('viewerTrail');
 
-/// Where the People › Forwards read stands this session. [idle] covers both
-/// "never read" and "the last read failed", so the next load reads again.
-enum ForwardsLoad { idle, loading, loaded }
+/// A failed first read can be retried; a failed refresh can still serve data.
+enum ForwardsLoad { idle, loading, loaded, failed, lastGood }
+
+enum BeaconContextLoad { loading, failed, loaded }
+
+enum BeaconContextPhase { unresolved, loaded, failed, lastGood }
+
+/// The authority of a context projection, independently of its payload.
+/// In particular a failed read cannot manufacture a successful empty value.
+sealed class BeaconContextSlice {
+  const BeaconContextSlice();
+
+  static const BeaconContextSlice unresolved = _ContextPending();
+  static const BeaconContextSlice loaded = _ContextLoaded(isEmpty: false);
+  static const BeaconContextSlice loadedEmpty = _ContextLoaded(isEmpty: true);
+
+  bool get hasValue => switch (this) {
+    _ContextLoaded() => true,
+    _ContextFailure(:final keptValue) => keptValue,
+    _ContextPending() => false,
+  };
+
+  BeaconContextPhase get phase => switch (this) {
+    _ContextPending() => BeaconContextPhase.unresolved,
+    _ContextLoaded() => BeaconContextPhase.loaded,
+    _ContextFailure(:final keptValue) =>
+      keptValue ? BeaconContextPhase.lastGood : BeaconContextPhase.failed,
+  };
+
+  bool get isLoadedEmpty => switch (this) {
+    _ContextLoaded(:final isEmpty) => isEmpty,
+    _ => false,
+  };
+
+  Object? get error => switch (this) {
+    _ContextFailure(:final cause) => cause,
+    _ => null,
+  };
+
+  BeaconContextSlice failedWith(Object cause) =>
+      _ContextFailure(cause, keptValue: hasValue);
+}
+
+final class _ContextPending extends BeaconContextSlice {
+  const _ContextPending();
+}
+
+final class _ContextLoaded extends BeaconContextSlice {
+  const _ContextLoaded({required this.isEmpty});
+  final bool isEmpty;
+}
+
+final class _ContextFailure extends BeaconContextSlice {
+  const _ContextFailure(this.cause, {required this.keptValue});
+
+  final Object cause;
+  final bool keptValue;
+}
 
 /// The Request page's own load phase. One value, so the page cannot be
 /// "unavailable" and "read" at once, or failed after it was read.
@@ -345,6 +400,12 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
     @Default(false) bool hasForwardedThisBeaconOnce,
 
     @Default(ForwardsLoad.idle) ForwardsLoad forwardsLoad,
+    Object? forwardsLoadError,
+
+    @Default(BeaconContextSlice.unresolved) BeaconContextSlice membershipRead,
+    @Default(BeaconContextSlice.unresolved) BeaconContextSlice ownOfferRead,
+    @Default(BeaconContextSlice.unresolved) BeaconContextSlice offersRead,
+    @Default(BeaconContextSlice.unresolved) BeaconContextSlice closureRead,
 
     @Default([]) List<BeaconFactCard> factCards,
     DateTime? pinnedFactsSeenAt,
@@ -396,7 +457,55 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
 
   const BeaconViewState._();
 
-  bool get forwardsLoaded => forwardsLoad == ForwardsLoad.loaded;
+  bool get forwardsLoaded =>
+      forwardsLoad == ForwardsLoad.loaded ||
+      forwardsLoad == ForwardsLoad.lastGood;
+
+  bool get forwardsLoadedEmpty =>
+      forwardsLoad == ForwardsLoad.loaded && myForwards.isEmpty;
+
+  BeaconContextPhase get membershipLoad => membershipRead.phase;
+  BeaconContextPhase get ownOfferLoad => ownOfferRead.phase;
+  BeaconContextPhase get offersLoad => offersRead.phase;
+  BeaconContextPhase get closureLoad => closureRead.phase;
+  Object? get offersLoadError => offersRead.error;
+
+  bool get membershipLoadedEmpty => membershipRead.isLoadedEmpty;
+  bool get ownOfferLoadedEmpty => ownOfferRead.isLoadedEmpty;
+  bool get offersLoadedEmpty => offersRead.isLoadedEmpty;
+
+  /// The bool used by legacy presentation code is not an authoritative no
+  /// until the viewer's own offer was read (or they made the offer locally).
+  bool? get authoritativeHelpOffered =>
+      ownOfferRead.hasValue ? isHelpOffered : null;
+
+  BeaconContextLoad get contextLoad {
+    if (load is! BeaconViewReady) return BeaconContextLoad.loading;
+    if (_requiredContextError != null) {
+      return BeaconContextLoad.failed;
+    }
+    return BeaconContextLoad.loaded;
+  }
+
+  bool get canOfferHelp =>
+      contextLoad == BeaconContextLoad.loaded &&
+      !isBeaconMine &&
+      !isHelpOffered &&
+      beacon.allowsNewHelpOfferAsNonAuthor;
+
+  /// Keep the failed Discussion offscreen until its retry has a verdict.
+  bool get retryingContext =>
+      load is BeaconViewContentRead && _requiredContextError != null;
+
+  Object? get contextLoadError =>
+      contextLoad == BeaconContextLoad.failed ? _requiredContextError : null;
+
+  Object? get _requiredContextError =>
+      membershipLoad == BeaconContextPhase.failed
+      ? membershipRead.error
+      : ownOfferLoad == BeaconContextPhase.failed
+      ? ownOfferRead.error
+      : null;
 
   bool get forwardsLoading => forwardsLoad == ForwardsLoad.loading;
 
@@ -406,7 +515,7 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
 
   /// True once the Request's context has been read too (help offers, room
   /// participants, room state, fact cards, inbox context).
-  bool get beaconContextLoaded => load is BeaconViewReady;
+  bool get beaconContextLoaded => contextLoad == BeaconContextLoad.loaded;
 
   /// Server returned no readable beacon (gated `beacon_by_pk` null).
   bool get beaconUnavailable => load is BeaconViewUnavailable;

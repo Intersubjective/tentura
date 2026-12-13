@@ -921,6 +921,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
           key: ValueKey('room-$_threadsFoldEpoch'),
           host: beaconViewCubit,
           roomLease: roomLease,
+          contextLoad: beaconState.contextLoad,
           legacyThreadId: widget.threadId,
           messageId: _roomScrollMessageId ?? widget.messageId,
           coordinationItemId: _roomScrollCoordinationItemId,
@@ -1054,6 +1055,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                     child: BeaconRoomSurface(
                       host: beaconViewCubit,
                       roomLease: roomLease,
+                      contextLoad: beaconState.contextLoad,
                       legacyThreadId: widget.threadId,
                       messageId: widget.messageId,
                       onCoordinationSaved: _refreshThreadsTab,
@@ -1216,7 +1218,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
             c.isLoading ||
             c.hasError ||
             p.beaconContentLoaded != c.beaconContentLoaded ||
-            p.beaconContextLoaded != c.beaconContextLoaded ||
+            p.contextLoad != c.contextLoad ||
             p.beaconUnavailable != c.beaconUnavailable ||
             p.beacon != c.beacon ||
             p.helpOffers != c.helpOffers ||
@@ -1234,17 +1236,19 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                 builder: (context, hostState) {
                   final tt = context.tt;
                   final beaconPending =
-                      state.isLoading &&
-                      !state.beaconContentLoaded &&
-                      state.timeline.isEmpty &&
-                      state.helpOffers.isEmpty;
+                      state.retryingContext ||
+                      (state.isLoading &&
+                          !state.beaconContentLoaded &&
+                          state.timeline.isEmpty &&
+                          state.helpOffers.isEmpty);
                   final showInitialUnavailable = state.beaconUnavailable;
                   final initialError =
-                      !showInitialUnavailable &&
-                          state.timeline.isEmpty &&
-                          state.helpOffers.isEmpty
-                      ? state.loadError
-                      : null;
+                      state.contextLoadError ??
+                      (!showInitialUnavailable &&
+                              state.timeline.isEmpty &&
+                              state.helpOffers.isEmpty
+                          ? state.loadError
+                          : null);
                   final showBeaconContent =
                       state.beaconContentLoaded && !state.beaconUnavailable;
 

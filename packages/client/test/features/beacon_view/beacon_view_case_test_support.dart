@@ -293,6 +293,11 @@ class FakeBeaconViewCoordinationRepository implements CoordinationRepository {
   }
 
   @override
+  Future<FakeHelpOfferCoordinationRow?> fetchMyHelpOffer({
+    required String beaconId,
+  }) async => null;
+
+  @override
   Future<({BeaconStatus status, DateTime? updatedAt})> setBeaconStatus({
     required String beaconId,
     required int status,

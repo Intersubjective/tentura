@@ -386,7 +386,7 @@ BeaconViewState beaconViewHarnessAuthorState({
   ),
   myProfile: Profile(id: authorId, displayName: 'Author'),
   firstLoadDone: true,
-  load: BeaconViewLoad.contentRead,
+  load: BeaconViewLoad.ready,
   roomParticipantsLoaded: true,
   roomParticipants: [
     BeaconParticipant(

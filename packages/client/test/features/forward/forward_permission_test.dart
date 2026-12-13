@@ -162,9 +162,11 @@ Future<BeaconViewCubit> _loadRequestFromWire(
           ),
           effects: FakeUiEffectPort(),
         );
-        if (!cubit.state.firstLoadDone) {
+        bool ready(BeaconViewState state) =>
+            state.firstLoadDone && state.beaconContextLoaded;
+        if (!ready(cubit.state)) {
           await cubit.stream
-              .firstWhere((state) => state.firstLoadDone)
+              .firstWhere(ready)
               .timeout(const Duration(seconds: 5));
         }
       },

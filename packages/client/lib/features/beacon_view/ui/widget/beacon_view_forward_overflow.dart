@@ -43,10 +43,7 @@ Future<void> beaconViewOpenForwardThenMaybeNudgeOfferHelp(
   if (!context.mounted) return;
   final s = cubit.state;
   final offerHelpAllowed =
-      !s.isHelpOffered &&
-      !s.isBeaconMine &&
-      s.beacon.allowsNewHelpOfferAsNonAuthor &&
-      s.beacon.status == BeaconStatus.open;
+      s.canOfferHelp && s.beacon.status == BeaconStatus.open;
   if (!shouldNudgeOfferHelpAfterForwardVisit(
     hadOutgoingEdgeBefore: hadOutgoingEdgeBefore,
     hasOutgoingEdgeAfter: s.hasForwardedThisBeaconOnce,
