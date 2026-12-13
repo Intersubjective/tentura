@@ -89,6 +89,16 @@ esac
 EOF
   chmod +x "$BIN/curl"
 
+  # Force a mixed-case suffix if the runner uses the old entrypoint template.
+  # Leave unrelated temporary files to the real mktemp.
+  stub "$BIN/mktemp" 'case "${1:-}" in
+  */tentura_web_e2e_XXXXXXXX.dart)
+    path="${1/XXXXXXXX/aBcD1234}"
+    (umask 077; set -o noclobber; : >"$path") || exit 1
+    printf "%s\n" "$path" ;;
+  *) exec "$REAL_MKTEMP" "$@" ;;
+esac'
+
   stub "$BIN/flutter" 'echo "flutter $*" >>"$EVENTS"
 for arg in "$@"; do
   case "$arg" in
@@ -110,6 +120,8 @@ done'
   stub "$BIN/fuser" 'exit 1'
   stub "$BIN/lsof" 'exit 1'
 
+  local -x REAL_MKTEMP
+  REAL_MKTEMP=$(command -v mktemp)
   set +e
   if [[ -n "$dimension" ]]; then
     env -u HASURA_URL -u METADATA_FILE TENTURA_WEB_E2E_WASM=0 BROWSER_DIMENSION="$dimension" PATH="$BIN:$PATH" EVENTS="$EVENTS" T_DIR="$T" \
@@ -137,6 +149,8 @@ expect_dimension() {
     || fail "$label: the default runner must use debug mode"
   local entrypoint
   entrypoint=$(sed -n 's/^entrypoint|//p' "$EVENTS")
+  [[ "$entrypoint" =~ ^tentura_web_e2e_[a-z0-9_]+\.dart$ ]] \
+    || fail "$label: the debug entrypoint visible during flutter drive must satisfy Dart file_names (got $entrypoint)"
   [[ ! -e "$ROOT/packages/client/$entrypoint" ]] \
     || fail "$label: the generated entrypoint must be removed after the run"
   flutter_line | grep -q -- "--browser-dimension=$dimension\( \|$\)" \
