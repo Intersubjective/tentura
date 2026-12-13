@@ -379,6 +379,10 @@ Widget _beaconViewAppBarOverflowMenu({
   );
 
   if (state.isBeaconMine) {
+    final deleteBlocked = beaconDeleteBlockedByCommitters(
+      b,
+      serverCanDelete: state.displayStatus?.canDelete,
+    );
     return BeaconOverflowMenu(
       beacon: b,
       onRequestStatus:
@@ -414,17 +418,16 @@ Widget _beaconViewAppBarOverflowMenu({
       onUpdatePlan: onUpdatePlan,
       onAddPlan: onAddPlan,
       onForward: onForward,
-      onDelete: showBeaconManagementOverflow
+      onArchive: showBeaconManagementOverflow && deleteBlocked
+          ? () => archiveBeaconFromDetail(beaconId)
+          : null,
+      onDelete: showBeaconManagementOverflow && !deleteBlocked
           ? () async {
               if (!context.mounted) return;
               if (await confirmBeaconDelete(
                     context,
                     status: b.status,
-                    hasEverHadCommitter: beaconDeleteBlockedByCommitters(
-                      b,
-                      serverCanDelete: state.displayStatus?.canDelete,
-                    ),
-                    onArchive: () => archiveBeaconFromDetail(beaconId),
+                    hasEverHadCommitter: false,
                   ) ??
                   false) {
                 if (!context.mounted) return;
@@ -453,10 +456,7 @@ Widget _beaconViewAppBarOverflowMenu({
     onUpdatePlan: onUpdatePlan,
     onAddPlan: onAddPlan,
     onForward: onForward,
-    onOfferHelp:
-        !hideOfferHelpWithdraw &&
-            !state.isHelpOffered &&
-            b.allowsNewHelpOfferAsNonAuthor
+    onOfferHelp: !hideOfferHelpWithdraw && state.canOfferHelp
         ? () async {
             await beaconViewRunOfferHelpDialog(context, cubit, l10n);
           }

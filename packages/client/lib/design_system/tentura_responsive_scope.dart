@@ -43,16 +43,17 @@ class TenturaResponsiveScope extends StatelessWidget {
   }
 }
 
-/// Centers [child] when [TenturaTokens.contentMaxWidth] is set for the current
+/// Centers [child] when [maxWidth] or [TenturaTokens.contentMaxWidth] is set for the current
 /// [WindowClass]. Use on standalone routes; not on home shell / graph canvas.
 class TenturaContentColumn extends StatelessWidget {
-  const TenturaContentColumn({required this.child, super.key});
+  const TenturaContentColumn({required this.child, this.maxWidth, super.key});
 
   final Widget child;
+  final double? maxWidth;
 
   @override
   Widget build(BuildContext context) {
-    final maxW = context.tt.contentMaxWidth;
+    final maxW = maxWidth ?? context.tt.contentMaxWidth;
     if (maxW == null) {
       return child;
     }

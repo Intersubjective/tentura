@@ -386,7 +386,7 @@ BeaconViewState beaconViewHarnessAuthorState({
   ),
   myProfile: Profile(id: authorId, displayName: 'Author'),
   firstLoadDone: true,
-  load: BeaconViewLoad.contentRead,
+  load: BeaconViewLoad.ready,
   roomParticipantsLoaded: true,
   roomParticipants: [
     BeaconParticipant(
@@ -528,6 +528,9 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   ThreadsCubit? threadsCubit,
   BeaconViewCubit? beaconViewCubit,
   BeaconHierarchyCubit? hierarchyCubit,
+  Brightness brightness = Brightness.light,
+  Widget Function(BuildContext, Widget?)? appBuilder,
+  GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey,
   Locale locale = const Locale('en'),
   TextScaler textScaler = TextScaler.noScaling,
   // Runs after the harness registered its GetIt fakes, before the pump: a
@@ -582,7 +585,11 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
       controller: harnessRouter,
       stateHash: 0,
       child: MaterialApp(
-        theme: TenturaTheme.light(),
+        theme: brightness == Brightness.dark
+            ? TenturaTheme.dark()
+            : TenturaTheme.light(),
+        builder: appBuilder,
+        scaffoldMessengerKey: scaffoldMessengerKey,
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         locale: locale,

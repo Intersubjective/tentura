@@ -104,6 +104,14 @@ final class PhantomRepository implements PhantomRepositoryPort {
             row.id,
             alreadyOnTentura: row.alreadyOnTentura,
           ),
+        // The server matched these rows to people already on the map.
+        for (final row in result.existing)
+          PhantomImportCreated(
+            row.rowIndex,
+            row.id,
+            alreadyOnTentura: null,
+            alreadyExisted: true,
+          ),
         for (final row in result.refused)
           if (row.message == kContactImportRetryMessage)
             PhantomImportRetryable(row.rowIndex)

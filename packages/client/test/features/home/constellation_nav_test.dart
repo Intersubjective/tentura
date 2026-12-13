@@ -486,7 +486,7 @@ void main() {
   });
 
   group('My Work empty state', () {
-    testWidgets('exposes find-ways-to-help and routes to constellation', (
+    testWidgets('Helping offers the Field when the list is empty', (
       tester,
     ) async {
       late RootRouter router;
@@ -512,17 +512,14 @@ void main() {
         MyWorkRoute.name,
         builder: (data) => Builder(
           builder: (context) => MyWorkEmptyBody(
-            filter: MyWorkFilter.active,
-            draftCount: 0,
-            archivedCountHint: 0,
+            filter: MyWorkFilter.helpOffered,
             onCreateBeacon: () {},
             onOpenInbox: () {},
+            onBrowsePosts: () {},
             onOpenConstellation: () =>
                 AutoTabsRouter.of(context).setActiveIndex(
                   HomeTabSpec.forTab(HomeTab.constellation).index,
                 ),
-            onShowDrafts: () {},
-            onShowArchived: () {},
           ),
         ),
       );
@@ -573,7 +570,7 @@ void main() {
       final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
       expect(tabs.activeIndex, HomeTabSpec.forTab(HomeTab.work).index);
 
-      await tester.tap(find.byKey(TestIds.key(TestIds.myWorkFindWaysToHelp)));
+      await tester.tap(find.text('Go to Field'));
       await tester.pumpAndSettle();
 
       expect(tabs.activeIndex, HomeTabSpec.forTab(HomeTab.constellation).index);

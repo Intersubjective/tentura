@@ -76,6 +76,7 @@ class BeaconCardShell extends StatefulWidget {
     this.onTap,
     this.marker,
     this.footer,
+    this.decisionPane,
     this.muted = false,
     this.selected = false,
     this.attention = false,
@@ -99,6 +100,9 @@ class BeaconCardShell extends StatefulWidget {
 
   /// Placed below [child], outside the card [InkWell] when [onTap] is set.
   final Widget? footer;
+
+  /// A decision and its preview, beside the body at card widths of 720+.
+  final Widget? decisionPane;
 
   /// Retained for existing callers; muting no longer changes the surface.
   final bool muted;
@@ -164,7 +168,9 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
     final isLtr = direction == TextDirection.ltr;
     final start = isLtr ? inset.left : inset.right;
     final end = isLtr ? inset.right : inset.left;
-    final hasSupportingContent = marker != null || footer != null;
+    final decisionPane = widget.decisionPane;
+    final hasSupportingContent =
+        marker != null || footer != null || decisionPane != null;
     final body = Padding(
       padding:
           widget.padding ??
@@ -187,6 +193,28 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
         last ? inset.bottom : 0,
       ),
       child: child,
+    );
+
+    final tappableBody = Semantics(
+      selected: widget.selected,
+      button: onTap != null ? true : null,
+      label: onTap == null
+          ? null
+          : widget.tapSemanticsLabel ??
+                L10n.of(context)?.openBeacon ??
+                'Open request',
+      child: onTap == null
+          ? body
+          : InkWell(
+              onTap: onTap,
+              mouseCursor: SystemMouseCursors.click,
+              statesController: _states,
+              overlayColor: const WidgetStatePropertyAll(
+                Colors.transparent,
+              ),
+              splashFactory: NoSplash.splashFactory,
+              child: body,
+            ),
     );
 
     final content = Stack(
@@ -222,27 +250,40 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Semantics(
-              selected: widget.selected,
-              button: onTap != null ? true : null,
-              label: onTap == null
-                  ? null
-                  : widget.tapSemanticsLabel ??
-                        L10n.of(context)?.openBeacon ??
-                        'Open request',
-              child: onTap == null
-                  ? body
-                  : InkWell(
-                      onTap: onTap,
-                      mouseCursor: SystemMouseCursors.click,
-                      statesController: _states,
-                      overlayColor: const WidgetStatePropertyAll(
-                        Colors.transparent,
+            if (decisionPane == null)
+              tappableBody
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final last = marker == null && footer == null;
+                  if (constraints.maxWidth < 720) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        tappableBody,
+                        support(decisionPane, last: last),
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: tappableBody),
+                      Expanded(
+                        flex: 2,
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            top: inset.top,
+                            end: end,
+                            bottom: last ? inset.bottom : 0,
+                          ),
+                          child: decisionPane,
+                        ),
                       ),
-                      splashFactory: NoSplash.splashFactory,
-                      child: body,
-                    ),
-            ),
+                    ],
+                  );
+                },
+              ),
             if (marker != null) support(marker, last: footer == null),
             if (footer != null) support(footer, last: true),
           ],

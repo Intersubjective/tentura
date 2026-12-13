@@ -192,7 +192,10 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {
-      GetIt.I<UnsavedChangesGuardPort>().setDirty(this, false);
+      final guard = GetIt.I<UnsavedChangesGuardPort>()..setDirty(this, false);
+      if (guard case final DraftRouteLeaveGuard draftGuard) {
+        draftGuard.setDraftRouteSave(this, null);
+      }
     }
     unawaited(_forwardCubit?.close());
     unawaited(_budInviteCubit?.close());
@@ -252,10 +255,16 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
 
   void _updateUnsavedLeaveGuard() {
     if (!GetIt.I.isRegistered<UnsavedChangesGuardPort>()) return;
-    GetIt.I<UnsavedChangesGuardPort>().setDirty(
-      this,
-      _beaconCreateCubit.hasUnpersistedEdits,
-    );
+    final guard = GetIt.I<UnsavedChangesGuardPort>()
+      ..setDirty(this, _beaconCreateCubit.hasUnpersistedEdits);
+    if (guard case final DraftRouteLeaveGuard draftGuard) {
+      draftGuard.setDraftRouteSave(
+        this,
+        _beaconCreateCubit.hasUnpersistedEdits
+            ? _beaconCreateCubit.flushAutosave
+            : null,
+      );
+    }
   }
 
   Future<void> _openRecipientsStep() async {
@@ -407,19 +416,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     }
   }
 
-  /// Whether leaving the info step should ask «Keep draft» / «Discard»
-  /// (#428): only a request that is or can become a draft, and only once the
-  /// form holds something.
-  bool get _hasDraftContent {
-    final s = _beaconCreateCubit.state;
-    if (s.isEditMode || s.isLive || s.isPostBud) return false;
-    // A copy left as it opened has nothing to keep (#493).
-    if (_beaconCreateCubit.isUntouchedCopy) return false;
-    return s.title.trim().isNotEmpty ||
-        s.description.trim().isNotEmpty ||
-        (s.draftId?.isNotEmpty ?? false);
-  }
-
   /// Leaves the create flow. The recipients-step «✕» keeps the draft without
   /// asking (#265); the info step's single exit («←» or system back) passes
   /// [askAboutDraft] so the user picks «Keep draft» or «Discard» (#428).
@@ -429,9 +425,8 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     _leaveInProgress = true;
     try {
       _formKey.currentState?.save();
-      if (askAboutDraft &&
-          _hasDraftContent &&
-          !_beaconCreateCubit.keepsDraftOnLeave) {
+      final dirty = _beaconCreateCubit.hasUnpersistedEdits;
+      if (askAboutDraft && dirty && !_beaconCreateCubit.keepsDraftOnLeave) {
         // Too little for a draft (#607): «Keep draft» would keep nothing.
         final l10n = L10n.of(context)!;
         final discard = await TenturaConfirmDialog.show(
@@ -448,7 +443,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
         await _exitFlow();
         return;
       }
-      if (askAboutDraft && _hasDraftContent) {
+      if (askAboutDraft && dirty) {
         final l10n = L10n.of(context)!;
         final discard = await TenturaConfirmDialog.show(
           context: context,
@@ -469,7 +464,10 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
         }
       }
       await _beaconCreateCubit.flushAutosave();
-      if (!mounted) return;
+      if (!mounted ||
+          (dirty && askAboutDraft && _beaconCreateCubit.hasUnpersistedEdits)) {
+        return;
+      }
       await _exitFlow();
     } finally {
       if (mounted) _leaveInProgress = false;
@@ -596,13 +594,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
           ),
           BlocListener<BeaconCreateCubit, BeaconCreateState>(
             bloc: _beaconCreateCubit,
-            listenWhen: (previous, current) {
-              if (previous.draftId != current.draftId) return true;
-              if (previous.title != current.title) return true;
-              if (previous.description != current.description) return true;
-              if (previous.isAutosaving != current.isAutosaving) return true;
-              return false;
-            },
             listener: (context, state) => _updateUnsavedLeaveGuard(),
           ),
         ],

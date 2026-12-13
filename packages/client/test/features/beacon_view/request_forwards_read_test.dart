@@ -314,7 +314,7 @@ void main() {
               placeholderSender: viewer,
               check: (page) async {
                 page.expectOverviewAndPeopleTabs();
-                final overviewCounts = page.overviewForwardCounts();
+                final overviewCounts = await page.overviewForwardCounts();
                 final snapshot = await page.readForwards();
                 expect(snapshot.collapsedHeading, header);
                 expect(snapshot.liveRows, 1);
@@ -382,9 +382,24 @@ class _RequestPage {
     expect(tester.takeException(), isNull);
   }
 
-  List<int> overviewForwardCounts() {
+  Future<List<int>> overviewForwardCounts() async {
     final overview = find.byType(BeaconNowSurface);
     expect(overview, findsOneWidget);
+    final l10n = lookupL10n(locale);
+    await tester.scrollUntilVisible(
+      find.descendant(
+        of: overview,
+        matching: find.textContaining(
+          RegExp('^${RegExp.escape(l10n.labelForwards)} \\(\\d+\\)\$'),
+        ),
+      ),
+      100,
+      scrollable: find.descendant(
+        of: overview,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await settle();
     final russian = locale.languageCode == 'ru';
     final englishForward = RegExp(
       r'\bforward(?:s|ed|ing)?\b',

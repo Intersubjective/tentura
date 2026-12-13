@@ -211,8 +211,11 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     required this.data,
     required this.currentUserId,
     this.trailing,
+    this.titleFooter,
     this.titleMaxLines = 2,
     this.showDescription = false,
+    this.showPeople = true,
+    this.showAuthorName = true,
     this.identitySize,
     this.eyebrow,
     this.statusAsEyebrow = false,
@@ -223,8 +226,13 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
   final BeaconRequestPreviewData data;
   final String currentUserId;
   final Widget? trailing;
+  final Widget? titleFooter;
   final int titleMaxLines;
   final bool showDescription;
+  final bool showPeople;
+
+  /// Omit the separate name when supporting copy already names the author.
+  final bool showAuthorName;
   final double? identitySize;
   final String? eyebrow;
   final bool statusAsEyebrow;
@@ -241,7 +249,8 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     // The face pile already shows who is involved, author starred. The name is
     // spelled out only when it is someone else's Request — «От <you>» says
     // nothing.
-    final authorName = author == null || author.id == currentUserId
+    final authorName =
+        !showAuthorName || author == null || author.id == currentUserId
         ? ''
         : author.displayName.trim();
 
@@ -292,6 +301,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         if (!statusAsEyebrow && statusText != null) statusText,
+        ?titleFooter,
       ],
     );
 
@@ -340,7 +350,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
             ],
           ],
         ),
-        if (authorName.isNotEmpty || hasFacePile) ...[
+        if (showPeople && (authorName.isNotEmpty || hasFacePile)) ...[
           SizedBox(height: tt.tightGap),
           Padding(
             // Under the title column, not under the tile: the people line

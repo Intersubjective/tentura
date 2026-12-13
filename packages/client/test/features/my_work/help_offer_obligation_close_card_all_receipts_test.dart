@@ -1,6 +1,6 @@
 // Closing the card of a helper who has several live help-offer receipts
 // settles every one of them (the desk shows them as a single row), from both
-// the inline row action and the Respond sheet.
+// the inline row action and the review sheet.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -138,7 +138,7 @@ AttentionReceipt _r1() => _offer('r1', 'offerer-1', DateTime.utc(2026, 9));
 AttentionReceipt _r3() => _offer('r3', 'offerer-2', DateTime.utc(2026, 9, 3));
 
 /// [offerActive] false: the offer no longer counts, so the row itself carries
-/// the close-card action; true: the row offers Respond and the sheet closes.
+/// the close-card action; true: the card offers Review offer and the sheet closes.
 Future<({_SettlingAttention attention, MyWorkCubit cubit})> _pumpDesk(
   WidgetTester tester, {
   required List<AttentionReceipt> live,
@@ -361,15 +361,15 @@ void main() {
     expect(_liveIds(cubit), ['r3']);
   });
 
-  testWidgets('close-card in the Respond sheet settles every live receipt of '
+  testWidgets('close-card in the review sheet settles every live receipt of '
       'the helper and clears the row', (tester) async {
     final (:attention, :cubit) = await _pumpDesk(
       tester,
       live: [_r2(), _r1()],
       offerActive: true,
     );
-    final respond = lookupL10n(const Locale('en')).myWorkObligationRespond;
-    await tester.tap(find.text(respond));
+    final review = lookupL10n(const Locale('en')).myWorkReviewOffer;
+    await tester.tap(find.text(review));
     await tester.pumpAndSettle();
 
     await tester.tap(_sheetClose());
@@ -384,7 +384,7 @@ void main() {
     expect(_liveIds(cubit), isEmpty);
   });
 
-  testWidgets('the Respond sheet stays open when the server refuses one of the '
+  testWidgets('the review sheet stays open when the server refuses one of the '
       "helper's receipts", (tester) async {
     final (:attention, :cubit) = await _pumpDesk(
       tester,
@@ -392,8 +392,8 @@ void main() {
       offerActive: true,
     );
     attention.failIds.add('r1');
-    final respond = lookupL10n(const Locale('en')).myWorkObligationRespond;
-    await tester.tap(find.text(respond));
+    final review = lookupL10n(const Locale('en')).myWorkReviewOffer;
+    await tester.tap(find.text(review));
     await tester.pumpAndSettle();
 
     await tester.tap(_sheetClose());

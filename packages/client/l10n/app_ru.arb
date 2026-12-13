@@ -2394,10 +2394,6 @@
   "@inboxProvenanceCollapse": {
     "context": "InboxItemTile"
   },
-  "inboxCardOpenBeacon": "Переслать",
-  "@inboxCardOpenBeacon": {
-    "context": "InboxItemTile"
-  },
   "inboxDeadlineEnded": "Завершён",
   "@inboxDeadlineEnded": {
     "context": "InboxItemTile"
@@ -2878,6 +2874,13 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
+  "myWorkOpenChat": "Открыть чат",
+  "myWorkViewOffer": "Посмотреть предложение",
+  "myWorkOfferSentWaiting": "Предложение отправлено · Ожидается ответ от {name}",
+  "myWorkEditedAgo": "Изменено {age}",
+  "myWorkArchivedMessage": "Запрос перенесён в архив",
+  "myWorkArchivedAuthoredRole": "Ваш запрос",
+  "myWorkArchivedHelpingRole": "Вы помогали",
   "myWorkArchivedIntro": "Архивные запросы скрыты из рабочего списка.",
   "@myWorkArchivedIntro": {
     "description": "Muted introduction above the archived Requests list."
@@ -2927,21 +2930,9 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyActiveInboxCta": "Перейти в активность",
-  "@myWorkEmptyActiveInboxCta": {
-    "context": "MyWorkScreen"
-  },
+  "myWorkEmptyBrowsePosts": "Посмотреть публикации",
   "myWorkEmptyDraftsShortcut": "Черновики ({count})",
   "@myWorkEmptyDraftsShortcut": {
-    "context": "MyWorkScreen",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "myWorkEmptyArchiveShortcut": "Архив ({count})",
-  "@myWorkEmptyArchiveShortcut": {
     "context": "MyWorkScreen",
     "placeholders": {
       "count": {
@@ -3299,6 +3290,36 @@
     "description": "Screen reader label for beacon location on My Work card",
     "placeholders": {
       "place": {
+        "type": "String"
+      }
+    }
+  },
+  "myWorkMoreDecisions": "Ещё {count}",
+  "@myWorkMoreDecisions": {"placeholders": {"count": {"type": "int"}}},
+  "myWorkReviewOffer": "Проверить предложение",
+  "myWorkReviewOffers": "Проверить предложения ({count})",
+  "@myWorkReviewOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkMoreOffers": "{count, plural, one{+{count} предложение} few{+{count} предложения} many{+{count} предложений} other{+{count} предложения}}",
+  "@myWorkMoreOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "myWorkOfferedHelpLine": "{name} предложил(а) помощь · {age}",
+  "@myWorkOfferedHelpLine": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "age": {
         "type": "String"
       }
     }
@@ -5106,7 +5127,7 @@
   "beaconPhaseOffersAwaitingAuthor": "Ждут автора",
   "beaconPhaseCoordinating": "Согласование",
   "beaconPhaseLookingForHelpers": "Ищем помощь",
-  "beaconPhaseDraftNotPosted": "Черновик",
+  "beaconPhaseDraftNotPosted": "Черновик · не опубликован",
   "beaconPhaseOpen": "Открыт",
   "beaconPhaseClosed": "Закрыт",
   "beaconPhaseCancelled": "Отменён",
@@ -5114,8 +5135,8 @@
   "beaconPhaseNoOffersYet": "нет предложений",
   "beaconPhaseSomeDeclined": "отказались: {declined} из {total}",
   "beaconPhaseAllDeclined": "отказались: {declined} из {total} — перешлите кому-то ещё",
-  "beaconPhaseActiveToday": "акт. сегодня",
-  "beaconPhaseQuietForDays": "неакт. {days} д",
+  "beaconPhaseActiveToday": "активно сегодня",
+  "beaconPhaseQuietForDays": "{days, plural, one{нет активности {days} день} few{нет активности {days} дня} other{нет активности {days} дней}}",
   "beaconYouBlockedGeneric": "Нужно снять блок",
   "beaconYouBlockedSemantics": "Блок поставил {name}, {elapsed} назад",
   "beaconPhaseCtaResolveBlocker": "Снять блок",

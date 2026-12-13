@@ -40,6 +40,7 @@ enum BeaconPhasePrimaryAction {
   resolveBlocker,
   reviewOffers,
   forward,
+  openRoom,
   offerHelp,
   none,
 }

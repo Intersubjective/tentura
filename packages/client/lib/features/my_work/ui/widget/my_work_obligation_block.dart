@@ -16,6 +16,9 @@ import 'package:tentura/features/my_work/ui/widget/my_work_plan_step_rows.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/util/relative_time.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+import 'package:tentura/domain/entity/profile.dart';
 
 const kMyWorkVisibleObligationGroups = 3;
 
@@ -77,7 +80,23 @@ class MyWorkObligationBlock extends StatelessWidget {
     this.suppressReviewHelpOffersFallback = false,
     this.planRows,
     super.key,
-  });
+  }) : decisionOfferGroups = null;
+
+  const MyWorkObligationBlock.decision({
+    required this.vm,
+    required this.obligations,
+    required this.decisionOfferGroups,
+    this.onReviewHelpOffers,
+    this.onRespondHelpOffer,
+    this.planRows,
+    super.key,
+  }) : optionalEvents = const [],
+       optionalTotal = 0,
+       onClearEvent = null,
+       onOpenTimeline = null,
+       suppressReviewHelpOffersFallback = true;
+
+  final List<MyWorkObligationGroup>? decisionOfferGroups;
 
   /// The Request plan rows (#220 §5.8), rendered first.
   final MyWorkPlanStepRows? planRows;
@@ -97,7 +116,7 @@ class MyWorkObligationBlock extends StatelessWidget {
   final VoidCallback? onOpenTimeline;
   final VoidCallback? onReviewHelpOffers;
 
-  /// Opens the People help-offer sheet for [offererId].
+  /// Opens the People help-offer sheet for the given offerer.
   final void Function(String offererId)? onRespondHelpOffer;
 
   /// When true, do not show the aggregate Review-offers tonal CTA (footer
@@ -106,6 +125,9 @@ class MyWorkObligationBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (decisionOfferGroups case final groups?) {
+      return _buildDecision(context, groups);
+    }
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     // Help offers lead, so the one «Предложили помощь · N» header sits right
@@ -219,6 +241,104 @@ class MyWorkObligationBlock extends StatelessWidget {
                 ),
               ),
               child: Text(primaryCtaLabel),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildDecision(
+    BuildContext context,
+    List<MyWorkObligationGroup> offers,
+  ) {
+    final tt = context.tt;
+    final l10n = L10n.of(context)!;
+    if (offers.isEmpty) {
+      final more = groupMyWorkObligations(obligations).length - 1;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (more > 0)
+            Text(
+              l10n.myWorkMoreDecisions(more),
+              style: TenturaText.bodySmall(tt.textMuted),
+            ),
+          ?planRows,
+        ],
+      );
+    }
+    final group = offers.first;
+    final receipt = group.primary;
+    final profile =
+        vm.beacon.helpOfferUsers
+            .where((p) => p.id == group.offererId)
+            .firstOrNull ??
+        Profile(id: group.offererId ?? '', displayName: receipt.title);
+    final quote = _quotedBody(l10n, receipt);
+    final onPressed = offers.length == 1
+        ? _respondCallback(group)
+        : onReviewHelpOffers;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        SizedBox(
+          width: double.infinity,
+          child: TenturaInsetBox.attention(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TenturaAvatar(profile: profile, size: tt.avatarSizeSmall),
+                    SizedBox(width: tt.avatarTextGap),
+                    Expanded(
+                      child: RelativeTimestampTicker(
+                        builder: (context) => Text(
+                          l10n.myWorkOfferedHelpLine(
+                            profile.shownName,
+                            compactRelativeTimeAgo(
+                              when: receipt.createdAt,
+                              now: RelativeTimestampTicker.now(),
+                              l10n: l10n,
+                            ),
+                          ),
+                          style: TenturaText.bodySmall(tt.onAttentionContainer),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (quote != null) ...[
+                  SizedBox(height: tt.tightGap),
+                  Text(
+                    quote,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TenturaText.bodySmall(tt.onAttentionContainer),
+                  ),
+                ],
+                if (offers.length > 1) ...[
+                  SizedBox(height: tt.tightGap),
+                  Text(
+                    l10n.myWorkMoreOffers(offers.length - 1),
+                    style: TenturaText.bodySmall(tt.textMuted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (onPressed != null) ...[
+          SizedBox(height: tt.rowGap),
+          FilledButton(
+            onPressed: onPressed,
+            style: TenturaButtonStyles.attention(context),
+            child: Text(
+              offers.length == 1
+                  ? l10n.myWorkReviewOffer
+                  : l10n.myWorkReviewOffers(offers.length),
             ),
           ),
         ],

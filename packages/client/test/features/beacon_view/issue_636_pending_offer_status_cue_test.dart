@@ -12,9 +12,9 @@ import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_anchor_status.dart';
-import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
 
 /// #636: while an offer waits for the author, the request status line shows
@@ -300,7 +300,9 @@ void main() {
       await unregisterBeaconViewHarnessGetIt();
     });
 
-    testWidgets('author top bar shows "3 offers to review"', (tester) async {
+    testWidgets('author body header shows "3 offers to review"', (
+      tester,
+    ) async {
       final base = beaconViewHarnessAuthorState();
       final offers = [_offer('h1'), _offer('h2'), _offer('h3')];
       await pumpBeaconViewHarness(
@@ -315,7 +317,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: find.byType(TenturaTopBar),
+          of: requestDetailHeader,
           matching: find.textContaining(
             '3 offers to review',
             findRichText: true,

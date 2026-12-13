@@ -293,7 +293,7 @@ void main() {
       expect(h.cubit.state.filter, MyWorkFilter.active);
       expect(_shownCardIds(tester), {_liveId, _secondLiveId});
       expect(
-        find.text(l10n.myWorkEmptyArchiveShortcut(3), findRichText: true),
+        find.text('Archived (3)', findRichText: true),
         findsNothing,
       );
 
@@ -323,7 +323,7 @@ void main() {
 
     expect(_shownCardIds(tester), {_liveId, _secondLiveId});
     expect(
-      find.text(l10n.myWorkEmptyArchiveShortcut(0), findRichText: true),
+      find.text('Archived (0)', findRichText: true),
       findsNothing,
     );
     expect(find.textContaining('Archived ('), findsNothing);

@@ -34,6 +34,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/remote_wire_harness.dart';
 import 'beacon_view_case_test_support.dart';
+import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
 
 const _author = Profile(id: 'Uauthor', displayName: 'Author');
@@ -314,8 +315,8 @@ void _expectKindGateLoadingShell(WidgetTester tester, Size size) {
   }
 }
 
-Finder _splitText(String text) => find.descendant(
-  of: find.byKey(beaconSplitChatHeaderKey),
+Finder _headerText(String text) => find.descendant(
+  of: requestDetailHeader,
   matching: find.textContaining(text, findRichText: true),
 );
 
@@ -413,28 +414,19 @@ Future<void> _checkChromeReveal(
         expect(firstLoadGateOverlayCount(), 1);
         expect(find.byType(BeaconNowSurface), findsNothing);
 
-        final header = phone
-            ? find.byType(TenturaTopBar)
-            : find.byKey(beaconSplitChatHeaderKey);
-        Finder headerText(String text) => phone
-            ? find.descendant(
-                of: header,
-                matching: find.textContaining(text, findRichText: true),
-              )
-            : _splitText(text);
         void expectHiddenChrome() {
           expect(firstLoadGateOverlayCount(), 1);
           expect(find.byType(BeaconNowSurface), findsNothing);
           expect(find.byIcon(Icons.more_vert), findsNothing);
-          expect(headerText(_request.title), findsNothing);
+          expect(_headerText(_request.title), findsNothing);
           // Check the helper cue first so this test diagnoses its own leak.
-          if (helper) expect(headerText('Offer sent'), findsNothing);
-          expect(headerText('no offers yet'), findsNothing);
-          expect(headerText('declined'), findsNothing);
+          if (helper) expect(_headerText('Offer sent'), findsNothing);
+          expect(_headerText('no offers yet'), findsNothing);
+          expect(_headerText('declined'), findsNothing);
           expect(
             find.descendant(
-              of: header,
-              matching: find.byType(TenturaStatusLine),
+              of: requestDetailHeader,
+              matching: find.byType(TenturaStatusPill),
             ),
             findsNothing,
           );
@@ -506,7 +498,7 @@ Future<void> _checkChromeReveal(
             await tester.pump(const Duration(milliseconds: 16));
             expect(cubit.state.forwardsLoaded, isFalse);
             expect(
-              _splitText('no offers yet'),
+              _headerText('no offers yet'),
               findsNothing,
               reason:
                   'unknown forwards must never claim empty offers, '
@@ -515,11 +507,11 @@ Future<void> _checkChromeReveal(
             if (find.byType(BeaconNowSurface).evaluate().isNotEmpty) {
               expect(firstLoadGateOverlayCount(), 0);
               expect(
-                _splitText('no offers yet'),
+                _headerText('no offers yet'),
                 findsNothing,
                 reason: 'known empty offers do not make failed forwards known',
               );
-              if (helper) expect(_splitText('Offer sent'), findsOneWidget);
+              if (helper) expect(_headerText('Offer sent'), findsOneWidget);
               revealed = true;
               break;
             }
@@ -534,7 +526,7 @@ Future<void> _checkChromeReveal(
           for (var i = 0; i < 10; i++) {
             await tester.pump(const Duration(milliseconds: 16));
             expect(cubit.state.forwardsLoaded, isFalse);
-            expect(_splitText('no offers yet'), findsNothing);
+            expect(_headerText('no offers yet'), findsNothing);
           }
           return;
         }
@@ -571,7 +563,7 @@ Future<void> _checkChromeReveal(
               .isNotEmpty;
           final cueVisible = find
               .descendant(
-                of: header,
+                of: requestDetailHeader,
                 matching: find.textContaining(cue, findRichText: true),
               )
               .evaluate()
@@ -597,29 +589,18 @@ Future<void> _checkChromeReveal(
           isTrue,
         );
         if (phone) {
-          const fullRussianStatus =
-              'Ищем помощь · отказались: 2 из 2 — перешлите кому-то ещё';
-          final fullStatus = find.descendant(
-            of: header,
-            matching: find.text(fullRussianStatus, findRichText: true),
-          );
-          expect(
-            fullStatus,
-            findsOneWidget,
-            reason: 'the full localized phase and declined cue are present',
-          );
-          final paragraphs = tester
-              .renderObjectList<RenderParagraph>(
-                find.descendant(of: header, matching: find.byType(RichText)),
-              )
-              .where((p) => p.text.toPlainText() == fullRussianStatus)
-              .toList();
-          expect(paragraphs, hasLength(1));
-          expect(
-            paragraphs.single.didExceedMaxLines,
-            isFalse,
-            reason: 'the full Russian status fits without truncation',
-          );
+          for (final copy in [
+            'Ищем помощь',
+            'отказались: 2 из 2 — перешлите кому-то ещё',
+          ]) {
+            final paragraph = inside(requestDetailHeader, find.text(copy));
+            expect(paragraph, findsOneWidget);
+            expect(
+              tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
+              isFalse,
+              reason: 'the full Russian status fits without truncation',
+            );
+          }
           expect(
             tester.takeException(),
             isNull,
@@ -871,7 +852,7 @@ void main() {
   );
 
   testWidgets(
-    'phone bar shows no status until the first-load gate reveals the declined line',
+    'phone header shows no status until the first-load gate reveals the declined line',
     (tester) async {
       final forwards = _DelayedAuthorForwards();
       final repository = TrackingBeaconRepository()
@@ -889,18 +870,10 @@ void main() {
       BeaconViewHarness? harness;
       addTearDown(unregisterBeaconViewHarnessGetIt);
 
-      Finder barText(String text) => find.descendant(
-        of: find.byType(TenturaTopBar),
-        matching: find.textContaining(text, findRichText: true),
-      );
-
-      int barStatusLines() => find
-          .descendant(
-            of: find.byType(TenturaTopBar),
-            matching: find.byType(TenturaStatusLine),
-          )
-          .evaluate()
-          .length;
+      int statusPills() => inside(
+        requestDetailHeader,
+        find.byType(TenturaStatusPill),
+      ).evaluate().length;
 
       try {
         harness = await pumpBeaconViewHarness(
@@ -933,14 +906,14 @@ void main() {
         );
         expect(find.byType(BeaconNowSurface), findsNothing);
         expect(
-          barStatusLines(),
+          statusPills(),
           0,
-          reason: 'no phase status in the bar while the gate is closed',
+          reason: 'no phase status in the header while the gate is closed',
         );
-        expect(barText('Looking for helpers'), findsNothing);
-        expect(barText('no offers yet'), findsNothing);
-        expect(barText(_request.title), findsNothing);
-        expect(barText('Request'), findsNothing);
+        expect(_headerText('Looking for helpers'), findsNothing);
+        expect(_headerText('no offers yet'), findsNothing);
+        expect(_headerText(_request.title), findsNothing);
+        expect(_headerText('Request'), findsNothing);
 
         forwards.release();
         var revealed = false;
@@ -950,8 +923,8 @@ void main() {
               .byType(BeaconNowSurface)
               .evaluate()
               .isNotEmpty;
-          final statusLines = barStatusLines();
-          expect(barText('no offers yet'), findsNothing);
+          final statusLines = statusPills();
+          expect(_headerText('no offers yet'), findsNothing);
           if (!bodyVisible) {
             expect(
               statusLines,
@@ -962,15 +935,15 @@ void main() {
           }
           expect(firstLoadGateOverlayCount(), 0);
           expect(statusLines, greaterThan(0));
-          expect(barText('2 of 2 declined'), findsOneWidget);
-          expect(barText('forward to someone else'), findsWidgets);
+          expect(_headerText('2 of 2 declined'), findsOneWidget);
+          expect(_headerText('forward to someone else'), findsWidgets);
           revealed = true;
           break;
         }
         expect(
           revealed,
           isTrue,
-          reason: 'forwards completion reveals the bar status with the body',
+          reason: 'forwards completion reveals the header status with the body',
         );
         expect(cubit.state.firstLoadDone, isTrue);
         expect(cubit.state.forwardsLoaded, isTrue);

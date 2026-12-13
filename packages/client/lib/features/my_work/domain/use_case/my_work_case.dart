@@ -126,6 +126,16 @@ final class MyWorkCase {
     required String userId,
   }) => _archiveRepository.unarchive(beaconId: beaconId, userId: userId);
 
+  Future<bool> withdrawOffer({
+    required String beaconId,
+    required String message,
+    required String reason,
+  }) => _forwardRepository.withdraw(
+    beaconId: beaconId,
+    message: message,
+    withdrawReason: reason,
+  );
+
   Future<MyWorkDeskInitLoad> loadDeskInit({required String userId}) async {
     final init = await fetchInit(userId: userId);
     final obligationBeacons = init.obligationBeacons;

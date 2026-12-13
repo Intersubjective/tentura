@@ -55,6 +55,7 @@ String? formatBeaconPhasePrimaryCtaLabel(
       l10n.beaconPhaseCtaResolveBlocker,
     BeaconPhasePrimaryAction.reviewOffers => l10n.beaconPhaseCtaReviewOffers,
     BeaconPhasePrimaryAction.forward => l10n.labelForward,
+    BeaconPhasePrimaryAction.openRoom => l10n.myWorkOpenChat,
     BeaconPhasePrimaryAction.offerHelp => l10n.labelOfferHelp,
     BeaconPhasePrimaryAction.none => null,
   };
@@ -83,6 +84,8 @@ BeaconPhasePrimaryAction resolveEffectivePrimaryAction({
       isAuthor
           ? BeaconPhasePrimaryAction.forward
           : BeaconPhasePrimaryAction.none,
+    BeaconPhasePrimaryAction.openRoom =>
+      canNavigateRoom ? suggested : BeaconPhasePrimaryAction.none,
     BeaconPhasePrimaryAction.offerHelp =>
       canOfferHelp
           ? BeaconPhasePrimaryAction.offerHelp

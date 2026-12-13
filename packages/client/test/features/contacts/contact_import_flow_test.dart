@@ -1147,6 +1147,7 @@ void main() {
                     'id': 'PH${index + 1}',
                   },
               ],
+              'existing': <Object?>[],
               'refused': <Object?>[],
             },
           },
@@ -1183,6 +1184,57 @@ void main() {
     },
   );
 
+  test(
+    'a row the server reports as already existing counts as on the map',
+    () async {
+      const rows = <PhantomImportContact>[
+        (name: 'Anna Kim', emails: ['anna@example.test'], phones: []),
+        (name: 'Boris Lane', emails: ['boris@example.test'], phones: []),
+      ];
+      await withRemoteWire(
+        {
+          'PhantomCreateBatch': {
+            '__typename': 'mutation_root',
+            _batch: {
+              '__typename': 'PhantomImportResult',
+              'created': [
+                {
+                  '__typename': 'PhantomImportCreated',
+                  'rowIndex': 1,
+                  'id': _secondId,
+                  'alreadyOnTentura': false,
+                },
+              ],
+              'existing': [
+                {
+                  '__typename': 'PhantomImportExisting',
+                  'rowIndex': 0,
+                  'id': _createdId,
+                },
+              ],
+              'refused': <Object?>[],
+            },
+          },
+        },
+        <WireSent>[],
+        (remote) async {
+          final outcomes = await PhantomRepository(remote).createBatch(
+            rows: rows,
+            keepContacts: false,
+            clientOpId: 'existing-row-import',
+          );
+          expect(
+            [
+              for (final outcome in outcomes.cast<PhantomImportCreated>())
+                (outcome.rowIndex, outcome.id, outcome.alreadyExisted),
+            ]..sort((a, b) => a.$1.compareTo(b.$1)),
+            [(0, _createdId, true), (1, _secondId, false)],
+          );
+        },
+      );
+    },
+  );
+
   group('Contact match notices after import', () {
     test(
       'a batch requests and preserves each saved contact match answer',
@@ -1212,6 +1264,7 @@ void main() {
               _batch: {
                 '__typename': 'PhantomImportResult',
                 'created': rows,
+                'existing': <Object?>[],
                 'refused': <Object?>[],
               },
             },
@@ -2526,6 +2579,7 @@ Map<String, Object?> _batchResult(
             'alreadyOnTentura': matchAnswers[entry.key],
         },
     ],
+    'existing': <Object?>[],
     'refused': [
       for (final entry in refused.entries)
         {

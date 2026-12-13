@@ -1043,6 +1043,89 @@ class DeclaredInputsTest(unittest.TestCase):
                 link(self.root)
                 self.assert_voided(self.graph(self.with_entry(old, new)))
 
+    def test_git_ignored_venv_and_node_modules_links_keep_the_list(self):
+        # The main checkout has scripts/*/.venv and node_modules links that git
+        # ignores; they voided the release suite's list on every landing gate.
+        # A change can never be behind them unless they point elsewhere in the
+        # repository.
+        def tree(extra_link):
+            for path, text in DECLARED_FILES.items():
+                (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+                (self.root / path).write_text(text)
+            subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+            (self.root / ".gitignore").write_text(".venv/\nnode_modules/\n")
+            venv = self.root / "scripts/tool/.venv"
+            (venv / "lib").mkdir(parents=True)
+            (venv / "lib64").symlink_to("lib")
+            (venv / "bin").mkdir()
+            (venv / "bin/python3").symlink_to(sys.executable)
+            bin_dir = self.root / "scripts/e2e/node_modules/.bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir.parent / "pw").mkdir()
+            (bin_dir / "pw").symlink_to("../pw")
+            if extra_link:
+                extra_link(self.root)
+            return Graph(self.root)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            self.root = Path(tmp)
+            graph = tree(None)
+            self.assertEqual(graph.invalid_declarations, {})
+            self.assertIn("scripts/", graph.declared_inputs[DECLARED])
+            self.assertNotIn(
+                "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
+            )
+        def through_tracked(r):
+            # An ignored venv link whose first hop is a tracked link elsewhere
+            # in the repository; only the final target is outside it.
+            (r / "docs/ext").symlink_to(sys.executable)
+            subprocess.run(["git", "add", "docs/ext"], cwd=r, check=True)
+            (r / "scripts/tool/.venv/bin/py").symlink_to(r / "docs/ext")
+
+        def tracked_inside(r):
+            (r / "scripts/inside").symlink_to(r / "scripts/release.sh")
+            subprocess.run(["git", "add", "scripts/inside"], cwd=r, check=True)
+
+        def ignored_outside_tree(r):
+            # Ignored by its own pattern, but not inside a .venv/node_modules tree.
+            (r / ".gitignore").write_text(".venv/\nnode_modules/\nlocal-link\n")
+            (r / "scripts/local-link").symlink_to(sys.executable)
+
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+
+        def dotdot_through_dir_link(r):
+            # «<outside>/up/../docs/x.md» with up -> <repo>/scripts: the kernel
+            # reaches the tracked <repo>/docs/x.md, while a lexical `..`
+            # (normpath) lands outside the repository.
+            up = Path(outside.name) / f"up-{r.name}"
+            up.symlink_to(r / "scripts")
+            (r / "scripts/tool/.venv/bin/doc").symlink_to(f"{up}/../docs/x.md")
+
+        def force_added_in_venv(r):
+            # Tracked despite the ignore rule: a change to it is a changed path.
+            (r / "scripts/tool/.venv/bin/tracked").symlink_to(sys.executable)
+            subprocess.run(["git", "add", "-f", "scripts/tool/.venv/bin/tracked"], cwd=r, check=True)
+
+        cases = {
+            "dotdot-through-directory-link": dotdot_through_dir_link,
+            "force-added-inside-venv": force_added_in_venv,
+            # Ignored, but its target is in the repository outside the list.
+            "ignored-to-repo": lambda r: (r / "scripts/tool/.venv/docs").symlink_to(r / "docs"),
+            # Ignored, ends outside the repository, but crosses a tracked link.
+            "ignored-through-tracked": through_tracked,
+            # Ignored, but its parent hop leaves the venv inside the repository.
+            "ignored-via-parent": lambda r: (r / "scripts/tool/.venv/up").symlink_to("../../release.sh"),
+            # Not ignored (tracked).
+            "tracked-inside": tracked_inside,
+            "ignored-outside-venv-or-node-modules": ignored_outside_tree,
+        }
+        for name, link in cases.items():
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                self.assert_voided(tree(link))
+        self.root = Path(self._tmp.name)
+
     def test_listed_directory_matches_itself_with_or_without_slash(self):
         graph = self.graph(self.with_entry("scripts/", "scripts"))
         self.assertIn("scripts/", graph.declared_inputs[DECLARED])

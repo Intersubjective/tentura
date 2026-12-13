@@ -7,7 +7,6 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/app/router/invite_deep_link.dart';
 import 'package:tentura/app/router/root_router.dart';
-import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
@@ -26,6 +25,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import '../../support/phone_surface.dart';
+import '../beacon_view/beacon_detail_header_finders.dart';
 import 'accept_invite_cubit_test.dart' show FakeInvitationAcceptPort;
 
 final class _FakeAuthCubit extends Fake implements AuthCubit {
@@ -64,7 +64,7 @@ class _TestHomeShell extends StatelessWidget {
     routes: [for (final spec in HomeTabSpec.all) spec.shell()],
     duration: Duration.zero,
     transitionBuilder: (_, child, _) => child,
-    builder: (_, child) => child,
+    builder: (_, child) => Scaffold(body: child),
   );
 }
 
@@ -260,6 +260,19 @@ void main() {
     await tester.pump();
   }
 
+  // During a route transition the shared messenger can paint one notice on
+  // the outgoing Scaffold as well as the destination Scaffold. Assert on the
+  // destination after that transition, not on both copies of the same notice.
+  Future<void> finishInviteFallback(WidgetTester tester) async {
+    for (
+      var frame = 0;
+      frame < 10 && find.byType(AcceptInviteScreen).evaluate().isNotEmpty;
+      frame++
+    ) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
   String snackPlainText(WidgetTester tester) {
     return find
         .descendant(
@@ -271,12 +284,80 @@ void main() {
         .join(' ');
   }
 
+  for (final (status, copy) in [
+    (InviteCodeStatus.invalid, "This invite isn't available."),
+    (InviteCodeStatus.consumed, 'This invite is no longer valid.'),
+  ]) {
+    testWidgets(
+      'A signed-in viewer opening a ${status.name} invite hash sees one notice on Requests',
+      (tester) async {
+        repo.previewResult = InvitePreview(
+          codeStatus: status,
+          callerStatus: InviteCallerStatus.existingUser,
+        );
+        await pumpInviteDeepLink(
+          tester,
+          rawInvitePath: '/#/invite/I1761b784b1cb',
+          locale: const Locale('en'),
+          skipDeepLinkTransform: true,
+        );
+        await finishInviteFallback(tester);
+        expect(repo.previewCalls, 1);
+        expect(find.text('work-root'), findsOneWidget);
+        expect(find.byType(AcceptInviteScreen), findsNothing);
+        expect(requestDetailHeader, findsNothing);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SnackBar),
+            matching: find.text(copy, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+        snackbarKey.currentState!.hideCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'A signed-in viewer can accept a valid Request invite hash and reach Activity',
+    (tester) async {
+      const title = 'Help carry library shelves';
+      repo.previewResult = const InvitePreview(
+        codeStatus: InviteCodeStatus.available,
+        callerStatus: InviteCallerStatus.existingUser,
+        inviter: InvitePreviewInviter(id: 'U2', displayName: 'Bob'),
+        beacon: InvitePreviewBeacon(id: 'Blinked000001', title: title),
+      );
+      await pumpInviteDeepLink(
+        tester,
+        rawInvitePath: '/#/invite/I1761b784b1cb',
+        locale: const Locale('en'),
+        skipDeepLinkTransform: true,
+      );
+      // The confirmation dialog leaves a progress animation running behind it.
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(title), findsOneWidget);
+      final en = lookupL10n(const Locale('en'));
+      await tester.tap(find.widgetWithText(TextButton, en.buttonYes));
+      await tester.pumpAndSettle();
+      expect(repo.acceptCalls, 1);
+      expect(find.byType(AcceptInviteScreen), findsNothing);
+      expect(find.text('${InboxRoute.name}-root'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('/invite/BADCODE123 RU phone shows invalid copy on work tab', (
     tester,
   ) async {
     await usePhoneSurface(tester);
     await pumpInviteDeepLink(tester, rawInvitePath: '/invite/BADCODE123');
 
+    await finishInviteFallback(tester);
     expect(find.text('work-root'), findsOneWidget);
     expect(find.byType(SnackBar), findsOneWidget);
     expect(
@@ -295,6 +376,7 @@ void main() {
         rawInvitePath: '/invite/IQAFX0000000-',
       );
 
+      await finishInviteFallback(tester);
       expect(find.text('work-root'), findsOneWidget);
       expect(find.byType(SnackBar), findsOneWidget);
       expect(
@@ -319,6 +401,7 @@ void main() {
         locale: const Locale('en'),
       );
 
+      await finishInviteFallback(tester);
       expect(find.text('work-root'), findsOneWidget);
       expect(
         find.text('This invite is no longer valid.', findRichText: true),

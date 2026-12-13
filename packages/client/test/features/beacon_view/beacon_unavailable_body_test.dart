@@ -2,13 +2,102 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
+import 'package:tentura/features/beacon/domain/exception.dart';
+import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_unavailable_body.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import 'beacon_detail_header_finders.dart';
+import 'beacon_view_case_test_support.dart';
+import 'beacon_view_screen_harness.dart';
 
 void main() {
+  for (final (reason, error, authorName) in [
+    ('missing', const BeaconFetchException(), null),
+    ('blocked', const BlockedRequestFetchException('Ann'), 'Ann'),
+  ]) {
+    testWidgets(
+      'A $reason Request has no default identity or management actions',
+      (tester) async {
+        addTearDown(unregisterBeaconViewHarnessGetIt);
+        final author = beaconViewHarnessAuthorState(beaconId: 'Blinked000001');
+        final requestedIds = <String>[];
+        final repo = TrackingBeaconRepository()
+          ..fetchByIdHandler = (id) async {
+            requestedIds.add(id);
+            throw error;
+          };
+        addTearDown(repo.dispose);
+        final cubit = BeaconViewCubit(
+          id: author.beacon.id,
+          myProfile: author.myProfile,
+          beaconViewCase: buildTestBeaconViewCase(beaconRepo: repo),
+          effects: FakeUiEffectPort(),
+        );
+        addTearDown(cubit.close);
+        // An ordinary not-found is retried once before the unavailable screen.
+        for (var i = 0; i < 20 && !cubit.state.beaconUnavailable; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(
+          requestedIds,
+          everyElement(author.beacon.id),
+        );
+        expect(requestedIds, isNotEmpty);
+        expect(
+          cubit.state.load,
+          BeaconViewUnavailable(authorName: authorName),
+          reason: '${cubit.state.loadError}',
+        );
+        await pumpBeaconViewHarness(
+          tester,
+          size: kBeaconViewHarnessCompact,
+          beaconState: cubit.state,
+          beaconViewCubit: cubit,
+          threadsState: beaconViewHarnessThreadsState(),
+        );
+
+        final en = lookupL10n(const Locale('en'));
+        final body = find.byType(BeaconUnavailableBody);
+        expect(body, findsOneWidget);
+        if (authorName != null) {
+          expect(
+            inside(body, find.text(en.beaconViewAuthorLine(authorName))),
+            findsOneWidget,
+          );
+        }
+        expect(requestDetailHeader, findsNothing);
+        expect(find.byType(TenturaStatusPill), findsNothing);
+        expect(
+          find.text(en.beaconPhaseLookingForHelpers, findRichText: true),
+          findsNothing,
+        );
+        final overflow = find.byKey(TestIds.key(TestIds.beaconOverflowMenu));
+        if (overflow.evaluate().isNotEmpty) {
+          await tester.tap(overflow);
+          await tester.pumpAndSettle();
+        }
+        for (final action in [
+          en.deleteBeacon,
+          en.myWorkArchive,
+          en.editBeacon,
+          en.closeBeacon,
+          en.beaconStatusSheetTitle,
+        ]) {
+          expect(find.text(action), findsNothing);
+        }
+        expect(
+          inside(find.byType(TenturaTopBar), find.text(en.beaconViewTitle)),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final language in ['en', 'ru']) {
     testWidgets(
       'Unavailable Request shows localized copy, conditional author and recovery actions ($language)',

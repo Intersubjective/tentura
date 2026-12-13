@@ -21,6 +21,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
+import 'package:tentura/ui/util/ui_utils.dart' show showSnackBar;
 import 'package:tentura/ui/widget/first_load_gate.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_first_load_progress.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
@@ -439,7 +440,12 @@ class _MyWorkBody extends StatelessWidget {
             onSignInAgain: () => unawaited(
               GetIt.I<RootRouter>().push(RecoverRoute()),
             ),
-            child: TenturaContentColumn(child: listBody),
+            child: TenturaContentColumn(
+              maxWidth: context.windowClass == WindowClass.expanded
+                  ? TenturaSpacing.requestsContentMaxWidth
+                  : null,
+              child: listBody,
+            ),
           );
         },
       ),
@@ -460,6 +466,21 @@ class _MyWorkLoadReport extends StatefulWidget {
 
 class _MyWorkLoadReportState extends State<_MyWorkLoadReport> {
   final _gate = ScreenLoadReportGate();
+  bool _onScreen = true;
+
+  @override
+  void activate() {
+    super.activate();
+    _onScreen = true;
+  }
+
+  @override
+  void deactivate() {
+    // Stream events can still reach a mounted listener while its element tree
+    // is being removed. It no longer owns a scaffold to present an error on.
+    _onScreen = false;
+    super.deactivate();
+  }
 
   @override
   void dispose() {
@@ -470,11 +491,28 @@ class _MyWorkLoadReportState extends State<_MyWorkLoadReport> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final cubit = context.read<MyWorkCubit>();
     return BlocListener<MyWorkCubit, MyWorkState>(
       listenWhen: (previous, current) =>
-          previous.loadError != current.loadError,
+          _onScreen &&
+          (previous.loadError != current.loadError ||
+              previous.refreshError != current.refreshError),
       listener: (context, state) {
-        final error = state.loadError;
+        if (state.refreshError case final error?) {
+          final details = describeScreenLoadError(error: error, l10n: l10n);
+          showSnackBar(
+            context,
+            isError: true,
+            text: details.message,
+            action: SnackBarAction(
+              label: l10n.myWorkRetry,
+              onPressed: () {
+                if (!cubit.isClosed) unawaited(cubit.fetch(showLoading: false));
+              },
+            ),
+          );
+        }
+        final error = state.loadError ?? state.refreshError;
         if (error is AuthSessionLostException) {
           GetIt.I<AuthCubit>().noteAuthSessionLoss(error);
         }
@@ -722,8 +760,6 @@ class _MyWorkListBody extends StatelessWidget {
                         OrientationDecision.ordinaryEmpty => SliverToBoxAdapter(
                           child: MyWorkEmptyBody(
                             filter: state.filter,
-                            draftCount: state.draftCount,
-                            archivedCountHint: state.archivedCountHint,
                             inboxNeedsMeCount: inboxNeedsMeCount,
                             inboxLoadComplete: inboxLoadComplete,
                             onCreateBeacon: () =>
@@ -738,10 +774,12 @@ class _MyWorkListBody extends StatelessWidget {
                                     HomeTab.constellation,
                                   ).index,
                                 ),
-                            onShowDrafts: () =>
-                                cubit.setFilter(MyWorkFilter.drafts),
-                            onShowArchived: () =>
-                                cubit.setFilter(MyWorkFilter.archived),
+                            onBrowsePosts: () =>
+                                AutoTabsRouter.of(context).setActiveIndex(
+                                  HomeTabSpec.forTab(
+                                    HomeTab.conversations,
+                                  ).index,
+                                ),
                           ),
                         ),
                         OrientationDecision.undecided =>
@@ -760,22 +798,29 @@ class _MyWorkListBody extends StatelessWidget {
         },
       );
     }
-    return RefreshIndicator.adaptive(
-      onRefresh: cubit.fetch,
-      child: CustomScrollView(
-        controller: scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          ...chrome,
-          ..._myWorkRedesignSlivers(
-            l10n: l10n,
-            tt: tt,
-            state: state,
-            cards: cards,
-            sections: sections,
-            cardKey: cardKey,
-          ),
-        ],
+    return LayoutBuilder(
+      builder: (context, constraints) => RefreshIndicator.adaptive(
+        onRefresh: cubit.fetch,
+        child: CustomScrollView(
+          controller: scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            ...chrome,
+            ..._myWorkRedesignSlivers(
+              l10n: l10n,
+              tt: tt,
+              state: state,
+              cards: cards,
+              sections: sections,
+              cardKey: cardKey,
+              allowTwoColumns:
+                  constraints.maxWidth >=
+                      2 * TenturaSpacing.requestsGridCardMinWidth +
+                          tt.cardGap &&
+                  MediaQuery.textScalerOf(context).scale(16) / 16 <= 1.3,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -788,6 +833,7 @@ List<Widget> _myWorkRedesignSlivers({
   required List<MyWorkCardViewModel> cards,
   required List<MyWorkDeskSectionGroup> sections,
   required GlobalKey Function(String beaconId) cardKey,
+  required bool allowTwoColumns,
 }) {
   final slivers = <Widget>[
     if (state.filter != MyWorkFilter.archived)
@@ -829,26 +875,54 @@ List<Widget> _myWorkRedesignSlivers({
         ),
       );
     }
+    final twoColumns =
+        allowTwoColumns &&
+        group.nestingDepth.isEmpty &&
+        (group.section == MyWorkDeskSection.inProgress ||
+            state.filter == MyWorkFilter.drafts);
+    Widget tile(BuildContext context, int index) {
+      final vm = group.cards[index];
+      return KeyedSubtree(
+        key: cardKey(vm.beaconId),
+        child: _myWorkCardTile(context: context, vm: vm),
+      );
+    }
+
     slivers.add(
       SliverList.separated(
-        itemCount: group.cards.length,
+        itemCount: twoColumns
+            ? (group.cards.length + 1) ~/ 2
+            : group.cards.length,
         separatorBuilder: (_, _) => SizedBox(height: tt.rowGap),
         itemBuilder: (context, index) {
-          final vm = group.cards[index];
-          final tile = KeyedSubtree(
-            key: cardKey(vm.beaconId),
-            child: _myWorkCardTile(context: context, vm: vm),
-          );
-          // #487 — a child Request sits indented under its parent; past two
-          // levels the "Part of: …" line carries the rest, so narrow
-          // screens keep a usable card width.
-          final depth = group.depthOf(vm.beaconId);
-          if (depth == 0) return tile;
+          if (twoColumns) {
+            final first = index * 2;
+            final second = first + 1;
+            // Keep rows lazy, but let each take the height its cards need.
+            // A fixed grid extent would clip wrapping text or action rows.
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: tt.cardGap,
+              children: [
+                Expanded(child: tile(context, first)),
+                Expanded(
+                  child: second < group.cards.length
+                      ? tile(context, second)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            );
+          }
+          final card = tile(context, index);
+          // Child Requests stay indented under their parent; past two levels
+          // the "Part of" line carries the rest.
+          final depth = group.depthOf(group.cards[index].beaconId);
+          if (depth == 0) return card;
           return Padding(
             padding: EdgeInsetsDirectional.only(
               start: tt.screenHPadding * (depth > 2 ? 2 : depth),
             ),
-            child: tile,
+            child: card,
           );
         },
       ),

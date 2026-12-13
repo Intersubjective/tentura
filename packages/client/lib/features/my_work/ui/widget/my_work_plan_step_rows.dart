@@ -35,11 +35,13 @@ class MyWorkPlanStepRows extends StatelessWidget {
     this.onDone,
     this.onAck,
     this.onOpenStep,
+    this.singleDecision = false,
     super.key,
   });
 
   final PlanViewerSlice slice;
   final DateTime now;
+  final bool singleDecision;
   final String viewerId;
 
   /// Display name of a person the plan mentions (actors of a change).
@@ -58,6 +60,32 @@ class MyWorkPlanStepRows extends StatelessWidget {
   Widget build(BuildContext context) {
     final rows = deriveMyWorkPlanRows(slice, now);
     if (rows.isEmpty) return const SizedBox.shrink();
+    if (singleDecision) {
+      final l10n = L10n.of(context)!;
+      final pending = slice.pendingAck;
+      final ack = onAck;
+      final step = rows.first.step;
+      final done = onDone;
+      if (pending != null && ack != null) {
+        return FilledButton(
+          key: MyWorkPlanKeys.ack,
+          onPressed: () => ack(pending.headSeq),
+          style: TenturaButtonStyles.attention(context),
+          child: Text(l10n.planActionAck),
+        );
+      }
+      if (rows.first.kind == MyWorkPlanRowKind.current &&
+          step != null &&
+          done != null) {
+        return FilledButton(
+          key: MyWorkPlanKeys.done,
+          onPressed: () => done(step.id),
+          style: TenturaButtonStyles.attention(context),
+          child: Text(l10n.planActionDone),
+        );
+      }
+      return const SizedBox.shrink();
+    }
     final tt = context.tt;
     return Column(
       key: MyWorkPlanKeys.rows,

@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/repository/presence_repository.dart';
+import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/data/service/user_presence_service.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
@@ -290,6 +291,11 @@ class FakeBeaconViewCoordinationRepository implements CoordinationRepository {
     if (enrichmentError != null) _throwTestError(enrichmentError!);
     return rows;
   }
+
+  @override
+  Future<FakeHelpOfferCoordinationRow?> fetchMyHelpOffer({
+    required String beaconId,
+  }) async => null;
 
   @override
   Future<({BeaconStatus status, DateTime? updatedAt})> setBeaconStatus({
@@ -651,6 +657,7 @@ BeaconViewCase buildTestBeaconViewCase({
   FakeBeaconViewInboxRepository? inboxRepo,
   RealtimeSyncCase? realtimeSyncCase,
   PresenceRepository? presenceRepository,
+  AttentionCase? attentionCase,
 }) {
   final forwardRepo = forward ?? FakeBeaconViewForwardRepository();
   final watermark = watermarkStore ?? RoomReadWatermarkStore.testing();
@@ -678,6 +685,7 @@ BeaconViewCase buildTestBeaconViewCase({
     env: const Env(),
     logger: Logger('test'),
     presenceRepository: presenceRepository ?? quietTestPresenceRepository(),
+    attentionCase: attentionCase,
   );
 }
 

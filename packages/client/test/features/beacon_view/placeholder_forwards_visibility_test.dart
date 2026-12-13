@@ -730,6 +730,7 @@ GraphqlRoundTripServer _requestServer(
       ('user', 'display_name') => _author.displayName,
       ('user', 'image') => null,
       ('query_root', 'helpOffersWithCoordination') => [],
+      ('query_root', 'myHelpOffer') => null,
       // Proposed read seam for the pending-forward rows in plan §7. The
       // response deliberately keeps senderId on both rows across sessions
       // so a client that renders everything cannot pass the privacy check.

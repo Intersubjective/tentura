@@ -869,9 +869,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         color: Theme.of(context).colorScheme.surface,
         border: Border(bottom: BorderSide(color: tt.borderSubtle)),
       ),
-      // Edge to edge, like a Material tab bar (#609): on a 360 dp phone the
-      // screen padding left a quarter too narrow for «Обсуждение», and the
-      // whole row fell back to icons only.
+      // Give the localized tab labels the full pane width.
       child: BeaconSurfaceTabs(
         isSplit: isSplit,
         selectedSurface: shownSurface,
@@ -923,6 +921,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
           key: ValueKey('room-$_threadsFoldEpoch'),
           host: beaconViewCubit,
           roomLease: roomLease,
+          contextLoad: beaconState.contextLoad,
           legacyThreadId: widget.threadId,
           messageId: _roomScrollMessageId ?? widget.messageId,
           coordinationItemId: _roomScrollCoordinationItemId,
@@ -952,25 +951,55 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
       final shownSurface = _shownSurface(planState);
       if (shownSurface != _selectedSurface) _leaveEmptyPlanSurface();
       return TenturaContentColumn(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildTabRow(
-              isSplit: isSplit,
-              tt: context.tt,
-              shownSurface: shownSurface,
-            ),
-            Expanded(
-              child: _buildSelectedSurface(
-                beaconViewCubit: beaconViewCubit,
-                screenCubit: screenCubit,
-                beaconState: beaconState,
+        child: NestedScrollView(
+          headerSliverBuilder: (_, _) => [
+            if (beaconState.beaconContentLoaded)
+              SliverPadding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  context.tt.screenHPadding,
+                  context.tt.tightGap,
+                  context.tt.screenHPadding,
+                  context.tt.rowGap,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: BeaconDetailHeader(
+                    beacon: beaconState.beacon,
+                    phaseStatus: beaconViewStatusSlots(
+                      L10n.of(context)!,
+                      beaconState,
+                    ).presentation,
+                  ),
+                ),
+              ),
+          ],
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildTabRow(
                 isSplit: isSplit,
-                roomLease: roomLease,
+                tt: context.tt,
                 shownSurface: shownSurface,
               ),
-            ),
-          ],
+              Expanded(
+                // The active body is remounted on a tab switch. Let its
+                // nested scroll position save and restore by Request and tab.
+                key: switch (shownSurface) {
+                  BeaconSurface.now || BeaconSurface.people => PageStorageKey(
+                    (beaconState.beacon.id, shownSurface),
+                  ),
+                  BeaconSurface.plan || BeaconSurface.room => null,
+                },
+                child: _buildSelectedSurface(
+                  beaconViewCubit: beaconViewCubit,
+                  screenCubit: screenCubit,
+                  beaconState: beaconState,
+                  isSplit: isSplit,
+                  roomLease: roomLease,
+                  shownSurface: shownSurface,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -1026,6 +1055,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                     child: BeaconRoomSurface(
                       host: beaconViewCubit,
                       roomLease: roomLease,
+                      contextLoad: beaconState.contextLoad,
                       legacyThreadId: widget.threadId,
                       messageId: widget.messageId,
                       onCoordinationSaved: _refreshThreadsTab,
@@ -1136,26 +1166,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     );
   }
 
-  Widget _buildAppBarTitle({
-    required bool isSplit,
-    required bool showStatus,
-    required BeaconViewState state,
-    required bool showBeaconContent,
-    required L10n l10n,
-  }) {
-    if (isSplit) return const SizedBox.shrink();
-
-    // #492: one header on every tab (Chat included): title + status line.
-    // The involved people live on the People tab.
-    return BeaconViewAppBarTitle(
-      beacon: state.beacon,
-      showBeaconContent: showBeaconContent,
-      showStatus: showStatus,
-      phaseStatus: beaconViewStatusSlots(l10n, state).presentation,
-      l10n: l10n,
-    );
-  }
-
   @override
   Widget build(BuildContext context) => BeaconPlanPageScope(
     open: _openPlanPage,
@@ -1208,7 +1218,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
             c.isLoading ||
             c.hasError ||
             p.beaconContentLoaded != c.beaconContentLoaded ||
-            p.beaconContextLoaded != c.beaconContextLoaded ||
+            p.contextLoad != c.contextLoad ||
             p.beaconUnavailable != c.beaconUnavailable ||
             p.beacon != c.beacon ||
             p.helpOffers != c.helpOffers ||
@@ -1226,17 +1236,19 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                 builder: (context, hostState) {
                   final tt = context.tt;
                   final beaconPending =
-                      state.isLoading &&
-                      !state.beaconContentLoaded &&
-                      state.timeline.isEmpty &&
-                      state.helpOffers.isEmpty;
+                      state.retryingContext ||
+                      (state.isLoading &&
+                          !state.beaconContentLoaded &&
+                          state.timeline.isEmpty &&
+                          state.helpOffers.isEmpty);
                   final showInitialUnavailable = state.beaconUnavailable;
                   final initialError =
-                      !showInitialUnavailable &&
-                          state.timeline.isEmpty &&
-                          state.helpOffers.isEmpty
-                      ? state.loadError
-                      : null;
+                      state.contextLoadError ??
+                      (!showInitialUnavailable &&
+                              state.timeline.isEmpty &&
+                              state.helpOffers.isEmpty
+                          ? state.loadError
+                          : null);
                   final showBeaconContent =
                       state.beaconContentLoaded && !state.beaconUnavailable;
 
@@ -1268,9 +1280,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                         });
                       }
 
-                      final statusSlots = beaconViewStatusSlots(l10n, state);
-                      final appBarPhaseStatus = statusSlots.presentation;
-                      // All status chrome shares the body gate's reveal flag.
                       var gateTheBody = false;
 
                       Widget body;
@@ -1364,18 +1373,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                         final wideViewport =
                             constraints.maxWidth >=
                             minPaneWidth * 2 + splitHandleWidth;
-                        // A status too long for the title's line goes under
-                        // the bar row (#486). On a phone that line stays out
-                        // until the body gate reveals, so it and the body
-                        // appear in one frame (#545). The split header does
-                        // not use this slot.
-                        final statusBottom =
-                            showcase || isSplit || !phaseStatusVisible
-                            ? null
-                            : BeaconViewStatusBottom.maybeOf(
-                                context,
-                                appBarPhaseStatus,
-                              );
                         final contentColumn = Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -1460,7 +1457,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                       )
                                     : TenturaTopBar.of(
                                         context,
-                                        bottom: statusBottom,
                                         alignment: isSplit
                                             ? TenturaTopBarAlignment.edgeToEdge
                                             : TenturaTopBarAlignment.content,
@@ -1472,20 +1468,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                                   _leaveBeaconView(context),
                                                 ),
                                               ),
-                                        // The showcase carries the title under its
-                                        // cover; the bar keeps only back and ⋮.
-                                        title: showcase
-                                            ? const SizedBox.shrink()
-                                            : _buildAppBarTitle(
-                                                isSplit: isSplit,
-                                                showStatus:
-                                                    statusBottom == null &&
-                                                    phaseStatusVisible,
-                                                state: state,
-                                                showBeaconContent:
-                                                    showBeaconContent,
-                                                l10n: l10n,
-                                              ),
+                                        title: const SizedBox.shrink(),
                                         actions: isSplit
                                             ? null
                                             : [
@@ -1614,10 +1597,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                                       : const SizedBox.shrink();
                                                   return Row(
                                                     children: [
-                                                      // Over the chat: the Request
-                                                      // itself — title and status —
-                                                      // so its state never lives only
-                                                      // in the side pane.
                                                       Expanded(
                                                         child: Padding(
                                                           key:
@@ -1638,21 +1617,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                                                         context,
                                                                       ),
                                                                     ),
-                                                              ),
-                                                              Expanded(
-                                                                child:
-                                                                    phaseStatusVisible
-                                                                    ? BeaconViewAppBarTitle(
-                                                                        beacon:
-                                                                            state.beacon,
-                                                                        showBeaconContent:
-                                                                            showBeaconContent,
-                                                                        phaseStatus:
-                                                                            appBarPhaseStatus,
-                                                                        l10n:
-                                                                            l10n,
-                                                                      )
-                                                                    : const SizedBox.shrink(),
                                                               ),
                                                             ],
                                                           ),
