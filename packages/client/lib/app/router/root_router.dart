@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
 import 'package:tentura/domain/attention/destination_map.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -637,9 +638,26 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         route.params.optString('id') == detail.rawPathParams['id'],
   );
 
-  Future<Uri> deepLinkTransformer(Uri uri) => SynchronousFuture(
-    _transformDeepLink(uri),
-  );
+  Future<Uri> deepLinkTransformer(Uri uri) {
+    final from = Uri.tryParse(currentUrl);
+    if (kIsWeb &&
+        from != null &&
+        (from.path == kPathBeaconNew || from.path == kPathPostNew) &&
+        (from.path != uri.path ||
+            from.queryParameters[kQueryBeaconDraftId] !=
+                uri.queryParameters[kQueryBeaconDraftId]) &&
+        GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {
+      if (GetIt.I<UnsavedChangesGuardPort>()
+          case final DraftRouteLeaveGuard guard) {
+        // Platform history can remove an editor without invoking PopScope.
+        final pending = guard.saveBeforeDraftRouteLeave();
+        if (pending != null) {
+          return pending.then((_) => _transformDeepLink(uri));
+        }
+      }
+    }
+    return SynchronousFuture(_transformDeepLink(uri));
+  }
 
   Uri _transformDeepLink(Uri link) {
     final uri = normalizeBeaconViewThreadDeepLink(link);

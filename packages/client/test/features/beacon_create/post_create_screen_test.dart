@@ -10,6 +10,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/enums.dart';
@@ -39,6 +40,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/post_forward_semantics_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fake_beacon_ports.dart';
 
@@ -363,6 +365,94 @@ void main() {
     expect(find.byType(PostCreateScreen), findsNothing);
   });
 
+  group('Post body validation and accessibility', () {
+    testWidgets('the counter appears at 80 percent of the body limit', (
+      tester,
+    ) async {
+      await _pumpPostCreate(tester);
+      await tester.enterText(_textField, 'а' * 1638);
+      await tester.pump();
+      expect(find.text('1638/2048'), findsNothing);
+      await tester.enterText(_textField, 'а' * 1639);
+      await tester.pump();
+      expect(find.text('1639/2048'), findsOneWidget);
+    });
+
+    for (final (name, cluster) in [
+      ('a combining accent', 'e\u0301'),
+      ('a joined family emoji', '👨‍👩‍👧‍👦'),
+      ('a flag', '🇺🇦'),
+    ]) {
+      testWidgets('$name uses one place in the Post counter', (tester) async {
+        await _pumpPostCreate(tester);
+        await tester.enterText(_textField, '${'а' * 1639}$cluster');
+        await tester.pump();
+        expect(find.text('1640/2048'), findsOneWidget);
+      });
+    }
+
+    testWidgets(
+      'an over-limit body is refused on Recipients without data loss',
+      (
+        tester,
+      ) async {
+        const recipient = 'Umaria';
+        final h = await _pumpPostCreate(tester, recipients: {recipient});
+        final body = '${'а' * 2048}🇺🇦';
+        await tester.enterText(_textField, body);
+        await tester.pump();
+        await _goToRecipients(tester);
+        await tester.tap(_sendButton(1));
+        await _settle(tester);
+        expect(find.text('Получатели'), findsOneWidget);
+        expect(h.forward.state.selectedIds, {recipient});
+        final copy = lookupL10n(const Locale('ru'));
+        final error = find
+            .descendant(
+              of: find.byType(InputDecorator),
+              matching: find.text(copy.beaconDescriptionTooLong(2048)),
+            )
+            .evaluate()
+            .length;
+        await tester.tap(find.byIcon(Icons.arrow_back));
+        await _settle(tester);
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText).first)
+              .controller
+              .text,
+          body,
+        );
+        expect(
+          h.port.bodies,
+          isEmpty,
+          reason: 'invalid body must not reach publish',
+        );
+        expect(error, 1, reason: 'Recipients shows the localized field error');
+      },
+    );
+
+    testWidgets('forwarding has one localized semantic switch with its state', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await _pumpPostCreate(tester);
+        final name = lookupL10n(const Locale('ru')).postCreateAllowForwarding;
+        final node = expectSinglePostForwardControl(
+          tester,
+          name: name,
+          enabled: true,
+        );
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+        await _settle(tester);
+        expectSinglePostForwardControl(tester, name: name, enabled: false);
+      } finally {
+        semantics.dispose();
+      }
+    });
+  });
+
   group('the Post step', () {
     testWidgets(
       'shows the title, the text field, attachment actions and «Далее»',
@@ -587,6 +677,8 @@ void main() {
         final h = await _pumpPostCreate(tester, recipients: {'Umaria'});
         await tester.enterText(_textField, 'Черновик поста');
         await _letDraftSave(tester);
+        h.cubit.setPostLifetime(24);
+        await tester.pump();
 
         await tester.tap(_closeControl);
         await _settle(tester);
@@ -608,6 +700,8 @@ void main() {
         final h = await _pumpPostCreate(tester, recipients: {'Umaria'});
         await tester.enterText(_textField, 'Черновик поста');
         await _letDraftSave(tester);
+        h.cubit.setPostLifetime(24);
+        await tester.pump();
 
         await tester.tap(_closeControl);
         await _settle(tester);
@@ -632,6 +726,8 @@ void main() {
         final h = await _pumpPostCreate(tester, recipients: {'Umaria'});
         await _pastePhoto(tester);
         await _letDraftSave(tester);
+        h.cubit.setPostLifetime(24);
+        await tester.pump();
 
         await tester.tap(_closeControl);
         await _settle(tester);
@@ -651,17 +747,23 @@ void main() {
       },
     );
 
-    testWidgets('✕ on the recipients step asks too', (tester) async {
-      await _pumpPostCreate(tester, recipients: {'Umaria'});
-      await tester.enterText(_textField, 'Черновик поста');
-      await _settle(tester);
-      await _goToRecipients(tester);
+    testWidgets(
+      '✕ on Recipients keeps the saved draft without another prompt',
+      (tester) async {
+        final h = await _pumpPostCreate(tester, recipients: {'Umaria'});
+        await tester.enterText(_textField, 'Черновик поста');
+        await _settle(tester);
+        await _goToRecipients(tester);
 
-      await tester.tap(_closeControl);
-      await _settle(tester);
+        await tester.tap(_closeControl);
+        await _settle(tester);
 
-      expect(find.text('Сохранить черновик?'), findsOneWidget);
-    });
+        expect(find.text('Сохранить черновик?'), findsNothing);
+        expect(find.byType(PostCreateScreen), findsNothing);
+        expect(h.write.createdFields, hasLength(1));
+        expect(h.write.deletedIds, isEmpty);
+      },
+    );
   });
 
   group('overflow', () {
