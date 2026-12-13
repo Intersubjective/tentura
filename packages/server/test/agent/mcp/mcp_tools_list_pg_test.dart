@@ -23,6 +23,96 @@ Future<void> main() {
   return McpPgFixture.register(
     'tools_list',
     (fixture) {
+      group('Editing your profile through MCP', () {
+        const name = 'tentura_profile_update';
+
+        Future<JsonObject> profileTool() async {
+          final harness = fixture();
+          final writer = (await harness.issue(
+            scopes: ['profile.write'],
+          )).access;
+          final productionProbe = createMcpProbe(
+            harness.oauth.api,
+            Uri.parse(harness.oauth.origin),
+            requestContext: const {},
+          );
+          final tools = listedMcpTools(
+            await listMcpTools(productionProbe, writer),
+          );
+          final matches = tools.where((tool) => tool['name'] == name);
+          expect(
+            matches,
+            hasLength(1),
+            reason: 'Missing $name for profile.write',
+          );
+          return matches.single;
+        }
+
+        test(
+          'advertises only supported profile fields and operation controls',
+          () async {
+            final tool = await profileTool();
+            final schema = tool['inputSchema']! as JsonObject;
+            expect(schema['additionalProperties'], isFalse);
+            final fields = schema['properties']! as JsonObject;
+            for (final field in ['display_name', 'bio', 'handle']) {
+              expect(
+                fields[field],
+                containsPair('type', 'string'),
+                reason: field,
+              );
+            }
+            expect(fields['discoverability'], containsPair('type', 'boolean'));
+            expect(
+              fields.keys.where(
+                RegExp(
+                  'email|password|credential|delete',
+                  caseSensitive: false,
+                ).hasMatch,
+              ),
+              isEmpty,
+            );
+            expect(
+              fields.keys,
+              everyElement(
+                isIn([
+                  'display_name',
+                  'bio',
+                  'handle',
+                  'discoverability',
+                  'operation_id',
+                  'confirm',
+                ]),
+              ),
+            );
+          },
+        );
+
+        test(
+          'advertises a non-destructive outward write requiring profile.write',
+          () async {
+            final tool = await profileTool();
+            expect(
+              tool['annotations'],
+              allOf(
+                containsPair('readOnlyHint', false),
+                containsPair('openWorldHint', true),
+                containsPair('destructiveHint', false),
+              ),
+            );
+            expect(
+              tool['securitySchemes'],
+              contains(
+                allOf(
+                  containsPair('type', 'oauth2'),
+                  containsPair('scopes', ['profile.write']),
+                ),
+              ),
+            );
+          },
+        );
+      });
+
       group('Adding people through MCP', () {
         const name = 'tentura_people_add';
 

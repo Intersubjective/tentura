@@ -91,6 +91,7 @@ import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
+import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
 import 'controllers/mcp/mcp_ties_set.dart';
@@ -566,6 +567,7 @@ class RootRouter {
             ),
             operations,
           ),
+          mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
           mcpTiesSetName: mcpTiesSet(GetIt.I<PhantomTieCase>(), operations),
           mcpTagsApplyName: mcpTagsApply(
