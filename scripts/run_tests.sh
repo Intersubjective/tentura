@@ -484,6 +484,7 @@ client_run() {
 
 parse_file_args() {
   local package_dir="$ROOT/packages/${profile%-files}" path resolved file fd find_pid
+  local package_prefix="packages/${profile%-files}/"
   while (( $# )); do
     path="$1"; shift
     case "$path" in
@@ -496,6 +497,9 @@ parse_file_args() {
       --) continue ;;
       -*) test_options+=("$path"); continue ;;
     esac
+    # Keep runner selection package-relative even when callers use paths
+    # copied from a repository diff.
+    path="${path#"$package_prefix"}"
     resolved="$path"
     [[ "$path" == /* ]] || resolved="$package_dir/$path"
     if [[ ! -e "$resolved" ]]; then

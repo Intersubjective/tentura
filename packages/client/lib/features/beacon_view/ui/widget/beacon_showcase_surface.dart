@@ -4,8 +4,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon.dart';
-import 'package:tentura/domain/entity/beacon_schedule.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_lineage_parent_link.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_trailing_meta_layout.dart';
@@ -13,7 +11,7 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_lobby_standing.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_request_modes.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_anchor_status.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_definition_body.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_helper_hud_actions.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_action_button.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_my_invite_banner.dart';
@@ -24,15 +22,12 @@ import 'package:tentura/features/beacon_view/ui/widget/closed_request_banner.dar
 import 'package:tentura/features/beacon_view/ui/widget/closure_help_path_block.dart';
 import 'package:tentura/features/beacon_view/ui/widget/declined_offer_notice.dart';
 import 'package:tentura/features/beacon_view/ui/widget/request_access_reason_banner.dart';
-import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
 import 'package:tentura/features/closure/ui/widget/closure_result_card.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/util/beacon_location_actions.dart';
-import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/tentura_selection_area.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
@@ -105,17 +100,13 @@ class BeaconShowcaseSurface extends StatelessWidget {
                           ),
                         ),
                       ),
-                    if (beacon.hasPicture) ...[
-                      BeaconDefinitionMediaBand(beacon: beacon),
-                      SizedBox(height: tt.rowGap),
-                    ],
-                    Text(
-                      beacon.title,
-                      style: TenturaText.titleLarge(tt.text),
-                    ),
-                    SizedBox(height: tt.tightGap),
-                    _AuthorAndStatus(
-                      state: state,
+                    BeaconDetailHeader(
+                      beacon: beacon,
+                      phaseStatus: beaconViewStatusSlots(
+                        L10n.of(context)!,
+                        state,
+                      ).presentation,
+                      showAuthor: true,
                       onAuthorTap: isPreview
                           ? null
                           : () => screenCubit.showProfile(beacon.author.id),
@@ -130,7 +121,6 @@ class BeaconShowcaseSurface extends StatelessWidget {
                     ),
                     SizedBox(height: tt.rowGap),
                     BeaconShowcaseDescription(text: beacon.description),
-                    _ShowcaseFacts(beacon: beacon),
                     // Request Questions (#526, D1): ask the author before
                     // offering help. Shown only when the server policy lets
                     // this viewer read it (never to discovery-only readers).
@@ -167,52 +157,6 @@ class BeaconShowcaseSurface extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-class _AuthorAndStatus extends StatelessWidget {
-  const _AuthorAndStatus({required this.state, this.onAuthorTap});
-
-  final BeaconViewState state;
-  final VoidCallback? onAuthorTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final author = state.beacon.author;
-    final status = beaconViewStatusSlots(l10n, state).presentation;
-    return InkWell(
-      onTap: onAuthorTap,
-      borderRadius: BorderRadius.circular(tt.buttonRadius),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
-        child: Row(
-          children: [
-            TenturaAvatar(profile: author, sizeBucket: TenturaAvatarSize.small),
-            SizedBox(width: tt.avatarTextGap),
-            Flexible(
-              child: Text(
-                author.shownName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.bodySmall(tt.text),
-              ),
-            ),
-            Text(' · ', style: TenturaText.bodySmall(tt.textMuted)),
-            Flexible(
-              child: TenturaStatusLine(
-                slot1: status.slot1,
-                slot2: status.slot2,
-                slot1Tone: status.slot1Tone,
-                slot2Tone: status.slot2Tone,
-                maxLines: 1,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -333,86 +277,6 @@ class _BeaconShowcaseDescriptionState extends State<BeaconShowcaseDescription> {
           ],
         );
       },
-    );
-  }
-}
-
-/// Needs, schedule and place: what helping would actually involve.
-class _ShowcaseFacts extends StatelessWidget {
-  const _ShowcaseFacts({required this.beacon});
-
-  final Beacon beacon;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final tags = resolveCapabilityRequirementTags(beacon.needs);
-    final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
-    if (tags.isEmpty && !beacon.hasScheduleDates && !hasPlace) {
-      return const SizedBox.shrink();
-    }
-    final muted = TenturaText.bodySmall(tt.textMuted);
-    return Padding(
-      padding: EdgeInsets.only(top: tt.rowGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (tags.isNotEmpty)
-            CapabilityRequirementTags(
-              tags: tags,
-              showHeading: false,
-              labelStyle: muted,
-            ),
-          if (beacon.hasScheduleDates)
-            _FactRow(
-              icon: Icons.event_outlined,
-              text: formatScheduleSummary(
-                beacon.startAt,
-                beacon.endAt,
-                deadlineDate: beacon.deadlineDate,
-                l10n: l10n,
-                now: DateTime.now(),
-              ),
-            ),
-          if (hasPlace)
-            _FactRow(
-              icon: Icons.location_on_outlined,
-              text: beaconHudLocationDisplayLabel(beacon, l10n),
-              onTap: () =>
-                  unawaited(showBeaconLocationActions(context, beacon)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FactRow extends StatelessWidget {
-  const _FactRow({required this.icon, required this.text, this.onTap});
-
-  final IconData icon;
-  final String text;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(tt.buttonRadius),
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: tt.tightGap),
-        child: Row(
-          children: [
-            Icon(icon, size: tt.iconSize, color: tt.textMuted),
-            SizedBox(width: tt.iconTextGap),
-            Expanded(
-              child: Text(text, style: TenturaText.bodySmall(tt.textMuted)),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

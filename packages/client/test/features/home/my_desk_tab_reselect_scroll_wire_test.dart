@@ -28,6 +28,7 @@ import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_cubit.d
 import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_state.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/home/domain/entity/home_activation.dart';
 import 'package:tentura/features/home/domain/entity/post_join_destination.dart';
@@ -602,7 +603,11 @@ Future<void> _expectRegularRequestTitle(
     await tester.pumpAndSettle();
     final screen = find.byType(BeaconViewScreen);
     final bar = rootToolbar(screen);
-    final barTitle = titleIn(bar, title);
+    final header = find.descendant(
+      of: screen,
+      matching: find.byType(BeaconDetailHeader),
+    );
+    final detailTitle = titleIn(header, title);
     final overview = find.byType(BeaconNowSurface);
     final scroll = verticalRootScroll(overview);
     expect(scroll, findsOneWidget);
@@ -624,12 +629,14 @@ Future<void> _expectRegularRequestTitle(
     void expectTitleAt(double offset) {
       expect(position.pixels, offset);
       expect(tester.takeException(), isNull, reason: 'layout at $offset px');
-      expect(barTitle.hitTestable(), findsOneWidget);
-      expect(titleFits(tester, barTitle, tester.getRect(bar)), isTrue);
+      expect(titleIn(bar, title), findsNothing);
       expect(pageTitle, findsNothing);
     }
 
     expectTitleAt(0);
+    expect(header, findsOneWidget);
+    expect(detailTitle.hitTestable(), findsOneWidget);
+    expect(titleFits(tester, detailTitle, tester.getRect(header)), isTrue);
     position.jumpTo(300);
     await tester.pumpAndSettle();
     expectTitleAt(300);
@@ -655,7 +662,7 @@ void main() {
     ]) {
       for (final scale in [1.3, 2.0]) {
         testWidgets(
-          'hands off the root title and keeps the detail title at $label width and $scale× in Russian',
+          'hands off the root title and shows the Request title in the body at $label width and $scale× in Russian',
           (tester) async {
             await tester.runAsync(loadBundledBodyFont);
             useTitleTestViewport(tester, size, scale);

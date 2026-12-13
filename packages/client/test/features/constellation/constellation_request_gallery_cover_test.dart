@@ -483,19 +483,17 @@ void main() {
       for (final entry in headers.entries) {
         await tester.pumpWidget(
           _host(
-            BeaconViewAppBarTitle(
+            BeaconDetailHeader(
               beacon: entry.value,
               phaseStatus: const BeaconPhaseStatusPresentation(
                 slot1: 'Открыт',
                 slot1Tone: TenturaTone.neutral,
               ),
-              l10n: lookupL10n(const Locale('ru')),
-              showStatus: false,
             ),
           ),
         );
         final tile = find.descendant(
-          of: find.byType(BeaconViewAppBarTitle),
+          of: find.byType(BeaconDetailHeader),
           matching: find.byType(BeaconIdentityTile),
         );
         final identity = tester

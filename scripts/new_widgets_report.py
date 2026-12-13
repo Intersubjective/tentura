@@ -19,6 +19,19 @@ SEARCH_FIELD_REMOVALS = frozenset({
     (f"{CLIENT_LIB}/features/capability/ui/widget/capability_search_field.dart", "CapabilitySearchField"),
     (f"{CLIENT_LIB}/features/updates/ui/widget/updates_feed_search_field.dart", "UpdatesFeedSearchField"),
 })
+# Request C1 requires an in-place header rename and consolidation. The old
+# app-bar widgets and the parallel showcase blocks must all be retired.
+REQUEST_WIDGETS = f"{CLIENT_LIB}/features/beacon_view/ui/widget"
+REQUEST_HEADER = f"{REQUEST_WIDGETS}/beacon_view_app_bar_title.dart"
+REQUEST_SHOWCASE = f"{REQUEST_WIDGETS}/beacon_showcase_surface.dart"
+REQUEST_HEADER_ADDITION = frozenset({(REQUEST_HEADER, "BeaconDetailHeader")})
+REQUEST_HEADER_REMOVALS = frozenset({
+    (REQUEST_HEADER, "BeaconViewAppBarTitle"),
+    (REQUEST_HEADER, "BeaconViewStatusBottom"),
+    (REQUEST_SHOWCASE, "_AuthorAndStatus"),
+    (REQUEST_SHOWCASE, "_ShowcaseFacts"),
+    (REQUEST_SHOWCASE, "_FactRow"),
+})
 WIDGET_BASES = {
     "Widget", "StatelessWidget", "StatefulWidget", "ProxyWidget",
     "InheritedWidget", "InheritedModel", "InheritedNotifier", "ParentDataWidget",
@@ -116,7 +129,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", nargs="?", help="Git base ref (report default: HEAD)")
     parser.add_argument("--forbid-additions", action="store_true",
-                        help="Reject Widget additions since base (or ALLOY_GATE_BASE) except the exact DSC-43 replacement")
+                        help="Reject Widget additions since base (or ALLOY_GATE_BASE) except exact approved replacements")
     args = parser.parse_args()
     base_ref = args.base
     if args.forbid_additions and base_ref is None:
@@ -150,6 +163,9 @@ def main():
     if args.forbid_additions and added:
         if added == SEARCH_FIELD_ADDITION and removed == SEARCH_FIELD_REMOVALS:
             print("Strict gate: exact DSC-43 search field consolidation.")
+            return 0
+        if added == REQUEST_HEADER_ADDITION and removed == REQUEST_HEADER_REMOVALS:
+            print("Strict gate: exact Request detail header replacement.")
             return 0
         return 1
     return 0

@@ -36,6 +36,13 @@ export 'package:auto_route/auto_route.dart';
 export 'home_tab_branches.dart';
 export 'root_router.gr.dart';
 
+// Browser hash routing encodes the destination in the fragment of the root URL.
+// A fragment on a non-root path is an anchor, not a second destination.
+bool _hasHashPath(Uri uri) =>
+    (uri.path.isEmpty || uri.path == '/') &&
+    uri.fragment.startsWith('/') &&
+    !uri.fragment.startsWith('//');
+
 Uri normalizeBeaconViewThreadDeepLink(Uri uri) {
   for (final prefix in [kPathBeaconView, kPathPostView]) {
     final match = RegExp(
@@ -613,7 +620,9 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         navigate: _isOnStack(browseStack.detail),
       );
     }
-    return deepLink;
+    return transformed == deepLink.uri
+        ? deepLink
+        : DeepLink.path(transformed.toString());
   }
 
   bool _openPostMessageInPane(PageRouteInfo detail) {
@@ -660,7 +669,10 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   }
 
   Uri _transformDeepLink(Uri link) {
-    final uri = normalizeBeaconViewThreadDeepLink(link);
+    final hashPath = _hasHashPath(link)
+        ? Uri.tryParse(link.fragment) ?? link
+        : link;
+    final uri = normalizeBeaconViewThreadDeepLink(hashPath);
     final credentialLink = transformCredentialLinkDeepLink(uri: uri);
     if (credentialLink.path == kPathSignInMethods &&
         credentialLink.queryParameters.containsKey(kQueryCredentialLinked)) {
@@ -679,6 +691,7 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     }
     if (_shouldScheduleUnknownHashRouteNotice(uri.path)) {
       UnknownHashRouteNotice.instance.schedule();
+      if (hashPath != link) return Uri(path: kPathMyWork);
     }
     return uri;
   }
@@ -1069,12 +1082,12 @@ class RootRouter extends RootStackRouter implements AppNavigator {
     bool includePrefixMatches = false,
     OnNavigationFailure? onFailure,
   }) {
-    // Side effect only (#1106): schedule unknown-hash notice; the transformed
-    // URI is not used here — invite/credential helpers in _transformDeepLink
-    // only rewrite paths for deep-link builder / transformer, not for pushPath.
-    _transformDeepLink(Uri.parse(path));
+    final uri = Uri.parse(path);
+    final transformed = _transformDeepLink(uri);
+    // Ordinary path pushes keep their existing semantics; a raw hash URL
+    // must use the destination extracted by the same pipeline as cold links.
     return super.pushPath<T>(
-      path,
+      _hasHashPath(uri) ? transformed.toString() : path,
       includePrefixMatches: includePrefixMatches,
       onFailure: onFailure,
     );
