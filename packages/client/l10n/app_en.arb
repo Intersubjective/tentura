@@ -1,5 +1,23 @@
 {
   "@@locale": "en",
+  "requestOfferToReviewEyebrow": "{count, plural, one{Offer to review · {count}} other{Offers to review · {count}}}",
+  "@requestOfferToReviewEyebrow": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "requestOffersMoreReviewAll": "{count} more · Review all",
+  "@requestOffersMoreReviewAll": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "requestOfferAdmissionNote": "Accepting adds them to this Request's discussion",
+  "requestOfferNoLongerAvailable": "This offer was withdrawn",
+  "requestOfferAlreadyDecided": "This offer has already been answered",
+  "requestOfferDecisionClosed": "This Request no longer takes offers",
+  "requestOfferNext": "Next offer",
+  "requestOffersReadFailed": "Could not load offers",
   "appTitle": "Tentura",
   "@appTitle": {
     "context": "App"

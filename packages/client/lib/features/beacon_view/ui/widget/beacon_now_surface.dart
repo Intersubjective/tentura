@@ -6,6 +6,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
+import 'package:tentura/domain/entity/help_offer_end.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_lineage_parent_link.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_cubit.dart';
@@ -15,6 +16,8 @@ import 'package:tentura/features/beacon_threads/ui/widget/beacon_hierarchy_paren
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
 import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_flow.dart';
+import '../dialog/help_offer_admission_reason_dialog.dart';
+import 'help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_current_line_sheet.dart';
@@ -34,6 +37,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_view_details_sheet
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/linear_pi_active.dart';
 
 import 'package:tentura/ui/beacon/beacon_surface.dart';
 
@@ -68,6 +72,7 @@ class BeaconNowSurface extends StatefulWidget {
 
 class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
   final _subrequestsKey = GlobalKey();
+  TimelineHelpOffer? _reviewedOffer;
 
   BeaconViewCubit get beaconViewCubit => widget.beaconViewCubit;
   ScreenCubit get screenCubit => widget.screenCubit;
@@ -87,6 +92,9 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
   @override
   void didUpdateWidget(BeaconNowSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.beaconViewCubit != widget.beaconViewCubit) {
+      _reviewedOffer = null;
+    }
     if (!oldWidget.beaconState.canPrefetchOverviewForwards ||
         oldWidget.beaconViewCubit != beaconViewCubit) {
       _prefetchForwards();
@@ -206,6 +214,114 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
     );
   }
 
+  Future<void> _declineReviewedOffer(
+    BuildContext context,
+    String userId,
+  ) async {
+    final reason = await HelpOfferAdmissionReasonDialog.showDecline(context);
+    if (!mounted || reason == null) return;
+    await beaconViewCubit.declineHelpOffer(
+      offerUserId: userId,
+      reason: reason,
+      fromOverview: true,
+    );
+  }
+
+  Widget? _offerReviewPanel(
+    BuildContext context,
+    BeaconViewState state,
+    L10n l10n,
+  ) {
+    if (!state.canReviewOffersOnOverview ||
+        (!state.beacon.status.isOpenFamily && _reviewedOffer == null)) {
+      return null;
+    }
+    switch (state.offerReviewPhase) {
+      case BeaconContextPhase.unresolved:
+        return const TenturaTechCard(child: LinearPiActive());
+      case BeaconContextPhase.failed:
+        return TenturaNotice.card(
+          message: l10n.requestOffersReadFailed,
+          actionLabel: l10n.myWorkRetry,
+          onAction: () => unawaited(beaconViewCubit.retryInitialLoad()),
+        );
+      case BeaconContextPhase.loaded || BeaconContextPhase.lastGood:
+        break;
+    }
+
+    final pending =
+        [
+          for (final offer in state.helpOffers)
+            if (state.primaryHelpOfferDecision(offer) != null) offer,
+        ]..sort((a, b) {
+          final byAge = a.createdAt.compareTo(b.createdAt);
+          return byAge == 0 ? a.user.id.compareTo(b.user.id) : byAge;
+        });
+    final previous = _reviewedOffer;
+    final current = previous == null
+        ? pending.firstOrNull
+        : state.helpOffers
+              .where((offer) => offer.user.id == previous.user.id)
+              .firstOrNull;
+    final displayed = current ?? previous;
+    if (displayed == null) return null;
+    _reviewedOffer = displayed;
+
+    final primary = current == null
+        ? null
+        : state.primaryHelpOfferDecision(current);
+    final standby = primary == HelpOfferReviewAction.keepStandby;
+    final busy = state.offerDecisionInFlight != null;
+    final mayDecide = !busy && primary != null;
+    final others = pending.length - (primary == null ? 0 : 1);
+    final userId = displayed.user.id;
+    return HelpOfferTile(
+      key: ValueKey(userId),
+      presentation: HelpOfferTilePresentation.attentionPanel,
+      helpOffer: state.offerOnForwardTrail(displayed),
+      beaconId: state.beacon.id,
+      beaconAuthor: state.beacon.author,
+      beaconAuthorId: state.beacon.author.id,
+      isAuthorView: true,
+      viewerIsAuthor: state.isBeaconMine,
+      peopleTagsEnabled: false,
+      showBackupHint: false,
+      reviewCount: pending.length,
+      moreOffersCount: others,
+      showDisabledDecisions: !mayDecide,
+      showStandby: standby,
+      decisionNotice: !state.beacon.status.isOpenFamily
+          ? l10n.requestOfferDecisionClosed
+          : displayed.endKind == HelpOfferEndKind.withdrew || current == null
+          ? l10n.requestOfferNoLongerAvailable
+          : primary == null
+          ? l10n.requestOfferAlreadyDecided
+          : null,
+      onAccept: mayDecide && !standby
+          ? () => unawaited(
+              beaconViewCubit.acceptHelpOffer(
+                offerUserId: userId,
+                fromOverview: true,
+              ),
+            )
+          : null,
+      onDecline: mayDecide
+          ? () => unawaited(_declineReviewedOffer(context, userId))
+          : null,
+      onKeepStandby: mayDecide && standby
+          ? () => unawaited(
+              beaconViewCubit.keepHelpOfferOnStandby(offerUserId: userId),
+            )
+          : null,
+      onReviewAll: others > 0
+          ? () => onSurfaceSelected(BeaconSurface.people)
+          : null,
+      onNextOffer: !busy && primary == null && others > 0
+          ? () => setState(() => _reviewedOffer = null)
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
@@ -220,6 +336,10 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           p.timeline != c.timeline ||
           p.roomActivityEvents != c.roomActivityEvents ||
           p.helpOffers != c.helpOffers ||
+          p.offersRead != c.offersRead ||
+          p.membershipRead != c.membershipRead ||
+          p.offerDecisionInFlight != c.offerDecisionInFlight ||
+          p.pendingBackupOfferers != c.pendingBackupOfferers ||
           p.isHelpOffered != c.isHelpOffered ||
           p.isLoading != c.isLoading ||
           p.forwardProvenance != c.forwardProvenance ||
@@ -261,6 +381,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
               c.coordinationDeniesRoomAdmission,
       builder: (context, state) {
         final admitted = !state.isRoomAdmissionBlocked;
+        final reviewPanel = _offerReviewPanel(context, state, l10n);
 
         final authorHudAction = state.isBeaconMine
             ? (BeaconHudAuthorAction action) => unawaited(
@@ -282,6 +403,16 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
         return CustomScrollView(
           physics: const ClampingScrollPhysics(),
           slivers: [
+            if (reviewPanel != null)
+              SliverPadding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  tt.screenHPadding,
+                  tt.cardGap,
+                  tt.screenHPadding,
+                  tt.cardGap,
+                ),
+                sliver: SliverToBoxAdapter(child: reviewPanel),
+              ),
             // With the identity header above this surface, the HUD must be
             // reachable even when the remaining viewport is shorter than it.
             SliverToBoxAdapter(
@@ -298,6 +429,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                         ? hierarchyState.active.items.length
                         : 0,
                     onEditStep: _editStepAction(context, state),
+                    offerReviewInOverview: reviewPanel != null,
                     onReviewAuthorOffers: authorHudAction == null
                         ? null
                         : () => authorHudAction(
@@ -371,6 +503,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                 child: BeaconOperationalHeaderCard(
                   state: state,
                   showHudRows: false,
+                  offerReviewInOverview: reviewPanel != null,
                   onAuthorTap: () =>
                       screenCubit.showProfile(state.beacon.author.id),
                   onAuthorHudAction: authorHudAction,

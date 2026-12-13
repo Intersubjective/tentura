@@ -28,6 +28,7 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
   required BeaconViewState state,
   VoidCallback? onEditNowLine,
   VoidCallback? onReviewAuthorOffers,
+  bool offerReviewInOverview = false,
   BeaconHudPlanRowsBuilder? planRows,
   bool includeNow = true,
 }) {
@@ -80,7 +81,8 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
     viewerOfferAuthorResponse: state.myActiveHelpOffer?.coordinationResponse,
   );
   final compactSurface = beaconYouCompactSurface(context, rowWidth);
-  final authorUnreviewedHelpOfferCount = state.isBeaconMine
+  final authorUnreviewedHelpOfferCount =
+      state.isBeaconMine && !offerReviewInOverview
       ? state.unansweredHelpOffersCount
       : 0;
   final isViewerBlocked = shouldShowBlockedYouSegment(

@@ -81,6 +81,8 @@ BeaconViewState _beaconState({bool terminal = false}) {
       status: terminal ? BeaconStatus.closed : BeaconStatus.open,
     ),
     myProfile: const Profile(id: 'auth', displayName: 'Author'),
+    offersRead: BeaconContextSlice.loadedEmpty,
+    membershipRead: BeaconContextSlice.loadedEmpty,
     roomParticipantsLoaded: true,
   );
 }

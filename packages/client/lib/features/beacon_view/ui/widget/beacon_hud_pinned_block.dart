@@ -31,6 +31,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
     required this.state,
     this.onEditStep,
     this.onReviewAuthorOffers,
+    this.offerReviewInOverview = false,
     this.onOpenTeam,
     this.onOpenSubrequests,
     this.onOpenFacts,
@@ -45,6 +46,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
   /// Edit the shared next step; null hides the pencil.
   final VoidCallback? onEditStep;
   final VoidCallback? onReviewAuthorOffers;
+  final bool offerReviewInOverview;
   final VoidCallback? onOpenTeam;
   final VoidCallback? onOpenSubrequests;
   final VoidCallback? onOpenFacts;
@@ -94,6 +96,7 @@ class BeaconHudPinnedBlock extends StatelessWidget {
                     state: state,
                     includeNow: false,
                     onReviewAuthorOffers: onReviewAuthorOffers,
+                    offerReviewInOverview: offerReviewInOverview,
                     planRows: _plan == null
                         ? null
                         : ({required systemOccupiesYou}) =>

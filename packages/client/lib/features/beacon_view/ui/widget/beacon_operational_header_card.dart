@@ -44,6 +44,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
     this.onForward,
     this.onOpenClosureReview,
     this.showHudRows = true,
+    this.offerReviewInOverview = false,
     super.key,
   });
 
@@ -54,6 +55,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   /// and People carries the author; the card then keeps only the access
   /// banners and actions, and leaves Details to the HUD's ABOUT section.
   final bool showHudRows;
+  final bool offerReviewInOverview;
 
   final VoidCallback onAuthorTap;
 
@@ -89,9 +91,14 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final authorSpec = state.isBeaconMine && onAuthorHudAction != null
+    final derivedAuthorSpec = state.isBeaconMine && onAuthorHudAction != null
         ? deriveBeaconHudAuthorActSpec(l10n: l10n, state: state)
         : null;
+    final authorSpec =
+        offerReviewInOverview &&
+            derivedAuthorSpec?.action == BeaconHudAuthorAction.reviewOffers
+        ? null
+        : derivedAuthorSpec;
     final showPostOriginCard =
         state.isPostOriginParticipant && onLeavePostChat != null;
     final helperActions = authorSpec == null && !showPostOriginCard
@@ -161,6 +168,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
                 rowWidth: rowWidth,
                 state: state,
                 onEditNowLine: onEditNowLine,
+                offerReviewInOverview: offerReviewInOverview,
                 onReviewAuthorOffers: onAuthorHudAction == null
                     ? null
                     : () => onAuthorHudAction!(
@@ -213,7 +221,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
                 icon: Icons.send,
                 label: l10n.labelForward,
                 onPressed: onForward,
-                filled: !hasOtherAction,
+                filled: !hasOtherAction && !offerReviewInOverview,
               ),
             ],
             const SizedBox(height: 10),

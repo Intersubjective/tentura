@@ -1,5 +1,13 @@
 {
   "@@locale": "ru",
+  "requestOfferToReviewEyebrow": "{count, plural, one{Отклик на рассмотрении · {count}} other{Отклики на рассмотрении · {count}}}",
+  "requestOffersMoreReviewAll": "Ещё {count} · Все отклики",
+  "requestOfferAdmissionNote": "После принятия человек попадёт в обсуждение запроса",
+  "requestOfferNoLongerAvailable": "Отклик отозван",
+  "requestOfferAlreadyDecided": "На этот отклик уже ответили",
+  "requestOfferDecisionClosed": "Запрос больше не принимает отклики",
+  "requestOfferNext": "Следующий отклик",
+  "requestOffersReadFailed": "Не удалось загрузить отклики",
   "appTitle": "Тентура",
   "@appTitle": {
     "context": "App"

@@ -345,6 +345,10 @@ BeaconViewState _authorBeaconState({
   myProfile: const Profile(id: _kAuthorId, displayName: 'Author'),
   firstLoadDone: beaconContentLoaded,
   load: beaconContentLoaded ? BeaconViewLoad.ready : BeaconViewLoad.loading,
+  offersRead: beaconContentLoaded
+      ? BeaconContextSlice.loadedEmpty
+      : BeaconContextSlice.unresolved,
+  membershipRead: BeaconContextSlice.loaded,
   roomParticipantsLoaded: true,
   roomParticipants: [
     BeaconParticipant(

@@ -49,6 +49,8 @@ BeaconViewState _authorBeaconState() {
       status: BeaconStatus.open,
     ),
     myProfile: author,
+    offersRead: BeaconContextSlice.loadedEmpty,
+    membershipRead: BeaconContextSlice.loadedEmpty,
     roomParticipantsLoaded: true,
   );
 }
