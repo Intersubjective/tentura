@@ -47,10 +47,12 @@
 #
 # Concurrency: -j = clamp(MemAvailable / per-suite budget, 1, profile cap),
 # read at profile start. Budgets and caps come from the measurements in
-# docs/testing-resource-profile.md: on an idle 16-core / 61 GB machine every
-# profile stays under ~7 GB, so the caps (CPU, Postgres, timing-sensitive
-# tests) bind long before memory does; the budgets only bite when something
-# else already holds the RAM.
+# docs/testing-resource-profile.md (2026-12-13 cap measurement on an idle
+# 16-core / 61 GB machine, 3 runs per cap): a cap is raised only when the wall
+# time improves by at least 10 % with an identical failure set and the peak
+# stays under 12 GB. server-files went 4 -> 8 (-11 %, 6.6 GB peak); server-unit
+# (8), client (8) and server-pg (6) stay, because a higher cap bought under
+# 10 % and, for client and server-pg, pushed the peak above 12 GB.
 
 set -euo pipefail
 
@@ -61,7 +63,7 @@ SELECT="$ROOT/scripts/ci_select_tests.py"
 # profile -> "budget_mib cap"
 declare -A BUDGET=(
   [server-unit]="1000 8"
-  [server-files]="1500 4"
+  [server-files]="1500 8"
   [server-pg]="1500 6"
   [server-mr]="0 1"
   [client]="1500 8"

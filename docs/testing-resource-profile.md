@@ -68,7 +68,7 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
 
 | Profile | What | -j |
 |---|---|---|
-| `server-files <files>` | named server suites; `mr` files split into their own `-j 1` run | ≤ 4 |
+| `server-files <files>` | named server suites; `mr` files split into their own `-j 1` run | ≤ 8 |
 | `server-affected` | server tests that the files changed vs `HEAD` reach through imports, with fallbacks for non-Dart inputs (`scripts/affected_tests.py`) | ≤ 8 unit, ≤ 6 pg, 1 mr or RSS-isolated |
 | `server-unit` | `--exclude-tags pg -x toolchain` | ≤ 8 |
 | `server-pg` | `--tags pg -x mr -x perf -x load`, only files carrying `pg` | ≤ 6 |
@@ -101,6 +101,46 @@ Known load-sensitive tests (pass alone, can fail when the machine is busy):
 `test/perf/*` (budgets), `beacon_readable_ids_parity_pg_test` (5× faster),
 `analyzer_issue_budget_toolchain_integration_test` (now excluded from
 `server-unit`; `server-gates` covers it).
+
+## Concurrency cap measurement (2026-12-13, bead tentura-af85)
+
+Idle 16-core / 61 GB machine (both Alloy schedulers on this host stopped, the
+client lane runs on another host), HEAD `42d1522c8`, `RUN_TESTS_FRESH=1`, three
+interleaved runs per cap, `scripts/run_tests.sh -j N <profile>`. Peak is the
+largest fall of MemAvailable during the run (it includes tmpfs and the page
+cache that tests create). Rule: a cap is raised only when the mean wall time
+improves by at least 10 %, the failure set is identical in every run, and the
+peak stays under 12 GB.
+
+| Profile | -j | Wall, s (3 runs) | Mean | Peak, GiB | CPU busy | Failures | Decision |
+|---|---:|---|---:|---:|---:|---|---|
+| server-unit | 8 | 414, 415, 416 | 414.8 | 6.0 | 16 % | none | keep 8 |
+| server-unit | 12 | 418, 414, 414 | 415.4 | 5.9 | 17 % | none | no gain (-0.2 %) |
+| client-all | 8 | 1506, 1475, 1459 | 1480 | 12.3 | 45 % | 1 (same each run) | keep 8 |
+| client-all | 12 | 1405, 1409, 1402 | 1405 | 14.7 | 54 % | 1 (same each run) | -5.0 % and peak above 12 GB |
+| server-pg | 6 | 914, 918, 924 | 919 | 9.8 | 36 % | none | keep 6 |
+| server-pg | 9 | 855, 852, 877 | 861 | 12.2 | 46 % | none | -6.3 % and peak above 12 GB |
+| server-files (`test/api`, 220 files) | 4 | 281, 284, 280 | 281.7 | 5.4 | 23 % | none | |
+| server-files (`test/api`, 220 files) | 8 | 257, 247, 248 | 250.7 | 6.6 | 30 % | none | **raise to 8** (-11.0 %) |
+
+Result: only `server-files` changes (cap 4 -> 8); `BUDGET` in
+`scripts/run_tests.sh` and `scripts/test_run_tests_concurrency_caps.py` carry
+the new value.
+
+What the numbers say:
+
+- `server-unit` is not parallelism-bound: wall time is flat from `-j 8` to
+  `-j 12` and the machine is 84 % idle, so the 414 s are one long serial part
+  (a nested build or one slow suite), not worker count. The 2026-10-24 figure
+  (2.0 min) no longer holds: the suite is about 3.4 times slower since then.
+- `client-all` is memory-bound at the current cap: 12.3 GiB peak at `-j 8`
+  already, 14.7 GiB at `-j 12` for a 5 % gain. It also takes 24.7 min now
+  against 9.8 min in October.
+- Raw runs and logs: `manager-ctl/evidence/af85/` (outside the repo).
+- One test fails in every `client-all` run at both caps, so it is not a
+  concurrency effect: `test/app/di/posts_dependency_codegen_test.dart` runs
+  `build_runner build --only-check`, which exits 1 when the checkout's
+  generated state is stale ("wrote 3384 outputs"). Filed as a separate bead.
 
 ## Overlap allow-matrix
 

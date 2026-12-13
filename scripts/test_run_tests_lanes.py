@@ -176,9 +176,10 @@ class RunTestsLaneConcurrencyTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("flutter test -j 1 ", result.stderr)
-        self.assertIn("dart test -j 4 ", result.stderr)
+        # 9500 MiB / 1500 MiB per suite = 6 jobs, under the server-files cap of 8.
+        self.assertIn("dart test -j 6 ", result.stderr)
         self.assert_memory_and_jobs_reported(result.stderr, 2500, 1)
-        self.assert_memory_and_jobs_reported(result.stderr, 9500, 4)
+        self.assert_memory_and_jobs_reported(result.stderr, 9500, 6)
 
 
 if __name__ == "__main__":
