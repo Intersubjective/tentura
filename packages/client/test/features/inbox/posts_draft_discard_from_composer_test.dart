@@ -14,6 +14,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -75,7 +76,14 @@ Future<void> _openDraftAndAskToLeave(
   await tester.tap(find.text(_draftText));
   await settlePostsTab(tester);
   expect(h.composerDraftIds, [_draftId]);
-  expect(find.byType(PostCreateScreen), findsOneWidget);
+  final composer = find.byType(PostCreateScreen);
+  expect(composer, findsOneWidget);
+  // Reopening a saved draft is clean. Change a field before exercising the
+  // leave choices; keep the body unchanged for the assertions on the list.
+  final cubit = tester.element(composer).read<BeaconCreateCubit>()
+    ..setPostLifetime(24);
+  await tester.pump();
+  expect(cubit.hasUnpersistedEdits, isTrue);
 
   await tester.tap(
     find.descendant(

@@ -14,6 +14,7 @@ import 'coordinates.dart';
 import 'image_entity.dart';
 import 'likable.dart';
 import 'profile.dart';
+import 'pending_help_offer.dart';
 import 'scorable.dart';
 import 'room_pending_upload.dart';
 
@@ -54,6 +55,9 @@ abstract class Beacon with _$Beacon implements Likable, Scorable {
 
     /// Active help-offer user profiles when `help_offers` relation is fetched (My Work).
     @Default([]) List<Profile> helpOfferUsers,
+
+    /// Per-offer decision inputs from the desk read; null outside that read.
+    Map<String, HelpOfferDecision>? helpOfferDecisions,
 
     /// Capability slug driving symbol identity; null iff [needs] is empty.
     String? primaryNeedSlug,

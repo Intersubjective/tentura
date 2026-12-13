@@ -38,13 +38,6 @@ class BeaconSurfaceTabs extends StatelessWidget {
   /// Test seam for the overdue clock.
   final DateTime Function()? clock;
 
-  static IconData _iconFor(BeaconSurface surface) => switch (surface) {
-    BeaconSurface.now => Icons.bolt_outlined,
-    BeaconSurface.plan => Icons.checklist_outlined,
-    BeaconSurface.room => Icons.forum_outlined,
-    BeaconSurface.people => Icons.people_outline,
-  };
-
   static String _labelFor(BeaconSurface surface, L10n l10n) =>
       switch (surface) {
         BeaconSurface.now => l10n.labelBeaconTabNow,
@@ -179,7 +172,6 @@ class BeaconSurfaceTabs extends StatelessWidget {
     required List<bool> dots,
   }) => TenturaUnderlineTabs(
     tabs: visible.map((s) => _labelFor(s, l10n)).toList(),
-    icons: visible.map(_iconFor).toList(),
     tabIds: visible.map(_tabIdFor).toList(),
     selectedIndex: selectedIndex,
     onChanged: (i) => _onTabTap(visible, i),

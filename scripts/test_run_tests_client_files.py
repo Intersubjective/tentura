@@ -109,6 +109,16 @@ fi
         self.assertNotIn(NATIVE, calls[0])
         self.assertEqual(calls[1], ["node", RUNNER])
 
+    def test_repo_relative_selection_reaches_the_same_runners(self):
+        result, calls = self.invoke(
+            "client-files", f"packages/client/{VM}", f"packages/client/{NATIVE}"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 2, calls)
+        self.assertEqual(calls[0][0], "flutter")
+        self.assertEqual(calls[0][7:], [VM])
+        self.assertEqual(calls[1], ["node", RUNNER])
+
     def test_vm_failure_does_not_omit_native_test_and_fails_profile(self):
         result, calls = self.invoke("client-files", VM, NATIVE, VM_EXIT="17")
         self.assertNotEqual(result.returncode, 0)

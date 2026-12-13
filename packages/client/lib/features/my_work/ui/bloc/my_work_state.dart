@@ -26,6 +26,8 @@ abstract class MyWorkState extends StateBase with _$MyWorkState {
     @Default(MyWorkSort.recent) MyWorkSort sort,
     @Default(StateIsLoading()) StateStatus status,
     Object? loadError,
+    Object? refreshError,
+    @Default(false) bool refreshingDecisions,
     @Default({}) Map<String, MyWorkBeaconAttention> attentionByBeacon,
     @Default(false) bool attentionLoaded,
     @Default(false) bool firstLoadDone,

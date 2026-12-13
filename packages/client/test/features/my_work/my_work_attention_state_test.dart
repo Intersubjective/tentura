@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
@@ -25,6 +27,18 @@ AttentionReceipt _receipt({
   surface: AttentionSurface.myWork,
   beaconId: beaconId,
 );
+
+class _HeldArchivedAttention extends StubAttentionRepository {
+  final archivedReadStarted = Completer<void>();
+  final archivedReply = Completer<List<MyWorkBeaconAttention>>();
+
+  @override
+  Future<List<MyWorkBeaconAttention>> myWorkAttention(Set<String> ids) {
+    if (!ids.contains('archived')) return super.myWorkAttention(ids);
+    archivedReadStarted.complete();
+    return archivedReply.future;
+  }
+}
 
 void main() {
   test('populates attentionByBeacon and attentionLoaded', () async {
@@ -58,22 +72,22 @@ void main() {
     await cubit.close();
   });
 
-  test('stale attention response is dropped', () async {
-    final attentionRepo = StubAttentionRepository()
+  test('a late archived attention reply cannot replace a newer desk', () async {
+    final attentionRepo = _HeldArchivedAttention()
       ..myWorkAttentionResult = [
-        const MyWorkBeaconAttention(
-          beaconId: 'b1',
-          unseenCount: 77,
-        ),
+        const MyWorkBeaconAttention(beaconId: 'b1', unseenCount: 77),
       ];
     final repo = FakeMyWorkRepository()
       ..initResult = (
         authoredNonArchived: [Beacon.empty.copyWith(id: 'b1')],
         helpOfferedNonArchived: const [],
         obligationBeacons: const [],
-        archivedCountHint: 0,
+        archivedCountHint: 1,
       )
-      ..fetchArchivedDelay = const Duration(milliseconds: 120);
+      ..archivedResult = (
+        authoredArchived: [Beacon.empty.copyWith(id: 'archived')],
+        helpOfferedArchived: const [],
+      );
     final cubit = MyWorkCubit(
       userId: 'user-1',
       myWorkCase: buildTestMyWorkCase(
@@ -81,26 +95,27 @@ void main() {
         attentionRepository: attentionRepo,
       ),
     );
+    addTearDown(cubit.close);
     await cubit.stream.firstWhere((s) => s.attentionLoaded);
     expect(cubit.state.attentionByBeacon['b1']?.unseenCount, 77);
 
-    attentionRepo.myWorkAttentionResult = [
-      const MyWorkBeaconAttention(
-        beaconId: 'b1',
-        unseenCount: 11,
-      ),
-    ];
-
     cubit.setFilter(MyWorkFilter.archived);
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await attentionRepo.archivedReadStarted.future.timeout(
+      const Duration(seconds: 2),
+    );
+    attentionRepo.myWorkAttentionResult = [
+      const MyWorkBeaconAttention(beaconId: 'b1', unseenCount: 11),
+    ];
+    cubit.setFilter(MyWorkFilter.active);
     await cubit.fetch(showLoading: false);
-    await cubit.stream.firstWhere((s) => s.attentionLoaded);
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-
     expect(cubit.state.attentionByBeacon['b1']?.unseenCount, 11);
-    expect(attentionRepo.myWorkAttentionCallCount, greaterThan(2));
+    attentionRepo.archivedReply.complete([
+      const MyWorkBeaconAttention(beaconId: 'archived', unseenCount: 5),
+    ]);
+    await Future<void>.delayed(Duration.zero);
 
-    await cubit.close();
+    expect(cubit.state.attentionByBeacon.keys, ['b1']);
+    expect(cubit.state.attentionByBeacon['b1']?.unseenCount, 11);
   });
 
   test(

@@ -1,6 +1,7 @@
 import 'dart:async' show Completer, Timer, unawaited;
 import 'dart:math' show max;
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/capability/capability_slugs.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
@@ -17,6 +18,7 @@ import 'package:tentura/domain/entity/coordinates.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/post_bud_result.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/port/beacon_image_port.dart';
 import 'package:tentura/domain/use_case/beacon_create_case.dart';
@@ -150,6 +152,17 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   /// The copy as it opened; while the form still matches it nothing is
   /// saved, so opening and leaving an untouched copy leaves no draft.
   BeaconCreateState? _forkBaseline;
+  BeaconCreateState? _requestDraftBaseline;
+  bool _descriptionLimitRefused = false;
+
+  static int postBodyLength(String body) => body.characters.length;
+
+  static bool _postBodyTooLong(String body) =>
+      postBodyLength(body) > kBeaconDescriptionMaxLength;
+
+  bool get descriptionTooLong =>
+      _descriptionLimitRefused ||
+      (kind == BeaconKind.post && _postBodyTooLong(state.description));
 
   /// Latch for [saveEdit]: overlapping calls join the in-flight persist
   /// instead of starting a second update (GitHub #174 double-tap).
@@ -159,7 +172,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   /// call while one is running is dropped, so a double tap sends one request
   /// (GitHub #242). Unlike [_saveEditInFlight] the repeat does not join the
   /// run, because its caller would repeat the navigation that follows it.
-  bool _draftSaveBusy = false;
+  Future<void>? _draftSaveInFlight;
   bool _makeLiveBusy = false;
   bool _sendRequestBusy = false;
   bool _publishPostBusy = false;
@@ -449,7 +462,13 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         ),
       _ => error,
     };
-    _effects.emit(ShowError(userFacingError));
+    if (userFacingError is RemoteApiException &&
+        userFacingError.code == '1301' &&
+        userFacingError.message == 'Description is too long') {
+      _descriptionLimitRefused = true;
+    } else {
+      _effects.emit(ShowError(userFacingError));
+    }
     if (!isClosed) {
       emit(state.copyWith(status: const StateIsSuccess()));
     }
@@ -492,18 +511,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   Future<void> flushAutosave() async {
     _autosaveTimer?.cancel();
     _autosaveTimer = null;
-    if (state.isAutosaving) {
-      await _autosaveSettled();
-      if (isClosed) return;
-    }
+    await _draftSaveInFlight;
     await _quietPersist();
-  }
-
-  /// Waits for the in-flight autosave to land. Completes (rather than
-  /// throwing a StateError) when the cubit closes first (#607).
-  Future<void> _autosaveSettled() async {
-    if (isClosed || !state.isAutosaving) return;
-    await stream.firstWhere((s) => !s.isAutosaving, orElse: () => state);
   }
 
   /// Whether leaving the editor now keeps a draft: one already exists or is
@@ -533,15 +542,10 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     }
     if (state.isEditMode || state.isLive || state.isPostBud) return false;
     if (isUntouchedCopy) return false;
-    final hasContent =
-        state.title.trim().isNotEmpty ||
-        state.description.trim().isNotEmpty ||
-        (state.draftId?.isNotEmpty ?? false);
-    if (!hasContent) return false;
-    if (_autosaveTimer?.isActive ?? false) return true;
-    if (state.isAutosaving) return true;
-    if (!keepsDraftOnLeave) return true;
-    return false;
+    final baseline = _requestDraftBaseline;
+    return baseline == null
+        ? state.title.trim().isNotEmpty || state.description.trim().isNotEmpty
+        : _draftContent(state) != baseline;
   }
 
   /// Autosave only once the server would accept the draft: a standalone
@@ -560,8 +564,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   }
 
   Future<void> _quietPersist() async {
-    if (!_shouldQuietPersist) return;
-    if (state.isAutosaving) {
+    if (!_shouldQuietPersist || !hasUnpersistedEdits) return;
+    if (_draftSaveInFlight != null) {
       // Issue #164: re-run once the in-flight persist lands, or an edit made
       // meanwhile (e.g. an image removal) would never be saved.
       _autosaveAfterInFlight = true;
@@ -572,10 +576,6 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
       showMessage: false,
       quiet: true,
     );
-    if (_autosaveAfterInFlight && !isClosed) {
-      _autosaveAfterInFlight = false;
-      _scheduleAutosave();
-    }
   }
 
   @override
@@ -605,14 +605,14 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
           beacon.description.trim().isNotEmpty ||
           beacon.postDraftAttachments.isNotEmpty;
       _postSavedRevision = _postRevision;
-      emit(
-        _loadedState(beacon).copyWith(
-          draftId: beacon.id,
-          postForwardPolicy: beacon.forwardPolicy,
-          postLifetimeHours: beacon.postLifetimeHours ?? 72,
-          postAttachments: beacon.postDraftAttachments,
-        ),
+      final loaded = _loadedState(beacon).copyWith(
+        draftId: beacon.id,
+        postForwardPolicy: beacon.forwardPolicy,
+        postLifetimeHours: beacon.postLifetimeHours ?? 72,
+        postAttachments: beacon.postDraftAttachments,
       );
+      _requestDraftBaseline = _draftContent(loaded);
+      emit(loaded);
       validate();
       unawaited(_showDraftFacts(beacon.id));
     } catch (e) {
@@ -758,6 +758,36 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     factsNotBrought: 0,
     status: const StateIsSuccess(),
   );
+
+  // Compare only editable fields; server ids, save status, and asynchronously
+  // loaded facts do not represent edits to a persisted draft.
+  static BeaconCreateState _draftContent(BeaconCreateState s) =>
+      const BeaconCreateState().copyWith(
+        title: s.title,
+        description: s.description,
+        tags: s.tags,
+        needs: s.needs,
+        primaryNeedSlug: s.primaryNeedSlug,
+        coordinates: s.coordinates,
+        location: s.location,
+        startAt: s.startAt,
+        endAt: s.endAt,
+        deadlineDate: s.deadlineDate,
+        isDiscoverable: s.isDiscoverable,
+        images: s.images,
+        coverSource: s.coverSource,
+        coverKey: s.coverKey,
+        coverThumb: s.coverThumb,
+      );
+
+  void _acceptDraftSave(BeaconCreateState submitted, BeaconCreateState saved) {
+    if (kind == BeaconKind.request) {
+      _requestDraftBaseline = _draftContent(
+        _draftContent(state) == _draftContent(submitted) ? saved : submitted,
+      );
+    }
+    emit(saved);
+  }
 
   static DateTime _calendarDay(DateTime value) {
     final local = value.toLocal();
@@ -934,6 +964,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   ///
   ///
   void setTitle(String value) {
+    if (state.title == value) return;
     emit(state.copyWith(title: value));
     validate();
     _scheduleAutosave();
@@ -942,6 +973,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   ///
   ///
   void setDescription(String value) {
+    if (state.description == value) return;
+    _descriptionLimitRefused = false;
     emit(state.copyWith(description: value));
     validate();
     _scheduleAutosave();
@@ -1421,6 +1454,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         ),
       );
     }
+    final submitted = state;
     try {
       final BeaconSaveResult result;
       final BeaconSaveCommand sent;
@@ -1477,7 +1511,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         await opHierarchy?.clearStandaloneCreateOpId();
       }
       if (!isClosed) {
-        emit(
+        _acceptDraftSave(
+          submitted,
           _applyServerMedia(
             state.copyWith(
               draftId: result.beacon.id,
@@ -1535,26 +1570,28 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     bool showMessage = true,
     bool quiet = false,
   }) async {
-    if (quiet) {
-      return _saveDraft(
-        context: context,
-        showMessage: showMessage,
-        quiet: true,
-      );
+    if (isClosed || _discarded) return;
+    final saving = _draftSaveInFlight;
+    if (saving != null) return saving;
+    if (!quiet) {
+      // This write carries everything a queued autosave would.
+      _autosaveTimer?.cancel();
+      _autosaveTimer = null;
     }
-    if (_draftSaveBusy) return;
-    _draftSaveBusy = true;
-    // This save carries everything a queued autosave would.
-    _autosaveTimer?.cancel();
-    _autosaveTimer = null;
+    final write = _saveDraft(
+      context: context,
+      showMessage: showMessage,
+      quiet: quiet,
+    );
+    _draftSaveInFlight = write;
     try {
-      await _saveDraft(
-        context: context,
-        showMessage: showMessage,
-        quiet: false,
-      );
+      await write;
     } finally {
-      _draftSaveBusy = false;
+      _draftSaveInFlight = null;
+      if (_autosaveAfterInFlight) {
+        _autosaveAfterInFlight = false;
+        _scheduleAutosave();
+      }
     }
   }
 
@@ -1586,6 +1623,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         ),
       );
     }
+    final submitted = state;
     try {
       final BeaconSaveResult result;
       final BeaconSaveCommand sent;
@@ -1605,7 +1643,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
         result = await _case.saveDraft(sent);
       }
       if (!isClosed) {
-        emit(
+        _acceptDraftSave(
+          submitted,
           _applyServerMedia(
             state.copyWith(
               isAutosaving: false,
@@ -1655,7 +1694,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     _autosaveTimer?.cancel();
     _autosaveTimer = null;
     _autosaveAfterInFlight = false;
-    await _autosaveSettled();
+    await _draftSaveInFlight;
     if (!isClosed) emit(state.copyWith(status: StateStatus.isLoading));
     try {
       await _case.delete(id);
@@ -1688,10 +1727,11 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     _autosaveTimer?.cancel();
     _autosaveTimer = null;
     _autosaveAfterInFlight = false;
-    await _autosaveSettled();
-    final inFlight = _draftCreateInFlight;
-    final id =
-        state.draftId ?? (inFlight == null ? null : await inFlight.future);
+    // Capture the create result before waiting: the write clears its latch
+    // when it finishes, and a closed cubit cannot emit the new draft id.
+    final creating = _draftCreateInFlight?.future;
+    await _draftSaveInFlight;
+    final id = state.draftId ?? await creating;
     if (id == null || id.isEmpty) return;
     try {
       await _case.delete(id);
@@ -1722,8 +1762,9 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
 
   void setPostBody(String body) {
     if (state.description == body || state.isLive) return;
-    emit(state.copyWith(description: body));
+    _descriptionLimitRefused = false;
     _postRevision++;
+    emit(state.copyWith(description: body));
     postContentChanged(
       hasContent: body.trim().isNotEmpty || state.postAttachments.isNotEmpty,
     );
@@ -1765,7 +1806,11 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     if (_discarded || isClosed || state.isLive) return;
     if (!_postHasContent && state.draftId == null) return;
     final id = await ensureDraft(context: '', showMessage: false, quiet: true);
-    if (id == null || _postSavedRevision == _postRevision) return;
+    if (id == null ||
+        _postSavedRevision == _postRevision ||
+        _postBodyTooLong(state.description)) {
+      return;
+    }
     final revision = _postRevision;
     emit(state.copyWith(isAutosaving: true));
     try {
@@ -1918,7 +1963,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     required List<RoomPendingUpload> attachments,
     int lifetimeHours = 72,
   }) async {
-    if (_publishPostBusy) return false;
+    if (_publishPostBusy || _postBodyTooLong(body)) return false;
     _publishPostBusy = true;
     try {
       return await _publishPost(
@@ -2061,7 +2106,9 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
           return null;
         }
 
+        _descriptionLimitRefused = false;
         await saveDraft(context: context, showMessage: false);
+        if (_descriptionLimitRefused) return null;
         // The save reported success; the publish still has to run.
         emit(state.copyWith(status: StateStatus.isLoading));
         await _publishRequestDraft(context: context, id: draftId);

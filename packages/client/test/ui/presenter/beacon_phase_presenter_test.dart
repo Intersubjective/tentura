@@ -217,7 +217,7 @@ void main() {
     },
   );
 
-  test('ru enough help in motion uses compact status line', () {
+  test('Russian enough-help status uses the full freshness label', () {
     final l10nRu = lookupL10n(const Locale('ru'));
     final now = DateTime.utc(2026, 6, 20, 12);
     final beacon = _beacon().copyWith(
@@ -232,8 +232,7 @@ void main() {
       ),
     );
     final pres = formatBeaconPhaseStatus(l10nRu, result, now: now);
-    expect(pres.statusLine, '${l10nRu.coordinationEnoughHelp} · акт. сегодня');
-    expect(pres.statusLine.length, lessThan(30));
+    expect(pres.statusLine, '${l10nRu.coordinationEnoughHelp} · активно сегодня');
     expect(pres.tone, TenturaTone.good);
   });
 }

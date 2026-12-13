@@ -46,3 +46,23 @@ python3 scripts/flutter_patches/install-dart-analyzer-patch.py <installed-dart-s
 The installer retains the stock analyzer snapshot as
 `bin/snapshots/analysis_server_aot.dart.snapshot.stock`. Restore that file over
 the installed snapshot to undo the patch.
+
+## `flutter-web-semantics-detachment.patch` — tentura-idipf (Flutter 3.47.0)
+
+When a descendant is reparented during a semantics update, detachment must
+skip that descendant's subtree **and continue visiting its siblings**. The
+ordinary traversal stops at the first skipped node, leaving the old siblings
+in the engine's node map. The patch keeps the subtree-skipping traversal
+recursive, including below the first level of a detached subtree.
+
+The builder rebuilds the web compiler artifacts after `flutter precache` so
+this also fixes compiled web releases. The local web runner builds a private
+copy to leave the shared SDK untouched. On Flutter upgrades, recheck whether
+`_visitDepthFirstInTraversalOrderCanSkipSubtree` already recurses into itself
+and drop the patch and rebuild steps once the SDK includes the fix.
+
+Verify with the two semantics-enabled Requests journeys:
+
+```sh
+TENTURA_WEB_CHROME_NO_SANDBOX=1 ./scripts/run_client_integration_web_local.sh integration_test/my_work_needs_you_realtime_test.dart
+```

@@ -67,6 +67,45 @@ export 'beacon_view_state.dart';
 /// refresh of it failed and the screen keeps the value it already shows.
 typedef _Slice<T> = ({T? value, bool kept});
 
+/// Capture a context read at the I/O boundary. A successful nullable result
+/// (no own offer, no closure) is different from a failed read.
+sealed class _ContextResult<T> {
+  const _ContextResult();
+
+  static Future<_ContextResult<T>> capture<T>(Future<T> request) =>
+      request.then<_ContextResult<T>>(
+        _ContextValue<T>.new,
+        onError: _ContextError<T>.new,
+      );
+
+  BeaconContextSlice nextStatus(
+    BeaconContextSlice previous, {
+    bool Function(T)? isEmpty,
+  }) => switch (this) {
+    _ContextValue<T>(:final value) =>
+      (isEmpty?.call(value) ?? false)
+          ? BeaconContextSlice.loadedEmpty
+          : BeaconContextSlice.loaded,
+    _ContextError<T>(:final error) => previous.failedWith(error),
+  };
+}
+
+final class _ContextValue<T> extends _ContextResult<T> {
+  const _ContextValue(this.value);
+  final T value;
+}
+
+final class _ContextError<T> extends _ContextResult<T> {
+  const _ContextError(this.error);
+  final Object error;
+}
+
+typedef _OfferRead = ({
+  _ContextResult<List<HelpOfferRowRecord>>? all,
+  _ContextResult<HelpOfferRowRecord?>? own,
+  Set<String>? pendingBackups,
+});
+
 /// Forwards read for a Request the screen already holds.
 typedef _ForwardsRead = ({
   List<ForwardEdge> myForwards,
@@ -226,6 +265,15 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   /// marker drops its results: they may show a Request the block has since
   /// taken away, and the marker's own refresh reports the current state.
   int _blockGeneration = 0;
+
+  // Explicit refreshes can overlap the coalesced invalidation reads. The
+  // latest round owns publication; independently reloadable slices have
+  // their own sequence so they do not invalidate unrelated results.
+  int _contextGeneration = 0;
+  int _membershipGeneration = 0;
+  int _offersGeneration = 0;
+  int _forwardsGeneration = 0;
+  int _closureGeneration = 0;
 
   late final StreamSubscription<RealtimeEntityChange> _peopleChangesSub;
 
@@ -539,7 +587,10 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       _case.notifyBeaconUpdated(
         state.beacon.copyWith(status: result.beaconStatus),
       );
-      await _fetchBeaconByIdWithTimeline(statusOverride: result.beaconStatus);
+      await _fetchBeaconByIdWithTimeline(
+        background: true,
+        statusOverride: result.beaconStatus,
+      );
       return result;
     } catch (e) {
       _showSnackError(e);
@@ -602,10 +653,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   Future<void> _applyLifecycleStatus(BeaconStatus status) async {
     if (isClosed) return;
     final updated = state.beacon.copyWith(status: status);
+    _closureGeneration++;
     emit(
       state.copyWith(
         beacon: updated,
         closureState: null,
+        closureRead: BeaconContextSlice.unresolved,
         status: const StateIsSuccess(),
       ),
     );
@@ -646,18 +699,34 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     if (status != BeaconStatus.reviewOpen && status != BeaconStatus.closed) {
       return;
     }
-    try {
-      final closureState = await _case.fetchClosureStateIfReviewOpenOrClosed(
+    final generation = ++_closureGeneration;
+    final blockGeneration = _blockGeneration;
+    final result = await _ContextResult.capture(
+      _case.fetchClosureStateIfReviewOpenOrClosed(
         state.beacon.id,
         status: status,
-      );
-      if (!isClosed) {
-        emit(state.copyWith(closureState: closureState));
-      }
-    } on Object catch (_) {
-      // Keep stale snapshot; never infer Close now from partial data.
+      ),
+    );
+    if (!isClosed &&
+        generation == _closureGeneration &&
+        blockGeneration == _blockGeneration) {
+      emit(_withClosure(state, result));
     }
   }
+
+  BeaconViewState _withClosure(
+    BeaconViewState current,
+    _ContextResult<ClosureState?> result,
+  ) => current.copyWith(
+    closureRead: result.nextStatus(
+      current.closureRead,
+      isEmpty: (value) => value == null,
+    ),
+    closureState: switch (result) {
+      _ContextValue<ClosureState?>(:final value) => value,
+      _ContextError<ClosureState?>() => current.closureState,
+    },
+  );
 
   Future<void> extendReview() async {
     emit(state.copyWith(status: StateStatus.isLoading));
@@ -1228,30 +1297,147 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   }
 
   Future<void> _refreshRoomParticipants(String beaconId) async {
-    final participants = await _case.fetchRoomParticipants(beaconId);
-    if (!isClosed && beaconId == state.beacon.id) {
-      emit(
-        state.copyWith(
-          roomParticipants: participants,
-          roomParticipantsLoaded: true,
-        ),
-      );
+    final generation = ++_membershipGeneration;
+    final blockGeneration = _blockGeneration;
+    final result = await _ContextResult.capture(
+      _case.fetchRoomParticipants(beaconId),
+    );
+    if (!isClosed &&
+        generation == _membershipGeneration &&
+        blockGeneration == _blockGeneration &&
+        beaconId == state.beacon.id) {
+      emit(_withMembership(state, result));
     }
   }
 
+  BeaconViewState _withMembership(
+    BeaconViewState current,
+    _ContextResult<List<BeaconParticipant>> result,
+  ) => switch (result) {
+    _ContextValue<List<BeaconParticipant>>(:final value) => current.copyWith(
+      roomParticipants: value,
+      roomParticipantsLoaded: true,
+      membershipRead: result.nextStatus(
+        current.membershipRead,
+        isEmpty: (rows) => rows.isEmpty,
+      ),
+    ),
+    _ContextError<List<BeaconParticipant>>(:final error) => current.copyWith(
+      membershipRead: current.membershipRead.failedWith(error),
+    ),
+  };
+
   Future<void> _refreshHelpOffers(String beaconId) async {
-    final helpOffers = await _case.fetchHelpOffersWithCoordination(
-      beaconId: beaconId,
-    );
-    if (!isClosed && beaconId == state.beacon.id) {
-      final applied = _applyOfferRows(helpOffers);
-      emit(
-        state.copyWith(
-          helpOffers: applied.helpOffers,
-          isHelpOffered: applied.isHelpOffered,
-        ),
-      );
+    final generation = ++_offersGeneration;
+    final blockGeneration = _blockGeneration;
+    final beacon = state.beacon;
+    final result = await _readOffers(beacon, state.myProfile.id);
+    if (!isClosed &&
+        generation == _offersGeneration &&
+        blockGeneration == _blockGeneration &&
+        beaconId == state.beacon.id) {
+      emit(_withOffers(state, beacon, result));
     }
+  }
+
+  Future<_OfferRead> _readOffers(Beacon beacon, String viewerId) async {
+    final isAuthor = beacon.author.id == viewerId;
+    final all = beacon.canReadInvolvement
+        ? _ContextResult.capture(
+            _case.fetchHelpOffersWithCoordination(beaconId: beacon.id),
+          )
+        : null;
+    // Outside involvement, only the own projection is authorized. While
+    // new offers are possible, read it independently so a busy roster does
+    // not force us to guess whether the viewer may offer. Otherwise the
+    // authorized roster already includes the viewer's row.
+    final own =
+        !isAuthor &&
+            (!beacon.canReadInvolvement ||
+                (beacon.accessLevel != null &&
+                    beacon.allowsNewHelpOfferAsNonAuthor))
+        ? _ContextResult.capture(_case.fetchMyHelpOffer(beacon.id))
+        : null;
+    final roster = await all;
+    final mine = await own;
+    final backups =
+        isAuthor &&
+            roster is _ContextValue<List<HelpOfferRowRecord>> &&
+            roster.value.any(
+              (row) => row.offerKind == TimelineHelpOffer.offerKindBackup,
+            )
+        ? await _case.pendingBackupOfferers(beacon.id)
+        : null;
+    return (all: roster, own: mine, pendingBackups: backups);
+  }
+
+  BeaconViewState _withOffers(
+    BeaconViewState current,
+    Beacon beacon,
+    _OfferRead result, {
+    bool includeTimeline = false,
+  }) {
+    final all = result.all;
+    final own = result.own;
+    final myId = current.myProfile.id;
+    final roster = switch (all) {
+      _ContextValue<List<HelpOfferRowRecord>>(:final value) => value,
+      _ContextError<List<HelpOfferRowRecord>>() => _serverOfferRows,
+      null => const <HelpOfferRowRecord>[],
+    };
+    final remote = own == null
+        ? roster
+        : [
+            for (final row in roster)
+              if (row.userId != myId) row,
+            if (own case _ContextValue<HelpOfferRowRecord?>(
+              value: final value?,
+            ))
+              value,
+            if (own is _ContextError<HelpOfferRowRecord?>)
+              for (final row in _serverOfferRows)
+                if (row.userId == myId) row,
+          ];
+    final ownRead =
+        own?.nextStatus(current.ownOfferRead, isEmpty: (row) => row == null) ??
+        (beacon.author.id == myId
+            ? BeaconContextSlice.loadedEmpty
+            : all?.nextStatus(
+                    current.ownOfferRead,
+                    isEmpty: (rows) => !rows.any((row) => row.userId == myId),
+                  ) ??
+                  BeaconContextSlice.unresolved);
+    final applied = _applyOfferRows(remote);
+    return current.copyWith(
+      helpOffers: applied.helpOffers,
+      pendingBackupOfferers: all is _ContextError<List<HelpOfferRowRecord>>
+          ? current.pendingBackupOfferers
+          : result.pendingBackups,
+      isHelpOffered: applied.isHelpOffered,
+      offersRead:
+          all?.nextStatus(
+            current.offersRead,
+            isEmpty: (rows) => rows.isEmpty,
+          ) ??
+          BeaconContextSlice.unresolved,
+      ownOfferRead: ownRead,
+      timeline: includeTimeline
+          ? (<TimelineEntry>[
+              for (final offer in applied.rows)
+                ...helpOfferRowsToTimelineEntries(beacon: beacon, row: offer),
+              if (beacon.statusChangedAt != null)
+                TimelineBeaconCoordinationStatusChanged(
+                  author: beacon.author,
+                  status: beacon.status,
+                  at: beacon.statusChangedAt!,
+                ),
+              TimelineCreation(
+                author: beacon.author,
+                createdAt: beacon.createdAt,
+              ),
+            ]..sort())
+          : current.timeline,
+    );
   }
 
   /// [pending] is a lookup already in flight (the load starts it with its
@@ -1514,6 +1700,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         beacon: beacon ?? state.beacon,
         helpOffers: applied.helpOffers,
         isHelpOffered: applied.isHelpOffered,
+        ownOfferRead: BeaconContextSlice.loaded,
       ),
     );
   }
@@ -1643,23 +1830,17 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     return true;
   }
 
-  Future<List<HelpOfferRowRecord>> _fetchMyHelpOfferAsList(
-    String beaconId,
-  ) async {
-    try {
-      final mine = await _case.fetchMyHelpOffer(beaconId);
-      return [?mine];
-    } on Object catch (_) {
-      return const [];
-    }
-  }
-
   Future<void> _fetchBeaconByIdWithTimeline({
     bool background = false,
     bool afterBlock = false,
     BeaconStatus? statusOverride,
   }) async {
+    final generation = ++_contextGeneration;
     final blockGeneration = _blockGeneration;
+    bool currentRound() =>
+        !isClosed &&
+        generation == _contextGeneration &&
+        blockGeneration == _blockGeneration;
     try {
       final beaconId = state.beacon.id;
       final myUserId = state.myProfile.id;
@@ -1668,18 +1849,19 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       // context mid-fetch — author HUD CTAs gate on beaconContextLoaded and
       // would flicker off then on. Initial load still clears so room admission
       // waits for enrichment (see beacon_view_initial_load_test).
-      final retainLoadedContext = background && state.beaconContextLoaded;
+      final retainLoadedContext = state.beaconContextLoaded;
 
       late final Beacon beacon;
       try {
         final fetched = await _fetchBeaconByIdOrRetry(beaconId);
+        if (!currentRound()) return;
         beacon = _beaconKeepingLocalMembership(
           statusOverride == null
               ? fetched
               : fetched.copyWith(status: statusOverride),
         );
       } on BeaconFetchException catch (error) {
-        if (isClosed || blockGeneration != _blockGeneration) return;
+        if (!currentRound()) return;
         // After a block marker a missing Request means the block took the
         // viewer's access away, not a busy read.
         if (!state.beaconContentLoaded ||
@@ -1695,24 +1877,34 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
               status: const StateIsSuccess(),
             ),
           );
+        } else if (state.retryingContext) {
+          emit(
+            state.copyWith(
+              load: BeaconViewLoad.ready,
+              status: StateStatus.isSuccess,
+            ),
+          );
         } else if (!background) {
           _showSnackError(const BeaconFetchException());
         }
         return;
       }
-      if (blockGeneration != _blockGeneration) return;
-
-      if (!isClosed) {
-        emit(
-          state.copyWith(
-            beacon: beacon,
-            load: retainLoadedContext
-                ? BeaconViewLoad.ready
-                : BeaconViewLoad.contentRead,
-            status: StateStatus.isSuccess,
-          ),
-        );
-      }
+      if (!currentRound()) return;
+      final statusChanged = state.beacon.status != beacon.status;
+      if (statusChanged) _closureGeneration++;
+      emit(
+        state.copyWith(
+          beacon: beacon,
+          load: retainLoadedContext
+              ? BeaconViewLoad.ready
+              : BeaconViewLoad.contentRead,
+          status: StateStatus.isSuccess,
+          closureState: statusChanged ? null : state.closureState,
+          closureRead: statusChanged
+              ? BeaconContextSlice.unresolved
+              : state.closureRead,
+        ),
+      );
       _markForwardReadOnFirstOpen(beacon);
 
       // Involvement (offers / Plan activity) stays behind canReadInvolvement.
@@ -1739,57 +1931,36 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
           state.needsOverviewForwardStatus;
       var initialForwardStatusLoaded = !needsOverviewForwards;
       var displayStatusLoaded = false;
-      List<HelpOfferRowRecord>? loadedOffers;
+      var offersResolved = false;
       BeaconDisplayStatusDto? loadedDisplayStatus;
       void emitPrimary(BeaconViewState next) {
         // Only the first load publishes primary slices ahead of the room.
         // Subsequent refreshes keep the existing coherent context snapshot.
-        if (isClosed ||
-            blockGeneration != _blockGeneration ||
-            state.firstLoadDone) {
+        if (!currentRound() || state.firstLoadDone) {
           return;
         }
         emit(
           next.copyWith(
             firstLoadDone:
-                loadedOffers != null &&
+                offersResolved &&
                 displayStatusLoaded &&
                 initialForwardStatusLoaded,
           ),
         );
       }
 
-      BeaconViewState withOffers(
-        BeaconViewState current,
-        List<HelpOfferRowRecord> offers,
-      ) {
-        final applied = _applyOfferRows(offers);
-        return current.copyWith(
-          helpOffers: applied.helpOffers,
-          isHelpOffered: applied.isHelpOffered,
-          timeline: (<TimelineEntry>[
-            for (final offer in applied.rows)
-              ...helpOfferRowsToTimelineEntries(beacon: beacon, row: offer),
-            if (beacon.statusChangedAt != null)
-              TimelineBeaconCoordinationStatusChanged(
-                author: beacon.author,
-                status: beacon.status,
-                at: beacon.statusChangedAt!,
-              ),
-            TimelineCreation(
-              author: beacon.author,
-              createdAt: beacon.createdAt,
-            ),
-          ]..sort()),
-        );
-      }
-
-      Future<List<HelpOfferRowRecord>> loadOffers() async {
-        final offers = await (skipInvolvement
-            ? _fetchMyHelpOfferAsList(beaconId)
-            : _case.fetchHelpOffersWithCoordination(beaconId: beaconId));
-        loadedOffers = offers;
-        emitPrimary(withOffers(state, offers));
+      final offersGeneration = ++_offersGeneration;
+      final membershipGeneration = ++_membershipGeneration;
+      Future<_OfferRead> loadOffers() async {
+        final offers = await _readOffers(beacon, myUserId);
+        offersResolved = true;
+        if (currentRound() &&
+            offersGeneration == _offersGeneration &&
+            !state.firstLoadDone) {
+          emitPrimary(
+            _withOffers(state, beacon, offers, includeTimeline: true),
+          );
+        }
         return offers;
       }
 
@@ -1813,25 +1984,25 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       // the Request and adds a dependent chain.
       final joinsForwards =
           needsOverviewForwards || (!skipRoom && wasForwardsLoaded);
-      final closureFuture = _case
-          .fetchClosureStateIfReviewOpenOrClosed(
-            beaconId,
-            status: beacon.status,
-          )
-          .then<ClosureState?>(
-            (value) => value,
-            onError: (Object _) => null,
-          );
+      final closureGeneration = ++_closureGeneration;
+      final closureFuture = _ContextResult.capture(
+        _case.fetchClosureStateIfReviewOpenOrClosed(
+          beaconId,
+          status: beacon.status,
+        ),
+      );
+      final forwardsGeneration = joinsForwards || skipRoom
+          ? ++_forwardsGeneration
+          : _forwardsGeneration;
       final forwardsFuture = joinsForwards
-          ? _readForwards(
-              beaconId: beaconId,
-              myUserId: myUserId,
-              beacon: beacon,
-            ).then<_ForwardsRead?>(
-              (value) => value,
-              onError: (Object _) => null,
+          ? _ContextResult.capture(
+              _readForwards(
+                beaconId: beaconId,
+                myUserId: myUserId,
+                beacon: beacon,
+              ),
             )
-          : Future<_ForwardsRead?>.value();
+          : Future<_ContextResult<_ForwardsRead>?>.value();
 
       // The "Seen by" lookup leaves with the other reads but does not
       // hold the screen back; it lands when it lands.
@@ -1841,12 +2012,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       // Every slice leaves before any is awaited.
       // Without involvement access the viewer still sees their own offer
       // (a declined offerer loses access but must learn why).
-      final offersRead = keepOnError(loadOffers());
+      final offersRead = loadOffers();
       final inboxRead = keepOnError(_case.fetchInboxContextForBeacon(beaconId));
       final factCardsRead = _case.fetchFactCards(beaconId);
       final participantsRead = skipRoom
-          ? Future.value(const <BeaconParticipant>[])
-          : _case.fetchRoomParticipants(beaconId);
+          ? Future<_ContextResult<List<BeaconParticipant>>?>.value()
+          : _ContextResult.capture(_case.fetchRoomParticipants(beaconId));
       final roomCueRead = skipRoom
           ? Future<_Slice<BeaconRoomState?>>.value((value: null, kept: false))
           : keepOnError<BeaconRoomState?>(
@@ -1883,15 +2054,16 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         closureFuture,
         forwardsFuture,
       ]);
+      final offers = await offersRead;
       final (
         inboxSlice,
         factCards,
-        roomParticipants,
+        membership,
         roomCueSlice,
         roomActivityEvents,
         admittedHelperRoster,
         teamAcquaintanceIds,
-        closureState,
+        closure,
         forwards,
       ) = await (
         inboxRead,
@@ -1916,11 +2088,31 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
           ? await _case.fetchOpenCoordinationBlocker(beaconId)
           : null;
 
-      if (isClosed || blockGeneration != _blockGeneration) return;
+      if (!currentRound()) return;
       _hydratePinnedFactsSeen(beaconId, factCards);
-      final clearForwards = skipRoom && wasForwardsLoaded;
-      final offers = loadedOffers;
-      final next = offers == null ? state : withOffers(state, offers);
+      var next = state;
+      if (offersGeneration == _offersGeneration) {
+        next = _withOffers(next, beacon, offers, includeTimeline: true);
+      }
+      if (membershipGeneration == _membershipGeneration) {
+        next = membership == null
+            ? next.copyWith(
+                roomParticipants: const [],
+                roomParticipantsLoaded: false,
+                membershipRead: BeaconContextSlice.unresolved,
+              )
+            : _withMembership(next, membership);
+      }
+      if (closureGeneration == _closureGeneration) {
+        next = _withClosure(next, closure);
+      }
+      if (forwardsGeneration == _forwardsGeneration) {
+        if (skipRoom) {
+          next = _withForwards(next, null);
+        } else if (forwards != null) {
+          next = _withForwards(next, forwards);
+        }
+      }
       emit(
         next.copyWith(
           beacon: beacon,
@@ -1930,55 +2122,26 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
               inboxCtx?.latestNotePreview ?? state.inboxLatestNotePreview,
           factCards: factCards,
           pinnedFactsSeenAt: _case.pinnedFactsSeenAt(beaconId, myUserId),
-          roomParticipants: roomParticipants,
-          roomParticipantsLoaded: !skipRoom,
           admittedHelperRoster: admittedHelperRoster,
           admittedHelpersLoaded: canReadAdmittedHelpers,
           teamAcquaintanceIds: teamAcquaintanceIds,
           beaconRoomCue: newestRoomState(state.beaconRoomCue, beaconRoomCue),
           openCoordinationBlocker: openCoordinationBlocker,
           roomActivityEvents: roomActivityEvents,
-          closureState: closureState,
           displayStatus: displayStatusLoaded
               ? loadedDisplayStatus
               : state.displayStatus,
-          forwardsLoad:
-              forwards != null || (!clearForwards && wasForwardsLoaded)
-              ? ForwardsLoad.loaded
-              : state.forwardsLoading
-              ? ForwardsLoad.loading
-              : ForwardsLoad.idle,
-          myForwards:
-              forwards?.myForwards ??
-              (clearForwards ? const [] : state.myForwards),
-          viewerForwardEdges:
-              forwards?.viewerForwardEdges ??
-              (clearForwards ? const [] : state.viewerForwardEdges),
-          pendingPlaceholderForwards:
-              forwards?.pendingPlaceholderForwards ??
-              (clearForwards ? const [] : state.pendingPlaceholderForwards),
-          forwardReasonSlugs:
-              forwards?.forwardReasonSlugs ??
-              (clearForwards ? const {} : state.forwardReasonSlugs),
-          involvementHelpOfferedIds:
-              forwards?.involvementHelpOfferedIds ??
-              (clearForwards ? const {} : state.involvementHelpOfferedIds),
-          involvementWatchingIds:
-              forwards?.involvementWatchingIds ??
-              (clearForwards ? const {} : state.involvementWatchingIds),
-          involvementOnwardForwarderIds:
-              forwards?.involvementOnwardForwarderIds ??
-              (clearForwards ? const {} : state.involvementOnwardForwarderIds),
-          involvementRejectedIds:
-              forwards?.involvementRejectedIds ??
-              (clearForwards ? const {} : state.involvementRejectedIds),
-          hasForwardedThisBeaconOnce:
-              forwards?.hasForwardedThisBeaconOnce ??
-              state.hasForwardedThisBeaconOnce,
           load: BeaconViewLoad.ready,
           status: StateStatus.isSuccess,
         ),
       );
+      if (!background &&
+          !retainLoadedContext &&
+          offersGeneration == _offersGeneration) {
+        if (state.offersLoadError case final error?) {
+          _effects.emit(ShowError(error));
+        }
+      }
       _markLatestUpdateSeen();
       if (updateReaders != null) {
         unawaited(
@@ -2003,12 +2166,19 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         emitPrimary(state);
       }
     } catch (e) {
-      if (isClosed) return;
+      if (!currentRound()) return;
       if (!state.beaconContentLoaded) {
         emit(
           state.copyWith(
             load: BeaconViewLoadFailed(e),
             status: const StateIsSuccess(),
+          ),
+        );
+      } else if (state.retryingContext) {
+        emit(
+          state.copyWith(
+            load: BeaconViewLoad.ready,
+            status: StateStatus.isSuccess,
           ),
         );
       } else if (!background) {
@@ -2034,7 +2204,11 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     emit(
       state.copyWith(
         status: const StateIsLoading(),
-        load: state.beaconUnavailable ? BeaconViewLoad.loading : state.load,
+        load: state.beaconUnavailable
+            ? BeaconViewLoad.loading
+            : state.contextLoad == BeaconContextLoad.failed
+            ? BeaconViewLoad.contentRead
+            : state.load,
       ),
     );
     await _fetchBeaconByIdWithTimeline();
@@ -2082,43 +2256,65 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   /// [silent] background loads report no error to the user.
   Future<void> _loadForwards({required bool silent}) async {
     final isMember = state.beacon.accessLevel?.isMember ?? true;
-    if (!isMember || state.forwardsLoad != ForwardsLoad.idle) return;
-    emit(state.copyWith(forwardsLoad: ForwardsLoad.loading));
-    try {
-      final read = await _readForwards(
+    if (!isMember || state.forwardsLoaded || state.forwardsLoading) return;
+    final generation = ++_forwardsGeneration;
+    final blockGeneration = _blockGeneration;
+    emit(
+      state.copyWith(
+        forwardsLoad: ForwardsLoad.loading,
+        forwardsLoadError: null,
+      ),
+    );
+    final result = await _ContextResult.capture(
+      _readForwards(
         beaconId: state.beacon.id,
         myUserId: state.myProfile.id,
         beacon: state.beacon,
-      );
-      if (!isClosed) {
-        emit(
-          state.copyWith(
-            forwardsLoad: ForwardsLoad.loaded,
-            myForwards: read.myForwards,
-            viewerForwardEdges: read.viewerForwardEdges,
-            pendingPlaceholderForwards: read.pendingPlaceholderForwards,
-            forwardReasonSlugs: read.forwardReasonSlugs,
-            involvementHelpOfferedIds: read.involvementHelpOfferedIds,
-            involvementWatchingIds: read.involvementWatchingIds,
-            involvementOnwardForwarderIds: read.involvementOnwardForwarderIds,
-            involvementRejectedIds: read.involvementRejectedIds,
-            hasForwardedThisBeaconOnce: read.hasForwardedThisBeaconOnce,
-          ),
-        );
-      }
-    } catch (e) {
-      if (!isClosed) {
-        // A full reload may have brought the forwards in meanwhile.
-        emit(
-          state.copyWith(
-            forwardsLoad: state.forwardsLoaded
-                ? ForwardsLoad.loaded
-                : ForwardsLoad.idle,
-          ),
-        );
-        if (!silent) _showSnackError(e);
+      ),
+    );
+    if (isClosed ||
+        generation != _forwardsGeneration ||
+        blockGeneration != _blockGeneration) {
+      return;
+    }
+    emit(_withForwards(state, result));
+    if (!silent) {
+      if (result case _ContextError<_ForwardsRead>(:final error)) {
+        _showSnackError(error);
       }
     }
+  }
+
+  BeaconViewState _withForwards(
+    BeaconViewState current,
+    _ContextResult<_ForwardsRead>? result,
+  ) {
+    if (result case _ContextError<_ForwardsRead>(:final error)) {
+      return current.copyWith(
+        forwardsLoad: current.forwardsLoaded
+            ? ForwardsLoad.lastGood
+            : ForwardsLoad.failed,
+        forwardsLoadError: error,
+      );
+    }
+    final value = switch (result) {
+      _ContextValue<_ForwardsRead>(:final value) => value,
+      _ => null,
+    };
+    return current.copyWith(
+      forwardsLoad: value == null ? ForwardsLoad.idle : ForwardsLoad.loaded,
+      forwardsLoadError: null,
+      myForwards: value?.myForwards ?? const [],
+      viewerForwardEdges: value?.viewerForwardEdges ?? const [],
+      pendingPlaceholderForwards: value?.pendingPlaceholderForwards ?? const [],
+      forwardReasonSlugs: value?.forwardReasonSlugs ?? const {},
+      involvementHelpOfferedIds: value?.involvementHelpOfferedIds ?? const {},
+      involvementWatchingIds: value?.involvementWatchingIds ?? const {},
+      involvementOnwardForwarderIds:
+          value?.involvementOnwardForwarderIds ?? const {},
+      involvementRejectedIds: value?.involvementRejectedIds ?? const {},
+      hasForwardedThisBeaconOnce: value?.hasForwardedThisBeaconOnce ?? false,
+    );
   }
 
   /// Edges, placeholder sends, involvement and reasons for a loaded beacon.

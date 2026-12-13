@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:blurhash_shader/blurhash_shader.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -15,10 +16,12 @@ class BeaconImageGallery extends StatefulWidget {
 
     /// When set, constrains gallery height (e.g. beacon overview operational layout).
     this.maxHeight,
+    this.collage = false,
     super.key,
   });
 
   final Beacon beacon;
+  final bool collage;
 
   /// Non-null ⇒ fixed viewport height; images use [BoxFit.contain].
   final double? maxHeight;
@@ -51,6 +54,17 @@ class _BeaconImageGalleryState extends State<BeaconImageGallery> {
   Widget build(BuildContext context) {
     final images = widget.beacon.displayImages;
     final imageUrls = widget.beacon.displayImageUrls;
+    void openGallery(int index) => BeaconGalleryViewer.show(
+      context,
+      beacon: widget.beacon,
+      initialIndex: index,
+    );
+    if (widget.collage) {
+      return TenturaPhotoCollage(
+        images: [for (final url in imageUrls) NetworkImage(url)],
+        onOpenGallery: openGallery,
+      );
+    }
     final storageKey = widget.maxHeight == null
         ? 'beacon-gallery-${widget.beacon.id}-full'
         : 'beacon-gallery-${widget.beacon.id}-compact-${widget.maxHeight}';
@@ -75,11 +89,7 @@ class _BeaconImageGalleryState extends State<BeaconImageGallery> {
         );
 
         return GestureDetector(
-          onTap: () => BeaconGalleryViewer.show(
-            context,
-            beacon: widget.beacon,
-            initialIndex: index,
-          ),
+          onTap: () => openGallery(index),
           // #816: the same placeholder as BeaconImage, BlurHash above it.
           child: Stack(
             fit: StackFit.expand,

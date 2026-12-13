@@ -1,3 +1,4 @@
+import 'package:tentura/consts.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -28,6 +29,15 @@ class BeaconRecipientsTab extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (context.read<BeaconCreateCubit>().descriptionTooLong)
+          InputDecorator(
+            decoration: tenturaFormFieldDecoration(
+              context,
+              errorText: l10n.beaconDescriptionTooLong(
+                kBeaconDescriptionMaxLength,
+              ),
+            ),
+          ),
         BlocSelector<ForwardCubit, ForwardState, bool>(
           selector: (state) => state.candidatesLoad.isLoaded,
           builder: (context, candidatesShown) {

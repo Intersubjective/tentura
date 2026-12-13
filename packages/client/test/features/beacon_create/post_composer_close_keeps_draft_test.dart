@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -55,6 +56,9 @@ Future<void> _typeAndClose(WidgetTester tester, PostsTabHarness h) async {
   expect(h.wire.calls('BeaconCreate').single.variables['kind'], 1);
   expect(h.wire.calls('BeaconCreate').single.variables['draft'], isTrue);
   expect(h.wire.calls('PostUpdateDraft'), isNotEmpty);
+  // The dialog applies to a change made after the server saved the draft.
+  tester.element(_textField).read<BeaconCreateCubit>().setPostLifetime(24);
+  await tester.pump();
   await tester.tap(_closeControl);
   await settlePostsTab(tester);
 }
@@ -107,6 +111,49 @@ Future<String> _composeFirstListedDraft(
 
 void main() {
   final l10n = lookupL10n(const Locale('ru'));
+  testWidgets('a dirty Post asks before leaving, but a saved Post closes', (
+    tester,
+  ) async {
+    await withPostsTab(
+      tester,
+      size: const Size(375, 667),
+      wire: PostsTabWire(_rows()),
+      body: (h) async {
+        unawaited(h.openComposer(''));
+        await settlePostsTab(tester);
+        final cubit = tester.element(_textField).read<BeaconCreateCubit>();
+        await tester.enterText(_textField, _typed);
+        await tester.pump();
+        expect(cubit.hasUnpersistedEdits, isTrue);
+        await tester.tap(_closeControl);
+        await settlePostsTab(tester);
+        expect(find.text(l10n.beaconCreateLeaveTitle), findsOneWidget);
+        expect(_dialogButton(l10n.beaconCreateLeaveKeepDraft), findsOneWidget);
+        expect(_dialogButton(l10n.beaconCreateLeaveDiscard), findsOneWidget);
+        // Dismiss without choosing either action; the route remains open.
+        await tester.tapAt(const Offset(4, 4));
+        await settlePostsTab(tester);
+        expect(find.byType(PostCreateScreen), findsOneWidget);
+        expect(find.text(_typed), findsOneWidget);
+
+        await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+        await settlePostsTab(tester);
+        final id = cubit.state.draftId;
+        expect(id, isNotNull);
+        expect(cubit.hasUnpersistedEdits, isFalse);
+        expect(h.wire.calls('BeaconCreate'), hasLength(1));
+        expect(h.wire.calls('PostUpdateDraft').last.variables['body'], _typed);
+        await tester.tap(_closeControl);
+        await settlePostsTab(tester);
+        expect(find.byType(TenturaConfirmDialog), findsNothing);
+        expect(find.byType(PostCreateScreen), findsNothing);
+        await pickPostsFilter(tester, current: 'Активные', next: 'Черновики');
+        expect(_draftRow(id!), findsOneWidget);
+        expect(postRowWith(_typed), findsOneWidget);
+      },
+    );
+  });
+
   for (final viewport in postsTabViewports) {
     group('Leaving a Post composer (${viewport.name})', () {
       testWidgets('typed content offers Keep draft and Discard', (

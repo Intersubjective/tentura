@@ -139,7 +139,7 @@ class ImageRepository implements ImageRepositoryPort {
     required String imageId,
     required String authorId,
   }) => _database.customUpdate(
-    r'DELETE FROM public.image WHERE id = $1::uuid AND author_id = $2',
+    r'DELETE FROM public.image WHERE id = $1::uuid AND owner_id = $2',
     variables: [Variable<String>(imageId), Variable<String>(authorId)],
     updateKind: UpdateKind.delete,
   );
@@ -160,7 +160,7 @@ class ImageRepository implements ImageRepositoryPort {
   Future<List<String>> listOwnedIds({required String authorId}) async {
     final rows = await _database
         .customSelect(
-          r'SELECT id FROM public.image WHERE author_id = $1',
+          r'SELECT id FROM public.image WHERE owner_id = $1',
           variables: [Variable<String>(authorId)],
         )
         .get();

@@ -344,9 +344,7 @@ BeaconViewState _authorBeaconState({
   ),
   myProfile: const Profile(id: _kAuthorId, displayName: 'Author'),
   firstLoadDone: beaconContentLoaded,
-  load: beaconContentLoaded
-      ? BeaconViewLoad.contentRead
-      : BeaconViewLoad.loading,
+  load: beaconContentLoaded ? BeaconViewLoad.ready : BeaconViewLoad.loading,
   roomParticipantsLoaded: true,
   roomParticipants: [
     BeaconParticipant(
@@ -378,7 +376,7 @@ BeaconViewState _itemOnlyParticipantState({
     ),
     myProfile: Profile(id: participantId, displayName: 'Participant'),
     firstLoadDone: true,
-    load: BeaconViewLoad.contentRead,
+    load: BeaconViewLoad.ready,
     roomParticipantsLoaded: true,
     roomParticipants: [
       BeaconParticipant(

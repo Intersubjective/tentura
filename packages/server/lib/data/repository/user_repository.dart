@@ -965,6 +965,13 @@ class UserRepository implements UserRepositoryPort, PlaceholderInviteClaimPort {
     // Stop with the parent row locked before the DELETE runs FK cascades.
     await _lockStepHook?.pause(LockStepHook.erasureAfterUserDeleteLock);
 
+    // The actor's child-create ledger has no use after erasure. Clear the
+    // RESTRICT reference while the parent lock prevents new entries.
+    await _database.customStatement(
+      r'DELETE FROM public.beacon_child_commands WHERE actor_user_id = $1',
+      [id],
+    );
+
     // An unchanged pin created by a link belongs to that link. Remove it
     // before the account FK turns it into a retained map placement.
     await _database.customStatement(

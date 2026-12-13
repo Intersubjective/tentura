@@ -91,6 +91,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     with PendingAttachmentsMixin, WidgetsBindingObserver {
   late final BeaconCreateCubit _createCubit;
 
+  static final _bodyCounterFrom = (kBeaconDescriptionMaxLength * 0.8).ceil();
+
   final _text = TextEditingController();
   late final _textFocus = FocusNode(onKeyEvent: _onTextKey);
 
@@ -149,7 +151,10 @@ class _PostCreateScreenState extends State<PostCreateScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {
-      GetIt.I<UnsavedChangesGuardPort>().setDirty(this, false);
+      final guard = GetIt.I<UnsavedChangesGuardPort>()..setDirty(this, false);
+      if (guard case final DraftRouteLeaveGuard draftGuard) {
+        draftGuard.setDraftRouteSave(this, null);
+      }
     }
     _text.removeListener(_onTextOrAttachmentChanged);
     _text.dispose();
@@ -195,10 +200,14 @@ class _PostCreateScreenState extends State<PostCreateScreen>
 
   void _updateUnsavedLeaveGuard() {
     if (!GetIt.I.isRegistered<UnsavedChangesGuardPort>()) return;
-    GetIt.I<UnsavedChangesGuardPort>().setDirty(
-      this,
-      _createCubit.hasUnpersistedEdits,
-    );
+    final guard = GetIt.I<UnsavedChangesGuardPort>()
+      ..setDirty(this, _createCubit.hasUnpersistedEdits);
+    if (guard case final DraftRouteLeaveGuard draftGuard) {
+      draftGuard.setDraftRouteSave(
+        this,
+        _createCubit.hasUnpersistedEdits ? _createCubit.flushPostDraft : null,
+      );
+    }
   }
 
   void _reportContent() {
@@ -245,7 +254,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     if (_leaveInProgress) return;
     _leaveInProgress = true;
     try {
-      if (!_createCubit.state.isLive) {
+      if (_createCubit.hasUnpersistedEdits) {
         if (_hasContent) {
           final l10n = L10n.of(context)!;
           final discard = await TenturaConfirmDialog.show(
@@ -435,6 +444,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
   Widget _formStep(BuildContext context, L10n l10n, {required bool busy}) {
     final tt = context.tt;
     final canAttach = !busy && remainingAttachmentSlots > 0;
+    final count = BeaconCreateCubit.postBodyLength(_text.text);
     final profile = context.read<ProfileCubit>().state.profile;
     final pin = RoomPostRootPin(messageId: '', excerpt: _text.text.trim());
     return ListView(
@@ -460,11 +470,15 @@ class _PostCreateScreenState extends State<PostCreateScreen>
             maxLines: null,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              hintText: l10n.postCreateTextHint,
-              border: InputBorder.none,
-              filled: false,
-            ),
+            decoration:
+                tenturaFormFieldDecoration(
+                  context,
+                  hintText: l10n.postCreateTextHint,
+                ).copyWith(
+                  counterText: count >= _bodyCounterFrom
+                      ? '$count/$kBeaconDescriptionMaxLength'
+                      : '',
+                ),
           ),
         ),
         SizedBox(height: tt.rowGap),
@@ -544,10 +558,12 @@ class _PostCreateScreenState extends State<PostCreateScreen>
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.postCreateAllowForwarding),
-          subtitle: Text(
-            _forwardable
-                ? l10n.postCreateForwardingOnHint
-                : l10n.postCreateForwardingOffHint,
+          subtitle: ExcludeSemantics(
+            child: Text(
+              _forwardable
+                  ? l10n.postCreateForwardingOnHint
+                  : l10n.postCreateForwardingOffHint,
+            ),
           ),
           value: _forwardable,
           onChanged: busy
@@ -609,9 +625,23 @@ class _PostCreateScreenState extends State<PostCreateScreen>
           copyProfile: ForwardTargetProfile.post,
           recipientNoteHint: l10n.beaconCreateRecipientNoteHint,
           onSendPressed: () => unawaited(_send()),
-          header: PostRootDraftPreviewCard(
-            excerpt: _text.text.trim(),
-            onTap: _showForm,
+          header: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PostRootDraftPreviewCard(
+                excerpt: _text.text.trim(),
+                onTap: _showForm,
+              ),
+              if (_createCubit.descriptionTooLong)
+                InputDecorator(
+                  decoration: tenturaFormFieldDecoration(
+                    context,
+                    errorText: l10n.beaconDescriptionTooLong(
+                      kBeaconDescriptionMaxLength,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

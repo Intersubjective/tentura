@@ -64,6 +64,10 @@ abstract final class TenturaSpacing {
   /// stack into one column.
   static const double supportingPrimaryMinWidth = 560;
 
+  /// Expanded Requests desk and the smallest card in its two-column layout.
+  static const double requestsContentMaxWidth = 1024;
+  static const double requestsGridCardMinWidth = 440;
+
   /// Width of the fade over a horizontally scrolled row's edge where more
   /// content is hidden (e.g. the Field visibility chips, #659).
   static const double scrollEdgeFade = 32;

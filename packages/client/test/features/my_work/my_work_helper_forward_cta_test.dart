@@ -1,7 +1,3 @@
-// #597 (owner decision D2, option A): after offering help, the helper's
-// Requests-tab card shows a visible Forward action, like the author's card,
-// whenever the viewer may forward the Request. The overflow menu entry stays.
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +11,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_fetch_types.dart';
@@ -137,7 +134,12 @@ Future<_RecordingRouter> _pump(
   return router;
 }
 
-final _forwardCta = find.widgetWithText(TenturaTextAction, 'Forward');
+final _forwardCta = find.widgetWithText(PopupMenuItem<String>, 'Forward');
+
+Future<void> _openOverflow(WidgetTester tester) async {
+  await tester.tap(find.byType(BeaconOverflowMenu));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUp(() {
@@ -163,11 +165,14 @@ void main() {
     }
   });
 
-  testWidgets('helper card shows a visible Forward when the viewer can '
-      'forward; tapping it opens the forward screen', (tester) async {
+  testWidgets('helper overflow offers permitted Forward and opens forwarding', (
+    tester,
+  ) async {
     final navigator = registerFakeAppNavigator();
     await _pump(tester, viewerCanForward: true);
 
+    expect(find.text('Forward'), findsNothing);
+    await _openOverflow(tester);
     expect(_forwardCta, findsOneWidget);
 
     await tester.tap(_forwardCta);
@@ -184,16 +189,26 @@ void main() {
     final navigator = registerFakeAppNavigator();
     final router = await _pump(tester, viewerCanForward: false);
 
+    await _openOverflow(tester);
     expect(_forwardCta, findsNothing);
     expect(router.pushes, isEmpty);
     expect(navigator.intents, isEmpty);
   });
 
-  testWidgets('open helper card keeps its Archive action beside Forward', (
+  testWidgets('the helper overflow keeps Archive separate from Withdraw', (
     tester,
   ) async {
     await _pump(tester, viewerCanForward: true);
 
-    expect(find.widgetWithText(TenturaTextAction, 'Archive'), findsOneWidget);
+    expect(find.text('Archive'), findsNothing);
+    await _openOverflow(tester);
+    expect(
+      find.widgetWithText(PopupMenuItem<String>, 'Archive'),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(PopupMenuItem<String>, 'Withdraw help offer'),
+      findsOneWidget,
+    );
   });
 }

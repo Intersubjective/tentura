@@ -35,6 +35,7 @@ import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -418,6 +419,90 @@ void _expectUpdate(
 }
 
 void main() {
+  testWidgets('a server validation refusal is localized on Recipients', (
+    tester,
+  ) async {
+    await withServerPostComposer(tester, (cubit, forward, wire) async {
+      // A server-side refusal must be presented even when local validation
+      // accepted the text (e.g. the server has a stricter policy).
+      wire.refusePublication = true;
+      const body = 'Велопрогулка в эти выходные';
+      final field = find.byKey(PostCreateScreen.textFieldKey);
+      await tester.enterText(field, body);
+      await tester.pump();
+      final next = find.byKey(PostCreateScreen.nextButtonKey);
+      await tester.tap(next);
+      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      await tester.pump();
+      expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+      final maria = find.text('Мария');
+      await _reveal(tester, maria);
+      await tester.tap(maria);
+      await tester.pump();
+      final send = find.text('Отправить (1)');
+      await _reveal(tester, send);
+      await tester.tap(send);
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (wire.calls('PostPublish').isEmpty || cubit.state.isLoading) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail('The picker did not submit the selected recipient');
+        }
+        await tester.pump(const Duration(milliseconds: 25));
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      await tester.pumpAndSettle(const Duration(milliseconds: 25));
+      final submitted = wire.calls('PostPublish').single.variables;
+      expect(submitted['body'], body);
+      expect(submitted['recipientIds'], [_recipients.first]);
+      expect(find.byType(ForwardRecipientPicker), findsOneWidget);
+      expect(find.text('Отправить (1)'), findsOneWidget);
+      expect(forward.state.selectedIds, {_recipients.first});
+      final localized = lookupL10n(
+        const Locale('ru'),
+      ).beaconDescriptionTooLong(2048);
+      final errorCount = find.text(localized).evaluate().length;
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pump();
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).first)
+            .controller
+            .text,
+        body,
+      );
+      // Retry the same draft. A lifecycle flush after publication must not
+      // send another draft create or update.
+      wire.refusePublication = false;
+      await tester.tap(next);
+      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      await tester.pump();
+      await _reveal(tester, send);
+      await tester.tap(send);
+      final publishDeadline = DateTime.now().add(const Duration(seconds: 3));
+      while (!cubit.state.isLive) {
+        if (DateTime.now().isAfter(publishDeadline)) {
+          fail('Retry did not publish the saved draft');
+        }
+        await tester.pump(const Duration(milliseconds: 25));
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+      final publishes = wire.calls('PostPublish');
+      expect(publishes, hasLength(2));
+      expect(publishes.last.variables, submitted);
+      int writes() =>
+          wire.calls('BeaconCreate').length +
+          wire.calls('PostUpdateDraft').length;
+      final writesAfterPublish = writes();
+      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      expect(writes(), writesAfterPublish);
+      expect(
+        errorCount,
+        1,
+        reason: 'the server refusal is shown on Recipients',
+      );
+    });
+  });
+
   group('Post draft autosave through the real transport', () {
     testWidgets('typing saves only the final body after a 1.5 second pause', (
       tester,

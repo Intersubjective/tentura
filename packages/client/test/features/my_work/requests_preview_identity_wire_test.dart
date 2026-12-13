@@ -80,6 +80,7 @@ Map<String, Object?> _request({
       .toUtc()
       .toIso8601String(),
   'beacon_images': <Object>[],
+  'decision_admitted_helpers': <Object>[],
   'help_offers': <Object>[],
   'active_help_offers': <Object>[],
   'participant_help_offers': <Object>[],
@@ -267,7 +268,11 @@ void main() {
         ..._request(now: now),
         'help_offers': [
           for (final id in offerers)
-            {'__typename': 'beacon_help_offer', 'user': _user(id, id)},
+            {
+              '__typename': 'beacon_help_offer',
+              'offer_kind': 0,
+              'user': _user(id, id),
+            },
         ],
         'help_offers_aggregate': _aggregate('beacon_help_offer', 3),
         'unanswered_help_offers': _aggregate('beacon_help_offer', 3),

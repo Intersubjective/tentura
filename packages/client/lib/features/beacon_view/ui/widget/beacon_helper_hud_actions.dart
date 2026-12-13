@@ -76,7 +76,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
     return const BeaconHelperHudActions();
   }
 
-  if (b.status == BeaconStatus.enoughHelp && !state.isHelpOffered) {
+  if (b.status == BeaconStatus.enoughHelp && state.canOfferHelp) {
     final primary = <BeaconHudActionSpec>[];
     if (onOfferHelp != null) {
       primary.add(
@@ -91,11 +91,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
     return BeaconHelperHudActions(primary: primary);
   }
 
-  final canOfferHelp =
-      openFamily &&
-      !state.isHelpOffered &&
-      b.allowsNewHelpOfferAsNonAuthor &&
-      onOfferHelp != null;
+  final canOfferHelp = state.canOfferHelp && onOfferHelp != null;
 
   if (canOfferHelp) {
     final out = <BeaconHudActionSpec>[
@@ -154,7 +150,8 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
   // once that offer exists (#751). The header passes these callbacks only
   // while [BeaconViewState.isHelpOffered] is false; the showcase always
   // passes them, so the gate lives here too.
-  if (!state.isHelpOffered &&
+  if (state.beaconContextLoaded &&
+      !state.isHelpOffered &&
       state.inboxStatus == InboxItemStatus.needsMe &&
       onWatch != null) {
     out.add(
@@ -165,7 +162,8 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
         filled: false,
       ),
     );
-  } else if (!state.isHelpOffered &&
+  } else if (state.beaconContextLoaded &&
+      !state.isHelpOffered &&
       state.inboxStatus == InboxItemStatus.watching &&
       onStopWatching != null) {
     out.add(

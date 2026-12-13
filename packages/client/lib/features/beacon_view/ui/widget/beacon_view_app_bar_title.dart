@@ -3,223 +3,156 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
+import 'package:tentura/domain/entity/beacon_schedule.dart';
+import 'package:tentura/features/capability/ui/widget/capability_requirement_tags.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
+import 'package:tentura/ui/util/beacon_location_actions.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
+import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 
-/// AppBar title: beacon identity tile, elided title, single-line anchor status.
-///
-/// Optional [onTap] makes the whole row (icon + title + status) a surface switch
-/// control; [tooltipMessage] explains the action (including when [onTap] is
-/// null but room access is unavailable).
-class BeaconViewAppBarTitle extends StatelessWidget {
-  const BeaconViewAppBarTitle({
+/// The Request identity, shared by the member detail and visitor showcase.
+class BeaconDetailHeader extends StatelessWidget {
+  const BeaconDetailHeader({
     required this.beacon,
     required this.phaseStatus,
-    required this.l10n,
-    this.showBeaconContent = true,
-    this.showStatus = true,
-    this.onTap,
-    this.tooltipMessage,
-    this.roomUnreadBadgeCount,
+    this.showAuthor = false,
+    this.onAuthorTap,
     super.key,
   });
 
   final Beacon beacon;
-
-  /// When false (loading / gated null), do not render beacon title or identity.
-  final bool showBeaconContent;
-
-  /// False when the status is shown by [BeaconViewStatusBottom] instead.
-  final bool showStatus;
-
-  /// Single-line operational status (dual-tone when slot2 is set).
   final BeaconPhaseStatusPresentation phaseStatus;
-
-  final L10n l10n;
-
-  /// Switch beacon surface (status ↔ room). Null ⇒ not interactive.
-  final VoidCallback? onTap;
-
-  /// Tooltip for switch affordance (shown even when [onTap] is null if set).
-  final String? tooltipMessage;
-
-  /// When non-null and positive, shows unread count on the title row (status
-  /// surface / room available).
-  final int? roomUnreadBadgeCount;
-
-  static const double _identitySize = 32;
+  final bool showAuthor;
+  final VoidCallback? onAuthorTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final statusLine = phaseStatus.statusLine;
-
-    if (!showBeaconContent) {
-      final label = l10n.beaconViewTitle;
-      return Semantics(
-        header: true,
-        label: label,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TenturaText.titleSmall(scheme.onSurface),
-        ),
-      );
-    }
-
-    final titleText = beacon.title.isEmpty
-        ? l10n.beaconViewTitle
-        : beacon.title;
-
-    // A hidden status must not be announced: on a phone the line stays out
-    // until the first-load gate reveals (#545).
-    final semanticsLabel = showStatus ? '$titleText. $statusLine' : titleText;
-
-    // A neutral tile is a placeholder, not identity: give its width to the
-    // title instead.
-    final showIdentity = beacon.identity is! BeaconIdentityNeutral;
-
-    Widget row = Row(
+    final l10n = L10n.of(context)!;
+    final tt = context.tt;
+    final metaStyle = TenturaText.bodySmall(tt.textMuted);
+    final tags = resolveCapabilityRequirementTags(beacon.needs);
+    final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
+    final title = beacon.title.isEmpty ? l10n.beaconViewTitle : beacon.title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (showIdentity) ...[
-          ExcludeSemantics(
-            child: BeaconIdentityTile(beacon: beacon, size: _identitySize),
-          ),
-          SizedBox(width: context.tt.iconTextGap),
-        ],
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                titleText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TenturaText.titleSmall(scheme.onSurface),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: tt.iconTextGap,
+          runSpacing: tt.tightGap,
+          children: [
+            TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
+            if (phaseStatus.slot2 case final cue?)
+              TenturaStatusText(
+                cue,
+                tone: phaseStatus.slot2Tone ?? phaseStatus.slot1Tone,
+                maxLines: null,
               ),
-              if (showStatus)
-                TenturaStatusLine(
-                  slot1: phaseStatus.slot1,
-                  slot2: phaseStatus.slot2,
-                  slot1Tone: phaseStatus.slot1Tone,
-                  slot2Tone: phaseStatus.slot2Tone,
+          ],
+        ),
+        SizedBox(height: tt.tightGap),
+        Row(
+          children: [
+            if (beacon.identity is! BeaconIdentityNeutral) ...[
+              ExcludeSemantics(
+                child: BeaconIdentityTile(
+                  beacon: beacon,
+                  size: tt.avatarSizeSmall,
+                ),
+              ),
+              SizedBox(width: tt.iconTextGap),
+            ],
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: TenturaText.detailTitle(context),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (showAuthor)
+          InkWell(
+            onTap: onAuthorTap,
+            borderRadius: BorderRadius.circular(tt.buttonRadius),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minHeight: kMinInteractiveDimension,
+              ),
+              child: Row(
+                children: [
+                  TenturaAvatar(
+                    profile: beacon.author,
+                    sizeBucket: TenturaAvatarSize.small,
+                  ),
+                  SizedBox(width: tt.avatarTextGap),
+                  Flexible(
+                    child: Text(
+                      beacon.author.shownName,
+                      style: TenturaText.bodySmall(tt.text),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (beacon.hasScheduleDates || hasPlace || tags.isNotEmpty) ...[
+          SizedBox(height: tt.tightGap),
+          Wrap(
+            spacing: TenturaSpacing.metaItemGap,
+            runSpacing: tt.tightGap,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (beacon.hasScheduleDates)
+                BeaconCardMetaItem(
+                  icon: Icons.event_outlined,
+                  wrapText: true,
+                  child: Text(
+                    formatScheduleSummary(
+                      beacon.startAt,
+                      beacon.endAt,
+                      deadlineDate: beacon.deadlineDate,
+                      l10n: l10n,
+                      now: DateTime.now(),
+                    ),
+                    style: metaStyle,
+                  ),
+                ),
+              if (hasPlace)
+                InkWell(
+                  onTap: () => showBeaconLocationActions(context, beacon),
+                  borderRadius: BorderRadius.circular(tt.buttonRadius),
+                  child: BeaconCardMetaItem(
+                    icon: Icons.location_on_outlined,
+                    wrapText: true,
+                    child: Text(
+                      beaconHudLocationDisplayLabel(beacon, l10n),
+                      style: metaStyle,
+                    ),
+                  ),
+                ),
+              if (tags.isNotEmpty)
+                CapabilityRequirementTags(
+                  tags: tags,
+                  showHeading: false,
+                  labelStyle: metaStyle,
                 ),
             ],
           ),
-        ),
+        ],
+        if (beacon.hasPicture) ...[
+          SizedBox(height: tt.rowGap),
+          BeaconImageGallery(beacon: beacon, collage: true),
+        ],
       ],
     );
-
-    if (onTap != null) {
-      row = Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: row,
-        ),
-      );
-    }
-
-    final unread = roomUnreadBadgeCount;
-    if (unread != null && unread > 0) {
-      row = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Expanded(child: row),
-          SizedBox(width: context.tt.iconTextGap),
-          TenturaCountBadge.neutral(
-            count: unread,
-          ),
-        ],
-      );
-    }
-
-    // Without a switch hint, the tooltip carries the full title the row
-    // may have elided.
-    final tip = tooltipMessage;
-    final hasTip = tip != null && tip.isNotEmpty;
-    row = Tooltip(
-      message: hasTip ? tip : titleText,
-      // The row's own label already reads the title.
-      excludeFromSemantics: !hasTip,
-      child: row,
-    );
-
-    return Semantics(
-      button: onTap != null,
-      label: semanticsLabel,
-      hint: onTap != null ? tooltipMessage : null,
-      child: row,
-    );
   }
-}
-
-/// The whole status line under the app-bar row, wrapped to as many lines as it
-/// needs, for a status too long for the one line beside the title (#486): the
-/// guidance at its end is never cut. The bar is a fixed-height widget, so the
-/// height is measured up front.
-class BeaconViewStatusBottom extends StatelessWidget
-    implements PreferredSizeWidget {
-  const BeaconViewStatusBottom._({
-    required this.phaseStatus,
-    required this.height,
-  });
-
-  /// The bottom for [phaseStatus], or null when it fits on the title's own
-  /// line and [BeaconViewAppBarTitle] keeps showing it.
-  static BeaconViewStatusBottom? maybeOf(
-    BuildContext context,
-    BeaconPhaseStatusPresentation phaseStatus,
-  ) {
-    final tt = context.tt;
-    final width = MediaQuery.sizeOf(context).width - 2 * tt.screenHPadding;
-    // Room beside the title: back, ⋮ and the identity tile with their gaps.
-    final titleSlot =
-        width -
-        3 * kMinInteractiveDimension -
-        BeaconViewAppBarTitle._identitySize -
-        3 * tt.iconTextGap;
-
-    (int lines, double height) measure(double maxWidth) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: phaseStatus.statusLine,
-          style: TenturaText.status(Theme.of(context).colorScheme.onSurface),
-        ),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: maxWidth);
-      final result = (painter.computeLineMetrics().length, painter.height);
-      painter.dispose();
-      return result;
-    }
-
-    if (measure(titleSlot).$1 == 1) return null;
-    return BeaconViewStatusBottom._(
-      phaseStatus: phaseStatus,
-      height: measure(width).$2,
-    );
-  }
-
-  final BeaconPhaseStatusPresentation phaseStatus;
-  final double height;
-
-  @override
-  Size get preferredSize => Size.fromHeight(height);
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: AlignmentDirectional.topStart,
-    child: TenturaStatusLine(
-      slot1: phaseStatus.slot1,
-      slot2: phaseStatus.slot2,
-      slot1Tone: phaseStatus.slot1Tone,
-      slot2Tone: phaseStatus.slot2Tone,
-      overflow: TextOverflow.visible,
-    ),
-  );
 }

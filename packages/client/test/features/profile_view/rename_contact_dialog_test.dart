@@ -192,6 +192,16 @@ void main() {
     await tester.enterText(_field, '😀');
     await tester.pumpAndSettle();
     expect(_dialogText('2/$kTitleMaxLength'), findsOneWidget);
+
+    // DSC-28 counts UTF-16 code units, not the Post composer's graphemes.
+    await tester.enterText(_field, 'Имя');
+    await tester.pumpAndSettle();
+    expect(_dialogText('3/$kTitleMaxLength'), findsOneWidget);
+    await tester.enterText(_field, 'Имя😀');
+    await tester.pumpAndSettle();
+    expect(_fieldValue(tester), 'Имя😀');
+    expect(_dialogText('5/$kTitleMaxLength'), findsOneWidget);
+    expect(_dialogText('4/$kTitleMaxLength'), findsNothing);
     await tester.enterText(_field, 'а' * (kTitleMaxLength + 2));
     await tester.pumpAndSettle();
     expect(_fieldValue(tester), 'а' * kTitleMaxLength);

@@ -27,3 +27,43 @@ People without an account can email [privacy@tentura.io](mailto:privacy@tentura.
    sharing internal IDs. After successful removal, you can reply:
 
    > We removed the matching entries that contained your information.
+
+## Registered account erasure
+
+1. Verify the requester's identity and confirm the exact Tentura account ID.
+   Before erasure, note any identifiers needed for the vendor cleanup below in
+   the restricted case record. Do not copy tokens or email addresses into command
+   output or general logs.
+2. On the admin host, load the deployed server's PostgreSQL settings and set
+   `POSTGRES_DBNAME` explicitly. From `packages/server`, preview the confirmed
+   account, then run erasure only after checking the ID and database:
+
+   ```sh
+   dart run bin/utils/erase_user.dart --user USER_ID --dry-run
+   dart run bin/utils/erase_user.dart --user USER_ID
+   ```
+
+   Replace `USER_ID` with the confirmed ID. The preview counts owned Requests
+   and Posts (`owned_beacons`), child commands, authored room attachments and
+   owned images without changing rows or storage. The execution uses the same
+   erasure as `userDelete` and queues object deletion durably. Keep the task
+   worker running with the correct object-storage configuration; check for
+   pending or failed image and private object cleanup before marking the
+   request complete. Media still referenced by surviving content is retained
+   by the existing cleanup rules.
+3. Record the result in the restricted operator log. If execution fails, resolve
+   the error and rerun for the same ID. `No matching account eligible for erasure.`
+   means the account is already absent or the ID or database is wrong; verify
+   which before closing the request. An absent account does not confirm that
+   storage or vendor cleanup has finished.
+4. Complete and record this manual vendor checklist:
+   - **Sentry**: Search the relevant projects for events or replays linked to the
+     account ID. Use the available deletion or redaction controls, or request
+     removal through vendor support. Record any residual retention.
+   - **Resend**: Look up the verified address in contacts and remove matching
+     entries. Review retained email activity for the address and request removal
+     through vendor support where it is not available in the dashboard.
+   - **FCM** (Firebase Cloud Messaging): Verify the account's registration rows
+     are gone, remove any account-specific topic subscriptions, and have reachable
+     installations delete their old registration tokens. Check vendor retention
+     for any remaining delivery records.

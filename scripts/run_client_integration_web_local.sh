@@ -25,8 +25,8 @@
 #            listens on :9443 and stops it on exit; `/` is served from a page
 #            it renders from web/index.html. A Caddy that is already running
 #            is reused only if it serves the app (not the landing) at `/` —
-#            start it with the two variables above. Needs `caddy` on PATH and
-#            Caddy's local CA trusted (./scripts/trust-caddy-local-ca.sh). The
+#            start it with the two variables above and trust its local CA
+#            (./scripts/trust-caddy-local-ca.sh). Needs `caddy` on PATH. The
 #            plain dev-server path does not work for --wasm: the QA bootstrap
 #            POST to /_qa/ returns 404 there.
 #
@@ -325,11 +325,17 @@ if [[ "$WASM_MODE" == "1" ]]; then
     log "reusing the Caddy already on :$CADDY_PORT (it must run with LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT)"
   fi
   # Before flutter drive runs, `/` is the only app path that answers: it must
-  # be the app page (not the landing, i.e. root split off) with COOP/COEP, over
-  # a TLS certificate this machine trusts.
+  # be the app page (not the landing, i.e. root split off) with COOP/COEP.
+  # Verify against the runner-started Caddy's local CA without installing it
+  # system-wide (which requires sudo). Reused servers use normal curl trust.
+  caddy_ca_args=()
+  caddy_root="${XDG_DATA_HOME:-$HOME/.local/share}/caddy/pki/authorities/local/root.crt"
+  if [[ -n "$STARTED_CADDY" && -r "$caddy_root" ]]; then
+    caddy_ca_args=(--cacert "$caddy_root")
+  fi
   root_ok=0
   for _ in $(seq 1 15); do
-    if capture_step bash -c 'exec curl "$@" 2>&1' bash -sS -m 5 -D - "$CADDY_ORIGIN/"; then
+    if capture_step bash -c 'exec curl "$@" 2>&1' bash -sS -m 5 -D - "${caddy_ca_args[@]}" "$CADDY_ORIGIN/"; then
       root_ok=1
       break
     fi

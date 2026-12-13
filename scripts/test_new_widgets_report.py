@@ -302,6 +302,34 @@ class NewWidgetsReportTest(unittest.TestCase):
         extra = self.run_reuse_gate(base, base)
         self.assertEqual(extra.returncode, 1, extra.stdout + extra.stderr)
 
+    def test_strict_gate_accepts_only_the_complete_request_header_replacement(self):
+        widgets = f"{CLIENT_LIB}/features/beacon_view/ui/widget"
+        header = f"{widgets}/beacon_view_app_bar_title.dart"
+        showcase = f"{widgets}/beacon_showcase_surface.dart"
+        screen = "class BeaconShowcaseSurface extends StatelessWidget {}\n"
+        self.write(header, "class BeaconViewAppBarTitle extends StatelessWidget {}\n"
+                   "class BeaconViewStatusBottom extends StatelessWidget {}\n")
+        self.write(showcase, screen + "class _AuthorAndStatus extends StatelessWidget {}\n"
+                   "class _ShowcaseFacts extends StatelessWidget {}\n"
+                   "class _FactRow extends StatelessWidget {}\n")
+        self.commit("Baseline Request title and showcase widgets")
+        base = self.git("rev-parse", "HEAD").strip()
+
+        self.write(header, "class BeaconDetailHeader extends StatelessWidget {}\n")
+        incomplete = self.run_reuse_gate(base, base)
+        self.assertEqual(incomplete.returncode, 1, incomplete.stdout + incomplete.stderr)
+
+        self.write(showcase, screen)
+        complete = self.run_reuse_gate(base, base)
+        self.assertEqual(complete.returncode, 0, complete.stdout + complete.stderr)
+        self.entries(self.section(complete.stdout, "added"),
+                     ("BeaconDetailHeader", header, 1))
+
+        self.add_foo_header()
+        self.git("add", FOO_HEADER)
+        extra = self.run_reuse_gate(base, base)
+        self.assertEqual(extra.returncode, 1, extra.stdout + extra.stderr)
+
     def start_lane_task(self):
         self.git("switch", "--quiet", "-C", "lane-client")
         self.git("branch", "--force", "main", self.base)
