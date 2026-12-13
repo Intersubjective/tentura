@@ -57,30 +57,32 @@ Future<void> main() async {
       expect(f.storage.objects.keys, isNot(contains(key)));
     });
 
-    test('keeps a photo readable from another account’s message', () async {
-      final photo = await f.sendPhoto();
-      final imageId = photo.imageId!;
-      final key = originalRoomPhotoKey(imageId);
-      final keptMessageId = await f.referencePhoto(imageId);
-      expect(await f.storage.getObject(key), roomPhotoBytes);
+    test(
+      'removes the erased owner’s photo from another account’s message',
+      () async {
+        final photo = await f.sendPhoto();
+        final imageId = photo.imageId!;
+        final key = originalRoomPhotoKey(imageId);
+        final keptMessageId = await f.referencePhoto(imageId);
+        expect(await f.storage.getObject(key), roomPhotoBytes);
 
-      await f.eraseAndCollect([photo.messageId]);
+        await f.eraseAndCollect([photo.messageId]);
 
-      expect(await f.rooms.getRoomMessageById(keptMessageId), isNotNull);
-      final kept = await f.rooms.getRoomMessageAttachmentById(
-        sharedPhotoAttachmentId,
-      );
-      expect(
-        kept?.imageId,
-        imageId,
-        reason: 'The surviving photo link must remain intact',
-      );
-      expect(await f.images.get(id: kept!.imageId!), roomPhotoBytes);
-      expect(await f.storage.getObject(key), roomPhotoBytes);
-    });
+        expect(await f.rooms.getRoomMessageById(keptMessageId), isNotNull);
+        expect(
+          (await f.rooms.getRoomMessageAttachmentById(
+            sharedPhotoAttachmentId,
+          ))?.imageId,
+          isNull,
+          reason: 'The surviving message keeps its attachment, now empty',
+        );
+        expect(await f.imageRow(imageId), isNull);
+        expect(f.storage.objects.keys, isNot(contains(key)));
+      },
+    );
 
     test(
-      'keeps a shared photo whose own message was deleted before erasure',
+      'removes a shared photo whose own message was deleted before erasure',
       () async {
         final photo = await f.sendPhoto();
         final imageId = photo.imageId!;
@@ -99,17 +101,16 @@ Future<void> main() async {
           (await f.rooms.getRoomMessageAttachmentById(
             sharedPhotoAttachmentId,
           ))?.imageId,
-          imageId,
-          reason: 'The surviving photo link must remain intact',
+          isNull,
+          reason: 'The surviving message keeps its attachment, now empty',
         );
-        expect(await f.imageRow(imageId), (retained: true, ownerId: null));
-        expect(await f.images.get(id: imageId), roomPhotoBytes);
-        expect(await f.storage.getObject(key), roomPhotoBytes);
+        expect(await f.imageRow(imageId), isNull);
+        expect(f.storage.objects.keys, isNot(contains(key)));
       },
     );
 
     test(
-      'keeps a Fact photo whose source message was deleted before erasure',
+      'removes a Fact photo whose source message was deleted before erasure',
       () async {
         final photo = await f.sendPhoto();
         final imageId = photo.imageId!;
@@ -123,9 +124,8 @@ Future<void> main() async {
 
         await f.eraseAndCollect(const []);
 
-        expect(await f.imageRow(imageId), (retained: true, ownerId: null));
-        expect(await f.images.get(id: imageId), roomPhotoBytes);
-        expect(await f.storage.getObject(key), roomPhotoBytes);
+        expect(await f.imageRow(imageId), isNull);
+        expect(f.storage.objects.keys, isNot(contains(key)));
       },
     );
 
