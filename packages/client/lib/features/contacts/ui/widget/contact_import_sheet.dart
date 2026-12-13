@@ -256,6 +256,8 @@ class _ContactRow extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final statusStyle = Theme.of(context).textTheme.bodySmall;
     final outcomeMessage = switch (row.outcome) {
+      // Nothing was checked for a person already on the map.
+      PhantomImportCreated(alreadyExisted: true) => null,
       PhantomImportCreated(alreadyOnTentura: true) =>
         l10n.contactImportAlreadyOnTentura,
       PhantomImportCreated(alreadyOnTentura: null)
