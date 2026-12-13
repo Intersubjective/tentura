@@ -1,0 +1,12 @@
+diff --git a/lib/_engine/engine/semantics/semantics.dart b/lib/_engine/engine/semantics/semantics.dart
+--- a/lib/_engine/engine/semantics/semantics.dart
++++ b/lib/_engine/engine/semantics/semantics.dart
+@@ -2688,7 +2688,7 @@
+         'SemanticsNode created at the time this method was called.',
+       );
+ 
+-      child!._visitDepthFirstInTraversalOrder(searchSubtree);
++      child!._visitDepthFirstInTraversalOrderCanSkipSubtree(searchSubtree);
+     }
+ 
+     return;

@@ -6,6 +6,8 @@
 !lib/
 !packages/
 !scripts/flutter_patches/flutter-195316-flush-semantics.patch
+!scripts/flutter_patches/flutter-web-semantics-detachment.patch
+!scripts/flutter_patches/rebuild-web-semantics.sh
 
 # Exclude local state and generated outputs from the workspace packages.
 **/.alloy

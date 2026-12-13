@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:web/web.dart' as web;
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart'
@@ -215,7 +216,8 @@ Future<void> _expectReview(
   Element desk,
   String quote,
 ) async {
-  await pumpUntilVisible(tester, _review(request));
+  final review = _review(request);
+  await pumpUntilVisible(tester, review);
   _expectSameDesk(tester, desk);
   expect(_needsYou, findsOneWidget);
   expect(_card(request), findsOneWidget);
@@ -223,6 +225,20 @@ Future<void> _expectReview(
   expect(
     find.descendant(of: _card(request), matching: find.byType(FilledButton)),
     findsOneWidget,
+  );
+
+  // Check the browser tree, not just the painted widget. Keep semantics on
+  // while live updates move the card between sections.
+  await tester.ensureVisible(review);
+  await pumpBounded(tester);
+  final node = tester.getSemantics(review);
+  final button = web.document.getElementById('flt-semantic-node-${node.id}');
+  expect(button, isNotNull, reason: 'Chrome exposes the live Review offer CTA');
+  expect(button!.getAttribute('role'), 'button');
+  expect(button.closest('[aria-hidden="true"]'), isNull);
+  expect(
+    button.getAttribute('aria-label') ?? button.textContent,
+    'Review offer',
   );
 }
 
@@ -269,9 +285,6 @@ List<int> _liveDecisionCounts(Element desk, List<String> ids) {
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  // These journeys verify realtime UI behavior through widgets, not the
-  // browser accessibility tree.
-
   testWidgets('a first offer appears on the open desk; a chat ask leaves '
       'decision badges and desk membership unchanged', (tester) async {
     final request = await _setUpRequest(tester);
@@ -317,6 +330,15 @@ void main() {
     await tapAndSettle(tester, find.text(batonRequest.title));
     await pumpUntilVisible(tester, people);
     final batonPeopleBefore = _countLabels(tester, people);
+    // In the desktop split the People tab can render before the composer,
+    // and there is no separate Chat tab. Wait for either layout's entry point.
+    final composer = find.byKey(TestIds.key(TestIds.roomMessageInput));
+    final chatTab = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+    await pumpUntil(
+      tester,
+      () => finderHasMatch(composer) || finderHasMatch(chatTab),
+      label: 'Chat composer or tab on the baton Request',
+    );
     await enterChatIfNeeded(tester);
 
     const ask = 'Who can pick up the soil?';
@@ -386,7 +408,7 @@ void main() {
       label: 'People badge after returning to the Request',
     );
     expect(_countLabels(tester, people), peopleBefore);
-  }, semanticsEnabled: false);
+  });
 
   testWidgets('a resolved standby and withdrawal stay parked until a fresh '
       'offer arrives on the open desk', (tester) async {
@@ -474,5 +496,5 @@ void main() {
       findsOneWidget,
     );
     expect(_quote(request, standby), findsNothing);
-  }, semanticsEnabled: false);
+  });
 }
