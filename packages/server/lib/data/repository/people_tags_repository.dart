@@ -12,7 +12,9 @@ import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart'
     show
+        kPersonTagColors,
         kPersonTagMaxMembers,
+        kPersonTagMaxTags,
         kPersonTagSourceFromAutoTag,
         kPersonTagSourceFromRequest,
         kPersonTagSourceInherited,
@@ -23,9 +25,6 @@ import '../database/tentura_db.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
-
-const _maxTags = 50;
-const _colors = 8;
 
 /// The two-way block test of `block_hides`, as an anti-join on a member row.
 const _notBlockedSql = r'''
@@ -177,19 +176,12 @@ SELECT $1::text, $2::text, p, $4::int FROM unnest($3::text[]) AS p
       final tags = await _list(ownerId);
       final current = _find(tags, id);
       if (name != null) await _checkNameFree(ownerId, name, exceptId: id);
-      await _database.customStatement(
-        r'''
-UPDATE public.person_tag
-   SET name = $3, glyph = $4, color = $5, updated_at = now()
- WHERE owner_id = $1 AND id = $2
-''',
-        [
-          ownerId,
-          id,
-          name ?? current.name,
-          glyph ?? current.glyph,
-          color ?? current.color,
-        ],
+      await _writeTagFields(
+        ownerId,
+        id,
+        name ?? current.name,
+        glyph ?? current.glyph,
+        color ?? current.color,
       );
       if (ord != null) {
         final ids = [for (final t in tags) t.id]
@@ -218,20 +210,7 @@ UPDATE public.person_tag
     run: (_) async {
       final tags = await _list(ownerId, withCounts: true);
       final tag = _find(tags, id);
-      final members = await _database
-          .customSelect(
-            r'''
-SELECT false AS is_phantom, person_id AS id, membership_id::text AS membership_id,
-       source
-  FROM public.person_tag_member WHERE tag_id = $1
-UNION ALL
-SELECT true, phantom_id, membership_id::text, source
-  FROM public.phantom_tag_member WHERE tag_id = $1
-ORDER BY is_phantom, id
-''',
-            variables: [Variable.withString(id)],
-          )
-          .get();
+      final snapshot = await _snapshot(tag);
       await _database.customStatement(
         r'DELETE FROM public.person_tag WHERE owner_id = $1 AND id = $2',
         [ownerId, id],
@@ -240,20 +219,7 @@ ORDER BY is_phantom, id
         for (final t in tags)
           if (t.id != id) t.id,
       ]);
-      return PersonTagSnapshot(
-        tag: tag,
-        members: [
-          for (final member in members)
-            PersonTagSnapshotMember(
-              kind: member.read<bool>('is_phantom')
-                  ? PersonTagSnapshotMemberKind.phantom
-                  : PersonTagSnapshotMemberKind.person,
-              id: member.read<String>('id'),
-              membershipId: member.read<String>('membership_id'),
-              source: member.read<int>('source'),
-            ),
-        ],
-      );
+      return snapshot;
     },
     encode: (s) => {...s.toJson(), 'tag': s.tag.toGraphQL()},
   );
@@ -300,55 +266,7 @@ ORDER BY is_phantom, id
       )) {
         await _lockStepHook?.pause(LockStepHook.tagRestoreBeforeMemberFk);
       }
-      for (final kind in PersonTagSnapshotMemberKind.values) {
-        final members = snapshot.members.where((member) => member.kind == kind);
-        if (members.isEmpty) continue;
-        await _database.customStatement(
-          switch (kind) {
-            PersonTagSnapshotMemberKind.person =>
-              r'''
-INSERT INTO public.person_tag_member
-       (tag_id, owner_id, person_id, source, membership_id)
-SELECT $1, $2, u.id, m.source, m.membership_id::uuid
-  FROM unnest($3::text[], $4::smallint[], $5::text[]) WITH ORDINALITY
-       AS m(id, source, membership_id, snapshot_order)
-  JOIN public."user" u ON u.id = m.id
- WHERE u.id <> $2
- ORDER BY m.snapshot_order
-   -- Recheck the parent after a concurrent delete before inserting the FK.
-   FOR KEY SHARE OF u
-ON CONFLICT DO NOTHING
-''',
-            PersonTagSnapshotMemberKind.phantom =>
-              r'''
-INSERT INTO public.phantom_tag_member
-       (tag_id, owner_id, phantom_id, source, membership_id)
-SELECT $1, $2, p.id, m.source, m.membership_id::uuid
-  FROM unnest($3::text[], $4::smallint[], $5::text[]) WITH ORDINALITY
-       AS m(id, source, membership_id, snapshot_order)
-  JOIN public.phantom p ON p.id = m.id
- WHERE p.owner_id = $2
-   AND (p.merged_at IS NULL OR p.merged_user_id IS NOT NULL
-        OR p.current_merge_id IS NOT NULL)
- ORDER BY m.snapshot_order
-ON CONFLICT DO NOTHING
-''',
-          },
-          [
-            snapshot.tag.id,
-            ownerId,
-            TypedValue(Type.textArray, [
-              for (final member in members) member.id,
-            ]),
-            TypedValue(Type.smallIntegerArray, [
-              for (final member in members) member.source,
-            ]),
-            TypedValue(Type.textArray, [
-              for (final member in members) member.membershipId,
-            ]),
-          ],
-        );
-      }
+      await _restoreMembers(ownerId, snapshot);
       await requirePersonTagCapacity(_database, ownerId, [snapshot.tag.id]);
       final ids = [for (final t in tags) t.id]
         ..insert(position - 1, snapshot.tag.id);
@@ -359,6 +277,234 @@ ON CONFLICT DO NOTHING
     },
     encode: (t) => t.toJson(),
   );
+
+  @override
+  Future<T> withApplyUndo<T>({
+    required String ownerId,
+    required Set<String> existingIds,
+    required Future<AppliedTagIds> Function() write,
+    required Future<T> Function(String handle, AppliedTagIds ids) complete,
+  }) => _ownerGraph.run({ownerId}, ownerId, (_) async {
+    await _ensureRevision(ownerId);
+    final revision = await _lockRevision(ownerId);
+    final tags = await _list(ownerId);
+    final before = [
+      for (final id in existingIds) (await _snapshot(_find(tags, id))).toJson(),
+    ];
+    final ids = await write();
+    final stored = await _database
+        .customSelect(
+          r'''
+INSERT INTO public.person_tag_apply_undo
+       (owner_id, after_revision, snapshot, created_ids)
+VALUES ($1, $2, $3::jsonb, $4::text[])
+RETURNING id::text AS handle
+''',
+          variables: [
+            Variable.withString(ownerId),
+            // Tag changes publish exactly one revision at commit.
+            Variable.withInt(revision + 1),
+            Variable.withString(jsonEncode(before)),
+            Variable(TypedValue(Type.textArray, ids.created)),
+          ],
+        )
+        .getSingle();
+    return complete(stored.read<String>('handle'), ids);
+  });
+
+  @override
+  Future<PersonTag> restoreApply({
+    required String ownerId,
+    required String handle,
+    required String clientOpId,
+    required String fingerprint,
+  }) => _idempotent(
+    ownerId,
+    clientOpId,
+    fingerprint,
+    decode: PersonTag.fromJson,
+    run: (_) async {
+      final stored = await _database
+          .customSelect(
+            r'''
+SELECT after_revision, snapshot::text AS snapshot, created_ids
+FROM public.person_tag_apply_undo WHERE owner_id = $1 AND id = $2::uuid
+''',
+            variables: [
+              Variable.withString(ownerId),
+              Variable.withString(handle),
+            ],
+          )
+          .getSingleOrNull();
+      // Do not overwrite any tag state written after this assistant edit.
+      if (stored == null ||
+          await _lockRevision(ownerId) != stored.read<int>('after_revision')) {
+        throw PeopleTagsException(
+          peopleTagsCode: PeopleTagsExceptionCode.snapshotNotFound,
+        );
+      }
+      final saved = jsonDecode(stored.read<String>('snapshot'));
+      if (saved is! List<Object?>) throw StateError('Invalid stored tag undo');
+      final before = [
+        for (final entry in saved)
+          PersonTagSnapshot.fromJson(entry, stored: true),
+      ];
+      final created = stored.read<List<Object?>>('created_ids').cast<String>();
+      // For a creation-only undo the existing mutation's non-null result
+      // describes one of the removed tags, not a tag re-created by undo.
+      final receipt = before.isNotEmpty
+          ? before.first.tag
+          : _find(await _list(ownerId), created.first);
+      if (created.isNotEmpty) {
+        await _database.customStatement(
+          r'DELETE FROM public.person_tag WHERE owner_id = $1 AND id = ANY($2::text[])',
+          [ownerId, TypedValue(Type.textArray, created)],
+        );
+      }
+      // Reverse edits in write order so names freed by a later edit are
+      // available before an earlier tag takes its old name back.
+      for (final snapshot in before.reversed) {
+        final tag = snapshot.tag;
+        await _writeTagFields(ownerId, tag.id, tag.name, tag.glyph, tag.color);
+        for (final kind in PersonTagSnapshotMemberKind.values) {
+          final table = switch (kind) {
+            PersonTagSnapshotMemberKind.person => 'person_tag_member',
+            PersonTagSnapshotMemberKind.phantom => 'phantom_tag_member',
+          };
+          await _database.customStatement(
+            'DELETE FROM public.$table '
+            r'WHERE owner_id = $1 AND tag_id = $2 AND NOT (membership_id = ANY($3::text[]::uuid[]))',
+            [
+              ownerId,
+              tag.id,
+              TypedValue(Type.textArray, [
+                for (final member in snapshot.members)
+                  if (member.kind == kind) member.membershipId,
+              ]),
+            ],
+          );
+        }
+        await _restoreMembers(ownerId, snapshot);
+      }
+      await _database.customStatement(
+        r'DELETE FROM public.person_tag_apply_undo WHERE owner_id = $1 AND id = $2::uuid',
+        [ownerId, handle],
+      );
+      return receipt;
+    },
+    encode: (tag) => tag.toGraphQL(),
+  );
+
+  Future<int> _lockRevision(String ownerId) async =>
+      (await _database
+              .customSelect(
+                r'SELECT revision FROM public.person_tag_revision WHERE owner_id = $1 FOR UPDATE',
+                variables: [Variable.withString(ownerId)],
+              )
+              .getSingle())
+          .read<int>('revision');
+
+  Future<void> _writeTagFields(
+    String ownerId,
+    String id,
+    String name,
+    String glyph,
+    int color,
+  ) => _database.customStatement(
+    r'''
+UPDATE public.person_tag
+   SET name = $3, glyph = $4, color = $5, updated_at = now()
+ WHERE owner_id = $1 AND id = $2
+''',
+    [ownerId, id, name, glyph, color],
+  );
+
+  Future<PersonTagSnapshot> _snapshot(PersonTag tag) async {
+    final id = tag.id;
+    final members = await _database
+        .customSelect(
+          r'''
+SELECT false AS is_phantom, person_id AS id, membership_id::text AS membership_id,
+     source
+FROM public.person_tag_member WHERE tag_id = $1
+UNION ALL
+SELECT true, phantom_id, membership_id::text, source
+FROM public.phantom_tag_member WHERE tag_id = $1
+ORDER BY is_phantom, id
+''',
+          variables: [Variable.withString(id)],
+        )
+        .get();
+    return PersonTagSnapshot(
+      tag: tag,
+      members: [
+        for (final member in members)
+          PersonTagSnapshotMember(
+            kind: member.read<bool>('is_phantom')
+                ? PersonTagSnapshotMemberKind.phantom
+                : PersonTagSnapshotMemberKind.person,
+            id: member.read<String>('id'),
+            membershipId: member.read<String>('membership_id'),
+            source: member.read<int>('source'),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _restoreMembers(
+    String ownerId,
+    PersonTagSnapshot snapshot,
+  ) async {
+    for (final kind in PersonTagSnapshotMemberKind.values) {
+      final members = snapshot.members.where((member) => member.kind == kind);
+      if (members.isEmpty) continue;
+      await _database.customStatement(
+        switch (kind) {
+          PersonTagSnapshotMemberKind.person =>
+            r'''
+INSERT INTO public.person_tag_member
+     (tag_id, owner_id, person_id, source, membership_id)
+SELECT $1, $2, u.id, m.source, m.membership_id::uuid
+FROM unnest($3::text[], $4::smallint[], $5::text[]) WITH ORDINALITY
+     AS m(id, source, membership_id, snapshot_order)
+JOIN public."user" u ON u.id = m.id
+ WHERE u.id <> $2
+ ORDER BY m.snapshot_order
+ -- Recheck the parent after a concurrent delete before inserting the FK.
+ FOR KEY SHARE OF u
+ON CONFLICT DO NOTHING
+''',
+          PersonTagSnapshotMemberKind.phantom =>
+            r'''
+INSERT INTO public.phantom_tag_member
+     (tag_id, owner_id, phantom_id, source, membership_id)
+SELECT $1, $2, p.id, m.source, m.membership_id::uuid
+FROM unnest($3::text[], $4::smallint[], $5::text[]) WITH ORDINALITY
+     AS m(id, source, membership_id, snapshot_order)
+JOIN public.phantom p ON p.id = m.id
+ WHERE p.owner_id = $2
+ AND (p.merged_at IS NULL OR p.merged_user_id IS NOT NULL
+      OR p.current_merge_id IS NOT NULL)
+ ORDER BY m.snapshot_order
+ON CONFLICT DO NOTHING
+''',
+        },
+        [
+          snapshot.tag.id,
+          ownerId,
+          TypedValue(Type.textArray, [
+            for (final member in members) member.id,
+          ]),
+          TypedValue(Type.smallIntegerArray, [
+            for (final member in members) member.source,
+          ]),
+          TypedValue(Type.textArray, [
+            for (final member in members) member.membershipId,
+          ]),
+        ],
+      );
+    }
+  }
 
   @override
   Future<void> applyMembers({
@@ -1005,7 +1151,7 @@ SELECT p AS person_id FROM unnest($2::text[]) AS m(p)
   }
 
   void _checkRoom(List<PersonTag> tags) {
-    if (tags.length >= _maxTags) {
+    if (tags.length >= kPersonTagMaxTags) {
       throw PeopleTagsException(
         peopleTagsCode: PeopleTagsExceptionCode.tagLimitReached,
       );
@@ -1021,7 +1167,7 @@ SELECT p AS person_id FROM unnest($2::text[]) AS m(p)
     id: generateId('PT'),
     name: name,
     glyph: glyph,
-    color: color ?? tags.length % _colors,
+    color: color ?? tags.length % kPersonTagColors,
     ord: tags.length + 1,
   );
 
@@ -1057,14 +1203,16 @@ VALUES ($1, $2, $3, $4, $5, $6)
 ''',
       [tag.id, ownerId, tag.name, tag.glyph, tag.color, tag.ord],
     );
-    await _database.customStatement(
-      r'''
+    await _ensureRevision(ownerId);
+  }
+
+  Future<void> _ensureRevision(String ownerId) => _database.customStatement(
+    r'''
 INSERT INTO public.person_tag_revision (owner_id) VALUES ($1)
 ON CONFLICT (owner_id) DO NOTHING
 ''',
-      [ownerId],
-    );
-  }
+    [ownerId],
+  );
 
   /// Dense `ord` 1..n following [orderedIds].
   Future<void> _writeOrder(String ownerId, List<String> orderedIds) async {

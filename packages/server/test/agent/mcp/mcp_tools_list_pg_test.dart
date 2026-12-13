@@ -176,6 +176,34 @@ Future<void> main() {
         },
       );
 
+      test('advertises tag editing only with people.write', () async {
+        const name = 'tentura_tags_apply';
+        final harness = fixture();
+        final writer = (await harness.issue(scopes: ['people.write'])).access;
+        final reader = (await harness.issue(scopes: ['tentura.read'])).access;
+        final probe = createMcpProbe(
+          harness.oauth.api,
+          Uri.parse(harness.oauth.origin),
+          requestContext: const {},
+        );
+        final tools = listedMcpTools(await listMcpTools(probe, writer));
+        expect(tools.where((tool) => tool['name'] == name), [
+          containsPair(
+            'securitySchemes',
+            contains(
+              allOf(
+                containsPair('type', 'oauth2'),
+                containsPair('scopes', ['people.write']),
+              ),
+            ),
+          ),
+        ]);
+        expect(
+          listedMcpToolNames(await listMcpTools(probe, reader)),
+          isNot(contains(name)),
+        );
+      });
+
       group('People and Field tool discovery', () {
         test(
           'advertises People and Field tools as private read-only operations',

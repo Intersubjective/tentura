@@ -1,4 +1,7 @@
 import 'package:tentura_server/domain/entity/person_tag.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
+import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 
 import '../custom_types.dart';
@@ -21,6 +24,7 @@ final class MutationPeopleTags extends GqlNodeBase {
   static final _fromBeaconId = InputFieldString(fieldName: 'fromBeaconId');
   static final _showInFilters = InputFieldBool(fieldName: 'showInFilters');
   static final _outcome = InputFieldString(fieldName: 'outcome');
+  static final _undoHandle = InputFieldString(fieldName: 'undoHandle');
   static final _clientOpId = InputFieldString(fieldName: 'clientOpId');
 
   static final _ops = GraphQLFieldInput(
@@ -30,7 +34,8 @@ final class MutationPeopleTags extends GqlNodeBase {
 
   static final _snapshot = GraphQLFieldInput(
     'snapshot',
-    gqlInputPersonTagSnapshot.nonNullable(),
+    gqlInputPersonTagSnapshot,
+    defaultsToNull: true,
   );
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
@@ -105,12 +110,31 @@ final class MutationPeopleTags extends GqlNodeBase {
       GraphQLObjectField(
         'personTagRestore',
         gqlTypePersonTag.nonNullable(),
-        arguments: [_snapshot, _clientOpId.field],
-        resolve: (_, args) async => (await _case.restore(
-          ownerId: getCredentials(args).sub,
-          snapshot: PersonTagSnapshot.fromJson(args[_snapshot.name]),
-          clientOpId: _clientOpId.fromArgsNonNullable(args),
-        )).toGraphQL(),
+        arguments: [_snapshot, _undoHandle.fieldNullable, _clientOpId.field],
+        resolve: (_, args) async {
+          final owner = getCredentials(args).sub;
+          final op = _clientOpId.fromArgsNonNullable(args);
+          final snapshot = args[_snapshot.name];
+          final handle = _undoHandle.fromArgs(args);
+          if ((snapshot == null) == (handle == null)) {
+            throw PeopleTagsException(
+              peopleTagsCode: PeopleTagsExceptionCode.invalidTag,
+            );
+          }
+          final tag = handle != null
+              ? await _case.restoreByHandle(
+                  repository: GetIt.I<ScopedPeopleTagsRepositoryPort>(),
+                  ownerId: owner,
+                  handle: handle,
+                  clientOpId: op,
+                )
+              : await _case.restore(
+                  ownerId: owner,
+                  snapshot: PersonTagSnapshot.fromJson(snapshot),
+                  clientOpId: op,
+                );
+          return tag.toGraphQL();
+        },
       );
 
   GraphQLObjectField<dynamic, dynamic> get personTagMembersApply =>
