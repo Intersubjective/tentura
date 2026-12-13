@@ -20,6 +20,7 @@ import 'package:tentura_server/data/repository/dev_participant_blocked_repositor
 import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
 import 'package:tentura_server/data/repository/notification_outbox_repository.dart';
 import 'package:tentura_server/data/service/email/qa_email_sink.dart';
+import 'package:tentura_server/data/service/guarded_fetcher.dart';
 import 'package:tentura_server/domain/notification/notification_identity.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
@@ -32,6 +33,7 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/notification_preference_repository_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
@@ -564,8 +566,10 @@ class RootRouter {
               GetIt.I<PhantomCase>(),
               GetIt.I<ContactCase>(),
               GetIt.I<PersonNoteCase>(),
+              GetIt.I<PrivateAvatarRepositoryPort>(),
             ),
             operations,
+            GetIt.I.maybeGet<GuardedFetcher>() ?? GuardedFetcher(),
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
