@@ -869,9 +869,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         color: Theme.of(context).colorScheme.surface,
         border: Border(bottom: BorderSide(color: tt.borderSubtle)),
       ),
-      // Edge to edge, like a Material tab bar (#609): on a 360 dp phone the
-      // screen padding left a quarter too narrow for «Обсуждение», and the
-      // whole row fell back to icons only.
+      // Give the localized tab labels the full pane width.
       child: BeaconSurfaceTabs(
         isSplit: isSplit,
         selectedSurface: shownSurface,
@@ -982,6 +980,14 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                 shownSurface: shownSurface,
               ),
               Expanded(
+                // The active body is remounted on a tab switch. Let its
+                // nested scroll position save and restore by Request and tab.
+                key: switch (shownSurface) {
+                  BeaconSurface.now || BeaconSurface.people => PageStorageKey(
+                    (beaconState.beacon.id, shownSurface),
+                  ),
+                  BeaconSurface.plan || BeaconSurface.room => null,
+                },
                 child: _buildSelectedSurface(
                   beaconViewCubit: beaconViewCubit,
                   screenCubit: screenCubit,

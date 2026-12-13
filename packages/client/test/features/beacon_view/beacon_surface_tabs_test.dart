@@ -31,6 +31,7 @@ import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
+import 'beacon_view_screen_harness.dart';
 import 'help_offer_author_seen_test_support.dart'
     show AuthorSeenHarness, kAuthor, pendingOfferRow;
 
@@ -178,110 +179,219 @@ Widget _harness({
 }
 
 void main() {
-  testWidgets('People badge and YOU cue agree on actionable offers', (
+  testWidgets('four text-only tabs distinguish offers from unread messages', (
     tester,
   ) async {
     final l10n = lookupL10n(const Locale('en'));
-    final reviewOne = l10n.beaconHudYouAuthorReview(1);
-    final base = _beaconState(
-      unanswered: 1,
-    ).copyWith(load: BeaconViewLoad.ready);
-    final offer = base.helpOffers.single;
-    final backup = offer.copyWith(offerKind: 1);
-    final scenarios = <(String, BeaconStatus, TimelineHelpOffer, Profile, int)>[
-      ('ordinary pending', BeaconStatus.open, offer, base.myProfile, 1),
-      ('Open backup', BeaconStatus.open, backup, base.myProfile, 1),
-      (
-        'Needs more help backup',
-        BeaconStatus.needsMoreHelp,
-        backup,
-        base.myProfile,
-        1,
-      ),
-      (
-        'Enough help backup',
-        BeaconStatus.enoughHelp,
-        backup,
-        base.myProfile,
-        0,
-      ),
-      (
-        'withdrawn',
-        BeaconStatus.open,
-        offer.copyWith(isWithdrawn: true),
-        base.myProfile,
-        0,
-      ),
-      (
-        'resolved',
-        BeaconStatus.open,
-        offer.copyWith(coordinationResponse: CoordinationResponseType.useful),
-        base.myProfile,
-        0,
-      ),
-      (
-        'admitted',
-        BeaconStatus.open,
-        offer.copyWith(roomAccess: RoomAccessBits.admitted),
-        base.myProfile,
-        0,
-      ),
-      (
-        'viewer cannot act',
-        BeaconStatus.open,
-        offer,
-        const Profile(id: 'another-viewer'),
-        0,
-      ),
-    ];
-    final actual = <String, (List<String?>, bool)>{};
-    for (final (label, status, offer, viewer, _) in scenarios) {
-      final state = base.copyWith(
-        beacon: base.beacon.copyWith(status: status),
-        myProfile: viewer,
-        helpOffers: [offer],
-        pendingBackupOfferers: offer.isBackup ? {offer.user.id} : const {},
-      );
-      final cubit = _StaticBeaconViewCubit(state);
-      addTearDown(cubit.close);
-      await tester.pumpWidget(
-        _harness(
-          width: 720,
-          beaconCubit: cubit,
-          threadsState: _threadsState(),
-          planState: _planState(null),
-          child: BeaconSurfaceTabs(
-            isSplit: false,
-            selectedSurface: BeaconSurface.now,
-            onSurfaceSelected: (_) {},
-          ),
+    Future<void> pumpTabs(BeaconViewState state) => tester.pumpWidget(
+      _harness(
+        width: 720,
+        beaconState: state,
+        threadsState: _threadsState(unread: 3),
+        child: BeaconSurfaceTabs(
+          isSplit: false,
+          selectedSurface: BeaconSurface.now,
+          onSurfaceSelected: (_) {},
         ),
-      );
-      await tester.pumpAndSettle();
-      final people = find.byKey(TestIds.key(TestIds.beaconTabPeople));
-      expect(people, findsOneWidget);
-      final labels = find.descendant(
-        of: find.descendant(
-          of: people,
-          matching: find.byType(TenturaCountBadge),
-        ),
-        matching: find.byType(Text),
-      );
-      actual[label] = (
-        tester.widgetList<Text>(labels).map((w) => w.data).toList(),
-        beaconHudYouLine(l10n, state) == reviewOne,
-      );
-    }
-    for (final (label, _, _, _, count) in scenarios) {
-      final (badge, cue) = actual[label]!;
-      expect(
-        badge,
-        count == 0 ? isEmpty : ['1'],
-        reason: '$label: People badge',
-      );
-      expect(cue, count == 1, reason: '$label: YOU cue');
-    }
+      ),
+    );
+    final author = _beaconState(unanswered: 2);
+    final people = find.byKey(TestIds.key(TestIds.beaconTabPeople));
+    final chat = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+    Finder badgeUnder(Finder tab) =>
+        find.descendant(of: tab, matching: find.byType(TenturaCountBadge));
+
+    await pumpTabs(author.copyWith(myProfile: const Profile(id: 'non-author')));
+    await tester.pumpAndSettle();
+    expect(people, findsOneWidget);
+    expect(badgeUnder(people), findsNothing);
+
+    await pumpTabs(author);
+    await tester.pumpAndSettle();
+    final tokens = tester.element(people).tt;
+    expectCountBadge(
+      tester,
+      badge: badgeUnder(people),
+      count: '2',
+      background: tokens.attentionCounter,
+      foreground: tokens.onAttentionCounter,
+    );
+    expectCountBadge(
+      tester,
+      badge: badgeUnder(chat),
+      count: '3',
+      background: tokens.neutralCounter,
+      foreground: tokens.onNeutralCounter,
+    );
+    await pumpTabs(_beaconState(unanswered: 2, needCoordination: 3));
+    await tester.pumpAndSettle();
+    expect(badgeUnder(people), findsNWidgets(2));
+    expectCountBadge(
+      tester,
+      badge: find.descendant(of: people, matching: countBadgeWithLabel('2')),
+      count: '2',
+      background: tokens.attentionCounter,
+      foreground: tokens.onAttentionCounter,
+    );
+    expectCountBadge(
+      tester,
+      badge: find.descendant(of: people, matching: countBadgeWithLabel('3')),
+      count: '3',
+      background: tokens.neutralCounter,
+      foreground: tokens.onNeutralCounter,
+    );
+    _expectTextOnlyTabs({
+      TestIds.beaconTabNow: l10n.labelBeaconTabNow,
+      TestIds.beaconTabPlan: l10n.labelBeaconTabPlan,
+      TestIds.beaconTabRoom: l10n.labelBeaconTabChat,
+      TestIds.beaconTabPeople: l10n.labelBeaconTabPeople,
+    });
   });
+
+  testWidgets('split Requests show text-only Overview and People tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _harness(
+        width: 720,
+        beaconState: _beaconState(),
+        threadsState: _threadsState(),
+        planState: _planState(null),
+        child: BeaconSurfaceTabs(
+          isSplit: true,
+          selectedSurface: BeaconSurface.now,
+          onSurfaceSelected: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(TestIds.key(TestIds.beaconTabRoom)), findsNothing);
+    expect(find.byKey(TestIds.key(TestIds.beaconTabPlan)), findsNothing);
+    final l10n = lookupL10n(const Locale('en'));
+    _expectTextOnlyTabs({
+      TestIds.beaconTabNow: l10n.labelBeaconTabNow,
+      TestIds.beaconTabPeople: l10n.labelBeaconTabPeople,
+    });
+  });
+
+  testWidgets(
+    'People text and YOU cue agree on actionable offers',
+    (
+      tester,
+    ) async {
+      final l10n = lookupL10n(const Locale('en'));
+      final reviewOne = l10n.beaconHudYouAuthorReview(1);
+      final base = _beaconState(
+        unanswered: 1,
+      ).copyWith(load: BeaconViewLoad.ready);
+      final offer = base.helpOffers.single;
+      final backup = offer.copyWith(offerKind: 1);
+      final scenarios =
+          <(String, BeaconStatus, TimelineHelpOffer, Profile, int)>[
+            ('ordinary pending', BeaconStatus.open, offer, base.myProfile, 1),
+            ('Open backup', BeaconStatus.open, backup, base.myProfile, 1),
+            (
+              'Needs more help backup',
+              BeaconStatus.needsMoreHelp,
+              backup,
+              base.myProfile,
+              1,
+            ),
+            (
+              'Enough help backup',
+              BeaconStatus.enoughHelp,
+              backup,
+              base.myProfile,
+              0,
+            ),
+            (
+              'withdrawn',
+              BeaconStatus.open,
+              offer.copyWith(isWithdrawn: true),
+              base.myProfile,
+              0,
+            ),
+            (
+              'resolved',
+              BeaconStatus.open,
+              offer.copyWith(
+                coordinationResponse: CoordinationResponseType.useful,
+              ),
+              base.myProfile,
+              0,
+            ),
+            (
+              'admitted',
+              BeaconStatus.open,
+              offer.copyWith(roomAccess: RoomAccessBits.admitted),
+              base.myProfile,
+              0,
+            ),
+            (
+              'viewer cannot act',
+              BeaconStatus.open,
+              offer,
+              const Profile(id: 'another-viewer'),
+              0,
+            ),
+          ];
+      final actual = <String, (List<String?>, bool)>{};
+      final scenariosWithIcons = <String>[];
+      for (final (label, status, offer, viewer, _) in scenarios) {
+        final state = base.copyWith(
+          beacon: base.beacon.copyWith(status: status),
+          myProfile: viewer,
+          helpOffers: [offer],
+          pendingBackupOfferers: offer.isBackup ? {offer.user.id} : const {},
+        );
+        final cubit = _StaticBeaconViewCubit(state);
+        addTearDown(cubit.close);
+        await tester.pumpWidget(
+          _harness(
+            width: 720,
+            beaconCubit: cubit,
+            threadsState: _threadsState(),
+            planState: _planState(null),
+            child: BeaconSurfaceTabs(
+              isSplit: false,
+              selectedSurface: BeaconSurface.now,
+              onSurfaceSelected: (_) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final people = find.byKey(TestIds.key(TestIds.beaconTabPeople));
+        expect(people, findsOneWidget);
+        final icons = find.descendant(of: people, matching: find.byType(Icon));
+        if (icons.evaluate().isNotEmpty) scenariosWithIcons.add(label);
+        final labels = find.descendant(
+          of: find.descendant(
+            of: people,
+            matching: find.byType(TenturaCountBadge),
+          ),
+          matching: find.byType(Text),
+        );
+        actual[label] = (
+          tester.widgetList<Text>(labels).map((w) => w.data).toList(),
+          beaconHudYouLine(l10n, state) == reviewOne,
+        );
+      }
+      for (final (label, _, _, _, count) in scenarios) {
+        final (badge, cue) = actual[label]!;
+        expect(
+          badge,
+          count == 0 ? isEmpty : ['1'],
+          reason: '$label: People badge',
+        );
+        expect(cue, count == 1, reason: '$label: YOU cue');
+      }
+      expect(
+        scenariosWithIcons,
+        isEmpty,
+        reason: 'People always uses text, with or without a badge',
+      );
+    },
+  );
 
   group('Component styling', () {
     testWidgets(
@@ -362,7 +472,9 @@ void main() {
     expect(find.text('People'), findsOneWidget);
   });
 
-  testWidgets('People sits at index 1 when split', (tester) async {
+  testWidgets('split tabs put People after Overview without a tab icon', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _harness(
         width: 420,
@@ -378,7 +490,11 @@ void main() {
     expect(find.text('Discussion'), findsNothing);
     expect(find.text('Overview'), findsOneWidget);
     expect(find.text('People'), findsOneWidget);
-    expect(find.byIcon(Icons.people_outline), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('People')).dx,
+      greaterThan(tester.getCenter(find.text('Overview')).dx),
+    );
+    expect(find.byIcon(Icons.people_outline), findsNothing);
     expect(find.byIcon(Icons.forum_outlined), findsNothing);
   });
 
@@ -400,7 +516,7 @@ void main() {
     await tester.pump();
     expect(selected, [BeaconSurface.room]);
 
-    await tester.tap(find.byIcon(Icons.people_outline));
+    await tester.tap(find.byKey(TestIds.key(TestIds.beaconTabPeople)));
     await tester.pump();
     expect(selected, [BeaconSurface.room, BeaconSurface.people]);
 
@@ -476,35 +592,38 @@ void main() {
     expect(find.text('2'), findsOneWidget);
   });
 
-  testWidgets('all four tabs share the width in non-split mode', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _harness(
-        width: 360,
-        child: BeaconSurfaceTabs(
-          isSplit: false,
-          selectedSurface: BeaconSurface.now,
-          onSurfaceSelected: (_) {},
-        ),
-      ),
-    );
-    await tester.pump();
-
-    final widths = tester
-        .renderObjectList<RenderBox>(
-          find.descendant(
-            of: find.byType(TenturaUnderlineTabs),
-            matching: find.byType(InkWell),
+  testWidgets(
+    'four tabs share the width when labels and counts fit equal slots',
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _harness(
+          width: 720,
+          child: BeaconSurfaceTabs(
+            isSplit: false,
+            selectedSurface: BeaconSurface.now,
+            onSurfaceSelected: (_) {},
           ),
-        )
-        .map((box) => box.size.width)
-        .toList();
-    expect(widths, hasLength(4));
-    expect(widths[0], closeTo(widths[1], 0.01));
-    expect(widths[1], closeTo(widths[2], 0.01));
-    expect(widths[2], closeTo(widths[3], 0.01));
-  });
+        ),
+      );
+      await tester.pump();
+
+      final widths = tester
+          .renderObjectList<RenderBox>(
+            find.descendant(
+              of: find.byType(TenturaUnderlineTabs),
+              matching: find.byType(InkWell),
+            ),
+          )
+          .map((box) => box.size.width)
+          .toList();
+      expect(widths, hasLength(4));
+      expect(widths[0], closeTo(widths[1], 0.01));
+      expect(widths[1], closeTo(widths[2], 0.01));
+      expect(widths[2], closeTo(widths[3], 0.01));
+    },
+  );
 
   testWidgets('reselecting the active tab calls onSurfaceReselected', (
     tester,
@@ -833,4 +952,72 @@ void main() {
       ],
     ]);
   });
+
+  testWidgets(
+    'the Request screen shows two offers on the text-only People tab',
+    (
+      tester,
+    ) async {
+      await tester.runAsync(loadBundledBodyFont);
+      const size = Size(720, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(unregisterBeaconViewHarnessGetIt);
+      await pumpBeaconViewHarness(
+        tester,
+        size: size,
+        beaconState: beaconViewHarnessAuthorState().copyWith(
+          helpOffers: _beaconState(unanswered: 2).helpOffers,
+        ),
+        threadsState: beaconViewHarnessThreadsState(),
+        plan: kBeaconViewHarnessOneStepPlan,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final tab = find.byKey(TestIds.key(TestIds.beaconTabPeople));
+      final tokens = tester.element(tab).tt;
+      expectCountBadge(
+        tester,
+        badge: find.descendant(
+          of: tab,
+          matching: find.byType(TenturaCountBadge),
+        ),
+        count: '2',
+        background: tokens.attentionCounter,
+        foreground: tokens.onAttentionCounter,
+      );
+      final l10n = lookupL10n(const Locale('en'));
+      _expectTextOnlyTabs({
+        TestIds.beaconTabNow: l10n.labelBeaconTabNow,
+        TestIds.beaconTabPlan: l10n.labelBeaconTabPlan,
+        TestIds.beaconTabRoom: l10n.labelBeaconTabChat,
+        TestIds.beaconTabPeople: l10n.labelBeaconTabPeople,
+      });
+    },
+  );
+}
+
+void _expectTextOnlyTabs(Map<String, String> labels) {
+  for (final entry in labels.entries) {
+    final tab = find.byKey(TestIds.key(entry.key));
+    expect(
+      find.descendant(of: tab, matching: find.text(entry.value)),
+      findsOneWidget,
+    );
+  }
+  expect(
+    [
+      for (final id in labels.keys)
+        ...find
+            .descendant(
+              of: find.byKey(TestIds.key(id)),
+              matching: find.byType(Icon),
+            )
+            .evaluate(),
+    ],
+    isEmpty,
+    reason: 'Tab labels must not be accompanied or replaced by icons',
+  );
 }
