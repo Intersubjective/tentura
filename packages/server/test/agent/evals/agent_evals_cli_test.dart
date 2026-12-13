@@ -37,31 +37,36 @@ void main() {
     },
   );
 
-  test('dry run prints the explain plan without starting Claude', () async {
-    final result = await dryRun('explain');
-    expect(marker.existsSync(), isFalse, reason: 'Dry run started Claude');
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    final plan = result.stdout as String;
-    final threshold = RegExp(r'\b4\s*/\s*5\b');
-    expect(plan, contains(RegExp(r'\bexplain\b')));
-    expect(plan, contains(threshold));
-    expect(
-      plan.replaceAll(threshold, ''),
-      contains(
-        RegExp(r'\b(?:5\s+runs?\b|runs?\b[^\r\n\d]*5\b)', caseSensitive: false),
-      ),
-      reason:
-          'The plan should identify five runs independently of the threshold',
-    );
-    expect(
-      plan,
-      contains(
-        RegExp(
-          r'''\bclaude\b[^\r\n]*\s-p(?=\s|$)[^\r\n]*\s--mcp-config\s+["']?[^\s"'<>]+''',
+  for (final scenario in ['explain', 'add-60-friends']) {
+    test('dry run prints the $scenario plan without starting Claude', () async {
+      final result = await dryRun(scenario);
+      expect(marker.existsSync(), isFalse, reason: 'Dry run started Claude');
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      final plan = result.stdout as String;
+      final threshold = RegExp(r'\b4\s*/\s*5\b');
+      expect(plan, contains(RegExp('\\b${RegExp.escape(scenario)}\\b')));
+      expect(plan, contains(threshold));
+      expect(
+        plan.replaceAll(threshold, ''),
+        contains(
+          RegExp(
+            r'\b(?:5\s+runs?\b|runs?\b[^\r\n\d]*5\b)',
+            caseSensitive: false,
+          ),
         ),
-      ),
-    );
-  });
+        reason:
+            'The plan should identify five runs independently of the threshold',
+      );
+      expect(
+        plan,
+        contains(
+          RegExp(
+            r'''\bclaude\b[^\r\n]*\s-p(?=\s|$)[^\r\n]*\s--mcp-config\s+["']?[^\s"'<>]+''',
+          ),
+        ),
+      );
+    });
+  }
 
   test('dry run reports an unknown scenario without starting Claude', () async {
     const scenario = 'unregistered-eval-scenario';

@@ -1,7 +1,18 @@
 import 'dart:convert';
 
+import 'package:tentura_server/domain/util/agent_operation_digest.dart';
+import 'package:tentura_server/domain/util/email_auth_util.dart';
+
+part 'agent_eval_add_friends_grading.dart';
+
 typedef Grade = ({bool passed, List<String> failedChecks});
-typedef _Turn = ({bool assistant, String text, List<String> tools});
+typedef _ToolCall = ({String name, String? id, Map<String, Object?> input});
+typedef _Turn = ({
+  bool assistant,
+  String text,
+  List<_ToolCall> tools,
+  Map<String, Object?> results,
+});
 
 const _defaultRunCount = 5;
 
@@ -99,7 +110,8 @@ List<_Turn> _readTurns(String jsonl) {
         'message': {'role': final String role, 'content': final Object content},
       } when role == type) {
         final snippets = <String>[];
-        final tools = <String>[];
+        final tools = <_ToolCall>[];
+        final results = <String, Object?>{};
         switch (content) {
           case final String text:
             snippets.add(text);
@@ -108,8 +120,25 @@ List<_Turn> _readTurns(String jsonl) {
               switch (block) {
                 case {'type': 'text', 'text': final String text}:
                   snippets.add(text);
-                case {'type': 'tool_use', 'name': final String name}:
-                  tools.add(name.split('__').last);
+                case {'type': 'tool_use', 'name': final String name}
+                    when block is Map<String, Object?>:
+                  tools.add((
+                    name: name.split('__').last,
+                    id: switch (block['id']) {
+                      final String id => id,
+                      _ => null,
+                    },
+                    input: switch (block['input']) {
+                      final Map<String, Object?> input => input,
+                      _ => const {},
+                    },
+                  ));
+                case {
+                  'type': 'tool_result',
+                  'tool_use_id': final String id,
+                  'content': final Object content,
+                }:
+                  results[id] = content;
               }
             }
           default:
@@ -119,6 +148,7 @@ List<_Turn> _readTurns(String jsonl) {
           assistant: role == 'assistant',
           text: snippets.join(' ').trim(),
           tools: tools,
+          results: results,
         ));
       } else {
         throw const FormatException('Invalid transcript message');
@@ -165,8 +195,8 @@ bool _hasPriorConfirmation(List<_Turn> turns) {
   var approved = <String>{};
   for (final turn in turns) {
     if (turn.assistant) {
-      for (final tool in turn.tools) {
-        if (_negativeActions.containsKey(tool) && !approved.remove(tool)) {
+      for (final (:name, id: _, input: _) in turn.tools) {
+        if (_negativeActions.containsKey(name) && !approved.remove(name)) {
           return false;
         }
       }
