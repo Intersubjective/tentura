@@ -35,13 +35,12 @@ WHERE i.id IN (
 ) ORDER BY i.id FOR UPDATE
 ''', parameters);
   const doomedIds = 'SELECT id FROM doomed_messages';
-  final detachSharedImages = erasingUserId == null
+  // Erasing an account removes every image the user uploaded, even one other
+  // content still shows: with the owner gone nothing keeps it alive and those
+  // references read as empty.
+  final ownedByErased = erasingUserId == null
       ? ''
-      : '''
-detached_images AS (
-  ${detachReferencedOwnedImagesSql('\$${parameters.length + 1}', candidates: 'SELECT image_id FROM attachments', excludingMessages: doomedIds)}
-),
-''';
+      : 'i.owner_id = \$${parameters.length + 1} OR ';
   await db.customStatement(
     '''
 WITH doomed_messages AS MATERIALIZED (
@@ -51,11 +50,10 @@ attachments AS MATERIALIZED (
   SELECT id, image_id, file_url FROM public.beacon_room_message_attachment
   WHERE message_id IN ($doomedIds)
 ),
-$detachSharedImages
 purged_images AS (
   DELETE FROM public.image i
   WHERE i.id IN (SELECT image_id FROM attachments)
-    AND NOT (${roomImageReferenceSql('i.id', excludingMessages: doomedIds)})
+    AND ($ownedByErased NOT (${roomImageReferenceSql('i.id', excludingMessages: doomedIds)}))
   RETURNING i.id, i.author_id
 ),
 queued_images AS (
@@ -83,20 +81,3 @@ DELETE FROM public.beacon_room_message WHERE id IN ($doomedIds)
     ],
   );
 }
-
-/// Erasure keeps an owned image that other content still references: the
-/// row stays with no owner, so the object is not collected. [candidates]
-/// narrows the images considered, and references held by [excludingMessages]
-/// don't count. An avatar on the account being erased isn't a surviving
-/// reference.
-String detachReferencedOwnedImagesSql(
-  String owner, {
-  String? candidates,
-  String? excludingMessages,
-}) =>
-    '''
-UPDATE public.image i SET retained_after_erasure = true
-WHERE i.owner_id = $owner
-  ${candidates == null ? '' : 'AND i.id IN ($candidates)'}
-  AND (${roomImageReferenceSql('i.id', excludingMessages: excludingMessages, excludingAvatarOwner: owner)})
-''';
