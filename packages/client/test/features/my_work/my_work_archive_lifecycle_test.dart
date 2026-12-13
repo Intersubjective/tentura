@@ -13,6 +13,7 @@ import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 
 import '../../support/burst_coalescer_test_timing.dart';
+import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import 'my_work_offer_wire_support.dart';
 import 'requests_title_test_support.dart';
@@ -33,14 +34,14 @@ const _otherOffer = DeskWireOffer(
 const _archiveTime = '2026-11-12T12:00:00Z';
 const _responseTime = '2026-11-13T12:00:00Z';
 
-// Distinct test translations prove the snackbar reads the archive key, even
-// when the shipped translation happens to match a generic Undo action.
+// Distinct test translations prove the archive snackbar reads the shared Undo
+// key, rather than a feature-specific copy that translates to the same text.
 const _englishArchiveUndo = 'Put back';
 const _russianArchiveUndo = 'Вернуть';
 
 mixin _ArchiveUndoCopy on L10n {
   @override
-  String get myWorkArchivedUndo =>
+  String get peopleTagsUndo =>
       localeName == 'ru' ? _russianArchiveUndo : _englishArchiveUndo;
 }
 
@@ -118,7 +119,7 @@ Future<void> _undo(WidgetTester tester, List<WireSent> sent) async {
   expect(
     tester.widget<SnackBarAction>(undo).label,
     locale.languageCode == 'ru' ? _russianArchiveUndo : _englishArchiveUndo,
-    reason: 'Undo uses the distinct archive action translation',
+    reason: 'Archive uses the shared Undo action translation',
   );
   expect(undo.hitTestable(), findsOneWidget);
   await tester.tap(undo);
@@ -275,6 +276,7 @@ void main() {
   testWidgets(
     'archiving a finished Request offers Undo for the same viewer and Request',
     (tester) async {
+      await usePhoneSurface(tester);
       final server = DeskOfferWireServer()..status = BeaconStatus.closed;
       await withOfferDesk(
         tester,

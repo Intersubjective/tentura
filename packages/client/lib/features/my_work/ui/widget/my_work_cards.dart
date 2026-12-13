@@ -23,6 +23,7 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
 import 'package:tentura/features/my_work/domain/my_work_offer_accepted.dart';
 import 'package:tentura/ui/widget/offer_accepted_event_subcard.dart';
+import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
 import 'package:tentura/domain/entity/beacon_coordination_phase.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
@@ -603,27 +604,24 @@ Future<void> _archiveMyWorkCard(BuildContext context, String beaconId) async {
   try {
     await cubit.archiveBeacon(beaconId);
     if (!host.mounted) return;
-    showSnackBar(
+    showUndoSnackBar(
       host,
       text: l10n.myWorkArchivedMessage,
-      action: SnackBarAction(
-        label: l10n.myWorkArchivedUndo,
-        onPressed: () async {
-          if (cubit.isClosed) return;
-          try {
-            await cubit.unarchiveBeacon(beaconId);
-          } catch (error) {
-            if (host.mounted) {
-              showSnackBar(
-                host,
-                text: error.toString(),
-                isError: true,
-                error: error,
-              );
-            }
+      onUndo: () async {
+        if (cubit.isClosed) return;
+        try {
+          await cubit.unarchiveBeacon(beaconId);
+        } catch (error) {
+          if (host.mounted) {
+            showSnackBar(
+              host,
+              text: error.toString(),
+              isError: true,
+              error: error,
+            );
           }
-        },
-      ),
+        }
+      },
     );
   } catch (error) {
     if (host.mounted) {

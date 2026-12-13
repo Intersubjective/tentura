@@ -2878,7 +2878,6 @@
   "myWorkViewOffer": "Посмотреть предложение",
   "myWorkOfferSentWaiting": "Предложение отправлено · Ожидается ответ от {name}",
   "myWorkEditedAgo": "Изменено {age}",
-  "myWorkArchivedUndo": "Отменить",
   "myWorkArchivedMessage": "Запрос перенесён в архив",
   "myWorkArchivedAuthoredRole": "Ваш запрос",
   "myWorkArchivedHelpingRole": "Вы помогали",

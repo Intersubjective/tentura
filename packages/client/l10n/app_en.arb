@@ -3144,7 +3144,6 @@
   "@myWorkOfferSentWaiting": {"placeholders": {"name": {"type": "String"}}},
   "myWorkEditedAgo": "Edited {age}",
   "@myWorkEditedAgo": {"placeholders": {"age": {"type": "String"}}},
-  "myWorkArchivedUndo": "Undo",
   "myWorkArchivedMessage": "Request archived",
   "myWorkArchivedAuthoredRole": "Your request",
   "myWorkArchivedHelpingRole": "You helped",
