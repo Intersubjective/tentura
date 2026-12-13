@@ -18,6 +18,10 @@ void main() {
       expect(isTenturaDirectOperation('InvitationTtl'), isTrue);
     });
 
+    test('the effective account limits query routes to Tentura V2', () {
+      expect(isTenturaDirectOperation('MyEffectiveLimits'), isTrue);
+    });
+
     test('beaconSetCover is not a supported operation name', () {
       expect(isTenturaDirectOperation('BeaconSetCover'), isFalse);
       expect(isTenturaDirectOperation('beaconSetCover'), isFalse);

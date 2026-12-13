@@ -604,41 +604,38 @@ void main() {
       },
     );
 
-    testWidgets('an empty Field shows room for 200 contacts on a Russian phone', (
-      tester,
-    ) async {
-      const locale = Locale('ru');
-      await _withField(
+    testWidgets(
+      'an empty Field shows room for 200 contacts on a Russian phone',
+      (
         tester,
-        _ContactPicker(_names(names)),
-        (flow) async {
-          await flow.openPicker(
-            label: lookupL10n(locale).personCreateImportContacts,
-          );
-          expect(
-            find.widgetWithText(
-              TenturaSheetHeader,
-              lookupL10n(locale).contactImportEntry,
-            ),
-            findsOneWidget,
-          );
-          expect(_searchField(russian: true), findsOneWidget);
-          expect(
-            find
-                .textContaining(
-                  RegExp(
-                    r'(?:добав|ещ[её]|остал|доступ|мест|свобод).*\b200\b|\b200\b.*(?:добав|ещ[её]|остал|доступ|мест|свобод)',
-                    caseSensitive: false,
-                  ),
-                )
-                .hitTestable(),
-            findsOneWidget,
-          );
-        },
-        existingActiveCount: 0,
-        locale: locale,
-      );
-    });
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _withField(
+          tester,
+          _ContactPicker(_names(names)),
+          (flow) async {
+            await flow.openPicker(
+              label: l10n.personCreateImportContacts,
+            );
+            expect(
+              find.widgetWithText(
+                TenturaSheetHeader,
+                l10n.contactImportEntry,
+              ),
+              findsOneWidget,
+            );
+            expect(_searchField(russian: true), findsOneWidget);
+            expect(
+              find.text(l10n.contactImportCapacity(200)).hitTestable(),
+              findsOneWidget,
+            );
+          },
+          existingActiveCount: 0,
+          locale: locale,
+        );
+      },
+    );
     testWidgets(
       'the account limit leaves 50 import places and warns about 10 of 60 selected',
       (tester) async {
@@ -653,107 +650,134 @@ void main() {
           _ContactPicker(_names(names)),
           (flow) async {
             await flow.openPicker(label: l10n.personCreateImportContacts);
-            final search = _searchField(russian: true);
-            expect(search, findsOneWidget);
-            final capacity = find.text(l10n.contactImportCapacity(50));
-            final placesShown = capacity.hitTestable().evaluate().length;
+            expect(
+              find.text(l10n.contactImportCapacity(50)).hitTestable(),
+              findsOneWidget,
+            );
 
-            for (final name in names) {
-              // Filter to the row to select it in the phone's lazy list.
-              await tester.enterText(search, name);
-              await _settle(tester);
-              await flow.tick(name);
-              expect(_selected(tester, name), isTrue);
-            }
-            await tester.enterText(search, '');
-            await _settle(tester);
+            await flow.tickByName(names);
             expect(
               find.text(l10n.contactImportPreview(60, 0, 60)),
               findsOneWidget,
             );
             expect(flow.batches, isEmpty);
 
-            final requests = flow.wire.calls.where(
-              (call) => call.field == 'myEffectiveLimits',
-            );
             expect(
-              (
-                placesShown,
-                find
-                    .text(l10n.contactImportOverCapacity(10))
-                    .hitTestable()
-                    .evaluate()
-                    .length,
-              ),
-              (1, 1),
-              reason:
-                  'The sheet should apply the 300-place account limit '
-                  'to 250 saved people and 60 selected contacts. '
-                  'Observed myEffectiveLimits requests: ${requests.length}.',
+              find.text(l10n.contactImportOverCapacity(10)).hitTestable(),
+              findsOneWidget,
             );
-            expect(requests, isNotEmpty);
-            for (final request in requests) {
-              expect(request.path, '/api/v2/graphql');
-              expect(request.isMutation, isFalse);
-            }
           },
-          respond: (call) => call.field == 'myEffectiveLimits'
-              ? {
-                  '__typename': 'v2_EffectiveLimits',
-                  'activePhantomCap': 300,
-                  'contactCheckDaily': 250,
-                }
-              : null,
+          respond: _raisedPhantomLimit,
           existingActiveCount: 250,
           locale: locale,
         );
       },
     );
 
-    testWidgets('checking beyond capacity warns before any import is sent', (
+    testWidgets('an empty Field with a cap of 300 allows 250 selections', (
       tester,
     ) async {
-      const names = ['Anna Home', 'Boris Lane', 'Nora James'];
+      final names = List.generate(
+        250,
+        (index) => 'Contact ${index.toString().padLeft(3, '0')}',
+      );
       await _withField(
         tester,
         _ContactPicker(_names(names)),
         (flow) async {
+          final l10n = lookupL10n(flow.locale);
           await flow.openChecklist();
-          final capacity = find
-              .textContaining(
-                RegExp(
-                  r'(?=.*\b2\b)(?=.*\b(?:add|more|remain|available|left|capacity|places?|slots?))',
-                  caseSensitive: false,
-                ),
-              )
-              .hitTestable();
-          final warning = find
-              .textContaining(
-                RegExp(
-                  r'\b1\b.*(?:not be added|won.t be added|cannot be added|can.t be added|skipped)',
-                  caseSensitive: false,
-                ),
-              )
-              .hitTestable();
-          final availableBeforeSelection = capacity.evaluate().length;
+          expect(find.text(l10n.contactImportCapacity(300)), findsOneWidget);
+          await flow.tickByName(names);
+          expect(
+            find.text(l10n.contactImportPreview(250, 0, 250)),
+            findsOneWidget,
+          );
+          expect(
+            _anyText(
+              Iterable.generate(
+                250,
+                (i) => l10n.contactImportOverCapacity(i + 1),
+              ),
+            ),
+            findsNothing,
+          );
+          expect(flow.batches, isEmpty);
+        },
+        respond: _raisedPhantomLimit,
+        existingActiveCount: 0,
+      );
+    });
+
+    testWidgets('checking beyond capacity warns before any import is sent', (
+      tester,
+    ) async {
+      await _withField(
+        tester,
+        _ContactPicker(_names(names)),
+        (flow) async {
+          final l10n = lookupL10n(flow.locale);
+          await flow.openChecklist();
+          expect(
+            find.text(l10n.contactImportCapacity(2)).hitTestable(),
+            findsOneWidget,
+          );
+          final warning = find.text(l10n.contactImportOverCapacity(1));
           for (final name in names.take(2)) {
             await flow.tick(name);
           }
           expect(warning, findsNothing);
           await flow.tick(names.last);
-          final warningAfterThird = warning.evaluate().length;
+          expect(warning.hitTestable(), findsOneWidget);
           await flow.tick(names.last);
           expect(warning, findsNothing);
           expect(flow.batches, isEmpty);
-          expect(
-            (availableBeforeSelection, warningAfterThird),
-            (1, 1),
-            reason: 'Two places remain and checking a third shows the warning',
-          );
         },
         existingActiveCount: 198,
       );
     });
+
+    testWidgets(
+      'a failed limit query leaves the checklist usable without a cap',
+      (
+        tester,
+      ) async {
+        await _withField(
+          tester,
+          _ContactPicker(_names(names)),
+          (flow) async {
+            final l10n = lookupL10n(flow.locale);
+            await flow.openChecklist();
+            expect(
+              _anyText(Iterable.generate(301, l10n.contactImportCapacity)),
+              findsNothing,
+            );
+            for (final name in names) {
+              expect(_contactCheck(name), findsOneWidget);
+              await flow.tick(name);
+            }
+            expect(
+              find.text(l10n.contactImportPreview(3, 0, 3)),
+              findsOneWidget,
+            );
+            expect(
+              _anyText(
+                Iterable.generate(
+                  3,
+                  (i) => l10n.contactImportOverCapacity(i + 1),
+                ),
+              ),
+              findsNothing,
+            );
+            expect(flow.batches, isEmpty);
+          },
+          errorFor: (call) => call.field == 'myEffectiveLimits'
+              ? {'message': 'Account limits unavailable'}
+              : null,
+          existingActiveCount: 250,
+        );
+      },
+    );
   });
 
   group('Recovering from contact import failures', () {
@@ -2245,6 +2269,7 @@ Future<void> _withField(
   _ContactPicker picker,
   Future<void> Function(_ImportFlow) scenario, {
   FutureOr<Object?> Function(AvatarWireCall)? respond,
+  Map<String, Object?>? Function(AvatarWireCall)? errorFor,
   Map<String, Object?>? Function(AvatarWireCall)? uploadErrorFor,
   Locale locale = const Locale('en'),
   String existingName = '  Mira Lane  ',
@@ -2256,6 +2281,7 @@ Future<void> _withField(
   final wire = PrivateAvatarWire(
     accountlessDisplayName: existingName,
     contacts: const {accountHolderId: '  Sam Reed  '},
+    errorFor: errorFor,
     uploadErrorFor: uploadErrorFor,
     responseFor: (call) async {
       final custom = await respond?.call(call);
@@ -2430,6 +2456,20 @@ class _ImportFlow {
 
   Future<void> tick(String name) => _tap(tester, _contactCheck(name));
 
+  Future<void> tickByName(Iterable<String> names) async {
+    final search = _searchField(russian: locale.languageCode == 'ru');
+    expect(search, findsOneWidget);
+    for (final name in names) {
+      // Filter to the row to select it in the lazy list.
+      await tester.enterText(search, name);
+      await _settle(tester);
+      await tick(name);
+      expect(_selected(tester, name), isTrue);
+    }
+    await tester.enterText(search, '');
+    await _settle(tester);
+  }
+
   Future<void> submit({String label = _import, bool settle = true}) async {
     expect(_importButton(label: label).onPressed, isNotNull);
     await _tap(tester, find.text(label), settle: settle);
@@ -2438,6 +2478,23 @@ class _ImportFlow {
     expect(batches.single.isMutation, isTrue);
     expect(batches.single.path, '/api/v2/graphql');
   }
+}
+
+Map<String, Object?>? _raisedPhantomLimit(AvatarWireCall call) =>
+    call.field == 'myEffectiveLimits'
+    ? {
+        '__typename': 'EffectiveLimits',
+        'activePhantomCap': 300,
+        'contactCheckDaily': 250,
+      }
+    : null;
+
+Finder _anyText(Iterable<String> values) {
+  final texts = values.toSet();
+  return find.byWidgetPredicate(
+    (widget) => widget is Text && texts.contains(widget.data),
+    description: 'Text matching one of the localized capacity messages',
+  );
 }
 
 List<Map<String, Object?>> _submittedRows(AvatarWireCall call) =>
