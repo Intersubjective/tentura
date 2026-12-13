@@ -344,23 +344,25 @@ VALUES ('Apostguardimage', '$guardMessage', 0, '$image')
       return image;
     }
 
-    test('erasing an attachment owner in a closed Post clears the image '
-        'reference and keeps the other author message', () async {
+    test('erasing an attachment owner in a closed Post keeps the referenced '
+        'image detached and keeps the other author message', () async {
       final image = await attachImage(guardMember);
       await archiveGuardPost(writer, 'closed');
       expect(await erasure.erasureCase.deleteById(id: guardMember), isTrue);
-      expect(
-        await writer.execute(
-          "SELECT id FROM public.image WHERE id = '$image'",
-        ),
-        isEmpty,
-      );
+      // The other author's message still shows the photo, so the image row
+      // survives without an owner and its storage object is not queued.
+      final detached = (await writer.execute(
+        'SELECT owner_id, retained_after_erasure FROM public.image '
+        "WHERE id = '$image'",
+      )).single;
+      expect(detached[0], isNull);
+      expect(detached[1], isTrue);
       expect(
         (await writer.execute(
-          'SELECT image_id FROM '
+          'SELECT image_id::text FROM '
           "public.beacon_room_message_attachment WHERE id = 'Apostguardimage'",
         )).single.single,
-        isNull,
+        image,
       );
       expect(
         (await writer.execute(
