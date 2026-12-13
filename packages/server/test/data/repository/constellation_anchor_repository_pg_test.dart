@@ -34,6 +34,9 @@ Future<void> main() async {
     late Connection listener;
     late StreamSubscription<String> notificationSubscription;
     final notifications = <Map<String, dynamic>>[];
+    ({bool Function(Map<String, dynamic>) matches, Completer<void> received})?
+    pendingNotification;
+    var barrierSequence = 0;
 
     late TenturaDb db1;
     late TenturaDb db2;
@@ -51,9 +54,91 @@ Future<void> main() async {
           coordinateSpaceVersion: kConstellationCoordinateSpaceVersionV1,
         );
 
-    List<Map<String, dynamic>> anchorNotifications() => notifications
-        .where((m) => m['entity'] == 'constellation_anchor')
-        .toList();
+    Iterable<Map<String, dynamic>> anchorNotificationsAfter(BigInt revision) =>
+        notifications.where(
+          (m) =>
+              m['entity'] == 'constellation_anchor' &&
+              BigInt.parse(m['revision'] as String) > revision,
+        );
+
+    Future<void> waitForNotification(
+      bool Function(Map<String, dynamic>) matches, {
+      required String description,
+    }) async {
+      // LISTEN is already active. The event may have arrived before the
+      // repository call or watermark read returned.
+      if (notifications.any(matches)) return;
+      final received = Completer<void>();
+      pendingNotification = (matches: matches, received: received);
+      try {
+        await received.future.timeout(
+          const Duration(seconds: 10),
+          onTimeout: () =>
+              fail('Did not receive $description within 10 seconds'),
+        );
+      } finally {
+        pendingNotification = null;
+      }
+    }
+
+    Future<void> notify(Map<String, Object> message) async {
+      await writer.execute(
+        Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+        parameters: {'payload': jsonEncode(message)},
+      );
+    }
+
+    Map<String, Object> staleAnchorNotification(BigInt revision) => {
+      'event': 'update',
+      'entity': 'constellation_anchor',
+      'id': viewer,
+      'user_ids': [viewer],
+      'revision': revision.toString(),
+    };
+
+    Future<void> deliverStaleAnchorNotification(BigInt revision) async {
+      final expectedRevision = revision.toString();
+      await notify(staleAnchorNotification(revision));
+      await waitForNotification(
+        (m) =>
+            m['entity'] == 'constellation_anchor' &&
+            m['id'] == viewer &&
+            m['revision'] == expectedRevision,
+        description: 'stale anchor notification for revision $expectedRevision',
+      );
+    }
+
+    Future<void> flushNotifications() async {
+      // Postgres delivers NOTIFY in commit order. A marker committed after the
+      // mutation closes the observation window, even if a duplicate is still
+      // in transit (or if no mutation notification is expected at all).
+      final marker = 'anchor-retry-${barrierSequence++}';
+      await notify({'entity': 'barrier', 'id': marker});
+      await waitForNotification(
+        (m) => m['entity'] == 'barrier' && m['id'] == marker,
+        description: 'notification barrier $marker',
+      );
+    }
+
+    Future<void> expectSingleAnchorUpdate(BigInt before, BigInt after) async {
+      final expectedRevision = after.toString();
+      await waitForNotification(
+        (m) =>
+            m['entity'] == 'constellation_anchor' &&
+            m['revision'] == expectedRevision,
+        description:
+            'constellation_anchor notification for revision '
+            '$expectedRevision',
+      );
+      await flushNotifications();
+      expect(anchorNotificationsAfter(before), [
+        allOf(
+          containsPair('event', 'update'),
+          containsPair('id', viewer),
+          containsPair('revision', expectedRevision),
+        ),
+      ]);
+    }
 
     setUpAll(() async {
       await target.recreate();
@@ -96,13 +181,18 @@ ON CONFLICT (subject, object) DO UPDATE SET amount = EXCLUDED.amount
         settings: target.databaseEnv.pgEndpointSettings,
       );
       await listener.execute('LISTEN entity_changes');
-      notificationSubscription = listener.channels['entity_changes'].listen(
-        (payload) => notifications.add(
-          jsonDecode(payload) as Map<String, dynamic>,
-        ),
-      );
-      await _settleNotifications();
-
+      notificationSubscription = listener.channels['entity_changes'].listen((
+        payload,
+      ) {
+        final notification = jsonDecode(payload) as Map<String, dynamic>;
+        notifications.add(notification);
+        final pending = pendingNotification;
+        if (pending != null &&
+            !pending.received.isCompleted &&
+            pending.matches(notification)) {
+          pending.received.complete();
+        }
+      });
       db1 = TenturaDb(target.databaseEnv);
       db2 = TenturaDb(target.databaseEnv);
       repo1 = constellationAnchorRepositoryFor(db1);
@@ -432,6 +522,7 @@ WHERE viewer_id = '$viewer' AND person_id = '$extraPerson'
         );
         final revBefore = await repo1.readWatermark(viewer);
         notifications.clear();
+        await deliverStaleAnchorNotification(revBefore.value);
         await installConstellationAnchorDeadlockProbe(
           writer,
           mode: ConstellationAnchorDeadlockProbeMode.failFirstMutation,
@@ -452,9 +543,7 @@ WHERE viewer_id = '$viewer' AND person_id = '$extraPerson'
         );
         final revAfter = await repo1.readWatermark(viewer);
         expect(revAfter.value, revBefore.value + BigInt.one);
-        await _settleNotifications();
-        expect(anchorNotifications().length, 1);
-        expect(anchorNotifications().single['event'], 'update');
+        await expectSingleAnchorUpdate(revBefore.value, revAfter.value);
       },
       timeout: const Timeout(Duration(seconds: 30)),
     );
@@ -470,6 +559,7 @@ WHERE viewer_id = '$viewer' AND person_id = '$extraPerson'
         );
         final revBefore = await repo1.readWatermark(viewer);
         notifications.clear();
+        await deliverStaleAnchorNotification(revBefore.value);
         await installConstellationAnchorDeadlockProbe(
           writer,
           mode: ConstellationAnchorDeadlockProbeMode.failAlways,
@@ -514,54 +604,77 @@ WHERE viewer_id = '$viewer' AND person_id = '$person'
         expect(rowRev, revBefore.value);
         final revAfter = await repo1.readWatermark(viewer);
         expect(revAfter.value, revBefore.value);
-        await _settleNotifications();
-        expect(anchorNotifications(), isEmpty);
+        await flushNotifications();
+        expect(anchorNotificationsAfter(revBefore.value), isEmpty);
       },
       timeout: const Timeout(Duration(seconds: 30)),
     );
 
-    test(
-      'repository deleteAnchor retries once after SQLSTATE 40P01 on row delete',
-      () async {
-        await repo1.applyAnchorUpsert(
-          viewerId: viewer,
-          context: kConstellationContext,
-          target: ConstellationAnchorTarget.beacon(beacon),
-          position: pos(1, 1),
-        );
-        final revBefore = await repo1.readWatermark(viewer);
-        notifications.clear();
-        await installConstellationAnchorDeadlockProbe(
-          writer,
-          mode: ConstellationAnchorDeadlockProbeMode.failFirstMutation,
-        );
-        await resetConstellationAnchorDeadlockProbe(writer);
+    void testDeleteRetry(
+      String description, {
+      bool withStaleNotification = false,
+    }) {
+      test(
+        description,
+        () async {
+          await repo1.applyAnchorUpsert(
+            viewerId: viewer,
+            context: kConstellationContext,
+            target: ConstellationAnchorTarget.beacon(beacon),
+            position: pos(1, 1),
+          );
+          final revBefore = await repo1.readWatermark(viewer);
+          await installConstellationAnchorDeadlockProbe(
+            writer,
+            mode: ConstellationAnchorDeadlockProbeMode.failFirstMutation,
+          );
+          await resetConstellationAnchorDeadlockProbe(writer);
 
-        await repo2.applyAnchorDelete(
-          viewerId: viewer,
-          target: ConstellationAnchorTarget.beacon(beacon),
-        );
+          final stale = withStaleNotification
+              ? staleAnchorNotification(revBefore.value)
+              : null;
+          notifications.clear();
+          if (stale != null) notificationSubscription.pause();
+          try {
+            if (stale != null) await notify(stale);
+            final deletion = repo2.applyAnchorDelete(
+              viewerId: viewer,
+              target: ConstellationAnchorTarget.beacon(beacon),
+            );
+            // Make delivery late even when the writer's pg_notify is fast:
+            // don't let the recorder see it until the delete is in flight.
+            if (stale != null) notificationSubscription.resume();
+            await deletion;
+          } finally {
+            if (notificationSubscription.isPaused) {
+              notificationSubscription.resume();
+            }
+          }
 
-        expect(
-          await readConstellationAnchorDeadlockProbeMutationSeq(writer),
-          2,
-        );
-        final revAfter = await repo1.readWatermark(viewer);
-        expect(revAfter.value, revBefore.value + BigInt.one);
-        final anchorRows = await writer.execute('''
+          expect(
+            await readConstellationAnchorDeadlockProbeMutationSeq(writer),
+            2,
+          );
+          final revAfter = await repo1.readWatermark(viewer);
+          expect(revAfter.value, revBefore.value + BigInt.one);
+          final anchorRows = await writer.execute('''
 SELECT count(*)::int FROM public.constellation_anchor
 WHERE viewer_id = '$viewer' AND beacon_id = '$beacon'
 ''');
-        expect(anchorRows.single.single, 0);
-        await _settleNotifications();
-        expect(anchorNotifications().length, 1);
-        expect(anchorNotifications().single['event'], 'update');
-      },
-      timeout: const Timeout(Duration(seconds: 30)),
+          expect(anchorRows.single.single, 0);
+          await expectSingleAnchorUpdate(revBefore.value, revAfter.value);
+          if (stale != null) expect(notifications, contains(equals(stale)));
+        },
+        timeout: const Timeout(Duration(seconds: 30)),
+      );
+    }
+
+    testDeleteRetry(
+      'repository deleteAnchor retries once after SQLSTATE 40P01 on row delete',
+    );
+    testDeleteRetry(
+      'deleteAnchor retry ignores a late stale anchor notification',
+      withStaleNotification: true,
     );
   }, skip: skipReason);
-}
-
-Future<void> _settleNotifications() async {
-  await Future<void>.delayed(const Duration(milliseconds: 50));
 }
