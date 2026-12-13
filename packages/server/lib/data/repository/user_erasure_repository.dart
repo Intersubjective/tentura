@@ -271,8 +271,9 @@ WHERE image_id IS NOT NULL
   }
 
   /// Intermediate beacon scrubs leave referenced images for the final pass.
-  /// By then message cleanup has already detached any shared message images
-  /// that should survive; the final pass removes everything still owned.
+  /// The final pass detaches every owned image that something still
+  /// references, including one whose own message was deleted before the
+  /// erasure, and removes the rest.
   Future<List<String>> _deleteImageRows({
     required String userId,
     List<String>? imageIds,
@@ -285,19 +286,21 @@ i.owner_id = $1 AND i.id IN (
 )
 ''';
     final parameters = [userId, if (imageIds != null) jsonEncode(imageIds)];
-    if (imageIds != null) {
-      // Stabilize the reference check against concurrent FK inserts.
-      await _database.customStatement('''
+    // Stabilize the reference check against concurrent FK inserts.
+    await _database.customStatement('''
 SELECT i.id FROM public.image i WHERE $predicate ORDER BY i.id FOR UPDATE
 ''', parameters);
+    if (imageIds == null) {
+      await _database.customStatement(
+        detachReferencedOwnedImagesSql(r'$1'),
+        parameters,
+      );
     }
-    final keepReferenced = imageIds == null
-        ? ''
-        : "AND NOT (${roomImageReferenceSql('i.id')})";
     final deleted = await _database
         .customSelect(
           '''
-DELETE FROM public.image i WHERE $predicate $keepReferenced
+DELETE FROM public.image i
+WHERE $predicate AND NOT (${roomImageReferenceSql('i.id')})
 RETURNING i.id::text AS id
 ''',
           variables: [for (final value in parameters) Variable<String>(value)],

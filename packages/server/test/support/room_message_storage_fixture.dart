@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:postgres/postgres.dart';
+import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
@@ -72,10 +73,11 @@ final class RoomMessageStorageFixture {
   late final quota = UploadQuotaRepository(db);
   late final imageGc = ImageObjectGcRepository(db, storage);
   late final images = ImageRepository(db, storage, quota, imageGc, env, logger);
+  late final facts = BeaconFactCardRepository(db, rooms);
   late final room = BeaconRoomCase(
     rooms,
     CoordinationItemRepository(db),
-    BeaconFactCardRepository(db, rooms),
+    facts,
     images,
     tasks,
     storage,
@@ -221,6 +223,28 @@ SELECT id FROM public.beacon_room_message_attachment WHERE message_id = @id
       mutatingUserId: roomMediaKeeper,
     );
     return messageId;
+  }
+
+  /// The keeper pins a Fact from [messageId]; its revision snapshots the
+  /// attachments, so the photo is referenced without any room message.
+  Future<String> pinFact(String messageId) async => (await facts.pinFact(
+    beaconId: _beacon,
+    factText: 'A plan worth keeping',
+    visibility: BeaconFactCardVisibilityBits.public,
+    pinnedBy: roomMediaKeeper,
+    sourceMessageId: messageId,
+  )).id;
+
+  Future<({bool retained, String? ownerId})?> imageRow(String id) async {
+    final rows = await session.writer.execute(
+      Sql.named('''
+SELECT retained_after_erasure, owner_id FROM public.image WHERE id = @id::uuid
+'''),
+      parameters: {'id': id},
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return (retained: row[0]! as bool, ownerId: row[1] as String?);
   }
 
   Future<void> deleteAndCollect(
