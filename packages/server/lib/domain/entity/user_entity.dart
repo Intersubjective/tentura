@@ -33,9 +33,8 @@ abstract class UserEntity with _$UserEntity {
     'handle': handle.trim().isEmpty ? null : handle.trim(),
   };
 
-  String get imageUrl => hasImage
-      ? '$kImageServer/$kImagesPath/$id/${image!.id}.$kImageExt'
-      : kAvatarPlaceholderUrl;
+  String get imageUrl =>
+      hasImage ? uploadedImageUrl(id, image!.id) : kAvatarPlaceholderUrl;
 
   bool hasPrivilege(UserPrivileges value) =>
       privileges?.contains(value) ?? false;

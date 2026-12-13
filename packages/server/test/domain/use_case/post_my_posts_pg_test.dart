@@ -11,7 +11,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_post.dart';
 import 'package:tentura_server/consts.dart'
-    show kAvatarPlaceholderUrl, kImageExt, kImageServer, kImagesPath;
+    show kAvatarPlaceholderUrl, kImageExt, kPathImageDownload;
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
@@ -238,7 +238,7 @@ Future<void> main() async {
       ''');
         expect(
           (await authorDraft()).rootImageUrl,
-          '$kImageServer/$kImagesPath/$_member/00000000-0000-0000-0000-000000000011.$kImageExt',
+          '$kPathImageDownload/$_member/00000000-0000-0000-0000-000000000011.$kImageExt',
         );
       },
     );
@@ -663,7 +663,7 @@ INSERT INTO public.beacon_room_message_attachment
       final post = (await posts.myPosts(_member)).single;
       expect(
         post.rootImageUrl,
-        '$kImageServer/$kImagesPath/$_member/00000000-0000-0000-0000-000000000001.$kImageExt',
+        '$kPathImageDownload/$_member/00000000-0000-0000-0000-000000000001.$kImageExt',
       );
       expect(await posts.myPosts(_stranger), isEmpty);
     },
@@ -702,7 +702,7 @@ INSERT INTO public.beacon_room_message_attachment
     final post = (await posts.myPosts(_member)).single;
     expect(
       post.authorAvatar,
-      '$kImageServer/$kImagesPath/$_author/$image.$kImageExt',
+      '$kPathImageDownload/$_author/$image.$kImageExt',
     );
   });
   test('blocks in either direction hide the Post', () async {

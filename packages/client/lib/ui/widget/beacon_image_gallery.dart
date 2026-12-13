@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:blurhash_shader/blurhash_shader.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -61,7 +62,7 @@ class _BeaconImageGalleryState extends State<BeaconImageGallery> {
     );
     if (widget.collage) {
       return TenturaPhotoCollage(
-        images: [for (final url in imageUrls) NetworkImage(url)],
+        images: [for (final url in imageUrls) serverImageProvider(url)],
         onOpenGallery: openGallery,
       );
     }
@@ -79,8 +80,8 @@ class _BeaconImageGalleryState extends State<BeaconImageGallery> {
       onPageChanged: (i) => setState(() => _currentPage = i),
       itemBuilder: (_, index) {
         final image = images[index];
-        final networkImage = Image.network(
-          imageUrls[index],
+        final networkImage = Image(
+          image: serverImageProvider(imageUrls[index]),
           fit: compactFit ? BoxFit.contain : BoxFit.cover,
           width: double.infinity,
           height: double.infinity,

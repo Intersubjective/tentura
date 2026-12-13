@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:image_cropper/image_cropper.dart';
@@ -8,6 +9,7 @@ import 'package:injectable/injectable.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/domain/exception/private_photo_pick_exception.dart';
 import 'package:tentura/domain/port/beacon_image_port.dart';
@@ -87,6 +89,10 @@ class ImageRepository implements BeaconImagePort {
   }
 
   Future<Uint8List> fetchImageBytes(String url) async {
+    final uploadedUri = uploadedImageDownloadUri(url);
+    if (uploadedUri != null) {
+      return GetIt.I<RemoteApiService>().fetchAuthenticatedBytes(uploadedUri);
+    }
     final response = await http.get(Uri.parse(url));
     if (response.statusCode != 200) {
       throw FormatException('Failed to load image (${response.statusCode})');

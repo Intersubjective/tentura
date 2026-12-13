@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
@@ -147,8 +148,8 @@ Future<_Page> _album(WidgetTester tester, {int initialIndex = 0}) async {
   expect(image, findsOneWidget);
   expect(
     tester.widget<Image>(image).image,
-    isA<NetworkImage>().having(
-      (image) => image.url,
+    isA<UploadedImageProvider>().having(
+      (image) => image.uri.toString(),
       'visible attachment URL',
       roomAttachmentImageUrl(_roomPhotos[openingPage]),
     ),

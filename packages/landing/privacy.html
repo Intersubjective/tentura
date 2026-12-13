@@ -99,10 +99,10 @@
 <p>Posts are shared with selected people. Forwarding can give another person access to a Post and its Chat. Eligible members can continue reading closed Posts and their Chat history.</p>
 <p>A person holding a valid invitation link can see a limited preview before signing in. The preview depends on the invitation’s type and state. Accepting an invitation can create a connection or grant access.</p>
 <h3 id="public-image-urls-and-attachments">Public image URLs and attachments</h3>
-<p><strong>Profile photos and images in Requests, Posts and Chats are available without signing in to anyone who has their direct URL.</strong> This includes images associated with content whose audience is restricted inside the app. Hiding or closing the related content does not make its image URL private. Do not upload an image if that accessibility is unsuitable.</p>
+<p><strong>Profile photos and images in Requests, Posts and Chats are served only to signed-in users through an access-checked route.</strong> Anyone signed in who has the image URL can view it, even if they cannot open the related Request, Post or Chat. The standard avatar and Request placeholder pictures remain public.</p>
 <p>Non-image room attachments use private storage and an access-checked download route. Private map photos use private storage and an owner-checked route.</p>
 <p>Deleting a message queues removal of its stored images and attachments. Account erasure also queues removal of the account’s stored images and attachments covered by that erasure. Removal includes controlled storage copies and cache handling; it is not instantaneous.</p>
-<p><strong>Storage and controlled-cache cleanup:</strong> Cached copies on DigitalOcean&#x27;s content delivery network expire within one hour (cache lifetime 3,600 seconds) after a file is removed from storage. Copies in backups follow the backup period in the retention table below.</p>
+<p><strong>Storage and controlled-cache cleanup:</strong> The image download route does not allow shared caching of uploaded photos. Copies in backups follow the backup period in the retention table below.</p>
 <p>People who receive content can retain or forward copies. Deleting a Tentura copy cannot recall copies already downloaded, emailed, cached independently or received by an assistant provider. Backup retention is explained below.</p>
 <h2 id="location-notifications-and-device-permissions">Location, notifications and device permissions</h2>
 <p>We load the Google Maps integration only after you choose the location feature and give the required consent. We request device location only when you choose to use it.</p>
@@ -209,7 +209,7 @@
 <p>Assistant responses can be inaccurate, and text supplied by other people can try to manipulate an assistant. Permissions, scope checks and revocation reduce access risk but do not guarantee an assistant’s behaviour.</p>
 <h2 id="security">Security</h2>
 <p>Tentura uses HTTPS, secure HTTP-only authentication cookies, signed tokens and server-side access checks. Email sign-in links and codes are single-use, stored as hashes and subject to expiry and attempt or rate limits. Contact matching uses keyed hashes.</p>
-<p>These measures do not make public image URLs private, eliminate provider-held copies or guarantee complete security. Report suspected unauthorised access to <a href="mailto:privacy@tentura.io">privacy@tentura.io</a>.</p>
+<p>These measures do not eliminate provider-held copies or guarantee complete security. Report suspected unauthorised access to <a href="mailto:privacy@tentura.io">privacy@tentura.io</a>.</p>
 <h2 id="children">Children</h2>
 <p>Tentura is for adults aged <strong>18 or over</strong>. Parental permission does not provide an alternative route to an account.</p>
 <p>We do not knowingly register accounts for or collect personal data from people under 18. We do not verify age. Another member may add a child’s details without our knowing the person’s age.</p>

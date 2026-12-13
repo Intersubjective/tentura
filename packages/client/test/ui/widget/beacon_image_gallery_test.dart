@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
@@ -75,13 +76,15 @@ void main() {
 
     expect(beacon.displayImages.first.id, 'image-3');
 
-    final rendered = tester
-        .widgetList<Image>(find.byType(Image))
-        .map((image) => (image.image as NetworkImage).url)
-        .toList();
-
-    expect(rendered.first, beacon.displayImageUrls.first);
-    expect(rendered.first, contains('image-3'));
+    final rendered = tester.widget<Image>(find.byType(Image).first);
+    expect(
+      rendered.image,
+      isA<UploadedImageProvider>().having(
+        (image) => image.uri.toString(),
+        'first image URL',
+        allOf(beacon.displayImageUrls.first, contains('image-3')),
+      ),
+    );
   });
 
   testWidgets('viewer opens at the tapped projected index', (tester) async {

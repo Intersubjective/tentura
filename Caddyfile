@@ -37,6 +37,11 @@
 		}
 	}
 
+	# Uploaded images use Tentura’s bearer-checked download route.
+	handle /api/v2/images/* {
+		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
+	}
+
 	# Private avatar download (authenticated) — must hit Tentura, not the Hasura catch-all below.
 	handle /api/v2/private-avatars {
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080} {

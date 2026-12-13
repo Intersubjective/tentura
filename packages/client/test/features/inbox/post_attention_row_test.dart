@@ -15,6 +15,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
 import 'package:tentura/domain/attention/destination_map.dart';
@@ -545,13 +546,15 @@ void main() {
   });
 }
 
-/// The Post root's photo, drawn from the image server under its author.
+/// The Post root's photo at its authenticated URL under the author.
 Finder _rootThumbnail() => find.byWidgetPredicate((widget) {
   if (widget is! Image) return false;
   final provider = widget.image;
-  return provider is NetworkImage &&
-      provider.url.contains('Uanna00000001') &&
-      provider.url.contains(_rootImageId);
+  return provider is UploadedImageProvider &&
+      provider.uri ==
+          Uri.parse(
+            serverImageUrl(authorId: 'Uanna00000001', imageId: _rootImageId),
+          );
 });
 
 const _forwardProvenance =

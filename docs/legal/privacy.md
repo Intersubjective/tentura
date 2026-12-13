@@ -121,13 +121,13 @@ A person holding a valid invitation link can see a limited preview before signin
 
 ### Public image URLs and attachments
 
-**Profile photos and images in Requests, Posts and Chats are available without signing in to anyone who has their direct URL.** This includes images associated with content whose audience is restricted inside the app. Hiding or closing the related content does not make its image URL private. Do not upload an image if that accessibility is unsuitable.
+**Profile photos and images in Requests, Posts and Chats are served only to signed-in users through an access-checked route.** Anyone signed in who has the image URL can view it, even if they cannot open the related Request, Post or Chat. The standard avatar and Request placeholder pictures remain public.
 
 Non-image room attachments use private storage and an access-checked download route. Private map photos use private storage and an owner-checked route.
 
 Deleting a message queues removal of its stored images and attachments. Account erasure also queues removal of the account’s stored images and attachments covered by that erasure. Removal includes controlled storage copies and cache handling; it is not instantaneous.
 
-**Storage and controlled-cache cleanup:** Cached copies on DigitalOcean's content delivery network expire within one hour (cache lifetime 3,600 seconds) after a file is removed from storage. Copies in backups follow the backup period in the retention table below.
+**Storage and controlled-cache cleanup:** The image download route does not allow shared caching of uploaded photos. Copies in backups follow the backup period in the retention table below.
 
 People who receive content can retain or forward copies. Deleting a Tentura copy cannot recall copies already downloaded, emailed, cached independently or received by an assistant provider. Backup retention is explained below.
 
@@ -288,7 +288,7 @@ Assistant responses can be inaccurate, and text supplied by other people can try
 
 Tentura uses HTTPS, secure HTTP-only authentication cookies, signed tokens and server-side access checks. Email sign-in links and codes are single-use, stored as hashes and subject to expiry and attempt or rate limits. Contact matching uses keyed hashes.
 
-These measures do not make public image URLs private, eliminate provider-held copies or guarantee complete security. Report suspected unauthorised access to [privacy@tentura.io](mailto:privacy@tentura.io).
+These measures do not eliminate provider-held copies or guarantee complete security. Report suspected unauthorised access to [privacy@tentura.io](mailto:privacy@tentura.io).
 
 ## Children
 

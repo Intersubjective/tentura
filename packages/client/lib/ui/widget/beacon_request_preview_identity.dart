@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -461,13 +462,15 @@ class _PreviewIdentityTile extends StatelessWidget {
         errorBuilder: (_, _, _) => _photoErrorFallback(context, image),
       );
     }
-    return Image.network(
-      url,
+    return Image(
+      image: ResizeImage.resizeIfNeeded(
+        cacheExtent,
+        cacheExtent,
+        serverImageProvider(url),
+      ),
       fit: BoxFit.cover,
       width: size,
       height: size,
-      cacheWidth: cacheExtent,
-      cacheHeight: cacheExtent,
       // #816: a token-coloured tile until the photo decodes.
       frameBuilder: beaconImageFadeInOverPlaceholder,
       errorBuilder: (_, _, _) => _photoErrorFallback(context, image),

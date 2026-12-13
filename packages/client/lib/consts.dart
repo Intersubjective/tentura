@@ -252,10 +252,24 @@ const kAvatarPlaceholderUrl =
 const kBeaconPlaceholderUrl =
     '$kImageServer/$kImagesPath/placeholder/beacon.$kImageExt';
 
-/// Public URL of an uploaded image:
-/// `$kImageServer/$kImagesPath/<authorId>/<imageId>.$kImageExt`.
+/// Uploaded images are retrieved from the application's authenticated route.
 String serverImageUrl({required String authorId, required String imageId}) =>
-    '$kImageServer/$kImagesPath/$authorId/$imageId.$kImageExt';
+    '$kServerName$kPathImageDownload/$authorId/$imageId.$kImageExt';
+
+/// Resolves server-provided relative paths and stops credentials from going
+/// to image URLs on another origin.
+Uri? uploadedImageDownloadUri(String url) {
+  final raw = Uri.tryParse(url);
+  if (raw == null) return null;
+  final server = Uri.parse(kServerName);
+  final uri = server.resolveUri(raw);
+  return uri.scheme == server.scheme &&
+          uri.authority == server.authority &&
+          uri.path.startsWith('$kPathImageDownload/') &&
+          !uri.path.startsWith('$kPathImageDownload/placeholder/')
+      ? uri
+      : null;
+}
 
 // Others
 

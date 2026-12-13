@@ -3,6 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -168,8 +169,10 @@ class _ImageCard extends StatelessWidget {
                 fit: BoxFit.cover,
               )
             else if (image.id.isNotEmpty && image.authorId.isNotEmpty)
-              Image.network(
-                serverImageUrl(authorId: image.authorId, imageId: image.id),
+              Image(
+                image: serverImageProvider(
+                  serverImageUrl(authorId: image.authorId, imageId: image.id),
+                ),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Center(
                   child: Icon(

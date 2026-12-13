@@ -79,6 +79,8 @@ final class AuthCase extends UseCaseBase {
     final payload = jwt.payload as Map<String, Object?>;
     final roleList = (payload[AuthRequestIntent.keyRoles] as String? ?? '')
         .split(',');
+    // Tokens minted before the role-name fix remain usable until expiry.
+    if (roleList.contains('UserRoles.user')) roleList.add(UserRoles.user.name);
 
     return JwtEntity(
       sub: jwt.subject!,
@@ -362,7 +364,9 @@ final class AuthCase extends UseCaseBase {
       rawToken:
           JWT(
             {
-              AuthRequestIntent.keyRoles: _roles.join(','),
+              AuthRequestIntent.keyRoles: _roles
+                  .map((role) => role.name)
+                  .join(','),
               _keySessionId: ?sessionId,
               if (hasCid) _keyCredentialId: credentialId,
             },

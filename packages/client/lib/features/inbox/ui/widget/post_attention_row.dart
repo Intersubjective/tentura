@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_event_classification.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -261,8 +262,8 @@ class _RootThumbnail extends StatelessWidget {
         child: SizedBox.square(
           dimension: tt.avatarSize,
           // #816: a token-coloured tile until the photo decodes, and on error.
-          child: Image.network(
-            url,
+          child: Image(
+            image: serverImageProvider(url),
             fit: BoxFit.cover,
             frameBuilder: beaconImageFadeInOverPlaceholder,
             errorBuilder: (_, _, _) => const BeaconImagePlaceholder(),

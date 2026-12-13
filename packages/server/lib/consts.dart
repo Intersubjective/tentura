@@ -25,3 +25,6 @@ final kAvatarPlaceholderUrl =
 
 final kBeaconPlaceholderUrl =
     '$kImageServer/$kImagesPath/placeholder/beacon.$kImageExt';
+
+String uploadedImageUrl(String authorId, String imageId) =>
+    '$kPathImageDownload/$authorId/$imageId.$kImageExt';

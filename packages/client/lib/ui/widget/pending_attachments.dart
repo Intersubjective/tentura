@@ -9,6 +9,7 @@ import 'package:tentura_root/utils/infer_image_mime_from_bytes.dart';
 
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
@@ -254,8 +255,8 @@ class PendingAttachmentPreview extends StatelessWidget {
                             Icons.broken_image_outlined,
                             color: theme.colorScheme.onSurfaceVariant,
                           )
-                        : Image.network(
-                            imageUrl,
+                        : Image(
+                            image: serverImageProvider(imageUrl),
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => Icon(
                               Icons.broken_image_outlined,

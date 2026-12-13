@@ -1,53 +1,38 @@
-import 'dart:io';
-
 import 'package:test/test.dart';
 
-/// tentura-nyr: Drift-generated `CREATE TABLE` for `image` must not emit
-/// `REFERENCES user (id)` — `user` is a reserved keyword in PostgreSQL.
-void main() {
-  final generated = File('lib/data/database/tentura_db.g.dart');
-  assert(generated.existsSync(), 'run from packages/server');
+import 'package:tentura_server/data/database/tentura_db.dart'
+    hide isNotNull, isNull;
 
-  test(
-    'Images.author_id FK constraint quotes the user table or targets users',
-    () {
-      final source = generated.readAsStringSync();
-      final imagesTable = RegExp(
-        r'class \$ImagesTable extends Images[\s\S]*?(?=\nclass \$)',
-      ).firstMatch(source);
-      expect(imagesTable, isNotNull, reason: 'missing \$ImagesTable block');
-      final block = imagesTable!.group(0)!;
-      final match =
+import '../support/transaction_statement_recorder.dart';
+
+void main() {
+  test('Drift image DDL quotes the live owner foreign key target', () async {
+    final recorder = TransactionStatementRecorder(select: (_, _) => []);
+    final db = TenturaDb.forTest(database: recorder);
+    addTearDown(db.close);
+
+    await db.createMigrator().createTable(db.images);
+
+    final sql = recorder.statements.single.sql;
+    // author_id is a durable storage prefix; owner_id is the FK after erasure.
+    expect(
+      sql,
+      contains(
+        RegExp(r'FOREIGN KEY\s*\("?owner_id"?\)\s+REFERENCES "user"\s*\(id\)'),
+      ),
+      reason: 'image.owner_id must reference the quoted PostgreSQL user table',
+    );
+    expect(
+      sql,
+      isNot(
+        contains(
           RegExp(
-            r"'author_id'[\s\S]*?"
-            r"defaultConstraints: GeneratedColumn\.constraintIsAlways\(\s*'([^']+)'",
-          ).firstMatch(block) ??
-          RegExp(
-            r"'author_id'[\s\S]*?"
-            r"\$customConstraints: '([^']+)'",
-          ).firstMatch(block);
-      expect(
-        match,
-        isNotNull,
-        reason:
-            'could not locate Images.author_id FK in \$ImagesTable '
-            '(defaultConstraints or \$customConstraints)',
-      );
-      final constraint = match!.group(1)!;
-      expect(
-        constraint,
-        isNot(contains('REFERENCES user (id)')),
-        reason:
-            'unquoted REFERENCES user breaks Postgres CREATE TABLE for image',
-      );
-      expect(
-        constraint,
-        anyOf(
-          contains('REFERENCES "user"'),
-          contains('REFERENCES users'),
+            r'\bREFERENCES\s+(?:(?:"public"|public)\.)?user\b',
+            caseSensitive: false,
+          ),
         ),
-        reason: 'FK must reference public."user" or users explicitly',
-      );
-    },
-  );
+      ),
+      reason: 'No image foreign key may target an unquoted reserved word',
+    );
+  });
 }

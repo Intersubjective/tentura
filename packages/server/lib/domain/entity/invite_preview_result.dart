@@ -1,3 +1,4 @@
+import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 
@@ -71,13 +72,17 @@ class InvitePreviewResult {
     }
   }
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({bool bearerClient = false}) => {
     'inviter': inviter == null
         ? null
         : {
             'id': inviter!.id,
             'displayName': inviter!.displayName,
-            'image': inviter!.hasImage ? inviter!.imageUrl : null,
+            'image': !inviter!.hasImage
+                ? null
+                : bearerClient && callerStatus != InviteCallerStatus.anonymous
+                ? inviter!.imageUrl
+                : kAvatarPlaceholderUrl,
           },
     'codeStatus': codeStatus.name,
     'callerStatus': _callerStatusJson,

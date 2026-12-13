@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../tentura_tokens.dart';
+import 'server_image_provider.dart';
 
 /// Clips and frames a photo. `BeaconImage` supplies its own loading artwork
 /// and sizing, which are media-adapter responsibilities.
@@ -31,7 +32,7 @@ class TenturaPhoto extends StatelessWidget {
          image: ResizeImage.resizeIfNeeded(
            cacheExtent,
            cacheExtent,
-           NetworkImage(url),
+           serverImageProvider(url),
          ),
          radius: radius,
          key: key,

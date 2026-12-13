@@ -9,6 +9,7 @@ import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
+import 'package:tentura_server/domain/enum.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_root/domain/entity/auth_request_intent.dart';
@@ -109,6 +110,34 @@ void main() {
       expect(jwtSessionId(verified), '');
     },
   );
+
+  test(
+    'an issued access token keeps the signed-in user role when verified',
+    () {
+      final issued = case_.issueAccessToken('U000000000abc');
+      final verified = case_.parseAndVerifyJwt(token: issued.rawToken);
+
+      expect(verified.roles, {UserRoles.user});
+      expect(
+        JWT.decode(issued.rawToken).payload,
+        containsPair('roles', 'user'),
+      );
+    },
+  );
+
+  test('an unexpired legacy access token keeps the signed-in user role', () {
+    final token =
+        JWT(
+          {'roles': 'UserRoles.user'},
+          subject: 'U000000000abc',
+        ).sign(
+          _privateKey,
+          algorithm: JWTAlgorithm.EdDSA,
+          expiresIn: const Duration(minutes: 5),
+        );
+
+    expect(case_.parseAndVerifyJwt(token: token).roles, {UserRoles.user});
+  });
 
   test(
     'signUpWithInvite creates the invited account and issues a session',

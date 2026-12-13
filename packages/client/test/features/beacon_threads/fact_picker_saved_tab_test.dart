@@ -27,6 +27,7 @@ import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
@@ -997,7 +998,14 @@ void main() {
         final url = serverImageUrl(authorId: author, imageId: firstPhoto);
         final images = _inRow(_roomFactText, find.byType(Image));
         expect(images, findsOneWidget);
-        expect(tester.widget<Image>(images).image, NetworkImage(url));
+        expect(
+          tester.widget<Image>(images).image,
+          isA<UploadedImageProvider>().having(
+            (provider) => provider.uri,
+            'URL',
+            Uri.parse(url),
+          ),
+        );
         final frame = _inRow(_roomFactText, find.byType(TenturaPhoto));
         expect(
           frame,
