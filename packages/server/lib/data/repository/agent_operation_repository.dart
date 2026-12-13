@@ -240,25 +240,7 @@ WHERE $_keyWhere
           throw const _ChunkAlreadyCommitted();
         }
 
-        for (final (index, effect) in effects.indexed) {
-          await _database.customStatement(
-            r'''
-INSERT INTO public.agent_operation_effect
-  (grant_id, tool, operation_id, chunk_index, effect_index, entity_kind, entity_id, outcome)
-VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8)
-''',
-            [
-              key.grantId,
-              key.tool,
-              key.operationId,
-              chunkIndex,
-              index,
-              effect.kind.name,
-              effect.entityId,
-              effect.outcome.name,
-            ],
-          );
-        }
+        await _insertEffects(key, chunkIndex, effects);
         wroteChunk = true;
       });
     } on _ChunkAlreadyCommitted {
@@ -275,6 +257,32 @@ VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8)
     // again after commit so the recovered deadline covers a full 60 seconds
     // even if the domain commit itself took time.
     if (wroteChunk) await _renewLease(key, fence);
+  }
+
+  Future<void> _insertEffects(
+    AgentOperationKey key,
+    int chunkIndex,
+    List<AgentOperationEffect> effects,
+  ) async {
+    for (final (index, effect) in effects.indexed) {
+      await _database.customStatement(
+        r'''
+INSERT INTO public.agent_operation_effect
+  (grant_id, tool, operation_id, chunk_index, effect_index, entity_kind, entity_id, outcome)
+VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7, $8)
+''',
+        [
+          key.grantId,
+          key.tool,
+          key.operationId,
+          chunkIndex,
+          index,
+          effect.kind.name,
+          effect.entityId,
+          effect.outcome.name,
+        ],
+      );
+    }
   }
 
   Future<bool> _hasChunk(AgentOperationKey key, int chunkIndex) async =>
@@ -339,7 +347,11 @@ WHERE $_keyWhere ORDER BY chunk_index, effect_index
     int fence,
     AgentOperationResult result, {
     String? undoHandle,
+    List<AgentOperationEffect> effects = const [],
   }) async {
+    if (effects.isNotEmpty && !_database.isInAmbientMutatingTransaction) {
+      throw StateError('Single-batch effects must commit with their mutation');
+    }
     final updated = await _database.customUpdate(
       '''
 UPDATE public.agent_operation
@@ -355,6 +367,7 @@ WHERE $_keyWhere AND $_liveFence
       ],
     );
     if (updated != 1) throw const AgentOperationStaleFence();
+    if (effects.isNotEmpty) await _insertEffects(key, 0, effects);
   }
 
   @override

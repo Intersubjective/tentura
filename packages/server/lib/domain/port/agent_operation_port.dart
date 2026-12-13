@@ -222,6 +222,7 @@ abstract interface class AgentOperationPort {
     int fence,
     AgentOperationResult result, {
     String? undoHandle,
+    List<AgentOperationEffect> effects = const [],
   });
 
   /// Makes a claim that dispatched no effect eligible for retry.

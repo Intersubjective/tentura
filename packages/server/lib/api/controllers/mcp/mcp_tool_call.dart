@@ -13,6 +13,7 @@ import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
+import 'mcp_invites_prepare.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 
@@ -213,47 +214,60 @@ final class McpToolCall {
     switch (claim) {
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
-        Future<AgentBudgetOutcome<Map<String, Object?>>> dispatch() =>
-            _budget.runOutward(
-              principal: principal,
-              now: clock.now(),
-              units: units,
-              forward: recipientField != null,
-              perform: () async {
-                final output = await tool.invoke(business);
-                final performed = switch (output['performed_count']) {
-                  final int count => count,
-                  null when recipientField == null => 1,
-                  _ => throw StateError(
-                    'MCP tool did not report affected people',
-                  ),
-                };
-                await operations.complete(
-                  key,
-                  fence,
-                  AgentOperationResult.fromToolOutput(output),
-                );
-                return (
-                  value: _resultWithNotice(tool, output),
-                  performed: performed,
-                );
-              },
-              refuse: (retry) async {
-                await operations.releaseForRetry(key, fence);
-                return rateLimited(retry);
-              },
-            );
-        // Negative tools are budgeted even when they do not write outward.
-        // Their owner transaction must start before the budget transaction
-        // so the owner lock, debit, mutation and completion stay together.
+        final preparesInvites = name == mcpInvitesPrepareName;
+        Future<AgentBudgetOutcome<Map<String, Object?>>> dispatch() async {
+          // Preparing sends nothing. Under the owner lock, find the exact
+          // cost before debiting, so live links work even at the daily cap.
+          final prepared = preparesInvites
+              ? await prepareInvites(tool, business)
+              : null;
+          return _budget.runOutward(
+            principal: principal,
+            now: clock.now(),
+            units: prepared?.units ?? units,
+            forward: recipientField != null,
+            perform: () async {
+              final output = prepared?.output ?? await tool.invoke(business);
+              final performed = switch (output['performed_count']) {
+                final int count => count,
+                null when recipientField == null => 1,
+                _ => throw StateError(
+                  'MCP tool did not report affected people',
+                ),
+              };
+              await operations.complete(
+                key,
+                fence,
+                prepared?.audit ?? AgentOperationResult.fromToolOutput(output),
+                effects: prepared?.effects ?? const [],
+              );
+              return (
+                value: _resultWithNotice(tool, output),
+                performed: performed,
+              );
+            },
+            refuse: (retry) async {
+              if (prepared != null) {
+                // Roll back the links before releasing the operation claim.
+                throw McpPrivateWriteRefusal({
+                  'code': 'rate_limited',
+                  'retry_after_seconds': retry,
+                });
+              }
+              await operations.releaseForRetry(key, fence);
+              return rateLimited(retry);
+            },
+          );
+        }
+        // Owner-scoped mutations, budget and operation settle atomically.
         final AgentBudgetOutcome<Map<String, Object?>> outcome;
         try {
-          if (tool.openWorldHint) {
+          if (tool.openWorldHint && !preparesInvites) {
             outcome = await dispatch();
           } else {
             if (_ownerGraph == null) {
               throw StateError(
-                'Private destructive tools require an owner transaction',
+                'This tool requires an owner transaction',
               );
             }
             outcome = await _ownerGraph.run({owner}, owner, (_) => dispatch());
@@ -282,6 +296,13 @@ final class McpToolCall {
         }
         return outcome.value;
       case AgentOperationDone(:final result):
+        if (name == mcpInvitesPrepareName) {
+          final replay = await prepareInvites(tool, {
+            ...business,
+            'replay': claim,
+          });
+          return _result(replay.output);
+        }
         return _resultWithNotice(tool, result.fields);
       case AgentOperationAwaitingConfirmation(:final challenge):
         if (challenge == null) return _refused;

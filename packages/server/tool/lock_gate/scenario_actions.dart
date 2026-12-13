@@ -516,6 +516,9 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
     'phantom rename' => () async {
       await phantoms.update(ownerId: owner, id: phantom, name: 'Other name');
     },
+    'phantom invite batch' => () async {
+      await phantoms.phantomInviteEnsureBatch(ownerId: owner, ids: [phantom]);
+    },
     'Copy link' || 'New link' => () async {
       await phantoms.saveInvite(
         ownerId: owner,

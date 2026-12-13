@@ -10,6 +10,7 @@ import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'package:tentura_server/domain/capability/capability_slug_validation.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/entity/phantom_invite.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
@@ -719,6 +720,32 @@ final class PhantomCase {
       if (!found) throw IdNotFoundException(id: id);
       return true;
     });
+  }
+
+  Future<List<PhantomInvite>> phantomInviteEnsureBatch({
+    required String ownerId,
+    required List<String> ids,
+    String? requestId,
+    bool createMissing = true,
+  }) {
+    if (ids.isEmpty ||
+        ids.length > kPhantomInviteBatchLimit ||
+        ids.toSet().length != ids.length) {
+      throw const IdWrongException(
+        description: 'Expected 1 to $kPhantomInviteBatchLimit distinct people',
+      );
+    }
+    return _ownerGraph.run(
+      {ownerId},
+      ownerId,
+      (scope) => _repository.ensureInvites(
+        scope,
+        ownerId: ownerId,
+        ids: ids,
+        requestId: requestId,
+        createMissing: createMissing,
+      ),
+    );
   }
 
   Future<String> saveInvite({

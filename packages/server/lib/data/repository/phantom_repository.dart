@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/entity/phantom_invite.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
@@ -615,25 +616,43 @@ SELECT id FROM owned
     required String ownerId,
     required String id,
   }) async {
+    if (!await _lockInvites(scope, ownerId, [id])) return null;
+    return findJoiningName(ownerId: ownerId, id: id);
+  }
+
+  // Always check for a queued claim in a second statement: an accept that
+  // committed during a lock wait wasn't visible in the locking snapshot.
+  Future<bool> _lockInvites(
+    OwnerGraphScope scope,
+    String ownerId,
+    List<String> ids,
+  ) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    final variables = [Variable.withString(id), Variable.withString(ownerId)];
-    final invites = await _database.customSelect(
-      r'''
+    final invites = await _database
+        .customSelect(
+          r'''
 SELECT i.id
 FROM public.invitation i
 JOIN public.phantom p ON p.id = i.phantom_id
-WHERE p.id = $1 AND p.owner_id = $2
+WHERE p.id = ANY($1::text[]) AND p.owner_id = $2
 ORDER BY i.id
 FOR UPDATE OF i
 ''',
-      variables: variables,
-    ).get();
-    if (invites.isEmpty) return null;
-
-    // Take a fresh snapshot after any wait on the accept transaction so we
-    // can see the job that committed with the claim.
-    return findJoiningName(ownerId: ownerId, id: id);
+          variables: [
+            Variable(ids, PgTypes.textArray),
+            Variable.withString(ownerId),
+          ],
+        )
+        .get();
+    return invites.isNotEmpty;
   }
+
+  static const _joining = '''
+EXISTS (
+  SELECT 1 FROM public.invitation i
+  JOIN public.phantom_merge_job j ON j.invitation_id = i.id
+  WHERE i.phantom_id = p.id AND i.invited_id IS NOT NULL AND j.state = 'queued'
+)''';
 
   @override
   Future<String?> findJoiningName({
@@ -642,19 +661,96 @@ FOR UPDATE OF i
   }) async {
     final joining = await _database
         .customSelect(
-          r'''
-SELECT p.display_name
-FROM public.phantom p
-WHERE p.id = $1 AND p.owner_id = $2 AND EXISTS (
-  SELECT 1 FROM public.invitation i
-  JOIN public.phantom_merge_job j ON j.invitation_id = i.id
-  WHERE i.phantom_id = p.id AND i.invited_id IS NOT NULL AND j.state = 'queued'
-)
+          '''
+SELECT p.display_name FROM public.phantom p
+WHERE p.id = \$1 AND p.owner_id = \$2 AND $_joining
 ''',
           variables: [Variable.withString(id), Variable.withString(ownerId)],
         )
         .getSingleOrNull();
     return joining?.read<String>('display_name');
+  }
+
+  static const _liveInvite = '''
+LEFT JOIN public.invitation i
+  ON i.phantom_id = p.id AND i.user_id = p.owner_id AND i.invited_id IS NULL''';
+
+  @override
+  Future<List<PhantomInvite>> ensureInvites(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required List<String> ids,
+    required String? requestId,
+    required bool createMissing,
+  }) async {
+    await _lockInvites(scope, ownerId, ids);
+    final people = await _database
+        .customSelect(
+          '''
+SELECT p.id, p.display_name, p.merged_at IS NOT NULL AS merged,
+       $_joining AS joining, i.id AS invitation_id, share.*
+FROM public.phantom p
+$_liveInvite
+LEFT JOIN LATERAL (
+  SELECT b.id AS request_id, b.title, b.user_id AS author_id, u.display_name AS author
+  FROM public.phantom_pending_forward f
+  JOIN public.beacon b ON b.id = f.beacon_id
+  JOIN public."user" u ON u.id = b.user_id
+  WHERE f.phantom_id = p.id AND f.sender_id = p.owner_id AND f.state = 'pending'
+    AND (\$3::text IS NULL OR f.beacon_id = \$3)
+  ORDER BY f.created_at DESC, f.id DESC LIMIT 1
+) share ON true
+WHERE p.id = ANY(\$1::text[]) AND p.owner_id = \$2
+''',
+          variables: [
+            Variable(ids, PgTypes.textArray),
+            Variable.withString(ownerId),
+            Variable<String>(requestId),
+          ],
+        )
+        .get();
+    final byId = {
+      for (final person in people) person.read<String>('id'): person,
+    };
+    final result = <PhantomInvite>[];
+    for (final id in ids) {
+      final person = byId[id];
+      if (person == null) {
+        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.notFound));
+      } else if (person.read<bool>('merged')) {
+        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.merged));
+      } else if (person.read<bool>('joining')) {
+        result.add(PhantomInvite.skipped(id, PhantomInviteSkip.joining));
+      } else {
+        final live = person.readNullable<String>('invitation_id');
+        if (live == null && !createMissing) {
+          result.add(PhantomInvite.skipped(id, PhantomInviteSkip.notFound));
+          continue;
+        }
+        final request = person.readNullable<String>('request_id');
+        result.add(
+          PhantomInvite.ready(
+            id,
+            live ??
+                await _insertInvite(
+                  ownerId,
+                  id,
+                  person.read<String>('display_name'),
+                ),
+            created: live == null,
+            share: request == null
+                ? null
+                : (
+                    id: request,
+                    title: person.read<String>('title'),
+                    authorId: person.read<String>('author_id'),
+                    author: person.read<String>('author'),
+                  ),
+          ),
+        );
+      }
+    }
+    return result;
   }
 
   @override
@@ -667,12 +763,11 @@ WHERE p.id = $1 AND p.owner_id = $2 AND EXISTS (
     requireOwnerGraphScope(_database, scope, ownerId);
     final person = await _database
         .customSelect(
-          r'''
+          '''
 SELECT p.display_name, i.id AS invitation_id
 FROM public.phantom p
-LEFT JOIN public.invitation i
-  ON i.phantom_id = p.id AND i.user_id = p.owner_id AND i.invited_id IS NULL
-WHERE p.id = $1 AND p.owner_id = $2 AND p.merged_at IS NULL
+$_liveInvite
+WHERE p.id = \$1 AND p.owner_id = \$2 AND p.merged_at IS NULL
 ''',
           variables: [Variable.withString(id), Variable.withString(ownerId)],
         )
@@ -692,11 +787,15 @@ WHERE p.id = $1 AND p.owner_id = $2 AND p.merged_at IS NULL
       return invitationId;
     }
 
+    return _insertInvite(ownerId, id, person.read<String>('display_name'));
+  }
+
+  Future<String> _insertInvite(String ownerId, String id, String name) async {
     final invitation = await _database.managers.invitations.createReturning(
       (insert) => insert(
         userId: ownerId,
         phantomId: Value(id),
-        addresseeName: Value(person.read<String>('display_name')),
+        addresseeName: Value(name),
       ),
     );
     return invitation.id;

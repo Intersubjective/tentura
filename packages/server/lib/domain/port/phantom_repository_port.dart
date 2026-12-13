@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../entity/phantom_invite.dart';
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
 
@@ -160,6 +161,15 @@ abstract interface class PhantomRepositoryPort {
     OwnerGraphScope scope, {
     required String ownerId,
     required String id,
+  });
+
+  /// Locks all owned invitations in code order before checking for claims.
+  Future<List<PhantomInvite>> ensureInvites(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required List<String> ids,
+    required String? requestId,
+    required bool createMissing,
   });
 
   /// Ensures a live invite for an owned, active person. Rotation also requires

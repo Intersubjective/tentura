@@ -430,6 +430,48 @@ void main() {
 
   group('Scenarios for resource-sharing paths', () {
     test(
+      'batch invite preparation locks the owner before invitations and overlaps link rotation',
+      () async {
+        final batches = (await _readPaths()).where((entry) {
+          final name = (entry['name']! as String).toLowerCase();
+          return name.contains('phantom') &&
+              name.contains('invit') &&
+              name.contains('batch');
+        });
+        expect(
+          batches,
+          hasLength(1),
+          reason: 'Register the phantom batch invite path',
+        );
+        final batch = batches.single;
+        final name = batch['name']! as String;
+        final locks = _locks(batch);
+        expect(locks.first['kind'], 'owner');
+        expect(
+          locks.map((lock) => lock['kind']),
+          containsAllInOrder([
+            'owner',
+            'invitation',
+            'phantom',
+          ]),
+        );
+
+        final result = await _run('check', paths: null, scenarios: []);
+        final report = jsonDecode(result.out) as Map<String, Object?>;
+        final missing = _reportedPairs(report['missingPairs']);
+        expect(missing[_pairKey(name, 'New link')], {
+          'owner',
+          'invitation',
+          'phantom',
+        });
+        expect(
+          missing[_pairKey(name, 'invite accept')],
+          contains('invitation'),
+        );
+      },
+    );
+
+    test(
       'phantom capability label writes share owner and phantom locks with deletion',
       () async {
         const name = 'phantom capability label set';

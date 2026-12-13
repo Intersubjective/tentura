@@ -86,6 +86,7 @@ import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
+import 'controllers/mcp/mcp_invites_prepare.dart';
 import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
@@ -551,6 +552,10 @@ class RootRouter {
       registry: loadMcpAgentGuide(
         principalTools: {
           mcpContactsCheckName: mcpContactsCheck(GetIt.I<ContactCheckCase>()),
+          mcpInvitesPrepareName: mcpInvitesPrepare(
+            GetIt.I<PhantomCase>(),
+            publicOrigin,
+          ),
           mcpPeopleAddName: mcpPeopleAdd(GetIt.I<PhantomCase>(), operations),
           mcpPersonUpdateName: mcpPersonUpdate(
             AgentPersonUpdate(
