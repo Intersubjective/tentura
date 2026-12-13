@@ -382,6 +382,7 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
     @Default([]) List<TimelineEntry> timeline,
     @Default([]) List<TimelineHelpOffer> helpOffers,
     Set<String>? pendingBackupOfferers,
+    @Default(false) bool backupOfferAttentionFailed,
     String? offerDecisionInFlight,
     @Default(false) bool isHelpOffered,
     @Default(Profile()) Profile myProfile,
@@ -802,7 +803,26 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   bool get canReviewOffersOnOverview =>
       beacon.isRequest && isAuthorOrSteward && beacon.canReadInvolvement;
 
-  HelpOfferReviewAction? primaryHelpOfferDecision(TimelineHelpOffer offer) {
+  HelpOfferReviewAction? primaryHelpOfferDecision(TimelineHelpOffer offer) =>
+      _primaryHelpOfferDecision(
+        offer,
+        // Receipts are private to the author; a steward uses the roster alone.
+        pendingBackup: isBeaconMine
+            ? pendingBackupOfferers?.contains(offer.user.id) ?? false
+            : isSteward,
+      );
+
+  /// A potentially eligible backup can still be displayed on Overview, but
+  /// its decisions need a confirmed receipt, not just the roster row.
+  bool isBackupOfferAwaitingReviewStatus(TimelineHelpOffer offer) =>
+      backupOfferAttentionFailed &&
+      offer.isBackup &&
+      _primaryHelpOfferDecision(offer, pendingBackup: true) != null;
+
+  HelpOfferReviewAction? _primaryHelpOfferDecision(
+    TimelineHelpOffer offer, {
+    required bool pendingBackup,
+  }) {
     if (!canReviewOffersOnOverview ||
         !offersRead.hasValue ||
         !membershipRead.hasValue ||
@@ -811,11 +831,6 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
         offer.stakeState == CommitmentStakeState.acknowledged) {
       return null;
     }
-    // Receipts are private to the author. A steward reviews the pending
-    // offer projection directly instead of reading the author’s receipt.
-    final pendingBackup = isBeaconMine
-        ? pendingBackupOfferers?.contains(offer.user.id) ?? false
-        : isSteward;
     final decision = (
       backup: offer.isBackup,
       withdrawn: offer.isWithdrawn,

@@ -18,6 +18,7 @@
   "requestOfferDecisionClosed": "This Request no longer takes offers",
   "requestOfferNext": "Next offer",
   "requestOffersReadFailed": "Could not load offers",
+  "requestBackupOfferAttentionFailed": "Could not check which backup offers need a response",
   "appTitle": "Tentura",
   "@appTitle": {
     "context": "App"

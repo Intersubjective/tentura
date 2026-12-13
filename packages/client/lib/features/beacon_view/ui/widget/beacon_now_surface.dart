@@ -227,6 +227,12 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
     );
   }
 
+  Widget _offerReadRetry(L10n l10n, String message) => TenturaNotice.card(
+    message: message,
+    actionLabel: l10n.myWorkRetry,
+    onAction: () => unawaited(beaconViewCubit.retryInitialLoad()),
+  );
+
   Widget? _offerReviewPanel(
     BuildContext context,
     BeaconViewState state,
@@ -240,11 +246,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
       case BeaconContextPhase.unresolved:
         return const TenturaTechCard(child: LinearPiActive());
       case BeaconContextPhase.failed:
-        return TenturaNotice.card(
-          message: l10n.requestOffersReadFailed,
-          actionLabel: l10n.myWorkRetry,
-          onAction: () => unawaited(beaconViewCubit.retryInitialLoad()),
-        );
+        return _offerReadRetry(l10n, l10n.requestOffersReadFailed);
       case BeaconContextPhase.loaded || BeaconContextPhase.lastGood:
         break;
     }
@@ -257,16 +259,20 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           final byAge = a.createdAt.compareTo(b.createdAt);
           return byAge == 0 ? a.user.id.compareTo(b.user.id) : byAge;
         });
+    final retry = state.backupOfferAttentionFailed
+        ? _offerReadRetry(l10n, l10n.requestBackupOfferAttentionFailed)
+        : null;
     final previous = _reviewedOffer;
     final current = previous == null
-        ? pending.firstOrNull
+        ? pending.firstOrNull ??
+              state.helpOffers
+                  .where(state.isBackupOfferAwaitingReviewStatus)
+                  .firstOrNull
         : state.helpOffers
               .where((offer) => offer.user.id == previous.user.id)
               .firstOrNull;
     final displayed = current ?? previous;
-    if (displayed == null) return null;
-    _reviewedOffer = displayed;
-
+    if (displayed == null) return retry;
     final primary = current == null
         ? null
         : state.primaryHelpOfferDecision(current);
@@ -275,7 +281,12 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
     final mayDecide = !busy && primary != null;
     final others = pending.length - (primary == null ? 0 : 1);
     final userId = displayed.user.id;
-    return HelpOfferTile(
+    final awaitingReviewStatus =
+        current != null && state.isBackupOfferAwaitingReviewStatus(current);
+    // Don't pin a read-only fallback as a reviewed offer if Retry ends up
+    // finding no receipt for it.
+    if (!awaitingReviewStatus || previous != null) _reviewedOffer = displayed;
+    final tile = HelpOfferTile(
       key: ValueKey(userId),
       presentation: HelpOfferTilePresentation.attentionPanel,
       helpOffer: state.offerOnForwardTrail(displayed),
@@ -288,13 +299,13 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
       showBackupHint: false,
       reviewCount: pending.length,
       moreOffersCount: others,
-      showDisabledDecisions: !mayDecide,
+      showDisabledDecisions: !mayDecide && !awaitingReviewStatus,
       showStandby: standby,
       decisionNotice: !state.beacon.status.isOpenFamily
           ? l10n.requestOfferDecisionClosed
           : displayed.endKind == HelpOfferEndKind.withdrew || current == null
           ? l10n.requestOfferNoLongerAvailable
-          : primary == null
+          : primary == null && !awaitingReviewStatus
           ? l10n.requestOfferAlreadyDecided
           : null,
       onAccept: mayDecide && !standby
@@ -320,6 +331,13 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           ? () => setState(() => _reviewedOffer = null)
           : null,
     );
+    return retry == null
+        ? tile
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: context.tt.cardGap,
+            children: [retry, tile],
+          );
   }
 
   @override
@@ -340,6 +358,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           p.membershipRead != c.membershipRead ||
           p.offerDecisionInFlight != c.offerDecisionInFlight ||
           p.pendingBackupOfferers != c.pendingBackupOfferers ||
+          p.backupOfferAttentionFailed != c.backupOfferAttentionFailed ||
           p.isHelpOffered != c.isHelpOffered ||
           p.isLoading != c.isLoading ||
           p.forwardProvenance != c.forwardProvenance ||

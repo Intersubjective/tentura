@@ -103,7 +103,7 @@ final class _ContextError<T> extends _ContextResult<T> {
 typedef _OfferRead = ({
   _ContextResult<List<HelpOfferRowRecord>>? all,
   _ContextResult<HelpOfferRowRecord?>? own,
-  Set<String>? pendingBackups,
+  _ContextResult<Set<String>?>? pendingBackups,
 });
 
 /// Forwards read for a Request the screen already holds.
@@ -1442,26 +1442,15 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         : null;
     final roster = await all;
     final mine = await own;
-    if (isAuthor &&
-        roster is _ContextValue<List<HelpOfferRowRecord>> &&
-        roster.value.any(
-          (row) => row.offerKind == TimelineHelpOffer.offerKindBackup,
-        )) {
-      final backupRead = await _ContextResult.capture(
-        _case.pendingBackupOfferers(beacon.id),
-      );
-      if (backupRead case _ContextError<Set<String>?>(:final error)) {
-        return (
-          all: _ContextError<List<HelpOfferRowRecord>>(error),
-          own: mine,
-          pendingBackups: null,
-        );
-      }
-      if (backupRead case _ContextValue<Set<String>?>(:final value)) {
-        return (all: roster, own: mine, pendingBackups: value);
-      }
-    }
-    return (all: roster, own: mine, pendingBackups: null);
+    final pendingBackups =
+        isAuthor &&
+            roster is _ContextValue<List<HelpOfferRowRecord>> &&
+            roster.value.any(
+              (row) => row.offerKind == TimelineHelpOffer.offerKindBackup,
+            )
+        ? await _ContextResult.capture(_case.pendingBackupOfferers(beacon.id))
+        : null;
+    return (all: roster, own: mine, pendingBackups: pendingBackups);
   }
 
   BeaconViewState _withOffers(
@@ -1503,9 +1492,15 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     final applied = _applyOfferRows(remote);
     return current.copyWith(
       helpOffers: applied.helpOffers,
-      pendingBackupOfferers: all is _ContextError<List<HelpOfferRowRecord>>
-          ? current.pendingBackupOfferers
-          : result.pendingBackups,
+      pendingBackupOfferers: switch (result.pendingBackups) {
+        _ContextValue<Set<String>?>(:final value) => value,
+        _ when all is _ContextError<List<HelpOfferRowRecord>> =>
+          current.pendingBackupOfferers,
+        _ => null,
+      },
+      backupOfferAttentionFailed: all is _ContextError<List<HelpOfferRowRecord>>
+          ? current.backupOfferAttentionFailed
+          : result.pendingBackups is _ContextError<Set<String>?>,
       isHelpOffered: applied.isHelpOffered,
       offersRead:
           all?.nextStatus(

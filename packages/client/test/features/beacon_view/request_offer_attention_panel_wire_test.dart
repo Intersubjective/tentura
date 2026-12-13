@@ -8,13 +8,20 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/coordination_response_type.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
+import 'package:tentura/features/beacon_threads/domain/room_host.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_cubit.dart';
 import 'package:tentura/features/beacon_view/data/repository/coordination_repository.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/message/help_offer_messages.dart';
+import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_accordion_sections.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_handler.dart';
@@ -28,6 +35,7 @@ import '../../support/attention_case_factory.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_threads/room_cubit_fakes.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
 import 'request_offer_attention_panel_finders.dart';
@@ -42,6 +50,7 @@ const _createdAt = '2026-08-14T12:00:00Z';
 const _acceptedAt = '2026-08-14T13:00:00Z';
 const _offersRead = 'HelpOffersWithCoordination';
 const _requestRead = 'BeaconFetchById';
+const _attentionRead = 'MyWorkAttention';
 const _acceptOperation = 'AcceptHelpOffer';
 const _declineOperation = 'DeclineHelpOffer';
 const _declineReason = 'The venue has already supplied a ladder.';
@@ -65,6 +74,7 @@ class _OfferWire {
   final Completer<void>? declineGate;
   final sent = <WireSent>[];
   bool failOffersRead = false;
+  bool failAttentionRead = false;
   bool _admitted = false;
   String? _declinedReason;
 
@@ -78,7 +88,8 @@ class _OfferWire {
       sent.where((request) => request.operationName == operation);
 
   Map<String, dynamic>? errorFor(WireSent request) {
-    if (failOffersRead && request.operationName == _offersRead) {
+    if ((failOffersRead && request.operationName == _offersRead) ||
+        (failAttentionRead && request.operationName == _attentionRead)) {
       return wireCodeError(1704);
     }
     if (failFirstDecline &&
@@ -215,7 +226,7 @@ class _OfferWire {
             },
           ],
         };
-      case 'MyWorkAttention':
+      case _attentionRead:
         return {
           '__typename': 'query_root',
           'myWorkAttention': [
@@ -301,8 +312,10 @@ Future<void> _pumpUntil(
 Future<void> _withRequest(
   WidgetTester tester,
   _OfferWire wire,
-  Future<void> Function(BeaconViewCubit cubit, FakeUiEffectPort effects) check,
-) => withRemoteWire(
+  Future<void> Function(BeaconViewCubit cubit, FakeUiEffectPort effects)
+  check, {
+  RoomMessage? discussionMessage,
+}) => withRemoteWire(
   const {},
   wire.sent,
   (remote) async {
@@ -358,13 +371,37 @@ Future<void> _withRequest(
       expect(cubit.state.beacon.id, _requestId);
       expect(cubit.state.beacon.status, wire.status);
       expect(wire.requestsFor(_offersRead), isNotEmpty);
+      final host = discussionMessage == null
+          ? beaconViewHarnessHost(beaconId: _requestId)
+          : ThreadHostCubit(
+              beaconId: _requestId,
+              roomCubitFactory:
+                  ({
+                    required beaconId,
+                    threadItemId,
+                    initialUnreadAnchorAt,
+                    capabilities = const RoomCapabilities.request(),
+                  }) => RoomCubit(
+                    beaconId: beaconId,
+                    threadItemId: threadItemId,
+                    initialUnreadAnchorAt: initialUnreadAnchorAt,
+                    capabilities: capabilities,
+                    beaconRoomCase: roomCubitMakeCase(
+                      FakeBeaconThreadsRepository(userId: wire.viewer.id)
+                        ..messages = [discussionMessage],
+                      realtimeSyncCase: realtime.case_,
+                    ),
+                    coordinationItemRoomSync: CoordinationItemRoomSync(),
+                    presenceRepository: roomCubitFakePresenceRepository(),
+                  ),
+            );
       mounted = await pumpBeaconViewHarness(
         tester,
         size: kBeaconViewHarnessCompact,
         beaconState: cubit.state,
         beaconViewCubit: cubit,
         threadsState: beaconViewHarnessThreadsState(authorId: wire.viewer.id),
-        host: beaconViewHarnessHost(beaconId: _requestId),
+        host: host,
         uiEffects: effects,
         appBuilder: (_, child) =>
             UiEffectHandler(effects: effects, child: child!),
@@ -391,6 +428,14 @@ Finder get _accept =>
 
 Finder get _decline =>
     overviewButton(_l10n.helpOfferAdmissionDecline, enabled: true);
+
+Finder get _requestRetry => find.descendant(
+  of: find.byType(BeaconViewScreen),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Text && const {'Retry', 'Try again'}.contains(widget.data),
+  ),
+);
 
 Future<void> _submitDecline(WidgetTester tester, _OfferWire wire) async {
   expect(overviewText(_offerer.displayName), findsOneWidget);
@@ -436,6 +481,109 @@ Future<void> _waitForDeclinedRead(
 
 void main() {
   tearDown(unregisterBeaconViewHarnessGetIt);
+
+  testWidgets(
+    'Unavailable backup attention leaves Discussion usable and the offerer visible on Overview',
+    (tester) async {
+      final wire = _OfferWire(backup: true)..failAttentionRead = true;
+      const message = 'The supplies are ready for pickup.';
+      await _withRequest(
+        tester,
+        wire,
+        (cubit, _) async {
+          expect(cubit.state.isBeaconMine, isTrue);
+          expect(wire.requestsFor(_attentionRead), isNotEmpty);
+          expect(cubit.state.load, isA<BeaconViewReady>());
+          expect(tester.takeException(), isNull);
+          expect(cubit.state.pendingBackupOfferers, anyOf(isNull, isEmpty));
+
+          await tester.tap(find.byKey(TestIds.key(TestIds.beaconTabRoom)));
+          await tester.pumpAndSettle(
+            const Duration(milliseconds: 50),
+            EnginePhase.sendSemanticsUpdate,
+            const Duration(seconds: 5),
+          );
+          final discussion = find.byType(BeaconRoomSurface);
+          expect(discussion, findsOneWidget);
+          final messageList = find.descendant(
+            of: discussion,
+            matching: find.byType(ListView),
+          );
+          expect(messageList, findsOneWidget);
+          expect(
+            find.descendant(
+              of: messageList,
+              matching: find.textContaining(message, findRichText: true),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: discussion,
+              matching: find.byKey(TestIds.key(TestIds.roomMessageInput)),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: discussion,
+              matching: find.byType(CircularProgressIndicator),
+            ),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(find.byKey(TestIds.key(TestIds.beaconTabNow)));
+          await tester.pumpAndSettle();
+          expect(overviewText(_offerer.displayName), findsOneWidget);
+          expect(
+            cubit.state.helpOffers.map((offer) => offer.user.id),
+            contains(_offerer.id),
+          );
+        },
+        discussionMessage: RoomMessage(
+          id: 'existing-discussion-message',
+          beaconId: _requestId,
+          authorId: _author.id,
+          author: _author,
+          body: message,
+          createdAt: DateTime.parse(_createdAt),
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Retry restores backup attention without treating the loaded offer roster as failed',
+    (tester) async {
+      final wire = _OfferWire(backup: true)..failAttentionRead = true;
+      await _withRequest(tester, wire, (cubit, _) async {
+        expect(_requestRetry, findsOneWidget);
+        expect(
+          cubit.state.offersLoad,
+          BeaconContextPhase.loaded,
+          reason:
+              'Retry is for backup attention, not for the successful roster read',
+        );
+        final attentionReads = wire.requestsFor(_attentionRead).length;
+        wire.failAttentionRead = false;
+        await tester.ensureVisible(_requestRetry);
+        await tester.tap(_requestRetry);
+        await _pumpUntil(
+          tester,
+          () =>
+              cubit.state.pendingBackupOfferers?.contains(_offerer.id) ?? false,
+          reason: 'Retry should reload the pending backup marking',
+        );
+        await tester.pumpAndSettle();
+        expect(
+          wire.requestsFor(_attentionRead).length,
+          greaterThan(attentionReads),
+        );
+        expect(_requestRetry, findsNothing);
+      });
+    },
+  );
 
   testWidgets(
     'a failed first offers read shows Retry and recovers after a new Request read',
@@ -534,6 +682,7 @@ void main() {
           expect(pending.coordinationResponse, isNull);
           if (!asSteward) {
             expect(cubit.state.pendingBackupOfferers, contains(_offerer.id));
+            expect(_requestRetry, findsNothing);
           }
           expect(wire.requestsFor(_acceptOperation), isEmpty);
           expect(
