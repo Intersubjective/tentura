@@ -1,11 +1,16 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/data/repository/fetch_by_id_batches.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/features/my_work/domain/derive_my_work_sections.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_filter.dart';
+import 'package:tentura/features/my_work/ui/widget/my_work_cards.dart';
+
+import 'requests_title_test_support.dart';
 
 /// W5 — #487: a child Request is listed under its parent (not as an
 /// unrelated sibling), and #525: every card gets its activity, however many
@@ -40,6 +45,70 @@ MyWorkDeskSectionGroup _inProgress(List<MyWorkCardViewModel> ordered) =>
     ).single;
 
 void main() {
+  group('Request families on a wide desk', () {
+    setUpRequestsTitleTests();
+
+    testWidgets(
+      'A child Request turns its desktop group into a list and indents under its parent',
+      (tester) async {
+        final state = loadedRequests(inProgress: 2);
+        final [parent, sibling] = state.nonArchivedCards;
+        final child = parent.copyWith(
+          beaconId: 'child',
+          beacon: parent.beacon.copyWith(
+            id: 'child',
+            title: 'Collect seedlings',
+          ),
+          parentBeaconId: parent.beaconId,
+          parentTitle: parent.beacon.title,
+        );
+        Finder cardFor(MyWorkCardViewModel card) => find.ancestor(
+          of: find.text(card.beacon.title),
+          matching: find.byType(MyWorkCardRouter),
+        );
+
+        await mountRequests(
+          tester,
+          stubRequestsDesk(
+            state.copyWith(nonArchivedCards: [parent, sibling, child]),
+          ),
+          size: requestsDesktop,
+        );
+        expect(find.text('IN PROGRESS'), findsOneWidget);
+        final parentCard = cardFor(parent);
+        final siblingCard = cardFor(sibling);
+        final childCard = cardFor(child);
+        for (final card in [parentCard, childCard, siblingCard]) {
+          expect(card, findsOneWidget);
+        }
+        final parentStart = tester.getTopLeft(parentCard);
+        final childStart = tester.getTopLeft(childCard);
+        final siblingStart = tester.getTopLeft(siblingCard);
+        final indent = tester.element(parentCard).tt.screenHPadding;
+        expect({parentStart.dy, childStart.dy, siblingStart.dy}, hasLength(3));
+        expect(childStart.dy, greaterThan(parentStart.dy));
+        expect(childStart.dx - parentStart.dx, closeTo(indent, 0.01));
+
+        // The flat desk is a separate initial load at the same width, to
+        // distinguish the family fallback from an always-single-column desk.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await mountRequests(
+          tester,
+          stubRequestsDesk(state),
+          size: requestsDesktop,
+        );
+        final flatParent = tester.getTopLeft(parentCard);
+        final flatSibling = tester.getTopLeft(siblingCard);
+        expect(
+          flatParent.dy,
+          closeTo(flatSibling.dy, 0.01),
+          reason: 'Without a child, the same desktop group fits a grid row',
+        );
+        expect(flatParent.dx, isNot(closeTo(flatSibling.dx, 0.01)));
+      },
+    );
+  });
+
   group('nestMyWorkChildCards (#487)', () {
     test('a child is listed right under its parent, one level in', () {
       final g = _inProgress([

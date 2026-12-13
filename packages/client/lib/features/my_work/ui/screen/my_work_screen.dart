@@ -440,7 +440,12 @@ class _MyWorkBody extends StatelessWidget {
             onSignInAgain: () => unawaited(
               GetIt.I<RootRouter>().push(RecoverRoute()),
             ),
-            child: TenturaContentColumn(child: listBody),
+            child: TenturaContentColumn(
+              maxWidth: context.windowClass == WindowClass.expanded
+                  ? TenturaSpacing.requestsContentMaxWidth
+                  : null,
+              child: listBody,
+            ),
           );
         },
       ),
@@ -793,22 +798,29 @@ class _MyWorkListBody extends StatelessWidget {
         },
       );
     }
-    return RefreshIndicator.adaptive(
-      onRefresh: cubit.fetch,
-      child: CustomScrollView(
-        controller: scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          ...chrome,
-          ..._myWorkRedesignSlivers(
-            l10n: l10n,
-            tt: tt,
-            state: state,
-            cards: cards,
-            sections: sections,
-            cardKey: cardKey,
-          ),
-        ],
+    return LayoutBuilder(
+      builder: (context, constraints) => RefreshIndicator.adaptive(
+        onRefresh: cubit.fetch,
+        child: CustomScrollView(
+          controller: scrollController,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            ...chrome,
+            ..._myWorkRedesignSlivers(
+              l10n: l10n,
+              tt: tt,
+              state: state,
+              cards: cards,
+              sections: sections,
+              cardKey: cardKey,
+              allowTwoColumns:
+                  constraints.maxWidth >=
+                      2 * TenturaSpacing.requestsGridCardMinWidth +
+                          tt.cardGap &&
+                  MediaQuery.textScalerOf(context).scale(16) / 16 <= 1.3,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -821,6 +833,7 @@ List<Widget> _myWorkRedesignSlivers({
   required List<MyWorkCardViewModel> cards,
   required List<MyWorkDeskSectionGroup> sections,
   required GlobalKey Function(String beaconId) cardKey,
+  required bool allowTwoColumns,
 }) {
   final slivers = <Widget>[
     if (state.filter != MyWorkFilter.archived)
@@ -862,26 +875,54 @@ List<Widget> _myWorkRedesignSlivers({
         ),
       );
     }
+    final twoColumns =
+        allowTwoColumns &&
+        group.nestingDepth.isEmpty &&
+        (group.section == MyWorkDeskSection.inProgress ||
+            state.filter == MyWorkFilter.drafts);
+    Widget tile(BuildContext context, int index) {
+      final vm = group.cards[index];
+      return KeyedSubtree(
+        key: cardKey(vm.beaconId),
+        child: _myWorkCardTile(context: context, vm: vm),
+      );
+    }
+
     slivers.add(
       SliverList.separated(
-        itemCount: group.cards.length,
+        itemCount: twoColumns
+            ? (group.cards.length + 1) ~/ 2
+            : group.cards.length,
         separatorBuilder: (_, _) => SizedBox(height: tt.rowGap),
         itemBuilder: (context, index) {
-          final vm = group.cards[index];
-          final tile = KeyedSubtree(
-            key: cardKey(vm.beaconId),
-            child: _myWorkCardTile(context: context, vm: vm),
-          );
-          // #487 — a child Request sits indented under its parent; past two
-          // levels the "Part of: …" line carries the rest, so narrow
-          // screens keep a usable card width.
-          final depth = group.depthOf(vm.beaconId);
-          if (depth == 0) return tile;
+          if (twoColumns) {
+            final first = index * 2;
+            final second = first + 1;
+            // Keep rows lazy, but let each take the height its cards need.
+            // A fixed grid extent would clip wrapping text or action rows.
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: tt.cardGap,
+              children: [
+                Expanded(child: tile(context, first)),
+                Expanded(
+                  child: second < group.cards.length
+                      ? tile(context, second)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            );
+          }
+          final card = tile(context, index);
+          // Child Requests stay indented under their parent; past two levels
+          // the "Part of" line carries the rest.
+          final depth = group.depthOf(group.cards[index].beaconId);
+          if (depth == 0) return card;
           return Padding(
             padding: EdgeInsetsDirectional.only(
               start: tt.screenHPadding * (depth > 2 ? 2 : depth),
             ),
-            child: tile,
+            child: card,
           );
         },
       ),

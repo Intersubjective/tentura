@@ -278,6 +278,19 @@ bool myWorkWhatsNewLineVisible(MyWorkCardViewModel vm) {
       last.event.type != BeaconActivityEventTypeBits.beaconPublished;
 }
 
+Widget _myWorkLatestMessage(
+  MyWorkCardViewModel vm,
+  String currentUserId, {
+  bool muted = false,
+}) => Semantics(
+  identifier: TestIds.myWorkLatestMessage(vm.beaconId),
+  child: MyWorkLatestMessageLine(
+    vm: vm,
+    currentUserId: currentUserId,
+    muted: muted,
+  ),
+);
+
 /// Last-event preview — stays inside the card [InkWell] child.
 ///
 /// The what's-new emphasis line is gone: uncleared optional events are rows in
@@ -287,6 +300,7 @@ Widget _myWorkWhatsNewSection(
   BuildContext context, {
   required MyWorkCardViewModel vm,
   required String currentUserId,
+  bool includeLatestMessage = true,
 }) {
   final tt = context.tt;
   final row = Padding(
@@ -315,16 +329,13 @@ Widget _myWorkWhatsNewSection(
       ],
     ),
   );
-  if (!vm.hasRoomLatestMessage) return row;
+  if (!includeLatestMessage || !vm.hasRoomLatestMessage) return row;
   // U087 — the latest message and the unread count, above the event line.
   return Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Semantics(
-        identifier: TestIds.myWorkLatestMessage(vm.beaconId),
-        child: MyWorkLatestMessageLine(vm: vm, currentUserId: currentUserId),
-      ),
+      _myWorkLatestMessage(vm, currentUserId),
       row,
     ],
   );
@@ -876,15 +887,8 @@ class _AuthoredActiveCard extends StatelessWidget {
             vm: vm,
             currentUserId: currentUserId,
             statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
-            titleFooter: needsYou && !omitLatest && vm.hasRoomLatestMessage
-                ? Semantics(
-                    identifier: TestIds.myWorkLatestMessage(vm.beaconId),
-                    child: MyWorkLatestMessageLine(
-                      vm: vm,
-                      currentUserId: currentUserId,
-                      muted: true,
-                    ),
-                  )
+            titleFooter: !omitLatest && vm.hasRoomLatestMessage
+                ? _myWorkLatestMessage(vm, currentUserId, muted: needsYou)
                 : null,
             menu: BeaconOverflowMenu(
               beacon: b,
@@ -956,6 +960,7 @@ class _AuthoredActiveCard extends StatelessWidget {
               context,
               vm: vm,
               currentUserId: currentUserId,
+              includeLatestMessage: false,
             ),
         ],
       ),
@@ -1025,12 +1030,18 @@ class _HelpOfferedActiveCard extends StatelessWidget {
                   )
                 : null,
             showAuthorName: !waiting,
-            titleFooter: waitingText == null
-                ? null
-                : Text(
+            titleFooter: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (waitingText != null)
+                  Text(
                     waitingText,
                     style: TenturaText.bodySmall(context.tt.textMuted),
                   ),
+                if (vm.hasRoomLatestMessage)
+                  _myWorkLatestMessage(vm, currentUserId),
+              ],
+            ),
             menu: BeaconOverflowMenu(
               beacon: b,
               onArchive: vm.showArchiveAffordance
@@ -1073,6 +1084,7 @@ class _HelpOfferedActiveCard extends StatelessWidget {
             context,
             vm: vm,
             currentUserId: currentUserId,
+            includeLatestMessage: false,
           ),
         ],
       ),

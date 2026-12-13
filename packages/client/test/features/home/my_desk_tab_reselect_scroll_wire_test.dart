@@ -71,7 +71,8 @@ import '../block/support/controllable_block_case.dart' show noopBlockCase;
 import '../my_work/my_work_test_support.dart';
 
 const _userId = 'Uauthor000001';
-const _requestCount = 10;
+// Keep enough rows to exercise title handoff even in the desktop grid.
+const _requestCount = 20;
 
 /// The Request carrying the dot; the third on the desk.
 const _dotRequest = 3;
