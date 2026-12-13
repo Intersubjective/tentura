@@ -77,14 +77,20 @@ final class AuthCase extends UseCaseBase {
   }) {
     final jwt = JWT.verify(token, env.publicKey);
     final payload = jwt.payload as Map<String, Object?>;
-    final roleList = (payload[AuthRequestIntent.keyRoles] as String? ?? '')
-        .split(',');
     // Tokens minted before the role-name fix remain usable until expiry.
-    if (roleList.contains('UserRoles.user')) roleList.add(UserRoles.user.name);
+    const legacyRolePrefix = 'UserRoles.';
+    final roleNames = (payload[AuthRequestIntent.keyRoles] as String? ?? '')
+        .split(',')
+        .map(
+          (name) => name.startsWith(legacyRolePrefix)
+              ? name.substring(legacyRolePrefix.length)
+              : name,
+        )
+        .toSet();
 
     return JwtEntity(
       sub: jwt.subject!,
-      roles: UserRoles.values.where((e) => roleList.contains(e.name)).toSet(),
+      roles: UserRoles.values.where((e) => roleNames.contains(e.name)).toSet(),
       sessionId: payload[_keySessionId] as String? ?? '',
       credentialId: payload[_keyCredentialId] as String? ?? '',
     )..validate();
