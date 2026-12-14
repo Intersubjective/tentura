@@ -21,7 +21,7 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
-const _publishName = 'tentura_request_publish';
+const mcpRequestPublishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
 const mcpOfferWithdrawName = 'tentura_offer_withdraw';
 const _accept = 'tentura_offer_accept';
@@ -96,7 +96,7 @@ final class McpRequestWrites {
       _saveDraft,
       outward: false,
     ),
-    _publishName: _tool(
+    mcpRequestPublishName: _tool(
       'Publish my Request draft',
       _outward,
       const ['request_id'],
@@ -257,20 +257,17 @@ final class McpRequestWrites {
   );
 
   static bool requiresAuthor(String name) =>
-      name == _publishName || _admissionTools.containsKey(name);
+      name == mcpRequestPublishName || _admissionTools.containsKey(name);
 
   // Check before confirmation and again on the confirmed call. The app allows
   // stewards to decide on offers, but the agent may only act for the author.
   Future<Map<String, Object?>> prepareAuthoredWrite(
     String name,
     AgentPrincipal principal,
+    String id,
     Map<String, Object?> args,
   ) async {
-    final id = args['request_id'];
-    if (id is! String) throw const FormatException('Expected request_id');
-    if (name == _publishName) {
-      if (args.length != 1) throw const FormatException('Expected request_id');
-    } else {
+    if (name != mcpRequestPublishName) {
       if (principal.policy.admissionMode == AgentAdmissionMode.off) {
         throw _admissionDenied;
       }
@@ -298,7 +295,7 @@ final class McpRequestWrites {
         filterByUserId: principal.userId,
       );
       if (request.kind != BeaconKind.request) throw _unavailable;
-      if (name != _publishName) return args;
+      if (name != mcpRequestPublishName) return args;
 
       // Publish takes only an ID. Bind the privacy scan and confirmation hash
       // to the actual text, never to a caller-supplied copy of it.

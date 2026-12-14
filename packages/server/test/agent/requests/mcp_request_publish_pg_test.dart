@@ -112,6 +112,116 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
       await expectPublished(id);
     });
 
+    group('Retrying a Request publication', () {
+      for (final (field, editedText) in [
+        ('title', 'Move the community desk on Saturday'),
+        ('description', 'Bring the desk to the library side entrance.'),
+      ]) {
+        test('returns the original result after a $field edit', () async {
+          final data = fixture();
+          final id = await data.seed(published: false);
+          final arguments = {'request_id': id};
+          final first = expectApplied(
+            await data.call(_tool, _operation, arguments),
+          );
+          expect(first['structuredContent'], containsPair('request_id', id));
+          final published = await data.row(id);
+          expect(published['published_at'], isNotNull);
+          expect(published['status'], BeaconStatus.open.smallintValue);
+
+          await data.mcp.oauth.query(
+            'UPDATE public.beacon SET $field = @text WHERE id = @id',
+            {'text': editedText, 'id': id},
+          );
+
+          final response = await data.call(_tool, _operation, arguments);
+          expect(await data.row(id), {...published, field: editedText});
+          final retry = expectApplied(response);
+          expect(retry['structuredContent'], first['structuredContent']);
+        });
+      }
+
+      test(
+        'returns the original result without confirmation after a contact email is added',
+        () async {
+          final data = fixture();
+          await importPhantomContact(data.privacy, data.owner, email: _email);
+          final id = await data.seed(published: false);
+          final arguments = {'request_id': id};
+          final first = expectApplied(
+            await data.call(_tool, _operation, arguments),
+          );
+          expect(first['structuredContent'], containsPair('request_id', id));
+          await data.mcp.oauth.query(
+            'UPDATE public.beacon SET description = @text WHERE id = @id',
+            {'text': 'Write to $_email for directions.', 'id': id},
+          );
+
+          final retry = expectApplied(
+            await data.call(_tool, _operation, arguments),
+          );
+          expect(retry['structuredContent'], first['structuredContent']);
+        },
+      );
+
+      test('rejects a completed operation ID for a different draft', () async {
+        final data = fixture();
+        final firstId = await data.seed(published: false);
+        final otherId = await data.seed(published: false);
+        final first = expectApplied(
+          await data.call(_tool, _operation, {'request_id': firstId}),
+        );
+        expect(first['structuredContent'], containsPair('request_id', firstId));
+        await expectPublished(firstId);
+
+        final result = requireResult(
+          await data.call(_tool, _operation, {'request_id': otherId}),
+        );
+        expect(result['isError'], isTrue);
+        expect(
+          result['structuredContent'],
+          containsPair('code', 'operation_id_reused'),
+        );
+        final other = await data.row(otherId);
+        expect(other['status'], BeaconStatus.draft.smallintValue);
+        expect(other['published_at'], isNull);
+      });
+
+      test('rejects pending confirmation after a title edit', () async {
+        final data = fixture();
+        await importPhantomContact(data.privacy, data.owner, email: _email);
+        final id = await data.seed(
+          published: false,
+          description: 'Write to $_email for directions.',
+        );
+        final arguments = {'request_id': id};
+        final pending = expectPrivacyRefusal(
+          await data.call(_tool, _operation, arguments),
+          storedContactReason,
+          [_email],
+        );
+        expect(pending, _operation);
+        const title = 'Move the community desk on Saturday';
+        await data.mcp.oauth.query(
+          'UPDATE public.beacon SET title = @title WHERE id = @id',
+          {'title': title, 'id': id},
+        );
+
+        final result = requireResult(
+          await data.call(_tool, pending, arguments, confirm: true),
+        );
+        expect(result['isError'], isTrue);
+        expect(
+          result['structuredContent'],
+          containsPair('code', 'operation_id_reused'),
+        );
+        final row = await data.row(id);
+        expect(row['title'], title);
+        expect(row['status'], BeaconStatus.draft.smallintValue);
+        expect(row['published_at'], isNull);
+      });
+    });
+
     for (final field in ['description', 'title']) {
       test(
         'a stored contact email in the $field keeps the draft private until confirmed',
@@ -176,6 +286,27 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
     });
 
     group('Drafts with copied facts', () {
+      test(
+        'replaying a publication after a fact is copied returns the original result without an announcement',
+        () async {
+          final data = fixture();
+          final id = await data.seed(published: false);
+          final arguments = {'request_id': id};
+          final first = expectApplied(
+            await data.call(_tool, _operation, arguments),
+          );
+          expect(first['structuredContent'], containsPair('request_id', id));
+          await expectPublished(id);
+          expect(await _factAnnouncements(data, id), isEmpty);
+          await _seedCopiedFact(data, id, 'Bring a trolley.');
+
+          final response = await data.call(_tool, _operation, arguments);
+          expect(await _factAnnouncements(data, id), isEmpty);
+          final retry = expectApplied(response);
+          expect(retry['structuredContent'], first['structuredContent']);
+        },
+      );
+
       test(
         'a private note excerpt keeps the draft and room private until confirmed',
         () async {

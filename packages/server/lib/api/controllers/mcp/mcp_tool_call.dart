@@ -164,6 +164,7 @@ final class McpToolCall {
       tool: name,
       operationId: operationId,
     );
+    late final operations = _openOperations();
     var business = agentBusinessArguments(arguments);
     if (name == mcpOfferWithdrawName) {
       // Do not request approval for a withdrawal the caller cannot make.
@@ -176,10 +177,30 @@ final class McpToolCall {
     if (McpRequestWrites.requiresAuthor(name)) {
       final requests = _requests;
       if (requests == null) throw StateError('Request tools unavailable');
+      final requestId = business['request_id'];
+      if (requestId is! String) {
+        throw const FormatException('Expected request_id');
+      }
+      if (name == mcpRequestPublishName) {
+        if (business.length != 1) {
+          throw const FormatException('Expected request_id');
+        }
+        // Unlike a confirmation, a completed publication is bound to the
+        // caller's Request ID, not to the current text of the Request.
+        if (id is String && confirm != true && !formAttempt) {
+          final result = await operations.completedResult(key);
+          if (result != null) {
+            return result.fields['request_id'] == requestId
+                ? _resultWithNotice(tool, result.fields)
+                : _operationIdReused;
+          }
+        }
+      }
       try {
         business = await requests.prepareAuthoredWrite(
           name,
           principal,
+          requestId,
           business,
         );
       } on McpPrivateWriteRefusal catch (refusal) {
@@ -222,7 +243,6 @@ final class McpToolCall {
           AgentConfirmMode.allOutward => true,
           AgentConfirmMode.none => false,
         };
-    final operations = _openOperations();
     final claim = await operations.claim(
       key,
       business,
@@ -390,9 +410,12 @@ final class McpToolCall {
           'retry_after_seconds': retryAfterSeconds,
         }, error: true);
       case AgentOperationIdReused():
-        return _result({'code': 'operation_id_reused'}, error: true);
+        return _operationIdReused;
     }
   }
+
+  static Map<String, Object?> get _operationIdReused =>
+      _result({'code': 'operation_id_reused'}, error: true);
 
   Future<AgentPrivateTextMatch?> _checkOutwardText(
     String ownerId,

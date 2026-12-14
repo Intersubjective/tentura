@@ -195,6 +195,9 @@ typedef AgentChunkTransaction =
     );
 
 abstract interface class AgentOperationPort {
+  /// Reads a finished result without claiming or changing the operation.
+  Future<AgentOperationResult?> completedResult(AgentOperationKey key);
+
   Future<AgentOperationClaim> claim(
     AgentOperationKey key,
     Map<String, Object?> arguments, {
