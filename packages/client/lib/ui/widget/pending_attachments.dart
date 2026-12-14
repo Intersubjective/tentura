@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image/image.dart' as img;
 import 'package:tentura_root/utils/attachment_mime.dart';
 import 'package:tentura_root/utils/infer_image_mime_from_bytes.dart';
 
@@ -28,6 +29,17 @@ bool isPasteShortcutPressed() {
       !other &&
       !keyboard.isShiftPressed &&
       !keyboard.isAltPressed;
+}
+
+enum AttachmentPickOutcome {
+  added,
+  noSelection,
+  capacity,
+  oversize,
+  invalidImage,
+  emptyFile,
+  unsupported,
+  readFailed,
 }
 
 /// Attachments picked for a message that is not sent yet: images from the
@@ -69,28 +81,64 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     showSnackBar(context, text: message);
   }
 
-  void _snackTooMany() => _snack(
-    L10n.of(context)!.beaconRoomAttachmentsTooMany(kMaxRoomMessageAttachments),
-  );
+  bool get supportsImagePaste => attachmentClipboardRepository.isSupported;
 
-  bool _withinSize(List<int> bytes) {
-    if (bytes.length <= kMaxRoomMessageAttachmentBytes) {
-      return true;
-    }
-    const mb = kMaxRoomMessageAttachmentBytes ~/ (1024 * 1024);
-    _snack(L10n.of(context)!.beaconRoomAttachmentTooLarge(mb));
-    return false;
+  AttachmentPickOutcome _report(AttachmentPickOutcome outcome) {
+    if (!mounted) return outcome;
+    final l10n = L10n.of(context)!;
+    final message = switch (outcome) {
+      AttachmentPickOutcome.capacity => l10n.beaconRoomAttachmentsTooMany(
+        kMaxRoomMessageAttachments,
+      ),
+      AttachmentPickOutcome.oversize => l10n.beaconRoomAttachmentTooLarge(
+        kMaxRoomMessageAttachmentBytes ~/ (1024 * 1024),
+      ),
+      AttachmentPickOutcome.invalidImage =>
+        l10n.beaconRoomAttachmentInvalidImage,
+      AttachmentPickOutcome.emptyFile => l10n.beaconRoomAttachmentEmptyFile,
+      AttachmentPickOutcome.unsupported =>
+        l10n.beaconRoomAttachPasteImageUnsupported,
+      AttachmentPickOutcome.readFailed =>
+        l10n.beaconRoomAttachPasteImageReadFailed,
+      _ => null,
+    };
+    if (message != null) _snack(message);
+    return outcome;
   }
 
-  void _tryAdd(RoomPendingUpload upload) {
-    if (remainingAttachmentSlots <= 0) {
-      _snackTooMany();
-      return;
-    }
+  AttachmentPickOutcome _tryAdd(RoomPendingUpload upload) {
+    if (!mounted) return AttachmentPickOutcome.noSelection;
     if (upload.bytes case final bytes?) {
-      if (!_withinSize(bytes)) return;
+      if (bytes.isEmpty) return AttachmentPickOutcome.emptyFile;
+      if (bytes.length > kMaxRoomMessageAttachmentBytes) {
+        return AttachmentPickOutcome.oversize;
+      }
+      if (upload.mimeType.startsWith('image/') && !_isDecodableImage(bytes)) {
+        return AttachmentPickOutcome.invalidImage;
+      }
     }
     addPendingUpload(upload);
+    return AttachmentPickOutcome.added;
+  }
+
+  bool _isDecodableImage(Uint8List bytes) {
+    try {
+      final decoder = img.findDecoderForData(bytes);
+      final info = decoder?.startDecode(bytes);
+      // Do not inflate a decompression bomb just to validate the selection.
+      const maxPixels = 64 * 1024 * 1024;
+      return info != null &&
+          info.height > 0 &&
+          info.width > 0 &&
+          info.width <= maxPixels ~/ info.height &&
+          decoder?.decodeFrame(0) != null;
+    } on Object catch (error) {
+      if (error
+          case img.ImageException() || FormatException() || RangeError()) {
+        return false;
+      }
+      rethrow;
+    }
   }
 
   /// file_picker 12 dropped `PlatformFile.extension`; derive from `name`.
@@ -102,93 +150,102 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     return name.substring(dot + 1).trim();
   }
 
-  Future<void> pickImageAttachments() async {
+  Future<AttachmentPickOutcome> pickImageAttachments() async {
     if (remainingAttachmentSlots <= 0) {
-      _snackTooMany();
-      return;
+      return _report(AttachmentPickOutcome.capacity);
     }
     final picks = await attachmentImageRepository.pickMultipleImages();
-    if (!mounted || picks.isEmpty) {
-      return;
-    }
-    for (final p in picks) {
-      if (remainingAttachmentSlots <= 0) {
-        break;
-      }
-      _tryAdd(
+    return _addSelection(
+      picks,
+      (p) => _tryAdd(
         RoomPendingUpload(
           bytes: p.bytes,
           fileName: p.fileName,
-          mimeType: 'image/jpeg',
+          mimeType: inferImageMimeFromLeadingBytes(p.bytes) ?? 'image/jpeg',
         ),
-      );
-    }
+      ),
+    );
   }
 
-  /// Reads an image from the clipboard into the pending attachments.
-  ///
-  /// [fromKeyboard] is Ctrl/Cmd+V in a text field: the field pastes text in
-  /// parallel, so stay silent unless the clipboard actually held an image.
-  Future<void> pasteImageAttachment({bool fromKeyboard = false}) async {
+  Future<AttachmentPickOutcome> _addSelection<Selection>(
+    Iterable<Selection> selection,
+    FutureOr<AttachmentPickOutcome> Function(Selection) accept,
+  ) async {
+    var result = AttachmentPickOutcome.noSelection;
+    var slots = remainingAttachmentSlots;
+    for (final item in selection) {
+      if (!mounted) return result;
+      if (slots <= 0 || remainingAttachmentSlots <= 0) {
+        return _report(AttachmentPickOutcome.capacity);
+      }
+      final current = await accept(item);
+      if (current == AttachmentPickOutcome.added) slots--;
+      if (result == AttachmentPickOutcome.noSelection ||
+          result == AttachmentPickOutcome.added) {
+        result = current;
+      }
+    }
+    return _report(result);
+  }
+
+  /// Ctrl/Cmd+V also pastes text; only report image-specific feedback when
+  /// the clipboard actually contains an image.
+  Future<AttachmentPickOutcome> pasteImageAttachment({
+    bool fromKeyboard = false,
+  }) async {
+    if (!supportsImagePaste) {
+      return fromKeyboard
+          ? AttachmentPickOutcome.unsupported
+          : _report(AttachmentPickOutcome.unsupported);
+    }
     if (!fromKeyboard && remainingAttachmentSlots <= 0) {
-      _snackTooMany();
-      return;
+      return _report(AttachmentPickOutcome.capacity);
     }
-    final l10n = L10n.of(context)!;
+    final ClipboardImageReadResult result;
     try {
-      final result = await attachmentClipboardRepository.readImage();
-      if (!mounted) {
-        return;
-      }
-      switch (result.outcome) {
-        case ClipboardImageReadOutcome.found:
-          _tryAdd(result.upload!);
-        case ClipboardImageReadOutcome.notFound:
-          if (!fromKeyboard) {
-            _snack(l10n.beaconRoomAttachPasteImageNotFound);
-          }
-        case ClipboardImageReadOutcome.unsupported:
-          if (!fromKeyboard) {
-            _snack(l10n.beaconRoomAttachPasteImageUnsupported);
-          }
-      }
+      result = await attachmentClipboardRepository.readImage();
     } on Object catch (_) {
-      if (!mounted || fromKeyboard) {
-        return;
-      }
-      _snack(l10n.beaconRoomAttachPasteImageReadFailed);
+      return fromKeyboard
+          ? AttachmentPickOutcome.readFailed
+          : _report(AttachmentPickOutcome.readFailed);
     }
+    if (!mounted) return AttachmentPickOutcome.noSelection;
+    if (result.upload case final upload?) {
+      return _addSelection([upload], _tryAdd);
+    }
+    if (result.outcome == ClipboardImageReadOutcome.unsupported) {
+      return fromKeyboard
+          ? AttachmentPickOutcome.unsupported
+          : _report(AttachmentPickOutcome.unsupported);
+    }
+    if (!fromKeyboard) {
+      _snack(L10n.of(context)!.beaconRoomAttachPasteImageNotFound);
+    }
+    return AttachmentPickOutcome.noSelection;
   }
 
-  Future<void> pickFileAttachments() async {
+  Future<AttachmentPickOutcome> pickFileAttachments() async {
     if (remainingAttachmentSlots <= 0) {
-      _snackTooMany();
-      return;
+      return _report(AttachmentPickOutcome.capacity);
     }
     final files = await FilePicker.pickFiles();
-    if (!mounted || files.isEmpty) {
-      return;
-    }
-    for (final pf in files) {
-      if (remainingAttachmentSlots <= 0) {
-        break;
+    return _addSelection(files, (file) async {
+      if (await file.length() > kMaxRoomMessageAttachmentBytes) {
+        return AttachmentPickOutcome.oversize;
       }
-      final bytes = await pf.readAsBytes();
-      var mime = attachmentMimeFromExtension(
-        _extensionFromFileName(pf.name) ?? '',
-      );
-      final sniffed = inferImageMimeFromLeadingBytes(bytes);
-      if (sniffed != null) {
-        mime = sniffed;
-      }
-      _tryAdd(
+      final bytes = await file.readAsBytes();
+      return _tryAdd(
         RoomPendingUpload(
           bytes: bytes,
-          fileName: pf.name,
-          mimeType: mime,
+          fileName: file.name,
+          mimeType:
+              inferImageMimeFromLeadingBytes(bytes) ??
+              attachmentMimeFromExtension(
+                _extensionFromFileName(file.name) ?? '',
+              ),
         ),
       );
-    }
+    });
   }
 }
 

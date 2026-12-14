@@ -11,6 +11,8 @@ import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
+import '../../domain/use_case/room_send_outbox.dart';
+
 part 'room_state.freezed.dart';
 
 @freezed
@@ -111,6 +113,7 @@ abstract class RoomState extends StateBase with _$RoomState {
     /// the text and offers Retry, which reuses the send's idempotency key, so
     /// it can not post the message twice (#654).
     @Default(false) bool sendUnconfirmed,
+    RoomOutboxView? outbox,
     Object? loadError,
   }) = _RoomState;
 

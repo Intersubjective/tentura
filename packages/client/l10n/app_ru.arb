@@ -4799,6 +4799,11 @@
       }
     }
   },
+  "beaconRoomAttachmentInvalidImage": "Не удалось декодировать изображение.",
+  "beaconRoomAttachmentEmptyFile": "Этот файл пуст.",
+  "beaconRoomSendAttachmentsIncomplete": "Сообщение отправлено, но не все вложения загрузились.",
+  "beaconRoomSendUploading": "Загрузка вложений…",
+  "beaconRoomSendFailed": "Не отправлено.",
   "beaconRoomAttachmentTooLarge": "Каждый файл не больше {maxMb} МБ.",
   "@beaconRoomAttachmentTooLarge": {
     "placeholders": {

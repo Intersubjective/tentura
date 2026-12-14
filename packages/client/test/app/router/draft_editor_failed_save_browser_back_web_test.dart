@@ -342,6 +342,9 @@ final class _Contexts extends Fake implements ContextRepository {
 
 final class _Clipboard extends Fake implements ClipboardImageRepository {
   @override
+  bool get isSupported => true;
+
+  @override
   Future<ClipboardImageReadResult> readImage() async =>
       const ClipboardImageReadResult.notFound();
 }

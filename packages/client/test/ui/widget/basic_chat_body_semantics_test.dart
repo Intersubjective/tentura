@@ -27,6 +27,9 @@ class _FakeImageRepository extends Fake implements ImageRepository {}
 class _FakeClipboardImageRepository extends Fake
     implements ClipboardImageRepository {
   @override
+  bool get isSupported => true;
+
+  @override
   Future<ClipboardImageReadResult> readImage() async =>
       const ClipboardImageReadResult.notFound();
 }

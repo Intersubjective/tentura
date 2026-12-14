@@ -427,6 +427,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
   Widget _formStep(BuildContext context, L10n l10n, {required bool busy}) {
     final tt = context.tt;
     final canAttach = !busy && remainingAttachmentSlots > 0;
+    final canPaste = supportsImagePaste;
     final count = BeaconCreateCubit.postBodyLength(_text.text);
     final profile = context.read<ProfileCubit>().state.profile;
     final pin = RoomPostRootPin(messageId: '', excerpt: _text.text.trim());
@@ -503,12 +504,17 @@ class _PostCreateScreenState extends State<PostCreateScreen>
               icon: const Icon(Icons.attach_file_rounded),
               label: Text(l10n.beaconRoomAttachPickFiles),
             ),
-            TextButton.icon(
-              onPressed: canAttach
-                  ? () => unawaited(pasteImageAttachment())
-                  : null,
-              icon: const Icon(Icons.content_paste_rounded),
-              label: Text(l10n.beaconRoomAttachPasteImage),
+            Tooltip(
+              message: canPaste
+                  ? ''
+                  : l10n.beaconRoomAttachPasteImageUnsupported,
+              child: TextButton.icon(
+                onPressed: canAttach && canPaste
+                    ? () => unawaited(pasteImageAttachment())
+                    : null,
+                icon: const Icon(Icons.content_paste_rounded),
+                label: Text(l10n.beaconRoomAttachPasteImage),
+              ),
             ),
           ],
         ),

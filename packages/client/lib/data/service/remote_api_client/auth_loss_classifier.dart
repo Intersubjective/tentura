@@ -162,7 +162,9 @@ Exception mapRemoteFailure(Object? error) {
   // A request timeout is not «no internet»: the server may have received the
   // request and carried it out (#513: a slow RoomMessageCreate was saved,
   // shown as offline, and Retry posted it twice).
-  if (error is TimeoutException || message.contains('timeoutexception')) {
+  if (error is TimeoutException ||
+      message.contains('timeoutexception') ||
+      message.contains('connection reset')) {
     return const RequestTimeoutException();
   }
   // Only errors that actually look like a transport/connectivity failure
@@ -236,7 +238,6 @@ bool _looksLikeConnectivityFailure(String message) {
     'failed host lookup',
     'connection refused',
     'connection closed',
-    'connection reset',
     'connection terminated',
     'connection attempt failed',
     'connection timed out',

@@ -544,6 +544,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             p.composerPrefill != c.composerPrefill ||
             p.sendFailedOffline != c.sendFailedOffline ||
             p.sendUnconfirmed != c.sendUnconfirmed ||
+            p.outbox != c.outbox ||
             !listEquals(p.typingUserIds, c.typingUserIds) ||
             p.beaconStatus != c.beaconStatus ||
             p.beaconExpired != c.beaconExpired ||
@@ -750,6 +751,16 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                           : l10n.beaconRoomMessageReadOnlyHint),
             composerSendFailedOffline: state.sendFailedOffline,
             composerSendUnconfirmed: state.sendUnconfirmed,
+            composerSends: switch (state.outbox) {
+              final view? => (
+                view: view,
+                submit: cubit.enqueueMessage,
+                retry: cubit.retrySend,
+                cancel: cubit.cancelUpload,
+                restored: cubit.acknowledgeSendRestore,
+              ),
+              null => null,
+            },
             enableComposerAttachments: widget.capabilities.composerTools,
             enableParticipantMentions: widget.capabilities.composerTools,
             onPickFact: canWrite && widget.capabilities.composerTools

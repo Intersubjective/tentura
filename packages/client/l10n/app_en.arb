@@ -5505,6 +5505,11 @@
       }
     }
   },
+  "beaconRoomAttachmentInvalidImage": "This image could not be decoded.",
+  "beaconRoomAttachmentEmptyFile": "This file is empty.",
+  "beaconRoomSendAttachmentsIncomplete": "This message was sent, but some attachments were not uploaded.",
+  "beaconRoomSendUploading": "Uploading attachments…",
+  "beaconRoomSendFailed": "Not sent.",
   "beaconRoomAttachmentTooLarge": "Each file must be {maxMb} MB or smaller.",
   "@beaconRoomAttachmentTooLarge": {
     "placeholders": {
