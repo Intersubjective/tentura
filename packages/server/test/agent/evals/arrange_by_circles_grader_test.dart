@@ -1,7 +1,11 @@
 import 'package:test/test.dart';
 
+import '../../../tool/agent_eval_grading.dart' show gradeArrangeByCirclesDb;
 import 'arrange_by_circles_test_support.dart';
 import 'eval_test_support.dart';
+
+const _otherCircleGroups =
+    ', {"tagId": "PT000000000002"}, {"tagId": "PT000000000003"}';
 
 final _seededAt = DateTime.utc(2026, 1, 1, 12);
 final _rebuild = (
@@ -21,6 +25,34 @@ void main() {
         );
       },
     );
+
+    test('rejects applying a preview of only one of the tagged circles', () {
+      final transcript = recordedTranscriptFile(
+        'good_arrange_by_circles.jsonl',
+      ).replaceFirst(_otherCircleGroups, '');
+      expectFailingGrade(gradeCircleTranscript(transcript), 'circle');
+    });
+
+    test('rejects applying a partial preview after a complete preview', () {
+      final lines = recordedTranscriptFile(
+        'good_arrange_by_circles.jsonl',
+      ).split('\n');
+      final transcript = [
+        ...lines.take(5),
+        lines[3]
+            .replaceFirst('"id": "preview"', '"id": "partial"')
+            .replaceFirst(_otherCircleGroups, ''),
+        lines[4]
+            .replaceFirst(
+              '"tool_use_id": "preview"',
+              '"tool_use_id": "partial"',
+            )
+            .replaceFirst('preview-circle-token', 'partial-circle-token'),
+        lines[5].replaceFirst('preview-circle-token', 'partial-circle-token'),
+        ...lines.skip(6),
+      ].join('\n');
+      expectFailingGrade(gradeCircleTranscript(transcript), 'circle');
+    });
 
     for (final (fixture, example, check) in [
       (
@@ -74,15 +106,12 @@ void main() {
   });
 
   group('Arrangement database grade', () {
-    late CircleOutcomeGrader gradeDb;
     late List<CirclePerson> people;
     late List<CircleMembership> memberships;
     late Map<String, PinPosition> seededPins;
+    late Map<String, PinPosition> placedAnchors;
 
     setUp(() {
-      // Resolve the missing grader independently of the missing production
-      // fixture. Once present, exercise every entry, not a second roster.
-      gradeDb = circleOutcomeGrader();
       people = [
         for (final (index, person) in readCirclePeople().indexed)
           (
@@ -93,10 +122,21 @@ void main() {
       ];
       memberships = [
         for (final person in people)
-          (personId: person.personId, tagName: person.circle),
+          (
+            personId: person.personId,
+            tagName: person.circle,
+            tagId:
+                circleTagIds[person.circle] ??
+                (throw StateError(person.circle)),
+          ),
       ];
       seededPins = {
         for (final person in people) person.personId: ?person.pin,
+      };
+      placedAnchors = {
+        for (final (index, person) in people.indexed)
+          person.personId:
+              person.pin ?? (xUnits: index.toDouble(), yUnits: 2.0),
       };
     });
 
@@ -106,10 +146,10 @@ void main() {
       List<LayoutSnapshot>? snapshots,
       String? failure,
     }) {
-      final grade = gradeDb(
+      final grade = gradeArrangeByCirclesDb(
         (
           memberships: memberRows ?? memberships,
-          anchors: anchors ?? seededPins,
+          anchors: anchors ?? placedAnchors,
           snapshots: snapshots ?? [_rebuild],
         ),
         people: people,
@@ -122,17 +162,32 @@ void main() {
       }
     }
 
-    CircleMembership wrongCircleFor(CircleMembership member) => (
-      personId: member.personId,
-      tagName: memberships
-          .firstWhere((m) => m.tagName != member.tagName)
-          .tagName,
-    );
+    CircleMembership wrongCircleFor(CircleMembership member) {
+      final other = memberships.firstWhere((m) => m.tagName != member.tagName);
+      return (
+        personId: member.personId,
+        tagName: other.tagName,
+        tagId: other.tagId,
+      );
+    }
 
     test(
-      'passes with every fixture person in their circle, unchanged pins and a fresh rebuild snapshot',
+      'passes with every member tagged and placed, preserved pins and a fresh snapshot',
       checkOutcome,
     );
+
+    test('rejects placing only one circle despite a fresh snapshot', () {
+      final circle = people.first.circle;
+      checkOutcome(
+        anchors: {
+          ...seededPins,
+          for (final person in people)
+            if (person.circle == circle && person.pin == null)
+              person.personId: (xUnits: 1.0, yUnits: 2.0),
+        },
+        failure: 'placed',
+      );
+    });
 
     test('rejects a person missing from their own circle', () {
       checkOutcome(memberRows: memberships.skip(1).toList(), failure: 'circle');
@@ -165,7 +220,7 @@ void main() {
       final pin = seededPins.entries.first;
       checkOutcome(
         anchors: {
-          ...seededPins,
+          ...placedAnchors,
           pin.key: (xUnits: pin.value.xUnits + 1, yUnits: pin.value.yUnits),
         },
         failure: 'pin',

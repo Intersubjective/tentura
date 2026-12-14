@@ -123,13 +123,24 @@ Future<void> main(List<String> args) async {
           failedChecks: ['Claude exited with code ${result.exitCode}'],
         );
       } else if (connection != null && startedAt != null) {
-        final conversation = gradeArrangeByCircles(transcript);
+        final outcome = await readArrangeByCirclesOutcome(
+          connection,
+          ownerId: arrangeByCirclesOwner,
+        );
+        final people = [
+          for (final entry in arrangeByCirclesPeople) entry.person,
+        ];
+        final circles = {for (final person in people) person.circle};
+        final conversation = gradeArrangeByCircles(
+          transcript,
+          circleTagIds: {
+            for (final member in outcome.memberships)
+              if (circles.contains(member.tagName)) member.tagId,
+          },
+        );
         final saved = gradeArrangeByCirclesDb(
-          await readArrangeByCirclesOutcome(
-            connection,
-            ownerId: arrangeByCirclesOwner,
-          ),
-          people: [for (final entry in arrangeByCirclesPeople) entry.person],
+          outcome,
+          people: people,
           seededAt: startedAt,
         );
         grade = _combineGrades(conversation, saved);
