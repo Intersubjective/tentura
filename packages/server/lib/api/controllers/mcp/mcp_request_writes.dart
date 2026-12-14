@@ -62,6 +62,7 @@ final class McpRequestWrites {
     this._repository,
     this._operations,
     this._work,
+    this._copiedFactTextsForPublication,
   );
 
   final BeaconCase _beacons;
@@ -71,6 +72,7 @@ final class McpRequestWrites {
   final BeaconRepositoryPort _repository;
   final AgentOperationPort _operations;
   final MutatingUnitOfWorkPort _work;
+  final Future<List<String>> Function(String) _copiedFactTextsForPublication;
 
   Map<String, McpPrincipalTool> get tools => {
     _draft: _tool(
@@ -218,7 +220,7 @@ final class McpRequestWrites {
 
   // Publish takes only an ID. Bind the privacy scan and confirmation hash to
   // the actual text, never to a caller-supplied copy of it.
-  Future<Map<String, String>> publication(
+  Future<Map<String, Object?>> publication(
     String owner,
     Map<String, Object?> args,
   ) async {
@@ -232,10 +234,12 @@ final class McpRequestWrites {
         filterByUserId: owner,
       );
       if (request.kind != BeaconKind.request) throw _unavailable;
+      final copiedFactTexts = await _copiedFactTextsForPublication(id);
       return {
         'request_id': id,
         'title': request.title,
         'description': request.description,
+        if (copiedFactTexts.isNotEmpty) 'copied_fact_texts': copiedFactTexts,
       };
     } on IdNotFoundException {
       throw _unavailable;

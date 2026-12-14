@@ -15,6 +15,8 @@ import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
+import 'package:tentura_server/data/repository/beacon_repository.dart'
+    show BeaconRepository;
 import 'package:tentura_server/data/repository/candidate_familiarity_repository.dart';
 import 'package:tentura_server/data/repository/dev_participant_blocked_repository.dart';
 import 'package:tentura_server/data/repository/dev_request_deadline_repository.dart';
@@ -560,6 +562,7 @@ class RootRouter {
       GetIt.I<BeaconRepositoryPort>(),
       operations,
       GetIt.I<MutatingUnitOfWorkPort>(),
+      BeaconRepository(GetIt.I<TenturaDb>()).copiedFactTextsForPublication,
     );
     late final mcp = McpStubController(
       resource: _mcpResource,
