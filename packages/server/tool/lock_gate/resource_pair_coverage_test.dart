@@ -384,6 +384,35 @@ void main() {
   );
 
   group('Write paths and their ordered locks', () {
+    for (final action in ['set', 'revoke']) {
+      test(
+        'pre-approval $action locks the hierarchy, Request, edge and offers in order',
+        () async {
+          final paths = await _readPaths();
+          final name = 'pre-approval $action';
+          final writers = paths.where((entry) => entry['name'] == name);
+          expect(writers, hasLength(1), reason: 'Missing writer: $name');
+          final locks = _locks(writers.single);
+          final order = [
+            for (final lock in locks)
+              if (lock['kind'] == 'Post' || lock['kind'] == 'Request')
+                (lock['kind'], lock['target']),
+          ];
+          expect(
+            order,
+            orderedEquals([
+              ('Post', 'hierarchy'),
+              ('Request', 'Request closure lock'),
+              ('Request', 'forwarded Request row'),
+              ('Request', 'forward edge'),
+              ('Request', 'help offer rows'),
+            ]),
+            reason: name,
+          );
+        },
+      );
+    }
+
     test('list each documented graph and trust writer once', () async {
       final names = (await _readPaths()).map((entry) => entry['name']).toList();
       expect(names, containsAll(_sequences.keys));

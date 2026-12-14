@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/entity/forward_edge_created.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/capability_evidence_port.dart';
@@ -31,6 +32,7 @@ import 'package:tentura_server/domain/use_case/transactional_attention_case.dart
 import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 
+import 'forward_preapproval_operation.dart';
 import '_use_case_base.dart';
 
 typedef _CheckedForward = ({
@@ -52,11 +54,12 @@ final class ForwardCase extends UseCaseBase {
     this._userBlockRepository,
     this._personVisibilityRepository,
     this._guard, {
-    PostLockPort? postLock,
-    AttentionIntentCase? attentionIntents,
-    TransactionalAttentionCase? attention,
     required super.env,
     required super.logger,
+    PostLockPort? postLock,
+    this._preapprovals,
+    AttentionIntentCase? attentionIntents,
+    TransactionalAttentionCase? attention,
   }) : _postLock = postLock,
        _attentionIntents = attentionIntents,
        _attention = attention;
@@ -73,6 +76,35 @@ final class ForwardCase extends UseCaseBase {
   final PersonVisibilityRepositoryPort _personVisibilityRepository;
   final BeaconAccessGuard _guard;
   final PostLockPort? _postLock;
+  final ForwardPreapprovalOperation? _preapprovals;
+
+  Future<bool> revokePreapproval({
+    required String edgeId,
+    required String senderId,
+  }) async {
+    final edge = await _forwardEdgeRepository.fetchById(edgeId);
+    if (edge == null || edge.senderId != senderId) return false;
+    return _attention!.runAction(
+      actorUserId: senderId,
+      action: (transaction) async {
+        await _postLock!.lockForPostMutation(edge.beaconId);
+        final beacon = await _beaconRepository.getBeaconById(
+          beaconId: edge.beaconId,
+        );
+        _requireAuthor(beacon, senderId);
+        return _preapprovals!.revoke(beacon, edge, transaction);
+      },
+    );
+  }
+
+  static void _requireAuthor(BeaconEntity beacon, String senderId) {
+    BeaconKindPolicy.requireRequest(beacon);
+    if (beacon.author.id != senderId) {
+      throw const UnauthorizedException(
+        description: 'Only the Request author can pre-approve',
+      );
+    }
+  }
 
   /// Test hook: runs for a Post after the first beacon read and before the
   /// post lock is taken.
@@ -127,8 +159,8 @@ final class ForwardCase extends UseCaseBase {
       return hasOffer ? null : edge;
     }
 
-    // Requests: checks run before the transaction. Posts: sender barrier ->
-    // Post lock first, then every mutable check, inside the transaction.
+    // Keep the Request fast refusal. Eligibility is checked again after the
+    // same Request lock as pre-approval and offer, before cancelling.
     if (!isPost && await eligibleEdge() == null) return false;
 
     return _attention!.runAction(
@@ -139,6 +171,9 @@ final class ForwardCase extends UseCaseBase {
             first.beaconId,
             senderId: senderId,
           );
+        } else {
+          await _postLock?.lockForPostMutation(first.beaconId);
+          await _preapprovals?.lockEdge(edgeId);
         }
         final edge = await eligibleEdge();
         if (edge == null) return false;
@@ -302,6 +337,8 @@ final class ForwardCase extends UseCaseBase {
     required String senderId,
     required String beaconId,
     required List<String> recipientIds,
+    bool preapprove = false,
+    AgentOperationKey? agentOperation,
     String? context,
     String? parentEdgeId,
     List<String>? attributionParentEdgeIds,
@@ -346,10 +383,9 @@ final class ForwardCase extends UseCaseBase {
         : perRecipientReasonSlugs?[recipientId] ?? sharedReasonSlugs;
     final explicitAttributionParents = isPost ? null : attributionParentEdgeIds;
 
-    // Requests: checks run before the transaction. Posts: every mutable check
-    // runs after the post lock, inside the transaction.
+    // Approval checks, like Post checks, must see the locked row.
     _CheckedForward? preChecked;
-    if (!isPost) {
+    if (!isPost && !preapprove) {
       preChecked = await _checkForward(
         senderId: senderId,
         beaconId: beaconId,
@@ -367,8 +403,12 @@ final class ForwardCase extends UseCaseBase {
     return _attention!.runAction(
       actorUserId: senderId,
       action: (transaction) async {
-        if (isPost) {
-          await _postLock!.lockForPostDelivery(beaconId, senderId: senderId);
+        if (preapprove || isPost) {
+          if (preapprove) {
+            await _postLock!.lockForPostMutation(beaconId);
+          } else {
+            await _postLock!.lockForPostDelivery(beaconId, senderId: senderId);
+          }
           preChecked = await _checkForward(
             senderId: senderId,
             beaconId: beaconId,
@@ -379,6 +419,7 @@ final class ForwardCase extends UseCaseBase {
           );
         }
         final checked = preChecked!;
+        if (preapprove) _requireAuthor(checked.beacon, senderId);
         final batchResult = await _writeForward(
           transaction,
           checked,
@@ -392,6 +433,14 @@ final class ForwardCase extends UseCaseBase {
           reasonSlugsFor: reasonSlugsFor,
           perRecipientBandProvenance: perRecipientBandProvenance,
         );
+        if (preapprove) {
+          await _preapprovals!.approveBatch(
+            checked.beacon,
+            batchResult,
+            agentOperation,
+            transaction,
+          );
+        }
         return ForwardDeliveryResult(
           batchId: batchId,
           deliveredRecipientIds: [
@@ -599,6 +648,7 @@ final class ForwardCase extends UseCaseBase {
   Future<String?> checkPhantomForward({
     required String beaconId,
     required String senderId,
+    bool preapprove = false,
   }) async {
     // Lock inbound grants before reading access so a concurrent cancellation
     // cannot invalidate the edge used to admit this forward.
@@ -608,6 +658,7 @@ final class ForwardCase extends UseCaseBase {
     );
     final beacon = await _requireForwardableBeacon(beaconId, senderId);
     BeaconKindPolicy.requireRequest(beacon);
+    if (preapprove) _requireAuthor(beacon, senderId);
     if (senderId == beacon.author.id) return null;
     return resolveForwardParentEdgeId(
       clientParentEdgeId: null,

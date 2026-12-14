@@ -20,16 +20,15 @@ import 'package:tentura_server/domain/use_case/transactional_attention_case.dart
 ///
 /// The helper's confirmation is their active offer; the author's is
 /// [admitWithConfirmations]'s `confirmingAuthorId` (the author or a steward
-/// accepting the offer, or the inviter of an accepted invite). Two entry
-/// points share it: `CoordinationCase.acceptHelpOffer` (the confirming author
-/// is the actor) and invite accept (the helper is the actor).
+/// accepting the offer, the inviter of an accepted invite, or the author of
+/// a pre-approved share). The second confirmation determines the actor.
 ///
 /// It runs inside the caller's single mutating unit for `actorId`. The
 /// confirming author is recorded as data only; no step opens a nested mutating
 /// unit for another actor. Callers own pre-checks, locks before step (c), and
 /// idempotency: the admission event is append-only, so a second call appends a
 /// second `accept`.
-@Singleton(order: 2)
+@Singleton(order: 1)
 final class AdmissionOperation {
   AdmissionOperation(
     this._helpOfferRepository,

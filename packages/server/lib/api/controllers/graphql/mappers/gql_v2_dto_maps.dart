@@ -56,6 +56,13 @@ Map<String, dynamic> forwardGraphEdgeToGqlMap(ForwardGraphEdgeResult dto) => {
     'forwardedOn': tree.forwardedOn,
     'offerStatus': tree.offerStatus.name,
     'readAt': tree.readAt?.toUtc().toIso8601String(),
+    'preapprovedAt': tree.preapprovedAt?.toUtc().toIso8601String(),
+    'preapprovalConsumedAt': tree.preapprovalConsumedAt
+        ?.toUtc()
+        .toIso8601String(),
+    'preapprovalRevokedAt': tree.preapprovalRevokedAt
+        ?.toUtc()
+        .toIso8601String(),
     'declinedInvite': tree.declinedInvite,
   },
 };

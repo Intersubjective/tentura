@@ -22,6 +22,9 @@ class ForwardTreeEdge {
     required this.recipient,
     required this.recipientDeclined,
     required this.recipientOffer,
+    this.preapprovedAt,
+    this.preapprovalConsumedAt,
+    this.preapprovalRevokedAt,
   });
 
   final ForwardEdgeEntity edge;
@@ -35,4 +38,7 @@ class ForwardTreeEdge {
   final bool recipientDeclined;
 
   final ForwardRecipientOfferStatus recipientOffer;
+  final DateTime? preapprovedAt;
+  final DateTime? preapprovalConsumedAt;
+  final DateTime? preapprovalRevokedAt;
 }

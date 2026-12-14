@@ -21,6 +21,7 @@ final class MutationPhantom extends GqlNodeBase {
 
   static final _id = InputFieldString(fieldName: 'id');
   static final _name = InputFieldString(fieldName: 'name');
+  static final _preapprove = InputFieldBool(fieldName: 'preapprove');
   static final _keepContacts = InputFieldBool(fieldName: 'keepContacts');
   static final _clientOpId = InputFieldString(fieldName: 'clientOpId');
   static final _emoji = InputFieldString(fieldName: 'emoji');
@@ -236,10 +237,16 @@ final class MutationPhantom extends GqlNodeBase {
     GraphQLObjectField(
       'beaconForwardToPhantom',
       graphQLString.nonNullable(),
-      arguments: [_beaconId.field, _phantomId.field, _note.fieldNullable],
+      arguments: [
+        _beaconId.field,
+        _phantomId.field,
+        _note.fieldNullable,
+        _preapprove.fieldNullable,
+      ],
       resolve: (_, args) async {
         final beaconId = _beaconId.fromArgsNonNullable(args);
         final code = await _case.forwardRequest(
+          preapprove: _preapprove.fromArgsNonNullable(args),
           ownerId: getCredentials(args).sub,
           phantomId: _phantomId.fromArgsNonNullable(args),
           beaconId: beaconId,

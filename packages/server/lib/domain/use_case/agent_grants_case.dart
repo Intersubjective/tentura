@@ -6,6 +6,7 @@ typedef ConnectedAssistant = ({
   AgentGrant grant,
   String? clientName,
   bool verified,
+  int preapprovalCount,
 });
 
 final class AgentGrantsCase {
@@ -15,6 +16,7 @@ final class AgentGrantsCase {
 
   Future<List<ConnectedAssistant>> list(String userId) async {
     final grants = await _repository.listGrants(userId, includeRevoked: true);
+    final counts = await _repository.livePreapprovalCounts(userId);
     final clients = <String, ({String? name, bool verified})?>{};
     final assistants = <ConnectedAssistant>[];
     for (final grant in grants) {
@@ -23,6 +25,7 @@ final class AgentGrantsCase {
           .readClientPresentation(clientId);
       assistants.add((
         grant: grant,
+        preapprovalCount: counts[grant.consent.id] ?? 0,
         clientName: client?.name,
         verified: client?.verified ?? false,
       ));

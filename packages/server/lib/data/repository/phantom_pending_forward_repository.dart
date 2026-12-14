@@ -284,16 +284,19 @@ WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
     required String beaconId,
     required String? parentForwardEdgeId,
     required String note,
+    bool preapprove = false,
   }) async {
     requireOwnerGraphScope(_database, scope, senderId);
     final count = await _database.customUpdate(
       r'''
 INSERT INTO public.phantom_pending_forward
-  (id, phantom_id, sender_id, beacon_id, parent_forward_edge_id, note)
-SELECT $1, id, owner_id, $4, $5, $6
+  (id, phantom_id, sender_id, beacon_id, parent_forward_edge_id, note, preapproved_at)
+SELECT $1, id, owner_id, $4, $5, $6, CASE WHEN $7 THEN now() END
 FROM public.phantom
 WHERE id = $2 AND owner_id = $3
-ON CONFLICT DO NOTHING
+ON CONFLICT (phantom_id, beacon_id) WHERE state IN ('pending', 'claimed')
+DO UPDATE SET preapproved_at = excluded.preapproved_at
+WHERE excluded.preapproved_at IS NOT NULL AND phantom_pending_forward.preapproved_at IS NULL
 ''',
       variables: [
         Variable.withString(id),
@@ -302,6 +305,7 @@ ON CONFLICT DO NOTHING
         Variable.withString(beaconId),
         Variable<String>(parentForwardEdgeId),
         Variable.withString(note),
+        Variable.withBool(preapprove),
       ],
       updates: {_database.phantomPendingForwards},
       updateKind: UpdateKind.insert,

@@ -30,6 +30,7 @@ import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_cas
 import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
+import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
@@ -449,7 +450,45 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
   }
   final invitePair = [owner, peer]..sort();
   var inviteLedgerWrite = 0;
+  final author = users['Avery']!;
+  late final String approvalEdge;
+  if (paths.contains('pre-approval set')) {
+    // Forwarding requires mutual visibility, not just an inbound edge.
+    for (final (from, to) in [(author, peer), (peer, author)]) {
+      await getIt<UserTrustEdgeCase>().setUserVote(
+        subjectUserId: from,
+        objectUserId: to,
+        amount: 1,
+      );
+    }
+  }
+  if (paths.contains('pre-approval revoke')) {
+    approvalEdge = await _id(
+      db,
+      '''
+UPDATE public.beacon_forward_edge SET preapproved_at = now()
+WHERE beacon_id = @request AND sender_id = @author AND recipient_id = @peer
+RETURNING id
+''',
+      {'request': request, 'author': author, 'peer': peer},
+    );
+  }
+
   ScenarioAction bind(ScenarioSide side, String op) => switch (side.path) {
+    'pre-approval set' => () async {
+      await getIt<ForwardCase>().forward(
+        senderId: author,
+        beaconId: request,
+        recipientIds: [peer],
+        preapprove: true,
+      );
+    },
+    'pre-approval revoke' => () async {
+      await getIt<ForwardCase>().revokePreapproval(
+        edgeId: approvalEdge,
+        senderId: author,
+      );
+    },
     'anchor batch' => () async {
       await getIt<ConstellationAnchorCase>().apply(
         viewerId: owner,

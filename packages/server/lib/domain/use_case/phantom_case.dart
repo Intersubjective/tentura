@@ -839,6 +839,7 @@ final class PhantomCase {
     required String phantomId,
     required String beaconId,
     required String note,
+    bool preapprove = false,
   }) {
     if (note.runes.length > kForwardNoteMaxLength) {
       throw const PayloadTooLargeException(
@@ -852,6 +853,7 @@ final class PhantomCase {
       phantomId,
       (scope) async {
         final parentEdgeId = await _forwardCase.checkPhantomForward(
+          preapprove: preapprove,
           beaconId: beaconId,
           senderId: ownerId,
         );
@@ -863,6 +865,7 @@ final class PhantomCase {
         );
         await _pendingForwards.record(
           scope,
+          preapprove: preapprove,
           id: id,
           phantomId: phantomId,
           senderId: ownerId,

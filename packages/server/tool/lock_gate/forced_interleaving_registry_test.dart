@@ -59,6 +59,36 @@ Iterable<Interleaving> _atEveryPoint(
 
 void main() {
   test(
+    'pre-approval set and revoke have scenarios for every shared resource pair',
+    () async {
+      const writers = {'pre-approval set', 'pre-approval revoke'};
+      final pairs = await _requiredPairs();
+      final required = {
+        for (final pair in pairs)
+          if (pair.paths.any(writers.contains))
+            _pairKey(pair.paths.first, pair.paths.last),
+      };
+      expect(
+        required,
+        containsAll([
+          for (final writer in writers) (writer, writer),
+          _pairKey('pre-approval set', 'pre-approval revoke'),
+        ]),
+      );
+      final registered = {
+        for (final row in await _list())
+          _pairKey(side(row, 'first').path, side(row, 'second').path),
+      };
+      expect(registered, containsAll(required));
+      final report = readReport(
+        await _check(registered.map((pair) => [pair.$1, pair.$2])),
+        'check with pre-approval scenarios',
+      );
+      expect(report['missingPairs'], isEmpty);
+    },
+  );
+
+  test(
     'the Request pin and account erasure collision is named in both orders',
     () async {
       const batch = (

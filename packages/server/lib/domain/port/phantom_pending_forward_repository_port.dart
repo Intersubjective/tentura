@@ -12,6 +12,7 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String beaconId,
     required String? parentForwardEdgeId,
     required String note,
+    bool preapprove = false,
   });
 
   Future<PhantomPendingForward?> findById({

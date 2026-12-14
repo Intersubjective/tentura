@@ -1106,6 +1106,9 @@ final gqlTypeForwardGraphEdge = GraphQLObjectType('ForwardGraphEdge', null)
     field('offerStatus', gqlEnumForwardRecipientOfferStatus),
     field('readAt', graphQLString),
     field('declinedInvite', graphQLBoolean),
+    field('preapprovedAt', graphQLString),
+    field('preapprovalConsumedAt', graphQLString),
+    field('preapprovalRevokedAt', graphQLString),
   ]);
 
 final gqlEnumForwardRecipientOfferStatus = enumTypeFromStrings(

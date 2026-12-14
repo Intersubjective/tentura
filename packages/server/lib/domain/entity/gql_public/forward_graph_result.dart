@@ -43,6 +43,9 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
     super.batchId,
     this.readAt,
     this.declinedInvite,
+    this.preapprovedAt,
+    this.preapprovalConsumedAt,
+    this.preapprovalRevokedAt,
   });
 
   final DateTime createdAt;
@@ -54,6 +57,9 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
   final ForwardRecipientOfferStatus offerStatus;
   final DateTime? readAt;
   final bool? declinedInvite;
+  final DateTime? preapprovedAt;
+  final DateTime? preapprovalConsumedAt;
+  final DateTime? preapprovalRevokedAt;
 }
 
 /// Result of `beaconForwardGraph` / `beaconHelpOffererForwardPath`

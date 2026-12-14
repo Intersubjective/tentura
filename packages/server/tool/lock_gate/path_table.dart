@@ -146,11 +146,21 @@ const _acceptPair = (
   'reciprocal votes are written',
 );
 
+const _preapprovalLocks = <LockStep>[
+  _hierarchy,
+  (ResourceKind.request, 'Request closure lock', null),
+  (ResourceKind.request, 'forwarded Request row', null),
+  (ResourceKind.request, 'forward edge', null),
+  (ResourceKind.request, 'help offer rows', null),
+];
+
 // Ordered first acquisitions of the collision resources from §5.2a and its
 // named paths. The queue lease is a separate transaction from running a job
 // under the owner scope. "when" records branch-specific acquisitions in their
 // transaction order, including mutually exclusive contact and merge writes.
 const pathTable = <String, List<LockStep>>{
+  'pre-approval set': _preapprovalLocks,
+  'pre-approval revoke': _preapprovalLocks,
   'anchor batch': [
     _viewer,
     (ResourceKind.request, 'pinned Request rows', 'batch pins a Request'),
