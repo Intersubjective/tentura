@@ -59,6 +59,42 @@ Iterable<Interleaving> _atEveryPoint(
 
 void main() {
   test(
+    'Phantom share pre-approval: delivery and offer help have a named collision in both orders',
+    () async {
+      const delivery = (
+        path: 'delivery',
+        point: LockStepHook.deliveryAfterPostLock,
+      );
+      const offer = (path: 'offer help', point: transactionStart);
+      final pair = (await _requiredPairs()).singleWhere(
+        (pair) =>
+            _pairKey(pair.paths.first, pair.paths.last) ==
+            _pairKey(delivery.path, offer.path),
+      );
+      expect(pair.resources, containsAll(['Post', 'Request']));
+      final rows = await _list();
+      final labels = <String>{};
+      for (final (first, second) in [(delivery, offer), (offer, delivery)]) {
+        final matches = rows.where(
+          (row) => interleaving(row) == (first: first, second: second),
+        );
+        expect(matches, hasLength(1));
+        final name = matches.single['name']! as String;
+        final order =
+            '${first.path}@${first.point} → ${second.path}@${second.point}';
+        expect(
+          name,
+          endsWith(': $order'),
+          reason: 'Distinguish the claimed author share from ordinary delivery',
+        );
+        labels.add(name.split(': ').first);
+      }
+      expect(labels, hasLength(1));
+      expect(labels.single, isNotEmpty);
+    },
+  );
+
+  test(
     'Request offer pre-approval: the gate requires and registers both approval writers against offer help',
     () async {
       final required = {

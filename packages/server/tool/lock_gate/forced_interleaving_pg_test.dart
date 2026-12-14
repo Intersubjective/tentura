@@ -584,6 +584,148 @@ Future<int> _committedMemberships(Connection db) async =>
 void main() {
   mixedAnchorErasureTests();
 
+  group('Phantom share pre-approval', () {
+    const delivery = (
+      path: 'delivery',
+      point: LockStepHook.deliveryAfterPostLock,
+    );
+    const offer = (path: 'offer help', point: transactionStart);
+    for (final (first, second) in [(delivery, offer), (offer, delivery)]) {
+      test('admits once with ${first.path} paused at ${first.point}', () async {
+        final name = await _nameOf(first, second);
+        await _withFixture(
+          ['matrix', '--scenario=$name', '--pause-before=run'],
+          (db, _, resume) async {
+            // Capture the claim before either caller runs. A manual forward
+            // from a non-author on the same Request is not this collision.
+            final claims = await db.execute('''
+SELECT f.id, e.id FROM public.phantom_pending_forward f
+JOIN public.beacon b ON b.id = f.beacon_id AND b.user_id = f.sender_id
+JOIN public."user" u ON u.id = f.recipient_id
+JOIN public.beacon_forward_edge e ON e.beacon_id = b.id AND e.sender_id = b.user_id
+  AND e.recipient_id = u.id AND e.cancelled_at IS NULL AND e.preapproved_at IS NULL
+WHERE b.title = 'Shared Request' AND u.display_name = 'Casey'
+  AND f.forward_edge_id IS NULL AND f.state = 'claimed' AND f.preapproved_at IS NOT NULL
+  AND f.preapproval_consumed_at IS NULL AND f.preapproval_revoked_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM public.beacon_help_offer o
+                  WHERE o.beacon_id = b.id AND o.user_id = u.id)
+''');
+            expect(claims, hasLength(1), reason: 'One unspent author claim');
+            final claimId = claims.single[0]! as String;
+            final edgeId = claims.single[1]! as String;
+            // Count committed consumption writes, not just the final timestamp.
+            await db.execute('CREATE TABLE consumptions (edge_id text)');
+            await db.execute(r'''
+CREATE FUNCTION observe_consumption() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.preapproval_consumed_at IS NOT NULL AND
+     (TG_OP = 'INSERT' OR OLD.preapproval_consumed_at IS DISTINCT FROM NEW.preapproval_consumed_at) THEN
+    INSERT INTO consumptions VALUES (NEW.id);
+  END IF;
+  RETURN NEW;
+END $$
+''');
+            await db.execute('''
+CREATE TRIGGER observe_consumption AFTER INSERT OR UPDATE ON public.beacon_forward_edge
+FOR EACH ROW EXECUTE FUNCTION observe_consumption()
+''');
+            // The order of the calls alone cannot distinguish the two races.
+            // At delivery commit the other transaction must either still be
+            // paused before its locks (offer first) or waiting on delivery.
+            await db.execute('''
+CREATE TABLE delivery_overlap (claim_id text, offer_waiting boolean)
+''');
+            await db.execute(r'''
+CREATE FUNCTION observe_delivery_commit() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO delivery_overlap
+  SELECT NEW.id, pg_backend_pid() = ANY(pg_blocking_pids(pid))
+  FROM pg_stat_activity
+  WHERE datname = current_database() AND pid <> pg_backend_pid()
+    AND backend_type = 'client backend' AND xact_start IS NOT NULL;
+  RETURN NEW;
+END $$
+''');
+            await db.execute('''
+CREATE CONSTRAINT TRIGGER observe_delivery_commit
+AFTER UPDATE ON public.phantom_pending_forward DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW WHEN (OLD.state = 'claimed' AND NEW.state = 'delivered')
+EXECUTE FUNCTION observe_delivery_commit()
+''');
+            // resume bounds the two callers together, including lock waits.
+            final row = scenarios(await resume()).single;
+            expect(interleaving(row), (first: first, second: second));
+            _expectFirstHeldAtSecondStart(row);
+            _expectFirstCheckpointVisit(row);
+            expect(_recordedOutcomes(row), [
+              'success',
+              'success',
+            ], reason: '$row');
+            for (final role in ['first', 'second']) {
+              final side = row[role]! as Map<String, Object?>;
+              final call = side['call']! as Map<String, Object?>;
+              if (side['path'] == delivery.path) {
+                expect(call['points'], contains(delivery.point));
+              }
+              final transactions = call['transactions']! as List<Object?>;
+              expect(transactions, isNotEmpty);
+              expect(
+                transactions,
+                everyElement([
+                  {'result': 'committed', 'sqlstate': null},
+                ]),
+                reason: 'No deadlock or swallowed delivery rollback: $row',
+              );
+            }
+            final admissions = await db.execute(
+              Sql.named('''
+SELECT o.status, p.room_access, a.action, e.preapproved_at = f.preapproved_at,
+       e.preapproval_consumed_at IS NOT NULL, e.preapproval_revoked_at,
+       (SELECT count(*) FROM consumptions c WHERE c.edge_id = e.id),
+       f.state, f.id, f.forward_edge_id
+FROM public.beacon b
+JOIN public.beacon_forward_edge e ON e.beacon_id = b.id AND e.sender_id = b.user_id
+JOIN public."user" u ON u.id = e.recipient_id AND u.display_name = 'Casey'
+JOIN public.beacon_help_offer o ON o.beacon_id = b.id AND o.user_id = u.id
+LEFT JOIN public.beacon_participant p ON p.beacon_id = b.id AND p.user_id = u.id
+LEFT JOIN public.beacon_help_offer_admission_event a
+  ON a.beacon_id = b.id AND a.offer_user_id = u.id
+JOIN public.phantom_pending_forward f ON f.id = @claim AND f.forward_edge_id = e.id
+  AND f.beacon_id = b.id AND f.sender_id = b.user_id AND f.recipient_id = u.id
+WHERE b.title = 'Shared Request' AND e.cancelled_at IS NULL
+'''),
+              parameters: {'claim': claimId},
+            );
+            expect(admissions, hasLength(1), reason: 'One offer and admission');
+            expect(admissions.single.toList(), [
+              0,
+              RoomAccessBits.admitted,
+              1,
+              true,
+              true,
+              null,
+              1,
+              'delivered',
+              claimId,
+              edgeId,
+            ]);
+            final overlap = await db.execute(
+              'SELECT claim_id, offer_waiting FROM delivery_overlap',
+            );
+            expect(overlap, hasLength(1), reason: 'One concurrent offer');
+            expect(
+              overlap.single.toList(),
+              [claimId, first == delivery],
+              reason: first == offer
+                  ? 'Keep the offer paused before its locks until the approval commits'
+                  : 'The offer must contend with the locked delivery',
+            );
+          },
+        );
+      });
+    }
+  });
+
   group('Request offer pre-approval', () {
     for (final writer in ['pre-approval set', 'pre-approval revoke']) {
       for (final pauseOffer in [true, false]) {

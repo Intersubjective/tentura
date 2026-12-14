@@ -389,6 +389,32 @@ void main() {
 
   group('Write paths and their ordered locks', () {
     test(
+      'Phantom share pre-approval: delivery locks hierarchy and closure before the advisory lock, then the Request, edge and offers',
+      () async {
+        final paths = await _readPaths();
+        final delivery = _locks(
+          paths.singleWhere((p) => p['name'] == 'delivery'),
+        );
+        final offer = _locks(
+          paths.singleWhere((p) => p['name'] == 'offer help'),
+        );
+        expect(
+          [
+            for (final lock in delivery)
+              (lock['kind'], lock['target'], lock['when']),
+          ],
+          orderedEquals(_sequences['delivery']!),
+        );
+        final targets = offer.map((lock) => lock['target']).toList();
+        expect(
+          delivery.map((lock) => lock['target']).where(targets.contains),
+          orderedEquals(targets),
+          reason: 'Delivery must not invert a shared lock against offer help',
+        );
+      },
+    );
+
+    test(
       'Request offer pre-approval: offer help always locks the hierarchy, Request, edge and offers in order',
       () async {
         final paths = (await _readPaths()).where(

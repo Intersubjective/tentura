@@ -35,6 +35,14 @@ bool isMixedAnchorErasure(Scenario scenario) =>
       LockStepHook.erasureAfterHierarchy,
     });
 
+const preapprovedDeliveryOfferScenario = 'preapproved_delivery_vs_offer_help';
+
+bool isPreapprovedDeliveryOffer(Scenario scenario) =>
+    {scenario.first, scenario.second}.containsAll({
+      (path: 'delivery', checkpoint: LockStepHook.deliveryAfterPostLock),
+      (path: 'offer help', checkpoint: null),
+    });
+
 const recipientErasureDeliveryScenario =
     'recipient_erasure_vs_locked_pending_delivery';
 
@@ -143,6 +151,8 @@ String scenarioName(Scenario scenario) => isImportAnchor(scenario)
     ? '$erasureAnchorScenario: ${_orderedName(scenario)}'
     : isMixedAnchorErasure(scenario)
     ? '$mixedAnchorErasureScenario: ${_orderedName(scenario)}'
+    : isPreapprovedDeliveryOffer(scenario)
+    ? '$preapprovedDeliveryOfferScenario: ${_orderedName(scenario)}'
     : isRecipientErasureDelivery(scenario)
     ? '$recipientErasureDeliveryScenario: ${_orderedName(scenario)}'
     : isBlockLedger(scenario)

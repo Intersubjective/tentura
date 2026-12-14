@@ -64,10 +64,11 @@ Future<(ScenarioAction, ScenarioAction, String)> prepareActions(
     ))
       row[0]! as String: row[1]! as String,
   };
-  final ownerName = paths.contains('merge job') ? 'Avery' : 'Blair';
+  final workingMerge = paths.contains('merge job');
+  final preapprovedDelivery = isPreapprovedDeliveryOffer(scenario);
+  final ownerName = workingMerge || preapprovedDelivery ? 'Avery' : 'Blair';
   final owner = users[ownerName]!;
   final peer = users['Casey']!;
-  final workingMerge = paths.contains('merge job');
   final delivery = paths.contains('delivery');
   final unmerge = paths.contains('unmerge');
   // The fixture author already forwarded to Blair. Vote on that inbound
@@ -290,7 +291,8 @@ RETURNING id::text
     );
   }
   late final String offer;
-  final recipientErasureDelivery = isRecipientErasureDelivery(scenario);
+  final claimedDelivery =
+      preapprovedDelivery || isRecipientErasureDelivery(scenario);
   late final PhantomForwardClaim deliveryClaim;
   final inviteUnmerge = [scenario.first, scenario.second].any(
     (side) => side.checkpoint == LockStepHook.unmergeAfterVoteDelete,
@@ -334,17 +336,21 @@ RETURNING id::text
   if (delivery || (unmerge && !inviteUnmerge)) {
     // The queued job and a previously linked forward have distinct phantom
     // lifecycles, but still act on the same owner and contact pair.
-    final linkTarget = workingMerge && delivery
+    // Avery's first contact already has a queued merge. Use a fresh contact
+    // for the author's share to Casey, who can offer via the existing edge.
+    final authorShare = delivery && (workingMerge || preapprovedDelivery);
+    final linkTarget = authorShare
         ? await contact(2)
         : delivery
         ? phantom
         : unmergeTarget;
-    if (delivery && workingMerge) {
+    if (authorShare) {
       await phantoms.forwardRequest(
         ownerId: owner,
         phantomId: linkTarget,
         beaconId: request,
         note: 'Fixture forward',
+        preapprove: preapprovedDelivery,
       );
     }
     await getIt<UserTrustEdgeCase>().setUserVote(
@@ -357,7 +363,7 @@ RETURNING id::text
       objectUserId: owner,
       amount: 1,
     );
-    if (recipientErasureDelivery) {
+    if (claimedDelivery) {
       // Stop setup at the committed invite claim, before post-merge delivery.
       deliveryClaim = await getIt<OwnerGraphTransactionPort>().run(
         {owner},
@@ -708,7 +714,7 @@ RETURNING id
     },
     'delivery' => () async {
       final delivery = getIt<PhantomForwardDeliveryCase>();
-      if (recipientErasureDelivery) {
+      if (claimedDelivery) {
         await delivery.deliver([deliveryClaim]);
       } else {
         await delivery.confirm(senderId: owner, id: offer);

@@ -6,6 +6,8 @@ import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/entity/account_credential_entity.dart';
+import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -14,8 +16,10 @@ import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../agent/grants/agent_grants_pg_fixture.dart';
 import '../../support/forward_preapproval_pg_fixture.dart';
@@ -81,6 +85,52 @@ EXECUTE FUNCTION observe_approval('$kind')
 CREATE TRIGGER observe_admit AFTER INSERT ON public.beacon_help_offer_admission_event
 FOR EACH ROW EXECUTE FUNCTION observe_approval('admit')
 ''');
+  }
+
+  Future<({String person, String code})> sendToPhantom({
+    bool preapprove = true,
+  }) async {
+    final person = await share.phantom();
+    final link = await fixture().graphqlSuccess(share.authorJwt, '''
+mutation {
+  beaconForwardToPhantom(beaconId: "${share.id}", phantomId: "$person"
+    ${preapprove ? 'preapprove: true' : ''})
+}
+''', 'beaconForwardToPhantom');
+    expect(link, startsWith('/invite/'));
+    return (person: person, code: Uri.parse(link! as String).pathSegments.last);
+  }
+
+  Future<PhantomForwardClaim> mergeIntoRecipient(String person) async {
+    // Stop at the same committed claim as an invite merge, before delivery.
+    final claims = await getIt<OwnerGraphTransactionPort>().run(
+      {grantOwner},
+      grantOwner,
+      (scope) async {
+        final merges = getIt<PhantomMergeRepositoryPort>();
+        final target = (
+          ownerId: grantOwner,
+          phantomId: person,
+          userId: user,
+        );
+        final entry = await merges.lockEntry(scope, target);
+        final mergeId = await merges.merge(
+          scope,
+          target,
+          origin: PhantomMergeOrigin.inviteExisting,
+          displayName: entry!.displayName,
+        );
+        return getIt<PhantomPendingForwardRepositoryPort>().assignForMerge(
+          scope,
+          phantomId: person,
+          senderId: grantOwner,
+          mergeId: mergeId,
+          recipientId: user,
+          source: PhantomForwardDeliverySource.inviteClaim,
+        );
+      },
+    );
+    return claims.single;
   }
 
   test('the author can pre-approve a new share without an agent', () async {
@@ -245,6 +295,236 @@ WHERE beacon_id = @id AND phantom_id = @person
     expect(after['cancelled_at'], isA<DateTime>());
     expect(after['preapproval_revoked_at'], isA<DateTime>());
     expect(after['preapproval_consumed_at'], isNull);
+  });
+
+  group('Phantom share pre-approval', () {
+    Future<String> signUpAndRunWorker(String code) async {
+      final account = await getIt<CredentialAuthCase>().resolveOrCreate(
+        type: CredentialType.emailOtp,
+        identifier: 'join-$code@example.test',
+        displayName: 'New helper',
+        inviteId: code,
+      );
+      expect(account.isNewAccount, isTrue);
+      await getIt<PhantomMergeCase>().runDue(
+        leaseOwner: 'invite-delivery',
+        clock: DateTime.timestamp,
+      );
+      return account.accountId;
+    }
+
+    Future<Map<String, Object?>> pending(String person) async {
+      final rows = await fixture().oauth.query(
+        '''
+SELECT * FROM public.phantom_pending_forward
+WHERE beacon_id = @id AND sender_id = @author AND phantom_id = @person
+''',
+        {'id': share.id, 'author': grantOwner, 'person': person},
+      );
+      return rows.single.toColumnMap();
+    }
+
+    Future<Map<String, Object?>> delivered(String person, String helper) async {
+      final row = await pending(person);
+      expect(row['state'], 'delivered');
+      expect(row['recipient_id'], helper);
+      final edge = await share.edge(helper);
+      expect(edge['cancelled_at'], isNull);
+      expect(row['forward_edge_id'], edge['id']);
+      return edge;
+    }
+
+    test('signup carries the approval until the new helper offers', () async {
+      final invite = await sendToPhantom();
+      final saved = await pending(invite.person);
+      _expectHumanApproval(saved);
+      final helper = await signUpAndRunWorker(invite.code);
+      final edge = await delivered(invite.person, helper);
+      _expectHumanApproval(edge);
+      expect(edge['preapproved_at'], saved['preapproved_at']);
+
+      await share.offer(helper);
+      await share.expectOffer(helper, admitted: true, admissionActor: helper);
+      final spent = await share.edge(helper);
+      expect(spent['id'], edge['id']);
+      expect(spent['preapproval_consumed_at'], isA<DateTime>());
+    });
+
+    test('delivery upgrades an existing edge without an offer', () async {
+      await share.forward(user);
+      final original = await share.edge(user);
+      _expectUnflagged(original);
+      final invite = await sendToPhantom();
+      final claim = await mergeIntoRecipient(invite.person);
+      await getIt<PhantomForwardDeliveryCase>().deliver([claim]);
+      final edge = await delivered(invite.person, user);
+      expect(edge['id'], original['id']);
+      _expectHumanApproval(edge);
+    });
+
+    for (final existing in [false, true]) {
+      test(
+        'delivery on ${existing ? 'an existing' : 'a new'} edge admits an earlier offer atomically',
+        () async {
+          String? originalId;
+          if (existing) {
+            await share.forward(user);
+            final original = await share.edge(user);
+            _expectUnflagged(original);
+            originalId = original['id']! as String;
+          }
+          final invite = await sendToPhantom();
+          final claim = await mergeIntoRecipient(invite.person);
+          await share.offer(user);
+          await share.expectOffer(user, admitted: false);
+          await observeApprovalWrites();
+          final db = fixture().oauth;
+          // A new edge can carry the approval at INSERT or be upgraded
+          // immediately afterwards. Count both forms of the same write.
+          for (final (kind, column) in [
+            ('approve', 'preapproved_at'),
+            ('consume', 'preapproval_consumed_at'),
+          ]) {
+            await db.query('''
+CREATE TRIGGER observe_initial_$kind AFTER INSERT ON public.beacon_forward_edge
+FOR EACH ROW WHEN (NEW.$column IS NOT NULL)
+EXECUTE FUNCTION observe_approval('$kind')
+''');
+          }
+          await db.query('''
+CREATE TRIGGER observe_delivery AFTER UPDATE ON public.phantom_pending_forward
+FOR EACH ROW WHEN (OLD.state = 'claimed' AND NEW.state = 'delivered')
+EXECUTE FUNCTION observe_approval('deliver')
+''');
+          await getIt<PhantomForwardDeliveryCase>().deliver([claim]);
+          final edge = await delivered(invite.person, user);
+          if (existing) expect(edge['id'], originalId);
+          expect(edge['preapproved_at'], isA<DateTime>());
+          expect(edge['preapproval_consumed_at'], isA<DateTime>());
+          expect(edge['preapproval_revoked_at'], isNull);
+          await share.expectOffer(user, admitted: true);
+          final writes = await db.query(
+            'SELECT kind, tx::text FROM approval_writes',
+          );
+          expect(
+            writes.map((row) => row[0]),
+            unorderedEquals(['approve', 'admit', 'consume', 'deliver']),
+          );
+          expect(writes.map((row) => row[1]).toSet(), hasLength(1));
+        },
+      );
+    }
+
+    test('ordinary delivery leaves an earlier offer pending', () async {
+      final invite = await sendToPhantom(preapprove: false);
+      final claim = await mergeIntoRecipient(invite.person);
+      await share.offer(user);
+      await share.expectOffer(user, admitted: false);
+      await getIt<PhantomForwardDeliveryCase>().deliver([claim]);
+      _expectUnflagged(await delivered(invite.person, user));
+      await share.expectOffer(user, admitted: false);
+    });
+
+    test('a closed Request lapses without preventing signup', () async {
+      final invite = await sendToPhantom();
+      _expectHumanApproval(await pending(invite.person));
+      await getIt<ClosureCase>().close(
+        authorId: grantOwner,
+        beaconId: share.id,
+      );
+      final helper = await signUpAndRunWorker(invite.code);
+      final row = await pending(invite.person);
+      expect(row['state'], 'lapsed');
+      expect(row['recipient_id'], helper);
+      expect(row['merge_id'], isNotNull);
+      expect(row['forward_edge_id'], isNull);
+      expect(row['preapproval_consumed_at'], isNull);
+      final rows = await fixture().oauth.query(
+        '''
+SELECT u.id, b.status,
+  EXISTS (SELECT 1 FROM public.beacon_help_offer o
+          WHERE o.beacon_id = b.id AND o.user_id = u.id),
+  EXISTS (SELECT 1 FROM public.beacon_participant p
+          WHERE p.beacon_id = b.id AND p.user_id = u.id AND p.room_access = @admitted),
+  EXISTS (SELECT 1 FROM public.beacon_help_offer_admission_event a
+          WHERE a.beacon_id = b.id AND a.offer_user_id = u.id),
+  EXISTS (SELECT 1 FROM public.beacon_forward_edge e
+          WHERE e.beacon_id = b.id AND e.recipient_id = u.id)
+FROM public."user" u CROSS JOIN public.beacon b
+WHERE u.id = @helper AND b.id = @id
+''',
+        {'id': share.id, 'helper': helper, 'admitted': RoomAccessBits.admitted},
+      );
+      expect(rows.single.toList(), [
+        helper,
+        BeaconStatus.closed.smallintValue,
+        false,
+        false,
+        false,
+        false,
+      ]);
+      // A real session and an unrelated mutation still work for the joiner.
+      final created = await fixture().graphqlSuccess(
+        await fixture().humanJwt(user: helper),
+        'mutation { phantomCreate(name: "Neighbour") }',
+        'phantomCreate',
+      );
+      expect(
+        created,
+        isA<String>().having((id) => id, 'person id', isNotEmpty),
+      );
+    });
+
+    test('two merges preserve the first and only admission', () async {
+      final first = await sendToPhantom();
+      final second = await sendToPhantom();
+      expect(second.person, isNot(first.person));
+      _expectHumanApproval(await pending(first.person));
+      _expectHumanApproval(await pending(second.person));
+      final delivery = getIt<PhantomForwardDeliveryCase>();
+      await delivery.deliver([await mergeIntoRecipient(first.person)]);
+      _expectHumanApproval(await delivered(first.person, user));
+      await share.offer(user);
+      await share.expectOffer(user, admitted: true, admissionActor: user);
+      final spent = await share.edge(user);
+      expect(spent['preapproval_consumed_at'], isA<DateTime>());
+
+      await delivery.deliver([await mergeIntoRecipient(second.person)]);
+      final edge = await delivered(second.person, user);
+      expect(edge['id'], spent['id']);
+      expect(edge['preapproval_consumed_at'], spent['preapproval_consumed_at']);
+      expect(edge['preapproval_revoked_at'], isNull);
+      await share.expectOffer(user, admitted: true, admissionActor: user);
+
+      // Count effects independently: an active offer alone is not admission,
+      // and the same membership could hide a second acceptance event.
+      final counts = await fixture().oauth.query(
+        '''
+SELECT (SELECT count(*) FROM public.beacon_forward_edge
+        WHERE beacon_id = @id AND sender_id = @author AND recipient_id = @user
+          AND cancelled_at IS NULL) AS active_edges,
+       (SELECT count(*) FROM public.beacon_help_offer o
+        JOIN public.beacon_participant p USING (beacon_id, user_id)
+        WHERE o.beacon_id = @id AND o.user_id = @user
+          AND o.status = 0 AND p.room_access = @admitted) AS admitted_offers,
+       (SELECT count(*) FROM public.beacon_help_offer_admission_event
+        WHERE beacon_id = @id AND offer_user_id = @user
+          AND action = @accept) AS acceptances
+''',
+        {
+          'id': share.id,
+          'author': grantOwner,
+          'user': user,
+          'admitted': RoomAccessBits.admitted,
+          'accept': HelpOfferAdmissionAction.accept.smallintValue,
+        },
+      );
+      expect(counts.single.toColumnMap(), {
+        'active_edges': 1,
+        'admitted_offers': 1,
+        'acceptances': 1,
+      });
+    });
   });
 
   group('Request offer pre-approval', () {
@@ -536,50 +816,17 @@ WHERE beacon_id = @id AND user_id = @user AND room_access = @admitted
       'Enough help keeps a backup pending when a pre-approved phantom share arrives',
       () async {
         await changeStatus(BeaconStatus.enoughHelp);
-        final person = await share.phantom();
-        final link = await fixture().graphqlSuccess(share.authorJwt, '''
-mutation {
-  beaconForwardToPhantom(beaconId: "${share.id}", phantomId: "$person", preapprove: true)
-}
-''', 'beaconForwardToPhantom');
-        expect(link, startsWith('/invite/'));
-        // Stop at the same committed claim as an invite merge, before delivery.
-        final claims = await getIt<OwnerGraphTransactionPort>().run(
-          {grantOwner},
-          grantOwner,
-          (scope) async {
-            final merges = getIt<PhantomMergeRepositoryPort>();
-            final target = (
-              ownerId: grantOwner,
-              phantomId: person,
-              userId: user,
-            );
-            final entry = await merges.lockEntry(scope, target);
-            final mergeId = await merges.merge(
-              scope,
-              target,
-              origin: PhantomMergeOrigin.inviteExisting,
-              displayName: entry!.displayName,
-            );
-            return getIt<PhantomPendingForwardRepositoryPort>().assignForMerge(
-              scope,
-              phantomId: person,
-              senderId: grantOwner,
-              mergeId: mergeId,
-              recipientId: user,
-              source: PhantomForwardDeliverySource.inviteClaim,
-            );
-          },
-        );
+        final invite = await sendToPhantom();
+        final claim = await mergeIntoRecipient(invite.person);
         await share.offer(user);
         await share.expectOffer(user, admitted: false);
-        await getIt<PhantomForwardDeliveryCase>().deliver([claims.single]);
+        await getIt<PhantomForwardDeliveryCase>().deliver([claim]);
         final pending = await fixture().oauth.query(
           '''
 SELECT state, forward_edge_id, preapproval_consumed_at, preapproval_revoked_at
 FROM public.phantom_pending_forward WHERE id = @id
 ''',
-          {'id': claims.single.id},
+          {'id': claim.id},
         );
         final edge = await share.edge(user);
         expect(pending.single.toList(), ['delivered', edge['id'], null, null]);
