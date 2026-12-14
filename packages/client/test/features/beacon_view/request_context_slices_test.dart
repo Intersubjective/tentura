@@ -80,6 +80,7 @@ FakeHelpOfferCoordinationRow _offer(String id) => (
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: null,
+  backupDecisionPending: null,
 );
 
 ForwardEdge _forward(String id) => ForwardEdge(

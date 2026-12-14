@@ -58,6 +58,7 @@ class TimelineHelpOffer {
     this.offerKind = 0,
     this.isDirectAuthorForward = false,
     this.authorSeenAt,
+    this.backupDecisionPending,
     this.editedAt,
   });
   final Profile user;
@@ -87,6 +88,7 @@ class TimelineHelpOffer {
   final int offerKind;
   final bool isDirectAuthorForward;
   final DateTime? authorSeenAt;
+  final bool? backupDecisionPending;
 
   /// When the helper last edited the offer's text or help types; null when
   /// never. Unlike [updatedAt], accepting or admitting the offer leaves it.
@@ -155,6 +157,7 @@ class TimelineHelpOffer {
     offerKind: offerKind ?? this.offerKind,
     isDirectAuthorForward: isDirectAuthorForward ?? this.isDirectAuthorForward,
     authorSeenAt: authorSeenAt ?? this.authorSeenAt,
+    backupDecisionPending: backupDecisionPending,
     editedAt: editedAt ?? this.editedAt,
   );
 }
@@ -804,7 +807,9 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
         // Receipts are private to the author; a steward uses the roster alone.
         pendingBackup: isBeaconMine
             ? pendingBackupOfferers?.contains(offer.user.id) ?? false
-            : isSteward,
+            : isSteward &&
+                  (beacon.status != BeaconStatus.enoughHelp ||
+                      offer.backupDecisionPending == true),
       );
 
   /// A potentially eligible backup can still be displayed on Overview, but

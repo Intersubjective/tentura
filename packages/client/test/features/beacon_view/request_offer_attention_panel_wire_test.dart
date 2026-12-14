@@ -35,6 +35,7 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -56,6 +57,7 @@ const _offersRead = 'HelpOffersWithCoordination';
 const _requestRead = 'BeaconFetchById';
 const _attentionRead = 'MyWorkAttention';
 const _acceptOperation = 'AcceptHelpOffer';
+const _keepStandbyOperation = 'BeaconHelpOfferKeepStandby';
 const _declineOperation = 'DeclineHelpOffer';
 const _declineReason = 'The venue has already supplied a ladder.';
 final _l10n = lookupL10n(const Locale('en'));
@@ -81,6 +83,7 @@ class RequestOfferWire {
   final sent = <WireSent>[];
   bool failOffersRead = false;
   bool failAttentionRead = false;
+  bool _keptOnStandby = false;
   bool _admitted = false;
   String? _declinedReason;
 
@@ -254,6 +257,8 @@ class RequestOfferWire {
                           .smallintValue,
                 'lastDeclineReason': _declinedReason,
                 'offerKind': backup ? TimelineHelpOffer.offerKindBackup : 0,
+                if (asSteward && backup && status == BeaconStatus.enoughHelp)
+                  'backupDecisionPending': _pending && !_keptOnStandby,
                 'stakeState': 0,
                 'isDirectAuthorForward': false,
                 'user': {
@@ -276,7 +281,7 @@ class RequestOfferWire {
               'beaconId': _requestId,
               'unseenCount': 0,
               'liveObligations': [
-                if (backup && _pending)
+                if (!asSteward && backup && _pending && !_keptOnStandby)
                   {
                     '__typename': 'v2_AttentionReceipt',
                     'id': 'backup-offer-receipt',
@@ -299,6 +304,18 @@ class RequestOfferWire {
               ],
             },
           ],
+        };
+      case _keepStandbyOperation:
+        final matches =
+            request.variables['beaconId'] == _requestId &&
+            request.variables['offerUserId'] == _offerer.id &&
+            backup &&
+            _pending;
+        // Settle the receipt; the roster projects its decision state.
+        if (matches) _keptOnStandby = true;
+        return {
+          '__typename': 'mutation_root',
+          'beaconHelpOfferKeepStandby': matches,
         };
       case _acceptOperation:
         _admitted = true;
@@ -375,6 +392,7 @@ Future<void> withRequestOfferWire(
   check, {
   RoomMessage? discussionMessage,
   Locale locale = const Locale('en'),
+  Size size = kBeaconViewHarnessCompact,
 }) => withRemoteWire(
   const {},
   wire.sent,
@@ -417,6 +435,7 @@ Future<void> withRequestOfferWire(
       ),
       effects: effects,
     );
+    // Close the wire-backed cubit outside the widget test’s fake clock.
     addTearDown(() async {
       await cubit.close();
       await attention.dispose();
@@ -466,7 +485,7 @@ Future<void> withRequestOfferWire(
             );
       mounted = await pumpBeaconViewHarness(
         tester,
-        size: kBeaconViewHarnessCompact,
+        size: size,
         locale: locale,
         beaconState: cubit.state,
         beaconViewCubit: cubit,
@@ -500,6 +519,58 @@ Finder get _accept =>
 
 Finder get _decline =>
     overviewButton(_l10n.helpOfferAdmissionDecline, enabled: true);
+
+Finder _displayedOfferer(Profile offerer) => find.descendant(
+  of: overviewOffer,
+  matching: find.text(offerer.displayName, findRichText: true),
+);
+
+Finder _keepStandby(L10n l10n, {bool? enabled = true}) =>
+    overviewButton(l10n.helpOfferKeepStandby, enabled: enabled);
+
+Future<void> _keepDisplayedBackup(
+  WidgetTester tester,
+  RequestOfferWire wire,
+  BeaconViewCubit cubit,
+  Profile offerer, {
+  required L10n l10n,
+}) async {
+  final keep = _keepStandby(l10n);
+  expect(_displayedOfferer(offerer), findsOneWidget);
+  expect(keep, findsOneWidget);
+  final sentBefore = wire.sent.length;
+  await tester.ensureVisible(keep);
+  await tester.tap(keep);
+  await pumpUntilRequestWireReady(
+    tester,
+    () =>
+        wire.sent
+            .skip(sentBefore)
+            .any((call) => call.operationName == _offersRead) &&
+        cubit.state.offerDecisionInFlight == null,
+    reason: 'Keeping a backup should finish with a fresh offers read',
+  );
+  await tester.pumpAndSettle();
+  final calls = wire.sent.skip(sentBefore).toList();
+  expect(
+    calls
+        .where((call) => call.operationName == _keepStandbyOperation)
+        .map(
+          (call) => call.variables,
+        ),
+    [
+      {'beaconId': _requestId, 'offerUserId': offerer.id},
+    ],
+  );
+  final mutationIndex = calls.indexWhere(
+    (call) => call.operationName == _keepStandbyOperation,
+  );
+  expect(
+    calls.skip(mutationIndex + 1).map((call) => call.operationName),
+    contains(_offersRead),
+  );
+  expect(cubit.state.offersLoad, BeaconContextPhase.loaded);
+}
 
 Finder get _requestRetry => find.descendant(
   of: find.byType(BeaconViewScreen),
@@ -843,6 +914,93 @@ void main() {
       },
     );
   }
+
+  group('Enough help and standby', () {
+    testWidgets(
+      'a steward can keep an unanswered backup without withdrawing it',
+      (tester) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        final wire = RequestOfferWire(
+          status: BeaconStatus.enoughHelp,
+          backup: true,
+          asSteward: true,
+        );
+        await usePhoneSurface(tester);
+        await withRequestOfferWire(
+          tester,
+          wire,
+          (cubit, _) async {
+            expect(cubit.state.isSteward, isTrue);
+            expect(cubit.state.isBeaconMine, isFalse);
+            expect(_keepStandby(l10n), findsOneWidget);
+            expect(
+              overviewButton(l10n.helpOfferAdmissionDecline, enabled: true),
+              findsOneWidget,
+            );
+            expect(
+              overviewButton(l10n.helpOfferAdmissionAccept, enabled: true),
+              findsNothing,
+            );
+            expect(tester.takeException(), isNull);
+            await _keepDisplayedBackup(
+              tester,
+              wire,
+              cubit,
+              _offerer,
+              l10n: l10n,
+            );
+
+            final kept = cubit.state.helpOffers.singleWhere(
+              (offer) => offer.user.id == _offerer.id,
+            );
+            expect(kept.isBackup, isTrue);
+            expect(kept.isWithdrawn, isFalse);
+            expect(kept.coordinationResponse, isNull);
+            expect(kept.roomAccess, isNot(RoomAccessBits.admitted));
+            expect(tester.takeException(), isNull);
+          },
+          locale: locale,
+          size: kPhoneSurface,
+        );
+      },
+    );
+
+    testWidgets(
+      'an author stops seeing the decision once the receipt is settled',
+      (
+        tester,
+      ) async {
+        final wire = RequestOfferWire(
+          status: BeaconStatus.enoughHelp,
+          backup: true,
+        );
+        await withRequestOfferWire(tester, wire, (cubit, _) async {
+          expect(cubit.state.isBeaconMine, isTrue);
+          expect(cubit.state.pendingBackupOfferers, contains(_offerer.id));
+          expect(_keepStandby(_l10n), findsOneWidget);
+          final attentionReadsBefore = wire.requestsFor(_attentionRead).length;
+          await _keepDisplayedBackup(
+            tester,
+            wire,
+            cubit,
+            _offerer,
+            l10n: _l10n,
+          );
+          expect(
+            wire.requestsFor(_attentionRead).length,
+            greaterThan(attentionReadsBefore),
+          );
+          final kept = cubit.state.helpOffers.singleWhere(
+            (offer) => offer.user.id == _offerer.id,
+          );
+          expect(cubit.state.primaryHelpOfferDecision(kept), isNull);
+          expect(cubit.state.pendingBackupOfferers, isEmpty);
+          expect(_keepStandby(_l10n, enabled: null), findsNothing);
+        });
+      },
+    );
+  });
 
   testWidgets('Decline on Overview sends the displayed offer and its reason', (
     tester,

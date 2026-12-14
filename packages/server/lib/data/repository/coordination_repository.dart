@@ -4,6 +4,8 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/entity/beacon_activity_event_entity.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
@@ -42,6 +44,32 @@ class CoordinationRepository implements CoordinationRepositoryPort {
   final BeaconRoomRepositoryPort _beaconRoomRepository;
 
   final BeaconPeopleSeenRepositoryPort? _beaconPeopleSeenRepository;
+
+  Future<Set<String>> _pendingBackupOfferers(
+    String beaconId,
+    String authorId,
+  ) async {
+    // Keep-as-standby resolves this obligation without changing the offer.
+    // Return only the decision bit to the steward, never the author's receipt.
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT DISTINCT outbox.target_entity_id
+FROM public.notification_outbox AS outbox
+JOIN public.attention_occurrence AS occ ON outbox.occurrence_id = occ.id
+WHERE outbox.beacon_id = $1 AND outbox.account_id = $2
+  AND occ.event_type = $3 AND outbox.requires_action
+  AND outbox.settlement_kind IS NULL AND outbox.target_entity_id IS NOT NULL
+''',
+          variables: [
+            Variable<String>(beaconId),
+            Variable<String>(authorId),
+            Variable<String>(AttentionEventType.helpOfferSubmitted.name),
+          ],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('target_entity_id')};
+  }
 
   @override
   Future<void> upsertResponse({
@@ -328,6 +356,14 @@ ORDER BY beacon_id, offer_user_id, seq DESC
       ?authorId,
       ...await _beaconRoomRepository.listStewardUserIds(beaconId),
     }.toList();
+    final pendingBackupOfferers =
+        authorId != null &&
+            viewerId != authorId &&
+            moderatorIds.contains(viewerId) &&
+            beaconRow?.status == BeaconStatus.enoughHelp.smallintValue &&
+            rows.any((row) => row.offerKind == HelpOfferKind.backup)
+        ? await _pendingBackupOfferers(beaconId, authorId)
+        : null;
     final moderatorWatermarks = await _beaconPeopleSeenRepository!
         .lastSeenByUserIds(beaconId: beaconId, userIds: moderatorIds);
     DateTime? moderatorSeenAt;
@@ -402,6 +438,9 @@ ORDER BY beacon_id, offer_user_id, seq DESC
           isDirectAuthorForward: directAuthorForwardRecipientIds.contains(
             row.userId,
           ),
+          backupDecisionPending: row.offerKind == HelpOfferKind.backup
+              ? pendingBackupOfferers?.contains(row.userId)
+              : null,
           authorSeenAt:
               moderatorSeenAt == null ||
                   moderatorSeenAt.isBefore(row.createdAt.dateTime)

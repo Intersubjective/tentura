@@ -27,6 +27,7 @@ class HelpOfferWithCoordinationRow {
     this.offerKind = 0,
     this.isDirectAuthorForward = false,
     this.authorSeenAt,
+    this.backupDecisionPending,
     this.editedAt,
   });
 
@@ -55,6 +56,9 @@ class HelpOfferWithCoordinationRow {
   /// Latest author/steward People-surface watermark at or after [createdAt]
   /// (issue #178 D2/D5); null when not seen yet or hidden from the viewer (D6).
   final DateTime? authorSeenAt;
+
+  /// Enough-help backup obligation status, visible only to the steward.
+  final bool? backupDecisionPending;
 
   /// When the helper last edited the offer's text or help types (#361);
   /// null when never. Unlike [updatedAt], accept/admission writes leave it.
@@ -97,6 +101,7 @@ class HelpOfferWithCoordinationRow {
     offerKind: offerKind ?? this.offerKind,
     isDirectAuthorForward: isDirectAuthorForward ?? this.isDirectAuthorForward,
     authorSeenAt: clearAdmissionFields ? null : authorSeenAt,
+    backupDecisionPending: clearAdmissionFields ? null : backupDecisionPending,
     editedAt: editedAt,
   );
 }

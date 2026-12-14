@@ -177,5 +177,6 @@ FakeHelpOfferCoordinationRow _row({
     offerKind: offerKind,
     isDirectAuthorForward: false,
     authorSeenAt: null,
+    backupDecisionPending: null,
   );
 }

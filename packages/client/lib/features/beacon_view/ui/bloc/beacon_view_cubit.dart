@@ -1055,7 +1055,11 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       await submit(beaconId);
       if (isClosed) return;
       if (confirmed != null) _effects.emit(ShowMessage(confirmed(offerer)));
-      if (fromOverview) {
+      if (action == HelpOfferReviewAction.keepStandby) {
+        // Standby only changes offer review. Publish the roster without
+        // waiting for unrelated context slices or their refresh generations.
+        await _refreshHelpOffers(beaconId);
+      } else if (fromOverview) {
         await _fetchBeaconByIdWithTimeline(background: true);
       } else {
         unawaited(_fetchBeaconByIdWithTimeline());
@@ -1869,6 +1873,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       offerKind: offerKind,
       isDirectAuthorForward: false,
       authorSeenAt: null,
+      backupDecisionPending: null,
     );
   }
 
@@ -2497,31 +2502,7 @@ final class _OwnOfferOverlay {
 /// One help offer row → ordered timeline events (offer / author response / edit / withdraw).
 List<TimelineEntry> helpOfferRowsToTimelineEntries({
   required Beacon beacon,
-  required ({
-    String beaconId,
-    String userId,
-    Profile user,
-    String message,
-    String? helpType,
-    String? roleLabel,
-    int status,
-    String? withdrawReason,
-    DateTime createdAt,
-    DateTime updatedAt,
-    DateTime? editedAt,
-    int? responseType,
-    DateTime? responseUpdatedAt,
-    String? responseAuthorUserId,
-    int? roomAccess,
-    int? admissionAction,
-    String? lastDeclineReason,
-    String? lastRemoveReason,
-    int stakeState,
-    int offerKind,
-    bool isDirectAuthorForward,
-    String? authorSeenAt,
-  })
-  row,
+  required HelpOfferRowRecord row,
 }) {
   final author = beacon.author;
   final response = CoordinationResponseType.tryFromInt(row.responseType);
