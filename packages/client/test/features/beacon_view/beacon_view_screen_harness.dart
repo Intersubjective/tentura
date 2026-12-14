@@ -326,6 +326,9 @@ class _HarnessBeaconViewCubit extends Mock implements BeaconViewCubit {
   @override
   Future<void> reportPeopleSurfaceViewed() async {}
 
+  @override
+  Future<void> prefetchPeopleForwards() async {}
+
   /// Simulates a live Request status change (another tab closed it, etc.).
   void setHarnessState(BeaconViewState value) {
     _state = value;

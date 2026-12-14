@@ -58,6 +58,12 @@
   "requestOfferDecisionClosed": "This Request no longer takes offers",
   "requestOfferNext": "Next offer",
   "requestOffersReadFailed": "Could not load offers",
+  "requestOffersToReviewSection": "Offers to review",
+  "requestHelpersSection": "Helpers",
+  "requestShowAll": "Show all",
+  "requestShowInField": "Show in Field",
+  "requestHelpersReadFailed": "Could not refresh helpers",
+  "requestForwardsReadFailed": "Could not load forwards",
   "requestBackupOfferAttentionFailed": "Could not check which backup offers need a response",
   "appTitle": "Tentura",
   "@appTitle": {
@@ -4586,7 +4592,6 @@
     "description": "My Work section header for finished requests without live obligations"
   },
   "myWorkFinishedHint": "Finished requests stay here until you archive them.",
-  "beaconPeopleLensActiveHelpersHeading": "Active helpers",
   "beaconPeopleLensWillingToHelpHeading": "Willing to help",
   "beaconPeopleLensNotFittingHeading": "Declined offers",
   "beaconHudActMarkEnoughHelp": "We have enough help",

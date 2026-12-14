@@ -1382,6 +1382,11 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     if (!isClosed) emit(state.copyWith(roomActivityEvents: events));
   }
 
+  /// Retry only the People slice that failed, leaving the other rows in place.
+  Future<void> retryPeopleMembership() => _refreshRoomParticipants(beaconId);
+
+  Future<void> retryPeopleOffers() => _refreshHelpOffers(beaconId);
+
   Future<void> _refreshRoomParticipants(String beaconId) async {
     final generation = ++_membershipGeneration;
     final blockGeneration = _blockGeneration;
@@ -2337,7 +2342,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     );
   }
 
-  /// Lazy-load forwards subsection (People tab). Cached for cubit lifetime.
+  /// Retry the People tab forward trail. Successful reads are cached.
   Future<void> loadForwards() => _loadForwards(silent: false);
 
   /// Load the count on entry to Overview or People for an admitted member.
@@ -2346,10 +2351,21 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     await _loadForwards(silent: true);
   }
 
+  /// Forwards opens with the People tab, not on the first expansion gesture.
+  Future<void> prefetchPeopleForwards() async {
+    if (isClosed || !state.canPrefetchPeopleForwards) return;
+    await _loadForwards(silent: true);
+  }
+
   /// [silent] background loads report no error to the user.
   Future<void> _loadForwards({required bool silent}) async {
     final isMember = state.beacon.accessLevel?.isMember ?? true;
-    if (!isMember || state.forwardsLoaded || state.forwardsLoading) return;
+    if (!isMember ||
+        state.forwardsLoad == ForwardsLoad.loaded ||
+        state.forwardsLoading) {
+      return;
+    }
+    final keepLastGood = state.forwardsLoaded;
     final generation = ++_forwardsGeneration;
     final blockGeneration = _blockGeneration;
     emit(
@@ -2370,7 +2386,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         blockGeneration != _blockGeneration) {
       return;
     }
-    emit(_withForwards(state, result));
+    emit(_withForwards(state, result, keepLastGood: keepLastGood));
     if (!silent) {
       if (result case _ContextError<_ForwardsRead>(:final error)) {
         _showSnackError(error);
@@ -2380,11 +2396,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
 
   BeaconViewState _withForwards(
     BeaconViewState current,
-    _ContextResult<_ForwardsRead>? result,
-  ) {
+    _ContextResult<_ForwardsRead>? result, {
+    bool keepLastGood = false,
+  }) {
     if (result case _ContextError<_ForwardsRead>(:final error)) {
       return current.copyWith(
-        forwardsLoad: current.forwardsLoaded
+        forwardsLoad: keepLastGood || current.forwardsLoaded
             ? ForwardsLoad.lastGood
             : ForwardsLoad.failed,
         forwardsLoadError: error,

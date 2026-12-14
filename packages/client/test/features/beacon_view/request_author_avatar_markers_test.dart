@@ -24,6 +24,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'help_offer_author_seen_test_support.dart';
+import 'people_section_finders.dart';
 
 const _requestId = 'Brequest00001';
 const _authorId = 'Uauthor000001';
@@ -129,7 +130,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        _expectSeparateAuthorMarkers(tester, direction);
+        _expectSeparateAuthorMarkers(tester, direction, _authorTile());
       },
     );
   }
@@ -170,19 +171,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final heading = find.text('Активные помощники (1)');
-      expect(heading, findsOneWidget);
+      final heading = peopleSectionHeader('Помощники');
+      expect(peopleSectionCount(tester, heading), 1);
       final context = tester.element(heading);
       expect(Localizations.localeOf(context), locale);
       expect(Directionality.of(context), TextDirection.ltr);
       expect(MediaQuery.sizeOf(context), kPhoneSurface);
       expect(MediaQuery.textScalerOf(context).scale(10), closeTo(13, 0.01));
-      expect(
-        find.descendant(of: _authorTile(), matching: find.text(_authorName)),
-        findsOneWidget,
-      );
+      final authorRow = find.widgetWithText(TenturaListRow, _authorName);
+      expect(authorRow, findsOneWidget);
       expect(tester.takeException(), isNull);
-      _expectSeparateAuthorMarkers(tester, TextDirection.ltr);
+      _expectSeparateAuthorMarkers(tester, TextDirection.ltr, authorRow);
     },
   );
 }
@@ -210,8 +209,8 @@ Finder _authorTile() => find.byWidgetPredicate(
 void _expectSeparateAuthorMarkers(
   WidgetTester tester,
   TextDirection direction,
+  Finder tile,
 ) {
-  final tile = _authorTile();
   expect(tile, findsOneWidget);
   Finder inTile(Type type) =>
       find.descendant(of: tile, matching: find.byType(type));

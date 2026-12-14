@@ -20,6 +20,12 @@
   "requestOfferDecisionClosed": "Запрос больше не принимает отклики",
   "requestOfferNext": "Следующий отклик",
   "requestOffersReadFailed": "Не удалось загрузить отклики",
+  "requestOffersToReviewSection": "Отклики",
+  "requestHelpersSection": "Помощники",
+  "requestShowAll": "Показать все",
+  "requestShowInField": "Показать в Поле",
+  "requestHelpersReadFailed": "Не удалось обновить список помощников",
+  "requestForwardsReadFailed": "Не удалось загрузить пересылки",
   "requestBackupOfferAttentionFailed": "Не удалось проверить, какие резервные отклики ждут ответа",
   "appTitle": "Тентура",
   "@appTitle": {
@@ -4101,7 +4107,6 @@
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
   },
-  "beaconPeopleLensActiveHelpersHeading": "Активные помощники",
   "beaconPeopleLensWillingToHelpHeading": "Готовы помочь",
   "beaconPeopleLensNotFittingHeading": "Отклонённые предложения",
   "beaconHudActMarkEnoughHelp": "Помощи хватает",

@@ -591,6 +591,11 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   bool get canPrefetchForwards =>
       beaconContextLoaded && canReadMemberForwards(beacon);
 
+  bool get canPrefetchPeopleForwards =>
+      beaconContextLoaded &&
+      forwardsLoad == ForwardsLoad.idle &&
+      (beacon.accessLevel?.isMember ?? true);
+
   static bool canReadMemberForwards(Beacon beacon) =>
       kPhantomsEnabled &&
       beacon.isRequest &&
