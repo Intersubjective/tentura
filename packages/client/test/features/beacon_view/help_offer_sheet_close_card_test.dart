@@ -90,6 +90,7 @@ Future<FakeBeaconViewCoordinationRepository> _open(
   bool noRows = false,
   Locale locale = const Locale('en'),
   TextScaler? textScaler,
+  Future<bool> Function()? onCloseCard,
 }) async {
   final beaconRepo = TrackingBeaconRepository()
     ..fetchByIdHandler = (id) async => Beacon.empty.copyWith(
@@ -135,6 +136,7 @@ Future<FakeBeaconViewCoordinationRepository> _open(
                   myProfile: viewer,
                   beaconViewCase: beaconViewCase,
                   effects: FakeUiEffectPort(),
+                  onCloseCard: onCloseCard,
                 ),
                 child: const Text('open'),
               ),
@@ -157,68 +159,160 @@ final _close = find.byKey(
   const ValueKey<String>('help-offer-close-card:offerer-1'),
 );
 
+String? _closeLabel(WidgetTester tester) => tester
+    .widget<Text>(find.descendant(of: _close, matching: find.byType(Text)))
+    .data;
+
+const _en = Locale('en');
+const _ru = Locale('ru');
+
+void _expectPlainClose(String? wording, Locale locale) {
+  final l10n = lookupL10n(locale);
+  final localizedClose = l10n.helpOfferSheetClose;
+  expect(
+    (
+      usesRequestCardLabel: wording == l10n.myWorkObligationCloseCard,
+      displayedLabel: wording,
+      matchesSheetLocalization: wording == localizedClose,
+      localizedSheetLabel: localizedClose,
+    ),
+    (
+      usesRequestCardLabel: false,
+      displayedLabel: locale == _ru ? 'Закрыть' : 'Close',
+      matchesSheetLocalization: true,
+      localizedSheetLabel: locale == _ru ? 'Закрыть' : 'Close',
+    ),
+    reason: 'Respond uses the dedicated helpOfferSheetClose localization',
+  );
+}
+
 void main() {
-  testWidgets('an admitted offer has a close-card action', (tester) async {
-    await _open(
-      tester,
-      _author,
-      offerKind: 0,
-      stakeState: CommitmentStakeState.acknowledged,
-    );
-
-    expect(_close, findsOneWidget);
-  });
-
-  testWidgets('a pending offer keeps Accept and Decline and adds close-card', (
-    tester,
-  ) async {
-    await _open(tester, _author, offerKind: 0);
-
-    expect(find.text('Accept'), findsOneWidget);
-    expect(_decline, findsOneWidget);
-    expect(_close, findsOneWidget);
-  });
-
-  testWidgets('a pending backup offer keeps standby and Decline, adds close', (
-    tester,
-  ) async {
-    await _open(tester, _author);
-
-    expect(_keep, findsOneWidget);
-    expect(_decline, findsOneWidget);
-    expect(_close, findsOneWidget);
-  });
-
-  testWidgets('a missing offer still has a close-card action', (tester) async {
-    await _open(tester, _author, noRows: true);
-
-    expect(
-      find.text(lookupL10n(const Locale('en')).myWorkObligationOfferMissing),
-      findsOneWidget,
-    );
-    expect(_close, findsOneWidget);
-  });
-
-  // Built from .values: a new state without a way out fails here.
-  for (final stake in CommitmentStakeState.values) {
-    for (final status in HelpOfferStatus.values) {
-      for (final backup in [false, true]) {
+  group('Respond sheet uses plain Close', () {
+    for (final locale in const [_en, _ru]) {
+      for (final missing in [false, true]) {
         testWidgets(
-          'stake ${stake.name}, ${status.name}, '
-          '${backup ? 'backup' : 'ordinary'}: the sheet can close the card',
+          '${locale.languageCode}: Close dismisses the sheet '
+          '${missing ? 'when the offer is missing' : 'for a pending offer'}',
           (tester) async {
             await _open(
               tester,
               _author,
-              offerKind: backup ? 1 : 0,
-              status: status,
-              stakeState: stake,
+              locale: locale,
+              noRows: missing,
+              offerKind: 0,
             );
-
             expect(_close, findsOneWidget);
+            final wording = _closeLabel(tester);
+            await tester.ensureVisible(_close);
+            await tester.tap(_close);
+            await tester.pumpAndSettle();
+            expect(_close, findsNothing);
+            expect(find.text('open').hitTestable(), findsOneWidget);
+            _expectPlainClose(wording, locale);
           },
         );
       }
     }
-  }
+
+    for (final canClose in [true, false]) {
+      testWidgets(
+        'Close calls the desk callback once and '
+        '${canClose ? 'pops on success' : 'stays open on refusal'}',
+        (tester) async {
+          var calls = 0;
+          await _open(
+            tester,
+            _author,
+            offerKind: 0,
+            onCloseCard: () async {
+              calls++;
+              return canClose;
+            },
+          );
+          expect(_close, findsOneWidget);
+          final wording = _closeLabel(tester);
+          await tester.ensureVisible(_close);
+          await tester.tap(_close);
+          await tester.pumpAndSettle();
+          expect(calls, 1);
+          expect(_close, canClose ? findsNothing : findsOneWidget);
+          _expectPlainClose(wording, _en);
+        },
+      );
+    }
+
+    testWidgets('an admitted offer has a Close action', (tester) async {
+      await _open(
+        tester,
+        _author,
+        offerKind: 0,
+        stakeState: CommitmentStakeState.acknowledged,
+      );
+
+      expect(_close, findsOneWidget);
+      _expectPlainClose(_closeLabel(tester), _en);
+    });
+
+    testWidgets('a pending offer offers Accept, Decline and Close', (
+      tester,
+    ) async {
+      await _open(tester, _author, offerKind: 0);
+
+      expect(find.text('Accept'), findsOneWidget);
+      expect(_decline, findsOneWidget);
+      expect(_close, findsOneWidget);
+      _expectPlainClose(_closeLabel(tester), _en);
+    });
+
+    testWidgets('a pending backup offer offers standby, Decline and Close', (
+      tester,
+    ) async {
+      await _open(tester, _author);
+
+      expect(_keep, findsOneWidget);
+      expect(_decline, findsOneWidget);
+      expect(_close, findsOneWidget);
+      _expectPlainClose(_closeLabel(tester), _en);
+    });
+
+    testWidgets('a missing offer explains its absence and offers Close', (
+      tester,
+    ) async {
+      await _open(tester, _author, noRows: true);
+
+      expect(
+        find.text(lookupL10n(_en).myWorkObligationOfferMissing),
+        findsOneWidget,
+      );
+      expect(_close, findsOneWidget);
+      _expectPlainClose(_closeLabel(tester), _en);
+    });
+
+    // Built from .values: a new state without a localized way out fails here.
+    for (final locale in const [_en, _ru]) {
+      for (final stake in CommitmentStakeState.values) {
+        for (final status in HelpOfferStatus.values) {
+          for (final backup in [false, true]) {
+            testWidgets(
+              '${locale.languageCode}: ${stake.name}, ${status.name}, '
+              '${backup ? 'backup' : 'ordinary'} offer has Close',
+              (tester) async {
+                await _open(
+                  tester,
+                  _author,
+                  locale: locale,
+                  offerKind: backup ? 1 : 0,
+                  status: status,
+                  stakeState: stake,
+                );
+
+                expect(_close, findsOneWidget);
+                _expectPlainClose(_closeLabel(tester), locale);
+              },
+            );
+          }
+        }
+      }
+    }
+  });
 }

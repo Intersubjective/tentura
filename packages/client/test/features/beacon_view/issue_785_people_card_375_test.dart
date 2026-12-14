@@ -21,6 +21,8 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
+
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState(
@@ -31,19 +33,32 @@ class _MockProfileCubit extends Mock implements ProfileCubit {
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
 }
 
-const _phone = Size(375, 667);
 final _t = DateTime.utc(2026, 10, 1);
 
 Future<void> _pumpTile(
   WidgetTester tester, {
   required TimelineHelpOffer offer,
   BeaconParticipant? participant,
+  TimelineHelpOffer? admittedOffer,
+  TextScaler? textScaler,
   Locale locale = const Locale('en'),
 }) async {
-  tester.view
-    ..physicalSize = _phone
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  await usePhoneSurface(tester);
+
+  HelpOfferTile buildTile(TimelineHelpOffer data, {required bool pending}) =>
+      HelpOfferTile(
+        helpOffer: data,
+        beaconId: 'B1',
+        beaconAuthor: const Profile(id: 'author', displayName: 'Author'),
+        beaconAuthorId: 'author',
+        isAuthorView: true,
+        viewerIsAuthor: admittedOffer != null,
+        showBackupHint: false,
+        participant: participant,
+        onAccept: pending ? () {} : null,
+        onDecline: pending ? () {} : null,
+        onEditRole: data == admittedOffer ? () {} : null,
+      );
 
   await tester.pumpWidget(
     MaterialApp(
@@ -51,6 +66,12 @@ Future<void> _pumpTile(
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       theme: TenturaTheme.light(),
+      builder: textScaler == null
+          ? null
+          : (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+              child: child!,
+            ),
       home: MultiBlocProvider(
         providers: [
           BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
@@ -58,15 +79,14 @@ Future<void> _pumpTile(
         ],
         child: Scaffold(
           body: SingleChildScrollView(
-            child: HelpOfferTile(
-              helpOffer: offer,
-              beaconId: 'B1',
-              beaconAuthor: const Profile(id: 'author', displayName: 'Author'),
-              beaconAuthorId: 'author',
-              isAuthorView: true,
-              participant: participant,
-              showBackupHint: false,
-            ),
+            child: admittedOffer != null
+                ? Column(
+                    children: [
+                      buildTile(offer, pending: true),
+                      buildTile(admittedOffer, pending: false),
+                    ],
+                  )
+                : buildTile(offer, pending: false),
           ),
         ),
       ),
@@ -96,6 +116,53 @@ int _lineCount(RenderParagraph paragraph) {
 }
 
 void main() {
+  testWidgets(
+    'pending decisions and role editing fit a Russian phone at 130% text',
+    (
+      tester,
+    ) async {
+      const locale = Locale('ru');
+      final l10n = lookupL10n(locale);
+      const message = 'Могу помочь в субботу';
+      const role = 'Водитель';
+      await _pumpTile(
+        tester,
+        locale: locale,
+        textScaler: const TextScaler.linear(1.3),
+        offer: TimelineHelpOffer(
+          user: const Profile(id: 'pending', displayName: 'Анна'),
+          message: message,
+          createdAt: _t,
+          updatedAt: _t,
+          roleLabel: '',
+          isDirectAuthorForward: true,
+        ),
+        admittedOffer: TimelineHelpOffer(
+          user: const Profile(id: 'admitted', displayName: 'Борис'),
+          message: '',
+          createdAt: _t,
+          updatedAt: _t,
+          roleLabel: role,
+          roomAccess: RoomAccessBits.admitted,
+          stakeState: CommitmentStakeState.acknowledged,
+          admissionAction: HelpOfferAdmissionAction.accept,
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.text(message, findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining(l10n.helpOfferDirectForwardChip),
+        findsOneWidget,
+      );
+      _expectWholeLine(tester, l10n.helpOfferAdmissionAccept);
+      _expectWholeLine(tester, l10n.helpOfferAdmissionDecline);
+      _expectWholeLine(tester, role);
+      _expectWholeLine(tester, l10n.helpOfferRoleLabelEditAction);
+      expect(find.text(l10n.helpOfferRoleLabelPlaceholder), findsNothing);
+    },
+  );
+
   group('#785 participation ended card at 375 px', () {
     TimelineHelpOffer endedOffer({required String displayName}) =>
         TimelineHelpOffer(

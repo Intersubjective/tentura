@@ -4215,7 +4215,7 @@
   },
   "helpOfferDirectForwardChip": "Вы переслали лично",
   "@helpOfferDirectForwardChip": {
-    "description": "Чип на вкладке Люди, когда автор переслал запрос этому помощнику лично"
+    "description": "Подпись к предложению помощи, когда автор переслал запрос этому помощнику лично"
   },
   "helpOffersBackupGroupTitle": "На подхвате",
   "@helpOffersBackupGroupTitle": {
@@ -6694,6 +6694,7 @@
   "declineRemainingOffersNote": "Отклоняются только предложения, которые ещё ждут вашего ответа. Принятые помощники остаются, запасные предложения сохраняются. Причину каждый увидит только сам.",
   "declineRemainingOffersDefaultReason": "Спасибо! Помощи уже достаточно.",
   "declineRemainingOffersConfirm": "Отклонить все",
+  "helpOfferSheetClose": "Закрыть",
   "helpOfferAcceptSharedChatHint": "Принятые помощники попадают в общее обсуждение запроса. Личных чатов нет.",
   "constellationViewModeList": "Список",
   "constellationSearchPeople": "Найти человека на поле",

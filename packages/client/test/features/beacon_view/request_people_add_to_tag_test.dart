@@ -194,8 +194,7 @@ void main() {
       .ancestor(
         of: find.text(name),
         matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is TenturaTechCardStatic || widget is TenturaListRow,
+          (widget) => widget is HelpOfferTile || widget is TenturaListRow,
         ),
       )
       .first;

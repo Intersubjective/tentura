@@ -4713,7 +4713,7 @@
   },
   "helpOfferDirectForwardChip": "Forwarded by you",
   "@helpOfferDirectForwardChip": {
-    "description": "Chip on People tab when the author directly forwarded this request to the helper"
+    "description": "Metadata on a help offer when the author directly forwarded this request to the helper"
   },
   "helpOffersBackupGroupTitle": "Backup offers",
   "@helpOffersBackupGroupTitle": {
@@ -10393,6 +10393,10 @@
   "declineRemainingOffersConfirm": "Decline all",
   "@declineRemainingOffersConfirm": {
     "description": "#268: confirm button of «Decline remaining offers»."
+  },
+  "helpOfferSheetClose": "Close",
+  "@helpOfferSheetClose": {
+    "description": "Dismisses the Respond sheet for one offer; not the My Work action that closes a Request card"
   },
   "helpOfferAcceptSharedChatHint": "Helpers you accept join this Request's shared discussion. There are no private chats.",
   "@helpOfferAcceptSharedChatHint": {
