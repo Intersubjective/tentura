@@ -1,6 +1,4 @@
 import 'constellation_drag_cluster.dart';
-import 'package:tentura_root/domain/constellation/constellation_layout.dart';
-
 import 'constellation_rearrange_tag_areas.dart';
 
 /// Segment snap + membership pull for exactly two own tags (see #1040).

@@ -1,9 +1,15 @@
 import 'dart:math' as math;
 
-import 'constellation_consts.dart';
 import 'constellation_drag_cluster.dart';
-import 'package:tentura_root/domain/constellation/constellation_layout.dart';
-import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'constellation_geometry.dart';
+import 'constellation_layout.dart';
+import 'layout/layout_geometry.dart';
+
+export 'constellation_layout.dart'
+    show
+        ConstellationLayout,
+        ConstellationPlacedLayoutInput,
+        ConstellationPoint;
 
 /// Result of staging tag areas before the settled layout pass.
 typedef ConstellationRearrangeTagStaging = ({

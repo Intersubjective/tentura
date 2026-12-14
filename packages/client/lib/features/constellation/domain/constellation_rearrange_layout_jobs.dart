@@ -1,11 +1,11 @@
-import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
-
-import 'constellation_drag_cluster.dart';
+import 'package:tentura_root/domain/constellation/constellation_drag_cluster.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
-import 'constellation_rearrange_tag_areas.dart';
-import 'constellation_rearrange_two_tag_refinement.dart';
-import 'layout/constellation_layout_engine.dart';
+import 'package:tentura_root/domain/constellation/constellation_rearrange_all.dart';
+import 'package:tentura_root/domain/constellation/constellation_rearrange_tag_areas.dart';
+import 'package:tentura_root/domain/constellation/constellation_rearrange_two_tag_refinement.dart';
 import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
+
+import 'layout/constellation_layout_engine.dart';
 
 /// Bounded job: own-tag area staging on top of `freeLayout` (checkpointed).
 final class ConstellationTagStagingLayoutJob implements LayoutJob {
@@ -110,49 +110,6 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
 
   var _done = false;
   int _lastStepWork = 0;
-
-  ConstellationPlacedLayoutInput get _looseInput {
-    final seatedOffPath = {
-      for (final id in _input.pinnedPersonIds)
-        if (id != _input.egoId &&
-            !_input.paths.keep.contains(id) &&
-            !_input.paths.ring.contains(id))
-          id,
-    };
-    return (
-      egoId: _input.egoId,
-      paths: seatedOffPath.isEmpty
-          ? _input.paths
-          : (
-              depth: _input.paths.depth,
-              derived: _input.paths.derived,
-              parent: _input.paths.parent,
-              parentTier: _input.paths.parentTier,
-              attributed: _input.paths.attributed,
-              keep: _input.paths.keep,
-              ring: {..._input.paths.ring, ...seatedOffPath},
-            ),
-      automaticKeptPeerIds: {
-        ..._input.automaticKeptPeerIds,
-        ..._input.pinnedPersonIds,
-      },
-      pinnedPersonIds: const <String>{},
-      pinnedRequestIds: const <String>{},
-      supportPersonIds: _input.supportPersonIds,
-      anchorByNodeId: const <String, ConstellationAnchorPosition>{},
-      priorHints: null,
-      nodeSizes: _input.nodeSizes,
-      satelliteRequestIdsByAuthor: _input.satelliteRequestIdsByAuthor,
-      requestAuthorById: _input.requestAuthorById,
-      egoOwnRequestIds: _input.egoOwnRequestIds,
-      spacing: _input.spacing,
-      maxHops: _input.maxHops,
-      viewportClass: _input.viewportClass,
-      footprints: _input.footprints,
-      rearrangeOwnTagPeopleByTagId: _input.rearrangeOwnTagPeopleByTagId,
-      rearrangeTagMagnetsByTagId: _input.rearrangeTagMagnetsByTagId,
-    );
-  }
 
   @override
   bool step(int units) {
@@ -364,7 +321,10 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
     if (_stage != _RearrangeStage.loose) {
       return;
     }
-    _activeJob = _engine.start(null, _looseInput);
+    _activeJob = _engine.start(
+      null,
+      constellationRearrangeLoosePlacementInput(_input),
+    );
   }
 }
 

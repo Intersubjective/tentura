@@ -25,7 +25,7 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/constellation_pin_position.dart';
-import 'package:tentura/features/constellation/domain/constellation_rearrange_all.dart';
+import 'package:tentura_root/domain/constellation/constellation_rearrange_all.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';

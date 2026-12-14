@@ -1,7 +1,6 @@
-import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
-
+import 'constellation_anchor.dart';
 import 'constellation_drag_cluster.dart';
-import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'constellation_layout.dart';
 import 'constellation_rearrange_tag_areas.dart';
 import 'constellation_rearrange_two_tag_refinement.dart';
 

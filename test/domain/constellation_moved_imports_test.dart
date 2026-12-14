@@ -1,12 +1,20 @@
+// Test-only syntax checks use the workspace analyzer.
+// ignore_for_file: depend_on_referenced_packages
+
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:test/test.dart';
 
 const _shared = 'lib/domain/constellation';
 const _package = 'package:tentura_root/domain/constellation';
 const _client = 'packages/client';
 const _domain = 'features/constellation/domain';
+const _all = 'constellation_rearrange_all.dart';
+const _areas = 'constellation_rearrange_tag_areas.dart';
+const _refinement = 'constellation_rearrange_two_tag_refinement.dart';
 
 // Client library, shared library, client regression suite (under test/features).
 const _modules = [
@@ -30,6 +38,13 @@ const _modules = [
     'constellation_gather.dart',
     'constellation/constellation_gather_test.dart',
   ),
+  ('$_domain/$_all', _all, null),
+  (
+    '$_domain/$_areas',
+    _areas,
+    'constellation/constellation_rearrange_tag_areas_test.dart',
+  ),
+  ('$_domain/$_refinement', _refinement, null),
   (
     'features/graph/domain/layout/radial_hop_positions.dart',
     'radial_hop_positions.dart',
@@ -45,15 +60,15 @@ Iterable<File> _sources(String dir) => Directory(dir)
 // Match across line breaks, including comments between a directive and its
 // URI, and inspect conditional alternatives as well as the default URI.
 final _directive = RegExp(
-  r'''^\s*(?:import|export)\b((?:\s|//[^\n]*\n|/\*[\s\S]*?\*/)+[^;]+);''',
+  r'''^\s*(import|export)\b((?:\s|//[^\n]*\n|/\*[\s\S]*?\*/)+[^;]+);''',
   multiLine: true,
 );
 final _uri = RegExp(r'''['"]([^'"]+)['"]''');
 
-Iterable<String> _dependencies(String source) sync* {
+Iterable<({String uri, bool isImport})> _dependencies(String source) sync* {
   for (final directive in _directive.allMatches(source)) {
-    for (final uri in _uri.allMatches(directive[1]!)) {
-      yield uri[1]!;
+    for (final uri in _uri.allMatches(directive[2]!)) {
+      yield (uri: uri[1]!, isImport: directive[1] == 'import');
     }
   }
 }
@@ -61,6 +76,89 @@ Iterable<String> _dependencies(String source) sync* {
 Iterable<String> _locations(String module) sync* {
   yield module;
   if (module == 'layout_geometry.dart') yield 'layout/$module';
+}
+
+Future<Object?> _runProbe(String probe) async {
+  final replies = ReceivePort();
+  addTearDown(replies.close);
+  await Isolate.spawnUri(
+    Uri.dataFromString(probe),
+    const [],
+    replies.sendPort,
+    packageConfig: await Isolate.packageConfig,
+    onError: replies.sendPort,
+    onExit: replies.sendPort,
+  );
+  return replies.first;
+}
+
+// Pass the record in context so even the viewport enum needs no extra import.
+const _twoPeople = '''
+(
+  egoId: 'ego',
+  paths: (
+    depth: {'peer': 1}, derived: {'peer': 0}, parent: {'peer': 'ego'},
+    parentTier: {'peer': 1}, attributed: {'peer'}, keep: {'peer'}, ring: {},
+  ),
+  automaticKeptPeerIds: {'peer'}, pinnedPersonIds: {}, pinnedRequestIds: {},
+  supportPersonIds: {}, anchorByNodeId: {}, priorHints: null,
+  nodeSizes: {
+    'ego': (width: 64, height: 64), 'peer': (width: 64, height: 64),
+  },
+  satelliteRequestIdsByAuthor: {}, requestAuthorById: {}, egoOwnRequestIds: {},
+  spacing: 16, maxHops: 3, viewportClass: .expanded, footprints: {},
+  rearrangeOwnTagPeopleByTagId: {}, rearrangeTagMagnetsByTagId: {},
+)
+''';
+
+const _rearrangeFunctions = {
+  'computeConstellationRearrangeAll',
+  'constellationRearrangeLoosePlacementInput',
+  'constellationRearrangeTagStaging',
+  'constellationRearrangeTagStagingSteps',
+  'constellationRearrangeTagAreaPositions',
+  'constellationRearrangeTwoTagRefinementSteps',
+  'applyConstellationRearrangeTwoTagRefinement',
+};
+
+// Differentiate declarations from calls without assuming any signature.
+bool _definesRearrangement(AstNode node) {
+  if (node
+      case FunctionDeclaration(:final name) || MethodDeclaration(:final name)) {
+    if (_rearrangeFunctions.contains(name.lexeme)) return true;
+  }
+  return node.childEntities.whereType<AstNode>().any(_definesRearrangement);
+}
+
+Iterable<String> _clientTestEdits() {
+  String git(List<String> args) {
+    final result = Process.runSync('git', args);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    return result.stdout.toString().trimRight();
+  }
+
+  // Include all commits since the starting revision and any pending edits.
+  final base = git(['log', '-1', '--format=%H', '--grep=^tentura-']);
+  expect(base, isNotEmpty, reason: 'Missing starting revision in Git history');
+  final diff = git([
+    'diff',
+    '--no-color',
+    '--no-ext-diff',
+    '--unified=0',
+    base,
+    '--',
+    '$_client/test',
+  ]);
+  final directive = RegExp(r'^[+-]\s*(import|export)\s+');
+  return diff
+      .split('\n')
+      .where(
+        (line) =>
+            (line.startsWith('+') || line.startsWith('-')) &&
+            !line.startsWith('+++ ') &&
+            !line.startsWith('--- ') &&
+            !directive.hasMatch(line),
+      );
 }
 
 void main() {
@@ -76,7 +174,9 @@ void main() {
       }
       // Include split layout helpers and anchor composition if extracted.
       for (final file in _sources(_shared)) {
-        for (final uri in _dependencies(file.readAsStringSync())) {
+        for (final (:uri, isImport: _) in _dependencies(
+          file.readAsStringSync(),
+        )) {
           if (uri.startsWith('package:tentura/') ||
               uri.startsWith('package:flutter/') ||
               uri == 'dart:ui' ||
@@ -123,33 +223,83 @@ void main(List<String> args, SendPort reply) {
   reply.send([bounds.left, bounds.top, bounds.right, bounds.bottom]);
 }
 ''';
-      final replies = ReceivePort();
-      addTearDown(replies.close);
-      await Isolate.spawnUri(
-        Uri.dataFromString(probe),
-        const [],
-        replies.sendPort,
-        packageConfig: await Isolate.packageConfig,
-        onError: replies.sendPort,
-        onExit: replies.sendPort,
-      );
-      expect(await replies.first, [31, 19, 49, 31]);
+      expect(await _runProbe(probe), [31, 19, 49, 31]);
     },
   );
 
   test(
-    'the client keeps no local geometry, sector or gather implementation',
+    'plain Dart can rearrange two people with only the shared entry point',
+    () async {
+      expect(
+        File('$_shared/$_all').existsSync(),
+        isTrue,
+        reason: '$_package/$_all',
+      );
+      final count = await _runProbe('''
+import 'dart:isolate';
+import '$_package/$_all';
+void main(List<String> args, SendPort reply) {
+  final result = computeConstellationRearrangeAll($_twoPeople);
+  reply.send(result.layout.positions.length);
+}
+''');
+      expect(count, 2);
+    },
+  );
+
+  test(
+    'plain Dart callers can import the shared rearrangement functions',
+    () async {
+      for (final module in [_all, _areas, _refinement]) {
+        expect(
+          File('$_shared/$module').existsSync(),
+          isTrue,
+          reason: '$_package/$module',
+        );
+      }
+      // Resolve each public function through its own library. The client
+      // regression suites cover how the individual stages lay people out.
+      final count = await _runProbe('''
+import 'dart:isolate';
+import '$_package/$_all' as all;
+import '$_package/$_areas' as areas;
+import '$_package/$_refinement' as refinement;
+void main(List<String> args, SendPort reply) {
+  final functions = <Function>[
+    all.computeConstellationRearrangeAll,
+    all.constellationRearrangeLoosePlacementInput,
+    areas.constellationRearrangeTagStaging,
+    areas.constellationRearrangeTagStagingSteps,
+    areas.constellationRearrangeTagAreaPositions,
+    refinement.constellationRearrangeTwoTagRefinementSteps,
+    refinement.applyConstellationRearrangeTwoTagRefinement,
+  ];
+  reply.send(functions.length);
+}
+''');
+      expect(count, 7);
+    },
+  );
+
+  test(
+    'the client keeps no local geometry, sector, gather or rearrange implementation',
     () {
       final declarations = RegExp(
         r'\b(?:class|typedef|extension\s+type)\s+LPoint\b|'
         r'\barrangeConstellation(?:Sector|Gather)\s*\(\s*\{',
       );
+      bool definesMovedCode(File file) {
+        final source = file.readAsStringSync();
+        if (declarations.hasMatch(source)) return true;
+        if (!_rearrangeFunctions.any(source.contains)) return false;
+        return _definesRearrangement(parseString(content: source).unit);
+      }
+
       expect([
         for (final (old, _, _) in _modules)
           if (File('$_client/lib/$old').existsSync()) old,
         for (final file in _sources('$_client/lib'))
-          if (declarations.hasMatch(file.readAsStringSync()))
-            'Duplicate declaration in ${file.path}',
+          if (definesMovedCode(file)) 'Duplicate declaration in ${file.path}',
       ], isEmpty);
     },
   );
@@ -167,11 +317,13 @@ void main(List<String> args, SendPort reply) {
       final sharedImports = <String>{};
       for (final dir in ['lib', 'test']) {
         for (final file in _sources('$_client/$dir')) {
-          for (final uri in _dependencies(file.readAsStringSync())) {
+          for (final (:uri, :isImport) in _dependencies(
+            file.readAsStringSync(),
+          )) {
             if (oldUris.contains(file.absolute.uri.resolve(uri))) {
               stale.add('${file.path}: $uri');
             }
-            if (dir == 'lib' && uri.startsWith('$_package/')) {
+            if (dir == 'lib' && isImport && uri.startsWith('$_package/')) {
               sharedImports.add(uri.substring(_package.length + 1));
             }
           }
@@ -189,15 +341,22 @@ void main(List<String> args, SendPort reply) {
   );
 
   test(
-    'layout regression suites stay in the client and exercise their shared libraries',
+    'client layout suites switch to shared libraries with only import or export edits',
     () {
       final elsewhere = {
         for (final dir in ['test', 'packages/server/test'])
           for (final file in _sources(dir)) file.uri.pathSegments.last,
       };
-      final violations = <String>[];
+      final violations = [
+        for (final line in _clientTestEdits()) 'Non-directive edit: $line',
+      ];
       final suites = {
-        for (final (_, module, suite) in _modules) suite: module,
+        for (final (_, module, suite) in _modules)
+          if (suite != null) suite: module,
+        'constellation/constellation_rearrange_all_layout_job_test.dart': null,
+        'constellation/constellation_rearrange_tag_area_compact_separate_test.dart':
+            null,
+        'constellation/constellation_rearrange_everyone_test.dart': null,
         // This widget suite exercises gathering through the cubit, not a
         // direct algorithm import. It still belongs exclusively to the client.
         'constellation/constellation_gather_batch_test.dart': null,
@@ -212,7 +371,12 @@ void main(List<String> args, SendPort reply) {
           continue;
         }
         if (module == null) continue;
-        final dependencies = _dependencies(file.readAsStringSync()).toSet();
+        final dependencies = {
+          for (final (:uri, :isImport) in _dependencies(
+            file.readAsStringSync(),
+          ))
+            if (isImport) uri,
+        };
         final paths = _locations(module);
         if (!paths.any((path) => dependencies.contains('$_package/$path'))) {
           violations.add('$suite does not import shared $module');
