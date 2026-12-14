@@ -231,6 +231,51 @@ Future<void> main() => McpPgFixture.register('field_arrange', (fixture) {
       }
 
       test(
+        'an expired claim during conflict release returns stale_fence',
+        () async {
+          final plan = await preview(scope: 'all');
+          await pin({pinned: (x: -15, y: 8)});
+          final before = await storage();
+          // With a live fence, the same preview fails before completion.
+          expect((await apply(plan, conflict: true))['code'], 'conflict');
+          final db = harness.oauth;
+          // Expire only this claim, without waiting for the real lease timeout.
+          await db.query(r'''
+CREATE FUNCTION public.expire_arrange_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.lease_until := clock_timestamp() - interval '1 second';
+  RETURN NEW;
+END
+$$
+''');
+          addTearDown(() async {
+            await db.query(
+              'DROP FUNCTION public.expire_arrange_claim() CASCADE',
+            );
+          });
+          await db.query('''
+CREATE TRIGGER expire_arrange_claim BEFORE INSERT ON public.agent_operation
+FOR EACH ROW WHEN (NEW.tool = 'tentura_field_arrange' AND NEW.operation_id = 'stale-release')
+EXECUTE FUNCTION public.expire_arrange_claim()
+''');
+          final response = await callPeopleReadTool(harness, token, _arrange, {
+            'operation_id': 'stale-release',
+            'preview_token': plan['preview_token'],
+          });
+          final result = requireResult(response);
+          expect(result['isError'], isTrue);
+          expect(result['structuredContent'], {'code': 'stale_fence'});
+          expect(await storage(), before);
+          final claim = await db.query('''
+SELECT state, lease_until <= clock_timestamp()
+FROM public.agent_operation
+WHERE tool = 'tentura_field_arrange' AND operation_id = 'stale-release'
+''');
+          expect(claim.single, ['running', true]);
+        },
+      );
+
+      test(
         'a failed magnet insert rolls back earlier anchors and the rebuild snapshot in the owner scope',
         () async {
           final db = harness.oauth;
