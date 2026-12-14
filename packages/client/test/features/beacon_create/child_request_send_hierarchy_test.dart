@@ -406,7 +406,12 @@ void main() {
     await tester.pumpAndSettle();
     final mountedParent = tester.state(find.byType(BeaconNowSurface));
     final l10n = L10n.of(tester.element(find.byType(BeaconNowSurface)))!;
-    expect(find.text(l10n.beaconChildRequestsTitle), findsOneWidget);
+    expect(
+      find.text(
+        '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+      ),
+      findsOneWidget,
+    );
     expect(find.byType(BeaconChildRequestCard), findsNothing);
     expect(find.text('1 sub-request'), findsNothing);
 

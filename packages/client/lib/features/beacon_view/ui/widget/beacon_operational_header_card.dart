@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -10,7 +8,6 @@ import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_details_facts_access_row.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_view_details_sheet.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
 import 'package:tentura/features/closure/ui/widget/closure_result_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/closure_help_path_block.dart';
@@ -53,7 +50,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   /// False in the HUD, where the pinned block above shows YOU / NEXT STEP
   /// and the counters (facts included), OUTCOME replaces the closed banner,
   /// and People carries the author; the card then keeps only the access
-  /// banners and actions, and leaves Details to the HUD's ABOUT section.
+  /// banners and actions.
   final bool showHudRows;
   final bool offerReviewInOverview;
 
@@ -189,8 +186,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
           ],
           if (showHudRows) ...[
             BeaconDetailsFactsAccessRow(
-              showDetails:
-                  showHudRows && beaconViewHasDetailsContent(state.beacon),
               factsCount: activePinnedFacts(state.factCards).length,
               factsNewCount: pinnedFactsNewCount(
                 facts: state.factCards,
@@ -198,9 +193,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
                 viewerUserId: state.myProfile.id,
               ),
               canAddFacts: state.canCoordinateInBeaconRoom,
-              onOpenDetails: () => unawaited(
-                showBeaconViewDetailsSheet(context, beacon: state.beacon),
-              ),
               onOpenFacts: onOpenPinnedFacts,
             ),
             const SizedBox(height: kBeaconHudRowGap),

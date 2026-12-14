@@ -80,6 +80,9 @@ class RoomCapabilities {
       threadOwnMessageEdit = true,
       authorMark = true;
 
+  /// The Questions preset allows editing one’s own messages in the thread.
+  bool get isQuestions => this == const RoomCapabilities.questions();
+
   final bool facts;
   final bool blocker;
   final bool plan;

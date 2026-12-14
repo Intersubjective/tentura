@@ -123,7 +123,10 @@ void main() {
           (
             gateSpinners: firstLoadGateOverlayCount(),
             bodies: find.byType(BeaconNowSurface).evaluate().length,
-            emptyLabels: find.text('No child requests yet').evaluate().length,
+            emptyLabels: find
+                .text('Child requests · none yet')
+                .evaluate()
+                .length,
             childSpinners: _childSpinners(),
           ),
           (gateSpinners: 1, bodies: 0, emptyLabels: 0, childSpinners: 0),
@@ -139,7 +142,10 @@ void main() {
           final frame = (
             gateSpinners: firstLoadGateOverlayCount(),
             bodies: find.byType(BeaconNowSurface).evaluate().length,
-            emptyLabels: find.text('No child requests yet').evaluate().length,
+            emptyLabels: find
+                .text('Child requests · none yet')
+                .evaluate()
+                .length,
             childSpinners: _childSpinners(),
           );
           if (frame.bodies > 0) {
@@ -175,7 +181,7 @@ void main() {
         refreshResponse.complete(const BeaconHierarchyPage(summaries: []));
         await refresh;
         await tester.pump();
-        expect(find.text('No child requests yet'), findsOneWidget);
+        expect(find.text('Child requests · none yet'), findsOneWidget);
         expect(_childSpinners(), 0);
         expect(firstLoadGateOverlayCount(), 0);
       } finally {

@@ -17,6 +17,8 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
+import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
+import 'package:tentura/features/inbox/ui/widget/inbox_watchlist_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
@@ -97,6 +99,34 @@ Future<void> _pumpHeaderCard(
   await tester.pumpAndSettle();
 }
 
+Future<void> _pumpWatchlist(WidgetTester tester, Beacon beacon) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: TenturaTheme.light(),
+      locale: const Locale('en'),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: BlocProvider<ProfileCubit>.value(
+        value: _MockProfileCubit(
+          const Profile(id: 'viewer', displayName: 'Viewer'),
+        ),
+        child: Scaffold(
+          body: InboxWatchlistRow(
+            item: InboxItem(
+              beaconId: beacon.id,
+              beacon: beacon,
+              latestForwardAt: beacon.createdAt,
+            ),
+            onOpenBeacon: () {},
+            onTap: () {},
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final t = DateTime.utc(2026, 6, 20);
   const authorProfile = Profile(id: 'uAuthor', displayName: 'Author');
@@ -133,7 +163,7 @@ void main() {
     expect(find.text('NOW'), findsNothing);
   });
 
-  testWidgets('HUD Details affordance opens sheet with schedule and location', (
+  testWidgets('Watching Details opens a sheet with schedule and location', (
     tester,
   ) async {
     final beacon = Beacon(
@@ -147,17 +177,10 @@ void main() {
       coordinates: const Coordinates(lat: 52.358, long: 4.881),
       addressLabel: 'Museumplein 6, Amsterdam',
     );
-    final state = BeaconViewState(
-      beacon: beacon,
-      myProfile: const Profile(id: 'viewer', displayName: 'Viewer'),
-      load: BeaconViewLoad.ready,
-    );
-
-    await _pumpHeaderCard(tester, state: state);
+    await _pumpWatchlist(tester, beacon);
 
     final l10n = await L10n.delegate.load(const Locale('en'));
     expect(find.text(l10n.beaconDetailsSection), findsOneWidget);
-    expect(find.byIcon(BeaconHudRowIcons.schedule), findsNothing);
     expect(find.text('Museumplein 6, Amsterdam'), findsNothing);
 
     await tester.tap(find.text(l10n.beaconDetailsSection));
@@ -167,7 +190,7 @@ void main() {
     expect(find.text('Museumplein 6, Amsterdam'), findsOneWidget);
   });
 
-  testWidgets('HUD Details sheet location opens Maps URI', (
+  testWidgets('Watching Details sheet location opens Maps URI', (
     tester,
   ) async {
     await GetIt.I.reset();
@@ -183,13 +206,7 @@ void main() {
       coordinates: const Coordinates(lat: 52.358, long: 4.881),
       addressLabel: 'Museumplein 6, Amsterdam',
     );
-    final state = BeaconViewState(
-      beacon: beacon,
-      myProfile: const Profile(id: 'viewer', displayName: 'Viewer'),
-      load: BeaconViewLoad.ready,
-    );
-
-    await _pumpHeaderCard(tester, state: state);
+    await _pumpWatchlist(tester, beacon);
 
     final l10n = await L10n.delegate.load(const Locale('en'));
     await tester.tap(find.text(l10n.beaconDetailsSection));
@@ -211,7 +228,9 @@ void main() {
     await GetIt.I.reset();
   });
 
-  testWidgets('HUD access row shows Details and Facts with +N', (tester) async {
+  testWidgets('HUD keeps Facts with +N but does not offer Details', (
+    tester,
+  ) async {
     var factsOpens = 0;
     final beacon = Beacon(
       id: 'b-hud-facts',
@@ -246,9 +265,9 @@ void main() {
     );
 
     final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.beaconDetailsSection), findsOneWidget);
+    expect(find.text(l10n.beaconDetailsSection), findsNothing);
     expect(find.text(l10n.beaconFactsRowLabel), findsOneWidget);
-    expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.description_outlined), findsNothing);
     expect(find.byIcon(Icons.push_pin_outlined), findsOneWidget);
     expect(find.text(l10n.beaconYouNewCount(1)), findsOneWidget);
 

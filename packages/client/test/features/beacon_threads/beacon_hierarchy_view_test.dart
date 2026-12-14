@@ -224,8 +224,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.beaconChildRequestsEmpty), findsOneWidget);
-    expect(find.text(l10n.beaconCreateChildRequest), findsOneWidget);
+    expect(
+      find.text(
+        '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.requestChildRequestsCreate), findsOneWidget);
     expect(find.text(l10n.beaconChildRequestsDeletedTitle), findsNothing);
   });
 

@@ -612,15 +612,16 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                     ),
                   )
                 : null,
-            // #443: a Request's empty discussion says what it is for and
-            // where recipients ask before helping (Questions). A Post's
-            // chat keeps its one line.
             emptyPlaceholder: widget.postRoot == null
                 ? TenturaEmptyState(
                     key: const Key('beaconRoomEmptyState'),
                     icon: TenturaIcons.comments,
-                    title: l10n.beaconRoomEmptyTitle,
-                    body: l10n.beaconRoomEmptyBody,
+                    title: widget.capabilities.isQuestions
+                        ? l10n.requestQuestionsEmptyTitle
+                        : l10n.beaconRoomEmptyTitle,
+                    body: widget.capabilities.isQuestions
+                        ? l10n.requestQuestionsEmptyBody
+                        : l10n.beaconRoomEmptyBody,
                   )
                 : Center(
                     child: Padding(

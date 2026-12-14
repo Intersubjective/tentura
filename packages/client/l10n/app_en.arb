@@ -4336,13 +4336,17 @@
   "@requestDiscussionOnlyYou": {
     "description": "Discussion subtitle for the author when no helper has joined yet."
   },
+  "requestQuestionsAudience": "People who can see this Request can read the questions and answers",
+  "requestQuestionsEmptyTitle": "No questions yet",
+  "requestQuestionsEmptyBody": "Questions and answers are visible to everyone who can see this Request.",
+  "requestChildRequestsNone": "none yet",
+  "requestChildRequestsCreate": "Create",
   "beaconChildRequestsTitle": "Child requests",
   "beaconCreateChildRequest": "Create child request",
   "beaconChildCommandConflict": "Couldn't submit this request. Please try again.",
   "@beaconChildCommandConflict": {
     "description": "Shown when a child request creation command cannot be accepted or replayed."
   },
-  "beaconChildRequestsEmpty": "No child requests yet",
   "beaconChildRequestsActiveTitle": "Active",
   "beaconChildRequestsFinishedTitle": "Finished",
   "beaconChildRequestsDeletedTitle": "Deleted",
@@ -7727,7 +7731,7 @@
     }
   },
   "beaconHudEssenceLabel": "About",
-  "beaconHudEssenceMore": "Details",
+  "beaconHudEssenceMore": "More",
   "beaconHudCounterHelpersShort": "{count, plural, =0{No helpers yet} =1{1 helper} other{{count} helpers}}",
   "@beaconHudCounterHelpersShort": {
     "placeholders": {

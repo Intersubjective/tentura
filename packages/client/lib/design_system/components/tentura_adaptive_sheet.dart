@@ -10,7 +10,9 @@ import 'tentura_modal_bottom_sheet_route.dart';
 import 'tentura_sheet_snack_bar_host.dart';
 
 /// Shows app-owned modal content as a bottom sheet on compact windows and as a
-/// centered constrained dialog on regular/expanded windows.
+/// centered constrained dialog on regular/expanded windows (or an end-edge
+/// pane when [wideEndSheet] is set). [surfaceKey] identifies the visible
+/// sheet bounds, not the modal barrier.
 ///
 /// Compact sheets use [TenturaModalBottomSheetRoute] so drag-to-dismiss goes
 /// through [Navigator.maybePop] and respects [TenturaSheetDismissGuard].
@@ -48,6 +50,8 @@ Future<T?> showTenturaAdaptiveSheet<T>({
   bool isDismissible = true,
   bool showSnackBars = false,
   double? maxWidth,
+  bool wideEndSheet = false,
+  Key? surfaceKey,
   double maxHeightFraction = 0.9,
   bool limitCompactHeight = false,
 }) async {
@@ -66,6 +70,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
             child: builder(sheetContext),
           ),
         ),
+        surfaceKey: surfaceKey,
         capturedThemes: InheritedTheme.capture(
           from: context,
           to: navigator.context,
@@ -92,17 +97,26 @@ Future<T?> showTenturaAdaptiveSheet<T>({
       builder: (dialogContext) {
         final tt = dialogContext.tt;
         final size = MediaQuery.sizeOf(dialogContext);
-        final resolvedMaxWidth = maxWidth ?? tt.contentMaxWidth ?? size.width;
+        final resolvedMaxWidth =
+            maxWidth ??
+            tt.contentMaxWidth ??
+            (wideEndSheet
+                ? tt.applyWindowClass(windowClass).contentMaxWidth
+                : null) ??
+            size.width;
         final maxHeight = size.height * maxHeightFraction;
         final child = builder(dialogContext);
 
         final dialog = _AbsorbTapsWhileClosing(
           child: SafeArea(
             child: Dialog(
+              alignment: wideEndSheet ? AlignmentDirectional.centerEnd : null,
+              insetPadding: wideEndSheet ? EdgeInsets.zero : null,
               child: ConstrainedBox(
+                key: surfaceKey,
                 constraints: BoxConstraints(
                   maxWidth: resolvedMaxWidth,
-                  maxHeight: maxHeight,
+                  maxHeight: wideEndSheet ? size.height : maxHeight,
                 ),
                 child: _EscapeDismissesSheet(child: child),
               ),

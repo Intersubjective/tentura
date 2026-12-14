@@ -36,7 +36,6 @@ import 'package:tentura/features/beacon_view/ui/util/beacon_plan_people.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_pinned_block.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_plan_rows.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_sections.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_view_details_sheet.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -644,8 +643,8 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
               ),
             if (admitted) ...[
               SliverPadding(
-                // A section of its own: on the column edge with the Details /
-                // Facts cards and the Forward action above it, not on the HUD
+                // A section of its own: on the column edge with the pinned
+                // facts card and the Forward action above it, not on the HUD
                 // rows' text line (which left it 32 dp in from everything).
                 padding: EdgeInsets.symmetric(
                   horizontal: tt.screenHPadding,
@@ -658,7 +657,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                 ),
               ),
             ],
-            if (beaconViewHasDetailsContent(state.beacon))
+            if (state.beacon.description.trim().isNotEmpty)
               SliverPadding(
                 padding: EdgeInsets.symmetric(
                   horizontal: tt.screenHPadding,
@@ -666,12 +665,6 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                 sliver: SliverToBoxAdapter(
                   child: BeaconHudEssenceSection(
                     beacon: state.beacon,
-                    onOpenDetails: () => unawaited(
-                      showBeaconViewDetailsSheet(
-                        context,
-                        beacon: state.beacon,
-                      ),
-                    ),
                   ),
                 ),
               ),

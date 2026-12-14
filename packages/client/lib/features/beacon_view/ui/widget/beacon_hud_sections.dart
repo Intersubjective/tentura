@@ -62,46 +62,69 @@ class BeaconHudOutcomeSection extends StatelessWidget {
   }
 }
 
-/// ABOUT: the pitch, a few lines of it, and the way into the full Details
-/// sheet (needs, dates, place, pictures).
-class BeaconHudEssenceSection extends StatelessWidget {
-  const BeaconHudEssenceSection({
-    required this.beacon,
-    required this.onOpenDetails,
-    super.key,
-  });
+/// The Request description, with an inline fold when the preview overflows.
+class BeaconHudEssenceSection extends StatefulWidget {
+  const BeaconHudEssenceSection({required this.beacon, super.key});
 
   final Beacon beacon;
-  final VoidCallback onOpenDetails;
 
-  static const int collapsedLines = 4;
+  @override
+  State<BeaconHudEssenceSection> createState() =>
+      _BeaconHudEssenceSectionState();
+}
+
+class _BeaconHudEssenceSectionState extends State<BeaconHudEssenceSection> {
+  static const _previewLines = 6;
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final description = beacon.description.trim();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TenturaSectionHeader(label: l10n.beaconHudEssenceLabel),
-        if (description.isNotEmpty)
-          Text(
-            description,
-            maxLines: collapsedLines,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.body(context.tt.text),
-          ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TenturaTextAction(
-            label: l10n.beaconHudEssenceMore,
-            onPressed: onOpenDetails,
-            flushStart: true,
-            minInteractive: true,
-          ),
-        ),
-      ],
+    final tt = context.tt;
+    final description = widget.beacon.description.trim();
+    final style = TenturaText.bodyLarge(tt.text);
+    return TenturaTechCard(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: description,
+              style: DefaultTextStyle.of(context).style.merge(style),
+            ),
+            maxLines: _previewLines,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.localeOf(context),
+          )..layout(maxWidth: constraints.maxWidth);
+          final overflows = painter.didExceedMaxLines;
+          painter.dispose();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TenturaSectionHeader(label: l10n.beaconHudEssenceLabel),
+              Text(
+                description,
+                maxLines: _expanded ? null : _previewLines,
+                overflow: _expanded
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+                style: style,
+              ),
+              if (!_expanded && overflows)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TenturaTextAction(
+                    label: l10n.beaconHudEssenceMore,
+                    onPressed: () => setState(() => _expanded = true),
+                    flushStart: true,
+                    minInteractive: true,
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

@@ -23,6 +23,10 @@ import '../../support/phone_surface.dart';
 import '../../support/request_schedule_cases.dart';
 import '../../support/semantic_color_test_theme.dart';
 
+// The key belongs on the outer painted sheet surface, not on its route,
+// barrier, header, or any of the scrollable content inside it.
+const _detailsSheetSurfaceKey = ValueKey('beacon.details.sheet');
+
 class _FakeProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState(
@@ -328,6 +332,87 @@ void main() {
 
     expect(find.text(description), findsOneWidget);
     expect(opened, 0);
+  });
+
+  group('Request Details sheet from Watching', () {
+    for (final (size, compact) in [
+      (const Size(390, 844), true),
+      (const Size(1440, 900), false),
+    ]) {
+      testWidgets(
+        'opens a dismissible ${compact ? 'bottom' : 'end-edge'} sheet with the description',
+        (tester) async {
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          const description = 'Bring a folding ladder to the north entrance.';
+          final beacon = Beacon(
+            id: 'watching-details',
+            title: 'Help set up the hall',
+            author: const Profile(id: 'author', displayName: 'Alex River'),
+            description: description,
+            createdAt: at,
+            updatedAt: at,
+          );
+          await _pumpRow(
+            tester,
+            item: InboxItem(
+              beaconId: beacon.id,
+              latestForwardAt: at,
+              status: InboxItemStatus.watching,
+              beacon: beacon,
+            ),
+            logicalSize: size,
+          );
+          final entry = find.byKey(TestIds.key(TestIds.beaconDetailsOpen));
+          final content = find.text(description);
+          expect(entry, findsOneWidget);
+          expect(content, findsNothing);
+          await tester.tap(entry);
+          await tester.pumpAndSettle();
+          expect(content, findsOneWidget);
+
+          final header = find.byType(TenturaSheetHeader);
+          final close = find.descendant(
+            of: header,
+            matching: find.byType(TenturaDismissButton),
+          );
+          expect(close, findsOneWidget);
+          final surface = find.byKey(_detailsSheetSurfaceKey);
+          expect(surface, findsOneWidget);
+          expect(
+            find.descendant(of: surface, matching: header),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: surface, matching: content),
+            findsOneWidget,
+          );
+          final rect = tester.getRect(surface);
+          if (compact) {
+            expect(rect.bottom, closeTo(size.height, 0.1));
+            expect(rect.top, greaterThan(0));
+          } else {
+            expect(rect.right, closeTo(size.width, 0.1));
+            expect(rect.left, greaterThan(0));
+          }
+          expect(
+            find.descendant(
+              of: header,
+              matching: find.text(
+                lookupL10n(const Locale('en')).beaconDetailsSection,
+              ),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(close);
+          await tester.pumpAndSettle();
+          expect(content, findsNothing);
+          expect(header, findsNothing);
+          expect(surface, findsNothing);
+          expect(entry, findsOneWidget);
+        },
+      );
+    }
   });
 
   // The retired tile's forward fold is not replaced: neither Watching nor
