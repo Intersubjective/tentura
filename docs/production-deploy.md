@@ -353,6 +353,13 @@ The Tentura server applies pending SQL migrations on startup. The history was sq
    removes the old app containers. Successful deploys record the commit, server
    image digest, and archive checksum in `/opt/tentura/deploy.log`.
 
+Before publishing a staged `privacy.html`, deploy makes anonymous GETs to
+`STORAGE_CUTOVER_BUCKET_URL` and `STORAGE_CUTOVER_CDN_URL`. Set these to the
+unsigned bucket and CDN URLs for the same private object in `/opt/tentura/.env`
+(or the deploy environment). Only a direct bucket 403 and a direct CDN 403 or
+404 allow the policy to go live. Missing URLs or failed checks leave the
+previous policy in place and do not block the rest of the deploy.
+
 Postgres and MeritRank stay in the original `tentura` Compose project. The app
 projects alternate between `tentura-blue` and `tentura-green`; each uses a
 private bridge to the shared database. If you recreate the Postgres container
