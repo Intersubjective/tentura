@@ -4,6 +4,7 @@ import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/capability/capability_event_source.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
@@ -17,12 +18,31 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart' hide ConstellationAnchor;
 import 'attention_dispatch_repository.dart';
+import 'capability_evidence_repository.dart';
 import 'constellation_viewer_tx.dart';
 import 'field_population_sql.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'people_tag_capacity.dart';
 import 'phantom_tag_transfer.dart';
 import 'post_lock_repository.dart';
+
+// Separate keys and lifetimes, but identical claim, fencing and retry rules.
+enum _Queue {
+  invitations('public.phantom_merge_job', 'id'),
+  labels('public.phantom_merge_label_job', 'merge_id');
+
+  const _Queue(this.table, this.key);
+  final String table;
+  final String key;
+}
+
+extension on PhantomMergeJobLease {
+  _Queue get queue => invitation == null ? _Queue.labels : _Queue.invitations;
+
+  String get claimed =>
+      '${queue.key}'
+      r" = $1 AND lease_owner = $2 AND attempts = $3 AND state = 'queued'";
+}
 
 typedef _PinUndo = ({
   ConstellationAnchorPosition phantomPosition,
@@ -114,25 +134,33 @@ SELECT EXISTS (
   Future<List<PhantomMergeJobLease>> claimJobs({
     required String leaseOwner,
     required DateTime now,
-  }) async {
+  }) async => [
+    for (final queue in _Queue.values) ...await _claim(queue, leaseOwner, now),
+  ];
+
+  Future<List<PhantomMergeJobLease>> _claim(
+    _Queue queue,
+    String leaseOwner,
+    DateTime now,
+  ) async {
     final rows = await _database
         .customSelect(
-          r'''
+          '''
 WITH due AS (
-  SELECT id, attempts
-  FROM public.phantom_merge_job
-  WHERE state = 'queued' AND next_attempt_at <= $2::timestamptz
-    AND (lease_until IS NULL OR lease_until <= $2::timestamptz)
-  ORDER BY next_attempt_at, created_at, id
+  SELECT ${queue.key} AS job_id, attempts
+  FROM ${queue.table}
+  WHERE state = 'queued' AND next_attempt_at <= \$2::timestamptz
+    AND (lease_until IS NULL OR lease_until <= \$2::timestamptz)
+  ORDER BY next_attempt_at, created_at, ${queue.key}
   FOR UPDATE SKIP LOCKED
   LIMIT 32
 )
-UPDATE public.phantom_merge_job AS job
-SET lease_owner = $1, lease_until = $2::timestamptz + interval '2 minutes',
-    attempts = LEAST(due.attempts + 1, $3)
+UPDATE ${queue.table} AS job
+SET lease_owner = \$1, lease_until = \$2::timestamptz + interval '2 minutes',
+    attempts = LEAST(due.attempts + 1, \$3)
 FROM due
-WHERE job.id = due.id
-RETURNING job.*, due.attempts >= $3 AS exhausted
+WHERE job.${queue.key} = due.job_id
+RETURNING job.*, due.attempts >= \$3 AS exhausted
 ''',
           variables: [
             Variable.withString(leaseOwner),
@@ -144,15 +172,20 @@ RETURNING job.*, due.attempts >= $3 AS exhausted
     return [
       for (final row in rows)
         (
-          id: row.read<String>('id'),
+          id: row.read<String>(queue.key),
           target: (
             ownerId: row.read<String>('owner_id'),
             phantomId: row.read<String>('phantom_id'),
             userId: row.read<String>('user_id'),
           ),
-          origin: PhantomMergeOrigin.fromCode(row.read<int>('origin')),
-          deferredConnectionInviteId: row.read<bool>('connect_after_merge')
-              ? row.read<String>('invitation_id')
+          invitation: queue == _Queue.invitations
+              ? (
+                  origin: PhantomMergeOrigin.fromCode(row.read<int>('origin')),
+                  deferredConnectionInviteId:
+                      row.read<bool>('connect_after_merge')
+                      ? row.read<String>('invitation_id')
+                      : null,
+                )
               : null,
           leaseOwner: leaseOwner,
           attempts: row.read<int>('attempts'),
@@ -160,10 +193,6 @@ RETURNING job.*, due.attempts >= $3 AS exhausted
         ),
     ];
   }
-
-  static const _claimedJob = r'''
-id = $1 AND lease_owner = $2 AND attempts = $3 AND state = 'queued'
-''';
 
   List<Variable<Object>> _claimVariables(
     OwnerGraphScope scope,
@@ -192,14 +221,14 @@ id = $1 AND lease_owner = $2 AND attempts = $3 AND state = 'queued'
     required bool restoreAttempt,
   }) async {
     await _database.customUpdate(
+      'UPDATE ${job.queue.table} '
       r'''
-UPDATE public.phantom_merge_job
 SET attempts = attempts - $4,
     next_attempt_at = $5,
     lease_owner = NULL,
     lease_until = NULL
 WHERE '''
-      '$_claimedJob',
+      '${job.claimed}',
       variables: [
         ..._leaseVariables(job),
         Variable.withInt(restoreAttempt && !job.exhausted ? 1 : 0),
@@ -220,7 +249,7 @@ WHERE '''
     if (!await _lockAccountParent(job.target.userId)) return false;
     final row = await _database
         .customSelect(
-          'SELECT 1 FROM public.phantom_merge_job WHERE $_claimedJob FOR UPDATE',
+          'SELECT 1 FROM ${job.queue.table} WHERE ${job.claimed} FOR UPDATE',
           variables: variables,
         )
         .getSingleOrNull();
@@ -235,6 +264,58 @@ WHERE '''
         )
         .getSingleOrNull();
     return account != null;
+  }
+
+  @override
+  Future<void> copyLabels(
+    OwnerGraphScope scope,
+    PhantomMergeTarget target, {
+    required String mergeId,
+  }) async {
+    final (:ownerId, :phantomId, :userId) = target;
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final copied = await CapabilityEvidenceRepository(_database)
+        .editSeedAttestation(
+          observerId: ownerId,
+          subjectId: userId,
+          edit: (current) async {
+            await _lockStepHook.pause(LockStepHook.mergeAfterScope);
+            // A stale lease must not copy from a deleted, undone or re-linked entry.
+            final labels = await _database
+                .customSelect(
+                  r'''
+SELECT l.tag_slug
+FROM public.phantom_merge m
+JOIN public.phantom p ON p.current_merge_id = m.id AND p.id = m.phantom_id
+JOIN public.phantom_capability_label l ON l.phantom_id = p.id AND l.owner_id = m.owner_id
+WHERE m.id = $1 AND m.owner_id = $2 AND m.user_id = $3 AND m.phantom_id = $4
+  AND m.undone_at IS NULL AND p.merged_user_id = m.user_id
+FOR UPDATE OF p, m
+''',
+                  variables: [
+                    Variable.withString(mergeId),
+                    Variable.withString(ownerId),
+                    Variable.withString(userId),
+                    Variable.withString(phantomId),
+                  ],
+                )
+                .get();
+            final union = {
+              ...current,
+              for (final row in labels) row.read<String>('tag_slug'),
+            };
+            return union.length == current.length ? null : union;
+          },
+        );
+    if (copied.isEmpty) return;
+    await _database.customStatement(
+      r'''
+UPDATE public.phantom_merge
+SET undo = undo || jsonb_build_object('copiedLabels', $2::jsonb)
+WHERE id = $1
+''',
+      [mergeId, jsonEncode(copied)],
+    );
   }
 
   @override
@@ -272,15 +353,14 @@ WHERE '''
     PhantomMergeJobLease job, {
     String? skipReason,
   }) async {
+    final outcome = skipReason == null
+        ? "state = 'done'"
+        : r"state = 'skipped', reason = $4";
     final count = await _database.customUpdate(
-      r'''
-UPDATE public.phantom_merge_job SET state = $4, reason = $5, done_at = now()
-WHERE '''
-      '$_claimedJob',
+      'UPDATE ${job.queue.table} SET done_at = now(), $outcome WHERE ${job.claimed}',
       variables: [
         ..._claimVariables(scope, job),
-        Variable.withString(skipReason == null ? 'done' : 'skipped'),
-        Variable<String>(skipReason),
+        if (skipReason != null) Variable.withString(skipReason),
       ],
       updateKind: UpdateKind.update,
     );
@@ -295,8 +375,8 @@ WHERE '''
     required DateTime? retryAt,
   }) async {
     final count = await _database.customUpdate(
+      'UPDATE ${job.queue.table} '
       r'''
-UPDATE public.phantom_merge_job
 SET last_error = left($4, 1000),
     next_attempt_at = coalesce($5, next_attempt_at),
     lease_owner = NULL,
@@ -304,7 +384,7 @@ SET last_error = left($4, 1000),
     state = CASE WHEN $5 IS NULL THEN 'failed' ELSE 'queued' END,
     done_at = CASE WHEN $5 IS NULL THEN now() END
 WHERE '''
-      '$_claimedJob',
+      '${job.claimed}',
       variables: [
         ..._claimVariables(scope, job),
         Variable.withString(error),
@@ -338,8 +418,13 @@ WHERE '''
     final mergeId = generateId('PM');
     await _database.customStatement(
       r'''
-INSERT INTO public.phantom_merge (id, phantom_id, owner_id, user_id, origin, undo)
-VALUES ($1, $2, $3, $4, $5, '{}'::jsonb)
+WITH merged AS (
+  INSERT INTO public.phantom_merge (id, phantom_id, owner_id, user_id, origin, undo)
+  VALUES ($1, $2, $3, $4, $5, '{}'::jsonb)
+  RETURNING id, phantom_id, owner_id, user_id
+)
+INSERT INTO public.phantom_merge_label_job (merge_id, phantom_id, owner_id, user_id)
+SELECT id, phantom_id, owner_id, user_id FROM merged
 ''',
       [mergeId, phantomId, ownerId, userId, origin.code],
     );
@@ -635,6 +720,33 @@ FROM public.phantom_merge WHERE owner_id = $1 AND id = $2
       ownerId: ownerId,
       phantomId: merge.read<String>('phantom_id'),
       userId: merge.read<String>('user_id'),
+    );
+    await CapabilityEvidenceRepository(_database).editSeedAttestation(
+      observerId: ownerId,
+      subjectId: target.userId,
+      edit: (current) async {
+        // A removed and re-added slug has a new event ID and belongs to the owner.
+        final unchanged = await _database
+            .customSelect(
+              r'''
+SELECT e.tag_slug
+FROM public.phantom_merge m
+JOIN public.person_capability_event e
+  ON e.observer_user_id = m.owner_id AND e.subject_user_id = m.user_id
+WHERE m.id = $1 AND e.source_type = $2 AND e.deleted_at IS NULL
+  AND m.undo->'copiedLabels'->>e.tag_slug = e.id
+''',
+              variables: [
+                Variable.withString(mergeId),
+                Variable.withInt(CapabilityEventSource.privateLabel.dbValue),
+              ],
+            )
+            .get();
+        if (unchanged.isEmpty) return null;
+        return current.difference({
+          for (final row in unchanged) row.read<String>('tag_slug'),
+        });
+      },
     );
     final origin = PhantomMergeOrigin.fromCode(merge.read<int>('origin'));
     final pin = _decodePinUndo(merge.readNullable<String>('pin'));

@@ -1,6 +1,7 @@
 @Tags(['pg'])
 library;
 
+import 'package:postgres/postgres.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:test/test.dart';
@@ -56,26 +57,97 @@ Future<void> main() async {
       expect(f.storage.objects.keys, isNot(contains(key)));
     });
 
-    test('keeps a photo readable from another account’s message', () async {
-      final photo = await f.sendPhoto();
-      final imageId = photo.imageId!;
+    test(
+      'removes the erased owner’s photo from another account’s message',
+      () async {
+        final photo = await f.sendPhoto();
+        final imageId = photo.imageId!;
+        final key = originalRoomPhotoKey(imageId);
+        final keptMessageId = await f.referencePhoto(imageId);
+        expect(await f.storage.getObject(key), roomPhotoBytes);
+
+        await f.eraseAndCollect([photo.messageId]);
+
+        expect(await f.rooms.getRoomMessageById(keptMessageId), isNotNull);
+        expect(
+          (await f.rooms.getRoomMessageAttachmentById(
+            sharedPhotoAttachmentId,
+          ))?.imageId,
+          isNull,
+          reason: 'The surviving message keeps its attachment, now empty',
+        );
+        expect(await f.imageRow(imageId), isNull);
+        expect(f.storage.objects.keys, isNot(contains(key)));
+      },
+    );
+
+    test(
+      'removes a shared photo whose own message was deleted before erasure',
+      () async {
+        final photo = await f.sendPhoto();
+        final imageId = photo.imageId!;
+        final key = originalRoomPhotoKey(imageId);
+        final keptMessageId = await f.referencePhoto(imageId);
+        await f.deleteAndCollect(photo.messageId);
+        expect(await f.imageRow(imageId), (
+          retained: false,
+          ownerId: roomMediaAuthor,
+        ));
+
+        await f.eraseAndCollect(const []);
+
+        expect(await f.rooms.getRoomMessageById(keptMessageId), isNotNull);
+        expect(
+          (await f.rooms.getRoomMessageAttachmentById(
+            sharedPhotoAttachmentId,
+          ))?.imageId,
+          isNull,
+          reason: 'The surviving message keeps its attachment, now empty',
+        );
+        expect(await f.imageRow(imageId), isNull);
+        expect(f.storage.objects.keys, isNot(contains(key)));
+      },
+    );
+
+    test(
+      'removes a Fact photo whose source message was deleted before erasure',
+      () async {
+        final photo = await f.sendPhoto();
+        final imageId = photo.imageId!;
+        final key = originalRoomPhotoKey(imageId);
+        await f.pinFact(photo.messageId);
+        await f.deleteAndCollect(photo.messageId);
+        expect(await f.imageRow(imageId), (
+          retained: false,
+          ownerId: roomMediaAuthor,
+        ));
+
+        await f.eraseAndCollect(const []);
+
+        expect(await f.imageRow(imageId), isNull);
+        expect(f.storage.objects.keys, isNot(contains(key)));
+      },
+    );
+
+    test('removes an owned avatar that nothing else references', () async {
+      final imageId = await f.images.put(
+        authorId: roomMediaAuthor,
+        bytes: Stream.value(roomPhotoBytes),
+      );
       final key = originalRoomPhotoKey(imageId);
-      final keptMessageId = await f.referencePhoto(imageId);
+      await f.session.writer.execute(
+        Sql.named(
+          'UPDATE public."user" SET image_id = @image::uuid '
+          'WHERE id = @user',
+        ),
+        parameters: {'image': imageId, 'user': roomMediaAuthor},
+      );
       expect(await f.storage.getObject(key), roomPhotoBytes);
 
-      await f.eraseAndCollect([photo.messageId]);
+      await f.eraseAndCollect(const []);
 
-      expect(await f.rooms.getRoomMessageById(keptMessageId), isNotNull);
-      final kept = await f.rooms.getRoomMessageAttachmentById(
-        sharedPhotoAttachmentId,
-      );
-      expect(
-        kept?.imageId,
-        imageId,
-        reason: 'The surviving photo link must remain intact',
-      );
-      expect(await f.images.get(id: kept!.imageId!), roomPhotoBytes);
-      expect(await f.storage.getObject(key), roomPhotoBytes);
+      expect(await f.imageRow(imageId), isNull);
+      expect(f.storage.objects.keys, isNot(contains(key)));
     });
 
     test(

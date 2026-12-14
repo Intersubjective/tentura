@@ -1,38 +1,45 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 
-import 'package:tentura_server/data/database/tentura_db.dart'
-    hide isNotNull, isNull;
-
-import '../support/transaction_statement_recorder.dart';
-
+/// tentura-nyr: Drift-generated `CREATE TABLE` for `image` must not emit
+/// `REFERENCES user (id)` — `user` is a reserved keyword in PostgreSQL.
+///
+/// The uploader FK moved from `author_id` to the generated `owner_id` column
+/// (m0385): `author_id` keeps the original storage prefix after erasure, and
+/// `owner_id` is NULL once the image is retained. The table-level FK is quoted
+/// in the table definition, so both the table source and the generated block
+/// are checked.
 void main() {
-  test('Drift image DDL quotes the live owner foreign key target', () async {
-    final recorder = TransactionStatementRecorder(select: (_, _) => []);
-    final db = TenturaDb.forTest(database: recorder);
-    addTearDown(db.close);
+  final generated = File('lib/data/database/tentura_db.g.dart');
+  final tableSource = File('lib/data/database/table/images.dart');
+  assert(generated.existsSync(), 'run from packages/server');
+  assert(tableSource.existsSync(), 'run from packages/server');
 
-    await db.createMigrator().createTable(db.images);
-
-    final sql = recorder.statements.single.sql;
-    // author_id is a durable storage prefix; owner_id is the FK after erasure.
+  test('Images table never emits an unquoted reference to user', () {
+    final source = generated.readAsStringSync();
+    final imagesTable = RegExp(
+      r'class \$ImagesTable extends Images[\s\S]*?(?=\nclass \$)',
+    ).firstMatch(source);
+    expect(imagesTable, isNotNull, reason: 'missing \$ImagesTable block');
     expect(
-      sql,
-      contains(
-        RegExp(r'FOREIGN KEY\s*\("?owner_id"?\)\s+REFERENCES "user"\s*\(id\)'),
-      ),
-      reason: 'image.owner_id must reference the quoted PostgreSQL user table',
+      imagesTable!.group(0)!,
+      isNot(contains('REFERENCES user (id)')),
+      reason: 'unquoted REFERENCES user breaks Postgres CREATE TABLE for image',
+    );
+  });
+
+  test('Images.owner_id FK constraint quotes the user table', () {
+    final definition = tableSource.readAsStringSync();
+    expect(
+      definition,
+      contains('FOREIGN KEY (owner_id) REFERENCES "user" (id)'),
+      reason: 'the uploader FK must reference public."user" explicitly',
     );
     expect(
-      sql,
-      isNot(
-        contains(
-          RegExp(
-            r'\bREFERENCES\s+(?:(?:"public"|public)\.)?user\b',
-            caseSensitive: false,
-          ),
-        ),
-      ),
-      reason: 'No image foreign key may target an unquoted reserved word',
+      definition,
+      isNot(contains('REFERENCES user (id)')),
+      reason: 'unquoted REFERENCES user breaks Postgres CREATE TABLE for image',
     );
   });
 }

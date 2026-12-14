@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../entity/phantom_invite.dart';
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
 
@@ -12,9 +13,13 @@ typedef PhantomImportedContact = ({
   int? checkedEmailMask,
 });
 typedef PhantomImportKey = ({String id, String digest});
+typedef PhantomImportChunk = ({
+  List<PhantomImportedContact> created,
+  Map<int, String> existing,
+});
 typedef PhantomImportProgress = ({
   DateTime startedAt,
-  List<PhantomImportedContact>? chunk,
+  PhantomImportChunk? chunk,
 });
 
 const phantomImportReplayRejected = IdWrongException(
@@ -80,6 +85,19 @@ abstract interface class PhantomRepositoryPort {
     ConstellationAnchorPosition? position,
   });
 
+  Future<({String name, String? emoji})?> lockOwnedProfile(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+  );
+
+  Future<String?> findImportedPerson(
+    OwnerGraphScope scope,
+    String ownerId,
+    List<String> normalizedEmails, {
+    String? phantomId,
+  });
+
   Future<void> saveImportedContactPoints(
     OwnerGraphScope scope, {
     required String ownerId,
@@ -108,10 +126,20 @@ abstract interface class PhantomRepositoryPort {
     PhantomImportKey key,
     int chunkIndex,
     DateTime startedAt,
-    List<PhantomImportedContact> created,
+    PhantomImportChunk chunk,
   );
 
   /// Returns false when the caller has no matching person.
+  /// Null means the phantom is unavailable to this owner, not an empty set.
+  Future<List<String>?> capabilityLabels(String ownerId, String id);
+
+  Future<bool> replaceCapabilityLabels(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required List<String> slugs,
+  });
+
   Future<bool> update(
     OwnerGraphScope scope, {
     required String ownerId,
@@ -133,6 +161,15 @@ abstract interface class PhantomRepositoryPort {
     OwnerGraphScope scope, {
     required String ownerId,
     required String id,
+  });
+
+  /// Locks all owned invitations in code order before checking for claims.
+  Future<List<PhantomInvite>> ensureInvites(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required List<String> ids,
+    required String? requestId,
+    required bool createMissing,
   });
 
   /// Ensures a live invite for an owned, active person. Rotation also requires

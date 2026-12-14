@@ -214,11 +214,15 @@ abstract interface class AgentOperationPort {
     required Future<void> Function() settleBudget,
   });
 
+  /// Committed effects in input order, including chunks from a previous lease.
+  Future<List<AgentOperationEffect>> effects(AgentOperationKey key);
+
   Future<void> complete(
     AgentOperationKey key,
     int fence,
     AgentOperationResult result, {
     String? undoHandle,
+    List<AgentOperationEffect> effects = const [],
   });
 
   /// Makes a claim that dispatched no effect eligible for retry.

@@ -497,11 +497,27 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
         );
       }
     },
+    'phantom contacts set' => () => phantoms.phantomContactsSet(
+      ownerId: owner,
+      id: phantom,
+      emails: const ['neighbour@example.com'],
+      keepContacts: false,
+    ),
+    'phantom capability label set' => () async {
+      await phantoms.setCapabilityLabels(
+        ownerId: owner,
+        id: phantom,
+        slugs: const ['transport'],
+      );
+    },
     'phantom delete' => () async {
       await phantoms.delete(ownerId: owner, id: phantom);
     },
     'phantom rename' => () async {
       await phantoms.update(ownerId: owner, id: phantom, name: 'Other name');
+    },
+    'phantom invite batch' => () async {
+      await phantoms.phantomInviteEnsureBatch(ownerId: owner, ids: [phantom]);
     },
     'Copy link' || 'New link' => () async {
       await phantoms.saveInvite(

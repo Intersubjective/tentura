@@ -15,10 +15,15 @@ final class PhantomImportCreated extends PhantomImportOutcome {
     super.rowIndex,
     this.id, {
     required this.alreadyOnTentura,
+    this.alreadyExisted = false,
   });
 
   final String id;
   final bool? alreadyOnTentura;
+
+  /// The server matched this row to a person already on the owner's map and
+  /// saved nothing new for it.
+  final bool alreadyExisted;
 }
 
 final class PhantomImportRefused extends PhantomImportOutcome {

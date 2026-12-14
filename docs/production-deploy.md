@@ -345,36 +345,25 @@ The Tentura server applies pending SQL migrations on startup. The history was sq
 
 ### Deploy order and mixed-version window
 
-Follow the same order for a manual deploy as `deploy.sh` uses in CI.
+1. `deploy.sh` takes a web archive and a validated commit SHA. It stages the
+   archive, pulls `tentura:sha-<SHA>`, and resolves the image digest.
+2. The inactive app slot starts alongside the serving slot. It must pass the
+   server `/health`, Hasura metadata apply and consistency, and private Caddy
+   smoke checks before the public proxy is stopped or live files are changed.
+3. The script publishes the web files, starts the candidate public proxy, and
+   removes the old app containers. Successful deploys record the commit, server
+   image digest, and archive checksum in `/opt/tentura/deploy.log`.
 
-1. Stop the old stack and publish the staged web archive into the bind-mounted
-   web directory. The new entry points will be live when the proxy starts and
-   clients can receive the API's new client version announcement.
-2. Start the new Tentura server. It applies pending migrations on startup before
-   reporting healthy. `docker compose up -d --wait` waits for Tentura and Hasura
-   to become healthy.
-3. Apply `hasura/metadata.json` using `scripts/hasura_apply_metadata.sh` over the
-   internal Docker network.
+Postgres and MeritRank stay in the original `tentura` Compose project. The app
+projects alternate between `tentura-blue` and `tentura-green`; each uses a
+private bridge to the shared database. If you recreate the Postgres container
+manually, reattach it to the active slot's `<project>_data` network with the
+`postgres` alias. Use `.deploy-active` to find the serving slot after a deploy.
 
-Run one Tentura server instance per host. Never run rolling or side-by-side
-deploys of two server versions against the same database. `deploy.sh` stops the
-old container before the new server runs migrations. The window from migration
-to metadata apply normally lasts seconds on the single dev or prod host. The
-proxy can accept requests during that window, when metadata-dependent requests
-can fail.
-
-- `m0320` drops `beacon_bud_observer`. A server built before `m0320` fails when
-  it tries to write to that table once the migration has run.
-- `m0321` renames `beacon.lineage_parent_beacon_id` and
-  `beacon.lineage_root_beacon_id` to `stored_lineage_parent_beacon_id` and
-  `stored_lineage_root_beacon_id` and adds the
-  `beacon_get_lineage_parent_beacon_id` and `beacon_get_lineage_root_beacon_id`
-  computed fields. Between the migration and the metadata apply, old servers
-  fail when reading the old column names. Hasura with pre-m0321 metadata fails
-  until the new metadata is applied.
-
-There is no compatibility shim for old servers or old clients. Server or
-client versions older than this release are expected to fail until updated.
+On an unsuccessful cutover the script removes the candidate and restores the
+previous proxy and web files. This is not a database rollback: both slots use
+one database and Hasura metadata catalog. Migrations and metadata changes must
+be compatible with the previous app during the overlap and after a rollback.
 
 If the metadata apply fails or is skipped after migration, rerun
 `bash /opt/tentura/scripts/hasura_apply_metadata.sh` from a container that can
@@ -435,7 +424,8 @@ Then on the server:
 
 ```bash
 cd /opt/tentura
-OVERRIDE_FILE=compose.override.yaml ./deploy.sh /tmp/web-*.tar.gz
+# The matching server image must already be published as tentura:sha-<SHA>.
+OVERRIDE_FILE=compose.override.yaml ./deploy.sh /tmp/web-YYYYMMDD.tar.gz "$VALIDATED_SHA"
 ```
 
 ---
@@ -490,8 +480,11 @@ Push to `main` → deploys to `dev`. Push to `release` → deploys to `prod`.
 ## 11. Verify
 
 ```bash
-# All containers running
+# Persistent services and the serving proxy/API/Hasura after an automated deploy.
 docker compose -f compose.prod.yaml ps
+slot=$(cat .deploy-active)
+DEPLOY_WEB_ROOT="$PWD/web" DEPLOY_LANDING_ROOT="$PWD/landing" \
+  docker compose -p "$slot" -f compose.prod.yaml -f ".deploy-slots/$slot.yaml" ps
 
 # TLS cert provisioned (give Caddy ~60s on first start)
 curl -I https://dev.tentura.io

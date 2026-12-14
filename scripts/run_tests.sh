@@ -12,6 +12,9 @@
 #                                 same HEAD runs only what changed since the
 #                                 last green one, AFFECTED_FULL=1 for all)
 #   server-unit                   dart test --exclude-tags pg, without toolchain
+#   server-fast                   non-pg architecture and release configuration checks (143 s wall time)
+#                                 Dropped for speed (nested builds and timed reads):
+#                                 test/compatible_client_release_checks_test.dart
 #   server-pg                     pg suites, without mr / perf / load
 #   server-mr                     mr suites (always -j 1), without perf / load
 #   server-gates                  analyzer baseline + custom lints (direct, as CI)
@@ -19,6 +22,7 @@
 #                                 server-mr when the change touches Field /
 #                                 visibility / trust code
 #   client-files <test paths...>  flutter test on the paths you name
+#   client-fast                   architecture and localization checks (70 s wall time)
 #   client-affected               client tests the files changed vs HEAD reach
 #                                 (as server-affected)
 #   client-all                    the whole client suite
@@ -43,10 +47,12 @@
 #
 # Concurrency: -j = clamp(MemAvailable / per-suite budget, 1, profile cap),
 # read at profile start. Budgets and caps come from the measurements in
-# docs/testing-resource-profile.md: on an idle 16-core / 61 GB machine every
-# profile stays under ~7 GB, so the caps (CPU, Postgres, timing-sensitive
-# tests) bind long before memory does; the budgets only bite when something
-# else already holds the RAM.
+# docs/testing-resource-profile.md (2026-12-13 cap measurement on an idle
+# 16-core / 61 GB machine, 3 runs per cap): a cap is raised only when the wall
+# time improves by at least 10 % with an identical failure set and the peak
+# stays under 12 GB. server-files went 4 -> 8 (-11 %, 6.6 GB peak); server-unit
+# (8), client (8) and server-pg (6) stay, because a higher cap bought under
+# 10 % and, for client and server-pg, pushed the peak above 12 GB.
 
 set -euo pipefail
 
@@ -57,7 +63,7 @@ SELECT="$ROOT/scripts/ci_select_tests.py"
 # profile -> "budget_mib cap"
 declare -A BUDGET=(
   [server-unit]="1000 8"
-  [server-files]="1500 4"
+  [server-files]="1500 8"
   [server-pg]="1500 6"
   [server-mr]="0 1"
   [client]="1500 8"
@@ -79,11 +85,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
     -j) force_j="$2"; shift 2 ;;
-    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \?//'; exit 0 ;;
     *) break ;;
   esac
 done
-[[ $# -ge 1 ]] || { sed -n '2,49p' "$0" | sed 's/^# \?//'; exit 2; }
+[[ $# -ge 1 ]] || { sed -n '2,53p' "$0" | sed 's/^# \?//'; exit 2; }
 log() { printf '[run-tests] %s\n' "$*" >&2; }
 
 mem_available_mib() {
@@ -107,16 +113,74 @@ concurrency() {
   echo "$j"
 }
 
+# Gate batches run serially but in different subshells. Defer only failures
+# attributable to files in this invocation; never feed arbitrary output back
+# to the runner as arguments. Keep the original output visible to Alloy.
+record_failed_files() {
+  python3 - "$gate_dir/output" "$@" >> "$gate_dir/failed" <<'PYTHON'
+import os, re, sys
+
+selected = {os.path.abspath(p): p for p in sys.argv[2:] if p.endswith('_test.dart')}
+failure = re.compile(r'^\d+:\d+ \+\d+(?: ~\d+)? -\d+: (?:loading )?(.+?_test\.dart)(?::.*)? \[E\]$')
+failed = set()
+with open(sys.argv[1], errors='replace') as output:
+    for line in output:
+        match = failure.match(re.sub(r'\x1b\[[0-9;]*m', '', line).strip())
+        if match:
+            path = os.path.abspath(match[1])
+            if path not in selected:
+                sys.exit(1)
+            failed.add(selected[path])
+if not failed:
+    sys.exit(1)
+for path in sorted(failed):
+    print(path)
+PYTHON
+}
+
 run() {
   local timeout="$1" rc=0; shift
   log "$* (timeout $timeout)"
   if [[ "$dry_run" -eq 1 ]]; then return 0; fi
-  TENTURA_TEST_LANE="${test_lane:-}" "$WRAP" --timeout "$timeout" -- "$@" || rc=$?
+  local -a command=("$WRAP" --timeout "$timeout" -- "$@") status
+  if [[ -n "${gate_dir:-}" && "$2" == test ]]; then
+    TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" 2>&1 | tee "$gate_dir/output" || {
+      status=("${PIPESTATUS[@]}")
+      (( status[1] == 0 )) || return 1
+      rc="${status[0]}"
+    }
+  else
+    TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" || rc=$?
+  fi
   if [[ -n "${LANE_ACCEPTANCE_EVENTS:-}" ]]; then
     "$LANE_ACCEPTANCE_PYTHON" "$LANE_ACCEPTANCE_SCRIPT" --observe "$profile" "$rc" "$@" || return 1
   fi
+  if [[ -n "${gate_dir:-}" && "$2" == test ]] && (( rc > 0 && rc < 124 )); then
+    record_failed_files "$@" || return "$rc"
+    return 0
+  fi
   return "$rc"
 }
+
+# Retry once after all chunks, through the same scheduler so lane isolation,
+# tags and timeouts still apply. An unclassified failure aborts either pass.
+run_gate() (
+  if (( dry_run )); then "$@"; return; fi
+  local gate_dir file
+  local -a retry
+  gate_dir="$(mktemp -d)" || return 1
+  trap 'rm -rf -- "$gate_dir"' EXIT
+  "$@" || return "$?"
+  [[ -s "$gate_dir/failed" ]] || return 0
+  mapfile -t retry < "$gate_dir/failed"
+  : > "$gate_dir/failed" || return 1
+  log "retrying ${#retry[@]} failed test files"
+  TENTURA_TEST_CHUNK="${#retry[@]}" "$1" "${retry[@]}" || return "$?"
+  for file in "${retry[@]}"; do
+    grep -Fxq -- "$file" "$gate_dir/failed" || log "flaky (passed on retry): $file"
+  done
+  [[ ! -s "$gate_dir/failed" ]]
+)
 
 # `dart test` keeps every compiled kernel (~20-25 MB per test file) in TMPDIR
 # until it exits, and TMPDIR is RAM (see run_with_test_cleanup.sh): a full
@@ -358,9 +422,24 @@ server_unit() {
   local test_lane=cpu
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
-  local -a files; mapfile -t files < <(server_files_without_tags pg toolchain)
+  local -a files=("$@")
+  if (( $# == 0 )); then mapfile -t files < <(server_files_without_tags pg toolchain); fi
   (cd "$ROOT/packages/server" && \
     run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
+}
+
+server_fast() {
+  local test_lane=cpu j f
+  j="$(concurrency server-unit)"
+  local -a files=()
+  while IFS= read -r f; do
+    case "$f" in
+      test/architecture/*|test/client_release_configuration_test.dart)
+        files+=("$f") ;;
+    esac
+  done < <(server_files_without_tags pg)
+  (cd "$ROOT/packages/server" && unset TENTURA_PG_TESTS_REQUIRED &&
+    run_chunked 3m dart test -j "$j" -- "${files[@]}")
 }
 
 gates() {
@@ -483,8 +562,8 @@ client_run() {
 }
 
 parse_file_args() {
-  local package_dir="$ROOT/packages/${profile%-files}" path resolved file fd find_pid
-  local package_prefix="packages/${profile%-files}/"
+  local package_dir="$ROOT/packages/${profile%%-*}" path resolved file fd find_pid
+  local package_prefix="packages/${profile%%-*}/"
   while (( $# )); do
     path="$1"; shift
     case "$path" in
@@ -537,8 +616,9 @@ run_profile() (
 
   case "$profile" in
     server-files) server_files "${test_paths[@]}" ;;
-    server-affected) affected_tests t packages/server && server_files "${t[@]}" && affected_green ;;
-    server-unit) server_unit ;;
+    server-affected) affected_tests t packages/server && run_gate server_files "${t[@]}" && affected_green ;;
+    server-unit) run_gate server_unit ;;
+    server-fast) server_fast ;;
     server-pg) server_pg ;;
     server-mr) server_mr ;;
     server-gates) gates packages/server ;;
@@ -552,9 +632,16 @@ run_profile() (
         client_run "${test_paths[@]}"
       fi
       ;;
+    client-fast)
+      local dir
+      for dir in test/architecture test/l10n; do
+        if [[ -d "$ROOT/packages/client/$dir" ]]; then parse_file_args "$dir"; fi
+      done
+      if (( ${#test_paths[@]} > 0 )); then client_run "${test_paths[@]}"; fi
+      ;;
     client-affected)
       affected_tests t packages/client || exit "$?"
-      if (( ${#t[@]} == 0 )); then log "no affected client tests"; else client_run "${t[@]}" || exit "$?"; fi
+      if (( ${#t[@]} == 0 )); then log "no affected client tests"; else run_gate client_run "${t[@]}" || exit "$?"; fi
       affected_green
       ;;
     client-all) client_run ;;

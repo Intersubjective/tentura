@@ -2974,6 +2974,23 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i29.RoomReadWatermarkRecord>>);
 
   @override
+  _i3.Future<void> recordPostFirstOpen({
+    required String? beaconId,
+    required String? userId,
+    required DateTime? at,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#recordPostFirstOpen, [], {
+              #beaconId: beaconId,
+              #userId: userId,
+              #at: at,
+            }),
+            returnValue: _i3.Future<void>.value(),
+            returnValueForMissingStub: _i3.Future<void>.value(),
+          )
+          as _i3.Future<void>);
+
+  @override
   _i3.Future<DateTime> markBeaconRoomSeen({
     required String? userId,
     required String? beaconId,

@@ -1,17 +1,25 @@
 part of '_migrations.dart';
 
-/// Separate live image ownership from the immutable prefix of its object URL.
-/// Erasure can detach a referenced image without moving the original object.
+/// Private labels stay on the original phantom, outside capability evidence.
 final m0381 = Migration('0381', [
+  // The composite reference prevents labeling a phantom under another owner.
   '''
-ALTER TABLE public.image
-  ADD COLUMN retained_after_erasure boolean NOT NULL DEFAULT false,
-  ADD COLUMN owner_id text GENERATED ALWAYS AS (
-    CASE WHEN NOT retained_after_erasure THEN author_id END
-  ) STORED,
-  ADD CONSTRAINT image_owner_id_fkey FOREIGN KEY (owner_id)
-    REFERENCES public."user"(id) ON UPDATE RESTRICT ON DELETE CASCADE,
-  DROP CONSTRAINT image__author_id__fkey
+ALTER TABLE public.phantom ADD UNIQUE (owner_id, id)
 ''',
-  'CREATE INDEX image_owner_id_idx ON public.image (owner_id)',
+  '''
+CREATE TABLE public.phantom_capability_label (
+  owner_id text NOT NULL,
+  phantom_id text NOT NULL,
+  tag_slug text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (phantom_id, tag_slug),
+  FOREIGN KEY (owner_id, phantom_id)
+    REFERENCES public.phantom (owner_id, id) ON DELETE CASCADE
+)
+''',
+  '''
+CREATE TRIGGER assert_owner_scope
+BEFORE INSERT OR UPDATE ON public.phantom_capability_label
+FOR EACH ROW EXECUTE FUNCTION public.assert_owner_scope('owner_id')
+''',
 ]);

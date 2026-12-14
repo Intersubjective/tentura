@@ -1,5 +1,6 @@
 // Limits and `person_tag_member.source` codes for an owner's person tags.
 
+const kPersonTagMaxTags = 50;
 const kPersonTagMaxNameLength = 32;
 const kPersonTagMaxGlyphUnits = 8;
 const kPersonTagColors = 8;

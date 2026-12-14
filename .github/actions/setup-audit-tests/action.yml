@@ -1,0 +1,28 @@
+name: Set up CI audit tests
+description: Prepare the CI SDK, server codegen, and disposable Postgres with MeritRank
+runs:
+  using: composite
+  steps:
+    # The server suites launch Docker fixtures using the runner's loopback.
+    # Run on the host, with the same SDK version as the Pipeline builder.
+    - name: Read the builder SDK version
+      id: sdk
+      shell: bash
+      run: |
+        version=$(sed -n 's/^ARG FLUTTER_VERSION=//p' Dockerfile.builder)
+        test -n "$version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ steps.sdk.outputs.version }}
+        channel: stable
+        cache: true
+
+    - name: Generate server code
+      shell: bash
+      run: bash scripts/ci_codegen.sh server
+
+    - name: Start Postgres and MeritRank
+      shell: bash
+      run: docker compose -f compose.dev.yaml up -d --wait --wait-timeout 120 postgres-test

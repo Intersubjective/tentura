@@ -8,6 +8,11 @@ import subprocess
 import tempfile
 import unittest
 
+if __package__:
+    from .test_support.gate_retry import run_gate
+else:
+    from test_support.gate_retry import run_gate
+
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = "test/features/constellation/constellation_overlapping_dot_browser_touch_test.dart"
@@ -71,6 +76,24 @@ fi
         )
         calls = [json.loads(line) for line in self.calls_path.read_text().splitlines()]
         return result, calls
+
+    def test_client_affected_retries_only_the_failed_flutter_file(self):
+        a, b = "test/a_test.dart", "test/b_test.dart"
+        self.write("bin/git", '#!/bin/sh\nif [ "$1" = diff ]; then echo packages/client/lib/shared.dart; fi\n')
+        self.write("packages/client/lib/shared.dart", "library;\n")
+        for path in (a, b):
+            self.write(f"packages/client/{path}", "import 'package:tentura/shared.dart';\n")
+        result, calls = run_gate(self.repo, "client-affected", {b: "once"}, full_commands=True)
+        self.assertTrue(calls, result.stdout)
+        self.assertEqual(calls[0][:2], ["flutter", "test"], calls)
+        self.assertEqual([arg for arg in calls[0] if arg.endswith("_test.dart")], [a, b], calls)
+        self.assertIn(f"00:01 +0 -1: {b}: flips [E]", result.stdout.splitlines())
+        self.assertEqual(len(calls), 2, result.stdout)
+        self.assertEqual(calls[1][:2], ["flutter", "test"], calls)
+        self.assertEqual([arg for arg in calls[1] if arg.endswith("_test.dart")], [b], calls)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.stdout.splitlines().count(
+            f"[run-tests] flaky (passed on retry): {b}"), 1, result.stdout)
 
     def test_affected_browser_test_executes_native_runner(self):
         result, calls = self.invoke("client-affected")

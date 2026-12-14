@@ -35,9 +35,12 @@ WHERE i.id IN (
 ) ORDER BY i.id FOR UPDATE
 ''', parameters);
   const doomedIds = 'SELECT id FROM doomed_messages';
-  final detachSharedImages = erasingUserId == null
+  // Erasing an account removes every image the user uploaded, even one other
+  // content still shows: with the owner gone nothing keeps it alive and those
+  // references read as empty.
+  final ownedByErased = erasingUserId == null
       ? ''
-      : _detachSharedImagesSql('\$${parameters.length + 1}', doomedIds);
+      : 'i.owner_id = \$${parameters.length + 1} OR ';
   await db.customStatement(
     '''
 WITH doomed_messages AS MATERIALIZED (
@@ -47,11 +50,10 @@ attachments AS MATERIALIZED (
   SELECT id, image_id, file_url FROM public.beacon_room_message_attachment
   WHERE message_id IN ($doomedIds)
 ),
-$detachSharedImages
 purged_images AS (
   DELETE FROM public.image i
   WHERE i.id IN (SELECT image_id FROM attachments)
-    AND NOT (${roomImageReferenceSql('i.id', excludingMessages: doomedIds)})
+    AND ($ownedByErased NOT (${roomImageReferenceSql('i.id', excludingMessages: doomedIds)}))
   RETURNING i.id, i.author_id
 ),
 queued_images AS (
@@ -79,15 +81,3 @@ DELETE FROM public.beacon_room_message WHERE id IN ($doomedIds)
     ],
   );
 }
-
-// Only images on messages being removed get this exception to owned-image
-// erasure. An avatar on the account being erased isn't a surviving reference.
-String _detachSharedImagesSql(String owner, String doomedIds) =>
-    '''
-detached_images AS (
-  UPDATE public.image i SET retained_after_erasure = true
-  WHERE i.owner_id = $owner
-    AND i.id IN (SELECT image_id FROM attachments)
-    AND (${roomImageReferenceSql('i.id', excludingMessages: doomedIds, excludingAvatarOwner: owner)})
-),
-''';

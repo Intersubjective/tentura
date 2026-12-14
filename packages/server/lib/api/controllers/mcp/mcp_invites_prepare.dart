@@ -1,0 +1,187 @@
+import 'package:tentura_server/domain/entity/phantom_invite.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
+
+import 'mcp_read_output.dart';
+import 'mcp_registry.dart';
+
+const mcpInvitesPrepareName = 'tentura_invites_prepare';
+const _string = {'type': 'string'};
+final _phantomId = RegExp(r'^PH[0-9a-f]{12}$');
+final _requestId = RegExp(r'^B[0-9a-f]{12}$');
+
+McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
+  title: 'Prepare invitation links for me to share. Nothing is sent.',
+  requiredScopes: const ['people.write'],
+  readOnlyHint: false,
+  openWorldHint: true,
+  destructiveHint: false,
+  inputSchema: const {
+    'type': 'object',
+    'properties': {
+      'operation_id': _string,
+      'confirm': {'type': 'boolean'},
+      'person_ids': {
+        'type': 'array',
+        'items': _string,
+        'minItems': 1,
+        'maxItems': kPhantomInviteBatchLimit,
+        'uniqueItems': true,
+      },
+      'request_id': _string,
+    },
+    'required': ['person_ids'],
+    'additionalProperties': false,
+  },
+  outputSchema: const {
+    'type': 'object',
+    'properties': {
+      'performed_count': {'type': 'integer'},
+      'results': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'person_id': _string,
+            'reason': _string,
+            'created': {'type': 'boolean'},
+            'link': _string,
+            'inviter_name': {'type': 'object'},
+            'request_title': {'type': 'object'},
+            'what_happens_on_signup': _string,
+          },
+          'required': ['person_id', 'created'],
+        },
+      },
+    },
+    'required': ['performed_count', 'results'],
+  },
+  invoke: (agent, arguments) async {
+    // Only the dispatcher can supply a typed replay, never a JSON caller.
+    final replay = arguments['replay'];
+    final ids = arguments['person_ids'];
+    final request = arguments['request_id'];
+    if (ids is! List<Object?> ||
+        ids.length > kPhantomInviteBatchLimit ||
+        arguments.keys.any(
+          (key) =>
+              key != 'person_ids' &&
+              key != 'request_id' &&
+              !(key == 'replay' && replay is AgentOperationDone),
+        )) {
+      throw const FormatException(
+        'Expected person_ids and optional request_id',
+      );
+    }
+    final owner = agent.user;
+    final List<PhantomInvite> invites;
+    try {
+      invites = await people.phantomInviteEnsureBatch(
+        ownerId: owner.id,
+        createMissing: replay == null,
+        ids: [
+          for (final id in ids)
+            if (id is String && _phantomId.hasMatch(id))
+              id
+            else
+              throw const FormatException('Invalid person_id'),
+        ],
+        requestId: switch (request) {
+          null => null,
+          final String id when _requestId.hasMatch(id) => id,
+          _ => throw const FormatException('Invalid request_id'),
+        },
+      );
+    } on IdWrongException {
+      throw const FormatException('Expected distinct phantom IDs');
+    }
+    final created = switch (replay) {
+      AgentOperationDone(
+        result: AgentOperationResult(
+          fields: {'created_ids': final List<Object?> ids},
+        ),
+      ) =>
+        ids.toSet(),
+      _ => {
+        for (final row in invites)
+          if (row.created) row.phantomId,
+      },
+    };
+    final output = encodeMcpReadOutput({
+      'performed_count': created.length,
+      'results': [
+        for (final row in invites)
+          {
+            'person_id': row.phantomId,
+            'created': created.contains(row.phantomId),
+            if (row.reason case final reason?)
+              'reason': reason == PhantomInviteSkip.notFound
+                  ? 'not_found'
+                  : reason.name,
+            if (row.code case final code?) ...{
+              'link': origin
+                  .resolve('/invite/$code')
+                  .replace(
+                    queryParameters: row.share == null
+                        ? null
+                        : {'r': row.share?.id},
+                  )
+                  .toString(),
+              'inviter_name': {
+                'text': owner.displayName,
+                'authorId': owner.id,
+                'author': owner.displayName,
+              },
+              if (row.share case final share?)
+                'request_title': {
+                  'text': share.title,
+                  'authorId': share.authorId,
+                  'author': share.author,
+                },
+              'what_happens_on_signup': row.share == null
+                  ? 'Your saved person is linked to their new Tentura account.'
+                  : 'Their new Tentura account is linked and they receive the shared Request if it is still available.',
+            },
+          },
+      ],
+    }, agent.principal);
+    // Record recipients, never links, names or Request titles.
+    return {
+      'batch': (
+        output: output,
+        audit: AgentOperationResult({
+          'created_ids': created.toList(),
+          'performed_count': created.length,
+        }),
+        units: created.length,
+        effects: [
+          for (final row in invites)
+            AgentOperationEffect(
+              kind: AgentEffectKind.phantom,
+              entityId: row.phantomId,
+              outcome: row.created
+                  ? AgentEffectOutcome.created
+                  : AgentEffectOutcome.skipped,
+            ),
+        ],
+      ),
+    };
+  },
+);
+
+typedef PreparedInvites = ({
+  Map<String, Object?> output,
+  AgentOperationResult audit,
+  int units,
+  List<AgentOperationEffect> effects,
+});
+
+Future<PreparedInvites> prepareInvites(
+  McpTool tool,
+  Map<String, Object?> arguments,
+) async {
+  final response = await tool.invoke(arguments);
+  if (response['batch'] case final PreparedInvites batch) return batch;
+  throw StateError('Expected an invitation batch');
+}

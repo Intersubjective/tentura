@@ -1040,6 +1040,7 @@ Future<void> _withPeople(
                     .key,
               },
             ],
+            'existing': <Object?>[],
             'refused': <Object?>[],
           },
         },

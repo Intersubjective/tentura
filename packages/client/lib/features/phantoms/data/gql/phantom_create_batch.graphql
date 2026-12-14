@@ -9,6 +9,10 @@ mutation PhantomCreateBatch(
       id
       alreadyOnTentura
     }
+    existing {
+      rowIndex
+      id
+    }
     refused {
       rowIndex
       message

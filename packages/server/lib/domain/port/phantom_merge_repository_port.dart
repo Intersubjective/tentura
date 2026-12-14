@@ -22,11 +22,17 @@ typedef PhantomMergeTarget = ({
   String userId,
 });
 
+typedef PhantomMergeInvitation = ({
+  PhantomMergeOrigin origin,
+  String? deferredConnectionInviteId,
+});
+
+/// An invitation starts a merge. A follow-up has no invitation and is keyed
+/// by the ID of the merge whose labels should be copied.
 typedef PhantomMergeJobLease = ({
   String id,
   PhantomMergeTarget target,
-  PhantomMergeOrigin origin,
-  String? deferredConnectionInviteId,
+  PhantomMergeInvitation? invitation,
   String leaseOwner,
   int attempts,
   bool exhausted,
@@ -117,6 +123,12 @@ abstract interface class PhantomMergeRepositoryPort {
   });
 
   Future<bool> lockClaim(OwnerGraphScope scope, PhantomMergeJobLease job);
+
+  Future<void> copyLabels(
+    OwnerGraphScope scope,
+    PhantomMergeTarget target, {
+    required String mergeId,
+  });
 
   Future<void> completeDeferredConnection(
     OwnerGraphScope scope,

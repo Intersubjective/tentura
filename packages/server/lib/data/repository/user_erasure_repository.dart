@@ -271,8 +271,8 @@ WHERE image_id IS NOT NULL
   }
 
   /// Intermediate beacon scrubs leave referenced images for the final pass.
-  /// By then message cleanup has already detached any shared message images
-  /// that should survive; the final pass removes everything still owned.
+  /// The final pass removes every image the user owns, even one that other
+  /// content still shows (those references then read as empty).
   Future<List<String>> _deleteImageRows({
     required String userId,
     List<String>? imageIds,

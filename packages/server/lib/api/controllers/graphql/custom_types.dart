@@ -21,14 +21,13 @@ final gqlInputPhantomImportContact = GraphQLInputObjectType(
   'PhantomImportContactInput',
   inputFields: [
     GraphQLInputObjectField('name', graphQLString.nonNullable()),
-    GraphQLInputObjectField(
-      'emails',
-      GraphQLListType(graphQLString.nonNullable()),
-    ),
-    GraphQLInputObjectField(
-      'phones',
-      GraphQLListType(graphQLString.nonNullable()),
-    ),
+    for (final name in ['emails', 'phones', 'tagIds', 'capabilities'])
+      GraphQLInputObjectField(
+        name,
+        GraphQLListType(graphQLString.nonNullable()),
+      ),
+    GraphQLInputObjectField('emoji', graphQLString),
+    GraphQLInputObjectField('note', graphQLString),
   ],
 );
 

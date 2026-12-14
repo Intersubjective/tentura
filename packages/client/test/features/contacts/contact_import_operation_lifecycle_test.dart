@@ -165,6 +165,7 @@ Future<void> _withImport(
               'alreadyOnTentura': false,
             },
         ],
+        'existing': <Object?>[],
         'refused': <Object?>[],
       },
     },

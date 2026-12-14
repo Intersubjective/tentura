@@ -173,6 +173,8 @@ const pathTable = <String, List<LockStep>>{
     _actor,
     (ResourceKind.phantom, 'new phantoms', null),
   ],
+  'phantom contacts set': [_actor, _phantom],
+  'phantom capability label set': [_actor, _phantom],
   'phantom delete': [_actor, _invites, _phantom],
   'phantom rename': [
     _actor,
@@ -183,6 +185,11 @@ const pathTable = <String, List<LockStep>>{
     _actor,
     _invites,
     (ResourceKind.phantom, 'target phantom', 'no live invitation'),
+  ],
+  'phantom invite batch': [
+    _actor,
+    (ResourceKind.invitation, 'owned invitations in id order', null),
+    (ResourceKind.phantom, 'target phantoms', 'no live invitation'),
   ],
   'New link': [_actor, _invites, _phantom],
   'notes': [_actor],

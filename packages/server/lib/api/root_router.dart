@@ -31,12 +31,17 @@ import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/notification_preference_repository_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
+import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
+import 'package:tentura_server/domain/use_case/agent_person_update.dart';
+import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/contact_case.dart';
 import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
@@ -56,6 +61,8 @@ import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
@@ -81,8 +88,15 @@ import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
+import 'controllers/mcp/mcp_invites_prepare.dart';
+import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
+import 'controllers/mcp/mcp_person_remove.dart';
+import 'controllers/mcp/mcp_person_update.dart';
+import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
+import 'controllers/mcp/mcp_tags_apply.dart';
+import 'controllers/mcp/mcp_ties_set.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
 import 'controllers/oauth/oauth_authorize_page.dart';
@@ -542,6 +556,7 @@ class RootRouter {
       settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
       secret: _env.privateKey.seed,
     );
+    late final operations = AgentOperationRepository(GetIt.I<TenturaDb>());
     late final mcp = McpStubController(
       resource: _mcpResource,
       publicOrigin: publicOrigin,
@@ -551,6 +566,30 @@ class RootRouter {
       registry: loadMcpAgentGuide(
         principalTools: {
           mcpContactsCheckName: mcpContactsCheck(GetIt.I<ContactCheckCase>()),
+          mcpInvitesPrepareName: mcpInvitesPrepare(
+            GetIt.I<PhantomCase>(),
+            publicOrigin,
+          ),
+          mcpPeopleAddName: mcpPeopleAdd(GetIt.I<PhantomCase>(), operations),
+          mcpPersonUpdateName: mcpPersonUpdate(
+            AgentPersonUpdate(
+              GetIt.I<OwnerGraphTransactionPort>(),
+              GetIt.I<PhantomCase>(),
+              GetIt.I<ContactCase>(),
+              GetIt.I<PersonNoteCase>(),
+            ),
+            operations,
+          ),
+          mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
+          mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
+          mcpTiesSetName: mcpTiesSet(GetIt.I<PhantomTieCase>(), operations),
+          mcpTagsApplyName: mcpTagsApply(
+            AgentTagsApply(
+              GetIt.I<PeopleTagsCase>(),
+              GetIt.I<ScopedPeopleTagsRepositoryPort>(),
+            ),
+            operations,
+          ),
           ...peopleReads.tools,
         },
       ),
@@ -558,6 +597,7 @@ class RootRouter {
         () => AgentOperationRepository(GetIt.I<TenturaDb>()),
         AgentBudgetRepository(GetIt.I<TenturaDb>()),
         _env.privateKey.seed,
+        ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         exfiltration: AgentExfiltrationPolicy(
           AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
           _env.contactMatchKeyRing,

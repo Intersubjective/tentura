@@ -160,6 +160,7 @@ Future<T> _inFixture<T>(
     publicOrigin: 'http://127.0.0.1:2080',
     publicKey: Env.kJwtPublicKey,
     privateKey: Env.kJwtPrivateKey,
+    contactMatchHmacKeys: '1:lock-gate-contacts',
     workersCount: 1,
     pgHost: endpoint.host,
     pgPort: endpoint.port,

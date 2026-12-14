@@ -87,7 +87,9 @@ config); these rules cover those:
     (no `./`, `//`, `..`, absolute path or `/` after a file), or has a
     symbolic link on it or inside it voids the list (the guesses above
     apply, with a note on stderr), so a rename or a link cannot silently
-    narrow the selection.
+    narrow the selection. The one exception: links inside a git-ignored
+    `.venv/` or `node_modules/` tree of a listed directory, when every hop
+    of the link stays inside that tree or outside the repository.
 
 Usage (from anywhere):
   scripts/affected_tests.py <package-dir> [--base REV | --range-base SHA | --since TREE]
@@ -327,13 +329,80 @@ class Graph:
             if (root.joinpath(*parts[:n])).is_symlink():
                 return "", "symbolic link"
         if target.is_dir():
-            for d, dirs, files in os.walk(target):
-                if any(Path(d, x).is_symlink() for x in dirs + files):
-                    return "", "directory holds a symbolic link"
+            links = [
+                Path(d, x) for d, dirs, files in os.walk(target)
+                for x in dirs + files if Path(d, x).is_symlink()
+            ]
+            if not Graph._harmless_links(root, links):
+                return "", "directory holds a symbolic link"
             return path + "/", ""
         if raw.endswith("/"):
             return "", "not a directory"
         return path, ""
+
+    # Git-ignored trees whose links a declared directory may hold.
+    LINK_TREES = (".venv", "node_modules")
+
+    @staticmethod
+    def _harmless_links(root: Path, links: list[Path]) -> bool:
+        """True when no change can hide behind [links] (found inside a listed
+        directory). Each one must sit in a `.venv/` or `node_modules/` tree
+        that git ignores (so it is never a changed path), and every hop of
+        its chain, read literally and resolved, must stay inside that tree or
+        outside the repository. Outside a git checkout nothing is ignored."""
+        if not links:
+            return True
+        repo = os.path.realpath(root)
+
+        def within(path: str, base: str) -> bool:
+            return os.path.commonpath([base, path]) == base
+
+        trees: dict[Path, str] = {}
+        for link in links:
+            parts = Path(os.path.relpath(link, root)).parts
+            cut = next((n for n, p in enumerate(parts[:-1]) if p in Graph.LINK_TREES), None)
+            if cut is None:
+                return False
+            trees[link] = os.path.join(*parts[: cut + 1])
+        rels = sorted({os.path.relpath(x, root) for x in links} | set(trees.values()))
+        result = subprocess.run(
+            ["git", "check-ignore", "-z", "--stdin"],
+            cwd=root, input="\0".join(rels) + "\0", capture_output=True, text=True,
+        )
+        if result.returncode not in (0, 1) or set(rels) - set(result.stdout.split("\0")):
+            return False
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z", "--", *rels], cwd=root, capture_output=True, text=True
+        )
+        if tracked.returncode != 0 or tracked.stdout:
+            return False
+        for link, tree_rel in trees.items():
+            tree = os.path.join(repo, tree_rel)
+            if os.path.realpath(tree) != tree:
+                return False
+            # Resolve the chain one component at a time, as the kernel does
+            # (a `..` applies to the resolved directory, never lexically), and
+            # check every path visited on the way, intermediate directory
+            # links included.
+            cur = os.path.join(repo, os.path.relpath(os.path.dirname(link), root))
+            todo, seen = list(Path(os.readlink(link)).parts), 0
+            while todo:
+                part = todo.pop(0)
+                if part == os.sep:
+                    cur = os.sep
+                    continue
+                if part in ("", "."):
+                    continue
+                cur = os.path.dirname(cur) if part == ".." else os.path.join(cur, part)
+                if within(cur, repo) and not within(cur, tree):
+                    return False
+                if os.path.islink(cur):
+                    seen += 1
+                    if seen > 40:
+                        return False
+                    todo[:0] = list(Path(os.readlink(cur)).parts)
+                    cur = os.path.dirname(cur)
+        return True
 
     def declared_by(self, changed: list[str], compiled: set[str]) -> set[str]:
         """Tests that declare a changed path, a directory holding one, or a

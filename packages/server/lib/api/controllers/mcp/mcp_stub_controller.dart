@@ -13,6 +13,7 @@ import 'package:tentura_server/domain/util/oauth_secret.dart';
 
 import '../../http/cookies.dart';
 import '../oauth/oauth_discovery_controller.dart';
+import 'mcp_profile_update.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
@@ -290,13 +291,17 @@ final class McpStubController {
             return _insufficientScope(tool.requiredScopes);
           }
           if (submitted == null) return _error(id, -32602, 'Invalid params');
+          final arguments = developer == null
+              ? submitted
+              : ({...submitted}..remove('act_as'));
+          if (target == mcpProfileUpdateName) {
+            validateMcpProfileUpdateArguments(arguments);
+          }
           result = await toolCall.call(
             principal: principal,
             name: target,
             tool: tool,
-            arguments: developer == null
-                ? submitted
-                : ({...submitted}..remove('act_as')),
+            arguments: arguments,
             params: params,
             modern: revision == _currentVersion,
             exfiltrationConfirmId: developer != null,
@@ -440,6 +445,10 @@ final class McpStubController {
         ? _withActor(tool.inputSchema)
         : tool.inputSchema,
     'outputSchema': tool.outputSchema,
+    if (tool.requiredScopes.isNotEmpty)
+      'securitySchemes': [
+        {'type': 'oauth2', 'scopes': tool.requiredScopes},
+      ],
     'annotations': {
       'readOnlyHint': tool.readOnlyHint,
       'openWorldHint': tool.openWorldHint,

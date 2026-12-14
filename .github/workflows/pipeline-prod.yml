@@ -325,7 +325,7 @@ jobs:
             GIT_SHA=${{ github.sha }}
             SERVER_VERSION=${{ steps.versions.outputs.server_version }}
           tags: |
-            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
             ${{ env.IMAGE_NAME }}:prod
             ${{ env.IMAGE_NAME }}:${{ steps.versions.outputs.server_version }}
           cache-from: type=gha
@@ -345,6 +345,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-prod:
+    # The VPS upload paths are shared between production deploys.
+    concurrency:
+      group: tentura-deploy-prod
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     needs: [test-shards, build-web, build-server]
     if: |
@@ -362,14 +366,12 @@ jobs:
         with:
           token: ${{ github.token }}
 
-      # Prefer tarball built for this exact commit; fall back to latest web-build-prod-* entry.
+      # The web archive must match the validated production commit.
       - name: Restore web build from cache
         uses: actions/cache/restore@v5
         with:
           path: web-build-output
           key: web-build-prod-${{ github.sha }}
-          restore-keys: |
-            web-build-prod-
 
       - name: Prepare web archive for deploy
         id: archive-name
