@@ -461,6 +461,7 @@ final class ForwardCase extends UseCaseBase {
     required AttentionTransaction transaction,
     required PhantomForwardClaim claim,
     required PhantomForwardDelivery delivery,
+    required bool preapproved,
     required PhantomForwardDeliverySource source,
     LockStepHook? lockStepHook,
   }) async {
@@ -500,6 +501,15 @@ final class ForwardCase extends UseCaseBase {
         batch.createdEdges.singleOrNull?.edgeId ??
         batch.alreadyForwardedEdgeIds[delivery.recipientId];
     if (edgeId != null) {
+      if (preapproved && claim.senderId == checked.beacon.author.id) {
+        await _preapprovals!.approveBatch(
+          checked.beacon,
+          batch,
+          null,
+          transaction,
+          pendingForwardId: claim.id,
+        );
+      }
       return PhantomForwardDelivered(
         edgeId,
         ForwardDeliveryResult(

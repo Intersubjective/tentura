@@ -110,7 +110,7 @@ WHERE beacon_id = @id AND recipient_id = @recipient AND preapproved_at IS NOT NU
       'agentGrantRevoke',
     );
     await share.offer(first);
-    await share.expectOffer(first, admitted: true);
+    await share.expectOffer(first, admitted: true, admissionActor: first);
     final after = await share.edge(first);
     expect(after['id'], before['id']);
     expect(after['preapproved_by_operation'], 'initial-share');

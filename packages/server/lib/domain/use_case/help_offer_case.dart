@@ -117,18 +117,16 @@ final class HelpOfferCase extends UseCaseBase {
         description: 'Viewer cannot read request content',
       );
     }
-    // A pending author invite turns the offer into an accept (Arch §5.4). On
-    // a budded Request its locks (hierarchy, Post, child advisory) come before
-    // the Request row (Arch §4.1) whether or not an invite exists yet; the
-    // invite is looked up only after them, so one created meanwhile is seen.
-    final sourcePostId = _inviteAdmission == null
-        ? null
-        : (await _beaconRepository.getBeaconById(
-            beaconId: beaconId,
-          )).parentBeaconId;
     await _attention!.runAction<void>(
       actorUserId: userId,
       action: (transaction) async {
+        // Every Request takes hierarchy → Request advisory lock → row. A
+        // budded Request also locks its source Post before the child lock.
+        final sourcePostId = _inviteAdmission == null
+            ? null
+            : (await _beaconRepository.getBeaconById(
+                beaconId: beaconId,
+              )).parentBeaconId;
         if (sourcePostId != null) {
           await _authorInvites!.lockScope(sourcePostId);
           // Child advisory lock before the child row and the invite row.

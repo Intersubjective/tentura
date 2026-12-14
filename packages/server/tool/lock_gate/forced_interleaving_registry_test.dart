@@ -59,6 +59,32 @@ Iterable<Interleaving> _atEveryPoint(
 
 void main() {
   test(
+    'Request offer pre-approval: the gate requires and registers both approval writers against offer help',
+    () async {
+      final required = {
+        for (final pair in await _requiredPairs())
+          _pairKey(pair.paths.first, pair.paths.last),
+      };
+      final registered = {
+        for (final row in await _list())
+          (side(row, 'first').path, side(row, 'second').path),
+      };
+      for (final writer in ['pre-approval set', 'pre-approval revoke']) {
+        expect(required, contains(_pairKey('offer help', writer)));
+        expect(
+          registered,
+          containsAll([('offer help', writer), (writer, 'offer help')]),
+        );
+      }
+      final report = readReport(
+        await _check(registered.map((pair) => [pair.$1, pair.$2])),
+        'check with offer help scenarios',
+      );
+      expect(report['missingPairs'], isEmpty);
+    },
+  );
+
+  test(
     'pre-approval set and revoke have scenarios for every shared resource pair',
     () async {
       const writers = {'pre-approval set', 'pre-approval revoke'};

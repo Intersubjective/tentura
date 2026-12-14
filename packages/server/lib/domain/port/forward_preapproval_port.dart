@@ -10,6 +10,7 @@ abstract interface class ForwardPreapprovalPort {
     String recipientId,
   );
   Future<bool> approve(String edgeId, AgentOperationKey? operation);
+  Future<bool> carryApproval(String edgeId, String pendingForwardId);
   Future<bool> revoke(String edgeId);
   Future<void> consume(String edgeId);
   Future<String?> lockPendingOfferMessage(String beaconId, String userId);

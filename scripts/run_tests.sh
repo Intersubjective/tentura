@@ -39,6 +39,8 @@
 # the computed concurrency. Never run perf or load suites here: they are
 # manual measurements on an idle machine.
 # The -files profiles expand directories recursively to sorted *_test.dart paths.
+# server-files also expands package-relative test globs. Repeat --plain-name
+# to run each named test independently.
 #
 # ALLOY_GATE_BASE sets the base commit SHA or ref for both affected profiles.
 # They select changes in base..HEAD plus working-tree changes (including
@@ -573,6 +575,16 @@ parse_file_args() {
   local package_prefix="packages/${profile%%-*}/"
   while (( $# )); do
     path="$1"; shift
+    if [[ "$profile" == server-files ]]; then
+      if [[ "$path" == --plain-name && $# -gt 0 ]]; then
+        path="--plain-name=$1"; shift
+      fi
+      if [[ "$path" == --plain-name=* ]]; then
+        plain_names+=("$path")
+        if (( ${#plain_names[@]} > 1 )); then continue; fi
+        name_index=${#test_options[@]}
+      fi
+    fi
     case "$path" in
       --plain-name|--name|--tags|-t|--exclude-tags|-x|--platform|-p|\
       --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
@@ -589,6 +601,16 @@ parse_file_args() {
     resolved="$path"
     [[ "$path" == /* ]] || resolved="$package_dir/$path"
     if [[ ! -e "$resolved" ]]; then
+      # The caller's shell expands globs from the repo root, not the package.
+      # Feed absolute matches back through normal path validation and routing.
+      if [[ "$profile" == server-files && "$path" != /* && "$path" == *'*'*.dart ]]; then
+        local -a matches
+        mapfile -t matches < <(compgen -G "$resolved" | LC_ALL=C sort)
+        if (( ${#matches[@]} )); then
+          set -- "${matches[@]}" "$@"
+          continue
+        fi
+      fi
       printf 'malformed command: test path not found: %s\n' "$path" >&2
       exit 2
     fi
@@ -614,6 +636,8 @@ parse_file_args() {
 
 run_profile() (
   profile="$1"; shift
+  local -a plain_names=()
+  local name_index
   test_paths=() test_options=() paths_requested=0
   if [[ "$profile" == client-files || "$profile" == server-files ]]; then
     parse_file_args "$@"
@@ -622,7 +646,20 @@ run_profile() (
   if green_hit; then exit 0; fi
 
   case "$profile" in
-    server-files) server_files "${test_paths[@]}" ;;
+    server-files)
+      # Dart ANDs repeated plain names. Run them separately so even one
+      # unmatched name fails the selection rather than disappearing in an OR.
+      if (( ${#plain_names[@]} < 2 )); then
+        server_files "${test_paths[@]}"
+      else
+        local name rc=0
+        for name in "${plain_names[@]}"; do
+          test_options[name_index]="$name"
+          server_files "${test_paths[@]}" || rc=1
+        done
+        exit "$rc"
+      fi
+      ;;
     server-affected) affected_tests t packages/server && run_gate server_files "${t[@]}" && affected_green ;;
     server-unit) run_gate server_unit ;;
     server-fast) server_fast ;;

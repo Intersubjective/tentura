@@ -66,6 +66,27 @@ WHERE id = $1 AND cancelled_at IS NULL AND preapproved_at IS NULL
   }
 
   @override
+  Future<bool> carryApproval(String edgeId, String pendingForwardId) async =>
+      await _db.customUpdate(
+        r'''
+UPDATE public.beacon_forward_edge e
+SET preapproved_at = f.preapproved_at,
+    preapproved_by_operation = f.preapproved_by_operation,
+    preapproved_by_grant = f.preapproved_by_grant
+FROM public.phantom_pending_forward f
+WHERE e.id = $1 AND e.cancelled_at IS NULL AND e.preapproved_at IS NULL
+  AND f.id = $2 AND f.beacon_id = e.beacon_id AND f.sender_id = e.sender_id
+  AND f.recipient_id = e.recipient_id AND f.preapproved_at IS NOT NULL
+  AND f.preapproval_consumed_at IS NULL AND f.preapproval_revoked_at IS NULL
+''',
+        variables: [
+          Variable.withString(edgeId),
+          Variable.withString(pendingForwardId),
+        ],
+      ) ==
+      1;
+
+  @override
   Future<bool> revoke(String edgeId) async =>
       await _db.customUpdate(
         '''

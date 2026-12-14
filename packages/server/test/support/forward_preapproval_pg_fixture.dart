@@ -100,7 +100,11 @@ WHERE beacon_id = @id AND sender_id = @author AND recipient_id = @user
     return rows.single.toColumnMap();
   }
 
-  Future<void> expectOffer(String user, {required bool admitted}) async {
+  Future<void> expectOffer(
+    String user, {
+    required bool admitted,
+    String admissionActor = grantOwner,
+  }) async {
     final rows = await api.oauth.query(
       '''
 SELECT o.status, coalesce(p.room_access = @admitted, false) AS admitted,
@@ -122,7 +126,7 @@ WHERE o.beacon_id = @id AND o.user_id = @user
       if (admitted) ...[
         grantOwner,
         CoordinationResponseType.useful.smallintValue,
-        grantOwner,
+        admissionActor,
         HelpOfferAdmissionAction.accept.smallintValue,
       ] else ...[
         null,

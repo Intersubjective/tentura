@@ -111,6 +111,13 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String mergeId,
   });
 
+  /// Under the sender scope, take the admission locks before the delivery
+  /// row lock if this claim carries a pre-approval.
+  Future<bool> lockPreapprovedRequest(
+    OwnerGraphScope scope,
+    PhantomForwardClaim claim,
+  );
+
   /// Locks the recipient FK parent before delivery locks rows erasure can change.
   Future<void> lockDeliveryRecipient(
     OwnerGraphScope scope,

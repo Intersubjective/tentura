@@ -29,6 +29,7 @@ const erasureAnchorScenario = 'erasure_anchor_set_null_vs_cursor';
 const mixedAnchorErasureScenario = 'request_pin_and_author_unpin_vs_erasure';
 
 bool isMixedAnchorErasure(Scenario scenario) =>
+    {scenario.first.path, scenario.second.path}.contains('anchor batch') &&
     {scenario.first.checkpoint, scenario.second.checkpoint}.containsAll({
       LockStepHook.anchorAfterCursor,
       LockStepHook.erasureAfterHierarchy,

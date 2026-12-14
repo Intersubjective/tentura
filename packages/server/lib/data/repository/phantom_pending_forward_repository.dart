@@ -9,6 +9,8 @@ import 'package:tentura_server/domain/port/phantom_pending_forward_repository_po
 
 import '../database/tentura_db.dart';
 import 'attention_dispatch_repository.dart';
+import 'beacon_hierarchy_repository.dart';
+import 'closure_repository.dart';
 import 'forward_parent_chain_lock.dart';
 import 'owner_graph_unit_of_work.dart';
 
@@ -414,6 +416,33 @@ ORDER BY created_at, id
     parentForwardEdgeId: row.readNullable<String>('parent_forward_edge_id'),
     mergeId: row.readNullable<String>('merge_id'),
   );
+
+  @override
+  Future<bool> lockPreapprovedRequest(
+    OwnerGraphScope scope,
+    PhantomForwardClaim claim,
+  ) async {
+    requireOwnerGraphScope(_database, scope, claim.senderId);
+    // The owner scope serializes upgrades. A claim can have been upgraded
+    // since the worker fetched it, so do not rely on the queued snapshot.
+    final approval = await _database
+        .customSelect(
+          r'''
+SELECT id FROM public.phantom_pending_forward
+WHERE id = $1 AND sender_id = $2 AND beacon_id = $3 AND preapproved_at IS NOT NULL
+''',
+          variables: [
+            Variable.withString(claim.id),
+            Variable.withString(claim.senderId),
+            Variable.withString(claim.beaconId),
+          ],
+        )
+        .getSingleOrNull();
+    if (approval == null) return false;
+    await BeaconHierarchyRepository(_database).lockMutationScope();
+    await ClosureRepository(_database).lockRequest(claim.beaconId);
+    return true;
+  }
 
   @override
   Future<void> lockDeliveryRecipient(

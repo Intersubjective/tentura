@@ -83,6 +83,7 @@ final class AdmissionOperation {
     required AttentionTransaction transaction,
     required Future<AttentionDispatchIntent> Function() attention,
     AuthorInvite? invite,
+    bool preapprovedShare = false,
   }) async {
     final beaconId = beacon.id;
 
@@ -117,6 +118,7 @@ final class AdmissionOperation {
       beaconId: beaconId,
       offerUserId: helperId,
       confirmingAuthorId: confirmingAuthorId,
+      preapprovedShare: preapprovedShare,
       actorUserId: actorId,
     );
 

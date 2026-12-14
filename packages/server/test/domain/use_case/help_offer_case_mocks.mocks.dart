@@ -1342,6 +1342,7 @@ class MockCoordinationRepositoryPort extends _i1.Mock
     required String? offerUserId,
     required String? confirmingAuthorId,
     required String? actorUserId,
+    bool? preapprovedShare = false,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#acceptHelpOffer, [], {
@@ -1349,6 +1350,7 @@ class MockCoordinationRepositoryPort extends _i1.Mock
               #offerUserId: offerUserId,
               #confirmingAuthorId: confirmingAuthorId,
               #actorUserId: actorUserId,
+              #preapprovedShare: preapprovedShare,
             }),
             returnValue:
                 _i3.Future<

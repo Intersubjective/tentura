@@ -490,13 +490,6 @@ final class CoordinationCase extends UseCaseBase {
           allowRemoved: true,
         );
         final beacon = prepared.beacon;
-        if (prepared.offer.isBackup &&
-            beacon.status == BeaconStatus.enoughHelp) {
-          throw HelpOfferCoordinationException(
-            coordinationCode:
-                HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
-          );
-        }
         // Both admission outcomes must still hold. An acknowledged helper
         // who lost Discussion access can need readmission, not a retry no-op.
         if (!prepared.removed &&

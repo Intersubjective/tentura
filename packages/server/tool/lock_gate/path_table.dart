@@ -54,6 +54,7 @@ List<String> pathPoints(String path) => switch (path) {
     LockStepHook.anchorAfterScopeWait,
     LockStepHook.anchorAfterCursor,
   ],
+  'field arrange apply' => const [LockStepHook.anchorAfterCursor],
   'tag ops' => const [
     LockStepHook.tagAfterScope,
     LockStepHook.tagRestoreBeforeMemberFk,
@@ -159,6 +160,7 @@ const _preapprovalLocks = <LockStep>[
 // under the owner scope. "when" records branch-specific acquisitions in their
 // transaction order, including mutually exclusive contact and merge writes.
 const pathTable = <String, List<LockStep>>{
+  'offer help': _preapprovalLocks,
   'pre-approval set': _preapprovalLocks,
   'pre-approval revoke': _preapprovalLocks,
   'anchor batch': [
@@ -266,12 +268,16 @@ const pathTable = <String, List<LockStep>>{
   ],
   'delivery': [
     _sender,
+    (ResourceKind.post, 'hierarchy', 'pre-approved delivery'),
+    (ResourceKind.request, 'Request closure lock', 'pre-approved delivery'),
     (ResourceKind.post, 'delivery advisory lock for forwarded Request', null),
     (ResourceKind.request, 'forwarded Request row', null),
     (ResourceKind.user, 'pending forward recipient', 'recipient still exists'),
     _chain,
     (ResourceKind.request, 'pending forward row', null),
+    (ResourceKind.request, 'forward edge', 'pre-approved delivery'),
     _forwardTrust,
+    (ResourceKind.request, 'help offer rows', 'pre-approved delivery'),
   ],
   'tie creation': [
     _tieOwners,

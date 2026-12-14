@@ -142,6 +142,7 @@ class CoordinationRepository implements CoordinationRepositoryPort {
     required String offerUserId,
     required String confirmingAuthorId,
     required String actorUserId,
+    bool preapprovedShare = false,
   }) => _database.withMutatingUser(actorUserId, () async {
     await _upsertResponseRaw(
       beaconId: beaconId,
@@ -160,7 +161,7 @@ class CoordinationRepository implements CoordinationRepositoryPort {
       _database,
       beaconId: beaconId,
       offerUserId: offerUserId,
-      actorUserId: confirmingAuthorId,
+      actorUserId: preapprovedShare ? actorUserId : confirmingAuthorId,
       action: HelpOfferAdmissionAction.accept,
     );
     return _snapshotAfterAdmissionAction(beaconId);

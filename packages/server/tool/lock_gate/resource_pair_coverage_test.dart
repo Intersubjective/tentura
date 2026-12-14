@@ -157,12 +157,16 @@ const _sequences = <String, List<_Lock>>{
   ],
   'delivery': [
     _sender,
+    ('Post', 'hierarchy', 'pre-approved delivery'),
+    ('Request', 'Request closure lock', 'pre-approved delivery'),
     ('Post', 'delivery advisory lock for forwarded Request', null),
     ('Request', 'forwarded Request row', null),
     ('user', 'pending forward recipient', 'recipient still exists'),
     _chain,
     ('Request', 'pending forward row', null),
+    ('Request', 'forward edge', 'pre-approved delivery'),
     _forwardTrust,
+    ('Request', 'help offer rows', 'pre-approved delivery'),
   ],
   'tie creation': [
     _tieOwners,
@@ -384,6 +388,33 @@ void main() {
   );
 
   group('Write paths and their ordered locks', () {
+    test(
+      'Request offer pre-approval: offer help always locks the hierarchy, Request, edge and offers in order',
+      () async {
+        final paths = (await _readPaths()).where(
+          (path) => path['name'] == 'offer help',
+        );
+        expect(paths, hasLength(1), reason: 'Missing Request offer path');
+        final locks = _locks(paths.single);
+        expect(
+          [
+            for (final lock in locks)
+              if (lock['kind'] == 'Post' || lock['kind'] == 'Request')
+                (lock['kind'], lock['target'], lock['when']),
+          ],
+          orderedEquals([
+            ('Post', 'hierarchy', null),
+            ('Request', 'Request closure lock', null),
+            ('Request', 'forwarded Request row', null),
+            ('Request', 'forward edge', null),
+            ('Request', 'help offer rows', null),
+          ]),
+          reason:
+              'These locks must not depend on a budded invite or an earlier approval read',
+        );
+      },
+    );
+
     for (final action in ['set', 'revoke']) {
       test(
         'pre-approval $action locks the hierarchy, Request, edge and offers in order',

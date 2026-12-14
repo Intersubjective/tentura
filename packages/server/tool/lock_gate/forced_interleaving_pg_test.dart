@@ -7,13 +7,21 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:postgres/postgres.dart';
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/data/database/postgres_observation.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
+import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
+import '../../test/support/session_database_di_harness.dart';
+import 'collision_fixture.dart';
 import 'matrix_cli_test_support.dart';
 import 'matrix_invitation_pg_test_support.dart';
 import 'mixed_anchor_erasure_pg_test_support.dart';
 import 'path_table.dart';
+import 'scenario_actions.dart';
+import 'scenario_registry.dart' as registry;
 
 const _tag = (path: 'tag ops', point: LockStepHook.tagAfterScope);
 const _restore = (
@@ -575,6 +583,39 @@ Future<int> _committedMemberships(Connection db) async =>
 
 void main() {
   mixedAnchorErasureTests();
+
+  group('Request offer pre-approval', () {
+    for (final writer in ['pre-approval set', 'pre-approval revoke']) {
+      for (final pauseOffer in [true, false]) {
+        final paused = pauseOffer ? 'offer help' : writer;
+        final winner = pauseOffer ? writer : 'offer help';
+        test(
+          '$winner commits while $paused is paused before its locks',
+          () async {
+            final matches = registry.scenarios.values.where(
+              (scenario) =>
+                  scenario.first.path == paused &&
+                  scenario.second.path == winner,
+            );
+            expect(
+              matches,
+              isNotEmpty,
+              reason: 'Missing collision: $paused vs $winner',
+            );
+            await _withFixture(['fixture'], (db, database, _) async {
+              await _raceOffer(
+                db,
+                database,
+                matches.first,
+                pauseOffer: pauseOffer,
+                revoke: writer == 'pre-approval revoke',
+              );
+            });
+          },
+        );
+      }
+    }
+  });
 
   setUpAll(() async {
     await _withFixture(['fixture'], (connection, _, _) async {
@@ -1898,4 +1939,123 @@ WHERE j.id = @job AND p.id = @phantom
       });
     },
   );
+}
+
+/// The usual matrix releases both callers together. Here the second operation
+/// must commit before the first gets to take even its hierarchy lock.
+final class _OfferTransaction implements PostgresObservation {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  final attempts = <Object?>[];
+
+  @override
+  void acquiredBackend(String? pid) {}
+
+  @override
+  Future<void> transactionStarted() async {
+    if (!started.isCompleted) started.complete();
+    await release.future;
+  }
+
+  @override
+  void transactionEnded(Object? retryGroup, Object? error) =>
+      attempts.add(error);
+}
+
+Future<void> _raceOffer(
+  Connection db,
+  String database,
+  registry.Scenario scenario, {
+  required bool pauseOffer,
+  required bool revoke,
+}) async {
+  final endpoint = CollisionFixtureStore.endpoint(database);
+  try {
+    await configureSessionDatabaseTestGraph(
+      Env(
+        environment: 'dev',
+        serverUri: Uri.parse('http://127.0.0.1:2080'),
+        publicOrigin: 'http://127.0.0.1:2080',
+        publicKey: Env.kJwtPublicKey,
+        privateKey: Env.kJwtPrivateKey,
+        contactMatchHmacKeys: '1:lock-gate-contacts',
+        workersCount: 1,
+        pgHost: endpoint.host,
+        pgPort: endpoint.port,
+        pgDatabase: database,
+        pgUsername: endpoint.username,
+        pgPassword: endpoint.password,
+        maxConnectionCount: 4,
+        constellationDbMaxConcurrent: 4,
+        printEnv: false,
+        isDebugModeOn: false,
+      ),
+    );
+    final (first, second, _) = await prepareActions(db, scenario);
+    // Read through the independent fixture connection: only committed effects
+    // count. Joining the append-only events also detects duplicate admissions.
+    Future<List<Object?>> state() async => (await db.execute('''
+SELECT e.preapproved_at IS NOT NULL, e.preapproval_consumed_at IS NOT NULL,
+       e.preapproval_revoked_at IS NOT NULL, o.status,
+       coalesce(p.room_access = ${RoomAccessBits.admitted}, false), a.action
+FROM public.beacon b
+JOIN public.beacon_forward_edge e ON e.beacon_id = b.id AND e.sender_id = b.user_id
+JOIN public."user" u ON u.id = e.recipient_id AND u.display_name = 'Casey'
+LEFT JOIN public.beacon_help_offer o ON o.beacon_id = b.id AND o.user_id = u.id
+LEFT JOIN public.beacon_participant p ON p.beacon_id = b.id AND p.user_id = u.id
+LEFT JOIN public.beacon_help_offer_admission_event a
+  ON a.beacon_id = b.id AND a.offer_user_id = u.id
+WHERE b.title = 'Shared Request' AND b.parent_beacon_id IS NULL AND e.cancelled_at IS NULL
+''')).single.toList();
+    expect(await state(), [revoke, false, false, null, false, null]);
+    final paused = _OfferTransaction();
+    final winner = _OfferTransaction()..release.complete();
+    final pending = PostgresObservation.run(paused, first);
+    const limit = Duration(seconds: 10);
+    try {
+      await Future.any([paused.started.future, pending]).timeout(limit);
+      expect(paused.started.isCompleted, isTrue);
+      expect(paused.attempts, isEmpty);
+      await PostgresObservation.run(winner, second).timeout(limit);
+      expect(
+        paused.attempts,
+        isEmpty,
+        reason: 'The first transaction is still held',
+      );
+      if (pauseOffer) {
+        expect(await state(), [true, false, revoke, null, false, null]);
+      } else {
+        expect(await state(), [
+          revoke,
+          revoke,
+          false,
+          0,
+          revoke,
+          revoke ? 1 : null,
+        ]);
+      }
+    } finally {
+      paused.release.complete();
+      await pending.timeout(limit);
+    }
+    for (final caller in [paused, winner]) {
+      expect(caller.attempts, isNotEmpty);
+      expect(
+        caller.attempts,
+        everyElement(isNull),
+        reason: 'No rollback, including a retried 40P01',
+      );
+    }
+    final revokedFirst = revoke && pauseOffer;
+    expect(await state(), [
+      true,
+      !revokedFirst,
+      revokedFirst,
+      0,
+      !revokedFirst,
+      revokedFirst ? null : 1,
+    ]);
+  } finally {
+    await getIt.reset();
+  }
 }

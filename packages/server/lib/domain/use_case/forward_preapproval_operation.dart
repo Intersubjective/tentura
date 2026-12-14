@@ -63,8 +63,9 @@ final class ForwardPreapprovalOperation {
     BeaconEntity beacon,
     ForwardBatchCreateResult batch,
     AgentOperationKey? operation,
-    AttentionTransaction transaction,
-  ) async {
+    AttentionTransaction transaction, {
+    String? pendingForwardId,
+  }) async {
     // INSERT already owns the new rows. Lock every re-share before offers.
     for (final id in batch.alreadyForwardedEdgeIds.values) {
       await lockEdge(id);
@@ -75,9 +76,10 @@ final class ForwardPreapprovalOperation {
     };
     final approved = <String, String>{};
     for (final edge in edges.entries) {
-      if (await _repository.approve(edge.value, operation)) {
-        approved[edge.key] = edge.value;
-      }
+      final changed = pendingForwardId == null
+          ? await _repository.approve(edge.value, operation)
+          : await _repository.carryApproval(edge.value, pendingForwardId);
+      if (changed) approved[edge.key] = edge.value;
     }
     final offers = <String, String>{};
     for (final user in approved.keys) {
@@ -125,6 +127,7 @@ final class ForwardPreapprovalOperation {
       beacon: beacon,
       helperId: helperId,
       confirmingAuthorId: beacon.author.id,
+      preapprovedShare: true,
       actorId: actorId,
       transaction: transaction,
       attention: () => _intents.offerAccepted(

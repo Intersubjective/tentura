@@ -31,6 +31,7 @@ import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dar
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
@@ -101,7 +102,14 @@ WHERE owner_id = @owner AND display_name = @name
 ''',
     {'owner': owner, 'name': '$ownerName contact $number'},
   );
-  final phantom = await contact(workingMerge && firstChecksJoining ? 2 : 1);
+  // Contact 1 carries a pending Request, so its acceptance defers reciprocal
+  // votes until merge. Race the immediate trust write on a clean contact,
+  // keeping competing link actions on that same invitation.
+  final immediateInvite =
+      paths.contains('invite accept') && !inviteLedger && !delivery && !unmerge;
+  final phantom = await contact(
+    immediateInvite || (workingMerge && firstChecksJoining) ? 2 : 1,
+  );
   var request = await _id(
     db,
     "SELECT id FROM public.beacon WHERE title = 'Shared Request'",
@@ -148,6 +156,12 @@ VALUES (@edge, @request, @author, @recipient)
       addresseeName: 'Fixture joiner',
       beaconId: request,
     )).id;
+  } else if (immediateInvite) {
+    invitation = await phantoms.saveInvite(
+      ownerId: owner,
+      id: phantom,
+      rotate: false,
+    );
   } else if ((delivery || unmerge) &&
       (scenario.first.path == 'invite accept' ||
           scenario.first.path == 'signup')) {
@@ -186,7 +200,6 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
       clientOpId: 'fixture-tag',
     )).id;
   }
-  late final String previewToken;
   late final String grantId;
   if (arranging) {
     await getIt<PeopleTagsCase>().applyMembers(
@@ -201,10 +214,6 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
         },
       ],
     );
-    previewToken = (await getIt<FieldArrangeCase>().preview(
-      viewerId: owner,
-      groups: [(tagId: tag, personIds: null)],
-    )).previewToken;
     await db.execute('''
 INSERT INTO public.agent_client (id, kind, verified)
 VALUES ('https://agent.example.test/layout', 'cimd', true)
@@ -448,6 +457,14 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       ],
     );
   }
+  // The token covers all live pins, including the erasure fixture above.
+  late final String previewToken;
+  if (arranging) {
+    previewToken = (await getIt<FieldArrangeCase>().preview(
+      viewerId: owner,
+      groups: [(tagId: tag, personIds: null)],
+    )).previewToken;
+  }
   final invitePair = [owner, peer]..sort();
   var inviteLedgerWrite = 0;
   final author = users['Avery']!;
@@ -475,6 +492,10 @@ RETURNING id
   }
 
   ScenarioAction bind(ScenarioSide side, String op) => switch (side.path) {
+    'offer help' => () => getIt<HelpOfferCase>().offerHelp(
+      beaconId: request,
+      userId: peer,
+    ),
     'pre-approval set' => () async {
       await getIt<ForwardCase>().forward(
         senderId: author,
