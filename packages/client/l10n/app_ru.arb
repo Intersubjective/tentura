@@ -2874,7 +2874,7 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkOpenChat": "Открыть чат",
+  "myWorkOpenChat": "Открыть обсуждение",
   "myWorkViewOffer": "Посмотреть предложение",
   "myWorkOfferSentWaiting": "Предложение отправлено · Ожидается ответ от {name}",
   "myWorkEditedAgo": "Изменено {age}",
@@ -2930,7 +2930,7 @@
   "@myWorkEmptyActiveCreateCta": {
     "context": "MyWorkScreen"
   },
-  "myWorkEmptyBrowsePosts": "Посмотреть публикации",
+  "myWorkEmptyBrowsePosts": "Посмотреть посты",
   "myWorkEmptyDraftsShortcut": "Черновики ({count})",
   "@myWorkEmptyDraftsShortcut": {
     "context": "MyWorkScreen",
