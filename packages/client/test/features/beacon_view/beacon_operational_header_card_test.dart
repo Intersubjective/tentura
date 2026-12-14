@@ -70,7 +70,6 @@ Future<void> _pumpHeaderCard(
   VoidCallback? onOfferHelp,
   VoidCallback? onEditHelpOffer,
   VoidCallback? onOpenPinnedFacts,
-  VoidCallback? onForward,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -89,7 +88,6 @@ Future<void> _pumpHeaderCard(
               onOfferHelp: onOfferHelp,
               onEditHelpOffer: onEditHelpOffer,
               onOpenPinnedFacts: onOpenPinnedFacts,
-              onForward: onForward,
             ),
           ),
         ),
@@ -427,7 +425,7 @@ void main() {
       );
     });
 
-    testWidgets('idle open author has no HUD ACT when onForward is absent', (
+    testWidgets('idle open author has no HUD action in the rail', (
       tester,
     ) async {
       final state = BeaconViewState(
@@ -446,32 +444,31 @@ void main() {
       expect(find.text('Update status'), findsNothing);
     });
 
-    testWidgets('idle open author shows Forward as the sole filled CTA', (
-      tester,
-    ) async {
-      final state = BeaconViewState(
-        beacon: _openAuthorBeacon(),
-        myProfile: authorProfile,
-        load: BeaconViewLoad.ready,
-      );
-
-      var forwardTaps = 0;
-      await _pumpHeaderCard(
+    testWidgets(
+      'idle open author has no filled action in the rail even when forwarding is allowed',
+      (
         tester,
-        state: state,
-        onAuthorHudAction: (_) {},
-        onForward: () => forwardTaps++,
-      );
+      ) async {
+        final state = BeaconViewState(
+          beacon: _openAuthorBeacon(),
+          myProfile: authorProfile,
+          load: BeaconViewLoad.ready,
+        );
 
-      final forwardBtn = find.widgetWithText(FilledButton, 'Forward');
-      expect(forwardBtn, findsOneWidget);
+        await _pumpHeaderCard(
+          tester,
+          state: state,
+          onAuthorHudAction: (_) {},
+        );
 
-      await tester.tap(forwardBtn);
-      expect(forwardTaps, 1);
-    });
+        expect(state.beacon.viewerCanForward, isTrue);
+        expect(find.text('Forward'), findsNothing);
+        expect(find.byType(FilledButton), findsNothing);
+      },
+    );
 
     testWidgets(
-      'Forward shows as a secondary CTA alongside the primary author action',
+      'Review offers stays in the rail without duplicating Forward',
       (tester) async {
         final state = BeaconViewState(
           beacon: _openAuthorBeacon(),
@@ -491,11 +488,11 @@ void main() {
           tester,
           state: state,
           onAuthorHudAction: (_) {},
-          onForward: () {},
         );
 
         expect(find.text('Review offers'), findsOneWidget);
-        expect(find.widgetWithText(OutlinedButton, 'Forward'), findsOneWidget);
+        expect(state.beacon.viewerCanForward, isTrue);
+        expect(find.text('Forward'), findsNothing);
       },
     );
 
@@ -512,7 +509,6 @@ void main() {
         tester,
         state: state,
         onAuthorHudAction: (_) {},
-        onForward: () {},
       );
 
       expect(find.text('Forward'), findsNothing);
@@ -585,8 +581,7 @@ void main() {
     );
 
     testWidgets(
-      'enoughHelp helper shows Forward alongside the backup offer primary '
-      'when onForward is provided',
+      'a helper allowed to forward sees only the backup offer action in the rail',
       (tester) async {
         const viewer = Profile(id: 'uViewer', displayName: 'Viewer');
         final state = BeaconViewState(
@@ -599,14 +594,14 @@ void main() {
           tester,
           state: state,
           onOfferHelp: () {},
-          onForward: () {},
         );
 
         expect(
           find.widgetWithText(FilledButton, 'Offer as backup'),
           findsOneWidget,
         );
-        expect(find.widgetWithText(OutlinedButton, 'Forward'), findsOneWidget);
+        expect(state.beacon.viewerCanForward, isTrue);
+        expect(find.text('Forward'), findsNothing);
       },
     );
   });

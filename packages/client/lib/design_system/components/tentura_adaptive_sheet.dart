@@ -38,6 +38,7 @@ import 'tentura_sheet_snack_bar_host.dart';
 Future<T?> showTenturaAdaptiveSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  RouteSettings? routeSettings,
   bool isScrollControlled = true,
   bool showDragHandle = true,
   bool useRootNavigator = false,
@@ -59,6 +60,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
     final localizations = MaterialLocalizations.of(context);
     result = await navigator.push<T>(
       TenturaModalBottomSheetRoute<T>(
+        settings: routeSettings,
         builder: (sheetContext) => _AbsorbTapsWhileClosing(
           child: _EscapeDismissesSheet(
             child: builder(sheetContext),
@@ -83,6 +85,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
     );
   } else {
     result = await showDialog<T>(
+      routeSettings: routeSettings,
       context: context,
       useRootNavigator: useRootNavigator,
       barrierDismissible: isDismissible,

@@ -482,6 +482,11 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   BeaconContextPhase get ownOfferLoad => ownOfferRead.phase;
   BeaconContextPhase get offersLoad => offersRead.phase;
   BeaconContextPhase get closureLoad => closureRead.phase;
+
+  bool get needsFinalCheckRetry =>
+      beacon.status == BeaconStatus.reviewOpen &&
+      (closureLoad == BeaconContextPhase.failed ||
+          closureLoad == BeaconContextPhase.lastGood);
   Object? get offersLoadError => offersRead.error;
 
   bool get membershipLoadedEmpty => membershipRead.isLoadedEmpty;
@@ -599,15 +604,8 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   int get forwardRowCount =>
       viewerTrail.length + pendingPlaceholderForwards.length;
 
-  int? get overviewForwardCount =>
-      forwardsLoaded &&
-          pendingPlaceholderForwards.any(
-            (row) =>
-                row is PendingPlaceholderForward ||
-                beacon.status == BeaconStatus.closed,
-          )
-      ? forwardRowCount
-      : null;
+  /// An unresolved or failed first read is not a zero-recipient result.
+  int? get overviewForwardCount => forwardsLoaded ? forwardRowCount : null;
 
   /// [offer] as its helper card tells it: the "forwarded directly" claim
   /// follows this viewer's forward trail, the same data People › Forwards
@@ -633,16 +631,6 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
         (o) =>
             o.isDirectAuthorForward &&
             (isBeaconMine || o.user.id == myProfile.id),
-      );
-
-  /// Live in the Field but the author has forwarded it to nobody.
-  /// Unknown (forwards not loaded, e.g. the read failed) is not "nobody".
-  bool get isLiveSentToNobody =>
-      _isAuthorsLiveFieldRequest &&
-      forwardsLoaded &&
-      myForwards.isEmpty &&
-      !pendingPlaceholderForwards.any(
-        (row) => row is! LapsedPlaceholderForward,
       );
 
   /// The viewer is "inside" the Request: its author or a member let in
@@ -864,29 +852,44 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   /// Pending author triage only — excludes withdrawn offers, helpers already
   /// coordinated, and helpers already in the room (`roomAccess == admitted`
   /// on the offer row or matching participant; auto-admit / direct forward).
-  int get unansweredHelpOffersCount {
+  int get pendingBackupOfferCount => isBeaconMine
+      ? {
+          for (final offer in helpOffers)
+            if (offer.isBackup &&
+                primaryHelpOfferDecision(offer) == HelpOfferReviewAction.accept)
+              offer.user.id,
+        }.length
+      : 0;
+
+  bool get hasUnansweredOrdinaryOffers =>
+      _unansweredOffers(ordinaryOnly: true).isNotEmpty;
+
+  int get unansweredHelpOffersCount => _unansweredOffers().length;
+
+  Set<String> _unansweredOffers({bool ordinaryOnly = false}) {
     final admittedUserIds = {
       for (final p in roomParticipants)
         if (p.roomAccess == RoomAccessBits.admitted) p.userId,
     };
     return {
       for (final offer in helpOffers)
-        if (isActionablePendingOffer(
-          status: beacon.status,
-          viewerCanAct: isBeaconMine,
-          offer: (
-            backup: offer.isBackup,
-            withdrawn: offer.isWithdrawn,
-            answered: offer.coordinationResponse != null,
-            admitted:
-                offer.roomAccess == RoomAccessBits.admitted ||
-                admittedUserIds.contains(offer.user.id),
-          ),
-          hasPendingBackupDecision:
-              pendingBackupOfferers?.contains(offer.user.id) ?? false,
-        ))
+        if ((!ordinaryOnly || !offer.isBackup) &&
+            isActionablePendingOffer(
+              status: beacon.status,
+              viewerCanAct: isBeaconMine,
+              offer: (
+                backup: offer.isBackup,
+                withdrawn: offer.isWithdrawn,
+                answered: offer.coordinationResponse != null,
+                admitted:
+                    offer.roomAccess == RoomAccessBits.admitted ||
+                    admittedUserIds.contains(offer.user.id),
+              ),
+              hasPendingBackupDecision:
+                  pendingBackupOfferers?.contains(offer.user.id) ?? false,
+            ))
           offer.user.id,
-    }.length;
+    };
   }
 
   int get needCoordinationHelpOffersCount => helpOffers

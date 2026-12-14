@@ -41,7 +41,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
     this.onEditNowLine,
     this.onOpenItemDiscussion,
     this.onOpenPinnedFacts,
-    this.onForward,
+    this.onCloseRequest,
     this.onOpenClosureReview,
     this.showHudRows = true,
     this.offerReviewInOverview = false,
@@ -68,9 +68,7 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
   final VoidCallback? onWatch;
   final VoidCallback? onStopWatching;
 
-  /// Forward CTA — independent of the author/helper primary action; shown
-  /// whenever the beacon allows forward, alongside whatever else is showing.
-  final VoidCallback? onForward;
+  final VoidCallback? onCloseRequest;
 
   /// Switches to the People lens (tab index 1).
   final VoidCallback? onSwitchToPeopleTab;
@@ -95,8 +93,12 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
         ? deriveBeaconHudAuthorActSpec(l10n: l10n, state: state)
         : null;
     final authorSpec =
-        offerReviewInOverview &&
-            derivedAuthorSpec?.action == BeaconHudAuthorAction.reviewOffers
+        (offerReviewInOverview &&
+                derivedAuthorSpec?.action ==
+                    BeaconHudAuthorAction.reviewOffers) ||
+            (onCloseRequest != null &&
+                derivedAuthorSpec?.action ==
+                    BeaconHudAuthorAction.wrapUpForReview)
         ? null
         : derivedAuthorSpec;
     final showPostOriginCard =
@@ -112,7 +114,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
             onOpenClosureReview: onOpenClosureReview,
           )
         : const BeaconHelperHudActions();
-    final showForwardCta = state.beacon.viewerCanForward && onForward != null;
     final hasOtherAction = authorSpec != null || helperActions.hasActions;
 
     return Padding(
@@ -204,7 +205,12 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
             ),
             const SizedBox(height: kBeaconHudRowGap),
           ],
-          if (hasOtherAction || showForwardCta) ...[
+          if (onCloseRequest != null)
+            OutlinedButton(
+              onPressed: onCloseRequest,
+              child: Text(l10n.requestCloseAction),
+            ),
+          if (hasOtherAction) ...[
             const SizedBox(height: 10),
             if (authorSpec != null)
               BeaconHudAuthorActBlock(
@@ -215,15 +221,6 @@ class BeaconOperationalHeaderCard extends StatelessWidget {
               )
             else if (helperActions.hasActions)
               _HudActionStack(actions: helperActions),
-            if (showForwardCta) ...[
-              if (hasOtherAction) const SizedBox(height: kBeaconHudRowGap),
-              BeaconHudActionButton(
-                icon: Icons.send,
-                label: l10n.labelForward,
-                onPressed: onForward,
-                filled: !hasOtherAction && !offerReviewInOverview,
-              ),
-            ],
             const SizedBox(height: 10),
           ],
           Divider(height: 1, color: tt.border),
@@ -292,18 +289,17 @@ class _HudActionRail extends StatelessWidget {
   Widget build(BuildContext context) {
     if (actions.isEmpty) return const SizedBox.shrink();
     final wide = context.windowClass != WindowClass.compact;
+    Widget button(BeaconHudActionSpec spec) => BeaconHudActionButton(
+      icon: spec.icon,
+      label: spec.label,
+      onPressed: spec.onPressed,
+      filled: spec.filled,
+    );
     return Row(
-      // Default cross-axis is center. Avoid stretch: header sits in a sliver with
-      // unbounded height, and stretch would pass infinite extent to children.
       children: [
-        for (var i = 0; i < actions.length; i++) ...[
-          if (i != 0) const SizedBox(width: 8),
-          if (wide)
-            _HudActionButton(spec: actions[i])
-          else
-            Expanded(
-              child: _HudActionButton(spec: actions[i]),
-            ),
+        for (final (index, action) in actions.indexed) ...[
+          if (index != 0) SizedBox(width: context.tt.iconTextGap),
+          if (wide) button(action) else Expanded(child: button(action)),
         ],
       ],
     );
@@ -318,22 +314,6 @@ class _HudActionStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _HudActionRail(actions: actions.primary);
-  }
-}
-
-class _HudActionButton extends StatelessWidget {
-  const _HudActionButton({required this.spec});
-
-  final BeaconHudActionSpec spec;
-
-  @override
-  Widget build(BuildContext context) {
-    return BeaconHudActionButton(
-      icon: spec.icon,
-      label: spec.label,
-      onPressed: spec.onPressed,
-      filled: spec.filled,
-    );
   }
 }
 

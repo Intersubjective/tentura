@@ -10,6 +10,8 @@ import 'package:tentura/domain/entity/help_offer_end.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_lineage_parent_link.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_cubit.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
+import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/beacon_hierarchy_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_child_requests_section.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_hierarchy_parent_link.dart';
@@ -28,6 +30,7 @@ import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
 import 'package:tentura/features/beacon_plan/ui/util/plan_presenter.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_boundary_ticker.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/plan_step_sheet.dart';
+import 'package:tentura/features/beacon_view/ui/util/beacon_closure_readiness.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_lobby_standing.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_plan_people.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_pinned_block.dart';
@@ -367,7 +370,9 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           p.forwardsLoad != c.forwardsLoad ||
           p.myForwards != c.myForwards ||
           p.overviewForwardCount != c.overviewForwardCount ||
-          p.isLiveSentToNobody != c.isLiveSentToNobody ||
+          p.forwardsLoaded != c.forwardsLoaded ||
+          p.closureRead != c.closureRead ||
+          p.displayStatus != c.displayStatus ||
           p.factCards != c.factCards ||
           p.pinnedFactsSeenAt != c.pinnedFactsSeenAt ||
           p.roomParticipants.length != c.roomParticipants.length ||
@@ -402,6 +407,27 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
         final admitted = !state.isRoomAdmissionBlocked;
         final reviewPanel = _offerReviewPanel(context, state, l10n);
 
+        final onForward = state.beacon.viewerCanForward
+            ? () => unawaited(
+                beaconViewOpenForwardThenMaybeNudgeOfferHelp(
+                  context,
+                  beaconViewCubit,
+                  l10n,
+                ),
+              )
+            : null;
+        final close =
+            closeHardGate(state) && closeReviewWindowExpectationKnown(state)
+            ? () => unawaited(
+                beaconViewRunAuthorCloseSheet(
+                  context: context,
+                  cubit: beaconViewCubit,
+                  onOpenPeopleTab: () =>
+                      onSurfaceSelected(BeaconSurface.people),
+                  onOpenGeneralThread: onOpenGeneralThread,
+                ),
+              )
+            : null;
         final authorHudAction = state.isBeaconMine
             ? (BeaconHudAuthorAction action) => unawaited(
                 beaconViewHandleAuthorHudAction(
@@ -419,6 +445,74 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
               )
             : null;
 
+        final operationalCard = SliverToBoxAdapter(
+          child: ColoredBox(
+            color: scheme.surface,
+            child: BeaconOperationalHeaderCard(
+              state: state,
+              showHudRows: false,
+              offerReviewInOverview: reviewPanel != null,
+              onAuthorTap: () =>
+                  screenCubit.showProfile(state.beacon.author.id),
+              onAuthorHudAction: authorHudAction,
+              onOfferHelp: state.canOfferHelp
+                  ? () => _runOfferHelpFlow(context, l10n)
+                  : null,
+              onLeavePostChat: state.isPostOriginParticipant
+                  ? () => unawaited(beaconViewCubit.leavePostChat())
+                  : null,
+              onEditHelpOffer:
+                  !state.isBeaconMine &&
+                      state.isRoomAdmissionBlocked &&
+                      !state.coordinationDeniesRoomAdmission
+                  ? () => unawaited(
+                      beaconViewRunOfferHelpDialog(
+                        context,
+                        beaconViewCubit,
+                        l10n,
+                        edit: true,
+                      ),
+                    )
+                  : null,
+              onWatch:
+                  !state.isBeaconMine &&
+                      !state.isHelpOffered &&
+                      state.inboxStatus == InboxItemStatus.needsMe
+                  ? () => unawaited(beaconViewCubit.moveToWatching())
+                  : null,
+              onStopWatching:
+                  !state.isBeaconMine &&
+                      !state.isHelpOffered &&
+                      state.inboxStatus == InboxItemStatus.watching
+                  ? () => unawaited(beaconViewCubit.stopWatching())
+                  : null,
+              onSwitchToPeopleTab: () => onSurfaceSelected(
+                BeaconSurface.people,
+              ),
+              onOpenClosureReview:
+                  !state.isBeaconMine &&
+                      state.beacon.status == BeaconStatus.reviewOpen &&
+                      state.closureState != null &&
+                      !state.needsFinalCheckRetry
+                  ? () => unawaited(
+                      beaconViewOpenClosureReview(
+                        context.router,
+                        beaconViewCubit,
+                      ),
+                    )
+                  : null,
+              onEditNowLine: _editStepAction(context, state),
+              onOpenPinnedFacts: () => unawaited(
+                showBeaconPinnedFactsSheet(
+                  context,
+                  cubit: beaconViewCubit,
+                ),
+              ),
+              onCloseRequest: close,
+            ),
+          ),
+        );
+
         return CustomScrollView(
           physics: const ClampingScrollPhysics(),
           slivers: [
@@ -432,38 +526,55 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                 ),
                 sliver: SliverToBoxAdapter(child: reviewPanel),
               ),
+            // Keep the visitor's primary action above the longer status card.
+            if (state.canOfferHelp) operationalCard,
             // With the identity header above this surface, the HUD must be
             // reachable even when the remaining viewport is shorter than it.
             SliverToBoxAdapter(
               child: BlocBuilder<BeaconHierarchyCubit, BeaconHierarchyState>(
                 buildWhen: (p, c) =>
                     p.active.items.length != c.active.items.length,
-                builder: (context, hierarchyState) => _withPlan(
-                  context,
-                  state,
-                  (plan) => BeaconHudPinnedBlock(
-                    state: state,
-                    plan: plan,
-                    subrequestCount: admitted
-                        ? hierarchyState.active.items.length
-                        : 0,
-                    onEditStep: _editStepAction(context, state),
-                    offerReviewInOverview: reviewPanel != null,
-                    onReviewAuthorOffers: authorHudAction == null
-                        ? null
-                        : () => authorHudAction(
-                            BeaconHudAuthorAction.reviewOffers,
+                builder: (context, hierarchyState) =>
+                    _withPlan(context, state, (plan) {
+                      final host = context.watch<ThreadHostCubit?>();
+                      final room = host?.roomCubit;
+                      Widget pinned(int batonAsks) => BeaconHudPinnedBlock(
+                        state: state,
+                        plan: plan,
+                        batonAsks: admitted && state.beacon.status.isOpenFamily
+                            ? batonAsks
+                            : 0,
+                        subrequestCount: admitted
+                            ? hierarchyState.active.items.length
+                            : 0,
+                        onEditStep: _editStepAction(context, state),
+                        offerReviewInOverview: reviewPanel != null,
+                        onReviewAuthorOffers: authorHudAction == null
+                            ? null
+                            : () => authorHudAction(
+                                BeaconHudAuthorAction.reviewOffers,
+                              ),
+                        onOpenTeam: () =>
+                            onSurfaceSelected(BeaconSurface.people),
+                        onOpenSubrequests: () => _scrollTo(_subrequestsKey),
+                        onOpenFacts: () => unawaited(
+                          showBeaconPinnedFactsSheet(
+                            context,
+                            cubit: beaconViewCubit,
                           ),
-                    onOpenTeam: () => onSurfaceSelected(BeaconSurface.people),
-                    onOpenSubrequests: () => _scrollTo(_subrequestsKey),
-                    onOpenFacts: () => unawaited(
-                      showBeaconPinnedFactsSheet(
-                        context,
-                        cubit: beaconViewCubit,
-                      ),
-                    ),
-                  ),
-                ),
+                        ),
+                        onForward: onForward,
+                        onRetryFinalCheck: () =>
+                            unawaited(beaconViewCubit.refreshClosureState()),
+                      );
+                      return room == null
+                          ? pinned(host?.outstandingBatonAsks ?? 0)
+                          : BlocSelector<RoomCubit, RoomState, int>(
+                              bloc: room,
+                              selector: (state) => state.outstandingBatonAsks,
+                              builder: (_, count) => pinned(count),
+                            );
+                    }),
               ),
             ),
             BlocBuilder<BeaconHierarchyCubit, BeaconHierarchyState>(
@@ -516,80 +627,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: ColoredBox(
-                color: scheme.surface,
-                child: BeaconOperationalHeaderCard(
-                  state: state,
-                  showHudRows: false,
-                  offerReviewInOverview: reviewPanel != null,
-                  onAuthorTap: () =>
-                      screenCubit.showProfile(state.beacon.author.id),
-                  onAuthorHudAction: authorHudAction,
-                  onOfferHelp: state.canOfferHelp
-                      ? () => _runOfferHelpFlow(context, l10n)
-                      : null,
-                  onLeavePostChat: state.isPostOriginParticipant
-                      ? () => unawaited(beaconViewCubit.leavePostChat())
-                      : null,
-                  onEditHelpOffer:
-                      !state.isBeaconMine &&
-                          state.isRoomAdmissionBlocked &&
-                          !state.coordinationDeniesRoomAdmission
-                      ? () => unawaited(
-                          beaconViewRunOfferHelpDialog(
-                            context,
-                            beaconViewCubit,
-                            l10n,
-                            edit: true,
-                          ),
-                        )
-                      : null,
-                  onWatch:
-                      !state.isBeaconMine &&
-                          !state.isHelpOffered &&
-                          state.inboxStatus == InboxItemStatus.needsMe
-                      ? () => unawaited(beaconViewCubit.moveToWatching())
-                      : null,
-                  onStopWatching:
-                      !state.isBeaconMine &&
-                          !state.isHelpOffered &&
-                          state.inboxStatus == InboxItemStatus.watching
-                      ? () => unawaited(beaconViewCubit.stopWatching())
-                      : null,
-                  onSwitchToPeopleTab: () => onSurfaceSelected(
-                    BeaconSurface.people,
-                  ),
-                  onOpenClosureReview:
-                      !state.isBeaconMine &&
-                          state.beacon.status == BeaconStatus.reviewOpen &&
-                          state.closureState != null
-                      ? () => unawaited(
-                          beaconViewOpenClosureReview(
-                            context.router,
-                            beaconViewCubit,
-                          ),
-                        )
-                      : null,
-                  onEditNowLine: _editStepAction(context, state),
-                  onOpenPinnedFacts: () => unawaited(
-                    showBeaconPinnedFactsSheet(
-                      context,
-                      cubit: beaconViewCubit,
-                    ),
-                  ),
-                  onForward: state.beacon.viewerCanForward
-                      ? () => unawaited(
-                          beaconViewOpenForwardThenMaybeNudgeOfferHelp(
-                            context,
-                            beaconViewCubit,
-                            l10n,
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-            ),
+            if (!state.canOfferHelp) operationalCard,
             if (state.myDeclinedHelpOffer case final declined?)
               SliverPadding(
                 padding: EdgeInsets.symmetric(
@@ -601,44 +639,6 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                     canOfferAgain:
                         state.beacon.status.isOpenFamily &&
                         state.beacon.allowsNewHelpOfferAsNonAuthor,
-                  ),
-                ),
-              ),
-            if (state.overviewForwardCount case final count?)
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.screenHPadding,
-                ).copyWith(top: tt.cardGap),
-                sliver: SliverToBoxAdapter(
-                  child: TenturaMetaText(
-                    '${l10n.labelForwards} ($count)',
-                  ),
-                ),
-              )
-            // Made live without sending — say it reached nobody.
-            else if (state.isLiveSentToNobody)
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.screenHPadding,
-                ).copyWith(top: tt.cardGap),
-                // The line is an action: tapping it opens Forward.
-                sliver: SliverToBoxAdapter(
-                  child: InkWell(
-                    onTap: state.beacon.viewerCanForward
-                        ? () => unawaited(
-                            beaconViewOpenForwardThenMaybeNudgeOfferHelp(
-                              context,
-                              beaconViewCubit,
-                              l10n,
-                            ),
-                          )
-                        : null,
-                    child: Text(
-                      l10n.beaconLiveSentToNobodyHint,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
                   ),
                 ),
               ),

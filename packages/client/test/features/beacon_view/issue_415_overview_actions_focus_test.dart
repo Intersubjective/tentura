@@ -6,8 +6,8 @@
 // `Semantics(label: ..., excludeSemantics: true)`, which also hid the
 // button's focus state: no semantics node said it had focus.
 //
-// Spec: Questions is one Tab stop; «We have enough help» and Forward are
-// stops of their own, each putting the focus on its own node.
+// Keep the Questions and author-action focus contract here. Forward focus
+// is covered on the actual Reach row by the browser Overview scenario.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -16,12 +16,12 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_action_button.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_author_act_block.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 
 import '../../support/a11y_tab_walk.dart';
+import 'overview_named_actions_scenario.dart';
 import '../beacon_lobby/fake_lobby_port.dart';
 
 const _before = 'Control before';
@@ -74,11 +74,6 @@ Future<void> _pump(WidgetTester tester, BeaconHudAuthorAction action) async {
                 spec: _spec(l10n, action),
                 onPressed: () {},
               ),
-              BeaconHudActionButton(
-                icon: Icons.send,
-                label: l10n.labelForward,
-                onPressed: () {},
-              ),
               ElevatedButton(onPressed: () {}, child: const Text(_after)),
             ],
           ),
@@ -95,6 +90,7 @@ Future<void> _pump(WidgetTester tester, BeaconHudAuthorAction action) async {
 }
 
 void main() {
+  overviewNamedActionsScenario();
   final l10n = L10nEn();
 
   tearDown(() => GetIt.I.reset());
@@ -105,8 +101,7 @@ void main() {
     BeaconHudAuthorAction.wrapUpForReview,
   ]) {
     testWidgets(
-      '#415 Overview: Questions is one stop, the ${action.name} action and '
-      'Forward each take the browser focus',
+      'Questions and ${action.name} each take focus once in the author controls',
       (tester) async {
         final handle = tester.ensureSemantics();
         await _pump(tester, action);
@@ -116,8 +111,8 @@ void main() {
           before: _before,
           after: _after,
         );
-        // Questions, the author action, Forward, after.
-        expect(stops, hasLength(4), reason: '$stops');
+        // Questions, the author action, after.
+        expect(stops, hasLength(3), reason: '$stops');
         expect(stops[0], contains(l10n.beaconLobbyTitle), reason: '$stops');
         expect(
           stops.where((s) => s.contains(l10n.beaconLobbyTitle)),
@@ -130,7 +125,7 @@ void main() {
           reason: '$stops',
         );
         expect(stops[1], isNot(contains(l10n.beaconLobbyTitle)));
-        expect(stops[2], contains(l10n.labelForward), reason: '$stops');
+        expect(stops[2], contains(_after), reason: '$stops');
         handle.dispose();
       },
       variant: TargetPlatformVariant.only(TargetPlatform.linux),

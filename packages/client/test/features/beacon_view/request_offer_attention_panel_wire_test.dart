@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_threads_repository.dart';
 import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
@@ -26,6 +28,7 @@ import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/accordion_expansion.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
@@ -36,6 +39,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
+import '../beacon_threads/support/room_body_harness.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
 import 'request_offer_attention_panel_finders.dart';
@@ -58,10 +62,11 @@ final _l10n = lookupL10n(const Locale('en'));
 
 // The read stays pending on the server until a regular V2 decision succeeds;
 // an optimistic edit alone cannot produce the post-decision timestamp.
-class _OfferWire {
-  _OfferWire({
+class RequestOfferWire {
+  RequestOfferWire({
     this.status = BeaconStatus.open,
     this.backup = false,
+    this.baton = false,
     this.asSteward = false,
     this.failFirstDecline = false,
     this.declineGate,
@@ -69,6 +74,7 @@ class _OfferWire {
 
   final BeaconStatus status;
   final bool backup;
+  final bool baton;
   final bool asSteward;
   final bool failFirstDecline;
   final Completer<void>? declineGate;
@@ -120,6 +126,33 @@ class _OfferWire {
       },
   ];
 
+  Map<String, dynamic> get _batonRow => {
+    '__typename': 'v2_RoomMessageRow',
+    'id': 'ladder-ask-message',
+    'beaconId': _requestId,
+    'authorId': author.id,
+    'authorTitle': author.displayName,
+    'body': 'Can you collect the ladder?',
+    'createdAt': _createdAt,
+    'semanticMarker': BeaconRoomSemanticMarker.baton,
+    'authorHasPicture': false,
+    'authorPicHeight': 0,
+    'authorPicWidth': 0,
+    'authorBlurHash': '',
+    'authorImageId': '',
+    'batonDataJson': jsonEncode({
+      'id': 'ladder-ask',
+      'status': 'collecting',
+      'viewerRole': 'candidate',
+      'myResponse': 'waiting',
+      'partnerInvites': <Object>[],
+    }),
+    'attachmentsJson': '[]',
+    'mentions': <String>[],
+    'mentionSpansJson': '[]',
+    'replyToHasAttachments': false,
+  };
+
   Map<String, dynamic> _count(int count) => {
     '__typename': 'beacon_help_offer_aggregate',
     'aggregate': {
@@ -168,8 +201,10 @@ class _OfferWire {
             'active_help_offers': <Object>[],
             'participant_help_offers': <Object>[],
             'admitted_helpers': _helperRows,
-            'help_offers_aggregate': _count(1),
-            'unanswered_help_offers': _count(!_pending || backup ? 0 : 1),
+            'help_offers_aggregate': _count(baton ? 0 : 1),
+            'unanswered_help_offers': _count(
+              !_pending || backup || baton ? 0 : 1,
+            ),
             'admitted_helpers_aggregate': _count(_admitted ? 1 : 0),
           },
         };
@@ -184,46 +219,52 @@ class _OfferWire {
         };
       case 'MyHelpOffer':
         return {'__typename': 'query_root', 'myHelpOffer': null};
+      case 'RoomMessageList' when baton:
+        return {
+          '__typename': 'query_root',
+          'RoomMessageList': [_batonRow],
+        };
       case _offersRead:
         return {
           '__typename': 'query_root',
           'helpOffersWithCoordination': [
-            {
-              '__typename': 'v2_HelpOfferWithCoordinationRow',
-              'beaconId': _requestId,
-              'userId': _offerer.id,
-              'message': _offerMessage,
-              'status': _declined ? 1 : 0,
-              'createdAt': _createdAt,
-              'updatedAt': _updatedAt,
-              'roomAccess': _admitted ? RoomAccessBits.admitted : 0,
-              'responseType': _pending
-                  ? null
-                  : (_admitted
-                            ? CoordinationResponseType.useful
-                            : CoordinationResponseType.notSuitable)
-                        .index,
-              'responseAuthorUserId': _pending ? null : viewer.id,
-              'responseUpdatedAt': _pending ? null : _acceptedAt,
-              'admissionAction': _pending
-                  ? null
-                  : (_admitted
-                            ? HelpOfferAdmissionAction.accept
-                            : HelpOfferAdmissionAction.decline)
-                        .smallintValue,
-              'lastDeclineReason': _declinedReason,
-              'offerKind': backup ? TimelineHelpOffer.offerKindBackup : 0,
-              'stakeState': 0,
-              'isDirectAuthorForward': false,
-              'user': {
-                '__typename': 'v2_user',
-                'id': _offerer.id,
-                'displayName': _offerer.displayName,
-                'description': '',
-                'trusts_viewer': false,
-                'is_mutual_friend': false,
+            if (!baton)
+              {
+                '__typename': 'v2_HelpOfferWithCoordinationRow',
+                'beaconId': _requestId,
+                'userId': _offerer.id,
+                'message': _offerMessage,
+                'status': _declined ? 1 : 0,
+                'createdAt': _createdAt,
+                'updatedAt': _updatedAt,
+                'roomAccess': _admitted ? RoomAccessBits.admitted : 0,
+                'responseType': _pending
+                    ? null
+                    : (_admitted
+                              ? CoordinationResponseType.useful
+                              : CoordinationResponseType.notSuitable)
+                          .index,
+                'responseAuthorUserId': _pending ? null : viewer.id,
+                'responseUpdatedAt': _pending ? null : _acceptedAt,
+                'admissionAction': _pending
+                    ? null
+                    : (_admitted
+                              ? HelpOfferAdmissionAction.accept
+                              : HelpOfferAdmissionAction.decline)
+                          .smallintValue,
+                'lastDeclineReason': _declinedReason,
+                'offerKind': backup ? TimelineHelpOffer.offerKindBackup : 0,
+                'stakeState': 0,
+                'isDirectAuthorForward': false,
+                'user': {
+                  '__typename': 'v2_user',
+                  'id': _offerer.id,
+                  'displayName': _offerer.displayName,
+                  'description': '',
+                  'trusts_viewer': false,
+                  'is_mutual_friend': false,
+                },
               },
-            },
           ],
         };
       case _attentionRead:
@@ -297,7 +338,7 @@ class _OfferWire {
   }
 }
 
-Future<void> _pumpUntil(
+Future<void> pumpUntilRequestWireReady(
   WidgetTester tester,
   bool Function() ready, {
   required String reason,
@@ -309,12 +350,31 @@ Future<void> _pumpUntil(
   await tester.pump();
 }
 
-Future<void> _withRequest(
+/// Keep the fixture's unrelated room services inert; messages come through
+/// the same Ferry query and mapping as a real Discussion open.
+class _WireMessageRoomRepository extends FakeBeaconThreadsRepository {
+  _WireMessageRoomRepository({required super.userId, required this.wire});
+  final BeaconThreadsRepository wire;
+
+  @override
+  Future<List<RoomMessage>> fetchMessages({
+    required String beaconId,
+    String? beforeIso,
+    String? threadItemId,
+  }) => wire.fetchMessages(
+    beaconId: beaconId,
+    beforeIso: beforeIso,
+    threadItemId: threadItemId,
+  );
+}
+
+Future<void> withRequestOfferWire(
   WidgetTester tester,
-  _OfferWire wire,
+  RequestOfferWire wire,
   Future<void> Function(BeaconViewCubit cubit, FakeUiEffectPort effects)
   check, {
   RoomMessage? discussionMessage,
+  Locale locale = const Locale('en'),
 }) => withRemoteWire(
   const {},
   wire.sent,
@@ -337,6 +397,9 @@ Future<void> _withRequest(
           ),
       ],
     );
+    final discussionRepo = wire.baton
+        ? BeaconThreadsRepository(remote, realtime.port)
+        : null;
     final attention = buildAttentionCase(
       repository: AttentionRepository(remote),
       realtimeSyncCase: realtime.case_,
@@ -359,11 +422,12 @@ Future<void> _withRequest(
       await attention.dispose();
       await beacons.dispose();
       await room.dispose();
+      await discussionRepo?.dispose();
       await realtime.port.dispose();
     });
     BeaconViewHarness? mounted;
     try {
-      await _pumpUntil(
+      await pumpUntilRequestWireReady(
         tester,
         () => cubit.state.beaconContextLoaded,
         reason: 'The Request and unrelated context reads must succeed',
@@ -371,7 +435,7 @@ Future<void> _withRequest(
       expect(cubit.state.beacon.id, _requestId);
       expect(cubit.state.beacon.status, wire.status);
       expect(wire.requestsFor(_offersRead), isNotEmpty);
-      final host = discussionMessage == null
+      final host = discussionMessage == null && discussionRepo == null
           ? beaconViewHarnessHost(beaconId: _requestId)
           : ThreadHostCubit(
               beaconId: _requestId,
@@ -387,8 +451,13 @@ Future<void> _withRequest(
                     initialUnreadAnchorAt: initialUnreadAnchorAt,
                     capabilities: capabilities,
                     beaconRoomCase: roomCubitMakeCase(
-                      FakeBeaconThreadsRepository(userId: wire.viewer.id)
-                        ..messages = [discussionMessage],
+                      discussionRepo != null
+                          ? _WireMessageRoomRepository(
+                              userId: wire.viewer.id,
+                              wire: discussionRepo,
+                            )
+                          : (FakeBeaconThreadsRepository(userId: wire.viewer.id)
+                              ..messages = [discussionMessage!]),
                       realtimeSyncCase: realtime.case_,
                     ),
                     coordinationItemRoomSync: CoordinationItemRoomSync(),
@@ -398,13 +467,16 @@ Future<void> _withRequest(
       mounted = await pumpBeaconViewHarness(
         tester,
         size: kBeaconViewHarnessCompact,
+        locale: locale,
         beaconState: cubit.state,
         beaconViewCubit: cubit,
         threadsState: beaconViewHarnessThreadsState(authorId: wire.viewer.id),
         host: host,
         uiEffects: effects,
-        appBuilder: (_, child) =>
-            UiEffectHandler(effects: effects, child: child!),
+        appBuilder: (_, child) => BlocProvider<PresenceCubit>.value(
+          value: RoomBodyHarnessPresenceCubit(),
+          child: UiEffectHandler(effects: effects, child: child!),
+        ),
       );
       await tester.pumpAndSettle();
       await check(cubit, effects);
@@ -437,7 +509,7 @@ Finder get _requestRetry => find.descendant(
   ),
 );
 
-Future<void> _submitDecline(WidgetTester tester, _OfferWire wire) async {
+Future<void> _submitDecline(WidgetTester tester, RequestOfferWire wire) async {
   expect(overviewText(_offerer.displayName), findsOneWidget);
   expect(
     _decline,
@@ -466,7 +538,7 @@ const _declineVariables = {
 Future<void> _waitForDeclinedRead(
   WidgetTester tester,
   BeaconViewCubit cubit,
-) => _pumpUntil(
+) => pumpUntilRequestWireReady(
   tester,
   () => cubit.state.helpOffers.any(
     (offer) =>
@@ -485,9 +557,9 @@ void main() {
   testWidgets(
     'Unavailable backup attention leaves Discussion usable and the offerer visible on Overview',
     (tester) async {
-      final wire = _OfferWire(backup: true)..failAttentionRead = true;
+      final wire = RequestOfferWire(backup: true)..failAttentionRead = true;
       const message = 'The supplies are ready for pickup.';
-      await _withRequest(
+      await withRequestOfferWire(
         tester,
         wire,
         (cubit, _) async {
@@ -556,8 +628,8 @@ void main() {
   testWidgets(
     'Retry restores backup attention without treating the loaded offer roster as failed',
     (tester) async {
-      final wire = _OfferWire(backup: true)..failAttentionRead = true;
-      await _withRequest(tester, wire, (cubit, _) async {
+      final wire = RequestOfferWire(backup: true)..failAttentionRead = true;
+      await withRequestOfferWire(tester, wire, (cubit, _) async {
         expect(_requestRetry, findsOneWidget);
         expect(
           cubit.state.offersLoad,
@@ -569,7 +641,7 @@ void main() {
         wire.failAttentionRead = false;
         await tester.ensureVisible(_requestRetry);
         await tester.tap(_requestRetry);
-        await _pumpUntil(
+        await pumpUntilRequestWireReady(
           tester,
           () =>
               cubit.state.pendingBackupOfferers?.contains(_offerer.id) ?? false,
@@ -590,8 +662,8 @@ void main() {
     (
       tester,
     ) async {
-      final wire = _OfferWire()..failOffersRead = true;
-      await _withRequest(tester, wire, (cubit, _) async {
+      final wire = RequestOfferWire()..failOffersRead = true;
+      await withRequestOfferWire(tester, wire, (cubit, _) async {
         expect(cubit.state.offersLoad, BeaconContextPhase.failed);
         expect(overviewText(_offerer.displayName), findsNothing);
         expect(overviewOfferCount, findsNothing);
@@ -612,7 +684,7 @@ void main() {
         wire.failOffersRead = false;
         await tester.ensureVisible(retry);
         await tester.tap(retry);
-        await _pumpUntil(
+        await pumpUntilRequestWireReady(
           tester,
           () => cubit.state.offersLoad == BeaconContextPhase.loaded,
           reason: 'Retry should reload offers',
@@ -634,14 +706,14 @@ void main() {
   testWidgets('a failed refresh keeps the last loaded offer and its count', (
     tester,
   ) async {
-    final wire = _OfferWire();
-    await _withRequest(tester, wire, (cubit, _) async {
+    final wire = RequestOfferWire();
+    await withRequestOfferWire(tester, wire, (cubit, _) async {
       expect(cubit.state.offersLoad, BeaconContextPhase.loaded);
       expect(cubit.state.helpOffers.single.user.id, _offerer.id);
       final reads = wire.requestsFor(_offersRead).length;
       wire.failOffersRead = true;
       final refresh = cubit.refreshAfterClosureReview();
-      await _pumpUntil(
+      await pumpUntilRequestWireReady(
         tester,
         () => cubit.state.offersLoad == BeaconContextPhase.lastGood,
         reason: 'The refresh should reach the failed offers read',
@@ -665,12 +737,12 @@ void main() {
       (
         tester,
       ) async {
-        final wire = _OfferWire(
+        final wire = RequestOfferWire(
           status: status,
           backup: true,
           asSteward: asSteward,
         );
-        await _withRequest(tester, wire, (cubit, effects) async {
+        await withRequestOfferWire(tester, wire, (cubit, effects) async {
           expect(cubit.state.isBeaconMine, !asSteward);
           expect(cubit.state.isSteward, asSteward);
           expect(cubit.state.offersLoad, BeaconContextPhase.loaded);
@@ -693,7 +765,7 @@ void main() {
           expect(_decline, findsOneWidget);
           await tester.ensureVisible(_accept);
           await tester.tap(_accept);
-          await _pumpUntil(
+          await pumpUntilRequestWireReady(
             tester,
             () => cubit.state.helpOffers.any(
               (offer) =>
@@ -775,8 +847,8 @@ void main() {
   testWidgets('Decline on Overview sends the displayed offer and its reason', (
     tester,
   ) async {
-    final wire = _OfferWire();
-    await _withRequest(tester, wire, (cubit, _) async {
+    final wire = RequestOfferWire();
+    await withRequestOfferWire(tester, wire, (cubit, _) async {
       expect(cubit.state.helpOffers.single.user.id, _offerer.id);
       await _submitDecline(tester, wire);
       await _waitForDeclinedRead(tester, cubit);
@@ -794,8 +866,8 @@ void main() {
     'a failed Decline offers Retry for the same offer and reason and locks both decisions',
     (tester) async {
       final gate = Completer<void>();
-      final wire = _OfferWire(failFirstDecline: true, declineGate: gate);
-      await _withRequest(tester, wire, (cubit, _) async {
+      final wire = RequestOfferWire(failFirstDecline: true, declineGate: gate);
+      await withRequestOfferWire(tester, wire, (cubit, _) async {
         try {
           await _submitDecline(tester, wire);
           final snackBar = find.byType(SnackBar);
@@ -810,7 +882,7 @@ void main() {
                   }.contains(widget.label.toLowerCase()),
             ),
           );
-          await _pumpUntil(
+          await pumpUntilRequestWireReady(
             tester,
             () => retry.evaluate().isNotEmpty,
             reason: 'The first server refusal must show a snackbar with Retry',
@@ -825,7 +897,7 @@ void main() {
             ],
           );
           await tester.tap(retry);
-          await _pumpUntil(
+          await pumpUntilRequestWireReady(
             tester,
             () => wire.requestsFor(_declineOperation).length >= 2,
             reason:

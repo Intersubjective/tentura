@@ -151,7 +151,6 @@ void main() {
       'lib/features/forward/ui/widget/forward_recipient_picker.dart',
       'lib/features/beacon_view/ui/widget/beacon_now_surface.dart',
       'lib/features/beacon_view/ui/util/beacon_hud_derivation.dart',
-      'lib/features/beacon_view/ui/widget/beacon_operational_header_card.dart',
       'lib/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart',
     ];
     for (final f in gatedFiles) {

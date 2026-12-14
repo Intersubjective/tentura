@@ -171,25 +171,17 @@ Widget hudNowRowEditButton({
   required VoidCallback onEdit,
   required String editSemanticLabel,
 }) {
-  final scheme = Theme.of(context).colorScheme;
-  return SizedBox(
-    width: HudMultilineLayout.editColumnWidth,
-    child: Semantics(
+  return TenturaFocusSemantics(
+    builder: (_, focused) => Semantics(
+      container: true,
       button: true,
       label: editSemanticLabel,
+      focused: focused,
+      onTap: onEdit,
+      excludeSemantics: true,
       child: IconButton(
-        visualDensity: VisualDensity.compact,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(
-          minWidth: 36,
-          minHeight: 36,
-        ),
         tooltip: editSemanticLabel,
-        icon: Icon(
-          Icons.edit_outlined,
-          size: 20,
-          color: scheme.onSurfaceVariant,
-        ),
+        icon: Icon(Icons.edit_outlined, color: context.tt.icon),
         onPressed: onEdit,
       ),
     ),

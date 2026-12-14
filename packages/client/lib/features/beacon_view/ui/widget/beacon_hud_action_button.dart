@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/widget/tentura_focus_semantics.dart';
 
 /// Compact beacon HUD action control (matches operational header rail, e.g. Forward).
 class BeaconHudActionButton extends StatelessWidget {
@@ -78,22 +79,27 @@ class BeaconHudIconActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: Tooltip(
-        message: tooltip,
-        child: OutlinedButton(
-          onPressed: onPressed,
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(44, 40),
-            padding: const EdgeInsets.symmetric(
-              horizontal: TenturaSpacing.row,
-              vertical: TenturaSpacing.row,
+    return TenturaFocusSemantics(
+      builder: (_, focused) => Semantics(
+        button: true,
+        label: tooltip,
+        focused: onPressed == null ? null : focused,
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: Tooltip(
+          message: tooltip,
+          child: OutlinedButton(
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(44, 40),
+              padding: const EdgeInsets.symmetric(
+                horizontal: TenturaSpacing.row,
+                vertical: TenturaSpacing.row,
+              ),
+              visualDensity: VisualDensity.compact,
             ),
-            visualDensity: VisualDensity.compact,
+            child: Icon(icon, size: 16),
           ),
-          child: Icon(icon, size: 16),
         ),
       ),
     );

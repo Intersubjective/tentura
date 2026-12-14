@@ -17,70 +17,69 @@ Future<bool> showBeaconCloseConfirmSheet({
   required VoidCallback onOpenPeople,
   VoidCallback? onResolveRoom,
 }) async {
-  final l10n = L10n.of(context)!;
-  final scheme = Theme.of(context).colorScheme;
-  // Every check passes: the sheet reads as ready even when the readiness is
-  // still «waiting for review», with no warning and no «anyway» (#474).
-  final r = summary.allChecksPass
-      ? BeaconClosureReadiness.readyToClose
-      : summary.readiness;
-  // Fewer than three committed helpers: nobody could vote, so the server
-  // closes at once instead of opening a final check, and the sheet says so
-  // rather than promising an acknowledgement step (#733).
-  final noVote = summary.closesWithoutFinalCheck;
-  final reviewBranch = summary.requiresReviewWindow && !noVote;
-
-  final (title, body, branchPreview) = switch ((r, reviewBranch)) {
-    (BeaconClosureReadiness.readyToClose, true) => (
-      l10n.beaconCloseSheetReadyReviewTitle,
-      l10n.beaconCloseSheetReadyReviewBody,
-      l10n.beaconCloseSheetBranchWrappingUp,
-    ),
-    (BeaconClosureReadiness.readyToClose, false) => (
-      l10n.beaconCloseSheetReadyTitle,
-      noVote
-          ? l10n.beaconCloseSheetNoVoteBody
-          : l10n.beaconCloseSheetReadyImmediateBody,
-      l10n.beaconCloseSheetBranchClosedImmediate,
-    ),
-    (BeaconClosureReadiness.waitingForReview, _) => (
-      l10n.beaconCloseSheetReviewTitle,
-      reviewBranch
-          ? l10n.beaconCloseSheetReviewWrappingUpBody
-          : l10n.beaconCloseSheetReviewBody,
-      reviewBranch
-          ? l10n.beaconCloseSheetBranchWrappingUp
-          : l10n.beaconCloseSheetBranchClosedImmediate,
-    ),
-    (BeaconClosureReadiness.premature, _) => (
-      l10n.beaconCloseSheetPrematureTitle,
-      reviewBranch
-          ? l10n.beaconCloseSheetPrematureReviewBody
-          : l10n.beaconCloseSheetPrematureBody,
-      reviewBranch
-          ? l10n.beaconCloseSheetBranchWrappingUp
-          : l10n.beaconCloseSheetBranchClosedImmediate,
-    ),
-    (BeaconClosureReadiness.blocked, _) => (
-      l10n.beaconCloseSheetBlockedTitle,
-      l10n.beaconCloseSheetBlockedBody,
-      null,
-    ),
-    (BeaconClosureReadiness.notCloseable, _) => (
-      l10n.beaconCloseSheetPrematureTitle,
-      l10n.beaconCloseSheetPrematureBody,
-      reviewBranch
-          ? l10n.beaconCloseSheetBranchWrappingUp
-          : l10n.beaconCloseSheetBranchClosedImmediate,
-    ),
-  };
-
   var confirmed = false;
   await showTenturaAdaptiveSheet<void>(
     context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
+    routeSettings: const RouteSettings(name: 'beacon.close-confirm'),
     builder: (ctx) {
+      final l10n = L10n.of(ctx)!;
+      final scheme = Theme.of(ctx).colorScheme;
+      // Every check passes: the sheet reads as ready even when the readiness is
+      // still «waiting for review», with no warning and no «anyway» (#474).
+      final r = summary.allChecksPass
+          ? BeaconClosureReadiness.readyToClose
+          : summary.readiness;
+      // Fewer than three committed helpers: nobody could vote, so the server
+      // closes at once instead of opening a final check, and the sheet says so
+      // rather than promising an acknowledgement step (#733).
+      final noVote = summary.closesWithoutFinalCheck;
+      final reviewBranch = summary.requiresReviewWindow && !noVote;
+
+      final (title, body, branchPreview) = switch ((r, reviewBranch)) {
+        (BeaconClosureReadiness.readyToClose, true) => (
+          l10n.beaconCloseSheetReadyReviewTitle,
+          l10n.beaconCloseSheetReadyReviewBody,
+          l10n.beaconCloseSheetBranchWrappingUp,
+        ),
+        (BeaconClosureReadiness.readyToClose, false) => (
+          l10n.beaconCloseSheetReadyTitle,
+          noVote
+              ? l10n.beaconCloseSheetNoVoteBody
+              : l10n.beaconCloseSheetReadyImmediateBody,
+          l10n.beaconCloseSheetBranchClosedImmediate,
+        ),
+        (BeaconClosureReadiness.waitingForReview, _) => (
+          l10n.beaconCloseSheetReviewTitle,
+          reviewBranch
+              ? l10n.beaconCloseSheetReviewWrappingUpBody
+              : l10n.beaconCloseSheetReviewBody,
+          reviewBranch
+              ? l10n.beaconCloseSheetBranchWrappingUp
+              : l10n.beaconCloseSheetBranchClosedImmediate,
+        ),
+        (BeaconClosureReadiness.premature, _) => (
+          l10n.beaconCloseSheetPrematureTitle,
+          reviewBranch
+              ? l10n.beaconCloseSheetPrematureReviewBody
+              : l10n.beaconCloseSheetPrematureBody,
+          reviewBranch
+              ? l10n.beaconCloseSheetBranchWrappingUp
+              : l10n.beaconCloseSheetBranchClosedImmediate,
+        ),
+        (BeaconClosureReadiness.blocked, _) => (
+          l10n.beaconCloseSheetBlockedTitle,
+          l10n.beaconCloseSheetBlockedBody,
+          null,
+        ),
+        (BeaconClosureReadiness.notCloseable, _) => (
+          l10n.beaconCloseSheetPrematureTitle,
+          l10n.beaconCloseSheetPrematureBody,
+          reviewBranch
+              ? l10n.beaconCloseSheetBranchWrappingUp
+              : l10n.beaconCloseSheetBranchClosedImmediate,
+        ),
+      };
+
       final tt = ctx.tt;
       // Not ready yet: list the unmet criteria too, not only the met ones,
       // or the sheet reads as all ticks under a warning (#474). Which ones
@@ -160,32 +159,21 @@ Future<bool> showBeaconCloseConfirmSheet({
             actionSpacing: tt.tightGap,
           ),
       ];
-      // Its own node in the semantics tree, named by the title (#474).
+      // The modal owns the spoken name; the visual header must not repeat it.
       return Semantics(
         scopesRoute: true,
         namesRoute: true,
         explicitChildNodes: true,
         label: title,
         child: SafeArea(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              tt.screenHPadding,
-              tt.rowGap,
-              tt.screenHPadding,
-              tt.sectionGap + MediaQuery.paddingOf(ctx).bottom,
+          child: TenturaSheetBody(
+            header: ExcludeSemantics(
+              child: TenturaSheetHeader(title: title, showClose: false),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // The route node above already says the title; read once.
-                ExcludeSemantics(
-                  child: Text(
-                    title,
-                    style: TenturaText.titleSmall(scheme.onSurface),
-                  ),
-                ),
-                SizedBox(height: tt.rowGap),
                 Text(
                   body,
                   style: TenturaText.body(scheme.onSurfaceVariant),

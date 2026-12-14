@@ -54,16 +54,17 @@ const kBeaconViewHarnessCompact = Size(390, 844);
 const kBeaconViewHarnessExpanded = Size(1280, 900);
 
 /// Mirrors the app route scope: start hierarchy reads with the screen.
-BeaconHierarchyCubit createBeaconViewHarnessHierarchyCubit(String beaconId) {
+BeaconHierarchyCubit createBeaconViewHarnessHierarchyCubit(
+  String beaconId, {
+  BeaconHierarchyCapabilities capabilities = const BeaconHierarchyCapabilities(
+    canListChildren: false,
+    canCreateChild: false,
+  ),
+}) {
   final cubit = BeaconHierarchyCubit(
     beaconId: beaconId,
     hierarchyCase: buildBeaconHierarchyCaseForTest(
-      FakeBeaconHierarchyRepositoryPort(
-        capabilities: const BeaconHierarchyCapabilities(
-          canListChildren: false,
-          canCreateChild: false,
-        ),
-      ),
+      FakeBeaconHierarchyRepositoryPort(capabilities: capabilities),
       createCase: buildBeaconCreateCase(
         beacons: _NoopBeaconWritePort(),
         images: _NoopImageRepository(),
@@ -280,9 +281,19 @@ class _HarnessProfileCubit extends Mock implements ProfileCubit {
 }
 
 class _HarnessBeaconViewCubit extends Mock implements BeaconViewCubit {
-  _HarnessBeaconViewCubit(this._state) {
+  _HarnessBeaconViewCubit(this._state, {this.onNextStepSaved}) {
     _controller = StreamController<BeaconViewState>.broadcast();
     _controller.add(_state);
+  }
+
+  final void Function(String?, int?)? onNextStepSaved;
+
+  @override
+  Future<void> refreshBeaconRoomCue({
+    String? savedCurrentLine,
+    int? savedRevision,
+  }) async {
+    onNextStepSaved?.call(savedCurrentLine, savedRevision);
   }
 
   BeaconViewState _state;
@@ -526,10 +537,13 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   BeaconViewHarnessRouter? router,
   ThreadHostCubit? host,
   BeaconViewRoomCubitRecorder? recorder,
+  String? entry,
   String? viewTab,
   String? threadId,
   String? messageId,
   ThreadsCubit? threadsCubit,
+  FakeBeaconThreadsRepository? roomRepo,
+  void Function(String?, int?)? onNextStepSaved,
   BeaconViewCubit? beaconViewCubit,
   BeaconHierarchyCubit? hierarchyCubit,
   Brightness brightness = Brightness.light,
@@ -552,7 +566,9 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   final harnessRecorder = recorder ?? BeaconViewRoomCubitRecorder();
   final harnessHost = host ?? beaconViewHarnessHost(recorder: harnessRecorder);
   final harnessRouter = router ?? BeaconViewHarnessRouter();
-  final beaconCubit = beaconViewCubit ?? _HarnessBeaconViewCubit(beaconState);
+  final beaconCubit =
+      beaconViewCubit ??
+      _HarnessBeaconViewCubit(beaconState, onNextStepSaved: onNextStepSaved);
   final harnessThreadsCubit =
       threadsCubit ??
       _HarnessThreadsCubit(
@@ -562,6 +578,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   BeaconHierarchyCubit? defaultHierarchy;
 
   await registerBeaconViewHarnessGetIt(
+    roomRepo: roomRepo,
     profile: beaconState.myProfile,
     uiEffects: uiEffects,
   );
@@ -587,6 +604,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
 
   final screen = BeaconViewScreen(
     id: beaconState.beacon.id,
+    entry: entry,
     viewTab: viewTab,
     threadId: threadId,
     messageId: messageId,

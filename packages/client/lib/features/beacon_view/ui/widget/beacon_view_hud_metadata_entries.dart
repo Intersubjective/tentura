@@ -31,6 +31,7 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
   bool offerReviewInOverview = false,
   BeaconHudPlanRowsBuilder? planRows,
   bool includeNow = true,
+  String personalHint = '',
 }) {
   final l10n = L10n.of(context)!;
   final tt = context.tt;
@@ -106,10 +107,37 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
   final plan = planRows?.call(
     systemOccupiesYou: hasBeaconYouPersonalObligation(input: situationInput),
   );
+  Widget withPersonalHint(Widget? body) {
+    if (personalHint.isEmpty && body != null) return body;
+    final hint = TenturaListRow(
+      title: TenturaStatusText(personalHint),
+      semanticsLabel: l10n.beaconHudYouLabel,
+      inset: TenturaListRowInset.none,
+    );
+    if (body == null) return hint;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [body, hint],
+    );
+  }
+
   final planYou = plan?.you;
   if (planYou != null) {
-    entries.add(planYou);
-  } else if (isBeaconYouRowVisible(input: situationInput)) {
+    entries.add(
+      personalHint.isEmpty
+          ? planYou
+          : BeaconHudMetadataEntry(
+              icon: planYou.icon,
+              semanticsLabel: planYou.semanticsLabel,
+              semanticsValue: planYou.semanticsValue,
+              iconTooltip: planYou.iconTooltip,
+              body: withPersonalHint(planYou.body),
+              trailing: planYou.trailing,
+              onTap: planYou.onTap,
+            ),
+    );
+  } else if (personalHint.isNotEmpty ||
+      isBeaconYouRowVisible(input: situationInput)) {
     final hasAuthorReviewObligation =
         state.isAuthorOrSteward && authorUnreviewedHelpOfferCount > 0;
     final authorForwardCue =
@@ -126,24 +154,29 @@ List<BeaconHudMetadataEntry> buildBeaconViewHudMetadataEntries(
         semanticsValue: hasAuthorReviewObligation
             ? l10n.beaconHudYouAuthorReview(authorUnreviewedHelpOfferCount)
             : null,
-        body: authorForwardCue
-            ? TenturaStatusText(
-                beaconHudYouLine(l10n, state),
-                maxLines: null,
-                overflow: TextOverflow.visible,
-              )
-            : BeaconYouResponsibilityLine(
-                beacon: beacon,
-                responsibility: youResponsibility,
-                isAuthorOrSteward: state.isAuthorOrSteward,
-                tableRowWidth: rowWidth,
-                showNewBadges: false,
-                viewerUserId: viewerId,
-                openBlocker: openBlocker,
-                phaseResult: phaseResult,
-                isAwaitingAuthorReview: isAwaitingAuthorReview,
-                authorUnreviewedHelpOfferCount: authorUnreviewedHelpOfferCount,
-              ),
+        body: withPersonalHint(
+          !isBeaconYouRowVisible(input: situationInput)
+              ? null
+              : authorForwardCue
+              ? TenturaStatusText(
+                  beaconHudYouLine(l10n, state),
+                  maxLines: null,
+                  overflow: TextOverflow.visible,
+                )
+              : BeaconYouResponsibilityLine(
+                  beacon: beacon,
+                  responsibility: youResponsibility,
+                  isAuthorOrSteward: state.isAuthorOrSteward,
+                  tableRowWidth: rowWidth,
+                  showNewBadges: false,
+                  viewerUserId: viewerId,
+                  openBlocker: openBlocker,
+                  phaseResult: phaseResult,
+                  isAwaitingAuthorReview: isAwaitingAuthorReview,
+                  authorUnreviewedHelpOfferCount:
+                      authorUnreviewedHelpOfferCount,
+                ),
+        ),
       ),
     );
   }

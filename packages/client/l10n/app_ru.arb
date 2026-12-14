@@ -1,4 +1,16 @@
 {
+  "requestHelpersLabel": "Помощники",
+  "requestReachLabel": "Охват",
+  "requestStepNotSet": "Не задан",
+  "requestReachForwardedTo": "{count, plural, one{Отправлено {count} человеку} few{Отправлено {count} людям} many{Отправлено {count} людям} other{Отправлено {count} людям}}",
+  "requestReachNotSent": "Ещё никому не отправлен",
+  "requestReachLiveInField": "Виден в Поле",
+  "requestPinnedFacts": "Закреплено · {count}",
+  "requestHelpersNoneYet": "Пока нет — примите отклик",
+  "requestYouBackupOffers": "{count, plural, one{{count} резервный отклик} few{{count} резервных отклика} many{{count} резервных откликов} other{{count} резервного отклика}}",
+  "requestYouBatonAsks": "{count, plural, one{{count} просьба в чате} few{{count} просьбы в чате} many{{count} просьб в чате} other{{count} просьбы в чате}}",
+  "requestCloseAction": "Закрыть запрос…",
+  "requestFinalCheckLoadFailed": "Не удалось загрузить итоги",
   "@@locale": "ru",
   "requestOfferToReviewEyebrow": "{count, plural, one{Отклик на рассмотрении · {count}} other{Отклики на рассмотрении · {count}}}",
   "requestOffersMoreReviewAll": "Ещё {count} · Все отклики",
@@ -6016,8 +6028,6 @@
   "postInfoFactsHeading": "Факты",
   "postCreateForwardingOnHint": "Любой участник сможет переслать дальше. После отправки выключить будет нельзя.",
   "postCreateForwardingOffHint": "Участвуют только те, кого вы позвали. Разрешить пересылку можно будет позже.",
-  "beaconHudStepLabel": "СЛЕДУЮЩИЙ ШАГ",
-  "beaconHudStepEmptyEditable": "Следующий шаг не задан. Нажмите карандаш, чтобы указать",
   "beaconHudCounterSeenBy": "Видели: {count}",
   "@beaconHudCounterSeenBy": {
     "placeholders": {
@@ -6028,13 +6038,10 @@
   },
   "beaconHudUpdateSeenByTitle": "Видели",
   "beaconHudStepAttribution": "{name} · {when}",
-  "beaconHudCounterHelpers": "{count, plural, =0{Пока нет помощников} one{{count} помощник} few{{count} помощника} many{{count} помощников} other{{count} помощника}}",
   "beaconHudCounterSubrequests": "{count, plural, =1{1 подзапрос} few{{count} подзапроса} other{{count} подзапросов}}",
-  "beaconHudCounterFacts": "{count, plural, =1{1 закреплённый факт} few{{count} закреплённых факта} other{{count} закреплённых фактов}}",
   "beaconHudEssenceLabel": "Суть",
   "beaconHudEssenceMore": "Подробнее",
   "beaconHudCounterHelpersShort": "{count, plural, =0{Пока нет помощников} one{{count} помощник} few{{count} помощника} many{{count} помощников} other{{count} помощника}}",
-  "beaconHudCounterFactsShort": "{count, plural, one{{count} факт} few{{count} факта} many{{count} фактов} other{{count} факта}}",
   "beaconOutcomeSection": "Итог",
   "beaconOutcomeClosed": "Завершён",
   "beaconOutcomeCancelled": "Отменён",
@@ -6558,7 +6565,6 @@
   "notificationPermissionDeviceOff": "Пока не включены. Нажмите «Включить» и следуйте подсказкам в запросе разрешения на вашем устройстве.",
   "notificationPermissionBlocked": "Заблокированы в этом браузере. Чтобы разрешить, откройте настройки сайта (значок слева от адресной строки) и разрешите уведомления.",
   "notificationPermissionBlockedApp": "Заблокированы для этого приложения. Чтобы разрешить, включите уведомления для Тентуры в настройках устройства (на компьютере: меню приложения › Сведения о приложении).",
-  "beaconLiveSentToNobodyHint": "Запрос виден в «Поле», но пока никому не отправлен. Перешлите его кому-нибудь.",
   "avatarOpenProfile": "{name}, открыть профиль",
   "@avatarOpenProfile": {
     "placeholders": {

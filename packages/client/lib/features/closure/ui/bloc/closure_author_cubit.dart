@@ -160,8 +160,11 @@ class ClosureAuthorCubit extends Cubit<ClosureAuthorState> {
         _case.saveStory(beaconId: beaconId, expectedEpoch: epoch, body: body),
   );
 
-  Future<void> closeNow() => _write(
-    (epoch) => _case.closeNow(beaconId: beaconId, expectedEpoch: epoch),
+  Future<void> closeNow({int? expectedEpoch}) => _write(
+    (epoch) => _case.closeNow(
+      beaconId: beaconId,
+      expectedEpoch: expectedEpoch ?? epoch,
+    ),
     ends: true,
   );
 

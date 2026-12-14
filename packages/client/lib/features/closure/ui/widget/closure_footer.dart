@@ -23,6 +23,20 @@ class ClosureFooter extends StatelessWidget {
     final needsOutcomes =
         !data.canCloseNow &&
         data.members.any((m) => !outcomes.containsKey(m.id));
+    Future<void> finish() async {
+      if (!data.canReopen) {
+        final confirmed = await TenturaConfirmDialog.show(
+          context: context,
+          title: l10n.beaconHudConfirmCloseNowTitle,
+          content: l10n.beaconReviewCloseNowBody,
+          confirmLabel: l10n.closureAuthorCloseNow,
+          adaptive: false,
+        );
+        if (confirmed != true || !context.mounted) return;
+      }
+      await cubit.closeNow(expectedEpoch: data.epoch);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -69,7 +83,7 @@ class ClosureFooter extends StatelessWidget {
                 child: Text(l10n.closureAuthorExtend),
               ),
             FilledButton(
-              onPressed: data.canCloseNow ? cubit.closeNow : null,
+              onPressed: data.canCloseNow ? finish : null,
               child: Text(l10n.closureAuthorCloseNow),
             ),
             if (data.canReopen)

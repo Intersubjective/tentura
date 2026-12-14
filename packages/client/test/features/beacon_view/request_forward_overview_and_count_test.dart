@@ -29,6 +29,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/filled_button_emphasis.dart';
 import '../../support/graphql_round_trip_server.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
@@ -47,6 +48,178 @@ const _offerId = 'PF000000000006';
 const _mergeId = 'PM000000000012';
 
 void main() {
+  group('Forward emphasis from wire offers', () {
+    for (final (label, offerKind, admitted, tonal) in [
+      ('no offer', null, false, false),
+      ('unanswered ordinary offer', 0, false, true),
+      ('backup offer', TimelineHelpOffer.offerKindBackup, false, false),
+      ('accepted ordinary offer', 0, true, false),
+    ]) {
+      testWidgets('Forward stays in Reach with the right emphasis for $label', (
+        tester,
+      ) async {
+        await tester.runAsync(
+          () => _openRequest(
+            tester,
+            const Locale('en'),
+            (page) async {
+              await page.pumpNow();
+              await page.settle();
+              page.expectLoaded();
+              final offers = page.cubit.state.helpOffers;
+              if (offerKind == null) {
+                expect(offers, isEmpty);
+              } else {
+                expect(offers.single.offerKind, offerKind);
+                expect(offers.single.coordinationResponse != null, admitted);
+                expect(
+                  page.cubit.state.unansweredHelpOffersCount,
+                  tonal ? 1 : 0,
+                );
+              }
+              expect(tester.takeException(), isNull);
+              final forward = find.text('Forward');
+              expect(forward, findsOneWidget);
+              final row = find.ancestor(
+                of: find.text('Reach'),
+                matching: find.byType(TenturaListRow),
+              );
+              final button = find.ancestor(
+                of: forward,
+                matching: find.byType(FilledButton),
+              );
+              final buttons = tester.widgetList<FilledButton>(button).toList();
+              final reference = tonal
+                  ? const FilledButton.tonal(onPressed: null, child: SizedBox())
+                  : const FilledButton(onPressed: null, child: SizedBox());
+              expect(
+                {
+                  'inside Reach': find
+                      .descendant(of: row, matching: forward)
+                      .evaluate()
+                      .length,
+                  'enabled with the expected emphasis':
+                      buttons.length == 1 &&
+                      buttons.single.onPressed != null &&
+                      filledButtonEmphasis(
+                            buttons.single,
+                            tester.element(button),
+                          ) ==
+                          filledButtonEmphasis(
+                            reference,
+                            tester.element(button),
+                          ),
+                },
+                {'inside Reach': 1, 'enabled with the expected emphasis': true},
+              );
+            },
+            identityWire: (type, field, _) => switch ((type, field)) {
+              ('beacon', 'viewer_can_forward') => true,
+              ('query_root', 'helpOffersWithCoordination') => [
+                if (offerKind != null)
+                  {
+                    '__typename': 'v2_HelpOfferWithCoordinationRow',
+                    'beaconId': _requestId,
+                    'userId': _bob.id,
+                    'message': 'I can bring the tools.',
+                    'status': 0,
+                    'createdAt': '2026-10-20T12:00:00Z',
+                    'updatedAt': '2026-10-20T12:00:00Z',
+                    'roomAccess': admitted ? 3 : 0,
+                    'responseType': admitted ? 0 : null,
+                    'offerKind': offerKind,
+                    'stakeState': 0,
+                    'isDirectAuthorForward': false,
+                    'user': {
+                      '__typename': 'v2_user',
+                      'id': _bob.id,
+                      'displayName': _bob.displayName,
+                      'description': '',
+                      'trusts_viewer': false,
+                      'is_mutual_friend': false,
+                    },
+                  },
+              ],
+              _ => GraphqlRoundTripServer.auto,
+            },
+          ),
+        );
+      });
+    }
+  });
+
+  group('Overview Reach from the forward trail', () {
+    for (final (locale, recipients, reachCopy) in [
+      (const Locale('en'), <Profile>[], 'Not sent to anyone yet'),
+      (const Locale('en'), [_bob, _avery, _anna], 'Forwarded to 3 people'),
+      (const Locale('ru'), [_bob, _avery, _anna], 'Отправлено 3 людям'),
+    ]) {
+      testWidgets('$reachCopy is shown beside the Field status', (
+        tester,
+      ) async {
+        final l10n = lookupL10n(locale);
+        await tester.runAsync(
+          () => _openRequest(
+            tester,
+            locale,
+            (page) async {
+              await page.pumpNow();
+              await page.settle();
+              page.expectLoaded();
+              expect(page.cubit.state.forwardRowCount, recipients.length);
+              expect(tester.takeException(), isNull);
+              final row = find.ancestor(
+                of: find.textContaining(reachCopy, findRichText: true),
+                matching: find.byType(TenturaListRow),
+              );
+              final field = locale.languageCode == 'ru'
+                  ? 'Виден в Поле'
+                  : 'Live in the Field';
+              expect(
+                {
+                  'Reach copy': row.evaluate().length,
+                  'Field status in Reach': find
+                      .descendant(of: row, matching: find.text(field))
+                      .evaluate()
+                      .length,
+                  'old hint': find
+                      .text(
+                        'Live in the Field, sent to nobody yet. Forward it to someone.',
+                      )
+                      .evaluate()
+                      .length,
+                  'Forward in Reach': find
+                      .descendant(
+                        of: row,
+                        matching: find.text(l10n.labelForward),
+                      )
+                      .evaluate()
+                      .length,
+                  'Forward on Overview': find
+                      .text(l10n.labelForward)
+                      .evaluate()
+                      .length,
+                },
+                {
+                  'Reach copy': 1,
+                  'Field status in Reach': 1,
+                  'old hint': 0,
+                  'Forward in Reach': 1,
+                  'Forward on Overview': 1,
+                },
+              );
+            },
+            recipients: recipients,
+            identityWire: (type, field, _) =>
+                (type, field) == ('beacon', 'viewer_can_forward')
+                ? true
+                : GraphqlRoundTripServer.auto,
+          ),
+        );
+      });
+    }
+  });
+
   final nameWireDir = Platform.environment['TENTURA_NAME_WIRE_DIR'];
   testWidgets(
     'Overview names the account that authored the shared Request after a block',
@@ -177,8 +350,7 @@ void main() {
     (tester) async {
       const locale = Locale('ru');
       await usePhoneSurface(tester);
-      final l10n = lookupL10n(locale);
-      final line = find.text('${l10n.labelForwards} (2)');
+      final line = find.text('Отправлено 2 людям');
       final lifecycle = _RequestLifecycleWire();
 
       await tester.runAsync(() async {
@@ -316,13 +488,27 @@ void main() {
     );
 
     testWidgets(
-      'A pending send keeps the Field hint hidden and counts as one forward in $language',
+      'Reach never claims no recipients for a pending or failed read in $language',
       (
         tester,
       ) async {
         if (locale.languageCode == 'ru') await usePhoneSurface(tester);
         final l10n = lookupL10n(locale);
-        final hint = find.text(l10n.beaconLiveSentToNobodyHint);
+        final notSent = find.textContaining(
+          locale.languageCode == 'ru'
+              ? 'Ещё никому не отправлен'
+              : 'Not sent to anyone yet',
+          findRichText: true,
+        );
+        final field = find.textContaining(
+          locale.languageCode == 'ru' ? 'Виден в Поле' : 'Live in the Field',
+          findRichText: true,
+        );
+        final oldHint = find.text(
+          locale.languageCode == 'ru'
+              ? 'Запрос виден в «Поле», но пока никому не отправлен. Перешлите его кому-нибудь.'
+              : 'Live in the Field, sent to nobody yet. Forward it to someone.',
+        );
 
         await tester.runAsync(() async {
           // The same live Request can show the hint, but only after a successful
@@ -331,7 +517,9 @@ void main() {
             await page.pumpNow();
             await page.settle();
             page.expectLoaded();
-            expect(hint, findsOneWidget);
+            expect(oldHint, findsNothing);
+            expect(notSent, findsOneWidget);
+            expect(field, findsOneWidget);
           });
           await _openRequest(tester, locale, (page) async {
             await page.pumpNow();
@@ -339,7 +527,8 @@ void main() {
             page.expectLoaded();
             expect(find.byType(BeaconNowSurface), findsOneWidget);
             expect(page.rejectedForwardRead, isTrue);
-            expect(hint, findsNothing);
+            expect(notSent, findsNothing);
+            expect(oldHint, findsNothing);
           }, failForwardRead: true);
 
           await _openRequest(
@@ -347,12 +536,15 @@ void main() {
             locale,
             (page) async {
               await page.pumpNow();
-              var flashed = hint.evaluate().isNotEmpty;
-              void sampleHint() => flashed |= hint.evaluate().isNotEmpty;
+              bool showsNoRecipients() =>
+                  notSent.evaluate().isNotEmpty ||
+                  oldHint.evaluate().isNotEmpty;
+              var flashed = showsNoRecipients();
+              void sampleHint() => flashed |= showsNoRecipients();
               await page.settle(afterFrame: sampleHint);
               page.releasePendingResponse();
               await page.settle(afterFrame: sampleHint);
-              final hintAfterLoad = hint.evaluate().isNotEmpty;
+              final hintAfterLoad = showsNoRecipients();
 
               await page.pumpPeople();
               final beforeExpansion = page.forwardsHeading;
@@ -370,13 +562,14 @@ void main() {
 
               expect(
                 {
-                  'hint visible during the first load': flashed,
-                  'hint visible after the Request loads': hintAfterLoad,
+                  'no-recipient claim visible during first load': flashed,
+                  'no-recipient claim visible after pending send loads':
+                      hintAfterLoad,
                   'collapsed heading': beforeExpansion,
                 },
                 {
-                  'hint visible during the first load': false,
-                  'hint visible after the Request loads': false,
+                  'no-recipient claim visible during first load': false,
+                  'no-recipient claim visible after pending send loads': false,
                   'collapsed heading': '${l10n.labelForwards} (1)',
                 },
               );
@@ -435,7 +628,17 @@ void main() {
         await _openRequest(tester, locale, (page) async {
           await page.pumpNow();
           await page.settle();
-          expect(find.text(l10n.beaconLiveSentToNobodyHint), findsNothing);
+          expect(find.textContaining('Not sent to anyone yet'), findsNothing);
+          expect(
+            find.textContaining('Forwarded to 2 people', findRichText: true),
+            findsOneWidget,
+          );
+          expect(
+            find.text(
+              'Live in the Field, sent to nobody yet. Forward it to someone.',
+            ),
+            findsNothing,
+          );
           await page.pumpPeople();
           collapsedHeadings.add(page.forwardsHeading);
           expect(normalRows, findsNothing);
