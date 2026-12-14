@@ -3,6 +3,7 @@ library;
 
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
@@ -16,8 +17,6 @@ import 'package:tentura_server/domain/capability/witness_window_policy.dart';
 
 import '../../support/disposable_pg_target.dart';
 
-const _ego = 'Ucapnuego01';
-const _ctx = '';
 const _topK = 3;
 
 /// A MeritRank node that is not a user (verified contact / poll variant /
@@ -30,8 +29,6 @@ const _userPeers = [
   'Ucapnup03',
   'Ucapnup04',
 ];
-
-const _allUserIds = [_ego, ..._userPeers];
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -47,6 +44,27 @@ Future<void> main() async {
   late TenturaDb database;
   late WitnessWindowRepository repo;
   late MeritrankRepository meritRank;
+
+  // The graph lives in the shared MeritRank service, not in the disposable DB.
+  final runId = const Uuid().v4();
+  final ego = 'Ucapnuego-$runId';
+  final userIds = [ego, ..._userPeers];
+  var fixtureNumber = 0;
+  late String context;
+  final graphPeers = <String>[];
+
+  Future<void> seedGraph(Map<String, double> weights) async {
+    for (final entry in weights.entries) {
+      graphPeers.add(entry.key);
+      await meritRank.putEdge(
+        nodeA: ego,
+        nodeB: entry.key,
+        weight: entry.value,
+        context: context,
+      );
+    }
+    await _syncGraph(database);
+  }
 
   if (skipReason == false) {
     setUpAll(() async {
@@ -64,15 +82,22 @@ Future<void> main() async {
     });
 
     setUp(() async {
-      await _cleanup(database);
+      context = 'witness-window-$runId-${++fixtureNumber}';
       await _resetEpoch(database);
-      for (final id in _allUserIds) {
+      for (final id in userIds) {
         await _insertUser(database, id);
       }
     });
 
     tearDown(() async {
-      await _cleanup(database);
+      for (final peer in graphPeers) {
+        await meritRank.deleteEdge(nodeA: ego, nodeB: peer, context: context);
+      }
+      if (graphPeers.isNotEmpty) {
+        await _syncGraph(database);
+        graphPeers.clear();
+      }
+      await _cleanupRows(database, userIds);
     });
 
     tearDownAll(() async {
@@ -86,12 +111,11 @@ Future<void> main() async {
     test(
       'rawWindowFacts never returns a non-user node as a top peer',
       () async {
-        await _mrEdge(meritRank, _ego, _nonUserNode, 0.9);
-        await _mrEdge(meritRank, _ego, 'Ucapnup01', 0.5);
+        await seedGraph({_nonUserNode: 0.9, 'Ucapnup01': 0.5});
 
         final facts = await repo.rawWindowFacts(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
           topK: _topK,
         );
 
@@ -105,17 +129,19 @@ Future<void> main() async {
     test(
       'telemetry measures the same window rawWindowFacts stores',
       () async {
-        await _mrEdge(meritRank, _ego, _nonUserNode, 0.9);
-        await _mrEdge(meritRank, _ego, 'Ucapnup01', 0.5);
+        // Telemetry always reads the default context. Only this fixture writes
+        // there, and its ego ID is unique to this run.
+        context = '';
+        await seedGraph({_nonUserNode: 0.9, 'Ucapnup01': 0.5});
 
         final stored = await repo.rawWindowFacts(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
           topK: kCapWitnessWindowK,
         );
         final measured = (await CapabilityTelemetryRepository(
           database,
-        ).windowFactsByEgoForTest([_ego]))[_ego];
+        ).windowFactsByEgoForTest([ego]))[ego];
 
         expect(measured, isNotNull);
         expect(
@@ -133,17 +159,23 @@ Future<void> main() async {
     test(
       'rawWindowFacts topK counts only users when a non-user node outranks them',
       () async {
-        // The non-user node has the strongest score, so if it were counted
-        // against topK it would push the weakest user out of the window.
-        await _mrEdge(meritRank, _ego, _nonUserNode, 0.95);
-        await _mrEdge(meritRank, _ego, 'Ucapnup01', 0.9);
-        await _mrEdge(meritRank, _ego, 'Ucapnup02', 0.5);
-        await _mrEdge(meritRank, _ego, 'Ucapnup03', 0.1);
-        await _mrEdge(meritRank, _ego, 'Ucapnup04', 0.02);
+        await seedGraph({
+          _nonUserNode: 0.95,
+          'Ucapnup01': 0.9,
+          'Ucapnup02': 0.5,
+          'Ucapnup03': 0.1,
+          'Ucapnup04': 0.02,
+        });
+
+        // Filtering after LIMIT would leave fewer than topK users.
+        expect(
+          await _unfilteredTopPeers(database, ego, context, _topK),
+          contains(_nonUserNode),
+        );
 
         final facts = await repo.rawWindowFacts(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
           topK: _topK,
         );
 
@@ -160,24 +192,23 @@ Future<void> main() async {
       'storeWindow succeeds for a window computed from a peer list '
       'that contains a non-user node',
       () async {
-        await _mrEdge(meritRank, _ego, _nonUserNode, 0.9);
-        await _mrEdge(meritRank, _ego, 'Ucapnup01', 0.5);
-        await _trustEdge(database, _ego, 'Ucapnup01');
+        await seedGraph({_nonUserNode: 0.9, 'Ucapnup01': 0.5});
+        await _trustEdge(database, ego, 'Ucapnup01');
 
         final facts = await repo.rawWindowFacts(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
           topK: _topK,
         );
         await repo.storeWindow(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
           weights: computeWitnessWeights(facts),
         );
 
         final cached = await repo.cachedWindow(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
         );
         expect(cached.map((w) => w.witnessUserId), ['Ucapnup01']);
       },
@@ -188,8 +219,8 @@ Future<void> main() async {
       'storeWindow drops non-user witnesses and keeps the user rows',
       () async {
         await repo.storeWindow(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
           weights: const [
             WitnessWeight(
               witnessUserId: _nonUserNode,
@@ -205,8 +236,8 @@ Future<void> main() async {
         );
 
         final cached = await repo.cachedWindow(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
         );
         expect(cached.map((w) => w.witnessUserId), ['Ucapnup01']);
         expect(cached.single.m, closeTo(0.4, 1e-9));
@@ -219,8 +250,8 @@ Future<void> main() async {
       'storeWindow with only non-user witnesses leaves an empty window',
       () async {
         await repo.storeWindow(
-          egoId: _ego,
-          normalizedContext: _ctx,
+          egoId: ego,
+          normalizedContext: context,
           weights: const [
             WitnessWeight(
               witnessUserId: _nonUserNode,
@@ -231,13 +262,38 @@ Future<void> main() async {
         );
 
         expect(
-          await repo.cachedWindow(egoId: _ego, normalizedContext: _ctx),
+          await repo.cachedWindow(egoId: ego, normalizedContext: context),
           isEmpty,
         );
       },
       skip: skipReason,
     );
   });
+}
+
+Future<List<String>> _unfilteredTopPeers(
+  TenturaDb db,
+  String egoId,
+  String context,
+  int topK,
+) async {
+  final rows = await db
+      .customSelect(
+        r'''
+SELECT peer_id
+FROM public.person_visibility_peers($1, $2)
+WHERE forward_mr > 0
+ORDER BY forward_mr DESC, peer_id ASC
+LIMIT $3
+''',
+        variables: [
+          Variable<String>(egoId),
+          Variable<String>(context),
+          Variable<int>(topK),
+        ],
+      )
+      .get();
+  return [for (final row in rows) row.read<String>('peer_id')];
 }
 
 Future<void> _insertUser(TenturaDb db, String id) => db.customStatement('''
@@ -253,24 +309,11 @@ VALUES ('$subject', '$object', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
 ON CONFLICT (subject, object) DO UPDATE SET amount = EXCLUDED.amount
 ''');
 
-Future<void> _mrEdge(
-  MeritrankRepository meritRank,
-  String subject,
-  String object,
-  double weight,
-) => meritRank.putEdge(nodeA: subject, nodeB: object, weight: weight);
+Future<void> _syncGraph(TenturaDb db) =>
+    db.customStatement('SELECT public.mr_sync()');
 
-Future<void> _clearMrEdge(TenturaDb db, String subject, String object) =>
-    db.customStatement(
-      "SELECT mr_put_edge('$subject', '$object', 0::double precision, ''::text, 0)",
-    );
-
-Future<void> _cleanup(TenturaDb db) async {
-  for (final id in [..._userPeers, _nonUserNode]) {
-    await _clearMrEdge(db, _ego, id);
-    await _clearMrEdge(db, id, _ego);
-  }
-  final idList = _allUserIds.map((id) => "'$id'").join(', ');
+Future<void> _cleanupRows(TenturaDb db, List<String> userIds) async {
+  final idList = userIds.map((id) => "'$id'").join(', ');
   await db.customStatement(
     'DELETE FROM public.ego_witness_window '
     'WHERE ego_user_id IN ($idList) OR witness_user_id IN ($idList)',
