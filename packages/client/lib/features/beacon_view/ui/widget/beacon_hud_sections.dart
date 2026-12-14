@@ -4,6 +4,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 
 /// OUTCOME: how a finished Request ended (completed, cancelled, deleted).
 /// Renders nothing while the Request is still live.
@@ -19,46 +20,82 @@ class BeaconHudOutcomeSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final (icon, label, tone) = switch (beacon.status) {
+    final (icon, label) = switch (beacon.status) {
       BeaconStatus.closed => (
         Icons.check_circle_outline,
         l10n.beaconOutcomeClosed,
-        TenturaTone.good,
       ),
       BeaconStatus.cancelled => (
         Icons.cancel_outlined,
         l10n.beaconOutcomeCancelled,
-        TenturaTone.neutral,
       ),
-      BeaconStatus.deleted => (
-        Icons.delete_outline,
-        l10n.beaconOutcomeDeleted,
-        TenturaTone.neutral,
-      ),
-      _ => (null, null, TenturaTone.neutral),
+      BeaconStatus.deleted => (Icons.delete_outline, l10n.beaconOutcomeDeleted),
+      _ => (null, null),
     };
     if (icon == null || label == null) return const SizedBox.shrink();
-    return Column(
+    final completed = beacon.status == BeaconStatus.closed;
+    final foreground = completed ? tt.onGoodContainer : tt.textMuted;
+    final contributors = beacon.admittedHelperUsers;
+    final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         TenturaSectionHeader(label: l10n.beaconOutcomeSection),
         Row(
           children: [
-            Icon(icon, size: tt.iconSize, color: tenturaToneColor(tt, tone)),
+            Icon(icon, size: tt.iconSize, color: foreground),
             SizedBox(width: tt.iconTextGap),
-            Expanded(child: TenturaStatusText(label, tone: tone)),
+            Expanded(
+              child: completed
+                  ? Wrap(
+                      spacing: tt.iconTextGap,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(label, style: TenturaText.status(foreground)),
+                        if (beacon.statusChangedAt case final at?)
+                          Text(
+                            timeFormatHm(at, locale: l10n.localeName),
+                            style: TenturaText.bodySmall(foreground),
+                          ),
+                      ],
+                    )
+                  : TenturaStatusText(label),
+            ),
           ],
         ),
+        if (completed && contributors.isNotEmpty) ...[
+          SizedBox(height: tt.tightGap),
+          Row(
+            children: [
+              TenturaAvatarStack(
+                profiles: contributors,
+                sizeBucket: TenturaAvatarSize.tiny,
+              ),
+              SizedBox(width: tt.avatarTextGap),
+              Expanded(
+                child: Text(
+                  contributors.map((profile) => profile.shownName).join(', '),
+                  style: TenturaText.bodySmall(foreground),
+                ),
+              ),
+            ],
+          ),
+        ],
         if (beacon.status != BeaconStatus.deleted) ...[
           SizedBox(height: tt.tightGap),
           Text(
             l10n.beaconOutcomeReadOnlyNote,
-            style: TenturaText.bodySmall(tt.textMuted),
+            style: TenturaText.bodySmall(foreground),
           ),
         ],
       ],
     );
+    return completed
+        ? TenturaTechCardStatic(
+            surfaceOverride: tt.goodContainer,
+            child: content,
+          )
+        : content;
   }
 }
 

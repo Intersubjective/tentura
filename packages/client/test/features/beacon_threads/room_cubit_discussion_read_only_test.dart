@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/features/beacon_threads/domain/entity/beacon_room_invalidation.dart';
 import 'package:tentura/features/beacon_threads/ui/message/discussion_read_only_message.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 
@@ -71,6 +75,65 @@ void main() {
       expect(cubit.state.replyTarget, isNull);
       expect(cubit.state.canWriteDiscussion, isFalse);
     });
+
+    test(
+      'locking an already loaded Discussion keeps the latest page through refresh',
+      () async {
+        registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
+        RoomMessage message(String id, int minute, String body) => RoomMessage(
+          id: id,
+          beaconId: kRoomCubitFakeBeaconId,
+          authorId: 'other',
+          body: body,
+          createdAt: DateTime.utc(2026, 6, 30, 12, minute),
+        );
+        final first = message('m1', 0, 'The tools are ready.');
+        final second = message('m2', 1, 'The work is done.');
+        final repo = FakeBeaconThreadsRepository(userId: kRoomCubitFakeMyUserId)
+          ..messages = [first, second];
+        final cubit = roomCubitForTest(repo);
+        addTearDown(cubit.close);
+        await awaitRoomCubitLoad(cubit).timeout(const Duration(seconds: 5));
+        cubit.syncBeaconStatus(BeaconStatus.reviewOpen);
+
+        List<String> ids(Iterable<RoomMessage> messages) => [
+          for (final m in messages) m.id,
+        ];
+        final before = ids(cubit.state.messages);
+        expect(before, unorderedEquals(['m1', 'm2']));
+        cubit.syncBeaconStatus(BeaconStatus.closed);
+        expect(cubit.state.canWriteDiscussion, isFalse);
+        expect(
+          ids(cubit.state.messages),
+          before,
+          reason: 'Closing must not clear or replace the loaded page',
+        );
+
+        final close = message('close-event', 2, '').copyWith(
+          systemMessageKind: BeaconRoomSystemMessageKind.statusChanged,
+          systemPayloadJson:
+              '{"version":1,"fromStatus":5,"toStatus":6,"reason":"authorCloseNow"}',
+        );
+        final refreshed = cubit.stream.firstWhere(
+          (state) => ids(state.messages).contains(close.id),
+        );
+        repo
+          ..messages = [first, second, close]
+          ..emitInvalidation(
+            BeaconRoomEntityType.roomMessage,
+            messageId: close.id,
+          );
+        try {
+          final after = await refreshed.timeout(const Duration(seconds: 3));
+          expect(ids(after.messages).where((id) => id != close.id), before);
+          expect(ids(after.messages).where((id) => id == close.id), [close.id]);
+        } on TimeoutException {
+          fail(
+            'The read-only room must refresh its latest page to include the persisted close line',
+          );
+        }
+      },
+    );
 
     test('reviewOpen remains writable', () async {
       registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);

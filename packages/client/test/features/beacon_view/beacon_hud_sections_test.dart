@@ -6,6 +6,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_sections.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -91,6 +92,85 @@ void main() {
         find.text('No new offers or messages. The discussion stays readable.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('completion time is shown only when the Request has one', (
+      tester,
+    ) async {
+      final closed = _beacon(BeaconStatus.closed);
+      final time = _in(
+        find.byType(BeaconHudOutcomeSection),
+        find.textContaining(RegExp(r'\b\d{1,2}:\d{2}\b'), findRichText: true),
+      );
+      await _pump(tester, BeaconHudOutcomeSection(beacon: closed));
+      expect(find.text('Completed'), findsOneWidget);
+      expect(time, findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await _pump(
+        tester,
+        BeaconHudOutcomeSection(
+          beacon: closed.copyWith(
+            statusChangedAt: DateTime(2026, 6, 30, 1, 11),
+          ),
+        ),
+      );
+      expect(time, findsOneWidget);
+      expect(
+        _in(
+          find.byType(BeaconHudOutcomeSection),
+          find.textContaining(
+            '01:11',
+            findRichText: true,
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the completed outcome names only its recorded contributors', (
+      tester,
+    ) async {
+      final closed = _beacon(BeaconStatus.closed);
+      final section = find.byType(BeaconHudOutcomeSection);
+      final stack = _in(section, find.byType(TenturaAvatarStack));
+      // Allow the names to be individual labels or part of a shared text line.
+      Finder name(String name) => _in(
+        section,
+        find.textContaining(RegExp('\\b$name\\b'), findRichText: true),
+      );
+      await _pump(tester, BeaconHudOutcomeSection(beacon: closed));
+      expect(stack, findsNothing);
+      expect(name('Alex'), findsNothing);
+      expect(name('Sam'), findsNothing);
+      expect(
+        _in(
+          section,
+          find.textContaining(
+            RegExp('helper|contributor', caseSensitive: false),
+            findRichText: true,
+          ),
+        ),
+        findsNothing,
+      );
+
+      const contributors = [
+        Profile(id: 'alex', displayName: 'Alex'),
+        Profile(id: 'sam', displayName: 'Sam'),
+      ];
+      await _pump(
+        tester,
+        BeaconHudOutcomeSection(
+          beacon: closed.copyWith(
+            admittedHelperUsers: contributors,
+            admittedHelperCount: 2,
+          ),
+        ),
+      );
+      expect(stack, findsOneWidget);
+      expect(tester.widget<TenturaAvatarStack>(stack).profiles, contributors);
+      expect(name('Alex'), findsOneWidget);
+      expect(name('Sam'), findsOneWidget);
     });
 
     testWidgets('a cancelled Request says so', (tester) async {

@@ -175,9 +175,11 @@ class BeaconHudPinnedBlock extends StatelessWidget {
           semanticsLabel: helperSummary,
           leading: icon(BeaconHudRowIcons.people),
           head: helpers == 0
-              ? TenturaMetaText(helperSummary)
+              ? TenturaMetaText(l10n.beaconHudCounterHelpersShort(0))
               : Text(helperSummary),
-          supporting: roster.isEmpty
+          supporting: helpers == 0
+              ? TenturaMetaText(helperSummary)
+              : roster.isEmpty
               ? null
               : TenturaAvatarStack(
                   profiles: roster,

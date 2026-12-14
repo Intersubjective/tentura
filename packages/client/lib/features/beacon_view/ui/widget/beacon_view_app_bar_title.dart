@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -8,6 +9,7 @@ import 'package:tentura/features/capability/ui/widget/capability_requirement_tag
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/util/beacon_location_actions.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
@@ -44,7 +46,12 @@ class BeaconDetailHeader extends StatelessWidget {
       runSpacing: tt.tightGap,
       children: [
         TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
-        if (phaseStatus.slot2 case final cue?)
+        if (beacon.statusChangedAt case final at?
+            when beacon.status == BeaconStatus.closed)
+          TenturaMetaText(
+            '${l10n.beaconOutcomeClosed} · ${timeFormatHm(at, locale: l10n.localeName)}',
+          )
+        else if (phaseStatus.slot2 case final cue?)
           TenturaStatusText(
             cue,
             tone: phaseStatus.slot2Tone ?? phaseStatus.slot1Tone,
