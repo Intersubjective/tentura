@@ -5,7 +5,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/domain/entity/room_message_mention_span.dart';
 
 /// Max fraction of list row width for a room message bubble (see DEV_GUIDELINES).
-const double kRoomMessageBubbleMaxWidthFraction = 0.75;
+const double kRoomMessageBubbleMaxWidthFraction = 0.85;
 
 /// Layout metrics for trailing metadata (timestamp) on the last text line.
 class TrailingMetaMetrics {
@@ -14,18 +14,12 @@ class TrailingMetaMetrics {
     required this.reserveHeight,
     required this.trailingGapH,
     required this.trailingGapV,
-    required this.verticalTuckGap,
   });
 
   final double reserveWidth;
   final double reserveHeight;
   final double trailingGapH;
   final double trailingGapV;
-
-  /// Space below the body text reserved for the date overlay; kept outside
-  /// the shared paragraph because stretching that line's height pushes body
-  /// glyphs and date down in lockstep, leaving their offset unchanged.
-  final double verticalTuckGap;
 }
 
 /// Whether the timestamp sits on the text's last line. Images, files and polls
@@ -62,6 +56,8 @@ TrailingMetaMetrics computeTrailingMetaMetrics({
   )..layout();
 
   final metadataStripWidth = metaPainter.width.ceilToDouble();
+  final metaHeight = metaPainter.height;
+  metaPainter.dispose();
   final glyphReserve = trailingGlyphWidth > 0
       ? glyphGap + trailingGlyphWidth
       : 0.0;
@@ -69,10 +65,9 @@ TrailingMetaMetrics computeTrailingMetaMetrics({
 
   return TrailingMetaMetrics(
     reserveWidth: reserveWidth,
-    reserveHeight: metaPainter.height,
+    reserveHeight: metaHeight,
     trailingGapH: trailingGapH,
     trailingGapV: trailingGapV,
-    verticalTuckGap: trailingGapV + metaPainter.height,
   );
 }
 

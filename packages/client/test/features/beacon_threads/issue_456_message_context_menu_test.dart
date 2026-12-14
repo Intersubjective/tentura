@@ -287,7 +287,7 @@ void main() {
   });
 
   testWidgets(
-    'hover strip icons are at least 40 px',
+    'hover controls retain their full pointer targets',
     (tester) async {
       final l10n = lookupL10n(const Locale('en'));
       await pumpTile(tester, onActionsPressed: (_) {});
@@ -304,7 +304,6 @@ void main() {
       for (final tooltip in [
         l10n.beaconRoomActionReply,
         l10n.beaconRoomReactionAddTooltip,
-        l10n.beaconRoomMessageActionsTitle,
       ]) {
         // The tap target is the IconButton, not the Tooltip's child.
         final button = find.ancestor(
@@ -316,6 +315,18 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(40), reason: tooltip);
         expect(size.height, greaterThanOrEqualTo(40), reason: tooltip);
       }
+
+      final more = find.byTooltip(
+        l10n.roomMessageActionsFor(_viewer.shownName),
+      );
+      final dockedButton = find.descendant(
+        of: more,
+        matching: find.byType(IconButton),
+      );
+      expect(dockedButton.hitTestable(), findsOneWidget);
+      final target = tester.getSize(dockedButton);
+      expect(target.width, greaterThanOrEqualTo(48));
+      expect(target.height, greaterThanOrEqualTo(48));
     },
     variant: _desktop,
   );

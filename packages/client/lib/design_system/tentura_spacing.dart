@@ -6,6 +6,9 @@ abstract final class TenturaSpacing {
   static const double listTop = 8;
   static const double listBottom = 24;
   static const double cardPadding = 16;
+  static const EdgeInsets chatBubblePadding = EdgeInsets.all(12);
+  static const double chatBubbleMaxWidth = 480;
+  static const double chatActionGap = 8;
   static const double cardGap = 12;
   static const double sectionGap = 24;
   static const double headingGap = 12;

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:tentura/design_system/tentura_tokens.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/date_format.dart';
 
@@ -13,13 +13,7 @@ class RoomDateSeparator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final tt =
-        theme.extension<TenturaTokens>() ??
-        (theme.brightness == Brightness.dark
-            ? TenturaTokens.dark
-            : TenturaTokens.light);
-    final scheme = theme.colorScheme;
+    final tt = context.tt;
     final locale = l10n.localeName;
     final local = date.toLocal();
     final now = DateTime.now();
@@ -42,10 +36,9 @@ class RoomDateSeparator extends StatelessWidget {
       padding: EdgeInsets.symmetric(vertical: tt.rowGap),
       child: Center(
         child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tt.surface,
-            borderRadius: BorderRadius.circular(tt.cardRadius),
-            border: Border.all(color: tt.borderSubtle),
+          decoration: ShapeDecoration(
+            color: tt.inset,
+            shape: const StadiumBorder(),
           ),
           child: Padding(
             padding: EdgeInsets.symmetric(
@@ -56,10 +49,7 @@ class RoomDateSeparator extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TenturaText.labelMedium(tt.textMuted),
             ),
           ),
         ),

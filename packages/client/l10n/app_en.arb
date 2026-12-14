@@ -5246,6 +5246,10 @@
   "beaconActivityParticipantLeft": "Participant left the discussion",
   "beaconActivityCoordinationFallback": "Discussion update",
   "beaconRoomMessageActionsTitle": "Message actions",
+  "roomMessageActionsFor": "Actions for {name}'s reply",
+  "@roomMessageActionsFor": {
+    "placeholders": { "name": { "type": "String" } }
+  },
   "beaconRoomReactionAddTooltip": "Add reaction",
   "@beaconRoomReactionAddTooltip": {
     "description": "Icon button tooltip to open emoji reaction picker for a room message"

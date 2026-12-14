@@ -101,7 +101,10 @@ class PostRootPinCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tt.cardRadius),
         side: highlighted
-            ? BorderSide(color: tt.attentionHighlight, width: 2)
+            ? BorderSide(
+                color: Theme.of(context).colorScheme.primary,
+                width: TenturaSpacing.focusRing,
+              )
             : BorderSide(color: tt.borderSubtle),
       ),
       clipBehavior: Clip.antiAlias,

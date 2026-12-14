@@ -4655,6 +4655,7 @@
   "beaconActivityParticipantLeft": "Участник вышел из обсуждения",
   "beaconActivityCoordinationFallback": "Обновление обсуждения",
   "beaconRoomMessageActionsTitle": "Действия с сообщением",
+  "roomMessageActionsFor": "Действия с ответом: {name}",
   "beaconRoomReactionAddTooltip": "Добавить реакцию",
   "beaconRoomReactionMeaningLove": "Нравится",
   "beaconRoomReactionMeaningThanks": "Спасибо",

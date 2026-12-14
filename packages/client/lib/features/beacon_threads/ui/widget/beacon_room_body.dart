@@ -1110,17 +1110,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           return _boundedRoomActionSheet(
             context: ctx,
             children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  left: tt.screenHPadding,
-                  right: tt.screenHPadding,
-                  top: tt.rowGap,
-                ),
-                child: Text(
-                  l10n.beaconRoomMessageActionsTitle,
-                  style: Theme.of(ctx).textTheme.titleMedium,
-                ),
-              ),
+              TenturaSheetHeader(title: l10n.beaconRoomMessageActionsTitle),
               if (canWrite)
                 Padding(
                   padding: EdgeInsets.symmetric(
@@ -1384,15 +1374,10 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                       );
                     },
                   ),
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_outline,
-                    color: theme.colorScheme.error,
-                  ),
-                  title: Text(
-                    l10n.beaconRoomActionDeleteMessage,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
+                TenturaMenuTile(
+                  icon: Icons.delete_outline,
+                  title: l10n.beaconRoomActionDeleteMessage,
+                  destructive: true,
                   onTap: () {
                     Navigator.pop(ctx);
                     unawaited(

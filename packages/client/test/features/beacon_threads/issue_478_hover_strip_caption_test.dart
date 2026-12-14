@@ -1,4 +1,4 @@
-// The desktop hover strip (Reply / heart / more) must never be drawn over the
+// The desktop hover strip (Reply / heart) must never be drawn over the
 // message text: on a captioned photo it hid the caption's first line ("Here is
 // the couch"), so the strip sits outside the text (#478).
 import 'dart:ui';
@@ -199,7 +199,6 @@ Rect _stripRect(WidgetTester tester, L10n l10n) {
   final tooltips = [
     l10n.beaconRoomActionReply,
     l10n.beaconRoomReactionAddTooltip,
-    l10n.beaconRoomMessageActionsTitle,
   ];
   Rect? rect;
   for (final t in tooltips) {
@@ -224,6 +223,21 @@ Future<void> _expectStripClearOfText(WidgetTester tester) async {
     _covers(strip, text),
     isFalse,
     reason: 'hover strip $strip must not cover the message text $text',
+  );
+  final author = tester
+      .widget<RoomMessageTile>(find.byType(RoomMessageTile))
+      .message
+      .author;
+  final dockedAction = find
+      .byTooltip(
+        l10n.roomMessageActionsFor(author.shownName),
+      )
+      .hitTestable();
+  expect(dockedAction, findsOneWidget);
+  expect(
+    _covers(tester.getRect(dockedAction), text),
+    isFalse,
+    reason: 'the docked message action must also leave the caption clear',
   );
 }
 
