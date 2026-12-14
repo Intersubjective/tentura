@@ -1229,7 +1229,16 @@ def _snapshot_tree(root: Path, env: dict[str, str] | None) -> str:
     with tempfile.TemporaryDirectory(prefix="affected-snapshot-") as directory:
         tmp = Path(directory) / "index"
         index_env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(tmp)}
-        tmp.write_bytes(index.read_bytes())
+        # Keep the index's mtime: Git re-reads an entry whose file changed in
+        # the same second the index was written (racily clean) only when the
+        # index looks as old as it is. A fresh mtime made such an edit vanish
+        # from the snapshot when it kept the file's size. Bytes and mtime come
+        # from one open, so a concurrent index rewrite cannot mix them.
+        with open(index, "rb") as source:
+            data = source.read()
+            stat = os.fstat(source.fileno())
+        tmp.write_bytes(data)
+        os.utime(tmp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         added = subprocess.run(["git", "add", "-A"], cwd=root, env=index_env, capture_output=True)
         if added.returncode:
             return ""
