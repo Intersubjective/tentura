@@ -128,6 +128,8 @@ McpPrincipalTool mcpTagsApply(
         completesInTransaction: true,
       );
       return result.fields;
+    } on AgentOperationStaleFence catch (error) {
+      throw McpPrivateWriteRefusal({'code': error.code});
     } on PeopleTagsException catch (error) {
       throw McpPrivateWriteRefusal({
         'code': error.peopleTagsCode.name,

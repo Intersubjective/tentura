@@ -122,30 +122,38 @@ final class AgentPersonUpdate {
     }
 
     if (preparePhoto != null) {
-      final photo = await preparePhoto();
-      await _avatars.put(
-        ownerId: ownerId,
-        subject: edit.subject,
-        bytes: Stream.value(photo),
-        publication: (
-          retryKey: deriveAgentOperationKey(
-            key.grantId,
-            key.tool,
-            key.operationId,
-            0,
-            56,
+      try {
+        final photo = await preparePhoto();
+        await _avatars.put(
+          ownerId: ownerId,
+          subject: edit.subject,
+          bytes: Stream.value(photo),
+          publication: (
+            retryKey: deriveAgentOperationKey(
+              key.grantId,
+              key.tool,
+              key.operationId,
+              0,
+              56,
+            ),
+            commit: () async {
+              final effects = await mutate();
+              await operations.complete(
+                key,
+                claim.fence,
+                result,
+                effects: effects,
+              );
+            },
           ),
-          commit: () async {
-            final effects = await mutate();
-            await operations.complete(
-              key,
-              claim.fence,
-              result,
-              effects: effects,
-            );
-          },
-        ),
-      );
+        );
+      } on AgentOperationStaleFence {
+        rethrow;
+      } on Object {
+        // Publication has rolled back; only a still-live claim can be released.
+        await operations.releaseForRetry(key, claim.fence);
+        rethrow;
+      }
       return result;
     }
 

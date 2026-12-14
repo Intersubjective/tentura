@@ -5,11 +5,15 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as image;
+import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/http/request_context_io_adapter.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/service/guarded_fetcher.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/env.dart';
@@ -76,7 +80,7 @@ Future<void> main() async {
 
     setUp(() async {
       await harness.oauth.reset();
-      storage.puts.clear();
+      storage.reset();
       origin.reset();
       owner = await people.createUser('Owner');
       token = await people.token(owner, scopes: ['people.write']);
@@ -94,23 +98,35 @@ Future<void> main() async {
       phantom = imported.created.single.id;
     });
 
+    Future<http.Response> callUpdate(
+      McpProbe probe,
+      JsonObject photo, {
+      required String operation,
+      String? note,
+    }) => probe.post(
+      'tools/call',
+      token: token,
+      revision: '2025-11-25',
+      params: {
+        'name': 'tentura_person_update',
+        'arguments': {
+          'operation_id': operation,
+          'person_id': phantom,
+          'photo': photo,
+          'note': ?note,
+        },
+      },
+    );
+
     Future<JsonObject> update(
       JsonObject photo, {
       required String operation,
       bool refused = false,
     }) async {
-      final response = await harness.probe.post(
-        'tools/call',
-        token: token,
-        revision: '2025-11-25',
-        params: {
-          'name': 'tentura_person_update',
-          'arguments': {
-            'operation_id': operation,
-            'person_id': phantom,
-            'photo': photo,
-          },
-        },
+      final response = await callUpdate(
+        harness.probe,
+        photo,
+        operation: operation,
       );
       final result = requireResult(response);
       expect(
@@ -326,6 +342,190 @@ ON CONFLICT (user_id, usage_date) DO UPDATE SET bytes = EXCLUDED.bytes
         expect(await usage(), before + bytes.length);
       },
     );
+
+    group('Recovering from a photo update failure', () {
+      late McpProbe wire;
+
+      setUpAll(() async {
+        // Unlike the in-process probe, the HTTP server turns an uncaught
+        // exception into the response an MCP client would actually receive.
+        final server = await shelf_io.serve(
+          requestContextIoAdapter(harness.oauth.api),
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        addTearDown(() => server.close(force: true));
+        final client = http.Client();
+        addTearDown(client.close);
+        wire = McpProbe(client, Uri.parse('http://127.0.0.1:${server.port}'));
+      });
+
+      void expectToolRefusal(http.Response response, String code) {
+        final result = requireResult(response);
+        expect(result['isError'], isTrue, reason: response.body);
+        expect(result['structuredContent'], containsPair('code', code));
+      }
+
+      Future<void> expectNoPublishedPhoto({int charged = 0}) async {
+        expect(await avatars(), isEmpty);
+        expect(await usage(), charged);
+      }
+
+      Future<void> expectRetrySucceeds(
+        JsonObject photo,
+        String operation,
+      ) async {
+        final response = await callUpdate(wire, photo, operation: operation);
+        final result = requireResult(response);
+        final content = result['structuredContent'];
+        expect(content, isNot(containsPair('code', 'operation_in_progress')));
+        expect(result['isError'], isNot(true), reason: response.body);
+        expect(content, containsPair('person_id', phantom));
+        final row = await avatar();
+        final jpeg = await storedBytes(row);
+        expect(image.decodeJpg(jpeg), isNotNull);
+        expect(storage.puts.map((put) => put.key), [row['object_key']]);
+        expect(await usage(), jpeg.length);
+      }
+
+      test(
+        'a DNS refusal lets the same request succeed after DNS recovers',
+        () async {
+          const operation = 'retry-photo';
+          const photo = {'url': _httpsPhoto};
+          origin.answer = InternetAddress.loopbackIPv4;
+          final response = await callUpdate(wire, photo, operation: operation);
+          expectToolRefusal(
+            response,
+            '${const IdWrongException().code.codeNumber}',
+          );
+          expect(origin.lookups, contains('example.test'));
+          expect(origin.dials, isEmpty);
+          expect(storage.puts, isEmpty);
+          await expectNoPublishedPhoto();
+
+          origin.reset();
+          await expectRetrySucceeds(photo, operation);
+        },
+      );
+
+      test(
+        'a quota refusal lets the same request succeed when quota is available',
+        () async {
+          const operation = 'retry-capped';
+          final cap = getIt<Env>().uploadDailyCapBytes;
+          await seedUsage(cap);
+          final response = await callUpdate(
+            wire,
+            validBase64,
+            operation: operation,
+          );
+          expectToolRefusal(
+            response,
+            '${const RateLimitedException().code.codeNumber}',
+          );
+          expect(storage.puts, isEmpty);
+          await expectNoPublishedPhoto(charged: cap);
+
+          await seedUsage(0);
+          await expectRetrySucceeds(validBase64, operation);
+        },
+      );
+
+      test(
+        'a failed storage PUT lets the same request succeed after storage recovers',
+        () async {
+          const operation = 'retry-storage';
+          storage.failNextPut = true;
+          final response = await callUpdate(
+            wire,
+            validBase64,
+            operation: operation,
+          );
+          // A non-domain storage exception need not use the tool refusal format.
+          if (response.statusCode < 500) {
+            expect(response.statusCode, 200, reason: response.body);
+            final envelope = jsonDecode(response.body) as JsonObject;
+            expect(envelope['jsonrpc'], '2.0');
+            expect(envelope['id'], probeId);
+            expect(
+              envelope,
+              anyOf(
+                containsPair('error', isA<JsonObject>()),
+                containsPair('result', containsPair('isError', true)),
+              ),
+            );
+          }
+          expect(storage.failNextPut, isFalse, reason: 'the PUT was attempted');
+          expect(storage.puts, isEmpty);
+          await expectNoPublishedPhoto();
+
+          await expectRetrySucceeds(validBase64, operation);
+        },
+      );
+
+      test(
+        'a refused note rolls back photo publication and can be retried',
+        () async {
+          const operation = 'retry-photo-and-note';
+          final note = 'x' * 4001;
+          for (var attempt = 1; attempt <= 2; attempt++) {
+            final response = await callUpdate(
+              wire,
+              validBase64,
+              operation: operation,
+              note: note,
+            );
+            // On retry the unchanged invalid note should be refused again, not
+            // masked by operation_in_progress.
+            expectToolRefusal(
+              response,
+              '${const PayloadTooLargeException().code.codeNumber}',
+            );
+            expect(storage.puts, hasLength(attempt));
+            await expectNoPublishedPhoto();
+          }
+        },
+      );
+
+      for (final (label, failPut) in const [
+        ('completion', false),
+        ('failure cleanup', true),
+      ]) {
+        test(
+          'an expired claim during $label returns a stale-fence tool refusal',
+          () async {
+            const operation = 'expired-photo-claim';
+            storage.failNextPut = failPut;
+            storage.onPut = () async {
+              final changed = await harness.oauth.query(
+                '''
+UPDATE public.agent_operation
+SET lease_until = clock_timestamp() - interval '1 second'
+WHERE tool = 'tentura_person_update' AND operation_id = @op
+''',
+                {'op': operation},
+              );
+              expect(
+                changed.affectedRows,
+                1,
+                reason: 'expire the active claim',
+              );
+            };
+
+            final response = await callUpdate(
+              wire,
+              validBase64,
+              operation: operation,
+            );
+            expect(storage.failNextPut, isFalse);
+            expect(storage.puts, hasLength(failPut ? 0 : 1));
+            await expectNoPublishedPhoto();
+            expectToolRefusal(response, 'stale_fence');
+          },
+        );
+      }
+    });
   }, skip: skip);
 }
 
@@ -357,6 +557,14 @@ Uint8List _jpegPaddedTo(int length) {
 
 final class _AvatarStorage implements RemoteStoragePort {
   final puts = <({String key, Uint8List bytes})>[];
+  bool failNextPut = false;
+  Future<void> Function()? onPut;
+
+  void reset() {
+    puts.clear();
+    failNextPut = false;
+    onPut = null;
+  }
 
   @override
   Future<String> putObject(
@@ -366,6 +574,11 @@ final class _AvatarStorage implements RemoteStoragePort {
   }) async {
     final buffer = BytesBuilder(copy: false);
     await bytes.forEach(buffer.add);
+    await onPut?.call();
+    if (failNextPut) {
+      failNextPut = false;
+      throw StateError('Storage PUT failed');
+    }
     puts.add((key: path, bytes: buffer.takeBytes()));
     return path;
   }

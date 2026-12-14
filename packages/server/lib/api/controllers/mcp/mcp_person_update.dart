@@ -92,6 +92,8 @@ McpPrincipalTool mcpPersonUpdate(
         completesInTransaction: photo != null,
       );
       return result.fields;
+    } on AgentOperationStaleFence catch (error) {
+      throw McpPrivateWriteRefusal({'code': error.code});
     } on ExceptionBase catch (error) {
       throw McpPrivateWriteRefusal({'code': '${error.code.codeNumber}'});
     }
