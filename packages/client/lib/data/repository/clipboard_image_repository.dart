@@ -24,13 +24,13 @@ final class ClipboardImageReadResult {
   });
 
   const ClipboardImageReadResult.found(RoomPendingUpload upload)
-      : this._(outcome: ClipboardImageReadOutcome.found, upload: upload);
+    : this._(outcome: ClipboardImageReadOutcome.found, upload: upload);
 
   const ClipboardImageReadResult.notFound()
-      : this._(outcome: ClipboardImageReadOutcome.notFound);
+    : this._(outcome: ClipboardImageReadOutcome.notFound);
 
   const ClipboardImageReadResult.unsupported()
-      : this._(outcome: ClipboardImageReadOutcome.unsupported);
+    : this._(outcome: ClipboardImageReadOutcome.unsupported);
 
   final ClipboardImageReadOutcome outcome;
   final RoomPendingUpload? upload;
@@ -74,21 +74,23 @@ const _kImageFormats = [
 @Singleton(env: [Environment.dev, Environment.prod])
 class ClipboardImageRepository {
   ClipboardImageRepository()
-      : _readClipboard = ClipboardReader.readClipboard,
-        _isSupported = isClipboardReadSupported;
+    : _readClipboard = ClipboardReader.readClipboard,
+      _isSupported = isClipboardReadSupported;
 
   @visibleForTesting
   ClipboardImageRepository.withReader(
     ClipboardReaderProvider readClipboard, {
     bool Function()? isSupported,
-  })  : _readClipboard = readClipboard,
-        _isSupported = isSupported ?? isClipboardReadSupported;
+  }) : _readClipboard = readClipboard,
+       _isSupported = isSupported ?? isClipboardReadSupported;
 
   final ClipboardReaderProvider _readClipboard;
   final bool Function() _isSupported;
 
+  bool get isSupported => _isSupported();
+
   Future<ClipboardImageReadResult> readImage() async {
-    if (!_isSupported()) {
+    if (!isSupported) {
       return const ClipboardImageReadResult.unsupported();
     }
 

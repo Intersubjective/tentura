@@ -447,8 +447,12 @@ for target in "${TARGETS[@]}"; do
     # and test/ (including relative imports between them) are visible.
     relative_target=$(realpath -m --relative-to="$CLIENT_DIR" -- "$target")
     target_uri=$(jq -nr --arg path "$relative_target" '$path | split("/") | map(@uri) | join("/")')
-    DEBUG_ENTRYPOINT=$(mktemp "$CLIENT_DIR/tentura_web_e2e_XXXXXXXX.dart")
-    printf "export '%s' show main;\n" "$target_uri" >"$DEBUG_ENTRYPOINT"
+    # mktemp can use uppercase letters, which Dart's file_names lint rejects
+    # if the analyzer scans the client while flutter drive is running.
+    suffix=$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')
+    debug_entrypoint="$CLIENT_DIR/tentura_web_e2e_${suffix}.dart"
+    (umask 077; set -o noclobber; printf "export '%s' show main;\n" "$target_uri" >"$debug_entrypoint")
+    DEBUG_ENTRYPOINT="$debug_entrypoint"
     drive_target="${DEBUG_ENTRYPOINT##*/}"
   else
     case "$target" in

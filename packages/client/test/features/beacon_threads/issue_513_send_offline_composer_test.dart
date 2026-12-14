@@ -2,15 +2,22 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/committed_mention.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
 import '../../support/notice_expectations.dart';
+import '../../support/phone_surface.dart';
 import 'support/room_body_harness.dart';
+import 'support/room_hint_wire_harness.dart';
+import 'support/room_send_harness.dart';
+import 'support/room_send_wire.dart';
 
 /// One scripted answer to a send: what `sendMessage` returns and whether the
 /// cubit reports the failure as "offline".
@@ -60,6 +67,92 @@ String _composerText(WidgetTester tester) =>
     tester.widget<TextField>(_composerField()).controller?.text ?? '';
 
 void main() {
+  for (final (failure, transportError) in [
+    ('An online timeout', const RequestTimeoutException()),
+    (
+      'An online connection reset',
+      http.ClientException('Connection reset by peer'),
+    ),
+  ]) {
+    testWidgets('$failure offers neutral manual Retry beside a later edit', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final server = RoomSendWire()..createMessageError = transportError;
+      await server.run(tester, (repo) async {
+        final session = RoomSendHarness(repo);
+        await session.register(userId: roomHintWireViewerId);
+        final room = session.newRoom();
+        try {
+          await session.mount(tester, room);
+          // The request fails, but the device never reports going offline.
+          session.reconnect(userId: roomHintWireViewerId, epoch: 1);
+          await tester.pump();
+          await enterRoomSend(tester, 'Original send');
+          await pumpSendFrames(tester);
+          final key = server.writes.single.variables['clientMessageId'];
+          expect(key, isNotNull);
+          expect(server.committedIds, isEmpty);
+
+          final notice = inSendComposer(
+            find.text(sendTestCopy.beaconRoomSendUnconfirmed),
+          );
+          final retry = inSendComposer(
+            find.text(sendTestCopy.beaconRoomSendRetry),
+          );
+          expect(notice, findsOneWidget);
+          expect(retry, findsOneWidget);
+          expect(find.byType(SnackBar), findsNothing);
+          expect(session.effects.emitted.whereType<ShowError>(), isEmpty);
+          expect(
+            inSendComposer(find.text(sendTestCopy.beaconRoomSendFailedOffline)),
+            findsNothing,
+          );
+          for (final finder in [notice, retry]) {
+            final context = tester.element(finder);
+            final color =
+                tester.widget<Text>(finder).style?.color ??
+                DefaultTextStyle.of(context).style.color;
+            final theme = Theme.of(context).colorScheme;
+            expect(color, isNot(anyOf(theme.error, theme.errorContainer)));
+          }
+
+          server.createMessageError = null;
+          session.disconnect(userId: roomHintWireViewerId, epoch: 2);
+          await tester.pump();
+          session.reconnect(userId: roomHintWireViewerId, epoch: 3);
+          await pumpSendFrames(tester);
+          expect(server.writes, hasLength(1), reason: 'Retry requires a tap');
+          await tester.enterText(sendComposerField, 'New draft');
+          await pumpSendFrames(tester);
+          expect(
+            retry,
+            findsOneWidget,
+            reason:
+                'Retry belongs to the submitted message, not the current edit',
+          );
+          expect(server.writes, hasLength(1));
+          await tester.tap(retry);
+          await pumpSendFrames(tester);
+          expect(
+            server.writes.map(
+              (write) => (
+                write.variables['body'],
+                write.variables['clientMessageId'],
+              ),
+            ),
+            [('Original send', key), ('Original send', key)],
+          );
+          expect(server.committedIds, [sentOnWireId]);
+          expect(notice, findsNothing);
+          expect(sendComposerText(tester), 'New draft');
+        } finally {
+          await room.close();
+        }
+      });
+    });
+  }
+
   final l10n = lookupL10n(const Locale('en'));
 
   final ru = lookupL10n(const Locale('ru'));

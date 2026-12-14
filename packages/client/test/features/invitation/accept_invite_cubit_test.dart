@@ -212,7 +212,7 @@ void main() {
           inviter: InvitePreviewInviter.fromJson({
             'id': 'U1',
             'displayName': 'Alice',
-            'image': '$kImageServer/$kImagesPath/U1/img42.$kImageExt',
+            'image': '$kPathImageDownload/U1/img42.$kImageExt',
           }),
         );
         await cubit.start('Iabc123');
@@ -220,7 +220,7 @@ void main() {
         expect(inviter.hasAvatar, isTrue);
         expect(
           inviter.avatarUrl,
-          '$kImageServer/$kImagesPath/U1/img42.$kImageExt',
+          '$kServerName$kPathImageDownload/U1/img42.$kImageExt',
         );
       },
     );

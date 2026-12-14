@@ -139,6 +139,7 @@ abstract final class TestIds {
   static String childRequestCard(String beaconId) => 'request.child.$beaconId';
   static const beaconTabPeople = 'beacon.tab.people';
   static const beaconDetailsOpen = 'beacon.details.open';
+  static const beaconDetailsSheet = 'beacon.details.sheet';
   static const beaconFactsOpen = 'beacon.facts.open';
   static const beaconFactsAdd = 'beacon.facts.add';
   static const beaconFactsAddNew = 'beacon.facts.add.new';

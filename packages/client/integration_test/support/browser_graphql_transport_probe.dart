@@ -5,7 +5,8 @@ import 'dart:js_interop';
 external JSAny? _evaluate(JSString source);
 
 /// Browser-only instrumentation of the real HTTP transport. Responses and
-/// persisted state still come from the server; no repository or API is faked.
+/// persisted state come from the server except for an explicitly rejected
+/// operation. The application still parses that failure through its real link.
 /// Holding an acknowledgement makes concurrent gestures deterministic. Offline
 /// mode rejects GraphQL fetches with the same TypeError as a lost connection.
 final class BrowserGraphqlTransportProbe {
@@ -17,6 +18,7 @@ final class BrowserGraphqlTransportProbe {
   const original = window.fetch;
   const state = {
     entries: [], offline: false, rejectTieCreate: false, holdApply: false, holdTrust: false, held: [],
+    rejection: null,
     clear() { this.entries.length = 0; },
     release() {
       this.holdApply = this.holdTrust = false;
@@ -45,6 +47,16 @@ final class BrowserGraphqlTransportProbe {
           (state.rejectTieCreate && /phantomTieCreate/.test(entry.query))) {
         throw new TypeError('Failed to fetch');
       }
+      if (state.rejection && state.rejection.operation === entry.operation) {
+        const {message} = state.rejection;
+        state.rejection = null;
+        entry.response = {errors: [{message}]};
+        entry.status = 200;
+        entry.failed = entry.completed = true;
+        return new Response(JSON.stringify(entry.response), {
+          headers: {'Content-Type': 'application/json'}
+        });
+      }
       const response = await original.call(this, input, init);
       entry.status = response.status;
       entry.response = await response.clone().json();
@@ -70,6 +82,9 @@ final class BrowserGraphqlTransportProbe {
   void holdApply() => _run('holdApply = true');
   void holdTrust() => _run('holdTrust = true');
   void goOffline() => _run('offline = true');
+  void rejectNextOperation(String operation, String message) => _run(
+    'rejection = ${jsonEncode({'operation': operation, 'message': message})}',
+  );
   void rejectTieCreate() => _run('rejectTieCreate = true');
   void allowTieCreate() => _run('rejectTieCreate = false');
   void restoreNetwork() => _run('offline = false');

@@ -315,6 +315,14 @@ void main() {
     await tester.tap(find.text('Finish now'));
     await _settle(tester);
 
+    expect(repo.closeNowEpochs, isEmpty);
+    final confirm = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Finish now'),
+    );
+    expect(confirm, findsOneWidget);
+    await tester.tap(confirm);
+    await _settle(tester);
     expect(repo.closeNowEpochs, [_secondEpoch]);
     expect(find.byType(ClosureReviewPage), findsNothing);
     expect(find.text('request'), findsOneWidget);

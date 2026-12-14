@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 
 import 'package:tentura/features/beacon_plan/domain/use_case/beacon_plan_case.dart';
@@ -53,16 +54,17 @@ const kBeaconViewHarnessCompact = Size(390, 844);
 const kBeaconViewHarnessExpanded = Size(1280, 900);
 
 /// Mirrors the app route scope: start hierarchy reads with the screen.
-BeaconHierarchyCubit createBeaconViewHarnessHierarchyCubit(String beaconId) {
+BeaconHierarchyCubit createBeaconViewHarnessHierarchyCubit(
+  String beaconId, {
+  BeaconHierarchyCapabilities capabilities = const BeaconHierarchyCapabilities(
+    canListChildren: false,
+    canCreateChild: false,
+  ),
+}) {
   final cubit = BeaconHierarchyCubit(
     beaconId: beaconId,
     hierarchyCase: buildBeaconHierarchyCaseForTest(
-      FakeBeaconHierarchyRepositoryPort(
-        capabilities: const BeaconHierarchyCapabilities(
-          canListChildren: false,
-          canCreateChild: false,
-        ),
-      ),
+      FakeBeaconHierarchyRepositoryPort(capabilities: capabilities),
       createCase: buildBeaconCreateCase(
         beacons: _NoopBeaconWritePort(),
         images: _NoopImageRepository(),
@@ -279,9 +281,19 @@ class _HarnessProfileCubit extends Mock implements ProfileCubit {
 }
 
 class _HarnessBeaconViewCubit extends Mock implements BeaconViewCubit {
-  _HarnessBeaconViewCubit(this._state) {
+  _HarnessBeaconViewCubit(this._state, {this.onNextStepSaved}) {
     _controller = StreamController<BeaconViewState>.broadcast();
     _controller.add(_state);
+  }
+
+  final void Function(String?, int?)? onNextStepSaved;
+
+  @override
+  Future<void> refreshBeaconRoomCue({
+    String? savedCurrentLine,
+    int? savedRevision,
+  }) async {
+    onNextStepSaved?.call(savedCurrentLine, savedRevision);
   }
 
   BeaconViewState _state;
@@ -387,6 +399,8 @@ BeaconViewState beaconViewHarnessAuthorState({
   myProfile: Profile(id: authorId, displayName: 'Author'),
   firstLoadDone: true,
   load: BeaconViewLoad.ready,
+  offersRead: BeaconContextSlice.loadedEmpty,
+  membershipRead: BeaconContextSlice.loaded,
   roomParticipantsLoaded: true,
   roomParticipants: [
     BeaconParticipant(
@@ -445,6 +459,7 @@ ThreadHostCubit beaconViewHarnessHost({
 Future<void> registerBeaconViewHarnessGetIt({
   Profile? profile,
   FakeBeaconThreadsRepository? roomRepo,
+  UiEffectPort? uiEffects,
 }) async {
   final getIt = GetIt.I;
   if (!getIt.isRegistered<ImageRepository>()) {
@@ -477,7 +492,7 @@ Future<void> registerBeaconViewHarnessGetIt({
   if (getIt.isRegistered<UiEffectPort>()) {
     await getIt.unregister<UiEffectPort>();
   }
-  getIt.registerSingleton<UiEffectPort>(FakeUiEffectPort());
+  getIt.registerSingleton<UiEffectPort>(uiEffects ?? FakeUiEffectPort());
   registerEmptyAuthorInvitesGetIt();
   // The Request route's host provides a PlanCubit (#220); an empty plan
   // keeps every plan row hidden.
@@ -522,16 +537,20 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   BeaconViewHarnessRouter? router,
   ThreadHostCubit? host,
   BeaconViewRoomCubitRecorder? recorder,
+  String? entry,
   String? viewTab,
   String? threadId,
   String? messageId,
   ThreadsCubit? threadsCubit,
+  FakeBeaconThreadsRepository? roomRepo,
+  void Function(String?, int?)? onNextStepSaved,
   BeaconViewCubit? beaconViewCubit,
   BeaconHierarchyCubit? hierarchyCubit,
   Brightness brightness = Brightness.light,
   Widget Function(BuildContext, Widget?)? appBuilder,
   GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey,
   Locale locale = const Locale('en'),
+  UiEffectPort? uiEffects,
   TextScaler textScaler = TextScaler.noScaling,
   // Runs after the harness registered its GetIt fakes, before the pump: a
   // test swaps one of them for its own.
@@ -547,7 +566,9 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   final harnessRecorder = recorder ?? BeaconViewRoomCubitRecorder();
   final harnessHost = host ?? beaconViewHarnessHost(recorder: harnessRecorder);
   final harnessRouter = router ?? BeaconViewHarnessRouter();
-  final beaconCubit = beaconViewCubit ?? _HarnessBeaconViewCubit(beaconState);
+  final beaconCubit =
+      beaconViewCubit ??
+      _HarnessBeaconViewCubit(beaconState, onNextStepSaved: onNextStepSaved);
   final harnessThreadsCubit =
       threadsCubit ??
       _HarnessThreadsCubit(
@@ -556,7 +577,15 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   final mediaKey = GlobalKey<BeaconViewResizableMediaQueryState>();
   BeaconHierarchyCubit? defaultHierarchy;
 
-  await registerBeaconViewHarnessGetIt(profile: beaconState.myProfile);
+  await registerBeaconViewHarnessGetIt(
+    roomRepo: roomRepo,
+    profile: beaconState.myProfile,
+    uiEffects: uiEffects,
+  );
+  if (uiEffects != null && !GetIt.I.isRegistered<Logger>()) {
+    GetIt.I.registerSingleton<Logger>(Logger('Request screen harness'));
+    addTearDown(() => GetIt.I.unregister<Logger>());
+  }
   await afterGetItRegistered?.call();
 
   PlanCubit? planCubit;
@@ -575,6 +604,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
 
   final screen = BeaconViewScreen(
     id: beaconState.beacon.id,
+    entry: entry,
     viewTab: viewTab,
     threadId: threadId,
     messageId: messageId,
@@ -599,7 +629,9 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
           textScaler: textScaler,
           child: MultiBlocProvider(
             providers: [
-              BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
+              BlocProvider<ScreenCubit>(
+                create: (_) => ScreenCubit.local(uiEffects),
+              ),
               BlocProvider<BeaconViewCubit>.value(value: beaconCubit),
               BlocProvider<ThreadsCubit>.value(value: harnessThreadsCubit),
               BlocProvider<ThreadHostCubit>.value(value: harnessHost),

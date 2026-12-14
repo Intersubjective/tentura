@@ -407,9 +407,6 @@ Future<void> _checkChromeReveal(
         }
         expect(cubit.state.loadError, isNull);
         expect(cubit.state.beaconContentLoaded, isTrue);
-        if (!phone) {
-          expect(find.byKey(beaconSplitChatHeaderKey), findsOneWidget);
-        }
         await tester.pump(const Duration(milliseconds: 200));
         expect(firstLoadGateOverlayCount(), 1);
         expect(find.byType(BeaconNowSurface), findsNothing);
@@ -431,6 +428,7 @@ Future<void> _checkChromeReveal(
             findsNothing,
           );
           expect(find.byType(BeaconInvolvedPeopleFacePile), findsNothing);
+          expect(find.byKey(beaconSplitChatHeaderKey), findsNothing);
           final back = find.byIcon(Icons.arrow_back);
           expect(back, findsOneWidget);
           final origin = tester.getTopLeft(back);
@@ -439,6 +437,20 @@ Future<void> _checkChromeReveal(
             origin,
             loadingBackOrigin,
             reason: 'the loading shell back control must not move',
+          );
+        }
+
+        void expectRevealedDiscussionHeader() {
+          if (phone) return;
+          final header = find.byKey(beaconSplitChatHeaderKey);
+          expect(inside(header, find.text('Discussion')), findsOneWidget);
+          expect(
+            inside(header, find.byType(BeaconInvolvedPeopleFacePile)),
+            helper ? findsOneWidget : findsNothing,
+          );
+          expect(
+            inside(header, find.text('Only you so far')),
+            helper ? findsNothing : findsOneWidget,
           );
         }
 
@@ -512,6 +524,7 @@ Future<void> _checkChromeReveal(
                 reason: 'known empty offers do not make failed forwards known',
               );
               if (helper) expect(_headerText('Offer sent'), findsOneWidget);
+              expectRevealedDiscussionHeader();
               revealed = true;
               break;
             }
@@ -576,9 +589,7 @@ Future<void> _checkChromeReveal(
           if (!bodyVisible) expectHiddenChrome();
           if (bodyVisible) {
             expect(firstLoadGateOverlayCount(), 0);
-            if (!phone) {
-              expect(find.byType(BeaconInvolvedPeopleFacePile), findsOneWidget);
-            }
+            expectRevealedDiscussionHeader();
             revealed = true;
             break;
           }

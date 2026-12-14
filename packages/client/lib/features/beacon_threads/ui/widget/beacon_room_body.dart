@@ -544,6 +544,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             p.composerPrefill != c.composerPrefill ||
             p.sendFailedOffline != c.sendFailedOffline ||
             p.sendUnconfirmed != c.sendUnconfirmed ||
+            p.outbox != c.outbox ||
             !listEquals(p.typingUserIds, c.typingUserIds) ||
             p.beaconStatus != c.beaconStatus ||
             p.beaconExpired != c.beaconExpired ||
@@ -612,15 +613,16 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                     ),
                   )
                 : null,
-            // #443: a Request's empty discussion says what it is for and
-            // where recipients ask before helping (Questions). A Post's
-            // chat keeps its one line.
             emptyPlaceholder: widget.postRoot == null
                 ? TenturaEmptyState(
                     key: const Key('beaconRoomEmptyState'),
                     icon: TenturaIcons.comments,
-                    title: l10n.beaconRoomEmptyTitle,
-                    body: l10n.beaconRoomEmptyBody,
+                    title: widget.capabilities.isQuestions
+                        ? l10n.requestQuestionsEmptyTitle
+                        : l10n.beaconRoomEmptyTitle,
+                    body: widget.capabilities.isQuestions
+                        ? l10n.requestQuestionsEmptyBody
+                        : l10n.beaconRoomEmptyBody,
                   )
                 : Center(
                     child: Padding(
@@ -749,6 +751,16 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                           : l10n.beaconRoomMessageReadOnlyHint),
             composerSendFailedOffline: state.sendFailedOffline,
             composerSendUnconfirmed: state.sendUnconfirmed,
+            composerSends: switch (state.outbox) {
+              final view? => (
+                view: view,
+                submit: cubit.enqueueMessage,
+                retry: cubit.retrySend,
+                cancel: cubit.cancelUpload,
+                restored: cubit.acknowledgeSendRestore,
+              ),
+              null => null,
+            },
             enableComposerAttachments: widget.capabilities.composerTools,
             enableParticipantMentions: widget.capabilities.composerTools,
             onPickFact: canWrite && widget.capabilities.composerTools
@@ -1109,17 +1121,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           return _boundedRoomActionSheet(
             context: ctx,
             children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  left: tt.screenHPadding,
-                  right: tt.screenHPadding,
-                  top: tt.rowGap,
-                ),
-                child: Text(
-                  l10n.beaconRoomMessageActionsTitle,
-                  style: Theme.of(ctx).textTheme.titleMedium,
-                ),
-              ),
+              TenturaSheetHeader(title: l10n.beaconRoomMessageActionsTitle),
               if (canWrite)
                 Padding(
                   padding: EdgeInsets.symmetric(
@@ -1383,15 +1385,10 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                       );
                     },
                   ),
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_outline,
-                    color: theme.colorScheme.error,
-                  ),
-                  title: Text(
-                    l10n.beaconRoomActionDeleteMessage,
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
+                TenturaMenuTile(
+                  icon: Icons.delete_outline,
+                  title: l10n.beaconRoomActionDeleteMessage,
+                  destructive: true,
                   onTap: () {
                     Navigator.pop(ctx);
                     unawaited(

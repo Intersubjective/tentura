@@ -41,6 +41,11 @@ class ThreadHostCubit extends Cubit<ThreadHostState> {
   Future<void> _switchTail = Future<void>.value();
   int _windowClassTransitionGeneration = 0;
 
+  /// Keep the last General projection when the compact Chat lease closes.
+  int _lastBatonAsks = 0;
+  int get outstandingBatonAsks =>
+      _roomCubit?.state.outstandingBatonAsks ?? _lastBatonAsks;
+
   RoomCubit? get roomCubit => _roomCubit;
 
   String? _focusFactId;
@@ -117,6 +122,7 @@ class ThreadHostCubit extends Cubit<ThreadHostState> {
     final operation = _switchTail.then((_) async {
       if (isClosed || generation != state.selectionGeneration) return;
       final old = _roomCubit;
+      _lastBatonAsks = outstandingBatonAsks;
       _roomCubit = null;
       if (old != null && !old.isClosed) await old.close();
       if (isClosed || generation != state.selectionGeneration) return;
@@ -162,6 +168,7 @@ class ThreadHostCubit extends Cubit<ThreadHostState> {
     final operation = _switchTail.then((_) async {
       if (isClosed || generation != state.selectionGeneration) return;
       final old = _roomCubit;
+      _lastBatonAsks = outstandingBatonAsks;
       _roomCubit = null;
       if (old != null && !old.isClosed) await old.close();
       if (isClosed || generation != state.selectionGeneration) return;

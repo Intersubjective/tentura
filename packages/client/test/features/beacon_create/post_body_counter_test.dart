@@ -5,20 +5,35 @@ import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart
 import 'post_draft_server_autosave_wire_test.dart' show withServerPostComposer;
 
 void main() {
-  testWidgets('a Post at the grapheme limit is counted and saved intact', (
+  testWidgets('a Post at the grapheme limit plus a space saves and publishes', (
     tester,
   ) async {
-    await withServerPostComposer(tester, (cubit, _, wire) async {
-      // 2,048 graphemes, but more than 2,048 UTF-16 code units.
-      final body = '${'а' * 2045}e\u0301👨‍👩‍👧‍👦🇺🇦';
+    await withServerPostComposer(tester, (cubit, forward, wire) async {
+      // 2,048 graphemes after trimming, but more than 2,048 UTF-16 code units.
+      final body = '${'а' * 2045}e\u0301👨‍👩‍👧‍👦🇺🇦 ';
       await tester.enterText(find.byKey(PostCreateScreen.textFieldKey), body);
       await tester.pump();
-      expect(find.text('2048/2048'), findsOneWidget);
 
       await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
-      final write = wire.calls('PostUpdateDraft').single;
-      expect(write.variables['body'], body);
+      final writes = wire.calls('PostUpdateDraft');
+      expect(
+        writes,
+        hasLength(1),
+        reason: 'Trailing space must not block saving',
+      );
+      expect(writes.single.variables['body'], body);
       expect(wire.body, body);
+      expect(find.text('2048/2048'), findsOneWidget);
+
+      final published = await cubit.publishPost(
+        body: body,
+        mentions: const [],
+        forwardCubit: forward,
+        forwardPolicy: cubit.state.postForwardPolicy,
+        attachments: const [],
+      );
+      expect(published, isTrue);
+      expect(wire.calls('PostPublish').single.variables['body'], body);
     });
   });
 }

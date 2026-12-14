@@ -11,20 +11,9 @@ class RemoteStorage implements RemoteStoragePort {
 
   final Env env;
 
-  late final _remoteStorage = () {
-    final parts = env.kS3Endpoint.split(':');
-    final host = parts.first;
-    final port = parts.length > 1 ? int.tryParse(parts.last) : null;
-    return Minio(
-      endPoint: host,
-      port: port,
-      useSSL: env.kS3UseSSL,
-      accessKey: env.kS3AccessKey,
-      secretKey: env.kS3SecretKey,
-      pathStyle: env.kS3PathStyle,
-    );
-  }();
+  late final _remoteStorage = createS3Client(env);
 
+  @override
   Future<Uint8List> getObject(String path) async {
     final stream = await _remoteStorage.getObject(env.kS3Bucket, path);
     final buffer = await stream.cast<Uint8List>().fold(
@@ -34,24 +23,37 @@ class RemoteStorage implements RemoteStoragePort {
     return buffer.takeBytes();
   }
 
+  @override
   Future<String> putObject(
     String path,
     Stream<Uint8List> bytes, {
     Map<String, String>? metadata,
-  }) =>
-      _remoteStorage.putObject(
-        env.kS3Bucket,
-        path,
-        bytes,
-        metadata: metadata ?? _jpegPutObjectMetadata,
-      );
+  }) => _remoteStorage.putObject(
+    env.kS3Bucket,
+    path,
+    bytes,
+    metadata: metadata ?? _jpegPutObjectMetadata,
+  );
 
+  @override
   Future<void> removeObject(String path) =>
       _remoteStorage.removeObject(env.kS3Bucket, path);
 
   Map<String, String> get _jpegPutObjectMetadata => {
     kHeaderContentType: kContentTypeJpeg,
-    if (env.kS3PutObjectAclValue != null)
-      'x-amz-acl': env.kS3PutObjectAclValue!,
+    'x-amz-acl': ?env.kS3PutObjectAclValue,
   };
+}
+
+/// The same endpoint and addressing settings are used by storage admin tools.
+Minio createS3Client(Env env) {
+  final endpoint = Uri.parse('//${env.kS3Endpoint}');
+  return Minio(
+    endPoint: endpoint.host,
+    port: endpoint.hasPort ? endpoint.port : null,
+    useSSL: env.kS3UseSSL,
+    accessKey: env.kS3AccessKey,
+    secretKey: env.kS3SecretKey,
+    pathStyle: env.kS3PathStyle,
+  );
 }

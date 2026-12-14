@@ -51,13 +51,14 @@ const _minioOptIn = 'TENTURA_PRIVATE_AVATAR_TEST_MINIO';
 const _aclVariable = 'S3_OBJECT_ACL';
 const _aclChild = 'TENTURA_AVATAR_ACL_TEST_CHILD';
 const _aclRequestTest = 'private and ordinary uploads send their expected ACLs';
-const _aclCases = <String?, ({String? ordinary, String? avatar})>{
-  null: (ordinary: 'public-read', avatar: 'private'),
+final _nonPublicAcl = anyOf('private', isNull);
+final _aclCases = <String?, ({Object? ordinary, Object? avatar})>{
+  null: (ordinary: _nonPublicAcl, avatar: 'private'),
   'omit': (ordinary: null, avatar: null),
   'none': (ordinary: null, avatar: null),
   'false': (ordinary: null, avatar: null),
-  'public-read': (ordinary: 'public-read', avatar: 'private'),
-  'authenticated-read': (ordinary: 'authenticated-read', avatar: 'private'),
+  'public-read': (ordinary: _nonPublicAcl, avatar: 'private'),
+  'authenticated-read': (ordinary: 'private', avatar: 'private'),
 };
 
 typedef _Subject = ({String? userId, String? phantomId});
@@ -100,18 +101,24 @@ Future<void> main() async {
       expect(avatarKey, _avatarKeyPattern(owner));
       expect(storage.objects[avatarKey], avatarJpeg);
 
-      expect(storage.puts, [
-        (
-          key: 'images/$owner/$ordinaryId.jpg',
-          acl: expected.ordinary,
-          contentType: 'image/jpeg',
-        ),
-        (
-          key: avatarKey,
-          acl: expected.avatar,
-          contentType: 'image/jpeg',
-        ),
-      ], reason: 'S3_OBJECT_ACL=$configuredAcl');
+      expect(storage.puts.map((put) => put.key), [
+        'images/$owner/$ordinaryId.jpg',
+        avatarKey,
+      ]);
+      expect(storage.puts.map((put) => put.contentType), [
+        'image/jpeg',
+        'image/jpeg',
+      ]);
+      expect(
+        storage.puts.first.acl,
+        expected.ordinary,
+        reason: 'S3_OBJECT_ACL=$configuredAcl',
+      );
+      expect(
+        storage.puts.last.acl,
+        expected.avatar,
+        reason: 'S3_OBJECT_ACL=$configuredAcl',
+      );
     }, skip: skip);
     return;
   }
@@ -119,7 +126,9 @@ Future<void> main() async {
   group('S3 upload ACL policy', () {
     for (final configuredAcl in _aclCases.keys) {
       test(
-        'sends the expected PUT headers with $_aclVariable ${configuredAcl ?? 'unset'}',
+        configuredAcl == null || configuredAcl == 'public-read'
+            ? 'uploads stay private with $_aclVariable ${configuredAcl ?? 'unset'}'
+            : 'sends the expected PUT headers with $_aclVariable $configuredAcl',
         () async {
           // Env reads Platform.environment, so each configuration needs a fresh VM.
           final output = await _runDart(
@@ -356,8 +365,8 @@ Future<void> main() async {
     for (final onAccount in [true, false]) {
       test(
         onAccount
-            ? 'stores the JPEG on a Tentura account with a private ACL'
-            : 'stores the JPEG on someone not on Tentura yet with a private ACL',
+            ? 'stores the JPEG on a Tentura account without a public ACL'
+            : 'stores the JPEG on someone not on Tentura yet without a public ACL',
         () async {
           final person = onAccount
               ? subject
@@ -373,7 +382,7 @@ Future<void> main() async {
           final ordinaryKey = 'images/$owner/$ordinaryId.jpg';
           final ordinaryPut = storage.puts.single;
           expect(ordinaryPut.key, ordinaryKey);
-          expect(ordinaryPut.acl, 'public-read');
+          expect(ordinaryPut.acl, _nonPublicAcl);
           expect(ordinaryPut.contentType, 'image/jpeg');
 
           await fixture.upload(owner, person, jpeg);
@@ -394,7 +403,9 @@ Future<void> main() async {
       ('another signed-in account', HttpStatus.forbidden),
       ('a caller without a bearer token', HttpStatus.unauthorized),
     ]) {
-      test('does not serve the JPEG to $caller', () async {
+      // This owner-only endpoint serves contact photos (private/… keys), not
+      // the public-facing profile photo (images/… keys) on the image route.
+      test('does not serve the private contact avatar to $caller', () async {
         final key = await fixture.seedAvatar(owner, subject, jpeg);
         final viewer = switch (caller) {
           'the avatar subject' => subject.userId,

@@ -28,6 +28,7 @@ import '../entity/room_typing_signal.dart';
 import '../entity/room_unread_snapshot.dart';
 import '../exception/now_line_changed_exception.dart';
 import '../room_read_watermark_store.dart';
+import 'room_send_outbox.dart';
 import '../../../polling/data/repository/polling_repository.dart';
 
 @singleton
@@ -69,6 +70,21 @@ base class BeaconThreadsCase {
   final RoomReadWatermarkStore _watermark;
 
   final RealtimeSyncCase _realtimeSyncCase;
+
+  late final roomSends = RoomSendOutbox(
+    (send, isRetry) => createMessage(
+      clientMessageId: send.key,
+      isRetry: isRetry,
+      beaconId: send.message.beaconId,
+      body: send.message.body,
+      replyToMessageId: send.message.replyToMessageId,
+      threadItemId: send.message.threadItemId,
+      uploads: send.uploads,
+      explicitMentions: send.mentions,
+      quotedFactCardId: send.quotedFactId,
+      quotedFactRevisionSeq: send.quotedFactRevisionSeq,
+    ),
+  );
 
   // roomSeenPeer is presence-only; the viewer's own room_seen is a read
   // cursor applied to the watermark store, not a room invalidation.
@@ -220,21 +236,27 @@ base class BeaconThreadsCase {
     final extras = uploads.length > 1
         ? uploads.sublist(1)
         : const <RoomPendingUpload>[];
-    final messageId = await _room.createMessage(
-      beaconId: beaconId,
-      body: body,
-      replyToMessageId: replyToMessageId,
-      threadItemId: threadItemId,
-      firstAttachment: first,
-      explicitMentionUserIds: [for (final m in explicitMentions) m.userId],
-      explicitMentionOffsets: [for (final m in explicitMentions) m.start],
-      explicitMentionLengths: [
-        for (final m in explicitMentions) m.end - m.start,
-      ],
-      quotedFactCardId: quotedFactCardId,
-      quotedFactRevisionSeq: quotedFactRevisionSeq,
-      clientMessageId: clientMessageId,
-    );
+    final attempt = RoomSendAttempt.current;
+    attempt?.checkCurrent();
+    final messageId =
+        attempt?.messageId ??
+        await _room.createMessage(
+          beaconId: beaconId,
+          body: body,
+          replyToMessageId: replyToMessageId,
+          threadItemId: threadItemId,
+          firstAttachment: first,
+          explicitMentionUserIds: [for (final m in explicitMentions) m.userId],
+          explicitMentionOffsets: [for (final m in explicitMentions) m.start],
+          explicitMentionLengths: [
+            for (final m in explicitMentions) m.end - m.start,
+          ],
+          quotedFactCardId: quotedFactCardId,
+          quotedFactRevisionSeq: quotedFactRevisionSeq,
+          clientMessageId: clientMessageId,
+        );
+    attempt?.confirmCommit(messageId);
+    attempt?.checkCurrent();
     // A retry may find the message already saved with some of its extra
     // attachments; add only the ones it lacks (#654). Extras keep the order
     // they were picked in, so the saved ones are the first.
@@ -250,6 +272,7 @@ base class BeaconThreadsCase {
       );
     }
     for (final u in extras.skip(alreadyAdded)) {
+      attempt?.checkCurrent();
       await _room.addMessageAttachment(
         beaconId: beaconId,
         messageId: messageId,

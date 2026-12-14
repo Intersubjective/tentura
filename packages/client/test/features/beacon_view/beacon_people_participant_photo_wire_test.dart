@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/consts.dart' show serverImageUrl;
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -177,8 +178,8 @@ void main() {
           final provider = image.image;
           expect(
             provider is ResizeImage ? provider.imageProvider : provider,
-            isA<NetworkImage>().having(
-              (image) => image.url,
+            isA<UploadedImageProvider>().having(
+              (image) => image.uri.toString(),
               'avatar URL',
               serverImageUrl(authorId: _helperId, imageId: 'img1'),
             ),

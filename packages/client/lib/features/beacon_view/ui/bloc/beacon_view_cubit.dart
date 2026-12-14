@@ -103,7 +103,7 @@ final class _ContextError<T> extends _ContextResult<T> {
 typedef _OfferRead = ({
   _ContextResult<List<HelpOfferRowRecord>>? all,
   _ContextResult<HelpOfferRowRecord?>? own,
-  Set<String>? pendingBackups,
+  _ContextResult<Set<String>?>? pendingBackups,
 });
 
 /// Forwards read for a Request the screen already holds.
@@ -893,9 +893,24 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     }
   }
 
-  /// Admits [offerUserId] optimistically; a failure refreshes state and shows
-  /// the error. Never throws.
-  Future<void> acceptHelpOffer({required String offerUserId}) async {
+  /// Overview confirms against the latest context before sending the same
+  /// admission operation as People. People keeps its optimistic feedback.
+  Future<void> acceptHelpOffer({
+    required String offerUserId,
+    bool fromOverview = false,
+  }) => _runHelpOfferDecision(
+    offerUserId: offerUserId,
+    action: HelpOfferReviewAction.accept,
+    fromOverview: fromOverview,
+    submit: (beaconId) => _case.acceptHelpOffer(
+      beaconId: beaconId,
+      offerUserId: offerUserId,
+    ),
+    confirmed: HelpOfferAcceptedMessage.new,
+    optimistic: () => _optimisticallyAcceptHelpOffer(offerUserId),
+  );
+
+  void _optimisticallyAcceptHelpOffer(String offerUserId) {
     final optimisticOffers = [
       for (final c in state.helpOffers)
         if (c.user.id == offerUserId)
@@ -923,20 +938,6 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         roomParticipants: optimisticParticipants,
       ),
     );
-    try {
-      await _case.acceptHelpOffer(
-        beaconId: state.beacon.id,
-        offerUserId: offerUserId,
-      );
-      // The People tab row changes quietly; say what happened.
-      _effects.emit(
-        ShowMessage(HelpOfferAcceptedMessage(_offererName(offerUserId))),
-      );
-      unawaited(_fetchBeaconByIdWithTimeline());
-    } catch (e) {
-      await _fetchBeaconByIdWithTimeline();
-      if (!isClosed) _showSnackError(e);
-    }
   }
 
   /// Updates [offerUserId]'s role label optimistically. Returns `true` on
@@ -975,13 +976,31 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     }
   }
 
-  /// Declines [offerUserId]'s offer optimistically; a failure refreshes state
-  /// and shows the error. Never throws.
   Future<void> declineHelpOffer({
     required String offerUserId,
     required String reason,
-  }) async {
+    bool fromOverview = false,
+  }) {
     final trimmedReason = reason.trim();
+    return _runHelpOfferDecision(
+      offerUserId: offerUserId,
+      action: HelpOfferReviewAction.decline,
+      fromOverview: fromOverview,
+      submit: (beaconId) => _case.declineHelpOffer(
+        beaconId: beaconId,
+        offerUserId: offerUserId,
+        reason: trimmedReason,
+      ),
+      confirmed: HelpOfferDeclinedMessage.new,
+      optimistic: () =>
+          _optimisticallyDeclineHelpOffer(offerUserId, trimmedReason),
+    );
+  }
+
+  void _optimisticallyDeclineHelpOffer(
+    String offerUserId,
+    String trimmedReason,
+  ) {
     final optimisticOffers = [
       for (final c in state.helpOffers)
         if (c.user.id == offerUserId)
@@ -994,19 +1013,82 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
           c,
     ];
     emit(state.copyWith(helpOffers: optimisticOffers));
-    try {
-      await _case.declineHelpOffer(
-        beaconId: state.beacon.id,
+  }
+
+  Future<void> keepHelpOfferOnStandby({required String offerUserId}) =>
+      _runHelpOfferDecision(
         offerUserId: offerUserId,
-        reason: trimmedReason,
+        action: HelpOfferReviewAction.keepStandby,
+        fromOverview: true,
+        submit: (beaconId) => _case.keepHelpOfferStandby(
+          beaconId: beaconId,
+          offerUserId: offerUserId,
+        ),
       );
-      _effects.emit(
-        ShowMessage(HelpOfferDeclinedMessage(_offererName(offerUserId))),
-      );
-      unawaited(_fetchBeaconByIdWithTimeline());
-    } catch (e) {
-      await _fetchBeaconByIdWithTimeline();
-      if (!isClosed) _showSnackError(e);
+
+  Future<void> _runHelpOfferDecision({
+    required String offerUserId,
+    required HelpOfferReviewAction action,
+    required bool fromOverview,
+    required Future<void> Function(String beaconId) submit,
+    LocalizableMessage Function(String name)? confirmed,
+    void Function()? optimistic,
+  }) async {
+    if (isClosed || state.offerDecisionInFlight != null) return;
+    final beaconId = state.beacon.id;
+    if (fromOverview) {
+      final offer = state.helpOffers
+          .where((offer) => offer.user.id == offerUserId)
+          .firstOrNull;
+      if (offer == null) return;
+      final primary = state.primaryHelpOfferDecision(offer);
+      if (primary == null ||
+          (action != primary && action != HelpOfferReviewAction.decline)) {
+        return;
+      }
+      emit(state.copyWith(offerDecisionInFlight: offerUserId));
+    } else {
+      optimistic?.call();
+    }
+    final offerer = _offererName(offerUserId);
+    try {
+      await submit(beaconId);
+      if (isClosed) return;
+      if (confirmed != null) _effects.emit(ShowMessage(confirmed(offerer)));
+      if (fromOverview) {
+        await _fetchBeaconByIdWithTimeline(background: true);
+      } else {
+        unawaited(_fetchBeaconByIdWithTimeline());
+      }
+    } catch (error) {
+      if (isClosed) return;
+      await _fetchBeaconByIdWithTimeline(background: fromOverview);
+      if (isClosed) return;
+      if (fromOverview) {
+        _effects.emit(
+          ShowError(
+            error,
+            onRetry: () {
+              if (isClosed || state.beacon.id != beaconId) return;
+              unawaited(
+                _runHelpOfferDecision(
+                  offerUserId: offerUserId,
+                  action: action,
+                  fromOverview: true,
+                  submit: submit,
+                  confirmed: confirmed,
+                ),
+              );
+            },
+          ),
+        );
+      } else {
+        _showSnackError(error);
+      }
+    } finally {
+      if (fromOverview && !isClosed) {
+        emit(state.copyWith(offerDecisionInFlight: null));
+      }
     }
   }
 
@@ -1360,15 +1442,15 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         : null;
     final roster = await all;
     final mine = await own;
-    final backups =
+    final pendingBackups =
         isAuthor &&
             roster is _ContextValue<List<HelpOfferRowRecord>> &&
             roster.value.any(
               (row) => row.offerKind == TimelineHelpOffer.offerKindBackup,
             )
-        ? await _case.pendingBackupOfferers(beacon.id)
+        ? await _ContextResult.capture(_case.pendingBackupOfferers(beacon.id))
         : null;
-    return (all: roster, own: mine, pendingBackups: backups);
+    return (all: roster, own: mine, pendingBackups: pendingBackups);
   }
 
   BeaconViewState _withOffers(
@@ -1410,9 +1492,15 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     final applied = _applyOfferRows(remote);
     return current.copyWith(
       helpOffers: applied.helpOffers,
-      pendingBackupOfferers: all is _ContextError<List<HelpOfferRowRecord>>
-          ? current.pendingBackupOfferers
-          : result.pendingBackups,
+      pendingBackupOfferers: switch (result.pendingBackups) {
+        _ContextValue<Set<String>?>(:final value) => value,
+        _ when all is _ContextError<List<HelpOfferRowRecord>> =>
+          current.pendingBackupOfferers,
+        _ => null,
+      },
+      backupOfferAttentionFailed: all is _ContextError<List<HelpOfferRowRecord>>
+          ? current.backupOfferAttentionFailed
+          : result.pendingBackups is _ContextError<Set<String>?>,
       isHelpOffered: applied.isHelpOffered,
       offersRead:
           all?.nextStatus(

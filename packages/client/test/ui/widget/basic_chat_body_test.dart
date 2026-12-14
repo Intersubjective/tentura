@@ -27,11 +27,13 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart
 import 'package:tentura/features/beacon_threads/ui/widget/room_unread_divider.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import '../../support/attachment_photo_fixture.dart';
+
 class _FakeImageRepository extends Fake implements ImageRepository {
   @override
   Future<List<ImagePicked>> pickMultipleImages() async => [
     ImagePicked(
-      bytes: Uint8List.fromList([1, 2, 3]),
+      bytes: testAttachmentPhoto().bytes,
       fileName: 'test.png',
     ),
   ];
@@ -39,6 +41,9 @@ class _FakeImageRepository extends Fake implements ImageRepository {
 
 class _FakeClipboardImageRepository extends Fake
     implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+
   final FutureOr<ClipboardImageReadResult> Function()? _resultFactory;
   final ClipboardImageReadResult? _result;
 
@@ -733,7 +738,7 @@ void main() {
     tester,
   ) async {
     final upload = RoomPendingUpload(
-      bytes: Uint8List.fromList([1, 2, 3]),
+      bytes: testAttachmentPhoto().bytes,
       fileName: 'clipboard.png',
       mimeType: 'image/png',
     );

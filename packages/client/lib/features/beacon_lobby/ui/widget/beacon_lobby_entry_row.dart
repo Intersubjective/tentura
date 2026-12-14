@@ -159,19 +159,44 @@ class _EntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    return ListTile(
-      key: BeaconLobbyEntryRow.entryKey,
-      leading: const Icon(TenturaIcons.comments),
-      title: Text(l10n.beaconLobbyTitle),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(_subtitle(l10n, access, isAuthor: isAuthor)),
-          _CountLine(access: access),
-        ],
+    final tt = context.tt;
+    final count = access.messageCount;
+    final badge = count == 0
+        ? null
+        : isAuthor && access.unreadCount > 0
+        ? TenturaCountBadge.attention(count: count)
+        : TenturaCountBadge.neutral(count: count);
+    // Keep the label, supporting copy and the InkWell's focus on one node.
+    return MergeSemantics(
+      child: TenturaTechCard(
+        key: BeaconLobbyEntryRow.entryKey,
+        onTap: onTap,
+        child: TenturaListRow(
+          inset: TenturaListRowInset.none,
+          leading: Icon(
+            TenturaIcons.comments,
+            color: tt.textMuted,
+            size: tt.iconSize,
+          ),
+          title: Text(
+            l10n.beaconLobbyTitle,
+            style: TenturaText.titleSmall(tt.text),
+          ),
+          subtitle: count == 0
+              ? Text(
+                  l10n.requestQuestionsAudience,
+                  style: TenturaText.bodySmall(tt.textMuted),
+                )
+              : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (badge != null) ...[badge, SizedBox(width: tt.iconTextGap)],
+              Icon(Icons.chevron_right, color: tt.textMuted),
+            ],
+          ),
+        ),
       ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: onTap,
     );
   }
 }

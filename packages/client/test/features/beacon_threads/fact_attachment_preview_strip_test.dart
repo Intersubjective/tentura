@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
@@ -89,7 +90,7 @@ Size _thumbnailSize(WidgetTester tester) =>
 // when the test releases the decoded frame, without a network or wall clock.
 Completer<ImageInfo> _deferRemotePhoto() {
   final loading = Completer<ImageInfo>();
-  final provider = NetworkImage(_url);
+  final provider = serverImageProvider(_url);
   final cache = PaintingBinding.instance.imageCache
     ..evict(provider)
     ..putIfAbsent(provider, () => OneFrameImageStreamCompleter(loading.future));
@@ -118,7 +119,7 @@ void main() {
       final previews = _inside(_strip, find.byType(PendingAttachmentPreview));
       expect(previews, findsNWidgets(2));
       for (final (index, provider) in <(int, ImageProvider)>[
-        (0, NetworkImage(_url)),
+        (0, serverImageProvider(_url)),
         (1, _localPhoto),
       ]) {
         final frame = _inside(previews.at(index), find.byType(TenturaPhoto));
@@ -154,7 +155,7 @@ void main() {
       expect(calls, [('existing', 0), ('pending', 0)]);
 
       await pump(enabled: false);
-      expect(_photoImage(NetworkImage(_url)), findsOneWidget);
+      expect(_photoImage(serverImageProvider(_url)), findsOneWidget);
       expect(_photoImage(_localPhoto), findsOneWidget);
       expect(remove, findsNothing);
       expect(calls, [('existing', 0), ('pending', 0)]);
@@ -239,7 +240,7 @@ void main() {
     (tester) async {
       final loading = _deferRemotePhoto();
       await _pump(tester, _preview(includeLocal: false));
-      final photo = _photoImage(NetworkImage(_url));
+      final photo = _photoImage(serverImageProvider(_url));
       final before = tester.getSize(_strip);
       final initialOpacity = _paintOpacity(tester, photo);
       final decoded = await tester.runAsync(() async {

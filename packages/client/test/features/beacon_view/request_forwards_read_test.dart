@@ -385,14 +385,17 @@ class _RequestPage {
   Future<List<int>> overviewForwardCounts() async {
     final overview = find.byType(BeaconNowSurface);
     expect(overview, findsOneWidget);
-    final l10n = lookupL10n(locale);
+    final russian = locale.languageCode == 'ru';
+    final englishForward = RegExp(r'^Forwarded to \d+ (?:person|people)$');
+    final russianForward = RegExp(r'^Отправлено \d+ (?:человеку|людям)$');
+    final number = RegExp(r'\b\d+\b');
+    Finder inOverview(RegExp pattern) => find.descendant(
+      of: overview,
+      matching: find.textContaining(pattern, findRichText: true),
+    );
+    final labels = inOverview(russian ? russianForward : englishForward);
     await tester.scrollUntilVisible(
-      find.descendant(
-        of: overview,
-        matching: find.textContaining(
-          RegExp('^${RegExp.escape(l10n.labelForwards)} \\(\\d+\\)\$'),
-        ),
-      ),
+      labels,
       100,
       scrollable: find.descendant(
         of: overview,
@@ -400,20 +403,6 @@ class _RequestPage {
       ),
     );
     await settle();
-    final russian = locale.languageCode == 'ru';
-    final englishForward = RegExp(
-      r'\bforward(?:s|ed|ing)?\b',
-      caseSensitive: false,
-    );
-    final russianForward = RegExp(
-      'пересыл|пересла|перенаправ',
-      caseSensitive: false,
-    );
-    final number = RegExp(r'\b\d+\b');
-    Finder inOverview(RegExp pattern) => find.descendant(
-      of: overview,
-      matching: find.textContaining(pattern, findRichText: true),
-    );
     if (russian) {
       expect(
         inOverview(englishForward),
@@ -421,7 +410,6 @@ class _RequestPage {
         reason: 'Russian Overview has no English forward label',
       );
     }
-    final labels = inOverview(russian ? russianForward : englishForward);
     return [
       for (final element in labels.evaluate())
         for (final match in number.allMatches(_label(element.widget)))

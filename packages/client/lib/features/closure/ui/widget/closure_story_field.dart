@@ -78,7 +78,7 @@ class _ClosureStoryFieldState extends State<ClosureStoryField> {
           runSpacing: TenturaSpacing.tight,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            FilledButton(
+            OutlinedButton(
               key: const ValueKey('closure.author.story.save'),
               onPressed: _saving ? null : _save,
               child: Text(l10n.closureAuthorStorySave),

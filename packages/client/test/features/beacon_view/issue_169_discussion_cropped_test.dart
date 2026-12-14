@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/design_system/components/tentura_vertical_resize_handle.dart';
@@ -13,12 +12,14 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart
 import 'package:tentura/features/beacon_threads/ui/widget/thread_detail.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart';
+import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
 
 const _kFormalRequestTitle = 'Structured parent request title';
@@ -148,48 +149,27 @@ void main() {
       await _waitForExpandedDiscussion(tester, hostBundle.roomCubits);
       await pumpUntilViewportDone(tester);
 
-      // Acceptance (#169): formal request title in discussion chrome — not a
-      // message snippet standing in for the title.
-      expect(find.text(_kFormalRequestTitle), findsWidgets);
-      expect(
-        find.descendant(
-          of: find.byType(AppBar),
-          matching: find.text(_kSnippetMessage),
-        ),
-        findsNothing,
-      );
+      final room = find.byType(BeaconRoomSurface);
+      final header = find.byKey(beaconSplitChatHeaderKey);
+      final discussionTitle = find.text('Discussion').hitTestable();
+      final requestTitle = find.text(_kFormalRequestTitle);
+      expect(requestTitle, findsOneWidget);
+      expect(inside(requestDetailHeader, requestTitle), findsOneWidget);
+      expect(inside(room, requestTitle), findsNothing);
+      expect(inside(header, discussionTitle), findsOneWidget);
+      expect(inside(header, find.text(_kSnippetMessage)), findsNothing);
 
-      final discussionHeader = tester.getRect(
-        find.byKey(beaconSplitChatHeaderKey),
-      );
-      final discussionPane = tester.getRect(find.byType(ThreadDetail));
-      final appBar = tester.getRect(find.byType(AppBar));
-
-      // Header chrome must align with the discussion pane below (split widths
-      // are computed from the same budget).
-      expect(
-        discussionHeader.left,
-        closeTo(discussionPane.left, 1),
-        reason: 'discussion header must start at the pane edge',
-      );
-      expect(
-        discussionHeader.width,
-        closeTo(discussionPane.width, 1),
-        reason: 'discussion header width must match the pane',
-      );
-
-      // The chat is the primary pane; Now is the trailing supporting pane.
+      final discussionHeader = tester.getRect(header);
+      final discussionPane = tester.getRect(room);
+      final thread = tester.getRect(find.byType(ThreadDetail));
+      expect(discussionHeader.left, closeTo(discussionPane.left, 1));
+      expect(discussionHeader.width, closeTo(discussionPane.width, 1));
+      expect(discussionHeader.top, closeTo(discussionPane.top, 0.5));
+      expect(discussionHeader.bottom, lessThanOrEqualTo(thread.top + 0.5));
       expect(
         discussionPane.right,
         lessThanOrEqualTo(tester.getRect(find.byType(BeaconSurfaceTabs)).left),
-        reason: 'chat sits before the Now pane',
-      );
-
-      // Two-line discussion title must not clip inside the app bar viewport.
-      expect(
-        discussionHeader.bottom,
-        lessThanOrEqualTo(appBar.bottom + 0.5),
-        reason: 'discussion header must fit inside the app bar height',
+        reason: 'Discussion sits before the detail pane',
       );
 
       final chatViewport = tester.getRect(find.byType(BasicChatBody));

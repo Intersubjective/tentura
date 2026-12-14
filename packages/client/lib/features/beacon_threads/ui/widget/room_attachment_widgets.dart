@@ -4,6 +4,7 @@ import 'package:blurhash_shader/blurhash_shader.dart';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
 
@@ -51,8 +52,8 @@ Widget roomAttachmentAlbumThumbnail(
   }
   final url = roomAttachmentImageUrl(a);
   final bg = Theme.of(context).colorScheme.surfaceContainerHighest;
-  final img = Image.network(
-    url,
+  final img = Image(
+    image: serverImageProvider(url),
     fit: BoxFit.contain,
     errorBuilder: (_, _, _) => const Center(
       child: Icon(Icons.broken_image_outlined),

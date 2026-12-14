@@ -22,6 +22,7 @@ class BeaconRoomSurface extends StatefulWidget {
     required this.host,
     required this.roomLease,
     this.contextLoad = BeaconContextLoad.loaded,
+    this.paneHeader,
     this.legacyThreadId,
     this.messageId,
     this.messageLinkToken,
@@ -40,6 +41,9 @@ class BeaconRoomSurface extends StatefulWidget {
   final RoomHost host;
   final BeaconRoomLease roomLease;
   final BeaconContextLoad contextLoad;
+
+  /// When present, render this room as a standalone desktop pane.
+  final Widget? paneHeader;
 
   /// When set to a non-[RequestThread.generalId] value, shows legacy-unavailable.
   final String? legacyThreadId;
@@ -246,6 +250,24 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
 
   @override
   Widget build(BuildContext context) {
+    final room = _buildRoom(context);
+    final header = widget.paneHeader;
+    if (header == null) return room;
+    return TenturaTechCard(
+      borderOverride: context.tt.paneBorder,
+      radius: TenturaRadii.pane,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Expanded(child: room),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoom(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;

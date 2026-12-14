@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -20,6 +18,8 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import '../../support/attachment_photo_fixture.dart';
+
 import '../../support/phone_surface.dart';
 import '../../support/semantic_color_test_theme.dart';
 
@@ -30,7 +30,7 @@ class _FakeFullImageRepository extends Fake implements ImageRepository {
   Future<List<ImagePicked>> pickMultipleImages() async => List.generate(
     kMaxRoomMessageAttachments,
     (i) => ImagePicked(
-      bytes: Uint8List.fromList([i]),
+      bytes: testAttachmentPhoto().bytes,
       fileName: 'test$i.png',
     ),
   );
@@ -38,6 +38,9 @@ class _FakeFullImageRepository extends Fake implements ImageRepository {
 
 class _FakeClipboardImageRepository extends Fake
     implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+
   @override
   Future<ClipboardImageReadResult> readImage() async =>
       const ClipboardImageReadResult.notFound();

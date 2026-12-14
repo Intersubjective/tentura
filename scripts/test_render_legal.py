@@ -5,6 +5,7 @@ from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -26,7 +27,7 @@ VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 # removing publication-only metadata. This pins the full legal text without
 # needing a second copy of each document in CI.
 APPROVED_CONTENT = {
-    'privacy.md': '395340a8e541e97dce76dcaac99251fbb262fc2b4fc48fd1e82b62ee1ae49fa5',  # Sentry diagnostics revision
+    'privacy.md': '426f410761778a1ce672648633b330dd3bb5c686937a22ee376a12e96b65c45d',  # Access-checked image disclosure
     'terms-ai-assistants.md': 'fdc829729bd406c1fde85db94f91e0f8ed78f5b41748c39f8fb03bc49324db9e',  # legal/terms-ai-addendum-final.md
 }
 ENGLISH_PREVAILS = re.compile(
@@ -170,6 +171,34 @@ class LegalRenderTest(unittest.TestCase):
         self.assertEqual(
             approved_content_digest(markdown), APPROVED_CONTENT['privacy.md'],
             'The revised diagnostics disclosure must be part of the approved policy',
+        )
+
+    def test_rendered_disclosure_requires_sign_in_for_uploaded_images(self):
+        markdown = self.source('privacy.md').read_text(encoding='utf-8')
+        render = runpy.run_path(str(ROOT / RENDERER))['render']
+        text = LegalHtml(render(markdown)).text
+        public_url_disclosure = 'available without signing in to anyone who has their direct URL'
+        self.assertFalse(
+            public_url_disclosure in text,
+            'Freshly rendered privacy policy still advertises public image URLs',
+        )
+        disclosure = re.search(
+            r'[^.!?]*profile photos and images in Requests, Posts,? and Chats'
+            r'[^.!?]*[.!?](?:[^.!?]+[.!?])?',
+            text, re.I,
+        )
+        self.assertIsNotNone(disclosure, 'Name profile, Request, Post and Chat images')
+        paragraph = disclosure.group()
+        self.assertRegex(
+            paragraph,
+            r'(?i)\b(?:only\b[^.!?]*\bsigned[- ]in|(?:must|requires?(?: users? to)?)'
+            r'\s+sign(?:ing)?[- ]in)\b',
+            'Freshly rendered privacy policy must require sign-in for uploaded images',
+        )
+        self.assertRegex(
+            paragraph,
+            r'(?i)\b(?:access[- ]checked|authenticated)\b[^.!?]*\b(?:route|endpoint|proxy)\b',
+            'Freshly rendered privacy policy must explain that an access-checked route serves the images',
         )
 
     def test_fresh_renders_are_byte_identical_and_match_checked_in_pages(self):

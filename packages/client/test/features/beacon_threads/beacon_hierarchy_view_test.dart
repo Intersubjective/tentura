@@ -81,6 +81,8 @@ BeaconViewState _beaconState({bool terminal = false}) {
       status: terminal ? BeaconStatus.closed : BeaconStatus.open,
     ),
     myProfile: const Profile(id: 'auth', displayName: 'Author'),
+    offersRead: BeaconContextSlice.loadedEmpty,
+    membershipRead: BeaconContextSlice.loadedEmpty,
     roomParticipantsLoaded: true,
   );
 }
@@ -222,8 +224,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final l10n = await L10n.delegate.load(const Locale('en'));
-    expect(find.text(l10n.beaconChildRequestsEmpty), findsOneWidget);
-    expect(find.text(l10n.beaconCreateChildRequest), findsOneWidget);
+    expect(
+      find.text(
+        '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.requestChildRequestsCreate), findsOneWidget);
     expect(find.text(l10n.beaconChildRequestsDeletedTitle), findsNothing);
   });
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_identity.dart';
@@ -75,13 +76,15 @@ class BeaconIdentityTile extends StatelessWidget {
         errorBuilder: (_, _, _) => _photoErrorFallback(context, image, size),
       );
     }
-    return Image.network(
-      beacon.urlForImage(image),
+    return Image(
+      image: ResizeImage.resizeIfNeeded(
+        cacheExtent,
+        cacheExtent,
+        serverImageProvider(beacon.urlForImage(image)),
+      ),
       fit: BoxFit.cover,
       width: size,
       height: size,
-      cacheWidth: cacheExtent,
-      cacheHeight: cacheExtent,
       // #816: a token-coloured tile until the photo decodes.
       frameBuilder: beaconImageFadeInOverPlaceholder,
       errorBuilder: (_, _, _) => _photoErrorFallback(context, image, size),

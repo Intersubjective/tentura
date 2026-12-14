@@ -50,33 +50,42 @@ class BeaconChildRequestsSection extends StatelessWidget {
 
         final capabilities = hierarchyState.capabilities!;
         final showCreate = capabilities.canCreateChild;
-        final hasAnyChild =
-            hierarchyState.active.items.isNotEmpty ||
-            hierarchyState.finished.items.isNotEmpty ||
-            hierarchyState.deleted.items.isNotEmpty;
-        final allEmpty =
-            !hierarchyState.active.loading &&
+        // A refresh of Active may keep displaying the last empty result.
+        // Initial reads are gated by the Request screen; failed groups must
+        // still reach their own retry notices rather than appearing empty.
+        final allEmpty = [
+          hierarchyState.active,
+          hierarchyState.finished,
+          hierarchyState.deleted,
+        ].every((slice) => slice.items.isEmpty && slice.error == null);
+        final showEmptyRow =
+            allEmpty &&
             !hierarchyState.finished.loading &&
-            !hierarchyState.deleted.loading &&
-            !hasAnyChild;
-        final showEmptyLabel =
-            !hasAnyChild &&
-            !hierarchyState.finished.loading &&
-            !hierarchyState.deleted.loading &&
-            (!hierarchyState.active.loading ||
-                hierarchyState.active.items.isEmpty);
-
-        // A closed Request with no children has nothing to show here; the
-        // header and the closed banner already say it is closed.
-        if (allEmpty && !showCreate) {
-          return const SizedBox.shrink();
-        }
-
-        final wide = context.windowClass != WindowClass.compact;
+            !hierarchyState.deleted.loading;
         Future<void> onCreateChild() => GetIt.I<AppNavigator>().createBeacon(
           parentBeaconId: beaconState.beacon.id,
         );
+        if (showEmptyRow) {
+          if (!showCreate) return const SizedBox.shrink();
+          return Padding(
+            padding: EdgeInsets.only(top: tt.sectionGap),
+            child: TenturaListRow(
+              inset: TenturaListRowInset.none,
+              title: Text(
+                '${l10n.beaconChildRequestsTitle} · ${l10n.requestChildRequestsNone}',
+              ),
+              trailing: TenturaTextAction(
+                key: TestIds.key(TestIds.childRequestCreate),
+                label: l10n.requestChildRequestsCreate,
+                semanticsLabel: l10n.beaconCreateChildRequest,
+                icon: const Icon(Icons.add),
+                onPressed: onCreateChild,
+              ),
+            ),
+          );
+        }
 
+        final wide = context.windowClass != WindowClass.compact;
         final title = Text(
           l10n.beaconChildRequestsTitle,
           style: theme.textTheme.titleSmall,
@@ -118,14 +127,6 @@ class BeaconChildRequestsSection extends StatelessWidget {
                       onPressed: onCreateChild,
                     ),
                 ],
-              ),
-            if (showEmptyLabel)
-              Padding(
-                padding: EdgeInsets.only(top: tt.rowGap),
-                child: Text(
-                  l10n.beaconChildRequestsEmpty,
-                  style: TenturaText.bodySmall(tt.textMuted),
-                ),
               ),
             _ChildGroupSection(
               key: TestIds.key(TestIds.childRequestsActive),

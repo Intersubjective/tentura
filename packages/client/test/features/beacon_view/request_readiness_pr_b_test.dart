@@ -164,6 +164,9 @@ void main() {
   testWidgets(
     'wide Request waits for threads before reveal so split layout is chosen first',
     (tester) async {
+      const viewport = Size(1280, 800);
+      await tester.binding.setSurfaceSize(viewport);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final hierarchy = await _hierarchyWithImmediateChildren(
         tester,
         kBeaconViewHarnessBeaconId,
@@ -186,7 +189,7 @@ void main() {
             controller: BeaconViewHarnessRouter(),
             stateHash: 0,
             child: BeaconViewResizableMediaQuery(
-              size: const Size(1280, 800),
+              size: viewport,
               child: buildBeaconViewHarnessWidget(
                 beaconState: beaconViewHarnessAuthorState(),
                 threadsState: beaconViewHarnessThreadsState(),

@@ -13,6 +13,7 @@ import 'package:tentura/domain/entity/coordination_responsibility.dart';
 import 'package:tentura/domain/entity/coordination_response_type.dart';
 import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
+import 'package:tentura/domain/entity/help_offer_end.dart';
 import 'package:tentura/domain/entity/beacon_display_status_dto.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/pending_help_offer.dart';
@@ -101,6 +102,15 @@ class TimelineHelpOffer {
   static const offerKindBackup = helpOfferBackupKind;
 
   bool get isBackup => offerKind == offerKindBackup;
+
+  /// A declined offer can also be marked withdrawn on the wire.
+  HelpOfferEndKind get endKind => helpOfferEndKind(
+    isWithdrawn: isWithdrawn,
+    admissionAction: admissionAction,
+    stakeState: stakeState,
+    withdrawReason: withdrawReason,
+    coordinationResponse: coordinationResponse,
+  );
 
   TimelineHelpOffer copyWith({
     Profile? user,
@@ -251,6 +261,8 @@ enum ForwardsLoad { idle, loading, loaded, failed, lastGood }
 
 enum BeaconContextLoad { loading, failed, loaded }
 
+enum HelpOfferReviewAction { accept, decline, keepStandby }
+
 enum BeaconContextPhase { unresolved, loaded, failed, lastGood }
 
 /// The authority of a context projection, independently of its payload.
@@ -370,6 +382,8 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
     @Default([]) List<TimelineEntry> timeline,
     @Default([]) List<TimelineHelpOffer> helpOffers,
     Set<String>? pendingBackupOfferers,
+    @Default(false) bool backupOfferAttentionFailed,
+    String? offerDecisionInFlight,
     @Default(false) bool isHelpOffered,
     @Default(Profile()) Profile myProfile,
 
@@ -468,6 +482,11 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   BeaconContextPhase get ownOfferLoad => ownOfferRead.phase;
   BeaconContextPhase get offersLoad => offersRead.phase;
   BeaconContextPhase get closureLoad => closureRead.phase;
+
+  bool get needsFinalCheckRetry =>
+      beacon.status == BeaconStatus.reviewOpen &&
+      (closureLoad == BeaconContextPhase.failed ||
+          closureLoad == BeaconContextPhase.lastGood);
   Object? get offersLoadError => offersRead.error;
 
   bool get membershipLoadedEmpty => membershipRead.isLoadedEmpty;
@@ -585,15 +604,8 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   int get forwardRowCount =>
       viewerTrail.length + pendingPlaceholderForwards.length;
 
-  int? get overviewForwardCount =>
-      forwardsLoaded &&
-          pendingPlaceholderForwards.any(
-            (row) =>
-                row is PendingPlaceholderForward ||
-                beacon.status == BeaconStatus.closed,
-          )
-      ? forwardRowCount
-      : null;
+  /// An unresolved or failed first read is not a zero-recipient result.
+  int? get overviewForwardCount => forwardsLoaded ? forwardRowCount : null;
 
   /// [offer] as its helper card tells it: the "forwarded directly" claim
   /// follows this viewer's forward trail, the same data People › Forwards
@@ -619,16 +631,6 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
         (o) =>
             o.isDirectAuthorForward &&
             (isBeaconMine || o.user.id == myProfile.id),
-      );
-
-  /// Live in the Field but the author has forwarded it to nobody.
-  /// Unknown (forwards not loaded, e.g. the read failed) is not "nobody".
-  bool get isLiveSentToNobody =>
-      _isAuthorsLiveFieldRequest &&
-      forwardsLoaded &&
-      myForwards.isEmpty &&
-      !pendingPlaceholderForwards.any(
-        (row) => row is! LapsedPlaceholderForward,
       );
 
   /// The viewer is "inside" the Request: its author or a member let in
@@ -769,32 +771,125 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   bool get showsRoomAccessUnavailableBanner =>
       !isRoomAdmissionBlocked || coordinationDeniesRoomAdmission;
 
+  /// The Overview needs the roster as well as offers: a matching admitted
+  /// participant can make an otherwise unanswered offer ineligible.
+  BeaconContextPhase get offerReviewPhase {
+    if (offersLoad == BeaconContextPhase.failed ||
+        membershipLoad == BeaconContextPhase.failed) {
+      return BeaconContextPhase.failed;
+    }
+    if (!offersRead.hasValue || !membershipRead.hasValue) {
+      return BeaconContextPhase.unresolved;
+    }
+    if (offersLoad == BeaconContextPhase.lastGood ||
+        membershipLoad == BeaconContextPhase.lastGood) {
+      return BeaconContextPhase.lastGood;
+    }
+    return BeaconContextPhase.loaded;
+  }
+
+  bool get canReviewOffersOnOverview =>
+      beacon.isRequest && isAuthorOrSteward && beacon.canReadInvolvement;
+
+  HelpOfferReviewAction? primaryHelpOfferDecision(TimelineHelpOffer offer) =>
+      _primaryHelpOfferDecision(
+        offer,
+        // Receipts are private to the author; a steward uses the roster alone.
+        pendingBackup: isBeaconMine
+            ? pendingBackupOfferers?.contains(offer.user.id) ?? false
+            : isSteward,
+      );
+
+  /// A potentially eligible backup can still be displayed on Overview, but
+  /// its decisions need a confirmed receipt, not just the roster row.
+  bool isBackupOfferAwaitingReviewStatus(TimelineHelpOffer offer) =>
+      backupOfferAttentionFailed &&
+      offer.isBackup &&
+      _primaryHelpOfferDecision(offer, pendingBackup: true) != null;
+
+  HelpOfferReviewAction? _primaryHelpOfferDecision(
+    TimelineHelpOffer offer, {
+    required bool pendingBackup,
+  }) {
+    if (!canReviewOffersOnOverview ||
+        !offersRead.hasValue ||
+        !membershipRead.hasValue ||
+        offer.user.id == beacon.author.id ||
+        offer.user.id == myProfile.id ||
+        offer.stakeState == CommitmentStakeState.acknowledged) {
+      return null;
+    }
+    final decision = (
+      backup: offer.isBackup,
+      withdrawn: offer.isWithdrawn,
+      answered: offer.coordinationResponse != null,
+      admitted:
+          offer.roomAccess == RoomAccessBits.admitted ||
+          roomParticipants.any(
+            (p) =>
+                p.userId == offer.user.id &&
+                p.roomAccess == RoomAccessBits.admitted,
+          ),
+    );
+    if (isActionablePendingOffer(
+      status: beacon.status,
+      viewerCanAct: isAuthorOrSteward,
+      offer: decision,
+      hasPendingBackupDecision: pendingBackup,
+    )) {
+      return HelpOfferReviewAction.accept;
+    }
+    return beacon.status == BeaconStatus.enoughHelp &&
+            decision.backup &&
+            pendingBackup &&
+            !decision.withdrawn &&
+            !decision.answered &&
+            !decision.admitted
+        ? HelpOfferReviewAction.keepStandby
+        : null;
+  }
+
   /// Pending author triage only — excludes withdrawn offers, helpers already
   /// coordinated, and helpers already in the room (`roomAccess == admitted`
   /// on the offer row or matching participant; auto-admit / direct forward).
-  int get unansweredHelpOffersCount {
+  int get pendingBackupOfferCount => isBeaconMine
+      ? {
+          for (final offer in helpOffers)
+            if (offer.isBackup &&
+                primaryHelpOfferDecision(offer) == HelpOfferReviewAction.accept)
+              offer.user.id,
+        }.length
+      : 0;
+
+  bool get hasUnansweredOrdinaryOffers =>
+      _unansweredOffers(ordinaryOnly: true).isNotEmpty;
+
+  int get unansweredHelpOffersCount => _unansweredOffers().length;
+
+  Set<String> _unansweredOffers({bool ordinaryOnly = false}) {
     final admittedUserIds = {
       for (final p in roomParticipants)
         if (p.roomAccess == RoomAccessBits.admitted) p.userId,
     };
     return {
       for (final offer in helpOffers)
-        if (isActionablePendingOffer(
-          status: beacon.status,
-          viewerCanAct: isBeaconMine,
-          offer: (
-            backup: offer.isBackup,
-            withdrawn: offer.isWithdrawn,
-            answered: offer.coordinationResponse != null,
-            admitted:
-                offer.roomAccess == RoomAccessBits.admitted ||
-                admittedUserIds.contains(offer.user.id),
-          ),
-          hasPendingBackupDecision:
-              pendingBackupOfferers?.contains(offer.user.id) ?? false,
-        ))
+        if ((!ordinaryOnly || !offer.isBackup) &&
+            isActionablePendingOffer(
+              status: beacon.status,
+              viewerCanAct: isBeaconMine,
+              offer: (
+                backup: offer.isBackup,
+                withdrawn: offer.isWithdrawn,
+                answered: offer.coordinationResponse != null,
+                admitted:
+                    offer.roomAccess == RoomAccessBits.admitted ||
+                    admittedUserIds.contains(offer.user.id),
+              ),
+              hasPendingBackupDecision:
+                  pendingBackupOfferers?.contains(offer.user.id) ?? false,
+            ))
           offer.user.id,
-    }.length;
+    };
   }
 
   int get needCoordinationHelpOffersCount => helpOffers

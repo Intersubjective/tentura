@@ -23,13 +23,13 @@ import 'package:tentura/domain/entity/room_message_mention_span.dart';
 import 'package:tentura/domain/entity/room_poll_data.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
-import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
 import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/features/beacon_plan/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura/features/beacon_plan/domain/exception/beacon_plan_exceptions.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_edit_state.dart'
     show PlanLimits;
+import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/domain/port/unsaved_changes_guard_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 
@@ -51,6 +51,7 @@ import '../../domain/exception/beacon_fact_already_pinned_exception.dart';
 import '../../domain/room_host.dart';
 import '../../domain/exception/beacon_fact_card_exceptions.dart';
 import '../../domain/use_case/beacon_threads_case.dart';
+import '../../domain/use_case/room_send_outbox.dart';
 import '../message/baton_plan_step_messages.dart';
 import '../message/beacon_room_fact_messages.dart';
 import '../message/discussion_read_only_message.dart';
@@ -129,6 +130,27 @@ class RoomCubit extends Cubit<RoomState> {
           .where((item) => item.beaconId == beaconId)
           .listen(applyCoordinationItemSnapshot);
     }
+    final profile = GetIt.I<ProfileCubit>();
+    _sendAccountId = state.myUserId;
+    final sends = _case.roomSends
+      ..watchAccount(
+        profile,
+        _sendAccountId,
+        () => profile.stream.map((state) => state.profile.id).distinct(),
+        clearDrafts: clearAllBeaconRoomComposerDrafts,
+      );
+    _outbox = sends.attach(this, beaconId, threadItemId);
+    _outboxSub = _outbox.changes.listen(_onOutboxUpdate);
+    _reachabilitySub = GetIt.I.isRegistered<NetworkReachabilityPort>()
+        ? GetIt.I<NetworkReachabilityPort>().onlineChanges
+              .where((online) => online)
+              .listen((_) {
+                if (!_blocksDiscussionWrite && _hasSendAccount) {
+                  sends.retryOffline(this);
+                }
+              })
+        : null;
+    _onOutboxUpdate((delivered: null, failed: null, error: null));
     _restoreComposerDraftFromStore();
     unawaited(load());
   }
@@ -297,6 +319,7 @@ class RoomCubit extends Cubit<RoomState> {
   /// members the viewer is typing (at most once per
   /// [_typingRefreshInterval]) and that they stopped when the text is empty.
   void composerTextChanged(String text) {
+    if (!_hasSendAccount) return;
     writeBeaconRoomComposerDraft(beaconId: state.beaconId, body: text);
     _syncUnsavedLeaveGuard(text);
     if (_blocksDiscussionWrite) return;
@@ -328,11 +351,14 @@ class RoomCubit extends Cubit<RoomState> {
 
   final Set<String> _pendingLocalMessageIds = {};
 
-  /// Idempotency key of the last send that failed, whatever the failure,
-  /// with what it sent. Sending the same again reuses the key, so a send the
-  /// server did save is not posted twice (#654). Reuse is always safe: the
-  /// key only matches a message that was actually saved.
-  ({String key, String content, List<RoomPendingUpload> uploads})? _unsentSend;
+  late final String _sendAccountId;
+  late final RoomOutbox _outbox;
+  late final StreamSubscription<RoomOutboxUpdate> _outboxSub;
+  late final StreamSubscription<bool>? _reachabilitySub;
+  DateTime? _lastSubmittedAt;
+
+  bool get _hasSendAccount =>
+      GetIt.I<ProfileCubit>().state.profile.id == _sendAccountId;
 
   final Map<String, RoomMessage> _deferredOwnPaintByServerId = {};
 
@@ -512,6 +538,7 @@ class RoomCubit extends Cubit<RoomState> {
       overlay.carriedById.remove(id);
       overlay.deletedIds.add(id);
     }
+    _outbox.removeConfirmed(id);
     _deferredOwnPaintByServerId.remove(id);
     _pinnedOffWindowMessages.remove(id);
     if (isClosed) return;
@@ -895,8 +922,10 @@ class RoomCubit extends Cubit<RoomState> {
       ...?overlay?.deletedIds,
       ..._pendingLocalDeleteIds,
     };
+    _outbox.reconcile(serverRows);
     final merged = _dedupeMessages([
       ..._pinnedOffWindowMessages.values,
+      ..._outbox.confirmed,
       ...?overlay?.carriedById.values,
       ...serverRows,
       ...state.messages.where(
@@ -1658,168 +1687,170 @@ class RoomCubit extends Cubit<RoomState> {
     required String body,
     List<RoomPendingUpload> uploads = const [],
     List<CommittedMention> explicitMentions = const [],
-  }) async {
-    if (_rejectIfDiscussionReadOnly()) return false;
+  }) =>
+      _enqueueMessage(body, uploads, explicitMentions, detachDraft: false) ??
+      Future.value(false);
+
+  /// Returns a delivery future only after accepting the submitted snapshot.
+  /// A locally refused submission still belongs to the editable field.
+  Future<bool>? enqueueMessage(
+    String body,
+    List<RoomPendingUpload> uploads,
+    List<CommittedMention> explicitMentions,
+  ) => _enqueueMessage(body, uploads, explicitMentions, detachDraft: true);
+
+  Future<bool>? _enqueueMessage(
+    String body,
+    List<RoomPendingUpload> uploads,
+    List<CommittedMention> explicitMentions, {
+    required bool detachDraft,
+  }) {
+    if (!_hasSendAccount || _rejectIfDiscussionReadOnly()) return null;
     final trimmed = body.trim();
     final quotedFact = state.pendingQuotedFact;
-    if (trimmed.isEmpty && uploads.isEmpty && quotedFact == null) {
-      return false;
-    }
+    if (trimmed.isEmpty && uploads.isEmpty && quotedFact == null) return null;
     _stopTyping();
-    final leadingTrimmedUnits = body.length - body.trimLeft().length;
-    final trailingBoundary = body.trimRight().length;
-    final normalizedMentions = [
+    final leading = body.length - body.trimLeft().length;
+    final trailing = body.trimRight().length;
+    final mentions = [
       for (final mention in explicitMentions)
-        if (mention.start >= leadingTrimmedUnits &&
-            mention.end <= trailingBoundary)
+        if (mention.start >= leading && mention.end <= trailing)
           (
             userId: mention.userId,
-            start: mention.start - leadingTrimmedUnits,
-            end: mention.end - leadingTrimmedUnits,
+            start: mention.start - leading,
+            end: mention.end - leading,
           ),
     ];
     final target = state.replyTarget;
-    final sendContent = [
-      trimmed,
-      target?.id ?? '',
-      quotedFact?.factCardId ?? '',
-      '${quotedFact?.seq ?? ''}',
-      for (final mention in normalizedMentions)
-        '${mention.userId}@${mention.start}-${mention.end}',
-    ].join('\u0000');
-    final unsent = _unsentSend;
-    // The composer keeps the very upload objects of a failed send; a file
-    // picked again (even with the same name and size) is a new send.
-    final isRetry =
-        unsent != null &&
-        unsent.content == sendContent &&
-        unsent.uploads.length == uploads.length &&
-        Iterable<int>.generate(
-          uploads.length,
-        ).every((i) => identical(unsent.uploads[i], uploads[i]));
-    final sendKey = isRetry ? unsent.key : _uuid.v4();
-    final localId = 'local:${_uuid.v4()}';
+    final key = _uuid.v4();
     final profile = GetIt.I<ProfileCubit>().state.profile;
-    final localMessage = RoomMessage(
-      id: localId,
-      beaconId: state.beaconId,
-      authorId: profile.id,
-      body: trimmed,
-      createdAt: DateTime.now().toUtc(),
-      author: profile,
-      threadItemId: state.threadItemId,
-      replyToMessageId: target?.id,
-      replyToAuthorId: target?.authorId,
-      replyToAuthorTitle: target?.author.shownName,
-      replyToBodyExcerpt: target != null ? roomReplyExcerpt(target) : null,
-      replyToHasAttachments: target?.attachments.isNotEmpty ?? false,
-      mentionSpans: [
-        for (final mention in normalizedMentions)
-          RoomMessageMentionSpan(
-            userId: mention.userId,
-            offset: mention.start,
-            length: mention.end - mention.start,
-          ),
-      ],
-    );
-    _pendingLocalMessageIds.add(localId);
-    emit(
-      state.copyWith(
-        messages: _sortMessages(
-          _dedupeMessages([...state.messages, localMessage]),
-        ),
-        sendFailedOffline: false,
-        sendUnconfirmed: false,
-      ),
-    );
-    try {
-      final serverId = await _case.createMessage(
-        clientMessageId: sendKey,
-        isRetry: isRetry,
+    final now = DateTime.now().toUtc();
+    final last = _lastSubmittedAt;
+    final createdAt = last != null && !now.isAfter(last)
+        ? last.add(const Duration(microseconds: 1))
+        : now;
+    _lastSubmittedAt = createdAt;
+    final send = RoomSend(
+      key: key,
+      uploads: uploads,
+      mentions: mentions,
+      quotedFactId: quotedFact?.factCardId,
+      quotedFactRevisionSeq: quotedFact?.seq,
+      message: RoomMessage(
+        id: 'local:$key',
         beaconId: state.beaconId,
+        authorId: profile.id,
         body: trimmed,
+        createdAt: createdAt,
+        author: profile,
         threadItemId: state.threadItemId,
         replyToMessageId: target?.id,
-        uploads: uploads,
-        explicitMentions: normalizedMentions,
-        quotedFactCardId: quotedFact?.factCardId,
-        quotedFactRevisionSeq: quotedFact?.seq,
-      );
-      _unsentSend = null;
-      _pendingLocalMessageIds.remove(localId);
-      final deferred = serverId != null
-          ? _deferredOwnPaintByServerId.remove(serverId)
-          : null;
-      final reconciled =
-          deferred ?? localMessage.copyWith(id: serverId ?? localId);
-      if (serverId != null) {
-        _carryAcrossActiveRefresh(reconciled);
-      }
-      final withoutLocal = state.messages
-          .where((message) => message.id != localId)
-          .toList();
-      final clearReply = state.replyTarget?.id == target?.id;
-      final clearQuote =
-          quotedFact != null &&
-          state.pendingQuotedFact?.factCardId == quotedFact.factCardId;
-      emit(
-        state.copyWith(
-          messages: _sortMessages(
-            _dedupeMessages(
-              _replaceOrAppendMessage(withoutLocal, reconciled),
+        replyToAuthorId: target?.authorId,
+        replyToAuthorTitle: target?.author.shownName,
+        replyToBodyExcerpt: target != null ? roomReplyExcerpt(target) : null,
+        replyToHasAttachments: target?.attachments.isNotEmpty ?? false,
+        mentionSpans: [
+          for (final mention in mentions)
+            RoomMessageMentionSpan(
+              userId: mention.userId,
+              offset: mention.start,
+              length: mention.end - mention.start,
             ),
+        ],
+      ),
+    );
+    final storedDraft = readBeaconRoomComposerDraft(state.beaconId);
+    void consumeSubmittedDraft() {
+      final clearReply = target != null && identical(state.replyTarget, target);
+      final clearQuote =
+          quotedFact != null && identical(state.pendingQuotedFact, quotedFact);
+      if (clearReply || clearQuote) {
+        emit(
+          state.copyWith(
+            replyTarget: clearReply ? null : state.replyTarget,
+            pendingQuotedFact: clearQuote ? null : state.pendingQuotedFact,
           ),
-          replyTarget: clearReply ? null : state.replyTarget,
-          pendingQuotedFact: clearQuote ? null : state.pendingQuotedFact,
-          // Posting means the reader has caught up (#528).
-          unreadBandMessageId: null,
-          unreadBandCount: 0,
-        ),
-      );
-      _flushDeferredOwnPaints();
-      _fireArmedComposerIntent(trimmed);
-      clearBeaconRoomComposerDraft(state.beaconId);
-      _syncUnsavedLeaveGuard('');
-      await markSeenNowIfNeeded();
-      if (uploads.isNotEmpty) {
+        );
+      }
+      if (readBeaconRoomComposerDraft(state.beaconId) == storedDraft) {
+        clearBeaconRoomComposerDraft(state.beaconId);
+        _syncUnsavedLeaveGuard('');
+      }
+    }
+
+    // The queued composer hands off its draft on acceptance. A caller of
+    // sendMessage retains its draft, including reply and quote, until delivery.
+    if (detachDraft) consumeSubmittedDraft();
+    return _outbox.submit(send).then((sent) {
+      if (sent && !isClosed && _hasSendAccount) {
+        if (!detachDraft) consumeSubmittedDraft();
+        _fireArmedComposerIntent(trimmed);
+      }
+      return sent;
+    });
+  }
+
+  void retrySend(String key) {
+    if (!_hasSendAccount || _rejectIfDiscussionReadOnly()) return;
+    unawaited(_outbox.retry(key));
+  }
+
+  void cancelUpload(String key) => _outbox.cancel(key);
+
+  void acknowledgeSendRestore(String key) => _outbox.acknowledgeRestore(key);
+
+  void _onOutboxUpdate(RoomOutboxUpdate update) {
+    final optimistic = _outbox.optimistic.toList();
+    final current = _hasSendAccount;
+    final messages = state.messages
+        .where(
+          (m) =>
+              !_pendingLocalMessageIds.contains(m.id) &&
+              (current || m.authorId != _sendAccountId),
+        )
+        .toList();
+    _pendingLocalMessageIds
+      ..clear()
+      ..addAll(optimistic.map((m) => m.id));
+    final delivered = update.delivered;
+    if (delivered != null) {
+      final returned = delivered.message;
+      final reconciled =
+          _deferredOwnPaintByServerId.remove(returned.id) ?? returned;
+      _carryAcrossActiveRefresh(reconciled);
+      messages.add(reconciled);
+    } else {
+      // Prefer a hydrated server row already in this view to the local fallback.
+      final shown = messages.map((m) => m.id).toSet();
+      messages.addAll(_outbox.confirmed.where((m) => !shown.contains(m.id)));
+    }
+    final sendView = _outbox.view;
+    final failure = sendView.failures.lastOrNull?.reason;
+    emit(
+      state.copyWith(
+        outbox: sendView,
+        messages: _sortMessages(_dedupeMessages([...messages, ...optimistic])),
+        sendFailedOffline: failure == RoomSendFailure.offline,
+        sendUnconfirmed: failure == RoomSendFailure.unconfirmed,
+        unreadBandMessageId: delivered == null
+            ? state.unreadBandMessageId
+            : null,
+        unreadBandCount: delivered == null ? state.unreadBandCount : 0,
+        loadError: null,
+      ),
+    );
+    if (_pendingLocalMessageIds.isEmpty) _flushDeferredOwnPaints();
+    if (delivered != null) {
+      unawaited(markSeenNowIfNeeded());
+      if (delivered.send.uploads.isNotEmpty) {
         unawaited(_requestRefresh(scope: _RoomRefreshScope.messages));
       }
-      return true;
-    } on Object catch (e) {
-      _pendingLocalMessageIds.remove(localId);
-      // Only a real connection failure is «offline» (#513). A timeout (the
-      // link maps it to RequestTimeoutException) may have posted the
-      // message; Retry sends the same idempotency key, so the server hands
-      // back that message instead of a second one (#654).
-      final offline = e is ConnectionUplinkException;
-      final unconfirmed = e is RequestTimeoutException;
-      // Kept for every failure: the message may be saved even when a later
-      // step (an extra attachment, its read-back) failed.
-      _unsentSend = (key: sendKey, content: sendContent, uploads: uploads);
-      emit(
-        state.copyWith(
-          messages: state.messages
-              .where((message) => message.id != localId)
-              .toList(),
-          // The composer shows «Not sent» / «Not confirmed» with Retry. A
-          // refusal from the server keeps the snackbar below only.
-          sendFailedOffline: offline,
-          sendUnconfirmed: unconfirmed,
-        ),
-      );
-      _flushDeferredOwnPaints();
-      await _requestRefresh(
-        scope: _RoomRefreshScope.messages,
-      );
-      if (offline || unconfirmed) {
-        // The inline notice is the feedback; no snackbar over it (#513).
-        if (!isClosed) {
-          emit(state.copyWith(status: const StateIsSuccess(), loadError: null));
-        }
-      } else {
-        _showSnackError(e);
-      }
-      return false;
+    } else if (update.failed != null) {
+      unawaited(_requestRefresh(scope: _RoomRefreshScope.messages));
+    }
+    if (update.failed?.reason
+        case RoomSendFailure.rejected || RoomSendFailure.attachments) {
+      if (update.error case final error?) _showSnackError(error);
     }
   }
 
@@ -2325,6 +2356,9 @@ class RoomCubit extends Cubit<RoomState> {
     // fake clock, which left close() (and the host awaiting it) pending.
     unawaited(_refreshSub.cancel());
     unawaited(_catchUpsSub.cancel());
+    _case.roomSends.detach(this);
+    unawaited(_outboxSub.cancel());
+    unawaited(_reachabilitySub?.cancel());
     unawaited(_typingSub.cancel());
     unawaited(_readWatermarkSub.cancel());
     unawaited(_itemSyncSub?.cancel());

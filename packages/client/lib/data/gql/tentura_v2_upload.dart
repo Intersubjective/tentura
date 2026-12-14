@@ -12,17 +12,26 @@ class TenturaV2Upload {
     required this.filename,
     required this.mimeType,
     required this.bytes,
+    this.abortTrigger,
   });
 
-  factory TenturaV2Upload.fromPending(RoomPendingUpload upload) =>
-      switch (upload) {
-        PickedRoomUpload(:final bytes, :final fileName, :final mimeType) =>
-          TenturaV2Upload(filename: fileName, mimeType: mimeType, bytes: bytes),
-        SavedRoomUpload() => throw ArgumentError(
-          'A saved attachment cannot be uploaded again',
-        ),
-      };
+  factory TenturaV2Upload.fromPending(
+    RoomPendingUpload upload, {
+    Future<void>? abortTrigger,
+  }) => switch (upload) {
+    PickedRoomUpload(:final bytes, :final fileName, :final mimeType) =>
+      TenturaV2Upload(
+        filename: fileName,
+        mimeType: mimeType,
+        bytes: bytes,
+        abortTrigger: abortTrigger,
+      ),
+    SavedRoomUpload() => throw ArgumentError(
+      'A saved attachment cannot be uploaded again',
+    ),
+  };
 
+  final Future<void>? abortTrigger;
   final String filename;
   final String mimeType;
   final Uint8List bytes;

@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/port/beacon_image_port.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_field_search_repository.dart';
@@ -1174,7 +1175,8 @@ Finder _publicPhoto(Finder surface, PrivateAvatarWire wire, String id) =>
     _image(
       surface,
       (provider) =>
-          provider is NetworkImage && provider.url == wire.publicUrl(id),
+          provider is UploadedImageProvider &&
+          provider.uri == Uri.parse(wire.publicUrl(id)),
     );
 
 Finder _privatePhoto(Finder surface, PrivateAvatarWire wire, String id) =>

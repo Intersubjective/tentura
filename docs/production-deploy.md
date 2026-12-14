@@ -123,7 +123,7 @@ S3_ACCESS_KEY=<spaces-access-key>
 S3_SECRET_KEY=<spaces-secret-key>
 S3_PATH_STYLE=false
 S3_USE_SSL=true
-# S3_OBJECT_ACL=omit   # uncomment if using a bucket policy for public reads
+# S3_OBJECT_ACL=omit   # only if privacy is enforced by bucket policy
 
 # === EMAIL (Resend) ===
 RESEND_API_KEY=re_...
@@ -173,9 +173,10 @@ EOF
 chmod 600 .env
 ```
 
-With `S3_OBJECT_ACL=omit`, any bucket policy granting anonymous `s3:GetObject`
-must limit that grant to `images/*`. Keep `private/*` unreadable without
-credentials and outside every public-read policy.
+Any bucket policy granting anonymous `s3:GetObject` must limit that grant to
+`images/placeholder/avatar.jpg` and `images/placeholder/beacon.jpg`. Uploaded
+images are served through the app’s authenticated route. For existing objects
+and CDN caches, follow the cutover in [ADR 0015](adr/0015-private-image-urls.md).
 
 ---
 

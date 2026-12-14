@@ -8,15 +8,114 @@ import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/features/beacon_threads/domain/entity/committed_mention.dart';
+import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
+import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'room_cubit_fakes.dart';
+import 'support/room_send_harness.dart';
 
 /// #513: a send that fails because the browser is offline must leave a
 /// visible "not sent" state the composer can show (with Retry), instead of
 /// only a snackbar. A refusal from the server is not "offline".
+final class _RetryRecordingCase extends BeaconThreadsCase {
+  _RetryRecordingCase(
+    FakeBeaconThreadsRepository repo,
+    RealtimeSyncCase realtime,
+  ) : super(
+        repo,
+        FakeBeaconFactCardRepository(),
+        FakePollingRepository(),
+        FakeBeaconRoomHintsRepository(),
+        RoomReadWatermarkStore.testing(),
+        realtime,
+      );
+
+  final attempts = <({String? key, bool retry})>[];
+
+  @override
+  Future<String?> createMessage({
+    required String beaconId,
+    required String body,
+    String? threadItemId,
+    String? replyToMessageId,
+    List<RoomPendingUpload> uploads = const [],
+    List<CommittedMention> explicitMentions = const [],
+    String? quotedFactCardId,
+    int? quotedFactRevisionSeq,
+    String? clientMessageId,
+    bool isRetry = false,
+  }) {
+    attempts.add((key: clientMessageId, retry: isRetry));
+    return super.createMessage(
+      beaconId: beaconId,
+      body: body,
+      threadItemId: threadItemId,
+      replyToMessageId: replyToMessageId,
+      uploads: uploads,
+      explicitMentions: explicitMentions,
+      quotedFactCardId: quotedFactCardId,
+      quotedFactRevisionSeq: quotedFactRevisionSeq,
+      clientMessageId: clientMessageId,
+      isRetry: isRetry,
+    );
+  }
+}
+
 void main() {
+  testWidgets(
+    'reconnecting after an offline send retries the same message only once',
+    (tester) async {
+      final repo = RecordingRoomSendRepository()
+        ..createMessageError = const ConnectionUplinkException();
+      late final _RetryRecordingCase sendCase;
+      final session = RoomSendHarness(
+        repo,
+        buildCase: (realtime) {
+          return sendCase = _RetryRecordingCase(repo, realtime);
+        },
+      );
+      await session.register();
+      final cubit = session.newRoom();
+      addTearDown(cubit.close);
+      await session.mount(tester, cubit);
+      session.disconnect();
+      await enterRoomSend(tester, 'See you at six');
+      await pumpSendFrames(tester);
+
+      final key = repo.requests.single.key;
+      expect(key, isNotNull);
+      final offline = inSendComposer(
+        find.text(sendTestCopy.beaconRoomSendFailedOffline),
+      );
+      final retry = inSendComposer(find.text(sendTestCopy.beaconRoomSendRetry));
+      expect(offline, findsOneWidget);
+      expect(retry, findsOneWidget);
+
+      session.reconnect();
+      await pumpSendFrames(tester);
+      expect(repo.requests.map((r) => r.key), [key, key]);
+      expect(sendCase.attempts, [
+        (key: key, retry: false),
+        (key: key, retry: true),
+      ]);
+      expect(offline, findsOneWidget);
+      expect(retry, findsOneWidget);
+
+      session.disconnect(epoch: 2);
+      await tester.pump();
+      session.reconnect(epoch: 3);
+      await pumpSendFrames(tester);
+      expect(repo.requests, hasLength(2));
+      expect(repo.committed, isEmpty);
+      expect(offline, findsOneWidget);
+      expect(retry, findsOneWidget);
+    },
+  );
+
   group('issue #513 RoomCubit.sendMessage offline state', () {
     test('a connectivity failure marks the send as not sent offline', () async {
       registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
@@ -209,31 +308,35 @@ void main() {
 
     // Codex review round 2: the message can be saved while a later step
     // fails with an ordinary error; the next Send must not post it again.
-    test('a retry whose attachment read-back fails keeps the key', () async {
-      registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
-      final fakeRoom = FakeBeaconThreadsRepository(
-        userId: kRoomCubitFakeMyUserId,
-      )..createMessageError = const ConnectionUplinkException();
-      final cubit = roomCubitForTest(fakeRoom, effects: FakeUiEffectPort());
-      addTearDown(cubit.close);
-      await awaitRoomCubitLoad(cubit);
-      final uploads = [photo('a.jpg'), photo('b.jpg')];
+    test(
+      'retrying an attachment read failure does not resend a confirmed message',
+      () async {
+        registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
+        final fakeRoom = FakeBeaconThreadsRepository(
+          userId: kRoomCubitFakeMyUserId,
+        )..createMessageError = const ConnectionUplinkException();
+        final cubit = roomCubitForTest(fakeRoom, effects: FakeUiEffectPort());
+        addTearDown(cubit.close);
+        await awaitRoomCubitLoad(cubit);
+        final uploads = [photo('a.jpg'), photo('b.jpg')];
 
-      expect(await cubit.sendMessage(body: 'van', uploads: uploads), isFalse);
-      fakeRoom
-        ..createMessageError = null
-        ..fetchMessageTargetError = const RemoteApiException(
-          'Room access required',
-          code: '1003',
-        );
-      expect(await cubit.sendMessage(body: 'van', uploads: uploads), isFalse);
-      fakeRoom.fetchMessageTargetError = null;
-      expect(await cubit.sendMessage(body: 'van', uploads: uploads), isTrue);
+        expect(await cubit.sendMessage(body: 'van', uploads: uploads), isFalse);
+        fakeRoom
+          ..createMessageError = null
+          ..fetchMessageTargetError = const RemoteApiException(
+            'Room access required',
+            code: '1003',
+          );
+        expect(await cubit.sendMessage(body: 'van', uploads: uploads), isFalse);
+        fakeRoom.fetchMessageTargetError = null;
+        expect(await cubit.sendMessage(body: 'van', uploads: uploads), isTrue);
 
-      final keys = fakeRoom.clientMessageIds;
-      expect(keys, hasLength(3));
-      expect(keys.toSet(), hasLength(1));
-    });
+        final keys = fakeRoom.clientMessageIds;
+        expect(keys, hasLength(2));
+        expect(fakeRoom.addAttachmentCalls, 1);
+        expect(keys.toSet(), hasLength(1));
+      },
+    );
 
     test('a first send adds every extra attachment', () async {
       registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);

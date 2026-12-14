@@ -10,6 +10,7 @@ import 'tentura_sheet_snack_bar_host.dart';
 class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
   TenturaModalBottomSheetRoute({
     required this.builder,
+    this.surfaceKey,
     this.capturedThemes,
     this.isScrollControlled = true,
     this.scrollControlDisabledMaxHeightRatio = 9.0 / 16.0,
@@ -27,6 +28,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
   });
 
   final WidgetBuilder builder;
+  final Key? surfaceKey;
   final CapturedThemes? capturedThemes;
   final bool isScrollControlled;
   final double scrollControlDisabledMaxHeightRatio;
@@ -74,6 +76,7 @@ class TenturaModalBottomSheetRoute<T> extends PopupRoute<T> {
     Animation<double> secondaryAnimation,
   ) {
     final sheet = BottomSheet(
+      key: surfaceKey,
       animationController: _animationController,
       enableDrag: enableDrag,
       showDragHandle: showDragHandle,

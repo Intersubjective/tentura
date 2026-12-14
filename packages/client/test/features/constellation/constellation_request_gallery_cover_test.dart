@@ -11,6 +11,7 @@ import 'package:gql/language.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -337,7 +338,8 @@ void _expectIdentityPhoto(
       final original = provider is ResizeImage
           ? provider.imageProvider
           : provider;
-      return original is NetworkImage && original.url == url;
+      return original is UploadedImageProvider &&
+          original.uri == Uri.parse(url);
     }, description: 'identity photo at $url'),
   );
   expect(

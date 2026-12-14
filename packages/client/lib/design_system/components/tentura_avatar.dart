@@ -14,6 +14,7 @@ import '../tentura_text.dart';
 import '../tentura_tokens.dart';
 import 'tentura_avatar_ring.dart';
 import 'tentura_presence_dot.dart';
+import 'server_image_provider.dart';
 
 /// Canonical avatar size buckets (responsive via [TenturaTokens]).
 enum TenturaAvatarSize {
@@ -425,15 +426,18 @@ class _Network extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final image = profile.image;
-    final net = Image.network(
-      profile.avatarUrl,
+    final net = Image(
+      // Resize one dimension to keep the photo's aspect ratio.
+      image: ResizeImage.resizeIfNeeded(
+        cacheSize,
+        null,
+        serverImageProvider(profile.avatarUrl),
+      ),
       errorBuilder: (context, error, stackTrace) => ProfileAvatarInitials(
         lettering: initials,
         size: size,
         hueKey: profile.id,
       ),
-      // Only one cache dimension: both set would decode to a square and stretch.
-      cacheWidth: cacheSize,
       fit: boxFit,
     );
     if (image?.blurHash.isEmpty ?? true) {

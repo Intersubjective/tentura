@@ -84,7 +84,7 @@ abstract class BeaconEntity with _$BeaconEntity {
   bool get hasImage => images.isNotEmpty;
 
   String get imageUrl => hasImage
-      ? '$kImageServer/$kImagesPath/${author.id}/${images.first.id}.$kImageExt'
+      ? uploadedImageUrl(author.id, images.first.id)
       : kBeaconPlaceholderUrl;
 
   /// V2 GraphQL `Beacon` shape (camelCase); keep in sync with `gqlTypeBeacon` in custom_types.dart.

@@ -28,6 +28,58 @@ import '../widget/info_tab.dart';
 import '../widget/post_bud_invite_step.dart';
 import '../widget/recipients_tab.dart';
 
+/// Updates the browser entry and the Router's reported URL without remounting
+/// the draft editor. Browser Back may need to restore this same URL later.
+void syncDraftIdToBrowserUrl(StackRouter router, String draftId) {
+  if (!kIsWeb) {
+    // Keep reporting changes to the platform on native, where there is no
+    // browser history to restore from the router's URL state.
+    final String currentUrl;
+    try {
+      currentUrl = router.currentUrl;
+    } on Object {
+      return;
+    }
+    if (currentUrl.isEmpty) return;
+    final uri = Uri.parse(currentUrl);
+    if (uri.queryParameters[kQueryBeaconDraftId] == draftId) return;
+    router.markUrlStateForReplace();
+    unawaited(
+      SystemNavigator.routeInformationUpdated(
+        uri: uri.replace(
+          queryParameters: {
+            ...uri.queryParametersAll,
+            kQueryBeaconDraftId: draftId,
+          },
+        ),
+        replace: true,
+      ),
+    );
+    return;
+  }
+  final state = router.urlState;
+  final top = state.topMatch;
+  if (top == null ||
+      top.queryParams.optString(kQueryBeaconDraftId) == draftId) {
+    return;
+  }
+  router.navigationHistory.onNewUrlState(
+    UrlState.fromSegments(
+      [
+        ...state.segments.take(state.segments.length - 1),
+        top.copyWith(
+          queryParams: Parameters({
+            ...top.queryParams.rawMap,
+            kQueryBeaconDraftId: draftId,
+          }),
+        ),
+      ],
+      shouldReplace: true,
+      state: state.pathState,
+    ),
+  );
+}
+
 /// After a successful send, leave the composer and open the published request
 /// or post. The pop goes through the Navigator, so a caller awaiting the
 /// composer's push still gets its result. The room's URL then replaces the
@@ -209,27 +261,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     }
   }
 
-  void _syncDraftIdToBrowserUrl(String draftId) {
-    if (draftId.isEmpty || !mounted) return;
-    final router = context.router;
-    final String currentUrl;
-    try {
-      currentUrl = router.currentUrl;
-    } on Object {
-      return;
-    }
-    if (currentUrl.isEmpty) return;
-    final uri = Uri.parse(currentUrl);
-    if (uri.queryParameters[kQueryBeaconDraftId] == draftId) return;
-    final query = Map<String, String>.from(uri.queryParameters)
-      ..[kQueryBeaconDraftId] = draftId;
-    router.markUrlStateForReplace();
-    SystemNavigator.routeInformationUpdated(
-      uri: uri.replace(queryParameters: query),
-      replace: true,
-    );
-  }
-
   /// Keeps `fork_facts` in the browser URL in step with the facts still
   /// brought, so a reload before the first autosave does not restore a
   /// removed one.
@@ -261,7 +292,10 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       draftGuard.setDraftRouteSave(
         this,
         _beaconCreateCubit.hasUnpersistedEdits
-            ? _beaconCreateCubit.flushAutosave
+            ? () async {
+                await _beaconCreateCubit.flushAutosave();
+                return !_beaconCreateCubit.hasUnpersistedEdits;
+              }
             : null,
       );
     }
@@ -588,7 +622,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
             listener: (context, state) {
               final id = state.draftId;
               if (id != null && id.isNotEmpty) {
-                _syncDraftIdToBrowserUrl(id);
+                syncDraftIdToBrowserUrl(context.router, id);
               }
             },
           ),

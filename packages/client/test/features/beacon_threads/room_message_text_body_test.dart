@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_text_body.dart';
@@ -14,8 +13,8 @@ const _metaStyle = TextStyle(fontSize: 12, height: 1.2);
 TrailingMetaMetrics _metricsFor(String dateLine) => computeTrailingMetaMetrics(
   dateLine: dateLine,
   metaStyle: _metaStyle,
-        trailingGapH: 4,
-        trailingGapV: 4,
+  trailingGapH: 4,
+  trailingGapV: 4,
   textDirection: _textDirection,
   textScaler: _textScaler,
 );
@@ -24,23 +23,6 @@ Rect _globalRect(WidgetTester tester, Finder finder) {
   final element = tester.element(finder.first);
   final box = element.renderObject! as RenderBox;
   return box.localToGlobal(Offset.zero) & box.size;
-}
-
-/// Glyph ink extent (not the paragraph box, which includes leading) of the
-/// first [length] characters, in global coordinates.
-({double top, double bottom}) _globalInkRange(
-  WidgetTester tester,
-  Finder finder,
-  int length,
-) {
-  final element = tester.element(finder.first);
-  final box = element.renderObject! as RenderBox;
-  final origin = box.localToGlobal(Offset.zero);
-  final paragraph = box as RenderParagraph;
-  final ink = paragraph.getBoxesForSelection(
-    TextSelection(baseOffset: 0, extentOffset: length),
-  );
-  return (top: origin.dy + ink.first.top, bottom: origin.dy + ink.first.bottom);
 }
 
 Widget _harness({
@@ -69,8 +51,9 @@ Widget _harness({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('short text: date tucked to body bottom, not shared baseline top',
-      (tester) async {
+  testWidgets('short text and the trailing date share one line', (
+    tester,
+  ) async {
     const display = 'Hi';
     const dateLine = '12:34';
 
@@ -89,35 +72,17 @@ void main() {
     await tester.pumpAndSettle();
 
     final hostRect = _globalRect(tester, find.byType(RoomMessageTextBody));
-    final dateRect = _globalRect(
-      tester,
-      find.descendant(
-        of: find.byType(RoomMessageTextBody),
-        matching: find.descendant(
-          of: find.byType(PositionedDirectional),
-          matching: find.text(dateLine),
-        ),
-      ),
-    );
-
-    final bodyRichText = find.descendant(
-      of: find.byType(Stack),
-      matching: find.byType(RichText),
-    );
-    final dateRichText = find.descendant(
-      of: find.byType(PositionedDirectional),
-      matching: find.byType(RichText),
-    );
-    final bodyInkBottom = _globalInkRange(tester, bodyRichText, display.length).bottom;
-    final dateInkTop = _globalInkRange(tester, dateRichText, dateLine.length).top;
-
-    expect(dateRect.bottom, closeTo(hostRect.bottom, 1));
-    // Real gap, not a fraction-of-a-pixel offset that still reads as glued.
-    expect(dateInkTop - bodyInkBottom, greaterThan(4));
+    final dateRect = _globalRect(tester, find.text(dateLine));
+    final bodyRect = _globalRect(tester, find.text(display));
+    expect(hostRect.height, closeTo(bodyRect.height, 0.5));
+    expect(dateRect.top, lessThan(bodyRect.bottom));
+    expect(dateRect.bottom, closeTo(hostRect.bottom, 0.5));
+    expect(dateRect.right, closeTo(hostRect.right, 0.5));
   });
 
-  testWidgets('wrapped skip keeps date on the right, not at line start',
-      (tester) async {
+  testWidgets('wrapped text keeps the date at the trailing edge', (
+    tester,
+  ) async {
     const display =
         'Almost full line of text that leaves no room for trailing meta';
     const dateLine = '23:59';
@@ -137,16 +102,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final hostRect = _globalRect(tester, find.byType(RoomMessageTextBody));
-    final dateRect = _globalRect(
-      tester,
-      find.descendant(
-        of: find.byType(RoomMessageTextBody),
-        matching: find.descendant(
-          of: find.byType(PositionedDirectional),
-          matching: find.text(dateLine),
-        ),
-      ),
-    );
+    final dateRect = _globalRect(tester, find.text(dateLine));
 
     expect(dateRect.center.dx, greaterThan(hostRect.center.dx));
     expect(dateRect.left, greaterThan(hostRect.left + hostRect.width * 0.45));
@@ -199,7 +155,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final bubbleRight = tester.getTopRight(find.byKey(const Key('bubble'))).dx;
+      final bubbleRight = tester
+          .getTopRight(find.byKey(const Key('bubble')))
+          .dx;
       final dateRect = _globalRect(
         tester,
         find.descendant(

@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
@@ -20,7 +22,7 @@ const _expected = {
   'jpg': 'image/jpeg',
   'jpeg': 'image/jpeg',
   'webp': 'image/webp',
-  'gif': 'image/jpeg',
+  'gif': 'image/gif',
   'heic': 'image/jpeg',
   'heif': 'image/jpeg',
   'unknown': 'application/octet-stream',
@@ -29,7 +31,7 @@ const _expected = {
 
 void main() {
   testWidgets(
-    'picked files retain extension MIME types and use the binary fallback for unknown names',
+    'picked files retain document MIME types and identify decodable images',
     (tester) async {
       await usePhoneSurface(tester);
       final platform = _Picker();
@@ -50,7 +52,16 @@ void main() {
       for (final entry in _expected.entries) {
         for (final suffix in {entry.key, entry.key.toUpperCase()}) {
           final name = suffix.isEmpty ? 'file' : 'file.$suffix';
-          platform.file = _PickedFile(name);
+          final bytes = switch (entry.value) {
+            'image/png' => testAttachmentPhoto().bytes,
+            'image/jpeg' => img.encodeJpg(img.Image(width: 1, height: 1)),
+            'image/webp' => base64Decode(
+              'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQu0Z0pv+BiOh/AAA=',
+            ),
+            'image/gif' => img.encodeGif(img.Image(width: 1, height: 1)),
+            _ => Uint8List.fromList([1, 2, 3]),
+          };
+          platform.file = _PickedFile(name, bytes);
           key.currentState!.clearPendingUploads();
           await key.currentState!.pickFileAttachments().timeout(
             const Duration(seconds: 5),
@@ -59,7 +70,7 @@ void main() {
           final uploads = key.currentState!.pendingUploads;
           expect(uploads, hasLength(1), reason: name);
           expect(uploads.single.fileName, name);
-          expect(uploads.single.bytes, orderedEquals([1, 2, 3]));
+          expect(uploads.single.bytes, orderedEquals(bytes));
           actual[name] = uploads.single.mimeType;
           expected[name] = entry.value;
           expect(tester.takeException(), isNull, reason: name);
@@ -166,20 +177,20 @@ class _Picker extends FilePickerPlatform {
 }
 
 final class _PickedFile extends PlatformFile {
-  _PickedFile(this.name);
+  _PickedFile(this.name, this.bytes);
+  final Uint8List bytes;
   @override
   final String name;
   @override
-  Uri get uri => Uri.dataFromBytes([1, 2, 3]);
+  Uri get uri => Uri.dataFromBytes(bytes);
   @override
-  XFile get xFile => XFile.fromData(Uint8List.fromList([1, 2, 3]), name: name);
+  XFile get xFile => XFile.fromData(bytes, name: name);
   @override
-  Future<int> length() async => 3;
+  Future<int> length() async => bytes.length;
   @override
-  Future<Uint8List> readAsBytes() async => Uint8List.fromList([1, 2, 3]);
+  Future<Uint8List> readAsBytes() async => bytes;
   @override
-  Stream<Uint8List> readAsByteStream() =>
-      Stream.value(Uint8List.fromList([1, 2, 3]));
+  Stream<Uint8List> readAsByteStream() => Stream.value(bytes);
 }
 
 class _Images extends Fake implements ImageRepository {}

@@ -85,7 +85,10 @@ class _RecordingPostPublishPort implements PostPublishPort {
   }
 }
 
-class _NoClipboard extends Fake implements ClipboardImageRepository {}
+class _NoClipboard extends Fake implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+}
 
 class _FakeInvitationRepository extends Fake implements InvitationRepository {
   final created = <String?>[];

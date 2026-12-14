@@ -155,7 +155,7 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
   BeaconCreateState? _requestDraftBaseline;
   bool _descriptionLimitRefused = false;
 
-  static int postBodyLength(String body) => body.characters.length;
+  static int postBodyLength(String body) => body.trim().characters.length;
 
   static bool _postBodyTooLong(String body) =>
       postBodyLength(body) > kBeaconDescriptionMaxLength;
