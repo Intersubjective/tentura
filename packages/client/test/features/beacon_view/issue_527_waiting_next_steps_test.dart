@@ -14,7 +14,6 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
-import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_action_button.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -138,13 +137,10 @@ void main() {
       );
       expect(bottomForward, findsOneWidget);
       // Secondary: the waiting state does not push forwarding.
-      final forwardButton = tester.widget<BeaconHudActionButton>(
-        find.ancestor(
-          of: bottomForward,
-          matching: find.byType(BeaconHudActionButton),
-        ),
+      expect(
+        find.ancestor(of: bottomForward, matching: find.byType(TextButton)),
+        findsOneWidget,
       );
-      expect(forwardButton.filled, isFalse);
 
       await tester.tap(find.byIcon(Icons.more_vert).first);
       await tester.pumpAndSettle();

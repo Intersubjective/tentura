@@ -352,12 +352,14 @@ class BeaconViewResizableMediaQuery extends StatefulWidget {
     required this.child,
     required this.size,
     this.textScaler = TextScaler.noScaling,
+    this.useViewInsets = false,
     super.key,
   });
 
   final Widget child;
   final Size size;
   final TextScaler textScaler;
+  final bool useViewInsets;
 
   @override
   State<BeaconViewResizableMediaQuery> createState() =>
@@ -379,7 +381,11 @@ class BeaconViewResizableMediaQueryState
   @override
   Widget build(BuildContext context) {
     return MediaQuery(
-      data: MediaQueryData(size: _size, textScaler: widget.textScaler),
+      data:
+          (widget.useViewInsets
+                  ? MediaQuery.of(context)
+                  : const MediaQueryData())
+              .copyWith(size: _size, textScaler: widget.textScaler),
       child: TenturaResponsiveScope(child: widget.child),
     );
   }
@@ -552,6 +558,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   Locale locale = const Locale('en'),
   UiEffectPort? uiEffects,
   TextScaler textScaler = TextScaler.noScaling,
+  bool useViewInsets = false,
   // Runs after the harness registered its GetIt fakes, before the pump: a
   // test swaps one of them for its own.
   FutureOr<void> Function()? afterGetItRegistered,
@@ -627,6 +634,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
           key: mediaKey,
           size: size,
           textScaler: textScaler,
+          useViewInsets: useViewInsets,
           child: MultiBlocProvider(
             providers: [
               BlocProvider<ScreenCubit>(

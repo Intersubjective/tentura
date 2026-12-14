@@ -17,7 +17,7 @@ void main() {
       expect(ru.beaconHudEditCurrentLineTitle, 'Следующий шаг');
       expect(ru.beaconHudNoCurrentLine, 'Следующего шага пока нет');
       expect(ru.beaconFactsRowLabel, 'Адрес и подробности');
-      expect(ru.beaconShowcaseTeamLabel, 'ПОМОГАЮТ');
+      expect(ru.beaconShowcaseTeamLabel, 'Помощники');
     });
 
     test('Activity tab for things that need your answer', () {

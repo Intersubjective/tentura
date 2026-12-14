@@ -510,6 +510,13 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
       contextLoad == BeaconContextLoad.loaded &&
       !isBeaconMine &&
       !isHelpOffered &&
+      // A Post addressee keeps Discussion access without becoming a helper.
+      !roomParticipants.any(
+        (p) =>
+            p.userId == myProfile.id &&
+            p.roomAccess == RoomAccessBits.admitted &&
+            p.role != BeaconParticipantRoleBits.addressee,
+      ) &&
       beacon.allowsNewHelpOfferAsNonAuthor;
 
   /// Keep the failed Discussion offscreen until its retry has a verdict.

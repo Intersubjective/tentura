@@ -7810,8 +7810,8 @@
   },
   "beaconShowcaseReadMore": "Read more",
   "beaconShowcaseShowLess": "Show less",
-  "beaconShowcaseTeamLabel": "HELPING",
-  "beaconShowcaseTeamEmpty": "Nobody yet. Be the first",
+  "beaconShowcaseTeamLabel": "Helpers",
+  "requestHelpersBeFirst": "Nobody yet — you'd be the first",
   "beaconShowcaseTeamNoAcquaintances": "{count, plural, =1{1 person is helping} other{{count} people are helping}}",
   "@beaconShowcaseTeamNoAcquaintances": {
     "placeholders": {

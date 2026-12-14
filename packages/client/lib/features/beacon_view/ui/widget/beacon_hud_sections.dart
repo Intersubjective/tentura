@@ -101,9 +101,17 @@ class BeaconHudOutcomeSection extends StatelessWidget {
 
 /// The Request description, with an inline fold when the preview overflows.
 class BeaconHudEssenceSection extends StatefulWidget {
-  const BeaconHudEssenceSection({required this.beacon, super.key});
+  const BeaconHudEssenceSection({
+    required this.beacon,
+    this.descriptionBody,
+    super.key,
+  });
 
   final Beacon beacon;
+
+  /// Lets the showcase keep its selectable, link-aware description in the
+  /// same About card as the insider view.
+  final Widget? descriptionBody;
 
   @override
   State<BeaconHudEssenceSection> createState() =>
@@ -121,46 +129,53 @@ class _BeaconHudEssenceSectionState extends State<BeaconHudEssenceSection> {
     final description = widget.beacon.description.trim();
     final style = TenturaText.bodyLarge(tt.text);
     return TenturaTechCard(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final painter = TextPainter(
-            text: TextSpan(
-              text: description,
-              style: DefaultTextStyle.of(context).style.merge(style),
-            ),
-            maxLines: _previewLines,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            locale: Localizations.localeOf(context),
-          )..layout(maxWidth: constraints.maxWidth);
-          final overflows = painter.didExceedMaxLines;
-          painter.dispose();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TenturaSectionHeader(label: l10n.beaconHudEssenceLabel),
-              Text(
-                description,
-                maxLines: _expanded ? null : _previewLines,
-                overflow: _expanded
-                    ? TextOverflow.visible
-                    : TextOverflow.ellipsis,
-                style: style,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TenturaSectionHeader(label: l10n.beaconHudEssenceLabel),
+          widget.descriptionBody ??
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final painter = TextPainter(
+                    text: TextSpan(
+                      text: description,
+                      style: DefaultTextStyle.of(context).style.merge(style),
+                    ),
+                    maxLines: _previewLines,
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    locale: Localizations.localeOf(context),
+                  )..layout(maxWidth: constraints.maxWidth);
+                  final overflows = painter.didExceedMaxLines;
+                  painter.dispose();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        description,
+                        maxLines: _expanded ? null : _previewLines,
+                        overflow: _expanded
+                            ? TextOverflow.visible
+                            : TextOverflow.ellipsis,
+                        style: style,
+                      ),
+                      if (!_expanded && overflows)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TenturaTextAction(
+                            label: l10n.beaconHudEssenceMore,
+                            onPressed: () => setState(() => _expanded = true),
+                            flushStart: true,
+                            minInteractive: true,
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
-              if (!_expanded && overflows)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TenturaTextAction(
-                    label: l10n.beaconHudEssenceMore,
-                    onPressed: () => setState(() => _expanded = true),
-                    flushStart: true,
-                    minInteractive: true,
-                  ),
-                ),
-            ],
-          );
-        },
+        ],
       ),
     );
   }

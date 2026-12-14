@@ -43,8 +43,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Author'), findsOneWidget);
-    expect(find.text('HELPING'), findsOneWidget);
-    expect(find.text('Nobody yet. Be the first'), findsOneWidget);
+    expect(find.text('Helpers'), findsOneWidget);
+    expect(find.text("Nobody yet — you'd be the first"), findsOneWidget);
   });
 
   testWidgets('the author gets the HUD and can preview the showcase', (

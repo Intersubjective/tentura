@@ -17,6 +17,7 @@ import 'package:tentura/ui/bloc/state_base.dart';
 class BeaconMyInviteBanner extends StatelessWidget {
   const BeaconMyInviteBanner({
     required this.beaconId,
+    this.whenNoInvite = const SizedBox.shrink(),
     this.onAnswered,
     super.key,
   });
@@ -26,6 +27,9 @@ class BeaconMyInviteBanner extends StatelessWidget {
 
   final String beaconId;
 
+  /// The ordinary actions, shown in place of the invitation once resolved.
+  final Widget whenNoInvite;
+
   /// Reloads the Request once the server took the answer.
   /// An accepted invitation admits the viewer as a helper.
   final Future<void> Function({bool accepted})? onAnswered;
@@ -34,7 +38,7 @@ class BeaconMyInviteBanner extends StatelessWidget {
   Widget build(BuildContext context) =>
       // Not wired (isolated widget tests of the Request page): no banner.
       !GetIt.I.isRegistered<AuthorInviteCase>()
-      ? const SizedBox.shrink()
+      ? whenNoInvite
       : BlocProvider(
           key: ValueKey(beaconId),
           create: (_) {
@@ -47,8 +51,9 @@ class BeaconMyInviteBanner extends StatelessWidget {
           },
           child: BlocBuilder<BeaconMyInviteCubit, BeaconMyInviteState>(
             builder: (context, state) {
+              if (state.loading) return const SizedBox.shrink();
               final invite = state.invite;
-              if (invite == null) return const SizedBox.shrink();
+              if (invite == null) return whenNoInvite;
               final cubit = context.read<BeaconMyInviteCubit>();
 
               Future<void> decline() async {

@@ -29,6 +29,7 @@ void main() {
   Future<void> pumpShowcase(
     WidgetTester tester, {
     required bool offered,
+    Locale locale = const Locale('ru'),
   }) async {
     if (GetIt.I.isRegistered<BeaconLobbyCase>()) {
       await GetIt.I.unregister<BeaconLobbyCase>();
@@ -48,14 +49,21 @@ void main() {
     await pumpBeaconViewHarness(
       tester,
       size: kBeaconViewHarnessCompact,
-      locale: const Locale('ru'),
+      locale: locale,
       beaconState: author.copyWith(
         beacon: author.beacon.copyWith(
           description: 'Help on Saturday.',
           accessLevel: BeaconAccessLevel.observer,
           viewerCanForward: true,
+          admittedHelperCount: 0,
+          admittedHelperUsers: const [],
         ),
         myProfile: me,
+        roomParticipants: const [],
+        membershipRead: BeaconContextSlice.loadedEmpty,
+        ownOfferRead: offered
+            ? BeaconContextSlice.loaded
+            : BeaconContextSlice.loadedEmpty,
         helpOffers: [
           if (offered)
             TimelineHelpOffer(
@@ -73,13 +81,37 @@ void main() {
   }
 
   testWidgets('375×667 RU: pending offer hides empty-team CTA', (tester) async {
-    final l10n = lookupL10n(const Locale('ru'));
     await pumpShowcase(tester, offered: true);
 
     expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
     expect(find.byKey(pendingKey), findsOneWidget);
-    expect(find.text(l10n.beaconShowcaseTeamEmpty), findsNothing);
+    expect(find.text('Пока никого. Будьте первым'), findsNothing);
     expect(find.text('Nobody yet. Be the first'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('Incoming Request', () {
+    for (final (language, copy, oldCopy) in [
+      ('en', "Nobody yet — you'd be the first", 'Nobody yet. Be the first'),
+      (
+        'ru',
+        'Пока никого — вы можете стать первым',
+        'Пока никого. Будьте первым',
+      ),
+    ]) {
+      testWidgets('empty helpers invite the first offer in $language', (
+        tester,
+      ) async {
+        final locale = Locale(language);
+        final l10n = lookupL10n(locale);
+        await pumpShowcase(tester, offered: false, locale: locale);
+
+        expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+        expect(find.byKey(pendingKey), findsNothing);
+        expect(l10n.requestHelpersBeFirst, copy);
+        expect(find.text(l10n.requestHelpersBeFirst), findsOneWidget);
+        expect(find.text(oldCopy), findsNothing);
+      });
+    }
   });
 }
