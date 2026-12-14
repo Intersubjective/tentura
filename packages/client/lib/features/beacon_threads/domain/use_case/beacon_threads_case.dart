@@ -81,8 +81,8 @@ base class BeaconThreadsCase {
       threadItemId: send.message.threadItemId,
       uploads: send.uploads,
       explicitMentions: send.mentions,
-      quotedFactCardId: send.quotedFactId,
-      quotedFactRevisionSeq: send.quotedFactRevisionSeq,
+      quotedFactCardId: send.quotedFact?.factCardId,
+      quotedFactRevisionSeq: send.quotedFact?.seq,
     ),
   );
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:tentura/domain/entity/quoted_fact.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
@@ -15,8 +16,8 @@ final class RoomSend {
     required this.submittedBody,
     required List<RoomPendingUpload> uploads,
     required List<CommittedMention> mentions,
-    required this.quotedFactId,
-    required this.quotedFactRevisionSeq,
+    required this.replyTarget,
+    required this.quotedFact,
   }) : uploads = List.unmodifiable(uploads),
        mentions = List.unmodifiable(mentions);
 
@@ -28,14 +29,14 @@ final class RoomSend {
   final String submittedBody;
   final List<RoomPendingUpload> uploads;
   final List<CommittedMention> mentions;
-  final String? quotedFactId;
-  final int? quotedFactRevisionSeq;
+  final RoomMessage? replyTarget;
+  final QuotedFact? quotedFact;
 
   bool hasSameContent(RoomSend other) =>
       message.body == other.message.body &&
       message.replyToMessageId == other.message.replyToMessageId &&
-      quotedFactId == other.quotedFactId &&
-      quotedFactRevisionSeq == other.quotedFactRevisionSeq &&
+      quotedFact?.factCardId == other.quotedFact?.factCardId &&
+      quotedFact?.seq == other.quotedFact?.seq &&
       _sameList(mentions, other.mentions) &&
       _sameList(uploads, other.uploads);
 
@@ -54,12 +55,14 @@ final class RoomOutboxView {
     required this.cancelKey,
     required this.failures,
     required this.restore,
+    required this.refusedReadOnly,
   });
 
   final bool uploading;
   final String? cancelKey;
   final List<FailedRoomSend> failures;
   final RoomSend? restore;
+  final bool refusedReadOnly;
 }
 
 /// Per-attempt context, carried through the existing createMessage pipeline.
@@ -122,7 +125,7 @@ final class RoomSendOutbox {
   final _DispatchSend _dispatch;
   final _rooms = <(String, String?), RoomOutbox>{};
   final _views = <(Object, RoomOutbox)>[];
-  String? _account;
+  String _account = '';
   Object? _accountSource;
   StreamSubscription<String>? _accountSub;
 
@@ -144,8 +147,18 @@ final class RoomSendOutbox {
 
   void _useAccount(String account, void Function() clearDrafts) {
     if (_account == account) return;
-    if (_account?.isNotEmpty ?? false) clearDrafts();
+    final previous = _account;
     _account = account;
+    if (previous.isEmpty) {
+      // Rooms mounted before the profile arrives have no sends to discard.
+      for (final room in _rooms.values) {
+        room
+          .._accountId = account
+          .._publish();
+      }
+      return;
+    }
+    clearDrafts();
     final stale = _rooms.values.toList();
     _rooms.clear();
     _views.clear();
@@ -158,7 +171,7 @@ final class RoomSendOutbox {
     final room = _rooms.putIfAbsent((
       beaconId,
       threadItemId,
-    ), () => RoomOutbox._(_dispatch));
+    ), () => RoomOutbox._(_dispatch, _account));
     _views.add((view, room));
     return room;
   }
@@ -179,7 +192,7 @@ final class RoomSendOutbox {
 /// One writer per room. A route can subscribe, unsubscribe, or reopen without
 /// owning a request or holding a continuation on a closed Cubit.
 final class RoomOutbox {
-  RoomOutbox._(this._dispatch);
+  RoomOutbox._(this._dispatch, this._accountId);
 
   final _DispatchSend _dispatch;
   final _changes = StreamController<RoomOutboxUpdate>.broadcast(sync: true);
@@ -189,7 +202,13 @@ final class RoomOutbox {
   ({_Entry entry, RoomSendAttempt attempt})? _active;
   bool _draining = false;
   bool _abandoned = false;
+  bool _refusedReadOnly = false;
   final _restorations = Queue<RoomSend>();
+
+  String _accountId;
+  String get accountId => _accountId;
+  bool acceptsSendsFrom(String account) =>
+      !_abandoned && account.isNotEmpty && account == _accountId;
 
   Stream<RoomOutboxUpdate> get changes => _changes.stream;
   Iterable<RoomMessage> get confirmed =>
@@ -223,6 +242,7 @@ final class RoomOutbox {
             (send: entry.send, reason: reason),
       ]),
       restore: _restorations.firstOrNull,
+      refusedReadOnly: _refusedReadOnly,
     );
   }
 
@@ -271,10 +291,11 @@ final class RoomOutbox {
     _publish();
   }
 
-  void acknowledgeRestore(String key) {
-    if (_restorations.firstOrNull?.key != key) return;
-    _restorations.removeFirst();
+  RoomSend? acknowledgeRestore(String key) {
+    if (_restorations.firstOrNull?.key != key) return null;
+    final restored = _restorations.removeFirst();
     _publish();
+    return restored;
   }
 
   // Keep the latest acknowledged rows for a failed reopen. Once a row has
@@ -320,6 +341,10 @@ final class RoomOutbox {
           continue;
         }
         if (attempt.cancelled && serverId == null) {
+          // Cancel may have lost the acknowledgement, not the write. Keep
+          // the key for an unchanged re-Send without offering a Retry notice.
+          entry.failure = null;
+          _failed[send.key] = entry;
           _restorations.add(send);
           _publish();
           result.complete(false);
@@ -340,6 +365,7 @@ final class RoomOutbox {
         final delivered = failure == null || serverId != null
             ? (send: send, message: _confirmed[serverId]?.message ?? message)
             : null;
+        if (delivered != null) _refusedReadOnly = false;
         if (failure != null) {
           final reason = switch (failure) {
             _ when serverId != null => RoomSendFailure.attachments,
@@ -350,9 +376,13 @@ final class RoomOutbox {
               RoomSendFailure.readOnly,
             _ => RoomSendFailure.rejected,
           };
-          entry.failure = reason;
-          _failed[send.key] = entry;
-          if (reason == RoomSendFailure.readOnly) _restorations.add(send);
+          if (reason == RoomSendFailure.readOnly) {
+            _refusedReadOnly = true;
+            _restorations.add(send);
+          } else {
+            entry.failure = reason;
+            _failed[send.key] = entry;
+          }
           _publish(
             delivered: delivered,
             error: failure,
@@ -387,6 +417,7 @@ final class RoomOutbox {
     _confirmed.clear();
     _failed.clear();
     _restorations.clear();
+    _refusedReadOnly = false;
     _changes.add((delivered: null, failed: null, error: null));
     unawaited(_changes.close());
   }

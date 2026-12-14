@@ -1391,10 +1391,15 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
 
   void _restoreSend(RoomSend restore) {
     final body = restore.submittedBody;
-    _text.value = TextEditingValue(
-      text: body,
-      selection: TextSelection.collapsed(offset: body.length),
-    );
+    final leading = body.length - body.trimLeft().length;
+    _text.restoreDraft(body, [
+      for (final mention in restore.mentions)
+        (
+          userId: mention.userId,
+          start: mention.start + leading,
+          end: mention.end + leading,
+        ),
+    ]);
     restore.uploads.forEach(addPendingUpload);
     widget.sends?.restored(restore.key);
   }
@@ -1896,9 +1901,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
               child: const LinearProgressIndicator(),
             ),
           ),
-        if (sends != null &&
-            failed != null &&
-            failed.reason != RoomSendFailure.readOnly)
+        if (sends != null && failed != null)
           Padding(
             padding: EdgeInsets.only(bottom: context.tt.rowGap),
             child: TenturaNotice.inset(
@@ -2083,10 +2086,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
               style: TenturaText.labelSmall(context.tt.textMuted),
             ),
           ),
-        if (pending?.failures.any(
-              (failure) => failure.reason == RoomSendFailure.readOnly,
-            ) ??
-            false)
+        if (pending?.refusedReadOnly ?? false)
           Padding(
             padding: EdgeInsets.only(top: context.tt.rowGap),
             child: TenturaNotice.inset(

@@ -4,8 +4,65 @@ import 'package:tentura/domain/entity/room_message.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'room_cubit_fakes.dart';
+import 'support/room_send_harness.dart';
 
 void main() {
+  test(
+    'a room accepts sends after profile load but not before load or after an account switch',
+    () async {
+      final server = RecordingRoomSendRepository();
+      final session = RoomSendHarness(server);
+      await session.register(userId: '');
+      final room = session.newRoom();
+      addTearDown(room.close);
+      await awaitRoomCubitLoad(room);
+
+      expect(room.state.myUserId, isEmpty);
+      final prematureSend = room.enqueueMessage('Before sign in', [], []);
+      if (prematureSend != null) await prematureSend;
+      final requestsBeforeProfile = server.requests.length;
+
+      session.switchAccount(kRoomCubitFakeMyUserId);
+      await Future<void>.delayed(Duration.zero);
+      final signedInSend = room.enqueueMessage('hi', [], []);
+      final delivered = await signedInSend;
+
+      session.switchAccount('other-account');
+      await Future<void>.delayed(Duration.zero);
+      final staleSend = room.enqueueMessage(
+        'From the previous account room',
+        [],
+        [],
+      );
+      if (staleSend != null) await staleSend;
+
+      expect(
+        {
+          'accepted before profile loaded': prematureSend != null,
+          'writes before profile loaded': requestsBeforeProfile,
+          'accepted for the signed-in profile': signedInSend != null,
+          'delivered for the signed-in profile': delivered,
+          'accepted after switching away': staleSend != null,
+          'dispatched bodies': server.requests
+              .map((request) => request.body)
+              .toList(),
+          'committed authors': server.committed
+              .map((message) => message.authorId)
+              .toList(),
+        },
+        {
+          'accepted before profile loaded': false,
+          'writes before profile loaded': 0,
+          'accepted for the signed-in profile': true,
+          'delivered for the signed-in profile': true,
+          'accepted after switching away': false,
+          'dispatched bodies': ['hi'],
+          'committed authors': [kRoomCubitFakeMyUserId],
+        },
+      );
+    },
+  );
+
   group('RoomCubit.sendMessage', () {
     test('returns false for blank input with no uploads', () async {
       registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
