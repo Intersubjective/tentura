@@ -44,24 +44,21 @@ Color constellationFieldUnreadGlowColor({
 /// Shared white radial sprite, tinted at draw time: additive on dark, [BlendMode.srcIn]
 /// on light (#1191 — black sprites read as a gloomy halo on near-white backgrounds).
 class ConstellationFieldUnreadGlowAtlas {
-  ConstellationFieldUnreadGlowAtlas._(this._sprite);
+  ConstellationFieldUnreadGlowAtlas._();
 
-  final ui.Image _sprite;
+  static final instance = ConstellationFieldUnreadGlowAtlas._();
 
-  ui.Image imageFor({required bool isDark}) => _sprite;
+  ui.Image? _sprite;
 
-  static ConstellationFieldUnreadGlowAtlas? _instance;
-
-  static ConstellationFieldUnreadGlowAtlas get instance {
-    return _instance ??= ConstellationFieldUnreadGlowAtlas._(
-      _buildRadialSprite(center: const Color(0xFFFFFFFF), midAlpha: 0.38),
-    );
-  }
+  ui.Image imageFor({required bool isDark}) => _sprite ??= _buildRadialSprite(
+    center: TenturaFieldColors.unreadGlowMask,
+    midAlpha: 0.38,
+  );
 
   @visibleForTesting
   static void resetForTest() {
-    _instance?._sprite.dispose();
-    _instance = null;
+    instance._sprite?.dispose();
+    instance._sprite = null;
   }
 
   static ui.Image _buildRadialSprite({

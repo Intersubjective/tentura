@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
-import 'package:tentura/features/graph/domain/layout/radial_hop_positions.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/radial_hop_positions.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import '../../support/phone_surface.dart';
 

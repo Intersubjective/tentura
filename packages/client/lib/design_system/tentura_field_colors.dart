@@ -51,6 +51,9 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     );
   }
 
+  /// The shared unread sprite is tinted at draw time in both themes.
+  static const unreadGlowMask = Colors.white;
+
   static const _inkLight = 0.08;
   static const _inkDark = 0.065;
 

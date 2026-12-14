@@ -1,5 +1,4 @@
-import 'package:tentura/features/constellation/domain/constellation_anchor_composition.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';

@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'mcp_invites_prepare.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
+import 'mcp_request_writes.dart';
 
 /// A user-facing domain refusal translated by an operator tool adapter.
 final class McpOperatorToolRefusal implements Exception {
@@ -70,6 +71,7 @@ final class McpToolCall {
     List<int> secret, {
     this._ownerGraph,
     this._exfiltration,
+    this._requests,
   }) : _mac = Hmac(
          sha256,
          Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
@@ -79,6 +81,7 @@ final class McpToolCall {
   final AgentBudgetPort _budget;
   final OwnerGraphTransactionPort? _ownerGraph;
   final AgentExfiltrationPolicy? _exfiltration;
+  final McpRequestWrites? _requests;
   final Hmac _mac;
 
   static final _statePattern = RegExp(
@@ -159,7 +162,16 @@ final class McpToolCall {
       tool: name,
       operationId: operationId,
     );
-    final business = agentBusinessArguments(arguments);
+    var business = agentBusinessArguments(arguments);
+    if (name == mcpRequestPublishName) {
+      final requests = _requests;
+      if (requests == null) throw StateError('Request tools unavailable');
+      try {
+        business = await requests.publication(principal.userId, business);
+      } on McpPrivateWriteRefusal catch (refusal) {
+        return _result(refusal.output, error: true);
+      }
+    }
     final recipientField = switch (name) {
       'request_forward' => 'recipient_ids',
       'tentura_request_share' => 'recipients',

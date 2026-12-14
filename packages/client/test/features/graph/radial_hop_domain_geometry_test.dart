@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
-import 'package:tentura/features/graph/domain/layout/radial_hop_positions.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/radial_hop_positions.dart';
 
 /// Radial-hop layout speaks domain geometry records (`LPoint`/`LSize`) and
 /// keeps the numeric output it had when it spoke `dart:ui` `Offset`/`Size`.

@@ -1,8 +1,9 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
-import 'radial_hop_positions.dart' show kLayoutClampMargin;
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/radial_hop_positions.dart'
+    show kLayoutClampMargin;
 
 /// Deterministic layered ("Sugiyama-lite") layout for the invite genealogy and
 /// the forwards graph: rank = distance from the root, drawn top to bottom, or
@@ -73,8 +74,8 @@ Map<String, LPoint> layeredDagPositions({
   }
 
   final maxRank = rank.values.fold(0, math.max);
-  final unreached = nodeIds.where((id) => !rank.containsKey(id)).toList();
-  unreached.sort();
+  final unreached = nodeIds.where((id) => !rank.containsKey(id)).toList()
+    ..sort();
   for (final id in unreached) {
     rank[id] = maxRank + 1;
   }
@@ -88,16 +89,16 @@ Map<String, LPoint> layeredDagPositions({
   final layerOrder = <String, int>{};
 
   for (final layerRank in sortedRanks) {
-    final layer = List<String>.from(layers[layerRank]!);
-    layer.sort((a, b) {
-      final baryA = _barycentreOfPredecessors(a, reverseAdj, layerOrder);
-      final baryB = _barycentreOfPredecessors(b, reverseAdj, layerOrder);
-      final cmp = baryA.compareTo(baryB);
-      if (cmp != 0) {
-        return cmp;
-      }
-      return a.compareTo(b);
-    });
+    final layer = List<String>.from(layers[layerRank]!)
+      ..sort((a, b) {
+        final baryA = _barycentreOfPredecessors(a, reverseAdj, layerOrder);
+        final baryB = _barycentreOfPredecessors(b, reverseAdj, layerOrder);
+        final cmp = baryA.compareTo(baryB);
+        if (cmp != 0) {
+          return cmp;
+        }
+        return a.compareTo(b);
+      });
     for (var index = 0; index < layer.length; index++) {
       layerOrder[layer[index]] = index;
     }

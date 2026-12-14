@@ -2,14 +2,19 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
-import 'package:tentura/features/graph/domain/layout/radial_hop_positions.dart';
 
-import 'constellation_anchor_composition.dart';
-import 'constellation_consts.dart';
+import 'constellation_anchor.dart';
+import 'constellation_geometry.dart';
+import 'constellation_path_resolution.dart';
 import 'layout/layout_geometry.dart';
 import 'layout/spatial_index.dart';
-import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
-import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'radial_hop_positions.dart';
+
+/// Viewport class for layout-hint eligibility (D33); not a UI token.
+enum ConstellationViewportClass {
+  compact,
+  expanded,
+}
 
 typedef ConstellationPoint = LPoint;
 typedef ConstellationSize = ({double width, double height});

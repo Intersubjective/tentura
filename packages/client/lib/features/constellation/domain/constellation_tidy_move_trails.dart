@@ -1,4 +1,4 @@
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Where a person was and where «Tidy up» put them.
 typedef ConstellationMoveTrail = ({LPoint from, LPoint to});

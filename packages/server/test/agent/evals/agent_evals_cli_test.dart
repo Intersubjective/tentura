@@ -20,7 +20,7 @@ void main() {
     expect(chmod.exitCode, 0, reason: '${chmod.stderr}');
   });
 
-  Future<ProcessResult> dryRun(String scenario) => Process.run(
+  Future<ProcessResult> runEval(List<String> args) => Process.run(
     'timeout',
     [
       '--kill-after=2s',
@@ -28,8 +28,7 @@ void main() {
       Platform.resolvedExecutable,
       'run',
       'tool/agent_evals',
-      '--dry-run',
-      scenario,
+      ...args,
     ],
     environment: {
       'PATH': '${bin.path}:${Platform.environment['PATH']}',
@@ -37,31 +36,39 @@ void main() {
     },
   );
 
-  test('dry run prints the explain plan without starting Claude', () async {
-    final result = await dryRun('explain');
-    expect(marker.existsSync(), isFalse, reason: 'Dry run started Claude');
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    final plan = result.stdout as String;
-    final threshold = RegExp(r'\b4\s*/\s*5\b');
-    expect(plan, contains(RegExp(r'\bexplain\b')));
-    expect(plan, contains(threshold));
-    expect(
-      plan.replaceAll(threshold, ''),
-      contains(
-        RegExp(r'\b(?:5\s+runs?\b|runs?\b[^\r\n\d]*5\b)', caseSensitive: false),
-      ),
-      reason:
-          'The plan should identify five runs independently of the threshold',
-    );
-    expect(
-      plan,
-      contains(
-        RegExp(
-          r'''\bclaude\b[^\r\n]*\s-p(?=\s|$)[^\r\n]*\s--mcp-config\s+["']?[^\s"'<>]+''',
+  Future<ProcessResult> dryRun(String scenario) =>
+      runEval(['--dry-run', scenario]);
+
+  for (final scenario in ['explain', 'add-60-friends']) {
+    test('dry run prints the $scenario plan without starting Claude', () async {
+      final result = await dryRun(scenario);
+      expect(marker.existsSync(), isFalse, reason: 'Dry run started Claude');
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      final plan = result.stdout as String;
+      final threshold = RegExp(r'\b4\s*/\s*5\b');
+      expect(plan, contains(RegExp('\\b${RegExp.escape(scenario)}\\b')));
+      expect(plan, contains(threshold));
+      expect(
+        plan.replaceAll(threshold, ''),
+        contains(
+          RegExp(
+            r'\b(?:5\s+runs?\b|runs?\b[^\r\n\d]*5\b)',
+            caseSensitive: false,
+          ),
         ),
-      ),
-    );
-  });
+        reason:
+            'The plan should identify five runs independently of the threshold',
+      );
+      expect(
+        plan,
+        contains(
+          RegExp(
+            r'''\bclaude\b[^\r\n]*\s-p(?=\s|$)[^\r\n]*\s--mcp-config\s+["']?[^\s"'<>]+''',
+          ),
+        ),
+      );
+    });
+  }
 
   test('dry run reports an unknown scenario without starting Claude', () async {
     const scenario = 'unregistered-eval-scenario';
@@ -74,5 +81,47 @@ void main() {
     expect(result.exitCode, isNot(anyOf(0, 124, 137)));
     final error = result.stderr as String;
     expect(error, contains(scenario), reason: 'CLI stderr: $error');
+  });
+
+  group('Arrangement eval CLI', () {
+    test('prints a five-run plan without starting Claude', () async {
+      final result = await dryRun('arrange-by-circles');
+      expect(marker.existsSync(), isFalse, reason: 'Dry run started Claude');
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      expect(
+        result.stdout,
+        contains(
+          RegExp(
+            r'^arrange-by-circles: 5 runs, threshold 4/5\r?\nclaude -p --mcp-config \S+',
+            multiLine: true,
+          ),
+        ),
+      );
+    });
+
+    test(
+      'lists the arrangement scenario and seed flag and rejects unknown scenarios with exit 64',
+      () async {
+        const unknown = 'unregistered-circle-scenario';
+        final rejected = await dryRun(unknown);
+        expect(rejected.exitCode, 64, reason: '${rejected.stderr}');
+        expect(rejected.stderr, contains(unknown));
+        final usage = await runEval([]);
+        expect(usage.exitCode, 64, reason: '${usage.stderr}');
+        expect(
+          '${usage.stdout}\n${usage.stderr}',
+          allOf(
+            contains('Usage:'),
+            contains(RegExp(r'(?<![\w-])arrange-by-circles(?![\w-])')),
+            contains('--seed-arrange-by-circles'),
+          ),
+        );
+        expect(
+          marker.existsSync(),
+          isFalse,
+          reason: 'Invalid usage started Claude',
+        );
+      },
+    );
   });
 }

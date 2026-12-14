@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/features/graph/domain/layout/layered_dag_positions.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../constellation/layout_point_vector_ext.dart';
 
 void main() {

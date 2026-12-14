@@ -1048,7 +1048,7 @@ class DeclaredInputsTest(unittest.TestCase):
         # ignores; they voided the release suite's list on every landing gate.
         # A change can never be behind them unless they point elsewhere in the
         # repository.
-        def tree(extra_link):
+        def tree(extra_link, *, absolute_lib64=False):
             for path, text in DECLARED_FILES.items():
                 (self.root / path).parent.mkdir(parents=True, exist_ok=True)
                 (self.root / path).write_text(text)
@@ -1056,7 +1056,8 @@ class DeclaredInputsTest(unittest.TestCase):
             (self.root / ".gitignore").write_text(".venv/\nnode_modules/\n")
             venv = self.root / "scripts/tool/.venv"
             (venv / "lib").mkdir(parents=True)
-            (venv / "lib64").symlink_to("lib")
+            lib64_target = (venv / "lib").absolute() if absolute_lib64 else "lib"
+            (venv / "lib64").symlink_to(lib64_target)
             (venv / "bin").mkdir()
             (venv / "bin/python3").symlink_to(sys.executable)
             bin_dir = self.root / "scripts/e2e/node_modules/.bin"
@@ -1067,14 +1068,16 @@ class DeclaredInputsTest(unittest.TestCase):
                 extra_link(self.root)
             return Graph(self.root)
 
-        with tempfile.TemporaryDirectory() as tmp:
-            self.root = Path(tmp)
-            graph = tree(None)
-            self.assertEqual(graph.invalid_declarations, {})
-            self.assertIn("scripts/", graph.declared_inputs[DECLARED])
-            self.assertNotIn(
-                "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
-            )
+        for absolute in (False, True):
+            with self.subTest(absolute_lib64=absolute), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                graph = tree(None, absolute_lib64=absolute)
+                self.assertEqual(graph.invalid_declarations, {})
+                self.assertIn("scripts/", graph.declared_inputs[DECLARED])
+                self.assertNotIn(
+                    "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
+                )
+
         def through_tracked(r):
             # An ignored venv link whose first hop is a tracked link elsewhere
             # in the repository; only the final target is outside it.

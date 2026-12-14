@@ -88,6 +88,27 @@ void main() {
     expect(ru.beaconsTitle.toLowerCase(), contains('запрос'));
   });
 
+  test('the My Work action opens a Request discussion in both locales', () {
+    final copy = (en: L10nEn().myWorkOpenChat, ru: L10nRu().myWorkOpenChat);
+    expect(copy, (en: 'Open discussion', ru: 'Открыть обсуждение'));
+    expect(copy.en.toLowerCase(), isNot(contains('chat')));
+    expect(copy.ru.toLowerCase(), isNot(contains('чат')));
+    expect(enArb['myWorkOpenChat'], copy.en);
+    expect(ruArb['myWorkOpenChat'], copy.ru);
+  });
+
+  test('the My Work empty state invites users to browse Posts', () {
+    final copy = (
+      en: L10nEn().myWorkEmptyBrowsePosts,
+      ru: L10nRu().myWorkEmptyBrowsePosts,
+    );
+    expect(copy, (en: 'Browse Posts', ru: 'Посмотреть посты'));
+    expect(copy.ru, contains('посты'));
+    expect(copy.ru, isNot(contains('публикац')));
+    expect(enArb['myWorkEmptyBrowsePosts'], copy.en);
+    expect(ruArb['myWorkEmptyBrowsePosts'], copy.ru);
+  });
+
   // #720 (option A, replacing D8/Q1 of #248): a new Post is a «New post»;
   // the tab already says «Posts».
   test('a new Post is started as a post', () {

@@ -275,5 +275,10 @@ Map<String, dynamic> constellationLayoutSnapshotToGqlMap(
         'coordinateSpaceVersion': a.coordinateSpaceVersion,
       },
   ],
+  'magnets': [
+    for (final m
+        in snapshot.magnets ?? const <ConstellationLayoutSnapshotMagnet>[])
+      {'tagId': m.tagId, 'xUnits': m.xUnits, 'yUnits': m.yUnits},
+  ],
   'createdAt': snapshot.createdAt.toIso8601String(),
 };

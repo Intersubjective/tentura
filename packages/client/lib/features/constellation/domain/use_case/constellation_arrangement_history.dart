@@ -1,6 +1,6 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
-import '../layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../port/constellation_anchor_repository_port.dart';
 
 /// Most entries the screen-session history keeps; the oldest falls off.

@@ -51,6 +51,63 @@ class ConstellationAnchorRepository
   final LockStepHook? _lockStepHook;
 
   @override
+  Future<LayoutAnchors> layoutAnchors(
+    String viewerId,
+    Set<String> selected,
+  ) async {
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT w.target_id, w.revision, a.x_units, a.y_units, a.coordinate_space_version
+FROM public.constellation_anchor_target_watermark w
+LEFT JOIN public.constellation_anchor a
+  ON (a.viewer_id, a.target_kind, a.target_id) = (w.viewer_id, w.target_kind, w.target_id)
+ AND a.tombstone_at IS NULL
+WHERE w.viewer_id = $1 AND (w.target_id = ANY($2::text[]) OR a.target_id IS NOT NULL)
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(TypedValue(Type.textArray, selected.toList())),
+          ],
+        )
+        .get();
+    return (
+      revisions: {
+        for (final row in rows)
+          row.read<String>('target_id'): ConstellationAnchorRevision(
+            row.read<BigInt>('revision'),
+          ),
+      },
+      pins: {
+        for (final row in rows)
+          if (row.readNullable<double>('x_units') case final x?)
+            row.read<String>('target_id'): ConstellationAnchorPosition(
+              xUnits: x,
+              yUnits: row.read<double>('y_units'),
+              coordinateSpaceVersion: row.read<int>('coordinate_space_version'),
+            ),
+      },
+    );
+  }
+
+  @override
+  Future<void> lockLayout(
+    OwnerGraphScope scope,
+    String viewerId,
+    List<AnchorApplyOp> ops,
+  ) async {
+    requireOwnerGraphScope(_db, scope, viewerId);
+    await _resolveBatchTargets(viewerId, ops);
+    await lockConstellationViewerCursor(_db, viewerId);
+    await _db
+        .customSelect(
+          r'SELECT tag_id FROM public.constellation_tag_magnet WHERE viewer_id = $1 ORDER BY tag_id FOR UPDATE',
+          variables: [Variable.withString(viewerId)],
+        )
+        .get();
+  }
+
+  @override
   Future<void> advanceScopedWatermarks({
     required OwnerGraphScope scope,
     required String viewerId,

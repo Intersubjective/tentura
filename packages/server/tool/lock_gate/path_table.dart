@@ -10,6 +10,8 @@ enum ResourceKind {
   job('job'),
   user('user'),
   anchorCursor('anchor cursor'),
+  tagMagnet('tag magnet'),
+  layoutSnapshot('layout snapshot'),
   agentOperation('agent_operation'),
   agentOperationEffect('agent_operation_effect');
 
@@ -158,6 +160,14 @@ const pathTable = <String, List<LockStep>>{
       'batch names a PERSON',
     ),
     (ResourceKind.anchorCursor, 'viewer cursor', null),
+  ],
+  'field arrange apply': [
+    _viewer,
+    (ResourceKind.user, 'PERSON target accounts in id order', null),
+    (ResourceKind.anchorCursor, 'viewer cursor', null),
+    (ResourceKind.tagMagnet, 'viewer magnets in tag order', null),
+    (ResourceKind.layoutSnapshot, 'rebuild history', null),
+    (ResourceKind.agentOperation, 'apply claim', null),
   ],
   'layout snapshot save': [_viewer],
   'layout snapshot restore': [_viewer],

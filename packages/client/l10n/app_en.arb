@@ -3138,7 +3138,7 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkOpenChat": "Open chat",
+  "myWorkOpenChat": "Open discussion",
   "myWorkViewOffer": "View offer",
   "myWorkOfferSentWaiting": "Offer sent · Waiting for {name} to respond",
   "@myWorkOfferSentWaiting": {"placeholders": {"name": {"type": "String"}}},

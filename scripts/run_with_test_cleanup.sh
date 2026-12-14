@@ -795,6 +795,22 @@ else:
 PY
 }
 
+# Flutter rejects missing paths before analyzing any file. A move split across
+# the index and worktree can appear as a deletion in one diff and an addition
+# in the other. Keep both lists, but pass only live paths to changed-file
+# analysis, before the caller strips the package prefix. Explicit paths and
+# the caller's empty-selection check are left alone.
+select_live_analyzer_paths() {
+  local -n command_args="$1"
+  local changes='(git diff --name-only; git diff --name-only --cached)'
+  [[ "${command_args[0]##*/}" == bash && "${command_args[1]:-}" == -c &&
+     "${command_args[2]:-}" == 'files=$( '"$changes"' | '* &&
+     "${command_args[2]}" == *'flutter analyze $files' ]] || return 0
+
+  local live='while IFS= read -r path; do if [[ -f "$path" ]]; then echo "$path"; fi; done'
+  command_args[2]="${command_args[2]/"$changes"/"$changes | $live"}"
+}
+
 # Dart loads unrelated suites to discover tags when no test paths are given.
 # Give the serial server check the same candidates as CI, keeping Dart's filters.
 select_multi_connection_pg_tests() {
@@ -938,6 +954,7 @@ main() {
       "$inactivity_secs" "$inactivity" "$(parse_duration_seconds "$KILL_AFTER")")
   fi
 
+  select_live_analyzer_paths cmd
   select_multi_connection_pg_tests cmd
   batch_pool_one_pg_tests cmd
 

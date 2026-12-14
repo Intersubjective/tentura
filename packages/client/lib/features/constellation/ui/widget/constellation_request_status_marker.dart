@@ -256,10 +256,10 @@ class ConstellationMarkerBadge extends StatelessWidget {
       tt: tt,
     );
     if (presentation == null) {
-      return ConstellationMarkerBadge._(
+      return const ConstellationMarkerBadge._(
         semanticsKey: null,
         semanticsLabel: '',
-        child: const SizedBox.shrink(),
+        child: SizedBox.shrink(),
       );
     }
     final size = tt.iconSize * 0.85;

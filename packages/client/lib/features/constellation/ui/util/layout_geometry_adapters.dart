@@ -1,6 +1,6 @@
 import 'dart:ui' show Offset, Size;
 
-import '../../domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// UI-side bridges between `dart:ui` geometry and the pure layout-domain
 /// records.

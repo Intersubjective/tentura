@@ -48,7 +48,12 @@ run_deploy() {
   local mode="$1"
   CASE="$2"
   shift 2
-  local case_dir="$WORK/$CASE"
+  local case_dir="$WORK/$CASE" previous=tentura
+  CANDIDATE_PROJECT=tentura-blue
+  if [[ "${ACTIVE_SLOT:-}" == tentura-blue ]]; then
+    previous=tentura-blue
+    CANDIDATE_PROJECT=tentura-green
+  fi
   DEPLOY="$case_dir/vps"
   OLD_WEB="$case_dir/previous-web"
   TRACE="$case_dir/trace"
@@ -59,6 +64,15 @@ run_deploy() {
   printf 'services: {}\n' > "$DEPLOY/compose.override.yaml"
   printf '{"metadata":{}}\n' > "$DEPLOY/hasura/metadata.json"
   printf 'SERVER_NAME=fixture.invalid\nHASURA_GRAPHQL_ADMIN_SECRET=fixture-only\n' > "$DEPLOY/.env"
+  if [[ "$mode" == trusted-cidr-blue ]]; then
+    printf 'TRUSTED_PROXY_CIDRS=10.8.0.0/16\n' >> "$DEPLOY/.env"
+  fi
+  if [[ "$previous" != tentura ]]; then
+    printf '%s\n' "$previous" > "$DEPLOY/.deploy-active"
+    # An existing active slot has its saved Compose overlay.
+    mkdir -p "$DEPLOY/.deploy-slots"
+    printf 'services: {}\n' > "$DEPLOY/.deploy-slots/$previous.yaml"
+  fi
   for entry in "${ENTRIES[@]}"; do
     printf 'previous build: %s\n' "$entry" > "$DEPLOY/web/$entry"
   done
@@ -69,16 +83,17 @@ run_deploy() {
   cp "$WORK/input.tar.gz" "$case_dir/web.tar.gz"
   # Seed the existing VPS installation. Assertions identify it by its image,
   # not by its project or service name; the replacement can use any layout.
-  printf '{"tentura/tentura":{"project":"tentura","service":"tentura","name":"tentura","image":"%s","status":"running"}}\n' \
-    "$OLD_IMAGE" > "$STATE"
+  printf '{"%s/tentura":{"project":"%s","service":"tentura","name":"%s-api","image":"%s","status":"running"}}\n' \
+    "$previous" "$previous" "$previous" "$OLD_IMAGE" > "$STATE"
   printf 'previous deployment record\n' > "$DEPLOY/deploy.log"
   : > "$TRACE"
   status=0
-  timeout -k 2s 25s env -u COMPOSE_PROJECT_NAME PATH="$WORK/bin:$PATH" TMPDIR="$case_dir/tmp" \
+  timeout -k 2s 25s env -u COMPOSE_PROJECT_NAME -u TRUSTED_PROXY_CIDRS -u DEPLOY_INFRA_PROJECT PATH="$WORK/bin:$PATH" TMPDIR="$case_dir/tmp" \
     DEPLOY_DIR="$DEPLOY" WEB_DIR='./web' LANDING_DIR='./landing' \
     LANDING_ARCHIVE="$case_dir/no-landing.tar.gz" SERVER_NAME=fixture.invalid \
     COMPOSE_FILE=compose.prod.yaml OVERRIDE_FILE=compose.override.yaml \
     TEST_MODE="$mode" EXPECTED_WEB="$PAYLOAD" OLD_WEB="$OLD_WEB" \
+    TEST_BLUE_SUBNET="${BLUE_SUBNET:-172.23.0.0/16}" TEST_GREEN_SUBNET="${GREEN_SUBNET:-172.24.0.0/16}" \
     TEST_IMAGE_DIGEST="$DIGEST" TEST_OLD_IMAGE="$OLD_IMAGE" DEPLOY_STATE="$STATE" \
     DEPLOY_TRACE="$TRACE" bash "$ROOT/deploy.sh" "$case_dir/web.tar.gz" "$@" \
     > "$case_dir/stdout" 2> "$case_dir/stderr" || status=$?
@@ -108,7 +123,11 @@ stacks = json.loads(Path(path).read_text())
 running = [s['image'] for s in stacks.values() if s['status'] == 'running']
 if expected == 'old':
     # The candidate must be removed, not just stopped, after rollback.
-    ok = running == [old_image] and len(stacks) == 1
+    proxy_state = Path(path).with_name('proxies.json')
+    proxies = json.loads(proxy_state.read_text()) if proxy_state.exists() else {}
+    if proxies:
+        print('Candidate proxies left after rollback:', proxies, file=sys.stderr)
+    ok = running == [old_image] and len(stacks) == 1 and not proxies
 else:
     # There must be no stopped old container left behind after cutover.
     ok = (len(stacks) == len(running) == 1 and running[0] != old_image and
@@ -152,7 +171,86 @@ check 'never retires containers when pull fails' no_retirement_calls
 check 'old stack remains running' stack_state old
 check 'failed pull preserves all entry bytes' entries_unchanged
 
-for mode in health-failure metadata-failure smoke-non200 smoke-created smoke-wrong-version; do
+# Read the container setting at candidate up, not a value merely mentioned in
+# .env or in the output of deploy. Compare whole entries, not substrings.
+api_received_cidrs() {
+  python3 - "$TRACE" "$@" <<'PYTEST'
+import json
+from pathlib import Path
+import sys
+
+path, project, subnet, *expectations = sys.argv[1:]
+service = f'{project}/tentura'
+trace = Path(path).read_text().splitlines()
+starts = [i for i, line in enumerate(trace) if line.startswith(f'up {service} ')]
+values = [json.loads(line.split(' ', 2)[2]) for line in trace
+          if line.startswith(f'api-cidrs {service} ')]
+if not starts or not values:
+    sys.exit(f'{service} was not started with a recorded environment')
+missing = []
+if f'network-inspect {project}_frontend {subnet}' not in trace[:starts[0]]:
+    missing.append(f'{project}_frontend did not report {subnet} before the API started')
+for value in values:
+    entries = {entry.strip() for entry in value.split(',')}
+    for expectation in [subnet, *expectations]:
+        forbidden = expectation.startswith('!')
+        if (expectation.lstrip('!') in entries) == forbidden:
+            missing.append(f'{service} received TRUSTED_PROXY_CIDRS={value!r}; expected {expectation}')
+if missing:
+    sys.exit('\n'.join(missing))
+PYTEST
+}
+
+no_old_retirement() {
+  ! grep -q '^retired-old ' "$TRACE"
+}
+
+trusted_proxy_before_retirement() {
+  awk -v service="$CANDIDATE_PROJECT/tentura" -v project="$CANDIDATE_PROJECT" -v old="$OLD_IMAGE" '
+    $1 == "up" && $2 == service && $3 != old && !started { started = NR }
+    $1 == "proxy-trust" && $2 == "trusted" && $3 == project && started && !trusted { trusted = NR }
+    $1 == "retired-old" && !retired { retired = NR }
+    END { exit !(started && trusted > started && retired > trusted) }
+  ' "$TRACE"
+}
+
+run_deploy trusted-cidr-blue trusted-cidr-blue "$SHA"
+check 'the initial deployment to blue succeeds' test "$status" -eq 0
+check 'the blue API trusts its own bridge and preserves the operator CIDR' \
+  api_received_cidrs "$CANDIDATE_PROJECT" 172.23.0.0/16 10.8.0.0/16
+
+ACTIVE_SLOT=tentura-blue run_deploy trusted-cidr-green trusted-cidr-green "$SHA"
+check 'deployment from blue to green succeeds with no configured CIDR' test "$status" -eq 0
+check 'the green API trusts the green bridge, not the blue bridge' \
+  api_received_cidrs "$CANDIDATE_PROJECT" 172.24.0.0/16 '!172.23.0.0/16'
+check 'checks that Caddy is trusted after the candidate API starts and before retirement' trusted_proxy_before_retirement
+
+# A deploy must use Docker's answer even when a bridge uses a different range.
+BLUE_SUBNET=172.29.8.0/24 run_deploy trusted-cidr-blue trusted-cidr-blue-alternate-subnet "$SHA"
+check 'deployment to blue succeeds with a different bridge subnet' test "$status" -eq 0
+check 'the blue API receives the discovered subnet, not the fixture default' \
+  api_received_cidrs "$CANDIDATE_PROJECT" 172.29.8.0/24 10.8.0.0/16 '!172.23.0.0/16'
+
+ACTIVE_SLOT=tentura-blue GREEN_SUBNET=172.30.9.0/24 run_deploy trusted-cidr-green trusted-cidr-green-alternate-subnet "$SHA"
+check 'deployment to green succeeds with a different bridge subnet' test "$status" -eq 0
+check 'the green API receives the discovered subnet, not either slot default' \
+  api_received_cidrs "$CANDIDATE_PROJECT" 172.30.9.0/24 '!172.23.0.0/16' '!172.24.0.0/16'
+
+for active in legacy blue; do
+  previous_slot=
+  [[ "$active" != blue ]] || previous_slot=tentura-blue
+  for mode in bridge-subnet-missing bridge-ipv6-only; do
+    ACTIVE_SLOT="$previous_slot" run_deploy "$mode" "$mode-from-$active" "$SHA"
+    check 'inspects the selected candidate bridge' grep -Fq "network-inspect ${CANDIDATE_PROJECT}_frontend " "$TRACE"
+    check 'refuses deployment without the candidate IPv4 bridge subnet' test "$status" -ne 0
+    check 'names the candidate bridge on stderr' grep -Fq "${CANDIDATE_PROJECT}_frontend" "$STDERR"
+    check 'does not retire the old stack over a missing subnet' no_old_retirement
+    check 'only the old stack remains running' stack_state old
+    check 'leaves all five original entry files byte-identical' entries_unchanged
+  done
+done
+
+for mode in health-failure metadata-failure smoke-non200 smoke-created smoke-wrong-version proxy-untrusted; do
   run_deploy "$mode" "$mode" "$SHA"
   case "$mode" in
     health-failure) event='^health 503 '; message='/health';;
@@ -160,6 +258,7 @@ for mode in health-failure metadata-failure smoke-non200 smoke-created smoke-wro
     smoke-non200) event='^smoke 503 '; message='smoke';;
     smoke-created) event='^smoke 201 '; message='smoke';;
     smoke-wrong-version) event='^smoke 200 '; message='smoke';;
+    proxy-untrusted) event='^proxy-trust untrusted tentura-blue 172[.]25[.]0[.]5$'; message='TRUSTED_PROXY_CIDRS';;
   esac
   check 'actually reaches the injected check after starting the candidate' awk -v event="$event" -v old="$OLD_IMAGE" '
     $1 == "up" && $3 != old { started = 1 }
@@ -170,6 +269,9 @@ for mode in health-failure metadata-failure smoke-non200 smoke-created smoke-wro
   check 'names the failed check on stderr' grep -Fiq "$message" "$STDERR"
   check 'old set is running and failed candidate is gone' stack_state old
   check 'rollback restores all five original entry files' entries_unchanged
+  if [[ "$mode" == proxy-untrusted ]]; then
+    check 'does not retire the old stack when the Caddy peer is untrusted' no_old_retirement
+  fi
 done
 
 healthy_before_retirement() {
@@ -203,6 +305,7 @@ check 'no Docker call resolves a latest or untagged server image' no_mutable_ref
 check 'pulls the pinned server image' pinned_images pull
 check 'starts the pinned server image' pinned_images up
 check 'stages the archive and starts and checks the candidate before retiring the old set' healthy_before_retirement
+check 'checks that Caddy is trusted after the candidate API starts and before retirement' trusted_proxy_before_retirement
 check 'retires the previously running set' grep -q '^retired-old ' "$TRACE"
 check 'removes the old containers and leaves only the pinned candidate running' stack_state new
 check 'the live index selects the fresh version' grep -Fq "flutter_bootstrap.js?v=$VERSION" "$DEPLOY/web/index.html"

@@ -1,6 +1,4 @@
 import 'constellation_drag_cluster.dart';
-import 'constellation_layout.dart';
-
 import 'constellation_rearrange_tag_areas.dart';
 
 /// Segment snap + membership pull for exactly two own tags (see #1040).
@@ -46,14 +44,28 @@ Iterable<void> constellationRearrangeTwoTagRefinementSteps({
   final nextPositions = Map<String, ConstellationPoint>.from(layout.positions);
 
   final both = set0.intersection(set1);
+  final occupied = <ConstellationPoint>{
+    for (final entry in pinned.entries)
+      if (!both.contains(entry.key)) entry.value,
+  };
   for (final id in both) {
     final current = nextPositions[id];
     if (current == null) continue;
     final onSeg = _nearestPointOnSegmentRefinement(current, a, b);
-    final snapped = constellationClampToDragBounds(
+    var snapped = constellationClampToDragBounds(
       onSeg,
       size: input.nodeSizes[id] ?? (width: 64, height: 64),
     );
+    // A projection onto an endpoint can land directly on the member
+    // seated at that tag's centre. Keep shared members on the segment.
+    if (occupied.contains(snapped)) {
+      for (var i = 1; i <= both.length; i++) {
+        final t = i / (both.length + 1);
+        snapped = (x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y));
+        if (!occupied.contains(snapped)) break;
+      }
+    }
+    occupied.add(snapped);
     nextPositions[id] = snapped;
     if (pinned.containsKey(id)) {
       pinned[id] = snapped;
@@ -68,9 +80,11 @@ Iterable<void> constellationRearrangeTwoTagRefinementSteps({
     final cOwn = tagCentres[tagId];
     final cOth = tagCentres[otherId];
     if (cOwn == null || cOth == null) continue;
-    final start = nextPositions[key];
+    // The automatic layout can reseat tightly fitted cells near the ego.
+    // Refine the staged anchor, not that fallback, so the cluster stays intact.
+    final start = pinned[key] ?? nextPositions[key];
     if (start == null) continue;
-    ConstellationPoint p = start;
+    var p = start;
     double dist2(ConstellationPoint u, ConstellationPoint v) {
       final dx = u.x - v.x;
       final dy = u.y - v.y;

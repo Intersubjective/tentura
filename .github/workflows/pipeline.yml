@@ -769,6 +769,7 @@ jobs:
         run: |
           set -euo pipefail
           BUILD_DATE="$(date -u +%Y-%m-%d)"
+          # The builder workflow publishes the same recipe tag. If missing, fail instead of using latest.
           docker run --rm \
             -v "${{ github.workspace }}":/app -w /app \
             -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
@@ -779,7 +780,7 @@ jobs:
             --env IMAGE_SERVER="${{ steps.webcfg.outputs.image_server }}" \
             --env CLIENT_SERVER_NAME="${{ steps.webcfg.outputs.client_server_name }}" \
             --env CLIENT_SENTRY_DSN="${CLIENT_SENTRY_DSN:-}" \
-            ${{ env.BUILDER_IMAGE }}:latest \
+            "${{ env.BUILDER_IMAGE }}:${{ hashFiles('Dockerfile.builder', '.dockerignore', 'scripts/flutter_patches/**') }}" \
             bash -c "
               set -euo pipefail
               git config --global --add safe.directory \"*\"

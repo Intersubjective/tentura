@@ -5,6 +5,8 @@ import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import 'package:tentura_server/api/controllers/graphql/custom_types.dart'
+    show gqlTypeConstellationLayoutSnapshot;
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/mutation/mutation_constellation_layout_snapshot.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_constellation_layout_snapshots.dart';
@@ -59,6 +61,67 @@ void main() {
         ),
       ),
     );
+  });
+
+  group('Layout snapshot magnets', () {
+    test('the non-null magnets list exposes tagId, xUnits and yUnits', () {
+      final fields = gqlTypeConstellationLayoutSnapshot.fields.where(
+        (field) => field.name == 'magnets',
+      );
+      expect(fields, hasLength(1));
+      final type = fields.single.type;
+      expect(type, isA<GraphQLNonNullableType<dynamic, dynamic>>());
+      final list = (type as GraphQLNonNullableType<dynamic, dynamic>).ofType;
+      expect(list, isA<GraphQLListType<dynamic, dynamic>>());
+      final element = (list as GraphQLListType<dynamic, dynamic>).ofType;
+
+      GraphQLType<dynamic, dynamic> unwrap(GraphQLType<dynamic, dynamic> t) =>
+          t is GraphQLNonNullableType<dynamic, dynamic> ? t.ofType : t;
+
+      final magnet = unwrap(element);
+      expect(magnet, isA<GraphQLObjectType>());
+      final scalars = {
+        for (final field in (magnet as GraphQLObjectType).fields)
+          field.name: unwrap(field.type),
+      };
+      expect(scalars, containsPair('tagId', graphQLString));
+      expect(scalars, containsPair('xUnits', graphQLFloat));
+      expect(scalars, containsPair('yUnits', graphQLFloat));
+    });
+
+    test('an anchors-only snapshot returns an empty magnets list', () async {
+      repository.anchors = const [
+        ConstellationLayoutSnapshotAnchor(
+          targetKind: ConstellationAnchorTargetKind.person,
+          targetId: 'person',
+          x: 1,
+          y: 2,
+          coordinateSpaceVersion: 1,
+        ),
+      ];
+      final data = await run('''
+query {
+  constellationLayoutSnapshots {
+    id
+    anchors { targetId }
+    magnets { tagId xUnits yUnits }
+  }
+}
+''');
+      expect(data['constellationLayoutSnapshots'], [
+        {
+          'id': 'LS_listed',
+          'anchors': [
+            {'targetId': 'person'},
+          ],
+          'magnets': isA<List<Object?>>().having(
+            (m) => m,
+            'positions',
+            isEmpty,
+          ),
+        },
+      ]);
+    });
   });
 
   test('constellationLayoutSnapshots lists the viewer snapshots', () async {

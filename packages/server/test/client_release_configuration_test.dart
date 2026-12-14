@@ -11,13 +11,13 @@ import 'coordinated_client_release_test.dart'
 import 'support/shipped_client_version.dart';
 
 const _coordinatedFloor = '7.87.2';
-const _preReleaseCommit = '5e780a447b8e6f5c875b94fdfc00d36e751d462a';
+const _preReleaseCommit = '61c855b835458a8f59cf028fcfb2952203eb7902';
 
 void main() {
   group('Package release versions', () {
     const releases = {
       'client': '7.87.7',
-      'server': '3.0.3',
+      'server': '3.0.5',
     };
 
     for (final MapEntry(key: package, value: version) in releases.entries) {

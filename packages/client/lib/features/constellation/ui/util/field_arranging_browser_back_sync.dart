@@ -4,9 +4,9 @@
 /// VM tests use a fake port.
 class FieldArrangingBrowserBackSync {
   FieldArrangingBrowserBackSync({
-    required void Function() this._pushState,
-    required void Function() this._back,
-    required void Function() this._replaceState,
+    required this._pushState,
+    required this._back,
+    required this._replaceState,
   });
 
   final void Function() _pushState;

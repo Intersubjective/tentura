@@ -507,6 +507,7 @@ Future<void> withOfferDesk(
   )
   check, {
   Locale locale = const Locale('en'),
+  Size size = requestsPhone,
   LocalizationsDelegate<L10n>? localizationsOverride,
   Future<void> Function(BeaconViewCubit detail, List<WireSent> sent)?
   checkDetail,
@@ -570,6 +571,7 @@ Future<void> withOfferDesk(
             tester,
             desk,
             locale: locale,
+            size: size,
             localizationsOverride: localizationsOverride,
           );
           await check(desk, sent, beacons, forwards);

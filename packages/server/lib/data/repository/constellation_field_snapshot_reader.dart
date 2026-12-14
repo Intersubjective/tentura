@@ -292,6 +292,7 @@ final class ConstellationFieldSnapshotReader {
       edges: edges,
       requests: requests,
       peersCapped: kept.capped,
+      peerPopulation: population.length,
       requestsCapped: requestsCapped,
       posts: postFeed.posts,
       memberWebs: postFeed.memberWebs,

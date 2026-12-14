@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Every overlap among people drawn as a circle of [radius] with a label box
 /// of [labelSize] centred under it: node over node, label over label and

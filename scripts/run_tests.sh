@@ -519,13 +519,15 @@ client_run() {
   # This source audit cold-links the app with the analyzer. Keep it out of
   # the parallel VM batch so other Flutter tests cannot starve its deadline.
   local audit_test="test/l10n/badge_localization_cleanup_test.dart"
-  local native=0 rc=0 f
+  local di_test="test/app/di/posts_dependency_codegen_test.dart"
+  local native=0 regenerate=0 rc=0 f
   local -a files=("$@") audit=() vm=() cpu=() exclusive=()
   if (( $# == 0 )); then
     (( ${#test_options[@]} > 0 )) || native=1
     mapfile -d '' -t files < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
   fi
   for f in "${files[@]}"; do
+    if [[ "$f" == "$di_test" ]]; then regenerate=1; fi
     if [[ "$f" == "$native_test" ]]; then
       (( $# == 0 )) || native=1
     elif [[ "$f" == "$audit_test" ]] && (( ${#test_options[@]} == 0 )); then
@@ -539,6 +541,11 @@ client_run() {
       fi
     fi
   done
+  # Match CI's codegen setup before Flutter loads any tests. The DI test's
+  # read-only build also verifies transitive outputs, including Ferry's.
+  if (( regenerate )); then
+    (cd "$ROOT/packages/client" && run 5m dart run build_runner build -d) || return "$?"
+  fi
   if (( ${#audit[@]} )); then
     client_flutter "${audit[@]}" || rc=1
   fi

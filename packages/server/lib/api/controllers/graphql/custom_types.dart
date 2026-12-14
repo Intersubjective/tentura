@@ -1462,6 +1462,14 @@ final gqlTypeConstellationLayoutSnapshotAnchor =
         field('coordinateSpaceVersion', graphQLInt.nonNullable()),
       ]);
 
+final gqlTypeConstellationLayoutSnapshotMagnet =
+    GraphQLObjectType('ConstellationLayoutSnapshotMagnet', null)
+      ..fields.addAll([
+        field('tagId', graphQLString.nonNullable()),
+        field('xUnits', graphQLFloat.nonNullable()),
+        field('yUnits', graphQLFloat.nonNullable()),
+      ]);
+
 /// A saved Field layout of the JWT viewer, including its anchors; `kind` and
 /// `reason` are the stored enum indexes.
 final gqlTypeConstellationLayoutSnapshot =
@@ -1471,6 +1479,12 @@ final gqlTypeConstellationLayoutSnapshot =
           'anchors',
           GraphQLListType(
             gqlTypeConstellationLayoutSnapshotAnchor.nonNullable(),
+          ).nonNullable(),
+        ),
+        field(
+          'magnets',
+          GraphQLListType(
+            gqlTypeConstellationLayoutSnapshotMagnet.nonNullable(),
           ).nonNullable(),
         ),
         field('id', graphQLString.nonNullable()),

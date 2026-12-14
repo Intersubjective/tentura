@@ -3,7 +3,11 @@ name: Builder image
 on:
   push:
     branches: [main]
-    paths: [Dockerfile.builder]
+    paths:
+      - .github/workflows/builder-image.yml
+      - Dockerfile.builder
+      - .dockerignore
+      - 'scripts/flutter_patches/**'
   workflow_dispatch:
 
 permissions:
@@ -38,6 +42,8 @@ jobs:
           context: .
           file: Dockerfile.builder
           push: true
-          tags: ${{ env.BUILDER_IMAGE }}:latest
+          tags: |
+            ${{ env.BUILDER_IMAGE }}:latest
+            ${{ env.BUILDER_IMAGE }}:${{ hashFiles('Dockerfile.builder', '.dockerignore', 'scripts/flutter_patches/**') }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
