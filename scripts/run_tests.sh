@@ -11,6 +11,9 @@
 #                                 (scripts/affected_tests.py; a rerun on the
 #                                 same HEAD runs only what changed since the
 #                                 last green one, AFFECTED_FULL=1 for all)
+#   server-affected-db            server-affected without the server-fast files;
+#                                 the landing gate runs server-fast first and
+#                                 this after it (own green stamp)
 #   server-unit                   dart test --exclude-tags pg, without toolchain
 #   server-fast                   non-pg architecture and release configuration checks (143 s wall time)
 #                                 Dropped for speed (nested builds and timed reads):
@@ -272,7 +275,11 @@ affected_tests() {
     comparison=(--range-base "$base")
     affected_snapshot=""
   else
-    affected_stamp="$(git -C "$ROOT" rev-parse --git-path "tentura-affected-green-${pkg//\//-}" 2>/dev/null || true)"
+    # server-affected-db skips the server-fast files: its green proves less
+    # than server-affected's, so it keeps its own stamp.
+    affected_stamp="tentura-affected-green-${pkg//\//-}"
+    [[ "$profile" != server-affected-db ]] || affected_stamp+="-db"
+    affected_stamp="$(git -C "$ROOT" rev-parse --git-path "$affected_stamp" 2>/dev/null || true)"
     [[ "$affected_stamp" == /* ]] || affected_stamp="$ROOT/$affected_stamp"
     head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
     affected_snapshot="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot)"
@@ -380,7 +387,7 @@ server_files() {
   for f in "${files[@]}"; do
     if grep -qE "['\"]mr['\"]" "$ROOT/packages/server/$f" 2>/dev/null; then mr+=("$f")
     elif server_header_has_tag rss-isolated "$f"; then isolated+=("$f")
-    elif [[ "$profile" == server-affected ]]; then
+    elif [[ "$profile" == server-affected* ]]; then
       if test_declares_tag multi-connection "$ROOT/packages/server/$f"; then multi_connection+=("$f")
       elif test_declares_tag pg "$ROOT/packages/server/$f" || server_header_has_tag toolchain "$f"; then rest+=("$f")
       else unit+=("$f"); fi
@@ -391,7 +398,7 @@ server_files() {
   fi
   if (( ${#rest[@]} > 0 )); then
     local budget=server-files
-    if [[ "$profile" == server-affected ]]; then budget=server-pg; fi
+    if [[ "$profile" == server-affected* ]]; then budget=server-pg; fi
     server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || rc=1
   fi
   if (( ${#multi_connection[@]} > 0 )); then
@@ -428,16 +435,22 @@ server_unit() {
     run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
 }
 
-server_fast() {
-  local test_lane=cpu j f
-  j="$(concurrency server-unit)"
-  local -a files=()
+# The server-fast files: non-pg architecture and release configuration tests.
+server_fast_files() {
+  local f
   while IFS= read -r f; do
     case "$f" in
       test/architecture/*|test/client_release_configuration_test.dart)
-        files+=("$f") ;;
+        echo "$f" ;;
     esac
   done < <(server_files_without_tags pg)
+}
+
+server_fast() {
+  local test_lane=cpu j
+  j="$(concurrency server-unit)"
+  local -a files=()
+  mapfile -t files < <(server_fast_files)
   (cd "$ROOT/packages/server" && unset TENTURA_PG_TESTS_REQUIRED &&
     run_chunked 3m dart test -j "$j" -- "${files[@]}")
 }
@@ -624,6 +637,20 @@ run_profile() (
   case "$profile" in
     server-files) server_files "${test_paths[@]}" ;;
     server-affected) affected_tests t packages/server && run_gate server_files "${t[@]}" && affected_green ;;
+    server-affected-db)
+      # The landing gate runs server-fast as its own check before this one:
+      # together they run every file server-affected selects, and a broken
+      # architecture rule fails the gate in minutes instead of after the
+      # Postgres suites.
+      affected_tests t packages/server || exit "$?"
+      local -A fast=()
+      local f
+      local -a rest=()
+      while IFS= read -r f; do fast["$f"]=1; done < <(server_fast_files)
+      for f in "${t[@]}"; do [[ -n "${fast[$f]:-}" ]] || rest+=("$f"); done
+      log "server-affected-db: $(( ${#t[@]} - ${#rest[@]} )) server-fast files left to server-fast"
+      run_gate server_files "${rest[@]}" && affected_green
+      ;;
     server-unit) run_gate server_unit ;;
     server-fast) server_fast ;;
     server-pg) server_pg ;;

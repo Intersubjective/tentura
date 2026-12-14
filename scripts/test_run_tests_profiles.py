@@ -245,6 +245,44 @@ class FastProfileTest(unittest.TestCase):
                 stamp = self.git("rev-parse", "--git-path", f"tentura-green-{profile}")
                 self.assertFalse((self.repo / stamp).exists(), stamp)
 
+    def seed_and_touch_every_server_test(self):
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "Seed fixture")
+        server = self.repo / "packages/server"
+        every = sorted(str(f.relative_to(server)) for f in server.rglob("*_test.dart"))
+        for path in every:
+            with (server / path).open("a", encoding="utf-8") as source:
+                source.write("// touched\n")
+        return every
+
+    def test_server_fast_and_server_affected_db_together_run_the_server_affected_selection(self):
+        every = self.seed_and_touch_every_server_test()
+        affected = self.invoke("server-affected", dry_run=True)
+        self.assert_dry_run_selection(affected, "dart", every)
+        fast = self.expected_server_fast_files()
+        self.assertTrue(fast)
+        db = self.invoke("server-affected-db", dry_run=True)
+        # The pg-tagged architecture test is not a server-fast file: it stays.
+        self.assert_dry_run_selection(db, "dart", [f for f in every if f not in fast])
+        self.assertIn(SERVER_PG, [f for f in every if f not in fast])
+
+    def test_server_affected_db_keeps_its_own_green_stamp(self):
+        self.seed_and_touch_every_server_test()
+        result = self.invoke("server-affected-db", chunk=80)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        db = self.git("rev-parse", "--git-path", "tentura-affected-green-packages-server-db")
+        plain = self.git("rev-parse", "--git-path", "tentura-affected-green-packages-server")
+        self.assertTrue((self.repo / db).is_file(), result.stderr)
+        # A green server-affected-db never lets server-affected skip anything.
+        self.assertFalse((self.repo / plain).exists(), result.stderr)
+        self.calls_path.write_text("", encoding="utf-8")
+        again = self.invoke("server-affected", chunk=80)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertNotIn("nothing changed since the last green", again.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
