@@ -23,6 +23,55 @@ Future<void> main() {
   return McpPgFixture.register(
     'tools_list',
     (fixture) {
+      group('Discovering Request response tools', () {
+        final cases = [
+          ('tentura_offer_help', true, false),
+          ('tentura_offer_withdraw', null, true),
+          ('tentura_cant_help', null, true),
+        ];
+        for (final (name, outward, destructive) in cases) {
+          test('$name advertises its action hints and write scope', () async {
+            final harness = fixture();
+            final writer = (await harness.issue(
+              scopes: ['requests.write'],
+            )).access;
+            final probe = createMcpProbe(
+              harness.oauth.api,
+              Uri.parse(harness.oauth.origin),
+              requestContext: const {},
+            );
+            final tools = listedMcpTools(await listMcpTools(probe, writer));
+            final matches = tools.where((tool) => tool['name'] == name);
+            expect(
+              matches,
+              hasLength(1),
+              reason: 'Missing $name for requests.write',
+            );
+            final tool = matches.single;
+            expect(tool['annotations'], containsPair('readOnlyHint', false));
+            expect(
+              tool['annotations'],
+              containsPair('destructiveHint', destructive),
+            );
+            if (outward != null) {
+              expect(
+                tool['annotations'],
+                containsPair('openWorldHint', outward),
+              );
+            }
+            expect(
+              tool['securitySchemes'],
+              contains(
+                allOf(
+                  containsPair('type', 'oauth2'),
+                  containsPair('scopes', ['requests.write']),
+                ),
+              ),
+            );
+          });
+        }
+      });
+
       group('Editing your profile through MCP', () {
         const name = 'tentura_profile_update';
 

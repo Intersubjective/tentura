@@ -1,6 +1,7 @@
 import 'package:tentura_root/consts.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/capability/capability_tag.dart';
+import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -11,6 +12,8 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_registry.dart';
@@ -18,6 +21,7 @@ import 'mcp_tool_call.dart';
 
 const mcpRequestPublishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
+const mcpOfferWithdrawName = 'tentura_offer_withdraw';
 const _string = {'type': 'string'};
 const _outward = {
   'operation_id': _string,
@@ -53,6 +57,8 @@ final class McpRequestWrites {
   const McpRequestWrites(
     this._beacons,
     this._coordination,
+    this._offers,
+    this._forwards,
     this._repository,
     this._operations,
     this._work,
@@ -60,6 +66,8 @@ final class McpRequestWrites {
 
   final BeaconCase _beacons;
   final CoordinationCase _coordination;
+  final HelpOfferCase _offers;
+  final ForwardCase _forwards;
   final BeaconRepositoryPort _repository;
   final AgentOperationPort _operations;
   final MutatingUnitOfWorkPort _work;
@@ -88,7 +96,86 @@ final class McpRequestWrites {
       const ['request_id'],
       _update,
     ),
+    'tentura_offer_help': _responseTool(
+      'Offer help on a Request',
+      fields: const {'message': _string},
+      respond: (owner, id, args) async {
+        final message = args['message'];
+        if (message is! String? ||
+            (message == null && args.containsKey('message'))) {
+          throw const FormatException('Expected a message string');
+        }
+        await _offers.offerHelp(
+          beaconId: id,
+          userId: owner,
+          message: message ?? '',
+        );
+      },
+    ),
+    mcpOfferWithdrawName: _responseTool(
+      'Withdraw my help offer',
+      fields: {
+        'reason': {
+          'type': 'string',
+          'enum': kAllowedWithdrawReasonKeys.toList(),
+        },
+      },
+      requiredFields: const ['reason'],
+      negative: true,
+      respond: (owner, id, args) {
+        final reason = args['reason'];
+        if (reason is! String) throw const FormatException('Expected reason');
+        return _offers.withdraw(
+          beaconId: id,
+          userId: owner,
+          withdrawReason: reason,
+        );
+      },
+    ),
+    'tentura_cant_help': _responseTool(
+      'Decline a Request I received',
+      negative: true,
+      respond: (owner, id, _) async {
+        if (!await _forwards.cantHelp(beaconId: id, userId: owner)) {
+          throw _unavailable;
+        }
+      },
+    ),
   };
+
+  McpPrincipalTool _responseTool(
+    String title, {
+    required Future<void> Function(String owner, String id, _Json args) respond,
+    _Json fields = const {},
+    List<String> requiredFields = const [],
+    bool negative = false,
+  }) => _tool(
+    title,
+    {..._outward, ...fields},
+    ['request_id', ...requiredFields],
+    (agent, args) async {
+      final id = args['request_id'];
+      if (id is! String ||
+          !args.keys.every(
+            (key) => key == 'request_id' || fields.containsKey(key),
+          )) {
+        throw const FormatException('Invalid Request response arguments');
+      }
+      const notFound = McpPrivateWriteRefusal({'code': 'request_not_found'});
+      try {
+        await respond(agent.principal.userId, id, args);
+      } on UnauthorizedException {
+        throw notFound;
+      } on IdNotFoundException {
+        throw notFound;
+      } on BeaconNotRequestException {
+        throw notFound;
+      }
+      return {'request_id': id};
+    },
+    outward: !negative,
+    destructive: negative,
+  );
 
   McpPrincipalTool _tool(
     String title,
@@ -96,12 +183,13 @@ final class McpRequestWrites {
     List<String> requiredFields,
     Future<_Json> Function(AuthenticatedAgent, _Json) invoke, {
     bool outward = true,
+    bool destructive = false,
   }) => (
     title: title,
     requiredScopes: const ['requests.write'],
     readOnlyHint: false,
     openWorldHint: outward,
-    destructiveHint: false,
+    destructiveHint: destructive,
     inputSchema: {
       'type': 'object',
       'properties': fields,

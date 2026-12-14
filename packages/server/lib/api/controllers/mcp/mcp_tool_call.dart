@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sentry/sentry.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
@@ -163,6 +164,14 @@ final class McpToolCall {
       operationId: operationId,
     );
     var business = agentBusinessArguments(arguments);
+    if (name == mcpOfferWithdrawName) {
+      // Do not request approval for a withdrawal the caller cannot make.
+      final reason = business['reason'];
+      if (reason is! String) throw const FormatException('Expected reason');
+      if (!isAllowedWithdrawReason(reason)) {
+        return _result({'code': 'invalid_withdraw_reason'}, error: true);
+      }
+    }
     if (name == mcpRequestPublishName) {
       final requests = _requests;
       if (requests == null) throw StateError('Request tools unavailable');

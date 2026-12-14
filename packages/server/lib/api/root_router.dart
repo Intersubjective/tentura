@@ -58,6 +58,8 @@ import 'package:tentura_server/domain/use_case/dev_account_case.dart';
 import 'package:tentura_server/domain/use_case/dev_notification_evidence_case.dart';
 import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
 import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
+import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
@@ -553,6 +555,8 @@ class RootRouter {
     late final requestWrites = McpRequestWrites(
       GetIt.I<BeaconCase>(),
       GetIt.I<CoordinationCase>(),
+      GetIt.I<HelpOfferCase>(),
+      GetIt.I<ForwardCase>(),
       GetIt.I<BeaconRepositoryPort>(),
       operations,
       GetIt.I<MutatingUnitOfWorkPort>(),
