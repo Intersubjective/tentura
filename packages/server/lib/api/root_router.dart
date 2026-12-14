@@ -39,6 +39,7 @@ import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
+import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
@@ -96,6 +97,7 @@ import 'controllers/mcp/mcp_person_update.dart';
 import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
+import 'controllers/mcp/mcp_field_arrange.dart';
 import 'controllers/mcp/mcp_ties_set.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
@@ -574,6 +576,7 @@ class RootRouter {
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
           mcpTiesSetName: mcpTiesSet(GetIt.I<PhantomTieCase>(), operations),
+          ...mcpFieldWrites(GetIt.I<FieldArrangeCase>(), operations),
           mcpTagsApplyName: mcpTagsApply(
             AgentTagsApply(
               GetIt.I<PeopleTagsCase>(),

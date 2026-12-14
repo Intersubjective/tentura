@@ -23,6 +23,9 @@ const _kinds = {
   'job',
   'user',
   'anchor cursor',
+  'tag magnet',
+  'layout snapshot',
+  'agent_operation',
 };
 
 typedef _Lock = (String kind, String target, String? when);
@@ -83,6 +86,14 @@ const _sequences = <String, List<_Lock>>{
     ('Request', 'pinned Request rows', 'batch pins a Request'),
     ('user', 'PERSON target accounts in id order', 'batch names a PERSON'),
     ('anchor cursor', 'viewer cursor', null),
+  ],
+  'field arrange apply': [
+    _viewer,
+    ('user', 'PERSON target accounts in id order', null),
+    ('anchor cursor', 'viewer cursor', null),
+    ('tag magnet', 'viewer magnets in tag order', null),
+    ('layout snapshot', 'rebuild history', null),
+    ('agent_operation', 'apply claim', null),
   ],
   'layout snapshot save': [_viewer],
   'layout snapshot restore': [_viewer],

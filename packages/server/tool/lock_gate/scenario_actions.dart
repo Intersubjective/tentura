@@ -5,11 +5,13 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart';
+import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
@@ -27,6 +29,7 @@ import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
@@ -174,12 +177,51 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
   }
 
   late final String tag;
-  if (paths.contains('tag ops') || paths.contains('tag magnet')) {
+  final arranging = paths.contains('field arrange apply');
+  if (arranging || paths.contains('tag ops') || paths.contains('tag magnet')) {
     tag = (await getIt<PeopleTagsCase>().create(
       ownerId: owner,
       name: 'Neighbours',
       clientOpId: 'fixture-tag',
     )).id;
+  }
+  late final String previewToken;
+  late final String grantId;
+  if (arranging) {
+    await getIt<PeopleTagsCase>().applyMembers(
+      ownerId: owner,
+      clientOpId: 'layout-member',
+      ops: [
+        {
+          'tagId': tag,
+          'personId': await contact(4),
+          'op': 'add',
+          'source': kPersonTagSourceManual,
+        },
+      ],
+    );
+    previewToken = (await getIt<FieldArrangeCase>().preview(
+      viewerId: owner,
+      groups: [(tagId: tag, personIds: null)],
+    )).previewToken;
+    await db.execute('''
+INSERT INTO public.agent_client (id, kind, verified)
+VALUES ('https://agent.example.test/layout', 'cimd', true)
+ON CONFLICT (id) DO NOTHING
+''');
+    grantId = await _id(
+      db,
+      '''
+INSERT INTO public.agent_grant
+  (user_id, client_id, resource, scopes, policy, label, terms_version)
+SELECT @owner, 'https://agent.example.test/layout', uri, ARRAY['field.write'],
+       '{"confirm_mode":"all_outward","admission_mode":"known_only","daily_outward_budget":37}'::jsonb,
+       'Layout writer', '2026-12'
+FROM public.oauth_resource WHERE uri LIKE '%/mcp'
+RETURNING id::text
+''',
+      {'owner': owner},
+    );
   }
   final tagSnapshots = <String, PersonTagSnapshot>{};
   for (final (side, op) in [
@@ -430,6 +472,33 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
             ),
         ],
       );
+    },
+    'field arrange apply' => () async {
+      final operations = AgentOperationRepository(getIt<TenturaDb>());
+      final key = AgentOperationKey(
+        grantId: grantId,
+        tool: 'tentura_field_arrange',
+        operationId: op,
+      );
+      final claim = await operations.claim(key, {
+        'preview_token': previewToken,
+      });
+      if (claim is! AgentOperationAcquired) {
+        throw StateError('Expected fresh claim');
+      }
+      try {
+        await getIt<FieldArrangeCase>().apply(
+          viewerId: owner,
+          previewToken: previewToken,
+          complete: (id) => operations.complete(
+            key,
+            claim.fence,
+            AgentOperationResult({'snapshot_id': id}),
+          ),
+        );
+      } on FieldConflict {
+        await operations.releaseForRetry(key, claim.fence);
+      }
     },
     'layout snapshot save' => () async {
       await getIt<ConstellationLayoutSnapshotCase>().save(

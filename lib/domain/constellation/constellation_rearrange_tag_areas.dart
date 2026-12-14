@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'constellation_drag_cluster.dart';
+import 'constellation_fit_cluster.dart';
 import 'constellation_geometry.dart';
 import 'constellation_layout.dart';
 import 'layout/layout_geometry.dart';
@@ -378,6 +379,7 @@ Iterable<void> constellationRearrangeTagStagingSteps({
       return byY != 0 ? byY : a.x.compareTo(b.x);
     });
 
+    final cluster = <String, ConstellationPoint>{};
     for (var i = 0; i < sortedMembers.length; i++) {
       final id = sortedMembers[i];
       var raw = (
@@ -394,12 +396,23 @@ Iterable<void> constellationRearrangeTagStagingSteps({
         },
         id,
       );
-      raw = clampInsideDisk(raw, centreTag, diskR);
+      cluster[id] = clampInsideDisk(raw, centreTag, diskR);
+      yield null;
+    }
+    const limit =
+        kConstellationCoordinateMaxUnits * kConstellationRingUnitPixels;
+    final fitted = fitConstellationCluster(
+      cluster,
+      centreTag,
+      min: kConstellationCanvasCentre - limit,
+      max: kConstellationCanvasCentre + limit,
+      spacing: cell,
+    );
+    for (final MapEntry(key: id, value: point) in fitted.entries) {
       out[id] = constellationClampToDragBounds(
-        raw,
+        point,
         size: input.nodeSizes[id] ?? (width: 64, height: 64),
       );
-      yield null;
     }
   }
 
