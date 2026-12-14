@@ -3,6 +3,7 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
@@ -287,17 +288,21 @@ WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
     required String? parentForwardEdgeId,
     required String note,
     bool preapprove = false,
+    AgentOperationKey? agentOperation,
   }) async {
     requireOwnerGraphScope(_database, scope, senderId);
     final count = await _database.customUpdate(
       r'''
 INSERT INTO public.phantom_pending_forward
-  (id, phantom_id, sender_id, beacon_id, parent_forward_edge_id, note, preapproved_at)
-SELECT $1, id, owner_id, $4, $5, $6, CASE WHEN $7 THEN now() END
+  (id, phantom_id, sender_id, beacon_id, parent_forward_edge_id, note, preapproved_at,
+   preapproved_by_operation, preapproved_by_grant)
+SELECT $1, id, owner_id, $4, $5, $6, CASE WHEN $7 THEN now() END, $8, $9::text::uuid
 FROM public.phantom
 WHERE id = $2 AND owner_id = $3
 ON CONFLICT (phantom_id, beacon_id) WHERE state IN ('pending', 'claimed')
-DO UPDATE SET preapproved_at = excluded.preapproved_at
+DO UPDATE SET preapproved_at = excluded.preapproved_at,
+              preapproved_by_operation = excluded.preapproved_by_operation,
+              preapproved_by_grant = excluded.preapproved_by_grant
 WHERE excluded.preapproved_at IS NOT NULL AND phantom_pending_forward.preapproved_at IS NULL
 ''',
       variables: [
@@ -308,6 +313,8 @@ WHERE excluded.preapproved_at IS NOT NULL AND phantom_pending_forward.preapprove
         Variable<String>(parentForwardEdgeId),
         Variable.withString(note),
         Variable.withBool(preapprove),
+        Variable<String>(agentOperation?.operationId),
+        Variable<String>(agentOperation?.grantId),
       ],
       updates: {_database.phantomPendingForwards},
       updateKind: UpdateKind.insert,

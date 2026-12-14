@@ -98,6 +98,25 @@ final class McpRequestWrites {
       const ['request_id'],
       _update,
     ),
+    'tentura_share_cancel': _responseTool(
+      'Cancel my Request share and revoke its pre-approval',
+      fields: const {'recipient_id': _string},
+      requiredFields: const ['recipient_id'],
+      negative: true,
+      respond: (owner, id, args) async {
+        final recipient = args['recipient_id'];
+        if (recipient is! String) {
+          throw const FormatException('Expected recipient_id');
+        }
+        if (!await _forwards.cancelRequestShare(
+          beaconId: id,
+          senderId: owner,
+          recipientId: recipient,
+        )) {
+          throw _unavailable;
+        }
+      },
+    ),
     'tentura_offer_help': _responseTool(
       'Offer help on a Request',
       fields: const {'message': _string},

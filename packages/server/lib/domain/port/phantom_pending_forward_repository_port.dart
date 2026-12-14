@@ -1,9 +1,11 @@
 import '../entity/phantom_pending_forward.dart';
+import 'agent_operation_port.dart';
 import 'owner_graph_transaction_port.dart';
 
 abstract interface class PhantomPendingForwardRepositoryPort {
   /// Inserts a pending forward for a person owned by [senderId].
-  /// Returns true only for a new row. Reuse [id] when retrying the same write.
+  /// Returns true for an insert or a pre-approval upgrade.
+  /// Reuse [id] when retrying the same write.
   Future<bool> record(
     OwnerGraphScope scope, {
     required String id,
@@ -13,6 +15,7 @@ abstract interface class PhantomPendingForwardRepositoryPort {
     required String? parentForwardEdgeId,
     required String note,
     bool preapprove = false,
+    AgentOperationKey? agentOperation,
   });
 
   Future<PhantomPendingForward?> findById({

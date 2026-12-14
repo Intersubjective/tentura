@@ -28,6 +28,8 @@ Future<void> main() {
           ('tentura_offer_help', true, false),
           ('tentura_offer_withdraw', null, true),
           ('tentura_cant_help', null, true),
+          ('tentura_request_share', true, false),
+          ('tentura_share_cancel', null, true),
         ];
         for (final (name, outward, destructive) in cases) {
           test('$name advertises its action hints and write scope', () async {

@@ -124,6 +124,20 @@ final class ForwardCase extends UseCaseBase {
     }
   }
 
+  Future<bool> cancelRequestShare({
+    required String beaconId,
+    required String senderId,
+    required String recipientId,
+  }) async {
+    final edge = await _forwardEdgeRepository.findActiveEdge(
+      beaconId: beaconId,
+      senderId: senderId,
+      recipientId: recipientId,
+    );
+    if (edge == null) return false;
+    return _cancelForward(edge, requestOnly: true);
+  }
+
   /// Cancel a forward edge (soft-delete).
   ///
   /// Returns false if the edge does not exist, does not belong to [senderId],
@@ -136,11 +150,20 @@ final class ForwardCase extends UseCaseBase {
   }) async {
     final first = await _forwardEdgeRepository.fetchById(edgeId);
     if (first == null || first.senderId != senderId) return false;
-    final isPost =
-        (await _beaconRepository.getBeaconById(
-          beaconId: first.beaconId,
-        )).kind ==
-        BeaconKind.post;
+    return _cancelForward(first, requestOnly: false);
+  }
+
+  Future<bool> _cancelForward(
+    ForwardEdgeEntity first, {
+    required bool requestOnly,
+  }) async {
+    final edgeId = first.id;
+    final senderId = first.senderId;
+    final beacon = await _beaconRepository.getBeaconById(
+      beaconId: first.beaconId,
+    );
+    if (requestOnly) BeaconKindPolicy.requireRequest(beacon);
+    final isPost = beacon.kind == BeaconKind.post;
 
     Future<ForwardEdgeEntity?> eligibleEdge() async {
       final edge = await _forwardEdgeRepository.fetchById(edgeId);
@@ -373,6 +396,7 @@ final class ForwardCase extends UseCaseBase {
     final firstRead = await _beaconRepository.getBeaconById(
       beaconId: beaconId,
     );
+    if (agentOperation != null) BeaconKindPolicy.requireRequest(firstRead);
     final isPost = firstRead.kind == BeaconKind.post;
     // #501: a Post carries no reasons and no explicit attribution (the picker
     // hides both, like `updateReasons` refuses a non-Request). They are
@@ -415,7 +439,7 @@ final class ForwardCase extends UseCaseBase {
             nonSelfRecipients: nonSelfRecipients,
             visibilityContext: visibilityContext,
             parentEdgeId: parentEdgeId,
-            rejectBlocked: true,
+            rejectBlocked: agentOperation == null,
           );
         }
         final checked = preChecked!;
@@ -433,8 +457,9 @@ final class ForwardCase extends UseCaseBase {
           reasonSlugsFor: reasonSlugsFor,
           perRecipientBandProvenance: perRecipientBandProvenance,
         );
+        var upgraded = const <String>{};
         if (preapprove) {
-          await _preapprovals!.approveBatch(
+          upgraded = await _preapprovals!.approveBatch(
             checked.beacon,
             batchResult,
             agentOperation,
@@ -445,11 +470,14 @@ final class ForwardCase extends UseCaseBase {
           batchId: batchId,
           deliveredRecipientIds: [
             for (final edge in batchResult.createdEdges) edge.recipientId,
+            ...upgraded,
           ],
           availabilitySkippedRecipientIds:
               batchResult.availabilitySkippedRecipientIds,
-          alreadyForwardedRecipientIds:
-              batchResult.alreadyForwardedRecipientIds,
+          alreadyForwardedRecipientIds: [
+            for (final id in batchResult.alreadyForwardedRecipientIds)
+              if (!upgraded.contains(id)) id,
+          ],
           blockedSkippedRecipientIds: checked.blocked,
         );
       },
@@ -659,6 +687,7 @@ final class ForwardCase extends UseCaseBase {
     required String beaconId,
     required String senderId,
     bool preapprove = false,
+    AgentOperationKey? agentOperation,
   }) async {
     // Lock inbound grants before reading access so a concurrent cancellation
     // cannot invalidate the edge used to admit this forward.
@@ -668,7 +697,12 @@ final class ForwardCase extends UseCaseBase {
     );
     final beacon = await _requireForwardableBeacon(beaconId, senderId);
     BeaconKindPolicy.requireRequest(beacon);
-    if (preapprove) _requireAuthor(beacon, senderId);
+    if (preapprove) {
+      _requireAuthor(beacon, senderId);
+      if (agentOperation != null) {
+        await _preapprovals!.requireGrant(senderId, agentOperation);
+      }
+    }
     if (senderId == beacon.author.id) return null;
     return resolveForwardParentEdgeId(
       clientParentEdgeId: null,

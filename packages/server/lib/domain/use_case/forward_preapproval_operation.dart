@@ -59,7 +59,8 @@ final class ForwardPreapprovalOperation {
     return _repository.revoke(edge.id);
   }
 
-  Future<void> approveBatch(
+  /// An agent pays for an existing edge only when the approval changed it.
+  Future<Set<String>> approveBatch(
     BeaconEntity beacon,
     ForwardBatchCreateResult batch,
     AgentOperationKey? operation,
@@ -89,12 +90,7 @@ final class ForwardPreapprovalOperation {
       );
       if (message != null) offers[user] = message;
     }
-    if (operation != null &&
-        !await _repository.lockAuthorizedGrant(beacon.author.id, operation)) {
-      throw const UnauthorizedException(
-        description: 'Grant cannot pre-approve shares',
-      );
-    }
+    await requireGrant(beacon.author.id, operation);
     for (final edge in approved.entries) {
       final message = offers[edge.key];
       if (message != null) {
@@ -107,6 +103,23 @@ final class ForwardPreapprovalOperation {
           transaction: transaction,
         );
       }
+    }
+    return {
+      if (operation != null)
+        for (final id in batch.alreadyForwardedRecipientIds)
+          if (approved.containsKey(id)) id,
+    };
+  }
+
+  Future<void> requireGrant(
+    String ownerId,
+    AgentOperationKey? operation,
+  ) async {
+    if (operation != null &&
+        !await _repository.lockAuthorizedGrant(ownerId, operation)) {
+      throw const UnauthorizedException(
+        description: 'Grant cannot pre-approve shares',
+      );
     }
   }
 

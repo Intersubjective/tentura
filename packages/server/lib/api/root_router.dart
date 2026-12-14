@@ -100,6 +100,7 @@ import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
 import 'controllers/mcp/mcp_profile_update.dart';
+import 'controllers/mcp/mcp_request_share.dart';
 import 'controllers/mcp/mcp_request_writes.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
@@ -531,6 +532,9 @@ class RootRouter {
     late final peopleReadRepository = AgentPeopleReadRepository(
       GetIt.I<TenturaDb>(),
     );
+    late final candidates = CandidateFamiliarityRepository(
+      GetIt.I<TenturaDb>(),
+    );
     late final peopleReads = McpPeopleReads(
       field: GetIt.I<ConstellationFieldCase>(),
       tags: GetIt.I<PeopleTagsCase>(),
@@ -542,7 +546,7 @@ class RootRouter {
       contactChecksToday: peopleReadRepository.contactChecksToday,
       voteToward: peopleReadRepository.voteToward,
       candidateFamiliarity: CandidateFamiliarityCase(
-        CandidateFamiliarityRepository(GetIt.I<TenturaDb>()).read,
+        candidates.read,
         GetIt.I<BeaconHelpOffererForwardPathCase>(),
         GetIt.I<PersonNoteCase>(),
         GetIt.I<PeopleTagsCase>(),
@@ -591,6 +595,12 @@ class RootRouter {
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
+          mcpRequestShareName: mcpRequestShare(
+            GetIt.I<ForwardCase>(),
+            GetIt.I<PhantomCase>(),
+            candidates.allKnown,
+            publicOrigin,
+          ),
           mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
           mcpTiesSetName: mcpTiesSet(GetIt.I<PhantomTieCase>(), operations),
           ...mcpFieldWrites(GetIt.I<FieldArrangeCase>(), operations),

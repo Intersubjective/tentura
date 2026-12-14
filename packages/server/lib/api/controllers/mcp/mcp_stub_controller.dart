@@ -15,6 +15,7 @@ import '../../http/cookies.dart';
 import '../oauth/oauth_discovery_controller.dart';
 import 'mcp_profile_update.dart';
 import 'mcp_registry.dart';
+import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart';
 
 typedef _ScopedMethod = ({
@@ -287,8 +288,12 @@ final class McpStubController {
           await toolCall.checkBurst(principal.grantId);
           final tool = registry.toolFor(target, agent);
           if (tool == null) return _error(id, -32602, 'Unknown tool');
-          if (!permits(principal, tool.requiredScopes)) {
-            return _insufficientScope(tool.requiredScopes);
+          final scopes =
+              target == mcpRequestShareName && submitted?['preapprove'] == true
+              ? [...tool.requiredScopes, 'admission.write']
+              : tool.requiredScopes;
+          if (!permits(principal, scopes)) {
+            return _insufficientScope(scopes);
           }
           if (submitted == null) return _error(id, -32602, 'Invalid params');
           final arguments = developer == null

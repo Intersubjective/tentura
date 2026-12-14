@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/entity/phantom_invite.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
@@ -840,6 +841,21 @@ final class PhantomCase {
     required String beaconId,
     required String note,
     bool preapprove = false,
+  }) async => (await shareRequest(
+    ownerId: ownerId,
+    phantomId: phantomId,
+    beaconId: beaconId,
+    note: note,
+    preapprove: preapprove,
+  )).code;
+
+  Future<({String code, bool changed})> shareRequest({
+    required String ownerId,
+    required String phantomId,
+    required String beaconId,
+    required String note,
+    bool preapprove = false,
+    AgentOperationKey? agentOperation,
   }) {
     if (note.runes.length > kForwardNoteMaxLength) {
       throw const PayloadTooLargeException(
@@ -848,12 +864,14 @@ final class PhantomCase {
       );
     }
     final id = generateId('PF');
+    final approval = preapprove ? agentOperation : null;
     return _withInviteLocks(
       ownerId,
       phantomId,
       (scope) async {
         final parentEdgeId = await _forwardCase.checkPhantomForward(
           preapprove: preapprove,
+          agentOperation: approval,
           beaconId: beaconId,
           senderId: ownerId,
         );
@@ -863,9 +881,10 @@ final class PhantomCase {
           id: phantomId,
           rotate: false,
         );
-        await _pendingForwards.record(
+        final changed = await _pendingForwards.record(
           scope,
           preapprove: preapprove,
+          agentOperation: approval,
           id: id,
           phantomId: phantomId,
           senderId: ownerId,
@@ -873,7 +892,7 @@ final class PhantomCase {
           parentForwardEdgeId: parentEdgeId,
           note: note,
         );
-        return code;
+        return (code: code, changed: changed);
       },
       forwardBeaconId: beaconId,
     );
