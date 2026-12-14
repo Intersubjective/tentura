@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
 
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Initial scene-space radius when no eligible person has a position.
 const double kComposerMinRadius = 40;

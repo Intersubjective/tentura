@@ -6,9 +6,9 @@ import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import '../../domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import '../../domain/constellation_minimap.dart';
-import '../../domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 const _personDotRadius = 2.0;
 const _viewerDotRadius = 3.5;

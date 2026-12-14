@@ -4,8 +4,8 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
-import 'constellation_sector_arrangement.dart';
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Most nodes one arrangement can move. The writes go to the outbox in
 /// batches of `kConstellationPlacementBatchCap`.

@@ -11,7 +11,7 @@ import 'package:tentura/data/repository/app_update_repository.dart';
 import 'package:tentura/data/service/remote_api_client/realtime_transport_status.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_create_entry.dart';
 import 'package:tentura/main.dart' as app;

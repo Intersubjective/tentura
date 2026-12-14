@@ -1,7 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'layout/layout_geometry.dart';
 
 /// Fixed margin for clamping positions when node sizes are unknown.
 const double kLayoutClampMargin = 80;

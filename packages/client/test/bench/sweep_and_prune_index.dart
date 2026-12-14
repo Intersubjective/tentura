@@ -1,5 +1,5 @@
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
-import 'package:tentura/features/constellation/domain/layout/spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 
 import 'spatial_bench_geometry.dart';
 

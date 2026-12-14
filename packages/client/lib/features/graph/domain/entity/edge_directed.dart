@@ -11,9 +11,9 @@ enum GenealogyEdgeBranch { ego, target, neutral }
 /// `null`, the cubit lazy-fetches the destination using the id prefix
 /// (`U` -> profile, `B` -> beacon).
 ///
-/// Forwards graph: [forwardEdgeId] and the `forward*` fields carry V2 forward
+/// Forwards graph: `forwardEdgeId` and the `forward*` fields carry V2 forward
 /// edge payload so the cubit can draw every edge with distinct identity and
-/// per-recipient markers. [forwardRecipientIsGhostEndpoint] is true when the
+/// per-recipient markers. `forwardRecipientIsGhostEndpoint` is true when the
 /// server hid this endpoint behind an anonymous/blocked count (`Ufg:` ids).
 typedef EdgeDirected = ({
   String src,

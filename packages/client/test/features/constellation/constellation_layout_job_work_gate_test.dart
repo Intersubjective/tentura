@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/domain/layout/constellation_layout_engine.dart';
-import 'package:tentura/features/constellation/domain/layout/spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 
 import 'fixtures/layout_work_gate.dart';
 import 'fixtures/resumable_layout_inputs.dart';

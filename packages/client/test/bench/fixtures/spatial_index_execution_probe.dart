@@ -4,8 +4,8 @@ String spatialIndexExecutionProbe({required Uri runner}) =>
     r'''
 import 'dart:convert';
 import 'dart:io';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
-import 'package:tentura/features/constellation/domain/layout/spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 import '{{runner}}' as benchmark;
 
 const algorithms = ['brute_force', 'sap', 'grid', 'dynamic_aabb'];
@@ -247,7 +247,7 @@ Future<void> main() async {
 // intentionally absent benchmark. It never executes benchmark behavior.
 const spatialIndexBenchmarkCompileStub = '''
 import 'dart:io';
-import 'package:tentura/features/constellation/domain/layout/spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 final benchmarkIndexFactories = <String, SpatialIndex Function()>{};
 Future<void> runSpatialIndexBenchmark({
   required Map<String, SpatialIndex Function()> indexFactories,

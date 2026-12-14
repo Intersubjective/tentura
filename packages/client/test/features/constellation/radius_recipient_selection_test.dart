@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'package:tentura/features/constellation/domain/radius_recipient_selection.dart';
 
 void main() {

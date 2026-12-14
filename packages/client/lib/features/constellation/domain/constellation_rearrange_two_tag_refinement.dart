@@ -1,5 +1,5 @@
 import 'constellation_drag_cluster.dart';
-import 'constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 
 import 'constellation_rearrange_tag_areas.dart';
 
@@ -70,7 +70,7 @@ Iterable<void> constellationRearrangeTwoTagRefinementSteps({
     if (cOwn == null || cOth == null) continue;
     final start = nextPositions[key];
     if (start == null) continue;
-    ConstellationPoint p = start;
+    var p = start;
     double dist2(ConstellationPoint u, ConstellationPoint v) {
       final dx = u.x - v.x;
       final dy = u.y - v.y;

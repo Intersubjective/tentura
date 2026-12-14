@@ -3,7 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
@@ -503,7 +503,6 @@ void main() {
       await tester.drag(
         find.byType(InteractiveViewer),
         const Offset(0, -600),
-        kind: PointerDeviceKind.touch,
       );
       await tester.pumpAndSettle(const Duration(seconds: 30));
       await tester.pump(const Duration(milliseconds: 500));

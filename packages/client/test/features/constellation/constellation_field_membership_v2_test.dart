@@ -5,7 +5,7 @@ import 'package:tentura/features/constellation/domain/constellation_cap_policy.d
 import 'package:tentura/features/constellation/domain/constellation_field_patches.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';

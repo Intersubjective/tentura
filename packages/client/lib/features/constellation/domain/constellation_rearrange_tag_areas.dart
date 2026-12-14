@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'constellation_consts.dart';
 import 'constellation_drag_cluster.dart';
-import 'constellation_layout.dart';
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Result of staging tag areas before the settled layout pass.
 typedef ConstellationRearrangeTagStaging = ({
@@ -40,7 +40,7 @@ ConstellationRearrangeTagStaging constellationRearrangeTagStaging({
   return out ?? (areaPositions: const {}, tagCentres: const {});
 }
 
-/// Checkpoints for bounded layout jobs ([ConstellationTagStagingLayoutJob]).
+/// Checkpoints for bounded layout jobs (`ConstellationTagStagingLayoutJob`).
 /// Same granularity as [constellationPlacedLayoutSteps]: one yield per pass
 /// through a small amount of deterministic work.
 Iterable<void> constellationRearrangeTagStagingSteps({

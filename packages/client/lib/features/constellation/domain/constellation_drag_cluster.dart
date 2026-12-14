@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:meta/meta.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
-import 'constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'entity/constellation_field.dart';
 

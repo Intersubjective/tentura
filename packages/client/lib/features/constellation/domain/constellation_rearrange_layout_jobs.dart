@@ -1,13 +1,13 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import 'constellation_drag_cluster.dart';
-import 'constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'constellation_rearrange_tag_areas.dart';
 import 'constellation_rearrange_two_tag_refinement.dart';
 import 'layout/constellation_layout_engine.dart';
-import 'layout/spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 
-/// Bounded job: own-tag area staging on top of [freeLayout] (checkpointed).
+/// Bounded job: own-tag area staging on top of `freeLayout` (checkpointed).
 final class ConstellationTagStagingLayoutJob implements LayoutJob {
   factory ConstellationTagStagingLayoutJob({
     required ConstellationPlacedLayoutInput input,
@@ -79,7 +79,7 @@ final class ConstellationTagStagingLayoutJob implements LayoutJob {
   int get unitWorkBound => _unitWorkBound;
 }
 
-/// Checkpoints per layout unit — must match [_ConstellationLayoutJob].
+/// Checkpoints per layout unit — must match `_ConstellationLayoutJob`.
 const int constellationLayoutJobCheckpointsPerUnit = 8;
 
 /// Composite «Rearrange everyone»: loose layout → tag staging → settled layout
@@ -100,14 +100,12 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
   _RearrangeStage _stage = _RearrangeStage.loose;
   LayoutJob? _activeJob;
   ConstellationTagStagingLayoutJob? _tagStagingJob;
-  Iterator<void>? _refinementIterator;
-  ConstellationLayout? _refinedLayout;
+  late final Iterator<void> _refinementIterator;
+  late final ConstellationLayout _refinedLayout;
 
-  LayoutResult? _looseResult;
-  ConstellationRearrangeTagStaging? _staging;
-  Map<String, ConstellationPoint>? _pinned;
-  ConstellationLayout? _settledLayout;
-
+  late final LayoutResult _looseResult;
+  late final ConstellationRearrangeTagStaging _staging;
+  late final Map<String, ConstellationPoint> _pinned;
   late final LayoutResult _finalResult;
 
   var _done = false;
@@ -183,20 +181,11 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
         return _afterSubJobComplete();
 
       case _RearrangeStage.refinement:
-        var work = 0;
-        final maxCheckpoints = units * constellationLayoutJobCheckpointsPerUnit;
-        for (var c = 0; c < maxCheckpoints; c++) {
-          work++;
-          if (_refinementIterator!.moveNext()) {
-            _lastStepWork = work;
-            return false;
-          }
-          _finalize(_refinedLayout!);
-          _lastStepWork = work;
-          return true;
-        }
-        _lastStepWork = work;
-        return false;
+        // Refinement yields one checkpoint per positive step.
+        _lastStepWork = 1;
+        if (_refinementIterator.moveNext()) return false;
+        _finalize(_refinedLayout);
+        return true;
 
       case _RearrangeStage.done:
         _lastStepWork = 0;
@@ -215,8 +204,8 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
           _tagStagingJob = ConstellationTagStagingLayoutJob(
             input: _input,
             freeLayout: (
-              positions: _looseResult!.positions,
-              ring: _looseResult!.ring,
+              positions: _looseResult.positions,
+              ring: _looseResult.ring,
             ),
           );
           _activeJob = _tagStagingJob;
@@ -233,12 +222,12 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
         return false;
 
       case _RearrangeStage.settled:
-        _settledLayout = (
+        final settledLayout = (
           positions: _activeJob!.result.positions,
           ring: _activeJob!.result.ring,
         );
         _activeJob = null;
-        _maybeStartRefinement();
+        _maybeStartRefinement(settledLayout);
         return _done;
 
       case _RearrangeStage.refinement:
@@ -247,15 +236,12 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
     }
   }
 
-  ConstellationPlacedLayoutInput? _settledInput;
-
   void _startSettledJob() {
     final free = (
-      positions: _looseResult!.positions,
-      ring: _looseResult!.ring,
+      positions: _looseResult.positions,
+      ring: _looseResult.ring,
     );
-    final staging = _staging!;
-    final tagArea = staging.areaPositions;
+    final tagArea = _staging.areaPositions;
     final pinned = <String, ConstellationPoint>{
       for (final id in _input.anchorByNodeId.keys)
         if (free.positions[id] case final point?)
@@ -277,7 +263,7 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
             viewportClass: _input.viewportClass,
           );
 
-    _settledInput = (
+    final settledInput = (
       egoId: _input.egoId,
       paths: _input.paths,
       automaticKeptPeerIds: _input.automaticKeptPeerIds,
@@ -304,32 +290,31 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
     // Full placed layout from [settled] inputs (merged priorHints + anchors);
     // do not pass [loose] as `previous` — the engine would replace priorHints
     // with the loose positions only and drop tag-area merged hints (#1020).
-    _activeJob = _engine.start(null, _settledInput!);
+    _activeJob = _engine.start(null, settledInput);
     _stage = _RearrangeStage.settled;
   }
 
-  void _maybeStartRefinement() {
-    final tagArea = _staging!.areaPositions;
-    final tagCentres = _staging!.tagCentres;
+  void _maybeStartRefinement(ConstellationLayout settledLayout) {
+    final tagArea = _staging.areaPositions;
+    final tagCentres = _staging.tagCentres;
     final ownTagIds =
         _input.rearrangeOwnTagPeopleByTagId.keys
             .where((k) => !k.startsWith('auto:'))
             .toList()
           ..sort();
     if (ownTagIds.length == 2 && tagCentres.length == 2 && tagArea.isNotEmpty) {
-      _refinedLayout = null;
       _refinementIterator = constellationRearrangeTwoTagRefinementSteps(
         input: _input,
         tagCentres: tagCentres,
-        staging: _staging!,
-        pinned: _pinned!,
-        layout: _settledLayout!,
+        staging: _staging,
+        pinned: _pinned,
+        layout: settledLayout,
         onComplete: (l) => _refinedLayout = l,
       ).iterator;
       _activeJob = null;
       _stage = _RearrangeStage.refinement;
     } else {
-      _finalize(_settledLayout!);
+      _finalize(settledLayout);
     }
   }
 
@@ -348,20 +333,19 @@ final class ConstellationRearrangeAllLayoutJob implements LayoutJob {
     return _finalResult;
   }
 
-  /// Same payload as [computeConstellationRearrangeAll] after the job completes.
+  /// Same payload as `computeConstellationRearrangeAll` after the job completes.
   ConstellationRearrangeAllJobOutcome completeOutcome() {
     if (!_done) {
       throw StateError('Rearrange-all job has not finished');
     }
     final loose = (
-      positions: _looseResult!.positions,
-      ring: _looseResult!.ring,
+      positions: _looseResult.positions,
+      ring: _looseResult.ring,
     );
-    final staging = _staging!;
     return (
-      pinned: Map<String, ConstellationPoint>.from(_pinned!),
+      pinned: Map<String, ConstellationPoint>.from(_pinned),
       layout: (positions: result.positions, ring: result.ring),
-      tagCentres: staging.tagCentres,
+      tagCentres: _staging.tagCentres,
       looseLayout: loose,
     );
   }

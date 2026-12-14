@@ -15,9 +15,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
-import '../../domain/constellation_layout.dart';
-import '../../domain/constellation_sector_arrangement.dart';
-import '../../domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_selection_cubit.dart';
 import '../util/layout_geometry_adapters.dart';

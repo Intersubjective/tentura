@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import '../constellation_drag_cluster.dart';
-import '../constellation_layout.dart';
-import 'layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 ConstellationSize _lSizeToConstellation(LSize s) => (width: s.w, height: s.h);
 

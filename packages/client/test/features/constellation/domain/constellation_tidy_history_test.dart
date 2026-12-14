@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/domain/constellation_tidy_action.dart';
 import 'package:tentura/features/constellation/domain/constellation_tidy_offset_layer.dart';
 import 'package:tentura/features/constellation/domain/constellation_tidy_up.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_arrangement_history.dart';
 
 import '../fixtures/constellation_tidy_overlap.dart';

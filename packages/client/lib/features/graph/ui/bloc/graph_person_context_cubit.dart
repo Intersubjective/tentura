@@ -16,11 +16,10 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
   GraphPersonContextCubit({
     required ProfileViewCase profileViewCase,
     required GraphTrustWriteCase trustWriteCase,
-    required String viewerId,
+    required this._viewerId,
     this.onProfilePatched,
   }) : _case = profileViewCase,
        _trustWrites = trustWriteCase,
-       _viewerId = viewerId,
        super(const GraphPersonContextState()) {
     _revertSubscription = _trustWrites.reverts.listen(_onRevert);
     _resetSubscription = _trustWrites.resets.listen(_onReset);
@@ -73,14 +72,13 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
       _watchProjection(id);
       return;
     }
-    if (_authoritative case final known? when known.id == id) {
-      profile = known;
-    }
+    final known = _authoritative;
+    final selected = known != null && known.id == id ? known : profile;
 
     if (intentional) {
       emit(
         state.copyWith(
-          selectedProfile: _trustWrites.overlay(profile),
+          selectedProfile: _trustWrites.overlay(selected),
           dismissedFocusId: null,
           trustError: null,
         ),
@@ -92,7 +90,7 @@ class GraphPersonContextCubit extends Cubit<GraphPersonContextState> {
       return;
     }
 
-    emit(state.copyWith(selectedProfile: profile));
+    emit(state.copyWith(selectedProfile: selected));
   }
 
   /// Latest selected-person read; an older read finishing later is dropped.

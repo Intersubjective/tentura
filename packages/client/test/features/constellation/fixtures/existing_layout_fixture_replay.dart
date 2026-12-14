@@ -63,17 +63,23 @@ const existingLayoutFixtureFiles = {
 
   // Checked-in pre-task placement works without Git history in shallow CI
   // checkouts. Imports point at live package files this task did not change.
+  const constellationDomain = 'package:tentura/features/constellation/domain';
+  const graphDomain = 'package:tentura/features/graph/domain';
+  const geometry =
+      'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
   final frozenRadial =
       File('${temporary.path}/frozen_radial_hop_positions.dart')
         ..writeAsStringSync(
-          _frozenSource(root, 'radial_hop_positions'),
+          _frozenSource(root, 'radial_hop_positions').replaceFirst(
+            '$constellationDomain/layout/layout_geometry.dart',
+            geometry,
+          ),
         );
-  const constellationDomain = 'package:tentura/features/constellation/domain';
   final frozenLayout = File('${temporary.path}/frozen_constellation_layout.dart')
     ..writeAsStringSync(
       _frozenSource(root, 'constellation_layout')
           .replaceFirst(
-            "'package:tentura/features/graph/domain/layout/radial_hop_positions.dart'",
+            "'$graphDomain/layout/radial_hop_positions.dart'",
             "'${frozenRadial.uri}'",
           )
           .replaceFirst(
@@ -86,7 +92,7 @@ const existingLayoutFixtureFiles = {
           )
           .replaceFirst(
             "'layout/layout_geometry.dart'",
-            "'$constellationDomain/layout/layout_geometry.dart'",
+            "'$geometry'",
           ),
     );
   final recorder = File('${temporary.path}/fixture_recorder.dart')
@@ -243,7 +249,7 @@ import 'package:matcher/matcher.dart' show StringDescription, wrapMatcher;
 import '{{frozenLayout}}' as frozen;
 import 'package:tentura/features/constellation/domain/constellation_anchor_composition.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 

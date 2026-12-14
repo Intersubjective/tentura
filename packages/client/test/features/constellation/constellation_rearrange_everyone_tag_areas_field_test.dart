@@ -23,7 +23,7 @@ import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/constellation_pin_position.dart';
 import 'package:tentura/features/constellation/domain/constellation_rearrange_all.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';

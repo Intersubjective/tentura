@@ -14,7 +14,7 @@ import 'package:uuid/uuid.dart';
 import '../entity/constellation_field.dart';
 import '../entity/constellation_layout_snapshot.dart';
 import '../entity/placement_outbox.dart';
-import '../layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../placement_overlay.dart';
 import '../port/constellation_anchor_repository_port.dart';
 import 'constellation_arrangement_history.dart';

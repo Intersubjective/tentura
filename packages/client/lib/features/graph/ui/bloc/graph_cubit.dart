@@ -52,7 +52,7 @@ class GraphCubit extends Cubit<GraphState> {
   // ignore: tentura_lints/cubit_requires_use_case_for_multi_repos -- graph source, beacon and profile reads feed one view; *Case pending (TODO above)
   GraphCubit({
     required Profile me,
-    required GraphEdgeColors edgeColors,
+    required this._edgeColors,
     String? focus,
     GraphSourceRepository? graphSourceRepository,
 
@@ -83,7 +83,6 @@ class GraphCubit extends Cubit<GraphState> {
          !genealogyMode || helpOffererFocusUserId == null,
          'genealogyMode is mutually exclusive with helpOffererFocusUserId',
        ),
-       _edgeColors = edgeColors,
        _egoNode = UserNode(
          user: me.copyWith(displayName: 'Me', score: 2),
          pinned: true,
@@ -441,10 +440,10 @@ class GraphCubit extends Cubit<GraphState> {
         continue;
       }
       final u = node;
-      final anon =
-          id.startsWith('Ufg:') ? (_forwardGhostAnonymousCount[id] ?? 1) : null;
-      final marker = id.startsWith('Ufg:') ? null : markerByRecipient[id];
-      final showFwd = id.startsWith('Ufg:') ? false : forwardedTo.contains(id);
+      final ghost = id.startsWith('Ufg:');
+      final anon = ghost ? (_forwardGhostAnonymousCount[id] ?? 1) : null;
+      final marker = ghost ? null : markerByRecipient[id];
+      final showFwd = !ghost && forwardedTo.contains(id);
       final next = u.withForwardsDecorations(
         forwardsRecipientMarker: marker,
         forwardsShowForwardedOn: showFwd,
@@ -745,9 +744,9 @@ class GraphCubit extends Cubit<GraphState> {
 
   /// Fits the active path into the viewport. With a trail of one (only the
   /// origin) it fits the origin together with all of its visible neighbours.
-  /// Patches every loaded live-user node for [updated.id] without refetching or
+  /// Patches every loaded live-user node for `updated.id` without refetching or
   /// relayout. Self updates are ignored — ego projection is owned by
-  /// [ProfileCubit].
+  /// `ProfileCubit`.
   void patchLoadedProfile(Profile updated) {
     if (updated.id == state.me.id) {
       assert(
@@ -1713,7 +1712,7 @@ class GraphCubit extends Cubit<GraphState> {
     if (id.startsWith('Ufg:')) {
       final count = _forwardGhostAnonymousCount[id] ?? 1;
       return UserNode(
-        user: Profile(id: id, displayName: ''),
+        user: Profile(id: id),
         pinned: pinned,
         anonymousForwardCount: count,
       );

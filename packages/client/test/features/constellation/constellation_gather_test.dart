@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
-import 'package:tentura/features/constellation/domain/constellation_gather.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_gather.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 // «Gather»: the selected nodes become a compact cluster around the centroid of
 // where they are now. Pure and deterministic, so the same selection always

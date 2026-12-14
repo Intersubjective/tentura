@@ -177,7 +177,7 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
         switch (mode) {
           case GraphMode.trust:
           case GraphMode.genealogy:
-            navActions.add(
+            navActions.addAll([
               _navIconButton(
                 key: TestIds.key(TestIds.graphBack),
                 tooltip: l10n.graphBack,
@@ -189,8 +189,6 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
                 icon: Icons.undo,
                 minSize: tt.buttonHeight,
               ),
-            );
-            navActions.add(
               _navIconButton(
                 key: TestIds.key(TestIds.graphFit),
                 tooltip: l10n.graphFitPath,
@@ -198,8 +196,6 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
                 icon: Icons.fit_screen_outlined,
                 minSize: tt.buttonHeight,
               ),
-            );
-            navActions.add(
               _navIconButton(
                 key: TestIds.key(TestIds.graphResetToEgo),
                 tooltip: mode == GraphMode.genealogy
@@ -209,7 +205,7 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
                 icon: Icons.home_outlined,
                 minSize: tt.buttonHeight,
               ),
-            );
+            ]);
           case GraphMode.forwards:
             navActions.add(
               _navIconButton(

@@ -1,8 +1,8 @@
 import 'dart:collection';
 
-import '../constellation_layout.dart';
-import 'layout_geometry.dart';
-import 'spatial_index.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 
 typedef LayoutInput = ConstellationPlacedLayoutInput;
 
