@@ -18,6 +18,9 @@ Future<void> main() => McpPgFixture.register('field_parity', (fixture) {
           final expected = await clientTagWrites(field, twoTags: count == 2);
           final plan = await field.previewCase();
           expectFieldPositions(plan.positions, expected);
+          if (count == 2) {
+            expect(expected.values.toSet(), hasLength(expected.length));
+          }
         },
       );
     }

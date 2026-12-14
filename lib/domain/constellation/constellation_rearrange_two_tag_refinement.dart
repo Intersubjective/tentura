@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'constellation_drag_cluster.dart';
+import 'constellation_geometry.dart';
 import 'constellation_rearrange_tag_areas.dart';
 
 /// Segment snap + membership pull for exactly two own tags (see #1040).
@@ -48,7 +51,8 @@ Iterable<void> constellationRearrangeTwoTagRefinementSteps({
     for (final entry in pinned.entries)
       if (!both.contains(entry.key)) entry.value,
   };
-  for (final id in both) {
+  final sharedIds = both.toList()..sort();
+  for (final id in sharedIds) {
     final current = nextPositions[id];
     if (current == null) continue;
     final onSeg = _nearestPointOnSegmentRefinement(current, a, b);
@@ -61,8 +65,15 @@ Iterable<void> constellationRearrangeTwoTagRefinementSteps({
     if (occupied.contains(snapped)) {
       for (var i = 1; i <= both.length; i++) {
         final t = i / (both.length + 1);
-        snapped = (x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y));
-        if (!occupied.contains(snapped)) break;
+        final candidate = constellationClampToDragBounds(
+          (x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y)),
+          size: input.nodeSizes[id] ?? (width: 64, height: 64),
+        );
+        if (!occupied.contains(candidate)) {
+          snapped = candidate;
+          break;
+        }
+        yield null;
       }
     }
     occupied.add(snapped);
@@ -107,6 +118,53 @@ Iterable<void> constellationRearrangeTwoTagRefinementSteps({
       pinned[key] = p;
     }
     yield null;
+  }
+
+  // A collapsed segment has no spare point, and the membership pulls can
+  // also converge from different grid slots. Reserve every preferred anchor
+  // before moving any duplicate, so a fallback never displaces a unique one.
+  final exclusiveIds =
+      personTags.keys.where((id) => !both.contains(id)).toList()..sort();
+  final claimed = <ConstellationPoint>{};
+  occupied.clear();
+  for (final MapEntry(:key, :value) in pinned.entries) {
+    occupied.add(value);
+    if (!personTags.containsKey(key)) claimed.add(value);
+    yield null;
+  }
+  for (final id in [...sharedIds, ...exclusiveIds]) {
+    final point = pinned[id];
+    if (point == null || claimed.add(point)) {
+      yield null;
+      continue;
+    }
+    final size = input.nodeSizes[id] ?? (width: 64.0, height: 64.0);
+    final cell = math.max(
+      1,
+      math.max(size.width, size.height) + input.spacing,
+    );
+    // Search nearby cell perimeters, keeping the same drag bounds as staging.
+    var placed = false;
+    search:
+    for (var r = 1; r * cell <= kConstellationCanvasExtent; r++) {
+      for (var dx = -r; dx <= r; dx++) {
+        final step = dx.abs() == r ? 1 : 2 * r;
+        for (var dy = -r; dy <= r; dy += step) {
+          final candidate = (x: point.x + dx * cell, y: point.y + dy * cell);
+          yield null;
+          if (occupied.contains(candidate) ||
+              constellationClampToDragBounds(candidate, size: size) !=
+                  candidate) {
+            continue;
+          }
+          occupied.add(candidate);
+          pinned[id] = nextPositions[id] = candidate;
+          placed = true;
+          break search;
+        }
+      }
+    }
+    if (!placed) throw StateError('No free cell for $id');
   }
 
   onComplete((positions: nextPositions, ring: layout.ring));

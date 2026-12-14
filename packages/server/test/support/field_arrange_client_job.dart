@@ -13,12 +13,21 @@ Future<FieldPositions> clientTagWrites(
 }) async {
   final owner = field.owner;
   final tags = field.tags;
-  final first = await field.circle(4);
-  final second = await field.circle(2);
-  if (!twoTags) await field.circle(3);
-  final shared = tags[first]!.first;
-  tags[second]!.add(shared);
-  await field.people.tagUser(owner, second, shared);
+  if (twoTags) {
+    // Direct neighbours are seated around the ego in ID order. The first
+    // circle's opposite pairs cancel, and the second circle's opposite pair
+    // leaves its exclusive member due east. Both centres land at (1, 0) v1.
+    final ids = [for (var i = 0; i < 6; i++) await field.peer()]..sort();
+    await field.circleWithMembers([ids[1], ids[2], ids[4], ids[5]]);
+    await field.circleWithMembers([ids[0], ids[1], ids[3]]);
+  } else {
+    final first = await field.circle(4);
+    final second = await field.circle(2);
+    await field.circle(3);
+    final shared = tags[first]!.first;
+    tags[second]!.add(shared);
+    await field.people.tagUser(owner, second, shared);
+  }
   final peers = tags.values.expand((members) => members).toSet();
   final all = {owner, ...peers};
   final ConstellationPlacedLayoutInput input = (

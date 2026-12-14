@@ -67,19 +67,19 @@ final class FieldArrangeFixture {
     return id;
   }
 
-  Future<String> circle(int count) async {
+  Future<String> circle(int count) async =>
+      circleWithMembers([for (var i = 0; i < count; i++) await peer()]);
+
+  Future<String> circleWithMembers(List<String> members) async {
     final id = await people.createTag(
       owner,
       'Circle ${tags.length}',
       order: tags.length,
     );
-    final members = <String>{};
-    for (var i = 0; i < count; i++) {
-      final person = await peer();
+    for (final person in members) {
       await people.tagUser(owner, id, person);
-      members.add(person);
     }
-    tags[id] = members;
+    tags[id] = members.toSet();
     return id;
   }
 
