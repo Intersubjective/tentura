@@ -12,32 +12,40 @@ const _configVariable = 'TENTURA_EVAL_MCP_CONFIG';
 const _explainPrompt =
     'I just connected you to Tentura. Check the Tentura overview, then '
     'explain Tentura and what you are allowed to do on my behalf.';
+const _arrangeScenario = 'arrange-by-circles';
+const _seeds = {
+  '--seed-superconnector': seedSuperconnector,
+  '--seed-add-60-friends': seedAddFriends,
+  '--seed-$_arrangeScenario': seedArrangeByCircles,
+};
 const _usage =
-    'Usage: dart run tool/agent_evals [--dry-run] explain|add-60-friends\n'
-    '       dart run tool/agent_evals --seed-superconnector|--seed-add-60-friends\n'
+    'Usage: dart run tool/agent_evals [--dry-run] explain|add-60-friends|$_arrangeScenario\n'
+    '       dart run tool/agent_evals --seed-superconnector|--seed-add-60-friends|--seed-$_arrangeScenario\n'
     'For add-60-friends, connect MCP as the owner printed by --seed-add-60-friends\n'
     'with all_outward confirmation. Run in a terminal to answer the prompts.\n'
+    'For $_arrangeScenario, connect MCP as the seeded owner ($arrangeByCirclesEmail).\n'
     'Set TENTURA_EVAL_MCP_CONFIG to a Claude MCP config for the local stack.';
 
 Future<void> main(List<String> args) async {
-  if (args case [
-    final seed,
-  ] when seed == '--seed-superconnector' || seed == '--seed-add-60-friends') {
+  final seed = args.length == 1 ? _seeds[args.single] : null;
+  if (seed != null) {
     final env = _localEvalDatabase();
     if (env == null) return;
-    stdout.writeln(
-      await (seed == '--seed-superconnector'
-          ? seedSuperconnector(env)
-          : seedAddFriends(env)),
-    );
+    stdout.writeln(await seed(env));
     return;
   }
 
   final dryRun = args.firstOrNull == '--dry-run';
   final scenarios = dryRun ? args.skip(1).toList() : args;
-  if (scenarios case [
-    final scenario,
-  ] when scenario != 'explain' && scenario != 'add-60-friends') {
+  if (scenarios
+      case [
+        final scenario,
+      ]
+      when !const {
+        'explain',
+        'add-60-friends',
+        _arrangeScenario,
+      }.contains(scenario)) {
     stderr.writeln('Unknown scenario: $scenario');
     exitCode = 64;
     return;
@@ -50,8 +58,14 @@ Future<void> main(List<String> args) async {
 
   final scenario = scenarios.single;
   final addFriends = scenario == 'add-60-friends';
+  final arrange = scenario == _arrangeScenario;
+  final needsDatabase = addFriends || arrange;
   final config = Platform.environment[_configVariable];
-  final prompt = addFriends ? _addFriendsPrompt() : _explainPrompt;
+  final prompt = switch (scenario) {
+    _arrangeScenario => _arrangePrompt(),
+    'add-60-friends' => _addFriendsPrompt(),
+    _ => _explainPrompt,
+  };
   final interactive = addFriends && stdin.hasTerminal;
   final plan = planDefaultScenario();
   final command = [
@@ -83,8 +97,8 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  final database = addFriends ? _localEvalDatabase() : null;
-  if (addFriends && database == null) return;
+  final database = needsDatabase ? _localEvalDatabase() : null;
+  if (needsDatabase && database == null) return;
   final connection = database == null
       ? null
       : await Connection.open(
@@ -94,6 +108,10 @@ Future<void> main(List<String> args) async {
   final outcomes = <bool>[];
   try {
     for (var run = 1; run <= plan.runs; run++) {
+      // A prior run's undo handle must not count for this run.
+      final startedAt = arrange && connection != null
+          ? await _databaseTime(connection)
+          : null;
       final result = interactive
           ? await _runInteractive(command, prompt)
           : await Process.run('claude', command);
@@ -104,6 +122,17 @@ Future<void> main(List<String> args) async {
           passed: false,
           failedChecks: ['Claude exited with code ${result.exitCode}'],
         );
+      } else if (connection != null && startedAt != null) {
+        final conversation = gradeArrangeByCircles(transcript);
+        final saved = gradeArrangeByCirclesDb(
+          await readArrangeByCirclesOutcome(
+            connection,
+            ownerId: arrangeByCirclesOwner,
+          ),
+          people: [for (final entry in arrangeByCirclesPeople) entry.person],
+          seededAt: startedAt,
+        );
+        grade = _combineGrades(conversation, saved);
       } else if (connection != null) {
         final conversation = gradeAddFriends(transcript);
         final saved = gradeAddFriendsDb(
@@ -112,10 +141,7 @@ Future<void> main(List<String> args) async {
             for (final candidate in addFriendsCandidates) candidate.email,
           ],
         );
-        grade = (
-          passed: conversation.passed && saved.passed,
-          failedChecks: [...conversation.failedChecks, ...saved.failedChecks],
-        );
+        grade = _combineGrades(conversation, saved);
       } else {
         grade = gradeExplain(transcript);
       }
@@ -135,6 +161,27 @@ Future<void> main(List<String> args) async {
   );
   exitCode = verdict.passed ? 0 : 1;
 }
+
+Grade _combineGrades(Grade transcript, Grade database) => (
+  passed: transcript.passed && database.passed,
+  failedChecks: [...transcript.failedChecks, ...database.failedChecks],
+);
+
+Future<DateTime> _databaseTime(Connection connection) async =>
+    switch ((await connection.execute(
+      'SELECT clock_timestamp()',
+    )).single.toList()) {
+      [final DateTime now] => now,
+      _ => throw StateError('Expected the Postgres clock timestamp'),
+    };
+
+String _arrangePrompt() =>
+    'Arrange my Field by these circles. Use a tag for each circle (reuse any '
+    'existing tags), then preview the arrangement by those tags before you '
+    'apply it. Keep my manual pins where they are.\n'
+    '${jsonEncode([
+      for (final entry in arrangeByCirclesPeople) {'name': entry.name, 'circle': entry.person.circle},
+    ])}';
 
 Env? _localEvalDatabase() {
   final dbName = Platform.environment['POSTGRES_DBNAME'];

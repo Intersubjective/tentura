@@ -20,7 +20,7 @@ void main() {
     expect(chmod.exitCode, 0, reason: '${chmod.stderr}');
   });
 
-  Future<ProcessResult> dryRun(String scenario) => Process.run(
+  Future<ProcessResult> runEval(List<String> args) => Process.run(
     'timeout',
     [
       '--kill-after=2s',
@@ -28,14 +28,16 @@ void main() {
       Platform.resolvedExecutable,
       'run',
       'tool/agent_evals',
-      '--dry-run',
-      scenario,
+      ...args,
     ],
     environment: {
       'PATH': '${bin.path}:${Platform.environment['PATH']}',
       'TENTURA_EVAL_TEST_CLAUDE_MARKER': marker.path,
     },
   );
+
+  Future<ProcessResult> dryRun(String scenario) =>
+      runEval(['--dry-run', scenario]);
 
   for (final scenario in ['explain', 'add-60-friends']) {
     test('dry run prints the $scenario plan without starting Claude', () async {
@@ -79,5 +81,47 @@ void main() {
     expect(result.exitCode, isNot(anyOf(0, 124, 137)));
     final error = result.stderr as String;
     expect(error, contains(scenario), reason: 'CLI stderr: $error');
+  });
+
+  group('Arrangement eval CLI', () {
+    test('prints a five-run plan without starting Claude', () async {
+      final result = await dryRun('arrange-by-circles');
+      expect(marker.existsSync(), isFalse, reason: 'Dry run started Claude');
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      expect(
+        result.stdout,
+        contains(
+          RegExp(
+            r'^arrange-by-circles: 5 runs, threshold 4/5\r?\nclaude -p --mcp-config \S+',
+            multiLine: true,
+          ),
+        ),
+      );
+    });
+
+    test(
+      'lists the arrangement scenario and seed flag and rejects unknown scenarios with exit 64',
+      () async {
+        const unknown = 'unregistered-circle-scenario';
+        final rejected = await dryRun(unknown);
+        expect(rejected.exitCode, 64, reason: '${rejected.stderr}');
+        expect(rejected.stderr, contains(unknown));
+        final usage = await runEval([]);
+        expect(usage.exitCode, 64, reason: '${usage.stderr}');
+        expect(
+          '${usage.stdout}\n${usage.stderr}',
+          allOf(
+            contains('Usage:'),
+            contains(RegExp(r'(?<![\w-])arrange-by-circles(?![\w-])')),
+            contains('--seed-arrange-by-circles'),
+          ),
+        );
+        expect(
+          marker.existsSync(),
+          isFalse,
+          reason: 'Invalid usage started Claude',
+        );
+      },
+    );
   });
 }

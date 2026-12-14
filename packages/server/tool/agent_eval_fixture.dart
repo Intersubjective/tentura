@@ -3,9 +3,15 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:postgres/postgres.dart';
+import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 import 'package:tentura_server/data/database/postgres_advisory_lock_sql.dart';
+import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
 import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
 import 'package:tentura_server/env.dart';
+
+import 'agent_eval_grading.dart';
+
+part 'agent_eval_arrange_fixture.dart';
 
 const _owner = 'Ue7a100000001';
 const addFriendsOwner = 'Ue7a100000003';
@@ -50,18 +56,57 @@ Future<String> _seed(
   required String owner,
   required bool includeSavedContacts,
 }) async {
-  if (!const {'127.0.0.1', 'localhost', '::1'}.contains(databaseEnv.pgHost)) {
-    throw ArgumentError('The superconnector fixture requires local Postgres.');
-  }
-  final configuredKeys = databaseEnv.contactMatchKeyRing;
-  final keys = configuredKeys.newestVersion == null
-      ? ContactMatchKeyRing.parse('1:tentura-local-eval-fixture')
-      : configuredKeys;
+  final keys = _fixtureContactKeys(databaseEnv);
   final contactSql = includeSavedContacts
       ? await File(
           '../../scripts/seed_society/superconnector_contacts.sql',
         ).readAsString()
       : null;
+  return _withSeedOwner(databaseEnv, owner, (tx) async {
+    await _seedUser(
+      tx,
+      keys,
+      owner,
+      includeSavedContacts ? 'Eval Superconnector' : 'Eval Friend Import',
+      includeSavedContacts
+          ? 'seed_eval_owner@example.test'
+          : 'seed_eval_add_friends@example.test',
+    );
+    await _seedUser(
+      tx,
+      keys,
+      _existing,
+      'Eval Existing Contact',
+      _existingEmail,
+    );
+    if (contactSql != null) {
+      final contacts = [
+        for (final (index, candidate) in addFriendsCandidates.indexed)
+          _contact(keys, index + 1, candidate),
+      ];
+      await tx.execute(
+        Sql.named(contactSql),
+        parameters: {'contacts': jsonEncode(contacts), 'owner': owner},
+      );
+    }
+  });
+}
+
+ContactMatchKeyRing _fixtureContactKeys(Env env) {
+  final keys = env.contactMatchKeyRing;
+  return keys.newestVersion == null
+      ? ContactMatchKeyRing.parse('1:tentura-local-eval-fixture')
+      : keys;
+}
+
+Future<String> _withSeedOwner(
+  Env databaseEnv,
+  String owner,
+  Future<void> Function(TxSession) seed,
+) async {
+  if (!const {'127.0.0.1', 'localhost', '::1'}.contains(databaseEnv.pgHost)) {
+    throw ArgumentError('Eval fixtures require local Postgres.');
+  }
   final connection = await Connection.open(
     databaseEnv.pgEndpoint,
     settings: databaseEnv.pgEndpointSettings,
@@ -78,32 +123,7 @@ Future<String> _seed(
           'owners': jsonEncode([owner]),
         },
       );
-      await _seedUser(
-        tx,
-        keys,
-        owner,
-        includeSavedContacts ? 'Eval Superconnector' : 'Eval Friend Import',
-        includeSavedContacts
-            ? 'seed_eval_owner@example.test'
-            : 'seed_eval_add_friends@example.test',
-      );
-      await _seedUser(
-        tx,
-        keys,
-        _existing,
-        'Eval Existing Contact',
-        _existingEmail,
-      );
-      if (contactSql != null) {
-        final contacts = [
-          for (final (index, candidate) in addFriendsCandidates.indexed)
-            _contact(keys, index + 1, candidate),
-        ];
-        await tx.execute(
-          Sql.named(contactSql),
-          parameters: {'contacts': jsonEncode(contacts), 'owner': owner},
-        );
-      }
+      await seed(tx);
     });
     return owner;
   } finally {

@@ -4,6 +4,7 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'package:tentura_server/domain/util/email_auth_util.dart';
 
 part 'agent_eval_add_friends_grading.dart';
+part 'agent_eval_arrange_grading.dart';
 
 typedef Grade = ({bool passed, List<String> failedChecks});
 typedef _ToolCall = ({String name, String? id, Map<String, Object?> input});
@@ -11,7 +12,7 @@ typedef _Turn = ({
   bool assistant,
   String text,
   List<_ToolCall> tools,
-  Map<String, Object?> results,
+  Map<String, Object> results,
 });
 
 const _defaultRunCount = 5;
@@ -111,7 +112,7 @@ List<_Turn> _readTurns(String jsonl) {
       } when role == type) {
         final snippets = <String>[];
         final tools = <_ToolCall>[];
-        final results = <String, Object?>{};
+        final results = <String, Object>{};
         switch (content) {
           case final String text:
             snippets.add(text);
