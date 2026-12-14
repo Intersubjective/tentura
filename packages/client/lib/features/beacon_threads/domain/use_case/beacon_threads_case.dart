@@ -76,7 +76,7 @@ base class BeaconThreadsCase {
       clientMessageId: send.key,
       isRetry: isRetry,
       beaconId: send.message.beaconId,
-      body: send.message.body,
+      body: send.submittedBody,
       replyToMessageId: send.message.replyToMessageId,
       threadItemId: send.message.threadItemId,
       uploads: send.uploads,

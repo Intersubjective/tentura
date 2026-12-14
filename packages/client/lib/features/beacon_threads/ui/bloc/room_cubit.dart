@@ -1732,6 +1732,7 @@ class RoomCubit extends Cubit<RoomState> {
     _lastSubmittedAt = createdAt;
     final send = RoomSend(
       key: key,
+      submittedBody: body,
       uploads: uploads,
       mentions: mentions,
       quotedFactId: quotedFact?.factCardId,

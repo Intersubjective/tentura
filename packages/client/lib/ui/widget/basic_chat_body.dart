@@ -13,6 +13,7 @@ import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_message.dart';
@@ -38,6 +39,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -280,7 +282,7 @@ class BasicChatBody extends StatefulWidget {
   /// When non-null, the composer is visible but disabled and shows this hint.
   final String? composerReadOnlyHint;
 
-  /// When non-null, shown in place of the composer (no field at all).
+  /// When non-null, replaces an empty composer or sits above its locked draft.
   final Widget? composerReplacement;
 
   /// Host gate on top of the composer's own rules: false disables Send.
@@ -940,7 +942,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
           // grows or comes in after the bar is up (#605, from #406).
           ?widget.aboveComposer,
           SnackBarClearance(
-            child: widget.composerReplacement ?? _buildComposerRow(context),
+            child: _buildComposerRow(context),
           ),
         ],
       ),
@@ -952,6 +954,8 @@ class BasicChatBodyState extends State<BasicChatBody> {
     final clipboardRepo = widget.clipboardImageRepository;
     final onSend = widget.onSend;
     final canCompose = repo != null && clipboardRepo != null && onSend != null;
+    final replacement = widget.composerReplacement;
+    if (!canCompose && replacement != null) return replacement;
     final initialLoadInProgress = widget.isLoading && widget.messages.isEmpty;
 
     return SafeArea(
@@ -975,6 +979,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                         enableParticipantMentions:
                             widget.enableParticipantMentions,
                         readOnlyHint: widget.composerReadOnlyHint,
+                        readOnlyNotice: replacement,
                         writeHint: widget.composerWriteHint,
                         sendEnabled: widget.composerSendEnabled,
                         sendFailedOffline: widget.composerSendFailedOffline,
@@ -1015,6 +1020,7 @@ class BeaconRoomComposer extends StatefulWidget {
     this.enableAttachments = true,
     this.enableParticipantMentions = true,
     this.readOnlyHint,
+    this.readOnlyNotice,
     this.writeHint,
     this.sendEnabled = true,
     this.sendFailedOffline = false,
@@ -1059,6 +1065,9 @@ class BeaconRoomComposer extends StatefulWidget {
 
   /// Non-null ⇒ composer is locked; also used as the disabled field hint.
   final String? readOnlyHint;
+
+  /// Replaces the empty editor without disposing its draft controller.
+  final Widget? readOnlyNotice;
 
   /// Writable composer hint; defaults to [L10n.beaconRoomMessageHint].
   final String? writeHint;
@@ -1128,6 +1137,30 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     borderSide: BorderSide.none,
   );
 
+  static const _counterThreshold = kMaxRoomMessageBodyLength * 4 ~/ 5;
+  static final _bodyFormatter = TextInputFormatter.withFunction((_, edit) {
+    if (edit.isComposingRangeValid && !edit.composing.isCollapsed) return edit;
+
+    final body = edit.text.trim();
+    if (body.length <= kMaxRoomMessageBodyLength) return edit;
+    final capped = body.characters.take(kMaxRoomMessageBodyLength).string;
+    if (capped.length == body.length) return edit;
+
+    final start = edit.text.length - edit.text.trimLeft().length;
+    final end = start + body.length;
+    final cut = start + capped.length;
+    int adjustOffset(int offset) =>
+        offset <= cut ? offset : math.max(cut, offset - (end - cut));
+    return edit.copyWith(
+      text: edit.text.replaceRange(cut, end, ''),
+      selection: edit.selection.copyWith(
+        baseOffset: adjustOffset(edit.selection.baseOffset),
+        extentOffset: adjustOffset(edit.selection.extentOffset),
+      ),
+      composing: TextRange.empty,
+    );
+  });
+
   @visibleForTesting
   KeyEventResult? debugLastComposerEscapeKeyResult;
 
@@ -1146,7 +1179,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
   List<EmojiMatch> _emojiSuggestions = const [];
   var _overlaySelectedIndex = 0;
   var _overlaySyncScheduled = false;
-  var _hasText = false;
+  var _bodyLength = 0;
   var _reportedContent = false;
   var _submitting = false;
 
@@ -1357,7 +1390,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
   }
 
   void _restoreSend(RoomSend restore) {
-    final body = restore.message.body;
+    final body = restore.submittedBody;
     _text.value = TextEditingValue(
       text: body,
       selection: TextSelection.collapsed(offset: body.length),
@@ -1368,9 +1401,9 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
 
   void _onTextChanged() {
     if (!mounted) return;
-    final hasText = _text.text.trim().isNotEmpty;
-    if (hasText != _hasText) {
-      setState(() => _hasText = hasText);
+    final length = _text.text.trim().characters.length;
+    if (length != _bodyLength) {
+      setState(() => _bodyLength = length);
     }
     if (_unsentText != null && _text.text != _unsentText) {
       setState(() => _unsentText = null);
@@ -1378,12 +1411,11 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     _reportContent();
     widget.onTextChanged?.call(_text.text);
     _scheduleOverlaySync();
-    if (!hasText) _maybeRestoreSend();
+    if (length == 0) _maybeRestoreSend();
   }
 
   void _reportContent() {
-    final hasContent =
-        _text.text.trim().isNotEmpty || pendingUploads.isNotEmpty;
+    final hasContent = _bodyLength > 0 || pendingUploads.isNotEmpty;
     if (hasContent == _reportedContent) return;
     _reportedContent = hasContent;
     widget.onContentChanged?.call(hasContent);
@@ -1601,10 +1633,11 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     if (widget.readOnlyHint != null ||
         widget.isSending ||
         _submitting ||
-        !widget.sendEnabled) {
+        !widget.sendEnabled ||
+        _bodyLength > kMaxRoomMessageBodyLength) {
       return false;
     }
-    return _text.text.trim().isNotEmpty ||
+    return _bodyLength > 0 ||
         pendingUploads.isNotEmpty ||
         widget.pendingQuotedFact != null;
   }
@@ -1615,11 +1648,6 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     }
     final body = _text.text;
     final uploads = List<RoomPendingUpload>.from(pendingUploads);
-    if (body.trim().isEmpty &&
-        uploads.isEmpty &&
-        widget.pendingQuotedFact == null) {
-      return;
-    }
     final mentions = _text.committedMentions;
     if (widget.sends case final sends?) {
       final delivery = sends.submit(body, uploads, mentions);
@@ -1731,48 +1759,17 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     return editable;
   }
 
-  Widget _pasteImageButton(L10n l10n, ThemeData theme, bool busy) {
-    final readOnly = widget.readOnlyHint != null;
-    final supported = supportsImagePaste;
-    final explanation = supported
-        ? null
-        : l10n.beaconRoomAttachPasteImageUnsupported;
-    final enabled =
-        supported && !busy && !readOnly && remainingAttachmentSlots > 0;
-    final onPressed = enabled ? () => unawaited(pasteImageAttachment()) : null;
-    // One node with name, tap and identifier: a wrapper that only added
-    // `button` showed a second button around this one (#723).
-    final button = OneNodeButton(
-      identifier: TestIds.roomMessagePaste,
-      hint: explanation,
-      enabled: enabled,
-      label: l10n.beaconRoomAttachPasteImage,
-      onTap: onPressed,
-      child: IconButton(
-        key: const ValueKey('paste'),
-        tooltip: l10n.beaconRoomAttachPasteImage,
-        onPressed: onPressed,
-        icon: Icon(
-          Icons.content_paste_rounded,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-    return explanation == null
-        ? button
-        : Tooltip(
-            message: explanation,
-            excludeFromSemantics: true,
-            child: button,
-          );
-  }
-
   Widget _attachMenuButton(L10n l10n, ThemeData theme, bool busy) {
     final readOnly = widget.readOnlyHint != null;
     final onPickFact = widget.onPickFact;
     final onCreatePoll = widget.onCreatePoll;
     final onCreateBaton = widget.onCreateBaton;
     final hasSlots = remainingAttachmentSlots > 0;
+    final pasteSupported = supportsImagePaste;
+    final canPaste = hasSlots && pasteSupported;
+    final pasteHint = pasteSupported
+        ? null
+        : l10n.beaconRoomAttachPasteImageUnsupported;
     return PopupMenuButton<String>(
       key: const ValueKey('attach'),
       tooltip: l10n.beaconRoomAttachMenuTooltip,
@@ -1788,6 +1785,9 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
           requestComposerFocus();
         } else if (v == 'file') {
           await pickFileAttachments();
+          requestComposerFocus();
+        } else if (v == 'paste') {
+          await pasteImageAttachment();
           requestComposerFocus();
         } else if (v == 'fact') {
           onPickFact?.call();
@@ -1807,6 +1807,21 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
           value: 'file',
           enabled: hasSlots,
           child: Text(l10n.beaconRoomAttachPickFiles),
+        ),
+        PopupMenuItem(
+          value: 'paste',
+          enabled: canPaste,
+          child: Semantics(
+            identifier: TestIds.roomMessagePaste,
+            hint: pasteHint,
+            child: pasteHint == null
+                ? Text(l10n.beaconRoomAttachPasteImage)
+                : Tooltip(
+                    message: pasteHint,
+                    excludeFromSemantics: true,
+                    child: Text(l10n.beaconRoomAttachPasteImage),
+                  ),
+          ),
         ),
         if (onPickFact != null)
           PopupMenuItem(
@@ -1835,27 +1850,15 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     );
   }
 
-  Widget _attachSuffixActions(L10n l10n, ThemeData theme, bool busy) {
-    return Row(
-      key: const ValueKey('attach-actions'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _pasteImageButton(l10n, theme, busy),
-        _attachMenuButton(l10n, theme, busy),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final readOnly = widget.readOnlyHint != null;
+    final readOnlyNotice = widget.readOnlyNotice;
+    if (readOnlyNotice != null && _bodyLength == 0) return readOnlyNotice;
     final busy = widget.isSending || _submitting;
     final locked = busy || readOnly;
-    final isCompact = context.windowClass == WindowClass.compact;
-    final showAttach =
-        widget.enableAttachments && !readOnly && !(isCompact && _hasText);
     final onSend = _composerCanSend ? () => unawaited(_submit()) : null;
     final sends = widget.sends;
     final pending = sends?.view;
@@ -1871,6 +1874,15 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        ?readOnlyNotice,
+        if (readOnlyNotice != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TenturaTextAction(
+              label: l10n.beaconRoomActionCopyText,
+              onPressed: () => unawaited(copyTextToClipboard(_text.text)),
+            ),
+          ),
         if (sends != null && pending != null && pending.uploading)
           Padding(
             padding: EdgeInsets.only(bottom: context.tt.rowGap),
@@ -1962,6 +1974,8 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (widget.enableAttachments && !readOnly)
+              _attachMenuButton(l10n, theme, busy),
             Expanded(
               child: KeyedSubtree(
                 key: _composerAnchorKey,
@@ -1980,7 +1994,10 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
                           widget.writeHint ??
                           l10n.beaconRoomMessageHint,
                       filled: true,
-                      fillColor: theme.colorScheme.surfaceContainerHigh,
+                      fillColor: context.tt.inset,
+                      constraints: const BoxConstraints(
+                        minHeight: kMinInteractiveDimension,
+                      ),
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(
                         horizontal: context.tt.cardGap + context.tt.tightGap,
@@ -1997,33 +2014,18 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
                           color: theme.colorScheme.primary,
                         ),
                       ),
-                      prefixIcon: readOnly
+                      suffixIcon: readOnly
                           ? null
                           : EmojiPickerButton(
                               controller: _text,
                               enabled: !locked,
                               onClosed: _requestComposerKeyboardFromTap,
                             ),
-                      suffixIconConstraints: const BoxConstraints(
-                        minWidth: 2 * kMinInteractiveDimension,
-                        minHeight: kMinInteractiveDimension,
-                      ),
-                      suffixIcon: widget.enableAttachments && !readOnly
-                          ? AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 180),
-                              switchInCurve: Curves.easeOut,
-                              switchOutCurve: Curves.easeIn,
-                              child: showAttach
-                                  ? _attachSuffixActions(l10n, theme, busy)
-                                  : const SizedBox.shrink(
-                                      key: ValueKey('attach-hidden'),
-                                    ),
-                            )
-                          : null,
                     ),
                     minLines: 1,
-                    maxLines: 4,
+                    maxLines: 6,
                     textInputAction: TextInputAction.send,
+                    inputFormatters: [_bodyFormatter],
                     enabled: webSafeTextFieldEnabled(
                       targetEnabled: !locked,
                       hasFocus: _composerFocus.hasFocus,
@@ -2048,6 +2050,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
                 ),
               ),
             ),
+            SizedBox(width: context.tt.tightGap),
             // Part of the field's tap region so tapping Send does not count
             // as a tap outside the composer (which would unfocus it).
             TextFieldTapRegion(
@@ -2058,8 +2061,12 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
                 enabled: onSend != null,
                 label: l10n.tooltipSendMessage,
                 onTap: onSend,
-                child: IconButton(
+                child: IconButton.filled(
                   key: TestIds.key(TestIds.roomMessageSend),
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size.square(kMinInteractiveDimension),
+                    shape: const CircleBorder(),
+                  ),
                   icon: const Icon(Icons.send_rounded),
                   tooltip: l10n.tooltipSendMessage,
                   onPressed: onSend,
@@ -2068,6 +2075,14 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
             ),
           ],
         ),
+        if (_bodyLength >= _counterThreshold)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              '$_bodyLength/$kMaxRoomMessageBodyLength',
+              style: TenturaText.labelSmall(context.tt.textMuted),
+            ),
+          ),
         if (pending?.failures.any(
               (failure) => failure.reason == RoomSendFailure.readOnly,
             ) ??

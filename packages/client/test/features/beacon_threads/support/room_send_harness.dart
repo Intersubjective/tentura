@@ -15,6 +15,7 @@ import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
 import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
@@ -319,8 +320,12 @@ final class RoomSendHarness {
   RoomCubit newRoom({
     String roomId = kRoomCubitFakeBeaconId,
     RoomCapabilities capabilities = const RoomCapabilities.request(),
+    String? threadItemId,
+    BeaconLobbyAccess? lobbyAccess,
   }) => RoomCubit(
     beaconId: roomId,
+    threadItemId: threadItemId,
+    lobbyAccess: lobbyAccess,
     capabilities: capabilities,
     coordinationItemRoomSync: CoordinationItemRoomSync(),
     presenceRepository: roomCubitFakePresenceRepository(),

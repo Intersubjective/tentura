@@ -12,6 +12,7 @@ final class RoomSend {
   RoomSend({
     required this.key,
     required this.message,
+    required this.submittedBody,
     required List<RoomPendingUpload> uploads,
     required List<CommittedMention> mentions,
     required this.quotedFactId,
@@ -21,6 +22,10 @@ final class RoomSend {
 
   final String key;
   final RoomMessage message;
+
+  /// Original body for the wire and draft restoration. The optimistic message
+  /// is trimmed, like the server message and its mention ranges.
+  final String submittedBody;
   final List<RoomPendingUpload> uploads;
   final List<CommittedMention> mentions;
   final String? quotedFactId;
