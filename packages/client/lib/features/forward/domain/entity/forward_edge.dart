@@ -20,6 +20,10 @@ abstract class ForwardEdge with _$ForwardEdge {
     @Default(false) bool recipientRejected,
     @Default('') String recipientRejectionMessage,
     DateTime? recipientReadAt,
+    DateTime? preapprovedAt,
+    DateTime? preapprovalConsumedAt,
+    DateTime? preapprovalRevokedAt,
+    @Default(false) bool recipientPreapproved,
 
     /// Set when the sender cancelled the forward (or a block cancelled it).
     /// A cancelled forward is history, not a deleted row: the sender's trail
@@ -30,4 +34,15 @@ abstract class ForwardEdge with _$ForwardEdge {
   const ForwardEdge._();
 
   bool get isCancelled => cancelledAt != null;
+
+  bool get hasPreapproval =>
+      !isCancelled &&
+      (recipientPreapproved ||
+          (preapprovedAt != null && preapprovalRevokedAt == null));
+
+  bool get canRevokePreapproval =>
+      !isCancelled &&
+      preapprovedAt != null &&
+      preapprovalConsumedAt == null &&
+      preapprovalRevokedAt == null;
 }

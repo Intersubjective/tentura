@@ -20,6 +20,53 @@ const _english = Locale('en');
 const _scopeList = [retainedScope, removableScope];
 
 void main() {
+  // The spec requires a localized live count but does not quote its copy.
+  // Pin the proposed singular and plural strings, not just a number or stem.
+  for (final (locale, activeCopy, revokedCopy) in const [
+    (_english, '3 live pre-approvals', '1 live pre-approval'),
+    (
+      _ru,
+      '3 действующих предварительных одобрения',
+      '1 действующее предварительное одобрение',
+    ),
+  ]) {
+    accessWidgetTest(
+      'active and revoked assistant tiles show their own live pre-approval counts (${locale.languageCode})',
+      (tester, app) async {
+        const previous = 'Previous assistant';
+        await _openList(tester, app, [
+          assistantGrant(preapprovalCount: 3),
+          assistantGrant(
+            id: '60e1679e-4e15-4f82-aab6-c720109efabf',
+            name: previous,
+            revoked: true,
+            preapprovalCount: 1,
+          ),
+        ], locale: locale);
+        expect(app.server.reads, greaterThan(0));
+        await tapAccessControl(
+          tester,
+          find.text(lookupL10n(locale).assistantGrantRevoked),
+        );
+        for (final (name, copy) in [
+          (_assistant, activeCopy),
+          (previous, revokedCopy),
+        ]) {
+          final tile = _tile(name);
+          expect(tile, findsOneWidget);
+          expect(
+            find.descendant(
+              of: tile,
+              matching: find.text(copy, findRichText: true),
+            ),
+            findsOneWidget,
+            reason: '$name should show its own live count in localized copy',
+          );
+        }
+      },
+    );
+  }
+
   accessWidgetTest('switching off a scope sends only the remaining scope', (
     tester,
     app,

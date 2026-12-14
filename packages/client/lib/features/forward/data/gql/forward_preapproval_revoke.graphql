@@ -1,0 +1,3 @@
+mutation ForwardPreapprovalRevoke($id: String!) {
+  beaconForwardPreapprovalRevoke(id: $id)
+}

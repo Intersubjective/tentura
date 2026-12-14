@@ -42,5 +42,6 @@ abstract class AgentGrant with _$AgentGrant {
     required AgentGrantPolicy policy,
     required DateTime? lastUsedAt,
     required bool revoked,
+    @Default(0) int preapprovalCount,
   }) = _AgentGrant;
 }

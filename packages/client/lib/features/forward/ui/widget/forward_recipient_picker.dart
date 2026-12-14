@@ -67,6 +67,7 @@ class ForwardRecipientPicker extends StatefulWidget {
     this.copyProfile,
     this.debugOnRowBuild,
     this.header,
+    this.showPreapproval = false,
     super.key,
   });
 
@@ -117,6 +118,8 @@ class ForwardRecipientPicker extends StatefulWidget {
 
   /// Optional block above the search field and recipient list (Post composer).
   final Widget? header;
+
+  final bool showPreapproval;
 
   /// «Your connections» header (#440).
   static const directSectionKey = Key('ForwardRecipientPicker.directSection');
@@ -718,6 +721,7 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
               prev.band != next.band ||
               prev.status != next.status ||
               prev.viewerIsAuthor != next.viewerIsAuthor ||
+              prev.preapprove != next.preapprove ||
               prev.targetProfile != next.targetProfile ||
               prev.tagMembers != next.tagMembers ||
               !const DeepCollectionEquality().equals(
@@ -913,6 +917,15 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                           child: CustomScrollView(
                             controller: _scrollController,
                             slivers: [
+                              if (widget.showPreapproval && cubit.canPreapprove)
+                                SliverToBoxAdapter(
+                                  child: CheckboxListTile(
+                                    title: Text(l10n.forwardPreapproveOption),
+                                    value: state.preapprove,
+                                    onChanged: (value) =>
+                                        cubit.setPreapprove(value ?? false),
+                                  ),
+                                ),
                               if (widget.header case final header?)
                                 SliverToBoxAdapter(child: header),
                               if (_inviteEnabled(context, state))

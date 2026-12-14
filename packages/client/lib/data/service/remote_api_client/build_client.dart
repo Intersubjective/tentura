@@ -376,6 +376,7 @@ class _V2RoutingLink extends Link {
     'EmailSendTest',
     'UserRecalculateBookkeeping',
     'ForwardBeacon',
+    'ForwardPreapprovalRevoke',
     'ConfirmOfferedRequestForward',
     'PhantomForwardCancel',
     'ForwardCandidatesFetch',

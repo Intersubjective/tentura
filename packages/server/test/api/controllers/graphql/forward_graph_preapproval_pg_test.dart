@@ -32,7 +32,7 @@ Future<void> main() => registerGrantTests('graph_preapproval', (fixture) {
       final result = await api.graphqlSuccess(jwt, '''
 {
   beaconForwardGraph(id: "${share.id}") {
-    edges { recipientId preapprovedAt preapprovalConsumedAt preapprovalRevokedAt }
+    edges { recipientId preapprovedAt preapprovalConsumedAt preapprovalRevokedAt recipientPreapproved }
   }
 }
 ''', 'beaconForwardGraph');
@@ -47,13 +47,18 @@ Future<void> main() => registerGrantTests('graph_preapproval', (fixture) {
       return byUser;
     }
 
-    void expectHidden(Map<String, Map<String, Object?>> edges) {
+    void expectHidden(
+      Map<String, Map<String, Object?>> edges, {
+      String? viewer,
+      bool approved = false,
+    }) {
       for (final user in visibleRecipients) {
         expect(edges[user], {
           'recipientId': user,
           'preapprovedAt': null,
           'preapprovalConsumedAt': null,
           'preapprovalRevokedAt': null,
+          'recipientPreapproved': user == viewer ? approved : null,
         });
       }
     }
@@ -96,8 +101,12 @@ WHERE beacon_id = @id AND recipient_id IN (@live, @consumed, @revoked)
       } else {
         expect(edge, containsPair('preapprovalRevokedAt', isNull));
       }
-      expectHidden(await graph(await api.humanJwt(user: user)));
+      expectHidden(
+        await graph(await api.humanJwt(user: user)),
+        viewer: user,
+        approved: user != revoked,
+      );
     }
-    expectHidden(await graph(forwarderJwt));
+    expectHidden(await graph(forwarderJwt), viewer: forwarder);
   });
 });

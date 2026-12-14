@@ -122,6 +122,9 @@ final class BeaconForwardGraphCase extends UseCaseBase {
             // Read and «can't make it» states are private to the author and
             // the sender of that edge.
             isAuthor: currentUserId == authorId,
+            isAuthorShareRecipient:
+                currentUserId == e.edge.recipientId &&
+                e.edge.senderId == authorId,
             showPrivate:
                 currentUserId == authorId || currentUserId == e.edge.senderId,
           ),
@@ -156,6 +159,7 @@ final class BeaconForwardGraphCase extends UseCaseBase {
     ForwardTreeEdge e, {
     required bool forwardedOn,
     required bool isAuthor,
+    required bool isAuthorShareRecipient,
     required bool showPrivate,
   }) => ForwardTreeEdgeResult(
     id: e.edge.id,
@@ -172,6 +176,9 @@ final class BeaconForwardGraphCase extends UseCaseBase {
     preapprovedAt: isAuthor ? e.preapprovedAt : null,
     preapprovalConsumedAt: isAuthor ? e.preapprovalConsumedAt : null,
     preapprovalRevokedAt: isAuthor ? e.preapprovalRevokedAt : null,
+    recipientPreapproved: isAuthorShareRecipient
+        ? e.preapprovedAt != null && e.preapprovalRevokedAt == null
+        : null,
     readAt: showPrivate ? e.edge.recipientReadAt : null,
     declinedInvite: showPrivate ? e.recipientDeclined : null,
   );

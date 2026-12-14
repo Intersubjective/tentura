@@ -645,7 +645,7 @@ BeaconThreadsCase buildTestBeaconThreadsCaseForView(
 );
 
 BeaconViewCase buildTestBeaconViewCase({
-  FakeBeaconViewForwardRepository? forward,
+  ForwardRepository? forward,
   RoomReadWatermarkStore? watermarkStore,
   BeaconRepository? beaconRepo,
   ClosureRepository? closureRepo,

@@ -64,6 +64,7 @@ Map<String, dynamic> forwardGraphEdgeToGqlMap(ForwardGraphEdgeResult dto) => {
         ?.toUtc()
         .toIso8601String(),
     'declinedInvite': tree.declinedInvite,
+    'recipientPreapproved': tree.recipientPreapproved,
   },
 };
 

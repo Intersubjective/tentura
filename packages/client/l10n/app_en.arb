@@ -2236,6 +2236,16 @@
   "assistantGrantUnnamed": "Unnamed assistant",
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",
+  "forwardPreapproveOption": "Let them in when they offer help",
+  "forwardPreapproved": "Pre-approved",
+  "forwardPreapprovalRevoke": "Revoke pre-approval",
+  "assistantGrantPreapprovalCount": "{count, plural, one{{count} live pre-approval} other{{count} live pre-approvals}}",
+  "@assistantGrantPreapprovalCount": {
+    "description": "Number of live pre-approvals a connected assistant set",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "assistantGrantRevoked": "Revoked",
   "assistantGrantPermissions": "Permissions",
   "assistantGrantConfirmation": "Confirmation",

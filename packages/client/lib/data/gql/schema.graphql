@@ -3837,6 +3837,7 @@ type v2_AgentGrant {
   lastUsedAt: String
   revoked: Boolean!
   revokedAt: String
+  preapprovalCount: Int!
 }
 
 type v2_AgentGrantPolicy {
@@ -3909,7 +3910,8 @@ type mutation_root {
   beaconDeleteById(id: String!): Boolean!
   beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!
   beaconFork(copyPlan: Boolean, factIds: [String!], id: String!, planStepTimes: [v2_PlanStepTimeInput!]): v2_Beacon!
-  beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+  beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, preapprove: Boolean, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+  beaconForwardPreapprovalRevoke(id: String!): Boolean!
   beaconForwardCancel(id: String!): Boolean!
   beaconForwardMarkRead(id: String!): Boolean!
   beaconForwardUpdate(id: String!, note: String, reasons: [String!]): Boolean!
@@ -8805,6 +8807,10 @@ type v2_ForwardGraphEdge {
   offerStatus: v2_ForwardRecipientOfferStatus
   parentEdgeId: String
   readAt: String
+  preapprovedAt: String
+  preapprovalConsumedAt: String
+  preapprovalRevokedAt: String
+  recipientPreapproved: Boolean
   recipient: v2_HelpPathNode
   recipientId: String!
   sender: v2_HelpPathNode

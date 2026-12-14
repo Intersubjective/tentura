@@ -8,6 +8,7 @@ import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
@@ -21,7 +22,11 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/remote_wire_harness.dart';
+import '../../support/test_forward_case.dart';
+import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'support/forward_preapproval_test_support.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -172,6 +177,93 @@ ForwardCubit _forwardCubitWithBeacon({
 }
 
 void main() {
+  group('Request share pre-approval', () {
+    testWidgets('only the author sees the option in English', (tester) async {
+      final label = find.text(preapprovalLabelEn);
+      await pumpPreapprovalForwardScreen(tester, viewer: preapprovalViewer);
+      expect(find.byType(ForwardBeaconScreen), findsOneWidget);
+      expect(find.text('Ира'), findsOneWidget);
+      expect(label, findsNothing);
+      // Recipient selectors are still available but are not the batch option.
+      final recipientSelectors = preapprovalRecipients
+          .map(TestIds.forwardRecipientCheckbox)
+          .toSet();
+      final batchCheckbox = find.descendant(
+        of: find.byType(ForwardBeaconScreen),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Checkbox ||
+              widget is CheckboxListTile ||
+              (widget is Semantics &&
+                  widget.properties.checked != null &&
+                  !recipientSelectors.contains(widget.properties.identifier)),
+        ),
+      );
+      expect(batchCheckbox, findsNothing);
+
+      await pumpPreapprovalForwardScreen(tester);
+      expect(label, findsOneWidget);
+      expect(batchCheckbox, findsWidgets);
+    });
+
+    testWidgets('the author sees the formal Russian label', (tester) async {
+      await pumpPreapprovalForwardScreen(tester, locale: const Locale('ru'));
+      expect(find.text(preapprovalLabelRu), findsOneWidget);
+    });
+
+    for (final checked in [true, false]) {
+      testWidgets(
+        checked
+            ? 'checking the option pre-approves the whole share batch'
+            : 'the option starts unchecked and an ordinary batch does not pre-approve anyone',
+        (tester) async {
+          final sent = <WireSent>[];
+          await withRemoteWire(preapprovalShareResponses, sent, (remote) async {
+            final realtime = buildTestRealtimeSync();
+            addTearDown(realtime.port.dispose);
+            final repo = ForwardRepository(
+              remote,
+              UnusedBeaconRepository(),
+              realtime.port,
+            );
+            addTearDown(repo.dispose);
+            await pumpPreapprovalForwardScreen(
+              tester,
+              forwardCase: buildTestForwardCase(
+                repo,
+                accountId: preapprovalAuthor.id,
+              ),
+            );
+            final label = find.text(preapprovalLabelEn);
+            final initial = preapprovalCheckboxValue(tester, label);
+            if (checked) {
+              await checkPreapprovalOption(tester, label);
+            }
+            await sendPreapprovalBatch(tester);
+            final shares = sent.where(
+              (r) => r.operationName == 'ForwardBeacon',
+            );
+            expect(shares, hasLength(1));
+            final variables = shares.single.variables;
+            expect(
+              variables['recipientIds'],
+              unorderedEquals(preapprovalRecipients),
+            );
+            expect(
+              variables['preapprove'],
+              checked ? isTrue : isIn([false, null]),
+            );
+            expect(
+              initial,
+              isFalse,
+              reason: 'The checkbox defaults to unchecked',
+            );
+          });
+        },
+      );
+    }
+  });
+
   for (final language in ['en', 'ru']) {
     testWidgets(
       'forward context date copy shows both endpoints without a year ($language)',

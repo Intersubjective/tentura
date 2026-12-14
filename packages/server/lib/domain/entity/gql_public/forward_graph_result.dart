@@ -46,6 +46,7 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
     this.preapprovedAt,
     this.preapprovalConsumedAt,
     this.preapprovalRevokedAt,
+    this.recipientPreapproved,
   });
 
   final DateTime createdAt;
@@ -60,6 +61,9 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
   final DateTime? preapprovedAt;
   final DateTime? preapprovalConsumedAt;
   final DateTime? preapprovalRevokedAt;
+
+  /// A recipient can see the mark on their own share, not audit timestamps.
+  final bool? recipientPreapproved;
 }
 
 /// Result of `beaconForwardGraph` / `beaconHelpOffererForwardPath`
