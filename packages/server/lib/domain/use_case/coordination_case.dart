@@ -1132,6 +1132,7 @@ final class CoordinationCase extends UseCaseBase {
     required String beaconId,
     required String authorUserId,
     required int status,
+    bool authorOpenOnly = false,
   }) async {
     await _ensureAuthorOrSteward(beaconId: beaconId, userId: authorUserId);
     final target = coordinationTargetStatus(status);
@@ -1147,6 +1148,16 @@ final class CoordinationCase extends UseCaseBase {
         beaconId: beaconId,
         userId: authorUserId,
         fn: (beacon) async {
+          // An author-only help toggle must never reopen a Request that
+          // entered review while this writer was waiting for the lock.
+          if (authorOpenOnly &&
+              (beacon.author.id != authorUserId ||
+                  !beacon.status.isOpenFamily)) {
+            throw HelpOfferCoordinationException(
+              coordinationCode:
+                  HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
+            );
+          }
           if (beacon.status == BeaconStatus.reviewOpen) {
             // #366: Open leaves the final check through Reopen, so it needs
             // the closure case; Enough help stays refused.

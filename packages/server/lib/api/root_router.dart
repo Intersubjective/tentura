@@ -40,6 +40,7 @@ import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
@@ -95,6 +96,7 @@ import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
 import 'controllers/mcp/mcp_profile_update.dart';
+import 'controllers/mcp/mcp_request_writes.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
 import 'controllers/mcp/mcp_field_arrange.dart';
@@ -548,6 +550,13 @@ class RootRouter {
       secret: _env.privateKey.seed,
     );
     late final operations = AgentOperationRepository(GetIt.I<TenturaDb>());
+    late final requestWrites = McpRequestWrites(
+      GetIt.I<BeaconCase>(),
+      GetIt.I<CoordinationCase>(),
+      GetIt.I<BeaconRepositoryPort>(),
+      operations,
+      GetIt.I<MutatingUnitOfWorkPort>(),
+    );
     late final mcp = McpStubController(
       resource: _mcpResource,
       publicOrigin: publicOrigin,
@@ -574,6 +583,7 @@ class RootRouter {
             GetIt.I.maybeGet<GuardedFetcher>() ?? GuardedFetcher(),
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
+          ...requestWrites.tools,
           mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
           mcpTiesSetName: mcpTiesSet(GetIt.I<PhantomTieCase>(), operations),
           ...mcpFieldWrites(GetIt.I<FieldArrangeCase>(), operations),
@@ -592,6 +602,7 @@ class RootRouter {
         AgentBudgetRepository(GetIt.I<TenturaDb>()),
         _env.privateKey.seed,
         ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
+        requests: requestWrites,
         exfiltration: AgentExfiltrationPolicy(
           AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
           _env.contactMatchKeyRing,
