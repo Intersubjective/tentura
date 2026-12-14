@@ -173,11 +173,15 @@ final class McpToolCall {
         return _result({'code': 'invalid_withdraw_reason'}, error: true);
       }
     }
-    if (name == mcpRequestPublishName) {
+    if (McpRequestWrites.requiresAuthor(name)) {
       final requests = _requests;
       if (requests == null) throw StateError('Request tools unavailable');
       try {
-        business = await requests.publication(principal.userId, business);
+        business = await requests.prepareAuthoredWrite(
+          name,
+          principal,
+          business,
+        );
       } on McpPrivateWriteRefusal catch (refusal) {
         return _result(refusal.output, error: true);
       }

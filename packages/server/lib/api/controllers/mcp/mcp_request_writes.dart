@@ -2,6 +2,7 @@ import 'package:tentura_root/consts.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
+import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -11,6 +12,7 @@ import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
+import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
@@ -19,9 +21,16 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
-const mcpRequestPublishName = 'tentura_request_publish';
+const _publishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
 const mcpOfferWithdrawName = 'tentura_offer_withdraw';
+const _accept = 'tentura_offer_accept';
+const _decline = 'tentura_offer_decline';
+const _admissionTools = {
+  _accept: 'Accept a help offer or keep a backup on standby',
+  _decline: 'Decline a help offer with a reason',
+  'tentura_member_remove': 'Remove a member from the Request with a reason',
+};
 const _string = {'type': 'string'};
 const _outward = {
   'operation_id': _string,
@@ -50,6 +59,9 @@ const _draftFields = {
   },
   'primary_need': {'enum': kCapabilitySlugOrder},
 };
+const _admissionDenied = McpPrivateWriteRefusal({
+  'code': 'admission_not_allowed',
+});
 const _unavailable = McpPrivateWriteRefusal({'code': 'request_unavailable'});
 typedef _Json = Map<String, Object?>;
 
@@ -63,6 +75,7 @@ final class McpRequestWrites {
     this._operations,
     this._work,
     this._copiedFactTextsForPublication,
+    this._familiarity,
   );
 
   final BeaconCase _beacons;
@@ -73,6 +86,7 @@ final class McpRequestWrites {
   final AgentOperationPort _operations;
   final MutatingUnitOfWorkPort _work;
   final Future<List<String>> Function(String) _copiedFactTextsForPublication;
+  final CandidateFamiliarityCase _familiarity;
 
   Map<String, McpPrincipalTool> get tools => {
     _draft: _tool(
@@ -82,7 +96,7 @@ final class McpRequestWrites {
       _saveDraft,
       outward: false,
     ),
-    mcpRequestPublishName: _tool(
+    _publishName: _tool(
       'Publish my Request draft',
       _outward,
       const ['request_id'],
@@ -117,6 +131,8 @@ final class McpRequestWrites {
         }
       },
     ),
+    for (final MapEntry(key: name, value: title) in _admissionTools.entries)
+      name: _admissionTool(name, title),
     'tentura_offer_help': _responseTool(
       'Offer help on a Request',
       fields: const {'message': _string},
@@ -203,11 +219,12 @@ final class McpRequestWrites {
     _Json fields,
     List<String> requiredFields,
     Future<_Json> Function(AuthenticatedAgent, _Json) invoke, {
+    String scope = 'requests.write',
     bool outward = true,
     bool destructive = false,
   }) => (
     title: title,
-    requiredScopes: const ['requests.write'],
+    requiredScopes: [scope],
     readOnlyHint: false,
     openWorldHint: outward,
     destructiveHint: destructive,
@@ -225,6 +242,8 @@ final class McpRequestWrites {
     invoke: (agent, args) async {
       try {
         return await invoke(agent, args);
+      } on UnauthorizedException {
+        throw _unavailable;
       } on IdNotFoundException {
         throw _unavailable;
       } on BeaconNotRequestException {
@@ -237,22 +256,52 @@ final class McpRequestWrites {
     },
   );
 
-  // Publish takes only an ID. Bind the privacy scan and confirmation hash to
-  // the actual text, never to a caller-supplied copy of it.
-  Future<Map<String, Object?>> publication(
-    String owner,
+  static bool requiresAuthor(String name) =>
+      name == _publishName || _admissionTools.containsKey(name);
+
+  // Check before confirmation and again on the confirmed call. The app allows
+  // stewards to decide on offers, but the agent may only act for the author.
+  Future<Map<String, Object?>> prepareAuthoredWrite(
+    String name,
+    AgentPrincipal principal,
     Map<String, Object?> args,
   ) async {
     final id = args['request_id'];
-    if (id is! String || args.length != 1) {
-      throw const FormatException('Expected request_id');
+    if (id is! String) throw const FormatException('Expected request_id');
+    if (name == _publishName) {
+      if (args.length != 1) throw const FormatException('Expected request_id');
+    } else {
+      if (principal.policy.admissionMode == AgentAdmissionMode.off) {
+        throw _admissionDenied;
+      }
+      if (args['user_id'] is! String) {
+        throw const FormatException('Expected user_id');
+      }
+      if (name == _accept) {
+        if (args.length != 2 &&
+            (args.length != 3 || args['standby'] is! bool)) {
+          throw const FormatException('Expected optional standby flag');
+        }
+      } else {
+        final reason = args['reason'];
+        if (args.length != 3 ||
+            reason is! String ||
+            reason.trim().isEmpty ||
+            reason.length > CoordinationCase.maxReasonLength) {
+          throw const FormatException('Invalid admission reason');
+        }
+      }
     }
     try {
       final request = await _repository.getBeaconById(
         beaconId: id,
-        filterByUserId: owner,
+        filterByUserId: principal.userId,
       );
       if (request.kind != BeaconKind.request) throw _unavailable;
+      if (name != _publishName) return args;
+
+      // Publish takes only an ID. Bind the privacy scan and confirmation hash
+      // to the actual text, never to a caller-supplied copy of it.
       final copiedFactTexts = await _copiedFactTextsForPublication(id);
       return {
         'request_id': id,
@@ -263,6 +312,62 @@ final class McpRequestWrites {
     } on IdNotFoundException {
       throw _unavailable;
     }
+  }
+
+  McpPrincipalTool _admissionTool(String name, String title) {
+    final negative = name != _accept;
+    return _tool(
+      title,
+      {
+        ..._outward,
+        'user_id': _string,
+        if (negative)
+          'reason': const {
+            'type': 'string',
+            'minLength': 1,
+            'maxLength': CoordinationCase.maxReasonLength,
+          }
+        else
+          'standby': const {'type': 'boolean'},
+      },
+      ['request_id', 'user_id', if (negative) 'reason'],
+      (agent, args) async {
+        final owner = agent.principal.userId;
+        final id = args['request_id'];
+        final user = args['user_id'];
+        if (id is! String || user is! String) {
+          throw const FormatException('Expected request_id and user_id');
+        }
+        if (negative) {
+          final reason = args['reason'];
+          if (reason is! String) throw const FormatException('Expected reason');
+          final decide = name == _decline
+              ? _coordination.declineHelpOffer
+              : _coordination.removeFromRoom;
+          await decide(
+            beaconId: id,
+            offerUserId: user,
+            actorUserId: owner,
+            reason: reason,
+          );
+        } else {
+          if (agent.principal.policy.admissionMode ==
+              AgentAdmissionMode.knownOnly) {
+            final candidate = await _familiarity.assess(owner, id, user);
+            if (candidate?.familiarity != CandidateFamiliarity.known) {
+              throw _admissionDenied;
+            }
+          }
+          final respond = args['standby'] == true
+              ? _coordination.keepHelpOfferAsStandby
+              : _coordination.acceptHelpOffer;
+          await respond(beaconId: id, offerUserId: user, actorUserId: owner);
+        }
+        return {'request_id': id};
+      },
+      scope: 'admission.write',
+      destructive: negative,
+    );
   }
 
   Future<_Json> _publish(AuthenticatedAgent agent, _Json args) async {

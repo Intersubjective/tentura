@@ -305,6 +305,8 @@ final class CoordinationCase extends UseCaseBase {
     return out;
   }
 
+  static const maxReasonLength = 500;
+
   String _validateReason(String reason) {
     final trimmed = reason.trim();
     if (trimmed.isEmpty) {
@@ -312,7 +314,7 @@ final class CoordinationCase extends UseCaseBase {
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonRequired,
       );
     }
-    if (trimmed.length > 500) {
+    if (trimmed.length > maxReasonLength) {
       throw HelpOfferCoordinationException(
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonTooLong,
       );

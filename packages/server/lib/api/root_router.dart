@@ -535,6 +535,12 @@ class RootRouter {
     late final candidates = CandidateFamiliarityRepository(
       GetIt.I<TenturaDb>(),
     );
+    late final familiarity = CandidateFamiliarityCase(
+      candidates.read,
+      GetIt.I<BeaconHelpOffererForwardPathCase>(),
+      GetIt.I<PersonNoteCase>(),
+      GetIt.I<PeopleTagsCase>(),
+    );
     late final peopleReads = McpPeopleReads(
       field: GetIt.I<ConstellationFieldCase>(),
       tags: GetIt.I<PeopleTagsCase>(),
@@ -545,12 +551,7 @@ class RootRouter {
       attention: GetIt.I<AttentionQueryPort>(),
       contactChecksToday: peopleReadRepository.contactChecksToday,
       voteToward: peopleReadRepository.voteToward,
-      candidateFamiliarity: CandidateFamiliarityCase(
-        candidates.read,
-        GetIt.I<BeaconHelpOffererForwardPathCase>(),
-        GetIt.I<PersonNoteCase>(),
-        GetIt.I<PeopleTagsCase>(),
-      ),
+      candidateFamiliarity: familiarity,
       beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
       room: GetIt.I<BeaconRoomCase>(),
       coordination: GetIt.I<CoordinationCase>(),
@@ -567,6 +568,7 @@ class RootRouter {
       operations,
       GetIt.I<MutatingUnitOfWorkPort>(),
       BeaconRepository(GetIt.I<TenturaDb>()).copiedFactTextsForPublication,
+      familiarity,
     );
     late final mcp = McpStubController(
       resource: _mcpResource,
