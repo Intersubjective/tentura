@@ -10,10 +10,12 @@ import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../beacon_lobby/fake_lobby_port.dart';
+import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
 
 const _phone = Size(390, 844);
@@ -106,6 +108,8 @@ void main() {
           (tester) async {
             await _openRequest(tester, size: size, brightness: brightness);
             expect(tester.takeException(), isNull);
+            expect(_inShowcase(requestDetailHeader), findsOneWidget);
+            expect(find.byType(BeaconSurfaceTabs), findsNothing);
             _expectOutsiderActions(l10n);
           },
         );

@@ -23,7 +23,8 @@ import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart';
-import 'beacon_detail_header_finders.dart' show requestDetailHeader;
+import 'beacon_detail_header_finders.dart'
+    show expectRequestTabs, requestDetailHeader;
 import 'beacon_view_screen_harness.dart';
 
 final _completedAt = DateTime(2026, 6, 30, 1, 11);
@@ -191,7 +192,9 @@ void main() {
         (tester) async {
           await _pumpRequest(tester, size: size, brightness: brightness);
           expect(_overview, findsOneWidget);
-          expect(_in(_overview, find.byType(FilledButton)), findsNothing);
+          expect(requestDetailHeader, findsOneWidget);
+          expectRequestTabs(split: size == _desktop);
+          expect(_in(_overview, find.bySubtype<FilledButton>()), findsNothing);
           expect(_in(_overview, find.text(en.labelForward)), findsNothing);
           expect(_outcome, findsOneWidget);
           expect(

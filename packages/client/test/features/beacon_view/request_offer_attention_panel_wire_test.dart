@@ -22,6 +22,7 @@ import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/message/help_offer_messages.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/util/beacon_accordion_sections.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/help_offer_tile.dart';
@@ -35,12 +36,15 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/filled_button_emphasis.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/room_body_harness.dart';
+import 'beacon_detail_header_finders.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
 import 'request_offer_attention_panel_finders.dart';
@@ -68,6 +72,7 @@ class RequestOfferWire {
   RequestOfferWire({
     this.status = BeaconStatus.open,
     this.backup = false,
+    this.hasOffer = true,
     this.baton = false,
     this.asSteward = false,
     this.failFirstDecline = false,
@@ -76,6 +81,7 @@ class RequestOfferWire {
 
   final BeaconStatus status;
   final bool backup;
+  final bool hasOffer;
   final bool baton;
   final bool asSteward;
   final bool failFirstDecline;
@@ -204,9 +210,9 @@ class RequestOfferWire {
             'active_help_offers': <Object>[],
             'participant_help_offers': <Object>[],
             'admitted_helpers': _helperRows,
-            'help_offers_aggregate': _count(baton ? 0 : 1),
+            'help_offers_aggregate': _count(!hasOffer || baton ? 0 : 1),
             'unanswered_help_offers': _count(
-              !_pending || backup || baton ? 0 : 1,
+              !hasOffer || !_pending || backup || baton ? 0 : 1,
             ),
             'admitted_helpers_aggregate': _count(_admitted ? 1 : 0),
           },
@@ -231,7 +237,7 @@ class RequestOfferWire {
         return {
           '__typename': 'query_root',
           'helpOffersWithCoordination': [
-            if (!baton)
+            if (hasOffer && !baton)
               {
                 '__typename': 'v2_HelpOfferWithCoordinationRow',
                 'beaconId': _requestId,
@@ -393,6 +399,8 @@ Future<void> withRequestOfferWire(
   RoomMessage? discussionMessage,
   Locale locale = const Locale('en'),
   Size size = kBeaconViewHarnessCompact,
+  Brightness brightness = Brightness.light,
+  TextScaler textScaler = TextScaler.noScaling,
 }) => withRemoteWire(
   const {},
   wire.sent,
@@ -487,6 +495,8 @@ Future<void> withRequestOfferWire(
         tester,
         size: size,
         locale: locale,
+        brightness: brightness,
+        textScaler: textScaler,
         beaconState: cubit.state,
         beaconViewCubit: cubit,
         threadsState: beaconViewHarnessThreadsState(authorId: wire.viewer.id),
@@ -622,7 +632,101 @@ Future<void> _waitForDeclinedRead(
       'A new server read should show the offer declined with the submitted reason',
 );
 
+// A tonal button has the same widget type as a filled primary action.
+void _expectPrimaryAction(WidgetTester tester, Finder surface, String label) {
+  final buttons = inside(surface, find.bySubtype<FilledButton>());
+  final primary = tester.elementList(buttons).where((element) {
+    final button = element.widget;
+    if (button is! FilledButton || !button.enabled) return false;
+    const tonal = FilledButton.tonal(onPressed: null, child: SizedBox());
+    return filledButtonEmphasis(button, element) !=
+        filledButtonEmphasis(tonal, element);
+  });
+  expect(primary, hasLength(1));
+  expect(
+    inside(find.byWidget(primary.single.widget), find.text(label)),
+    findsOneWidget,
+  );
+}
+
 void main() {
+  group('Request structural sweep', () {
+    setUpAll(loadBundledBodyFont);
+    for (final (size, locale, scale, split) in [
+      (kBeaconViewHarnessCompact, const Locale('en'), 1.0, false),
+      (const Size(1440, 900), const Locale('en'), 1.0, true),
+      (kPhoneSurface, const Locale('ru'), 1.3, false),
+    ]) {
+      for (final brightness in Brightness.values) {
+        for (final pending in [true, false]) {
+          testWidgets(
+            '${size.width.toInt()}px ${locale.languageCode} '
+            '${brightness.name}: ${pending ? 'pending offer and People' : 'open without offers'}',
+            (tester) async {
+              tester.view
+                ..devicePixelRatio = 1
+                ..physicalSize = size;
+              addTearDown(tester.view.reset);
+              final l10n = lookupL10n(locale);
+              await withRequestOfferWire(
+                tester,
+                RequestOfferWire(hasOffer: pending),
+                (cubit, _) async {
+                  expect(cubit.state.helpOffers, hasLength(pending ? 1 : 0));
+                  expect(tester.takeException(), isNull);
+                  expect(requestDetailHeader, findsOneWidget);
+                  expectRequestTabs(split: split);
+                  final overview = find.byType(BeaconNowSurface);
+                  final label = pending
+                      ? l10n.helpOfferAdmissionAccept
+                      : l10n.labelForward;
+                  final action = overviewButton(label, enabled: true);
+                  if (action.evaluate().isEmpty) {
+                    await tester.scrollUntilVisible(
+                      action,
+                      120,
+                      scrollable: inside(
+                        overview,
+                        find.byType(Scrollable),
+                      ).first,
+                    );
+                    await tester.pumpAndSettle();
+                  }
+                  _expectPrimaryAction(tester, overview, label);
+                  expect(tester.takeException(), isNull);
+                  if (!pending) return;
+
+                  await tester.tap(
+                    find.byKey(TestIds.key(TestIds.beaconTabPeople)),
+                  );
+                  await tester.pumpAndSettle();
+                  final people = find.byType(BeaconPeopleTabBody);
+                  expect(people, findsOneWidget);
+                  expect(requestDetailHeader, findsOneWidget);
+                  expectRequestTabs(split: split);
+                  expect(
+                    inside(people, find.byType(HelpOfferTile)),
+                    findsOneWidget,
+                  );
+                  _expectPrimaryAction(
+                    tester,
+                    people,
+                    l10n.helpOfferAdmissionAccept,
+                  );
+                  expect(tester.takeException(), isNull);
+                },
+                size: size,
+                locale: locale,
+                brightness: brightness,
+                textScaler: TextScaler.linear(scale),
+              );
+            },
+          );
+        }
+      }
+    }
+  });
+
   tearDown(unregisterBeaconViewHarnessGetIt);
 
   testWidgets(

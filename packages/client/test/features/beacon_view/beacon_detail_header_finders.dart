@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 
 Finder get requestDetailHeader => find.byType(BeaconDetailHeader);
@@ -32,5 +34,17 @@ void expectNoAppBarTitleText(WidgetTester tester) {
     text.where((element) => !initials.contains(element)),
     isEmpty,
     reason: 'The Request toolbar must not display any title text.',
+  );
+}
+
+void expectRequestTabs({required bool split}) {
+  final tabs = find.byType(BeaconSurfaceTabs);
+  expect(tabs, findsOneWidget);
+  for (final id in [TestIds.beaconTabNow, TestIds.beaconTabPeople]) {
+    expect(inside(tabs, find.byKey(TestIds.key(id))), findsOneWidget);
+  }
+  expect(
+    inside(tabs, find.byKey(TestIds.key(TestIds.beaconTabRoom))),
+    split ? findsNothing : findsOneWidget,
   );
 }
