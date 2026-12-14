@@ -52,10 +52,14 @@ import 'for_you_empty_state.dart';
 
 /// Activity redesign body: pinned offers, then activity-surface stream (§5).
 class ActivityStreamView extends StatefulWidget {
-  const ActivityStreamView({this.scrollController, this.pageTitle, super.key});
+  const ActivityStreamView({
+    this.scrollController,
+    this.pageTitleKey,
+    super.key,
+  });
 
   final ScrollController? scrollController;
-  final Widget? pageTitle;
+  final GlobalKey? pageTitleKey;
 
   /// One bounded offer card height (UNIT 15); scroll past → held-back live arrivals.
   static const scrolledAwayThreshold = 180.0;
@@ -384,7 +388,7 @@ class _ActivityStreamViewState extends State<ActivityStreamView>
                   children: [
                     _ActivityStreamScrollBody(
                       scrollController: _scrollController,
-                      pageTitle: widget.pageTitle,
+                      pageTitleKey: widget.pageTitleKey,
                       offersState: offersState,
                       streamState: streamState,
                       onRefresh: _refreshBoth,
@@ -468,7 +472,7 @@ class _ActivityNewItemsPill extends StatelessWidget {
 class _ActivityStreamScrollBody extends StatelessWidget {
   const _ActivityStreamScrollBody({
     required this.scrollController,
-    required this.pageTitle,
+    required this.pageTitleKey,
     required this.offersState,
     required this.streamState,
     required this.onRefresh,
@@ -480,7 +484,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
   });
 
   final ScrollController scrollController;
-  final Widget? pageTitle;
+  final GlobalKey? pageTitleKey;
   final ActivityOffersState offersState;
   final UpdatesFeedState streamState;
   final Future<void> Function() onRefresh;
@@ -532,18 +536,37 @@ class _ActivityStreamScrollBody extends StatelessWidget {
       collapsedInvitePrompt: placement.collapsedCount >= 3,
     );
 
+    final forYouCount = activityForYouHeaderCount(
+      offersState: offersState,
+      visiblePinnedCount: visiblePinnedCount,
+    );
+    final headingInset = EdgeInsetsDirectional.symmetric(
+      horizontal: tt.listRowPadding.left,
+    );
     final slivers = <Widget>[
-      ?pageTitle,
+      if (pageTitleKey case final key?)
+        SliverPadding(
+          padding: headingInset,
+          sliver: TenturaPageTitle.sliver(
+            key: key,
+            title: l10n.inbox,
+            subtitle: switch ([
+              if (forYouCount != null) l10n.activitySubtitleForYou(forYouCount),
+              if (entries.isNotEmpty)
+                l10n.activitySubtitleUpdates(entries.length),
+            ]) {
+              [] => null,
+              final parts => parts.join(' · '),
+            },
+          ),
+        ),
       if (pinnedZoneHasRows)
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: tt.listRowPadding.left),
+            padding: headingInset,
             child: TenturaSectionHeader(
               label: l10n.activityForYouTitle,
-              count: activityForYouHeaderCount(
-                offersState: offersState,
-                visiblePinnedCount: visiblePinnedCount,
-              ),
+              count: forYouCount,
               semanticsIdentifier: TestIds.activityForYouHeader,
             ),
           ),

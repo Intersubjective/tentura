@@ -3427,6 +3427,8 @@
   "@activityForYouTitle": {
     "context": "InboxScreen"
   },
+  "activitySubtitleForYou": "{count, plural, one{{count} запись для вас} few{{count} записи для вас} many{{count} записей для вас} other{{count} записи для вас}}",
+  "activitySubtitleUpdates": "{count, plural, one{{count} обновление} few{{count} обновления} many{{count} обновлений} other{{count} обновления}}",
   "activityNewItemsPill": "{count, plural, one{{count} новое} few{{count} новых} many{{count} новых} other{{count} новых}} ↑",
   "@activityNewItemsPill": {
     "context": "InboxScreen",
@@ -5691,7 +5693,7 @@
   "attentionCardA11yRequest": "Запрос «{title}», от {author}",
   "attentionCardA11yEvents": "{count, plural, one{{count} новое событие} few{{count} новых события} many{{count} новых событий} other{{count} новых событий}}",
   "attentionCardMoreForwarded": "{count, plural, one{Переслали ещё {count}} few{Переслали ещё {count}} many{Переслали ещё {count}} other{Переслали ещё {count}}}",
-  "inboxDismissAll": "Убрать всё",
+  "inboxDismissAllMenuItem": "Скрыть все обновления",
   "inboxDismissAllCleared": "Убрано: {count}",
   "inboxDismissAllNothing": "Убирать нечего",
   "inboxDismissAllPartial": "Убрано: {count}. Осталось ещё.",

@@ -3754,6 +3754,24 @@
   "@activityForYouTitle": {
     "context": "InboxScreen"
   },
+  "activitySubtitleForYou": "{count} for you",
+  "@activitySubtitleForYou": {
+    "description": "Activity page subtitle: number of entries in the For you section.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activitySubtitleUpdates": "{count, plural, one{{count} update} other{{count} updates}}",
+  "@activitySubtitleUpdates": {
+    "description": "Activity page subtitle: number of loaded day-stream rows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "activityNewItemsPill": "{count, plural, one{1 new} other{{count} new}} ↑",
   "@activityNewItemsPill": {
     "context": "InboxScreen",
@@ -6653,9 +6671,9 @@
       }
     }
   },
-  "inboxDismissAll": "Dismiss all",
-  "@inboxDismissAll": {
-    "description": "For You header control (U16c-1). The clear axis: it clears every row that carries its own × and never an unanswered forward, a pending prompt or an obligation."
+  "inboxDismissAllMenuItem": "Dismiss all updates",
+  "@inboxDismissAllMenuItem": {
+    "description": "Activity overflow action that dismisses eligible updates without marking them read."
   },
   "inboxDismissAllCleared": "Cleared {count}",
   "@inboxDismissAllCleared": {

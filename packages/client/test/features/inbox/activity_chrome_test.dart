@@ -9,17 +9,23 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/attention_case.dart';
+import 'package:tentura/domain/attention/entity/activity_offer_sort_row.dart';
 import 'package:tentura/domain/attention/entity/attention_clear.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
+import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
+import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
+import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
@@ -148,6 +154,8 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
     this.dismissAllResult,
     this.undoResult,
     this.wireCommands,
+    this.offers = const [],
+    this.updates = const [],
   });
 
   int activityUnread;
@@ -162,6 +170,8 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
   AttentionDismissAllResult? dismissAllResult;
   AttentionUndoResult? undoResult;
   final AttentionRepository? wireCommands;
+  final List<InboxItem> offers;
+  final List<AttentionReceipt> updates;
 
   AttentionSurface? lastMarkAllSurface;
   final dismissAllOperationIds = <String>[];
@@ -227,9 +237,33 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
     String? search,
     int limit = 50,
     AttentionSurface? surface,
-  }) async => const AttentionFeed(
-    summary: AttentionSummary(),
-    page: AttentionFeedPage(),
+  }) async => AttentionFeed(
+    summary: const AttentionSummary(),
+    page: AttentionFeedPage(
+      items: surface == AttentionSurface.activity ? updates : const [],
+    ),
+  );
+
+  @override
+  Future<ActivityOfferPage> activityOffers({
+    String? cursor,
+    int limit = 20,
+    String? beaconId,
+  }) async => ActivityOfferPage(
+    totalCount: offers.length,
+    items: [
+      for (final item in offers)
+        if (beaconId == null || item.beaconId == beaconId)
+          ActivityOfferSortRow(
+            beaconId: item.beaconId,
+            listPositionAt: item.latestForwardAt,
+            effectiveActivityAt: item.latestForwardAt,
+            latestForwardAt: item.latestForwardAt,
+            unseen: false,
+            eventTotal: 1,
+            eventUnseenCount: 0,
+          ),
+    ],
   );
 
   @override
@@ -262,6 +296,9 @@ Future<void> _pumpInbox(
   required _HarnessRouter router,
   Size logicalSize = const Size(800, 800),
   Locale locale = const Locale('en'),
+  ThemeMode themeMode = ThemeMode.light,
+  TextScaler textScaler = TextScaler.noScaling,
+  List<InboxItem> watching = const [],
 }) async {
   tester.view.physicalSize = logicalSize;
   tester.view.devicePixelRatio = 1;
@@ -284,7 +321,8 @@ Future<void> _pumpInbox(
     await Future<void>.microtask(() {});
   }
 
-  final inboxRepo = FakeInboxRepository()..openForwardsCount = 0;
+  final inboxRepo = FakeInboxRepository()
+    ..activityOffersPages = attentionRepo.offers;
   final inboxCase = buildTestInboxCase(
     inboxRepo,
     buildTestBeaconThreadsCase(),
@@ -326,13 +364,16 @@ Future<void> _pumpInbox(
   });
 
   final inboxCubit = _TestInboxCubit(
-    const InboxState(status: StateIsSuccess(), projectionLoaded: true),
+    InboxState(projectionLoaded: true, items: watching),
   );
   final homeAttention = HomeAttentionCubit(
     attention,
     accounts,
     Logger('activity-chrome-test'),
   );
+
+  addTearDown(inboxCubit.close);
+  addTearDown(homeAttention.close);
 
   await tester.pumpWidget(
     StackRouterScope(
@@ -349,12 +390,15 @@ Future<void> _pumpInbox(
         child: MaterialApp(
           locale: locale,
           theme: TenturaTheme.light(),
+          darkTheme: TenturaTheme.dark(),
+          themeMode: themeMode,
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: MediaQueryData(size: logicalSize),
-            child: const TenturaResponsiveScope(child: InboxScreen()),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+            child: child!,
           ),
+          home: const TenturaResponsiveScope(child: InboxScreen()),
         ),
       ),
     ),
@@ -365,10 +409,122 @@ Future<void> _pumpInbox(
   }
 }
 
-/// Keyed, not found by icon: a header action found by its glyph is a finder
-/// that keeps passing when the action behind it changes, which is exactly how
-/// the read-axis control survived into a clear-axis surface.
-const _dismissAllKey = 'inbox-dismiss-all';
+const _oldDismissAllKey = Key('inbox-dismiss-all');
+const _mobileSize = Size(390, 844);
+const _desktopSize = Size(1440, 900);
+
+final _activityBar = find.byType(AppBar);
+Finder _inBar(Finder matching) =>
+    find.descendant(of: _activityBar, matching: matching);
+
+Finder _overflow([L10n? l10n]) => _inBar(
+  find.byTooltip((l10n ?? L10nEn()).inboxOverflowMenuTooltip),
+);
+
+Finder _titleText(String text) => find.descendant(
+  of: find.byType(TenturaPageTitle),
+  matching: find.text(text),
+);
+
+Finder _menuItem(String label) => find.ancestor(
+  of: find.text(label),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is PopupMenuItem<Object?>,
+  ),
+);
+
+String _dismissMenuLabel(L10n l10n) {
+  expect(
+    find.byType(PopupMenuDivider),
+    findsOneWidget,
+    reason: 'Bulk dismiss has its own section in the Activity overflow',
+  );
+  final label = l10n.inboxDismissAllMenuItem;
+  expect(
+    label,
+    l10n.localeName == 'ru' ? 'Скрыть все обновления' : 'Dismiss all updates',
+  );
+  return label;
+}
+
+String? _expectActivitySubtitle(
+  WidgetTester tester,
+  L10n l10n, {
+  required int forYou,
+  required int updates,
+}) {
+  final title = find.widgetWithText(TenturaPageTitle, l10n.inbox);
+  expect(title, findsOneWidget);
+  final subtitle = tester.widget<TenturaPageTitle>(title).subtitle;
+  if (forYou == 0 && updates == 0) {
+    expect(subtitle, isNull, reason: 'Zero counts hide the subtitle');
+    return null;
+  }
+  expect(subtitle, isNotNull, reason: 'Nonzero counts are summarized');
+  final parts = [
+    if (forYou > 0) l10n.activitySubtitleForYou(forYou),
+    if (updates > 0) l10n.activitySubtitleUpdates(updates),
+  ];
+  final expected = parts.join(' · ');
+  expect(subtitle, expected);
+  expect(_titleText(expected), findsOneWidget);
+  return expected;
+}
+
+Finder _snackText(String text) => find.descendant(
+  of: find.byType(SnackBar),
+  matching: find.text(text, findRichText: true),
+);
+
+Future<void> _openOverflow(WidgetTester tester, {L10n? l10n}) async {
+  expect(_overflow(l10n).hitTestable(), findsOneWidget);
+  await tester.tap(_overflow(l10n));
+  await tester.pumpAndSettle(
+    const Duration(milliseconds: 50),
+    EnginePhase.sendSemanticsUpdate,
+    const Duration(seconds: 2),
+  );
+}
+
+_ChromeAttentionRepo _countedActivity({
+  required int forYou,
+  required int updates,
+}) {
+  final at = DateTime.utc(2026, 6, 20, 12);
+  return _ChromeAttentionRepo(
+    offers: [
+      for (var i = 0; i < forYou; i++)
+        InboxItem(
+          beaconId: 'offer-$i',
+          latestForwardAt: at,
+          beacon: Beacon(
+            id: 'offer-$i',
+            title: 'Garden',
+            author: const Profile(id: 'anna', displayName: 'Anna'),
+            createdAt: at,
+            updatedAt: at,
+          ),
+        ),
+    ],
+    updates: [
+      for (var i = 0; i < updates; i++)
+        AttentionReceipt(
+          id: 'update-$i',
+          category: 'requestProgress',
+          kind: 'relayReceived',
+          priority: 'normal',
+          title: 'Update ${i + 1}',
+          body: 'New activity',
+          actionUrl: '/#/',
+          createdAt: at.subtract(Duration(minutes: i)),
+          collapsedCount: 1,
+          presentationPayloadJson: '{}',
+          surface: AttentionSurface.activity,
+          beaconId: 'updated-request-$i',
+        ),
+    ],
+  );
+}
 
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
@@ -393,7 +549,10 @@ void _expectWholeLine(WidgetTester tester, String text) {
 }
 
 Future<void> _tapDismissAll(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key(_dismissAllKey)));
+  await _openOverflow(tester);
+  final dismiss = _menuItem(_dismissMenuLabel(L10nEn()));
+  expect(dismiss.hitTestable(), findsOneWidget);
+  await tester.tap(dismiss);
   await _settle(tester);
 }
 
@@ -405,27 +564,31 @@ Future<void> _checkSweepUndo(WidgetTester tester, {required bool tap}) async {
     (remote) async {
       const locale = Locale('ru');
       final l10n = await L10n.delegate.load(locale);
+      final repo = _ChromeAttentionRepo(
+        sweepEligible: true,
+        wireCommands: AttentionRepository(remote),
+      );
       await _pumpInbox(
         tester,
-        attentionRepo: _ChromeAttentionRepo(
-          sweepEligible: true,
-          wireCommands: AttentionRepository(remote),
-        ),
+        attentionRepo: repo,
         router: _HarnessRouter(),
         logicalSize: kPhoneSurface,
         locale: locale,
       );
-      final dismiss = find.byKey(const Key(_dismissAllKey));
       final bar = find.byType(SnackBar);
       final previous = find.text('Earlier feedback', findRichText: true);
       if (tap) {
-        showSnackBar(tester.element(dismiss), text: 'Earlier feedback');
+        showSnackBar(tester.element(_overflow(l10n)), text: 'Earlier feedback');
         await tester.pumpAndSettle();
         expect(previous, findsOneWidget);
       }
 
+      await _openOverflow(tester, l10n: l10n);
+      final dismiss = _menuItem(_dismissMenuLabel(l10n));
+      expect(dismiss.hitTestable(), findsOneWidget);
       await tester.tap(dismiss);
       await tester.pumpAndSettle();
+      expect(repo.dismissAllOperationIds, hasLength(1));
       final sweep = sent.singleWhere(
         (request) => request.operationName == 'AttentionDismissAll',
       );
@@ -516,6 +679,55 @@ Future<void> _checkSweepUndo(WidgetTester tester, {required bool tap}) async {
 }
 
 void main() {
+  testWidgets(
+    'an empty For You stream shows a single nothing-here panel',
+    (tester) async {
+      // The positive assert: a fixture that renders nothing would satisfy any
+      // "did not overflow" check, so this pins the keyed title and the exact
+      // sentence — and pins that it is the *nothing here* voice, because this
+      // harness has no pinned decision zone.
+      await _pumpInbox(
+        tester,
+        attentionRepo: _ChromeAttentionRepo(),
+        router: _HarnessRouter(),
+      );
+
+      final l10n = L10nEn();
+      expect(find.byType(ForYouEmptyState), findsOneWidget);
+      expect(find.byKey(ForYouEmptyState.titleKey), findsOneWidget);
+      expect(find.text(l10n.forYouEmptyNothingHere), findsOneWidget);
+      expect(
+        find.text(l10n.forYouEmptyNothingNew),
+        findsNothing,
+        reason: 'nothing was cleared here, so nothing was "cleared"',
+      );
+    },
+  );
+
+  testWidgets('notification history opens from the Activity overflow', (
+    tester,
+  ) async {
+    final router = _HarnessRouter();
+    await _pumpInbox(
+      tester,
+      attentionRepo: _ChromeAttentionRepo(),
+      router: router,
+    );
+
+    final l10n = L10nEn();
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.notificationHistoryTitle), findsOneWidget);
+
+    await tester.tap(find.text(l10n.notificationHistoryTitle));
+    await tester.pumpAndSettle();
+    expect(router.lastPush, isA<UpdatesRoute>());
+  });
+
+  group('Activity page chrome', _activityChromeTests);
+}
+
+void _activityChromeTests() {
   group('Activity sweep undo', () {
     testWidgets(
       'replaces earlier feedback and undoes the same sweep once',
@@ -531,87 +743,116 @@ void main() {
     );
   });
 
-  // CHANGES IN U16c-1: these three asserted the *read* axis — `Icons.done_all`,
-  // "Read all", `markAllSeen` and an `activityUnreadTotal` gate. D02 says For
-  // You's header gesture is the **clear** axis, so the control, the signal and
-  // the call all change together. Each rewritten assertion states the new
-  // expectation positively: the sweep icon is present, the sweep was called,
-  // and `markAllSeen` was **not**.
-
-  testWidgets(
-    'gate on: top bar uses Activity title and the Dismiss all control',
-    (tester) async {
-      final repo = _ChromeAttentionRepo(sweepEligible: true);
-      final router = _HarnessRouter();
-      await _pumpInbox(tester, attentionRepo: repo, router: router);
-
-      final l10n = L10nEn();
-      expect(find.text(l10n.inbox), findsOneWidget);
-      expect(find.text('Updates'), findsNothing);
-      expect(
-        find.byIcon(Icons.done_all),
-        findsNothing,
-        reason: 'the read-axis control is gone, not merely relabelled',
-      );
-
-      // #258: a text button at every width, never an icon-only glyph.
-      final dismissAll = tester.widget<TenturaTextAction>(
-        find.byKey(const Key(_dismissAllKey)),
-      );
-      expect(dismissAll.onPressed, isNotNull);
-      expect(dismissAll.label, l10n.inboxDismissAll);
-      expect(find.byIcon(Icons.clear_all), findsNothing);
-
-      expect(find.byType(ActivityStreamView), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'gate on: Dismiss all is disabled when the sweep would clear nothing',
-    (tester) async {
-      await _pumpInbox(
+  for (final (forYou, updates, englishCopy) in [
+    (1, 5, '1 for you · 5 updates'),
+    (0, 5, '5 updates'),
+    (1, 0, '1 for you'),
+    (0, 0, null),
+  ]) {
+    testWidgets(
+      'page heading summarizes $forYou decisions and $updates updates',
+      (
         tester,
-        // The exact trap `forYouDot` sets: the tab is lit by an unanswered
-        // forward, and the sweep would still capture nothing. A control gated
-        // on the dot would be enabled here and do nothing when tapped.
-        attentionRepo: _ChromeAttentionRepo(
-          activityUnread: 7,
-          forYouDot: true,
-          sweepEligible: false,
+      ) async {
+        await _pumpInbox(
+          tester,
+          attentionRepo: _countedActivity(forYou: forYou, updates: updates),
+          router: _HarnessRouter(),
+        );
+        final subtitle = _expectActivitySubtitle(
+          tester,
+          L10nEn(),
+          forYou: forYou,
+          updates: updates,
+        );
+        expect(subtitle, englishCopy);
+        if (forYou != 0) expect(find.text('Garden'), findsOneWidget);
+        if (updates == 0) expect(find.textContaining('updates'), findsNothing);
+        // Even an empty stream exposes its disabled action only in the menu.
+        expect(_inBar(find.byKey(_oldDismissAllKey)), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('overflow ends with the bulk action after the archive links', (
+    tester,
+  ) async {
+    final l10n = L10nEn();
+    await _pumpInbox(
+      tester,
+      attentionRepo: _ChromeAttentionRepo(sweepEligible: true),
+      router: _HarnessRouter(),
+      watching: [
+        InboxItem(
+          beaconId: 'followed-request',
+          latestForwardAt: DateTime.utc(2026, 6, 20),
+          status: InboxItemStatus.watching,
         ),
-        router: _HarnessRouter(),
-      );
+      ],
+    );
 
-      final dismissAll = tester.widget<TenturaTextAction>(
-        find.byKey(const Key(_dismissAllKey)),
-      );
-      expect(dismissAll.onPressed, isNull);
-    },
-  );
+    expect(find.byIcon(Icons.done_all), findsNothing);
+    expect(find.byIcon(Icons.clear_all), findsNothing);
+    expect(find.byType(ActivityStreamView), findsOneWidget);
+    await _openOverflow(tester);
 
-  testWidgets(
-    'gate on: Dismiss all is enabled by sweep eligibility, not unread',
-    (tester) async {
-      // The mirror of the previous case: nothing unread on the read axis, but
-      // the sweep has members. Gating on `activityUnreadTotal` would leave a
-      // surface that can never reach zero.
-      await _pumpInbox(
-        tester,
-        attentionRepo: _ChromeAttentionRepo(
-          activityUnread: 0,
-          sweepEligible: true,
-        ),
-        router: _HarnessRouter(),
-      );
+    // Preserve the localized labels of the existing archive links.
+    final ordered = [
+      _menuItem('${l10n.inboxWatching} (1)'),
+      _menuItem(l10n.inboxRejectedTitle),
+      _menuItem(l10n.notificationHistoryTitle),
+      find.byType(PopupMenuDivider),
+      _menuItem(_dismissMenuLabel(l10n)),
+    ];
+    expect(
+      find.byWidgetPredicate((widget) => widget is PopupMenuEntry<Object?>),
+      findsNWidgets(ordered.length),
+    );
+    var previousY = double.negativeInfinity;
+    for (final entry in ordered) {
+      expect(entry, findsOneWidget);
+      final y = tester.getCenter(entry).dy;
+      expect(y, greaterThan(previousY));
+      previousY = y;
+    }
+  });
 
-      final dismissAll = tester.widget<TenturaTextAction>(
-        find.byKey(const Key(_dismissAllKey)),
-      );
-      expect(dismissAll.onPressed, isNotNull);
-    },
-  );
+  testWidgets('disabled bulk action does not clear an unanswered decision', (
+    tester,
+  ) async {
+    // Neither a lit decision dot nor unread activity makes a sweep eligible.
+    final repo = _ChromeAttentionRepo(
+      activityUnread: 7,
+      forYouDot: true,
+    );
+    await _pumpInbox(tester, attentionRepo: repo, router: _HarnessRouter());
+    await _openOverflow(tester);
 
-  testWidgets('gate on: Dismiss all sweeps and never marks seen', (
+    final dismiss = _menuItem(_dismissMenuLabel(L10nEn()));
+    expect(dismiss, findsOneWidget);
+    expect(tester.widget<PopupMenuItem<Object?>>(dismiss).enabled, isFalse);
+    await tester.tap(dismiss);
+    await _settle(tester);
+    expect(dismiss, findsOneWidget);
+    expect(repo.dismissAllOperationIds, isEmpty);
+  });
+
+  testWidgets('bulk action is enabled for dismissible updates even if read', (
+    tester,
+  ) async {
+    await _pumpInbox(
+      tester,
+      attentionRepo: _ChromeAttentionRepo(sweepEligible: true),
+      router: _HarnessRouter(),
+    );
+    await _openOverflow(tester);
+
+    final dismiss = _menuItem(_dismissMenuLabel(L10nEn()));
+    expect(dismiss, findsOneWidget);
+    expect(tester.widget<PopupMenuItem<Object?>>(dismiss).enabled, isTrue);
+  });
+
+  testWidgets('bulk dismissal clears once and never marks seen', (
     tester,
   ) async {
     final repo = _ChromeAttentionRepo(activityUnread: 3, sweepEligible: true);
@@ -627,7 +868,7 @@ void main() {
     );
   });
 
-  testWidgets('gate on: a completed sweep offers undo within the window', (
+  testWidgets('a completed sweep reports the cleared count and can be undone', (
     tester,
   ) async {
     // §4: "an explicit dismissal can be undone for a short window."
@@ -653,13 +894,18 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(SnackBar),
-        matching: find.text(l10n.inboxDismissAllCleared(3), findRichText: true),
+        matching: find.text(
+          l10n.inboxDismissAllCleared(3),
+          findRichText: true,
+        ),
       ),
       findsOneWidget,
     );
-    expect(find.text(l10n.inboxDismissAllUndo), findsOneWidget);
+    expect(repo.dismissAllOperationIds, hasLength(1));
+    final undo = find.widgetWithText(SnackBarAction, l10n.inboxDismissAllUndo);
+    expect(undo, findsOneWidget);
 
-    await tester.tap(find.text(l10n.inboxDismissAllUndo));
+    await tester.tap(undo);
     await _settle(tester);
 
     expect(repo.lastUndoOperationId, repo.dismissAllOperationIds.single);
@@ -670,7 +916,7 @@ void main() {
     );
   });
 
-  testWidgets('gate on: a sweep with no undo token offers no undo', (
+  testWidgets('a sweep with no undo token offers no undo', (
     tester,
   ) async {
     final repo = _ChromeAttentionRepo(
@@ -689,7 +935,10 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(SnackBar),
-        matching: find.text(l10n.inboxDismissAllCleared(1), findRichText: true),
+        matching: find.text(
+          l10n.inboxDismissAllCleared(1),
+          findRichText: true,
+        ),
       ),
       findsOneWidget,
     );
@@ -700,50 +949,55 @@ void main() {
     );
   });
 
-  testWidgets('gate on: a partial sweep says so and offers to continue', (
+  testWidgets(
+    'a partial sweep reports its count and continues the same sweep',
+    (
+      tester,
+    ) async {
+      // §4 _Avoid_: celebrating "all clear" after a partial sweep.
+      final repo = _ChromeAttentionRepo(
+        sweepEligible: true,
+        dismissAllResult: const AttentionDismissAllResult(
+          operationId: 'placeholder',
+          status: AttentionOperationStatus.partial,
+          appliedCount: 5,
+          pendingCount: 4,
+        ),
+      );
+      await _pumpInbox(tester, attentionRepo: repo, router: _HarnessRouter());
+
+      await _tapDismissAll(tester);
+
+      final l10n = L10nEn();
+      expect(
+        _snackText(l10n.inboxDismissAllPartial(5)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(l10n.inboxDismissAllCleared(5), findRichText: true),
+        findsNothing,
+        reason: 'a bounded sweep that did not finish must not read as done',
+      );
+
+      await tester.tap(find.text(l10n.inboxDismissAllContinue));
+      await _settle(tester);
+
+      expect(
+        repo.dismissAllOperationIds,
+        hasLength(2),
+        reason: 'resume is a second call…',
+      );
+      expect(
+        repo.dismissAllOperationIds.toSet(),
+        hasLength(1),
+        reason: '…with the *same* operation id, or the server captures twice',
+      );
+    },
+  );
+
+  testWidgets('a denied sweep reports an error instead of cleared updates', (
     tester,
   ) async {
-    // §4 _Avoid_: celebrating "all clear" after a partial sweep.
-    final repo = _ChromeAttentionRepo(
-      sweepEligible: true,
-      dismissAllResult: const AttentionDismissAllResult(
-        operationId: 'placeholder',
-        status: AttentionOperationStatus.partial,
-        appliedCount: 5,
-        pendingCount: 4,
-      ),
-    );
-    await _pumpInbox(tester, attentionRepo: repo, router: _HarnessRouter());
-
-    await _tapDismissAll(tester);
-
-    final l10n = L10nEn();
-    expect(
-      find.text(l10n.inboxDismissAllPartial(5), findRichText: true),
-      findsOneWidget,
-    );
-    expect(
-      find.text(l10n.inboxDismissAllCleared(5), findRichText: true),
-      findsNothing,
-      reason: 'a bounded sweep that did not finish must not read as done',
-    );
-
-    await tester.tap(find.text(l10n.inboxDismissAllContinue));
-    await _settle(tester);
-
-    expect(
-      repo.dismissAllOperationIds,
-      hasLength(2),
-      reason: 'resume is a second call…',
-    );
-    expect(
-      repo.dismissAllOperationIds.toSet(),
-      hasLength(1),
-      reason: '…with the *same* operation id, or the server captures twice',
-    );
-  });
-
-  testWidgets('gate on: a denied sweep fails honestly', (tester) async {
     final repo = _ChromeAttentionRepo(
       sweepEligible: true,
       dismissAllResult: const AttentionDismissAllResult(
@@ -757,7 +1011,7 @@ void main() {
 
     final l10n = L10nEn();
     expect(
-      find.text(l10n.inboxDismissAllFailed, findRichText: true),
+      _snackText(l10n.inboxDismissAllFailed),
       findsOneWidget,
     );
     expect(
@@ -766,7 +1020,7 @@ void main() {
     );
   });
 
-  testWidgets('gate on: a refused undo says so and restores nothing', (
+  testWidgets('a refused undo says so and restores nothing', (
     tester,
   ) async {
     final repo = _ChromeAttentionRepo(
@@ -802,35 +1056,10 @@ void main() {
   });
 
   testWidgets(
-    "gate on: an empty For You stream renders §4's empty state, once",
-    (tester) async {
-      // The positive assert: a fixture that renders nothing would satisfy any
-      // "did not overflow" check, so this pins the keyed title and the exact
-      // sentence — and pins that it is the *nothing here* voice, because this
-      // harness has no pinned decision zone.
-      await _pumpInbox(
-        tester,
-        attentionRepo: _ChromeAttentionRepo(),
-        router: _HarnessRouter(),
-      );
-
-      final l10n = L10nEn();
-      expect(find.byType(ForYouEmptyState), findsOneWidget);
-      expect(find.byKey(ForYouEmptyState.titleKey), findsOneWidget);
-      expect(find.text(l10n.forYouEmptyNothingHere), findsOneWidget);
-      expect(
-        find.text(l10n.forYouEmptyNothingNew),
-        findsNothing,
-        reason: 'nothing was cleared here, so nothing was "cleared"',
-      );
-    },
-  );
-
-  testWidgets(
-    'gate on: a completed sweep leaves the reward, with the real number',
+    'a completed sweep leaves the cleared panel with the actual count',
     (tester) async {
       // D18 — "after an explicit sweep, show the actual number cleared". The
-      // sweep runs from the app bar and the empty state is in the body, so
+      // sweep runs from the overflow and the empty state is in the body, so
       // this is also the proof the two are actually connected.
       final repo = _ChromeAttentionRepo(
         sweepEligible: true,
@@ -871,7 +1100,7 @@ void main() {
   );
 
   testWidgets(
-    'gate on: a partial sweep reads as cleared but never celebrates',
+    'a partial sweep does not show the cleared-state reward',
     (tester) async {
       final repo = _ChromeAttentionRepo(
         sweepEligible: true,
@@ -897,33 +1126,156 @@ void main() {
     },
   );
 
-  testWidgets('gate on: overflow includes notification history entry', (
+  testWidgets('a sweep that clears nothing says so without offering undo', (
     tester,
   ) async {
-    final router = _HarnessRouter();
-    await _pumpInbox(
-      tester,
-      attentionRepo: _ChromeAttentionRepo(),
-      router: router,
-    );
-
     final l10n = L10nEn();
-    await tester.tap(find.byIcon(Icons.more_vert));
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.notificationHistoryTitle), findsOneWidget);
+    final repo = _ChromeAttentionRepo(
+      sweepEligible: true,
+      dismissAllResult: const AttentionDismissAllResult(
+        operationId: 'placeholder',
+        status: AttentionOperationStatus.complete,
+      ),
+    );
+    await _pumpInbox(tester, attentionRepo: repo, router: _HarnessRouter());
+    await _tapDismissAll(tester);
 
-    await tester.tap(find.text(l10n.notificationHistoryTitle));
-    await tester.pumpAndSettle();
-    expect(router.lastPush, isA<UpdatesRoute>());
+    expect(repo.dismissAllOperationIds, hasLength(1));
+    expect(_snackText(l10n.inboxDismissAllNothing), findsOneWidget);
+    expect(
+      find.widgetWithText(SnackBarAction, l10n.inboxDismissAllUndo),
+      findsNothing,
+    );
   });
 
-  // Last in the file: the app font it loads stays registered for the rest of
-  // the run, and the tests above were written against the test font.
-  group('#258 For you bar fit (app font)', () {
+  for (final size in [_mobileSize, _desktopSize]) {
+    for (final theme in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets(
+        'heading and account bar fit at ${size.width.toInt()} px in ${theme.name} theme',
+        (tester) async {
+          await _pumpInbox(
+            tester,
+            attentionRepo: _countedActivity(forYou: 1, updates: 5)
+              ..sweepEligible = true,
+            router: _HarnessRouter(),
+            logicalSize: size,
+            themeMode: theme,
+          );
+
+          expect(tester.takeException(), isNull);
+          expect(
+            find.widgetWithText(TenturaPageTitle, 'Activity'),
+            findsOneWidget,
+          );
+          expect(_overflow(), findsOneWidget);
+          expect(_inBar(find.byIcon(Icons.more_vert)), findsOneWidget);
+          expect(_inBar(find.byKey(_oldDismissAllKey)), findsNothing);
+          expect(_inBar(find.text('Dismiss all')), findsNothing);
+          expect(
+            _inBar(find.byKey(HomeAccountAvatarButton.buttonKey)),
+            findsOneWidget,
+          );
+          _expectActivitySubtitle(tester, L10nEn(), forYou: 1, updates: 5);
+        },
+      );
+    }
+  }
+
+  testWidgets('desktop page heading and first section share a left edge', (
+    tester,
+  ) async {
+    await _pumpInbox(
+      tester,
+      attentionRepo: _countedActivity(forYou: 1, updates: 5),
+      router: _HarnessRouter(),
+      logicalSize: _desktopSize,
+    );
+
+    final title = find.widgetWithText(TenturaPageTitle, 'Activity');
+    final heading = find.byType(TenturaSectionHeader).first;
+    expect(title, findsOneWidget);
+    expect(heading, findsOneWidget);
+    expect(
+      tester.getTopLeft(title).dx,
+      closeTo(tester.getTopLeft(heading).dx, 1),
+    );
+  });
+
+  testWidgets('desktop overflow is inside the centered activity column', (
+    tester,
+  ) async {
+    await _pumpInbox(
+      tester,
+      attentionRepo: _countedActivity(forYou: 1, updates: 5),
+      router: _HarnessRouter(),
+      logicalSize: _desktopSize,
+    );
+
+    final title = find.widgetWithText(TenturaPageTitle, 'Activity');
+    final viewport = find.ancestor(
+      of: title,
+      matching: find.byType(Scrollable),
+    );
+    final column = find.ancestor(
+      of: viewport,
+      matching: find.byType(TenturaContentColumn),
+    );
+    expect(viewport, findsOneWidget);
+    expect(column, findsOneWidget);
+    expect(_overflow(), findsOneWidget);
+    // The column widget itself can include the surrounding Align. Measure its
+    // constrained scroll viewport, which actually contains the section rows.
+    final content = tester.getRect(viewport);
+    final action = tester.getRect(_overflow());
+    expect(content.width, lessThan(tester.getSize(_activityBar).width));
+    expect(action.left, greaterThanOrEqualTo(content.left - 1));
+    expect(action.right, lessThanOrEqualTo(content.right + 1));
+  });
+
+  // Keep the app-font checks last: its registration persists in this run.
+  group('localized chrome with the app font', () {
     setUpAll(loadBundledBodyFont);
 
-    // #258: «Dismiss all» is a text button at every width, and the For you bar
-    // fits on a phone in both locales with the label whole.
+    testWidgets(
+      'Russian subtitle and overflow fit on a small phone at 130% text',
+      (
+        tester,
+      ) async {
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _pumpInbox(
+          tester,
+          attentionRepo: _countedActivity(forYou: 1, updates: 5),
+          router: _HarnessRouter(),
+          logicalSize: kPhoneSurface,
+          locale: locale,
+          textScaler: const TextScaler.linear(1.3),
+        );
+
+        final context = tester.element(find.byType(InboxScreen));
+        expect(MediaQuery.sizeOf(context), kPhoneSurface);
+        expect(MediaQuery.textScalerOf(context).scale(10), closeTo(13, 0.001));
+        expect(tester.takeException(), isNull);
+        final expected = _expectActivitySubtitle(
+          tester,
+          l10n,
+          forYou: 1,
+          updates: 5,
+        )!;
+        final parts = expected.split(' · ');
+        expect(parts, hasLength(2));
+        final cyrillic = matches(RegExp('[А-Яа-яЁё]'));
+        expect(parts.first, allOf(contains('1'), cyrillic));
+        expect(parts.last, allOf(contains('5'), cyrillic));
+        _expectWholeLine(tester, expected);
+        await _openOverflow(tester, l10n: l10n);
+        final dismissLabel = _dismissMenuLabel(l10n);
+        expect(_menuItem(dismissLabel), findsOneWidget);
+        _expectWholeLine(tester, dismissLabel);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     for (final (locale, size, label) in [
       (const Locale('ru'), kPhoneSurface, 'RU 375×667'),
       (const Locale('en'), kPhoneSurface, 'EN 375×667'),
@@ -932,8 +1284,7 @@ void main() {
     ]) {
       for (final eligible in [true, false]) {
         testWidgets(
-          '#258 $label: Dismiss all is a whole text label '
-          '(${eligible ? 'enabled' : 'disabled, still shown'})',
+          '$label: bulk dismissal label fits when ${eligible ? 'enabled' : 'disabled'}',
           (tester) async {
             await _pumpInbox(
               tester,
@@ -943,15 +1294,18 @@ void main() {
               locale: locale,
             );
             final l10n = lookupL10n(locale);
-
-            final action = tester.widget<TenturaTextAction>(
-              find.byKey(const Key(_dismissAllKey)),
-            );
-            expect(action.label, l10n.inboxDismissAll);
-            expect(action.onPressed == null, !eligible);
             expect(find.byIcon(Icons.clear_all), findsNothing);
-            _expectWholeLine(tester, l10n.inboxDismissAll);
             _expectWholeLine(tester, l10n.inbox);
+
+            await _openOverflow(tester, l10n: l10n);
+            final dismissLabel = _dismissMenuLabel(l10n);
+            final action = _menuItem(dismissLabel);
+            expect(action, findsOneWidget);
+            expect(
+              tester.widget<PopupMenuItem<Object?>>(action).enabled,
+              eligible,
+            );
+            _expectWholeLine(tester, dismissLabel);
             expect(tester.takeException(), isNull);
           },
         );
