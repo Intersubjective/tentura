@@ -6,8 +6,8 @@ abstract interface class ConstellationLayoutSnapshotRepositoryPort {
   /// Favourite first, then history newest first.
   Future<List<ConstellationLayoutSnapshot>> list(String viewerId);
 
-  /// Captures the viewer's current anchors. History keeps the newest 20; a
-  /// favourite replaces the previous one.
+  /// Captures the viewer's anchors and tag magnets. History keeps the newest
+  /// 20; a favourite replaces the previous one.
   Future<ConstellationLayoutSnapshot> save({
     required String viewerId,
     required ConstellationLayoutSnapshotKind kind,
@@ -16,8 +16,8 @@ abstract interface class ConstellationLayoutSnapshotRepositoryPort {
   });
 
   /// Writes a `restore` history snapshot of the current layout, then makes the
-  /// anchors equal the snapshot for targets that still exist. Throws
-  /// snapshotNotFound for an id that is not the viewer's.
+  /// anchors and captured magnets match the surviving targets. Older layouts
+  /// leave magnets alone. Throws snapshotNotFound for an id not owned by the viewer.
   Future<ConstellationLayoutSnapshot> restore({
     required String viewerId,
     required String snapshotId,

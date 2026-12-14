@@ -8422,8 +8422,15 @@ type v2_ConstellationTagMagnet {
   yUnits: Float!
 }
 
+type v2_ConstellationLayoutSnapshotMagnet {
+  tagId: String!
+  xUnits: Float!
+  yUnits: Float!
+}
+
 type v2_ConstellationLayoutSnapshot {
   anchors: [v2_ConstellationLayoutSnapshotAnchor!]!
+  magnets: [v2_ConstellationLayoutSnapshotMagnet!]!
   anchorCount: Int!
   createdAt: String!
   id: String!

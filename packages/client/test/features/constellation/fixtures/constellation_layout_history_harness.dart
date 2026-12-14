@@ -59,6 +59,7 @@ class LayoutHistoryServer {
     required DateTime createdAt,
     required Map<ConstellationAnchorTarget, ConstellationAnchorPosition> at,
     int reason = 0,
+    List<Map<String, Object>> magnets = const [],
   }) {
     final snapshot = LayoutHistorySnapshot(
       id: 'LS-test-${++_sequence}',
@@ -66,6 +67,7 @@ class LayoutHistoryServer {
       reason: reason,
       createdAt: createdAt,
       anchors: Map.of(at),
+      magnets: List.of(magnets),
     );
     if (kind == 0) {
       final previous = favourite;
@@ -78,6 +80,7 @@ class LayoutHistoryServer {
             reason: previous.reason,
             createdAt: previous.createdAt,
             anchors: previous.anchors,
+            magnets: previous.magnets,
           ),
         );
       }
@@ -152,6 +155,7 @@ class LayoutHistoryServer {
             kind: 0,
             createdAt: DateTime.utc(2026, 10, 25, 12),
             at: source.anchors,
+            magnets: source.magnets,
             reason: 1,
           );
         }
@@ -243,12 +247,14 @@ class LayoutHistorySnapshot {
     required this.reason,
     required this.createdAt,
     required this.anchors,
+    required this.magnets,
   });
 
   final String id;
   final int kind;
   final int reason;
   final DateTime createdAt;
+  final List<Map<String, Object>> magnets;
   final Map<ConstellationAnchorTarget, ConstellationAnchorPosition> anchors;
 
   Map<String, Object?> get wire => {
@@ -257,6 +263,7 @@ class LayoutHistorySnapshot {
     'kind': kind,
     'reason': reason,
     'anchorCount': anchors.length,
+    'magnets': magnets,
     'anchors': [
       for (final e in anchors.entries)
         {
@@ -325,6 +332,7 @@ class _FieldRepository implements ConstellationRepositoryPort {
 typedef LayoutHistoryHarness = ({
   ConstellationCubit cubit,
   ConstellationPlacementCase placement,
+  ConstellationAnchorRepository repository,
   FakeClockPort clock,
 });
 
@@ -348,8 +356,9 @@ Future<LayoutHistoryHarness> layoutHistoryHarness(LayoutHistoryServer server) =>
         clock: clock,
         realtime: sync.case_,
       ).store;
+      final repository = ConstellationAnchorRepository(remote);
       final placement = ConstellationPlacementCase(
-        ConstellationAnchorRepository(remote),
+        repository,
         store,
         clock,
         FakeWakeUpPort(),
@@ -369,5 +378,10 @@ Future<LayoutHistoryHarness> layoutHistoryHarness(LayoutHistoryServer server) =>
         await placement.dispose();
       });
       await cubit.load();
-      return (cubit: cubit, placement: placement, clock: clock);
+      return (
+        cubit: cubit,
+        placement: placement,
+        repository: repository,
+        clock: clock,
+      );
     }, () => server.client);
