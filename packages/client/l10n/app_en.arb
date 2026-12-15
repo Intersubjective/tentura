@@ -5559,6 +5559,8 @@
       }
     }
   },
+  "phantomCapabilityTagsHeading": "Capability tags",
+  "phantomCapabilityTagsDisclosure": "Only you can see these tags while this person is not on Tentura.",
   "profileEditLabels": "Edit",
   "capabilitySearchLabel": "Search",
   "@capabilitySearchLabel": {

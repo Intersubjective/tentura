@@ -4847,6 +4847,8 @@
       }
     }
   },
+  "phantomCapabilityTagsHeading": "Теги навыков",
+  "phantomCapabilityTagsDisclosure": "Пока человека нет в Тентуре, эти теги видны только вам.",
   "profileEditLabels": "Изменить",
   "capabilitySearchLabel": "Поиск",
   "@capabilitySearchLabel": {

@@ -13,6 +13,7 @@ import 'package:tentura/domain/capability/projection_tier.dart';
 import 'package:tentura/domain/capability/prompt_state_value.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/port/realtime_sync_port.dart';
 
@@ -31,6 +32,8 @@ import '../gql/_g/my_routing_tags_fetch.req.gql.dart';
 import '../gql/_g/person_capability_cues_fetch.req.gql.dart';
 import '../gql/_g/person_friend_context_batch_fetch.req.gql.dart';
 import '../gql/_g/person_top_capabilities_batch_fetch.req.gql.dart';
+import '../gql/_g/phantom_capability_labels.req.gql.dart';
+import '../gql/_g/phantom_capability_labels_set.req.gql.dart';
 import '../gql/_g/revoke_acknowledgement.req.gql.dart';
 import '../gql/_g/seed_routing_attestation.req.gql.dart';
 import '../gql/_g/set_routing_mute.req.gql.dart';
@@ -185,6 +188,41 @@ class CapabilityRepository implements CapabilityRepositoryPort {
       )
       .firstLinkResponse(label: _label)
       .then((r) => r.dataOrThrow(label: _label));
+
+  @override
+  Future<List<String>> fetchPhantomCapabilityLabels(String phantomId) async {
+    final response = await _remoteApiService
+        .request(
+          GPhantomCapabilityLabelsReq((r) => r..vars.phantomId = phantomId),
+        )
+        .firstLinkResponse(label: _label);
+    return response
+            .dataOrThrow(label: _label)
+            .phantomCapabilityLabels
+            ?.toList() ??
+        const [];
+  }
+
+  @override
+  Future<void> setPhantomCapabilityLabels({
+    required String phantomId,
+    required List<String> slugs,
+  }) async {
+    final response = await _remoteApiService
+        .request(
+          GPhantomCapabilityLabelsSetReq(
+            (r) => r
+              ..vars.phantomId = phantomId
+              ..vars.slugs.addAll(slugs),
+          ),
+        )
+        .firstLinkResponse(label: _label);
+    if (!response.dataOrThrow(label: _label).phantomCapabilityLabelsSet) {
+      throw const RemoteApiException(
+        'Could not save phantom capability labels',
+      );
+    }
+  }
 
   @override
   Future<Map<String, List<String>>> fetchTopCapabilitiesBatch({

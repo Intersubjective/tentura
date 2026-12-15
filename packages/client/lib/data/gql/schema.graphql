@@ -4169,6 +4169,7 @@ type mutation_root {
   phantomRequestRemoval(id: String!): Boolean!
   phantomHide(id: String!): Boolean!
   phantomUnhide(id: String!): Boolean!
+  phantomCapabilityLabelsSet(phantomId: String!, slugs: [String!]): Boolean!
   phantomInviteEnsure(id: String!): String!
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!
@@ -4858,6 +4859,7 @@ type query_root {
   personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
   fieldSearch(query: String!, context: String!): v2_FieldSearchResult!
   fieldHiddenItems(cursor: String): [v2_FieldHiddenItem!]
+  phantomCapabilityLabels(phantomId: String!): [String!]
   phantomHiddenEntries: [v2_PhantomHiddenEntry!]!
   BeaconLobby(beaconId: String!): v2_BeaconLobby!
   BeaconLobbyAccess(beaconId: String!): v2_BeaconLobbyAccess!

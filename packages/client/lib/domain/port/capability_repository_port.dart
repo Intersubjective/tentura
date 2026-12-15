@@ -23,6 +23,13 @@ abstract class CapabilityRepositoryPort {
     required List<String> slugs,
   });
 
+  Future<List<String>> fetchPhantomCapabilityLabels(String phantomId);
+
+  Future<void> setPhantomCapabilityLabels({
+    required String phantomId,
+    required List<String> slugs,
+  });
+
   Future<Map<String, List<String>>> fetchTopCapabilitiesBatch({
     required List<String> subjectIds,
     int limit = 2,

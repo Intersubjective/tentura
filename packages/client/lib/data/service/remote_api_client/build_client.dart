@@ -525,6 +525,8 @@ class _V2RoutingLink extends Link {
     'BeaconFactCardSearch',
     'CapabilityPrivateLabelSet',
     'CapabilitySetViewerVisible',
+    'PhantomCapabilityLabels',
+    'PhantomCapabilityLabelsSet',
     'MyPrivateLabelsForUser',
     'PersonCapabilityCues',
     'PersonFriendContextBatch',
