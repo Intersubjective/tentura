@@ -13,6 +13,8 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/closure_case.dart';
+import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
@@ -68,6 +70,8 @@ typedef _Json = Map<String, Object?>;
 final class McpRequestWrites {
   const McpRequestWrites(
     this._beacons,
+    this._closure,
+    this._commitments,
     this._coordination,
     this._offers,
     this._forwards,
@@ -79,6 +83,8 @@ final class McpRequestWrites {
   );
 
   final BeaconCase _beacons;
+  final ClosureCase _closure;
+  final CommitmentQueryCase _commitments;
   final CoordinationCase _coordination;
   final HelpOfferCase _offers;
   final ForwardCase _forwards;
@@ -111,6 +117,23 @@ final class McpRequestWrites {
       },
       const ['request_id'],
       _update,
+    ),
+    'tentura_request_close': _responseTool(
+      'Close my Request or cancel it if nobody ever committed',
+      negative: true,
+      reportStatus: true,
+      respond: (owner, id, _) async {
+        if (await _commitments.everHadCommitter(id)) {
+          await _closure.close(authorId: owner, beaconId: id);
+        } else {
+          await _beacons.beaconCancel(beaconId: id, userId: owner);
+        }
+      },
+    ),
+    'tentura_request_reopen': _responseTool(
+      'Reopen my Request during Final check',
+      reportStatus: true,
+      respond: (owner, id, _) => _closure.reopen(authorId: owner, beaconId: id),
     ),
     'tentura_share_cancel': _responseTool(
       'Cancel my Request share and revoke its pre-approval',
@@ -186,6 +209,7 @@ final class McpRequestWrites {
     _Json fields = const {},
     List<String> requiredFields = const [],
     bool negative = false,
+    bool reportStatus = false,
   }) => _tool(
     title,
     {..._outward, ...fields},
@@ -201,6 +225,17 @@ final class McpRequestWrites {
       const notFound = McpPrivateWriteRefusal({'code': 'request_not_found'});
       try {
         await respond(agent.principal.userId, id, args);
+        return {
+          'request_id': id,
+          if (reportStatus)
+            'status': (await _repository.getBeaconById(
+              beaconId: id,
+            )).status.name,
+        };
+      } on ClosureException {
+        throw _unavailable;
+      } on EvaluationException {
+        throw _unavailable;
       } on UnauthorizedException {
         throw notFound;
       } on IdNotFoundException {
@@ -208,8 +243,8 @@ final class McpRequestWrites {
       } on BeaconNotRequestException {
         throw notFound;
       }
-      return {'request_id': id};
     },
+    reportStatus: reportStatus,
     outward: !negative,
     destructive: negative,
   );
@@ -222,6 +257,7 @@ final class McpRequestWrites {
     String scope = 'requests.write',
     bool outward = true,
     bool destructive = false,
+    bool reportStatus = false,
   }) => (
     title: title,
     requiredScopes: [scope],
@@ -234,10 +270,13 @@ final class McpRequestWrites {
       'required': requiredFields,
       'additionalProperties': false,
     },
-    outputSchema: const {
+    outputSchema: {
       'type': 'object',
-      'properties': {'request_id': _string},
-      'required': ['request_id'],
+      'properties': {
+        'request_id': _string,
+        if (reportStatus) 'status': _string,
+      },
+      'required': ['request_id', if (reportStatus) 'status'],
     },
     invoke: (agent, args) async {
       try {

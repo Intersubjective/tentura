@@ -46,6 +46,8 @@ import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/closure_case.dart';
+import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/contact_case.dart';
 import 'package:tentura_server/domain/use_case/contact_check_case.dart';
 import 'package:tentura_server/domain/use_case/agent_resource_registry.dart';
@@ -561,6 +563,8 @@ class RootRouter {
     late final operations = AgentOperationRepository(GetIt.I<TenturaDb>());
     late final requestWrites = McpRequestWrites(
       GetIt.I<BeaconCase>(),
+      GetIt.I<ClosureCase>(),
+      GetIt.I<CommitmentQueryCase>(),
       GetIt.I<CoordinationCase>(),
       GetIt.I<HelpOfferCase>(),
       GetIt.I<ForwardCase>(),
