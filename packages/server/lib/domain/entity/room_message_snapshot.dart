@@ -15,6 +15,7 @@ abstract class RoomMessageSnapshot with _$RoomMessageSnapshot {
     required String body,
     required DateTime createdAt,
     DateTime? editedAt,
+    @Default(false) bool viaAgent,
     @Default(<String>[]) List<String> mentions,
     @Default(<Map<String, Object?>>[]) List<Map<String, Object?>> mentionSpans,
     // DORMANT(item-threads): always null in production; General is thread_item_id IS NULL.

@@ -125,6 +125,7 @@ final class RoomMessageSnapshotLookup implements RoomMessageSnapshotLookupPort {
       body: row.body,
       createdAt: row.createdAt.dateTime,
       editedAt: row.editedAt?.dateTime,
+      viaAgent: row.viaAgent,
       mentions: List<String>.from(row.mentions),
       mentionSpans: row.mentionSpans == null
           ? const []

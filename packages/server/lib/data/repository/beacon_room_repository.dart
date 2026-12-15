@@ -1275,19 +1275,27 @@ ORDER BY tier, user_id
     return sum / count;
   }
 
-  static const _agentSend = #roomAgentSend;
+  static const _agentWrite = #roomAgentWrite;
 
   @override
-  Future<T> withAgentSend<T>({
+  Future<T> withAgentMessageWrite<T>({
     required String grantId,
-    required String clientMessageId,
-    required Future<T> Function() send,
+    required ({String id, bool isEdit}) target,
+    required Future<T> Function() write,
   }) => runZoned(
-    send,
+    write,
     zoneValues: {
-      _agentSend: (key: clientMessageId, grant: UuidValue.fromString(grantId)),
+      _agentWrite: (target: target, grant: UuidValue.fromString(grantId)),
     },
   );
+
+  UuidValue? _grantForWrite(String? id, {required bool isEdit}) =>
+      switch (Zone.current[_agentWrite]) {
+        (:final ({String id, bool isEdit}) target, :final UuidValue grant)
+            when target.id == id && target.isEdit == isEdit =>
+          grant,
+        _ => null,
+      };
 
   Future<BeaconRoomMessageRecord> insertRoomMessage({
     required String beaconId,
@@ -1403,11 +1411,7 @@ RETURNING *
       }
       return _db.beaconRoomMessages.map(rows.single.data).toRecord();
     }
-    final grant = switch (Zone.current[_agentSend]) {
-      (:final String key, :final UuidValue grant) when key == clientMessageId =>
-        grant,
-      _ => null,
-    };
+    final grant = _grantForWrite(clientMessageId, isEdit: false);
     return (await _db.managers.beaconRoomMessages.createReturning(
       (o) => o(
         id: id,
@@ -1477,11 +1481,16 @@ RETURNING *
     required List<String> mentions,
     required List<Map<String, Object?>> mentionSpans,
   }) async {
+    final grant = _grantForWrite(messageId, isEdit: true);
     await _db.managers.beaconRoomMessages
         .filter((m) => m.id.equals(messageId))
         .update(
           (o) => o(
             body: Value(newBody),
+            viaAgent: grant == null ? const Value.absent() : const Value(true),
+            viaAgentGrantId: grant == null
+                ? const Value.absent()
+                : Value(grant),
             editedAt: Value(PgDateTime(DateTime.timestamp())),
             mentions: Value(mentions),
             mentionSpans: Value(mentionSpans),

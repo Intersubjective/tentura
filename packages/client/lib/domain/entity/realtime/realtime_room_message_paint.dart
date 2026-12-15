@@ -14,6 +14,7 @@ abstract class RealtimeRoomMessagePaint with _$RealtimeRoomMessagePaint {
     required String body,
     required DateTime createdAt,
     DateTime? editedAt,
+    @Default(false) bool viaAgent,
     @Default(<String>[]) List<String> mentions,
     @Default(<RoomMessageMentionSpan>[])
     List<RoomMessageMentionSpan> mentionSpans,
