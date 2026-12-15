@@ -18,7 +18,6 @@ import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_offer_bounded_shell.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
 import 'package:tentura/features/inbox/ui/widget/for_you_empty_state.dart';
-import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/features/attention/ui/widget/request_attention_timeline_sheet.dart';
 import 'package:tentura/features/inbox/ui/widget/post_attention_row.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
@@ -38,6 +37,7 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/count_badge_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'author_invite_test_support.dart';
 import 'activity_offers_test_support.dart';
@@ -1260,61 +1260,6 @@ void main() {
     });
   });
 
-  testWidgets('360x640 at 1.3x: first offer card fully visible', (
-    tester,
-  ) async {
-    final inboxRepo = FakeInboxRepository();
-    final attentionRepo = ActivityTestAttentionRepo(
-      firstPage: [activityTestReceipt(id: 'below')],
-    );
-    final offer = activityTestOffer('first', provenanceJson: _provenanceJson());
-    wireActivityOffersV2(
-      inbox: inboxRepo,
-      attention: attentionRepo,
-      items: [offer],
-      totalCount: 1,
-    );
-    attentionRepo.offerRows = [
-      activityOfferSortRow(
-        offer,
-        eventTotal: 1,
-        eventsPreview: [
-          activityTestReceipt(id: 'offer-event-1'),
-        ],
-      ),
-    ];
-    final boot = await bootActivityStream(
-      inboxRepo: inboxRepo,
-      attentionRepo: attentionRepo,
-    );
-    addTearDown(boot.dispose);
-
-    await pumpActivityStream(
-      tester,
-      boot: boot,
-      logicalSize: const Size(360, 640),
-      textScale: 1.3,
-    );
-
-    // CHANGES IN U16b/U16c-2: spec §5 "Retire" — the pinned zone is the
-    // card's `pinned` variant (§9). The `ActivityOfferCard` absence assertion
-    // retired with the widget in U16c-2; the positive claims below carry it.
-    final cardFinder = find.byType(RequestAttentionCard);
-    expect(cardFinder, findsOneWidget);
-    // The positive assertion first: a fixture that renders nothing satisfies
-    // any "fits on screen" claim. This card must be *built* and must carry
-    // the forward note, which is the whole regression #171 is about.
-    expect(find.byKey(RequestAttentionCard.headerKey), findsOneWidget);
-    expect(find.byType(AttentionMiniCard), findsOneWidget);
-    expect(
-      find.text('You used to tinker with these, take a look'),
-      findsOneWidget,
-    );
-    final rect = tester.getRect(cardFinder);
-    expect(rect.top, greaterThanOrEqualTo(0));
-    expect(rect.bottom, lessThanOrEqualTo(640));
-  });
-
   // Core acceptance, not an optional step: a Request showing an offer card
   // *and* a grouped card *and* a forward row is the failure the unified card
   // exists to end. The server rules out three of the four collisions and not
@@ -2212,6 +2157,72 @@ void main() {
       expect(inviteCard, findsOneWidget);
       expect(find.text('Присоединиться как помощник'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  // Load the app font last: widget-test font registration persists, and the
+  // first-paint height should reflect the actual text metrics, not Ahem.
+  group('Activity first paint with the app font', () {
+    setUpAll(loadBundledBodyFont);
+
+    testWidgets('360x640 at 1.3x: first offer card fully visible', (
+      tester,
+    ) async {
+      final inboxRepo = FakeInboxRepository();
+      final attentionRepo = ActivityTestAttentionRepo(
+        firstPage: [activityTestReceipt(id: 'below')],
+      );
+      final offer = activityTestOffer(
+        'first',
+        provenanceJson: _provenanceJson(),
+      );
+      wireActivityOffersV2(
+        inbox: inboxRepo,
+        attention: attentionRepo,
+        items: [offer],
+        totalCount: 1,
+      );
+      attentionRepo.offerRows = [
+        activityOfferSortRow(
+          offer,
+          eventTotal: 1,
+          eventsPreview: [
+            activityTestReceipt(id: 'offer-event-1'),
+          ],
+        ),
+      ];
+      final boot = await bootActivityStream(
+        inboxRepo: inboxRepo,
+        attentionRepo: attentionRepo,
+      );
+      addTearDown(boot.dispose);
+
+      const viewport = Size(360, 640);
+      await pumpActivityStream(
+        tester,
+        boot: boot,
+        logicalSize: viewport,
+        textScale: 1.3,
+      );
+
+      // CHANGES IN U16b/U16c-2: spec §5 "Retire" — the pinned zone is the
+      // card's `pinned` variant (§9). The `ActivityOfferCard` absence assertion
+      // retired with the widget in U16c-2; the positive claims below carry it.
+      final cardFinder = find.byType(RequestAttentionCard);
+      expect(cardFinder, findsOneWidget);
+      // The positive assertion first: a fixture that renders nothing satisfies
+      // any "fits on screen" claim. This card must be *built* and must carry
+      // the forward note, which is the whole regression #171 is about.
+      expect(find.byKey(RequestAttentionCard.headerKey), findsOneWidget);
+      final note = find.text('You used to tinker with these, take a look');
+      expect(note, findsOneWidget);
+      expect(
+        find.ancestor(of: note, matching: find.byType(TenturaInsetBox)),
+        findsOneWidget,
+      );
+      final rect = tester.getRect(cardFinder);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(viewport.height));
     });
   });
 }

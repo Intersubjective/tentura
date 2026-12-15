@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -8,16 +9,25 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/request_attention_predicate.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
+import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart'
+    show InboxState;
 import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_indicators.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/attachment_photo_fixture.dart';
+import '../../support/filled_button_emphasis.dart';
 import '../../support/request_schedule_cases.dart';
 import '../../support/typography_expectations.dart';
+import 'activity_offers_test_support.dart';
+import 'activity_stream_test_support.dart';
+import 'inbox_case_test.dart' show FakeInboxRepository;
 
 /// §9's "header + at most visibleCap mini-cards + footer + action row",
 /// measured on compact (visibleCap 1) at 360 dp / 1.3x text with the worst
@@ -132,6 +142,8 @@ RequestAttentionCard _pinnedCard({
   InboxProvenance? provenance,
   Future<void> Function()? onCantHelp,
   VoidCallback? onOfferHelp,
+  VoidCallback? onForward,
+  VoidCallback? onFollow,
   Map<String, Profile> actors = const {},
   // Deliberately non-none: "the pinned variant shows no chip" must be a
   // decision the variant makes, not the absence of a relation to show.
@@ -150,13 +162,554 @@ RequestAttentionCard _pinnedCard({
   onOpenBeacon: () {},
   onOpenTimeline: () {},
   onOfferHelp: onOfferHelp ?? () {},
-  onForward: () {},
-  onFollow: () {},
+  onForward: onForward ?? () {},
+  onFollow: onFollow ?? () {},
   onCantHelp: onCantHelp,
 );
 
+Finder _cardContent(Finder matching) => find.descendant(
+  of: find.byType(RequestAttentionCard),
+  matching: matching,
+);
+
+Finder _insetFor(Finder content) => find.ancestor(
+  of: content,
+  matching: _cardContent(find.byType(TenturaInsetBox)),
+);
+
+Finder _buttonLabel<T extends ButtonStyleButton>(String label) => find.ancestor(
+  of: _cardContent(find.text(label)),
+  matching: _cardContent(find.bySubtype<T>()),
+);
+
+Finder _forwardedToYou() => _cardContent(
+  find.bySemanticsLabel(RegExp('forwarded to you', caseSensitive: false)),
+);
+
+void _expectNoLegacyForwardIndicator() {
+  expect(
+    _cardContent(find.byKey(RequestAttentionCard.forYouIndicatorKey)),
+    findsNothing,
+  );
+  expect(_cardContent(find.text('@', findRichText: true)), findsNothing);
+}
+
+TextStyle _effectiveTextStyle(Element element) {
+  final text = element.widget as Text;
+  return DefaultTextStyle.of(
+    element,
+  ).style.merge(text.style).merge(text.textSpan?.style);
+}
+
+void _expectTitleHierarchy(WidgetTester tester, Finder title, {Finder? note}) {
+  final titleElement = tester.element(title);
+  final token = TenturaText.cardTitle(titleElement.tt.text);
+  final style = _effectiveTextStyle(titleElement);
+  expect(style.fontSize, token.fontSize, reason: 'cardTitle');
+  expect(style.fontWeight, token.fontWeight, reason: 'cardTitle');
+  expect(style.height, token.height, reason: 'cardTitle');
+  final noteElement = note == null ? null : tester.element(note);
+  for (final element in _cardContent(find.byType(Text)).evaluate()) {
+    if (identical(element, titleElement)) continue;
+    final other = _effectiveTextStyle(element);
+    if (identical(element, noteElement)) {
+      // cardTitle and bodyLarge have equal size; weight distinguishes them.
+      expect(other.fontSize, lessThanOrEqualTo(style.fontSize!));
+      expect(other.fontWeight!.value, lessThan(style.fontWeight!.value));
+    } else {
+      expect(
+        other.fontSize,
+        lessThan(style.fontSize!),
+        reason: element.widget.toStringShort(),
+      );
+    }
+  }
+}
+
+Future<void> _pumpForwardedCard(
+  WidgetTester tester,
+  RequestAttentionCard card, {
+  Size size = const Size(390, 844),
+  Locale locale = const Locale('en'),
+  double textScale = 1,
+}) async {
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = size;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    _host(card, size: size, locale: locale, textScaler: textScale),
+  );
+  await tester.pumpAndSettle();
+  expect(find.byType(RequestAttentionCard), findsOneWidget);
+}
+
 void main() {
   setUpAll(loadBundledBodyFont);
+
+  group('Pinned forwarded Request', () {
+    testWidgets('an unanswered forward with no event preview announces '
+        'the sender without a legacy badge or unread dot', (tester) async {
+      // No event preview: attribution is carried by the forward itself.
+      await _pumpForwardedCard(tester, _pinnedCard());
+
+      expect(
+        _cardContent(find.byKey(RequestAttentionIndicators.dotKey)),
+        findsNothing,
+      );
+      _expectNoLegacyForwardIndicator();
+      final row = _forwardedToYou();
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining(
+            _pinnedForward.displayName,
+            findRichText: true,
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an unanswered forward has no dismiss control or @ badge '
+        'and declining from overflow opens the rejection dialog', (
+      tester,
+    ) async {
+      final inboxRepo = FakeInboxRepository();
+      final attentionRepo = ActivityTestAttentionRepo(firstPage: const []);
+      final offer = activityTestOffer(_beacon.id).copyWith(
+        beacon: _beacon,
+        provenance: _provenance(pinned: _pinnedForward),
+      );
+      wireActivityOffersV2(
+        inbox: inboxRepo,
+        attention: attentionRepo,
+        items: [offer],
+      );
+      final boot = await bootActivityStream(
+        inboxRepo: inboxRepo,
+        attentionRepo: attentionRepo,
+      );
+      addTearDown(boot.dispose);
+      final inbox = TestActivityInboxCubit(
+        const InboxState(projectionLoaded: true),
+      );
+      addTearDown(inbox.close);
+      await pumpActivityStream(
+        tester,
+        boot: boot,
+        inbox: inbox,
+        logicalSize: const Size(390, 844),
+        locale: const Locale('ru'),
+      );
+
+      final card = find.byType(RequestAttentionCard);
+      expect(card, findsOneWidget);
+      final l10n = L10n.of(tester.element(card))!;
+      final hadLegacyBadge = _cardContent(
+        find.byKey(RequestAttentionCard.forYouIndicatorKey),
+      ).evaluate().isNotEmpty;
+      expect(_cardContent(find.byIcon(Icons.close)), findsNothing);
+      expect(_cardContent(find.text('×')), findsNothing);
+      expect(
+        _cardContent(find.bySubtype<TenturaDismissButton>()),
+        findsNothing,
+      );
+      expect(
+        _cardContent(find.byKey(AttentionMiniCard.dismissKey)),
+        findsNothing,
+      );
+      expect(
+        _cardContent(find.byKey(RequestAttentionCard.clearAllKey)),
+        findsNothing,
+      );
+      final decline = find.text(l10n.actionCantHelp);
+      expect(decline, findsNothing);
+      await tester.tap(
+        _cardContent(find.byKey(RequestAttentionCard.overflowKey)),
+      );
+      await pumpActivityFrames(tester);
+      expect(decline.hitTestable(), findsOneWidget);
+      await tester.tap(decline);
+      await pumpActivityFrames(tester);
+
+      final dialog = find.widgetWithText(
+        AlertDialog,
+        l10n.rejectionDialogTitle,
+      );
+      expect(dialog, findsOneWidget);
+      const message = 'Не смогу на этой неделе';
+      await tester.enterText(
+        find.descendant(of: dialog, matching: find.byType(TextField)),
+        message,
+      );
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text(l10n.buttonOk)),
+      );
+      await pumpActivityFrames(tester);
+      expect(dialog, findsNothing);
+      expect(inbox.rejected, [(beaconId: offer.beaconId, message: message)]);
+      expect(
+        hadLegacyBadge,
+        isFalse,
+        reason: 'the pending card has no @ badge',
+      );
+    });
+
+    testWidgets('the latest note sender and age lead the title and are '
+        'announced as a forward without an @ glyph', (tester) async {
+      final now = _pinnedForward.forwardedAt!.add(const Duration(hours: 2));
+      RelativeTimestampTicker.debugClock = () => now;
+      addTearDown(() => RelativeTimestampTicker.debugClock = null);
+      await _pumpForwardedCard(
+        tester,
+        _pinnedCard(
+          provenance: _provenance(
+            senders: const [
+              InboxForwardSender(id: 'u2', displayName: 'Gleb', mr: 9),
+              InboxForwardSender(id: 'u1', displayName: 'Bai Yue', mr: 1),
+            ],
+            pinned: _pinnedForward,
+          ),
+          actors: {'u1': _bai},
+        ),
+      );
+
+      final title = _cardContent(find.text(_beacon.title));
+      final sender = _cardContent(
+        find.textContaining('Bai Yue', findRichText: true),
+      );
+      expect(sender, findsOneWidget);
+      expect(
+        tester.getTopLeft(sender).dy,
+        lessThan(tester.getTopLeft(title).dy),
+      );
+      final row = _forwardedToYou();
+      expect(row, findsOneWidget);
+      expect(find.descendant(of: row, matching: sender), findsOneWidget);
+      final context = tester.element(title);
+      final age = find.descendant(
+        of: row,
+        matching: find.textContaining(
+          L10n.of(context)!.relativeTimeCompactHours(2),
+          findRichText: true,
+        ),
+      );
+      expect(age, findsOneWidget);
+      expect(tester.getCenter(age).dy, closeTo(tester.getCenter(sender).dy, 1));
+      final avatar = find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (w) => w is TenturaAvatar && w.profile.id == _bai.id,
+        ),
+      );
+      expect(avatar, findsOneWidget);
+      expect(tester.getSize(avatar), const Size.square(24));
+      _expectNoLegacyForwardIndicator();
+    });
+
+    testWidgets('a pinned forward insets its note above the preview, while '
+        'a grouped forward keeps its event mini-cards', (tester) async {
+      final cleared = <String>[];
+      const message = 'I can bring the spare straps';
+      final personalUpdate = _event(
+        id: 'grouped-update',
+        personal: true,
+        excerpt: message,
+      );
+      await _pumpForwardedCard(
+        tester,
+        RequestAttentionCard(
+          beacon: _beacon,
+          facts: const RequestAttentionFacts(
+            requestId: 'b1',
+            unclearedOptionalEvents: 1,
+          ),
+          provenance: _provenance(pinned: _pinnedForward),
+          eventTotal: 1,
+          eventsPreview: [personalUpdate],
+          actors: {'u1': _bai, 'u3': _mila},
+          onOpenBeacon: () {},
+          onOpenTimeline: () {},
+          onClearEvent: cleared.add,
+          onOfferHelp: () {},
+          onForward: () {},
+          onFollow: () {},
+        ),
+        size: const Size(900, 900),
+      );
+      final groupedQuote = find.widgetWithText(
+        AttentionMiniCard,
+        _pinnedForward.notePreview,
+      );
+      expect(groupedQuote, findsOneWidget);
+      final groupedEvent = find.widgetWithText(
+        AttentionMiniCard,
+        '${_mila.displayName}: $message',
+      );
+      expect(groupedEvent, findsOneWidget);
+      expect(find.text('Offer help'), findsNothing);
+      expect(find.text('Forward'), findsNothing);
+      expect(find.text('Follow'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: groupedEvent,
+          matching: find.byKey(AttentionMiniCard.dismissKey),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(cleared, [personalUpdate.id]);
+
+      await _pumpForwardedCard(tester, _pinnedCard());
+      final note = _cardContent(find.text(_pinnedForward.notePreview));
+      expect(note, findsOneWidget);
+      final quote = _insetFor(note);
+      expect(quote, findsOneWidget);
+      final title = _cardContent(find.text(_beacon.title));
+      final preview = _insetFor(title);
+      expect(preview, findsOneWidget);
+      expect(
+        tester.getRect(quote).bottom,
+        lessThanOrEqualTo(tester.getRect(preview).top),
+      );
+      final context = tester.element(note);
+      final style = _effectiveTextStyle(context);
+      final body = TenturaText.bodyLarge(context.tt.text);
+      expect(style.fontSize, body.fontSize);
+      expect(style.fontWeight, body.fontWeight);
+      expect(style.height, body.height);
+      expect(tester.widget<Text>(note).maxLines, 3);
+      _expectTitleHierarchy(tester, title, note: note);
+    });
+
+    testWidgets('without a note, the first sender leads a single preview '
+        'with a category tile, author and date', (tester) async {
+      const author = Profile(id: 'a1', displayName: 'Anna Visser');
+      // Sunday 8 Dec in the viewer's time zone, with no later edit.
+      final requestDay = DateTime(2024, 12, 8, 12);
+      final beacon = _beacon.copyWith(
+        author: author,
+        createdAt: requestDay,
+        updatedAt: requestDay,
+        needs: const {'transport'},
+        primaryNeedSlug: 'transport',
+      );
+      await _pumpForwardedCard(
+        tester,
+        _pinnedCard(
+          beacon: beacon,
+          // The card fixture defaults to a note-bearing forward; this one
+          // has only sender identities and no latest note.
+          provenance: const InboxProvenance(
+            senders: [
+              InboxForwardSender(id: 'u1', displayName: 'Bai Yue', mr: 9),
+              InboxForwardSender(id: 'u2', displayName: 'Gleb', mr: 1),
+            ],
+            totalDistinctSenders: 2,
+            strongestNotePreview: '',
+          ),
+        ),
+      );
+
+      final title = _cardContent(find.text(beacon.title));
+      expect(title, findsOneWidget);
+      _expectTitleHierarchy(tester, title);
+      expect(tester.widget<Text>(title).maxLines, 2);
+
+      final sender = _cardContent(
+        find.textContaining('Bai Yue', findRichText: true),
+      );
+      expect(sender, findsOneWidget);
+      expect(
+        tester.getTopLeft(sender).dy,
+        lessThan(tester.getTopLeft(title).dy),
+      );
+      final preview = _insetFor(title);
+      expect(preview, findsOneWidget);
+      expect(
+        _cardContent(find.byType(TenturaInsetBox)),
+        findsOneWidget,
+        reason: 'only the Request preview remains; no note inset is rendered',
+      );
+      expect(find.text(_pinnedForward.notePreview), findsNothing);
+      final tile = find.descendant(
+        of: preview,
+        matching: find.byType(TenturaIdentityTileFrame),
+      );
+      expect(tile, findsOneWidget);
+      expect(tester.getSize(tile), const Size.square(44));
+      expect(
+        tester.getRect(tile).right,
+        lessThanOrEqualTo(tester.getRect(title).left),
+      );
+      expect(_cardContent(find.byType(TenturaPhoto)), findsNothing);
+
+      final avatar = find.descendant(
+        of: preview,
+        matching: find.byWidgetPredicate(
+          (w) => w is TenturaAvatar && w.profile.id == author.id,
+        ),
+      );
+      expect(avatar, findsOneWidget);
+      expect(tester.getSize(avatar), const Size.square(20));
+      final meta = find.descendant(
+        of: preview,
+        matching: find.textContaining(
+          RegExp(r'Anna Visser.*Sun.*(?:Dec\w*\s+8\b|8\s+Dec\w*)'),
+          findRichText: true,
+        ),
+      );
+      expect(
+        meta,
+        findsOneWidget,
+        reason:
+            'the Request date appears beside the author, not the forward age',
+      );
+      expect(
+        tester.getCenter(avatar).dy,
+        closeTo(tester.getCenter(meta).dy, 1),
+      );
+    });
+
+    testWidgets(
+      'a photo leads the two-line Request title in a square preview',
+      (
+        tester,
+      ) async {
+        final image = ImageEntity(
+          id: 'preview-photo',
+          authorId: _beacon.author.id,
+          imageBytes: testAttachmentPhoto().bytes,
+          width: 400,
+          height: 300,
+        );
+        await _pumpForwardedCard(
+          tester,
+          _pinnedCard(
+            beacon: _beacon.copyWith(images: [image], coverImageId: image.id),
+          ),
+        );
+
+        final title = _cardContent(find.text(_beacon.title));
+        expect(tester.widget<Text>(title).maxLines, 2);
+        final photo = _cardContent(find.byType(TenturaPhoto));
+        expect(photo, findsOneWidget);
+        expect(
+          find.descendant(of: _insetFor(title), matching: photo),
+          findsOneWidget,
+        );
+        expect(tester.getSize(photo), const Size.square(64));
+        expect(
+          tester.getRect(photo).right,
+          lessThanOrEqualTo(tester.getRect(title).left),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('the three visible actions call their own callbacks and '
+        'only Offer help is filled', (tester) async {
+      final calls = <String>[];
+      await _pumpForwardedCard(
+        tester,
+        _pinnedCard(
+          onOfferHelp: () => calls.add('offer'),
+          onForward: () => calls.add('forward'),
+          onFollow: () => calls.add('follow'),
+        ),
+      );
+      for (final label in ['Offer help', 'Forward', 'Follow']) {
+        final action = _cardContent(find.text(label));
+        expect(action.hitTestable(), findsOneWidget);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+      expect(calls, ['offer', 'forward', 'follow']);
+      final buttons = _cardContent(
+        find.byWidgetPredicate((w) => w is FilledButton),
+      );
+      expect(buttons, findsOneWidget);
+      expect(
+        find.descendant(of: buttons, matching: find.text('Offer help')),
+        findsOneWidget,
+      );
+      final button = tester.widget<FilledButton>(buttons);
+      final context = tester.element(buttons);
+      const tonal = FilledButton.tonal(onPressed: null, child: SizedBox());
+      expect(
+        filledButtonEmphasis(button, context),
+        isNot(filledButtonEmphasis(tonal, context)),
+        reason: 'Offer help is a filled primary, not a tonal action',
+      );
+    });
+
+    testWidgets('at regular phone text size the icon actions start the row '
+        'and Offer help ends it', (tester) async {
+      await _pumpForwardedCard(tester, _pinnedCard());
+      final forward = _buttonLabel<TextButton>('Forward');
+      final follow = _buttonLabel<TextButton>('Follow');
+      final offer = _buttonLabel<FilledButton>('Offer help');
+      for (final secondary in [forward, follow]) {
+        expect(secondary, findsOneWidget);
+        expect(
+          find.descendant(of: secondary, matching: find.byType(Icon)),
+          findsOneWidget,
+        );
+        expect(
+          tester.getCenter(secondary).dy,
+          closeTo(tester.getCenter(offer).dy, 1),
+        );
+      }
+      final preview = tester.getRect(_insetFor(find.text(_beacon.title)));
+      expect(tester.getRect(forward).left, closeTo(preview.left, 1));
+      expect(
+        tester.getRect(forward).right,
+        lessThanOrEqualTo(tester.getRect(follow).left),
+      );
+      expect(
+        tester.getRect(follow).right,
+        lessThan(tester.getRect(offer).right),
+      );
+      expect(tester.getRect(offer).right, closeTo(preview.right, 1));
+    });
+
+    testWidgets('at 360 px and 130% Russian text, Offer help keeps its '
+        'label on a full-width second row', (tester) async {
+      await _pumpForwardedCard(
+        tester,
+        _pinnedCard(),
+        size: const Size(360, 800),
+        locale: const Locale('ru'),
+        textScale: 1.3,
+      );
+      final forward = _buttonLabel<TextButton>('Переслать');
+      final follow = _buttonLabel<TextButton>('Следить');
+      final offer = _buttonLabel<FilledButton>('Предложить помощь');
+      expect(tester.takeException(), isNull);
+      expect(offer, findsOneWidget);
+      final label = _cardContent(find.text('Предложить помощь'));
+      expect(
+        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+        isFalse,
+      );
+      expect(
+        tester.getRect(offer).top,
+        greaterThan(tester.getRect(forward).bottom),
+      );
+      expect(
+        tester.getRect(offer).top,
+        greaterThan(tester.getRect(follow).bottom),
+      );
+      final card = tester.getRect(find.byType(RequestAttentionCard));
+      final padding = tester.element(offer).tt.cardPadding;
+      expect(tester.getRect(offer).left, closeTo(card.left + padding.left, 1));
+      expect(
+        tester.getRect(offer).right,
+        closeTo(card.right - padding.right, 1),
+      );
+    });
+  });
 
   group('Request schedule display', () {
     for (final (case_, label) in [
@@ -208,33 +761,39 @@ void main() {
 
     expect(find.byType(RequestAttentionCard), findsOneWidget);
     expect(find.text('Ты же с этим возился, глянь'), findsOneWidget);
-    expect(find.text('Переслано: Bai Yue'), findsOneWidget);
+    expect(find.textContaining('Bai Yue', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('capability chips sit inside the mini-card, never the header', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_host(_pinnedCard(actors: {'u1': _bai})));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'capability chips stay with the forward note, never the preview',
+    (
+      tester,
+    ) async {
+      await tester.pumpWidget(_host(_pinnedCard(actors: {'u1': _bai})));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(AttentionMiniCard), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(AttentionMiniCard),
-        matching: find.byType(ForwardCapabilityChips),
-      ),
-      findsOneWidget,
-      reason: 'the chips belong to the forwarder, inside their mini-card',
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(RequestAttentionCard.headerKey),
-        matching: find.byType(ForwardCapabilityChips),
-      ),
-      findsNothing,
-      reason: 'never in the header — they describe why that person chose you',
-    );
-  });
+      final quote = _insetFor(find.text(_pinnedForward.notePreview));
+      final preview = _insetFor(find.text(_beacon.title));
+      expect(quote, findsOneWidget);
+      expect(preview, findsOneWidget);
+      expect(
+        find.descendant(
+          of: quote,
+          matching: find.byType(ForwardCapabilityChips),
+        ),
+        findsOneWidget,
+        reason: 'the chips describe why the forwarder chose you',
+      );
+      expect(
+        find.descendant(
+          of: preview,
+          matching: find.byType(ForwardCapabilityChips),
+        ),
+        findsNothing,
+        reason: 'the chips describe the forward, not the Request',
+      );
+    },
+  );
 
   testWidgets('the first slot is the latest note-bearing forward (D-171-5a)', (
     tester,
@@ -463,7 +1022,8 @@ void main() {
 
     // Positive first: a fixture that rendered nothing would satisfy a ceiling.
     expect(find.byType(RequestAttentionCard), findsOneWidget);
-    expect(find.byType(AttentionMiniCard), findsWidgets);
+    expect(_insetFor(find.text(_pinnedForward.notePreview)), findsOneWidget);
+    expect(find.byKey(RequestAttentionCard.changeLineKey), findsOneWidget);
     expect(find.byKey(RequestAttentionCard.overflowKey), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -759,7 +1319,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(RequestAttentionCard), findsOneWidget);
-    expect(find.byType(AttentionMiniCard), findsOneWidget);
+    expect(_insetFor(find.text(_pinnedForward.notePreview)), findsOneWidget);
+    expect(find.byKey(RequestAttentionCard.changeLineKey), findsOneWidget);
     expect(find.byKey(const ValueKey('next')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -923,18 +1484,6 @@ void main() {
       expect(find.byKey(RequestAttentionCard.forYouIndicatorKey), findsNothing);
       expect(find.byKey(RequestAttentionIndicators.dotKey), findsOneWidget);
       expect(find.text('Хронология ›'), findsOneWidget);
-    });
-
-    testWidgets('a forward awaiting your decision is addressed to you: @, '
-        'even though forwards never ride the event preview', (tester) async {
-      await tester.pumpWidget(_host(_pinnedCard()));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(RequestAttentionCard.forYouIndicatorKey),
-        findsOneWidget,
-      );
-      expect(find.byKey(RequestAttentionIndicators.dotKey), findsNothing);
     });
 
     testWidgets('a note from the author says «(автор)» and the author leaves '

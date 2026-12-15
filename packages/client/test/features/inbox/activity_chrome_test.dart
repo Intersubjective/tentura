@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,22 +17,29 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/feed_session_registry.dart';
 import 'package:tentura/domain/attention/port/attention_account_port.dart';
+import 'package:tentura/domain/attention/port/attention_repository_port.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hints_repository.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
+import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/for_you_empty_state.dart';
 import 'package:tentura/ui/widget/caught_up_panel.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+
+import '../../support/filled_button_emphasis.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -292,8 +300,9 @@ class _ChromeAttentionRepo extends AttentionRepositoryFake {
 
 Future<void> _pumpInbox(
   WidgetTester tester, {
-  required _ChromeAttentionRepo attentionRepo,
+  required AttentionRepositoryPort attentionRepo,
   required _HarnessRouter router,
+  InboxRepository? wireInbox,
   Size logicalSize = const Size(800, 800),
   Locale locale = const Locale('en'),
   ThemeMode themeMode = ThemeMode.light,
@@ -321,8 +330,12 @@ Future<void> _pumpInbox(
     await Future<void>.microtask(() {});
   }
 
-  final inboxRepo = FakeInboxRepository()
-    ..activityOffersPages = attentionRepo.offers;
+  final inboxRepo =
+      wireInbox ??
+      (FakeInboxRepository()
+        ..activityOffersPages = attentionRepo is _ChromeAttentionRepo
+            ? attentionRepo.offers
+            : const []);
   final inboxCase = buildTestInboxCase(
     inboxRepo,
     buildTestBeaconThreadsCase(),
@@ -676,6 +689,305 @@ Future<void> _checkSweepUndo(WidgetTester tester, {required bool tap}) async {
       };
     },
   );
+}
+
+const _forwardedBeaconId = 'Bactivity0001';
+const _forwardedTitle = 'Borrow a cargo bike';
+const _forwarderName = 'Joris Bakker';
+const _forwardNote = 'Could you lend yours?';
+const _forwardedAt = '2026-12-08T10:00:00Z';
+const _requestCreatedAt = '2026-12-06T12:00:00Z';
+
+Map<String, Map<String, dynamic>> _forwardedRequestResponses({
+  required bool withNote,
+}) => {
+  'ActivityOffersV2': {
+    '__typename': 'query_root',
+    'activityOffers': {
+      '__typename': 'v2_ActivityOfferPage',
+      'totalCount': 1,
+      'nextCursor': null,
+      'items': [
+        {
+          '__typename': 'v2_ActivityOfferSortRow',
+          'beaconId': _forwardedBeaconId,
+          'listPositionAt': _forwardedAt,
+          'effectiveActivityAt': _forwardedAt,
+          'latestForwardAt': _forwardedAt,
+          'unseen': true,
+          'declinedInvite': false,
+          'eventTotal': 0,
+          'eventUnseenCount': 0,
+          'eventsPreview': <Object?>[],
+        },
+      ],
+    },
+  },
+  'ActivityOffersHydrate': {
+    '__typename': 'query_root',
+    'inbox_item': [
+      {
+        '__typename': 'inbox_item',
+        'beacon_id': _forwardedBeaconId,
+        'context': '',
+        'forward_count': withNote ? 1 : 2,
+        'latest_forward_at': _forwardedAt,
+        'latest_note_preview': withNote ? _forwardNote : '',
+        'status': 0,
+        'private_note': '',
+        'rejection_message': '',
+        'inbox_provenance_data': jsonEncode({
+          'totalDistinctSenders': withNote ? 1 : 2,
+          'strongestNotePreview': withNote ? _forwardNote : '',
+          'senders': [
+            {
+              'id': 'Ujoris0000001',
+              'displayName': _forwarderName,
+              'mr': 1,
+              'notePreview': withNote ? _forwardNote : '',
+            },
+            if (!withNote)
+              {
+                'id': 'Uvera00000001',
+                'displayName': 'Vera Smits',
+                'mr': 0.5,
+                'notePreview': '',
+              },
+          ],
+          'latestNoteForward': withNote
+              ? {
+                  'forwardId': 'Factivity0001',
+                  'senderId': 'Ujoris0000001',
+                  'displayName': _forwarderName,
+                  'notePreview': _forwardNote,
+                  'forwardedAt': _forwardedAt,
+                }
+              : null,
+        }),
+        'beacon': {
+          '__typename': 'beacon',
+          'id': _forwardedBeaconId,
+          'cover_source': 0,
+          'title': _forwardedTitle,
+          'description': '',
+          'needs': 'transport',
+          'primary_need_slug': 'transport',
+          'created_at': _requestCreatedAt,
+          'updated_at': _requestCreatedAt,
+          'status': 0,
+          'tags': '',
+          'beacon_images': <Object?>[],
+          'author': {
+            '__typename': 'user',
+            'id': 'Uanna00000001',
+            'display_name': 'Anna Visser',
+            'description': '',
+          },
+          'help_offers_aggregate': {
+            '__typename': 'beacon_help_offer_aggregate',
+            'aggregate': null,
+          },
+          'unanswered_help_offers': {
+            '__typename': 'beacon_help_offer_aggregate',
+            'aggregate': null,
+          },
+          'admitted_helpers_aggregate': {
+            '__typename': 'beacon_admitted_helper_aggregate',
+            'aggregate': null,
+          },
+          'active_help_offers': <Object?>[],
+          'participant_help_offers': <Object?>[],
+          'is_discoverable': false,
+          'kind': 0,
+          'forward_policy': 1,
+          'last_activity_at': _requestCreatedAt,
+          'viewer_can_forward': true,
+          'can_read_content': true,
+          'can_read_involvement': true,
+          'can_read_admitted_helpers': true,
+          'my_forward_edges': <Object?>[],
+        },
+      },
+    ],
+  },
+  'InboxRoomContextBatch': {
+    '__typename': 'query_root',
+    'InboxRoomContextBatch': <Object?>[],
+  },
+  'AttentionFeed': {
+    '__typename': 'query_root',
+    'attentionFeed': {
+      '__typename': 'v2_AttentionFeed',
+      'summary': {
+        '__typename': 'v2_AttentionSummary',
+        'unreadTotal': 0,
+        'needsYouTotal': 0,
+      },
+      'page': {
+        '__typename': 'v2_AttentionPage',
+        'nextCursor': null,
+        'items': <Object?>[],
+      },
+    },
+  },
+  'AttentionSurfaceSummary': {
+    '__typename': 'query_root',
+    'attentionSurfaceSummary': {
+      '__typename': 'v2_AttentionSurfaceSummary',
+      'unreadTotal': 0,
+      'needsYouTotal': 0,
+      'myDeskDot': false,
+      'myDeskCount': 0,
+      'forYouDot': true,
+      'forYouSweepEligible': false,
+      'forYouReceiptSweepEligible': false,
+    },
+  },
+  'AttentionMarkers': {
+    'attentionMarkers': {
+      'unreadBeaconIds': [_forwardedBeaconId],
+    },
+  },
+  'AttentionLiveObligations': {'liveObligationBeacons': <String>[]},
+};
+
+Future<void> _waitForWireWidget(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 20 && finder.evaluate().isEmpty; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void _forwardedRequestScreenTests() {
+  for (final (size, locale, scale, themeMode, withNote) in [
+    for (final size in [_mobileSize, _desktopSize])
+      for (final mode in [ThemeMode.light, ThemeMode.dark])
+        (size, const Locale('en'), 1.0, mode, true),
+    (kPhoneSurface, const Locale('ru'), 1.3, ThemeMode.light, true),
+    (_mobileSize, const Locale('en'), 1.0, ThemeMode.light, false),
+  ]) {
+    testWidgets(
+      withNote
+          ? 'wire forward renders the decision card without overflow at '
+                '${size.width.toInt()}×${size.height.toInt()} ${locale.languageCode}, '
+                '${themeMode.name}, ${scale}x text'
+          : 'a note-less wire forward shows the first sender and latest '
+                'forward age above the title',
+      (tester) async {
+        if (size == kPhoneSurface) await usePhoneSurface(tester);
+        final now = DateTime.parse(_forwardedAt).add(const Duration(hours: 2));
+        RelativeTimestampTicker.debugClock = () => now;
+        addTearDown(() => RelativeTimestampTicker.debugClock = null);
+        final sent = <WireSent>[];
+        await tester.runAsync(
+          () => withRemoteWire(
+            _forwardedRequestResponses(withNote: withNote),
+            sent,
+            (
+              remote,
+            ) async {
+              final inbox = InboxRepository(
+                remote,
+                BeaconRoomHintsRepository(remote),
+              );
+              try {
+                await _pumpInbox(
+                  tester,
+                  attentionRepo: AttentionRepository(remote),
+                  router: _HarnessRouter(),
+                  wireInbox: inbox,
+                  logicalSize: size,
+                  locale: locale,
+                  themeMode: themeMode,
+                  textScaler: TextScaler.linear(scale),
+                );
+                final card = find.byType(RequestAttentionCard);
+                await _waitForWireWidget(tester, card);
+                expect(tester.takeException(), isNull);
+                expect(card, findsOneWidget, reason: 'wire operations: $sent');
+                expect(
+                  tester.widget<RequestAttentionCard>(card).variant,
+                  RequestAttentionCardVariant.pinned,
+                );
+                final hydrate = sent.firstWhere(
+                  (op) => op.operationName == 'ActivityOffersHydrate',
+                );
+                expect(hydrate.variables['beaconIds'], [_forwardedBeaconId]);
+                final context = tester.element(card);
+                expect(MediaQuery.sizeOf(context), size);
+                expect(
+                  MediaQuery.textScalerOf(context).scale(10),
+                  closeTo(10 * scale, 0.001),
+                );
+                expect(Localizations.localeOf(context), locale);
+                expect(
+                  Theme.of(context).brightness,
+                  themeMode == ThemeMode.dark
+                      ? Brightness.dark
+                      : Brightness.light,
+                );
+
+                Finder inside(Finder matching) =>
+                    find.descendant(of: card, matching: matching);
+                final title = inside(find.text(_forwardedTitle));
+                expect(title.hitTestable(), findsOneWidget);
+                final l10n = L10n.of(context)!;
+                final filled = inside(find.bySubtype<FilledButton>());
+                expect(filled, findsOneWidget);
+                final offer = find.descendant(
+                  of: filled,
+                  matching: find.text(l10n.labelOfferHelp),
+                );
+                expect(offer, findsOneWidget);
+                expect(
+                  tester.renderObject<RenderParagraph>(offer).didExceedMaxLines,
+                  isFalse,
+                );
+
+                final forwarder = inside(
+                  find.textContaining(_forwarderName, findRichText: true),
+                );
+                expect(forwarder, findsOneWidget);
+                final age = inside(
+                  find.textContaining(
+                    l10n.relativeTimeCompactHours(2),
+                    findRichText: true,
+                  ),
+                );
+                expect(age, findsOneWidget, reason: 'age of latest_forward_at');
+                expect(
+                  tester.getTopLeft(forwarder).dy,
+                  lessThan(tester.getTopLeft(title).dy),
+                );
+                expect(
+                  tester.getCenter(age).dy,
+                  closeTo(tester.getCenter(forwarder).dy, 1),
+                );
+                if (!withNote) {
+                  expect(inside(find.text(_forwardNote)), findsNothing);
+                  expect(inside(find.byType(TenturaInsetBox)), findsOneWidget);
+                }
+                const tonal = FilledButton.tonal(
+                  onPressed: null,
+                  child: SizedBox(),
+                );
+                expect(
+                  filledButtonEmphasis(
+                    tester.widget<FilledButton>(filled),
+                    tester.element(filled),
+                  ),
+                  isNot(filledButtonEmphasis(tonal, tester.element(filled))),
+                );
+              } finally {
+                await tester.pumpWidget(const SizedBox.shrink());
+                await inbox.dispose();
+              }
+            },
+          ),
+        );
+      },
+    );
+  }
 }
 
 void main() {
@@ -1235,6 +1547,8 @@ void _activityChromeTests() {
   // Keep the app-font checks last: its registration persists in this run.
   group('localized chrome with the app font', () {
     setUpAll(loadBundledBodyFont);
+
+    group('Forwarded Request in Activity', _forwardedRequestScreenTests);
 
     testWidgets(
       'Russian subtitle and overflow fit on a small phone at 130% text',

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -14,6 +16,7 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
+import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/beacon_card_deadline.dart';
@@ -25,6 +28,7 @@ import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
 import 'package:tentura/features/updates/ui/widget/forward_helped_see_path_action.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
+import 'package:tentura/ui/widget/beacon_image.dart';
 import 'package:tentura/ui/widget/one_node_button.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
@@ -47,13 +51,8 @@ enum RequestAttentionCardVariant {
 /// The viewer's standing relation to the Request, worn as a first-person chip.
 enum RequestAttentionRelation { none, helping, following }
 
-/// The unified For You card (issue-171 spec §6): one Request, headed by what
-/// is being asked, with its events as mini-cards underneath.
-///
-/// Everything on it is evidence for one decision — take it / pass it on /
-/// later / no — ranked by weight (§2): the forward note first, then the title,
-/// then why me, then urgency, then who is involved. Category, "updated N ago"
-/// and non-terminal status lines are deliberately absent.
+/// A pending forward is led by its sender, note and Request preview. In
+/// grouped Activity, the Request leads and its updates stay in mini-cards.
 class RequestAttentionCard extends StatelessWidget {
   const RequestAttentionCard({
     required this.beacon,
@@ -63,6 +62,7 @@ class RequestAttentionCard extends StatelessWidget {
     this.variant = RequestAttentionCardVariant.grouped,
     this.relation = RequestAttentionRelation.none,
     this.provenance = InboxProvenance.empty,
+    this.latestForwardAt,
     this.representative,
     this.eventTotal = 0,
     this.eventsPreview = const [],
@@ -128,6 +128,9 @@ class RequestAttentionCard extends StatelessWidget {
   /// newest".
   final InboxProvenance provenance;
 
+  /// The inbox timestamp when the leading forward has no note of its own.
+  final DateTime? latestForwardAt;
+
   /// The receipt whose classification decides how the headline is written
   /// (§6.1). Null — the ordinary case on For You — means the card is headed by
   /// its Request, which is also what an unreadable event type falls back to.
@@ -189,6 +192,15 @@ class RequestAttentionCard extends StatelessWidget {
           )
         : rawZones;
     final notes = _noteForwards();
+    // A close can arrive while a card is still in the pinned zone. Its
+    // personal-event marker still describes the outcome, not a pending forward.
+    final showForwardPreview = _isPinned && !closed;
+    final pinnedNote =
+        showForwardPreview && provenance.latestNoteForward != null
+        ? notes.firstOrNull
+        : null;
+    final sender = showForwardPreview ? provenance.senders.firstOrNull : null;
+    final forwarderId = pinnedNote?.senderId ?? sender?.id;
     // CAP (#189): notes come first, then one row per sender. The forwarder's
     // own thanks stays visible independently of that sender preview, including
     // on a compact card. Everything else that does not fit is named below.
@@ -218,102 +230,274 @@ class RequestAttentionCard extends StatelessWidget {
       key: semanticsKey,
       container: true,
       label: _semanticsLabel(l10n, zones),
-      child: Material(
-        color: tt.surface,
-        borderRadius: BorderRadius.circular(tt.cardRadius),
-        child: InkWell(
-          onTap: onOpenBeacon,
-          borderRadius: BorderRadius.circular(tt.cardRadius),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(tt.cardRadius),
-              border: Border.all(color: tt.borderSubtle),
-            ),
-            padding: tt.cardPadding,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _header(context, l10n, tt, zones),
-                SizedBox(height: tt.rowGap),
-                if (shownNotes.isNotEmpty ||
-                    shownPersonal.isNotEmpty ||
-                    hiddenNotes > 0 ||
-                    hiddenPersonal.isNotEmpty)
-                  _ForYouZone(
-                    key: forYouZoneKey,
-                    children: [
-                      for (final note in shownNotes) _noteRow(l10n, note),
-                      for (final row in shownPersonal)
-                        _personalRow(context, l10n, row),
-                      if (hiddenNotes > 0)
-                        _zoneLink(
-                          tt,
-                          key: moreNotesKey,
-                          label: l10n.attentionCardMoreNotes(hiddenNotes),
-                          onTap: () => _showNotesSheet(context, l10n, notes),
-                        ),
-                      if (hiddenPersonal.isNotEmpty)
-                        _zoneLink(
-                          tt,
-                          key: alsoToYouKey,
-                          label: _alsoToYou(l10n, hiddenPersonal),
-                          onTap: onOpenBeacon,
-                        ),
-                    ],
-                  ),
-                _coalescedForwards(
-                  l10n,
-                  tt,
-                  hasNoteSlots: notes.isNotEmpty,
-                ),
-                if (zones.changeLine case final change?)
-                  _ChangeLine(
-                    key: changeLineKey,
-                    receipt: change,
-                    text: _changeText(l10n, change),
-                    wrapHeadline: _changeWrapsHeadline(change),
-                    onTap: onEventTap == null
-                        ? null
-                        : () => onEventTap!(change),
-                  )
-                else if (closed)
-                  _ChangeLine(
-                    key: changeLineKey,
-                    receipt: _closedOutcomeReceipt(),
-                    text: _closedOutcome(l10n),
-                  ),
-                if (_isPinned) ...[
-                  if (hiddenEvents > 0)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TenturaTextAction(
-                        key: footerTimelineKey,
-                        label: l10n.attentionCardFooterMore(hiddenEvents),
-                        flushStart: true,
-                        onPressed: onOpenTimeline,
-                      ),
+      child: TenturaTechCard(
+        surfaceOverride: _isPinned ? null : tt.surface,
+        borderOverride: _isPinned ? null : tt.borderSubtle,
+        onTap: onOpenBeacon,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showForwardPreview)
+              _pinnedHeader(context, l10n, pinnedNote, sender)
+            else
+              _header(context, l10n, tt, zones),
+            SizedBox(height: showForwardPreview ? tt.iconTextGap : tt.rowGap),
+            if (shownNotes.length > (pinnedNote == null ? 0 : 1) ||
+                shownPersonal.isNotEmpty ||
+                hiddenNotes > 0 ||
+                hiddenPersonal.isNotEmpty)
+              _ForYouZone(
+                key: forYouZoneKey,
+                children: [
+                  for (final note in shownNotes)
+                    if (note != pinnedNote) _noteRow(l10n, note),
+                  for (final row in shownPersonal)
+                    _personalRow(context, l10n, row),
+                  if (hiddenNotes > 0)
+                    _zoneLink(
+                      tt,
+                      key: moreNotesKey,
+                      label: l10n.attentionCardMoreNotes(hiddenNotes),
+                      onTap: () => _showNotesSheet(context, l10n, notes),
                     ),
-                  const TenturaHairlineDivider(),
-                  SizedBox(height: tt.tightGap),
-                  _actionRow(l10n, tt),
-                ] else
-                  _footer(
-                    context,
-                    l10n,
-                    tt,
-                    hiddenEvents: hiddenEvents,
-                    canClear: hasClearable && eventTotal > 0,
-                  ),
-              ],
+                  if (hiddenPersonal.isNotEmpty)
+                    _zoneLink(
+                      tt,
+                      key: alsoToYouKey,
+                      label: _alsoToYou(l10n, hiddenPersonal),
+                      onTap: onOpenBeacon,
+                    ),
+                ],
+              ),
+            _coalescedForwards(
+              l10n,
+              tt,
+              hasLeadingForward: notes.isNotEmpty || forwarderId != null,
+              displayedSenderId: forwarderId,
             ),
-          ),
+            if (zones.changeLine case final change?)
+              _ChangeLine(
+                key: changeLineKey,
+                receipt: change,
+                text: _changeText(l10n, change),
+                wrapHeadline: _changeWrapsHeadline(change),
+                onTap: onEventTap == null ? null : () => onEventTap!(change),
+              )
+            else if (closed)
+              _ChangeLine(
+                key: changeLineKey,
+                receipt: _closedOutcomeReceipt(),
+                text: _closedOutcome(l10n),
+              ),
+            if (_isPinned) ...[
+              if (hiddenEvents > 0)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TenturaTextAction(
+                    key: footerTimelineKey,
+                    label: l10n.attentionCardFooterMore(hiddenEvents),
+                    flushStart: true,
+                    onPressed: onOpenTimeline,
+                  ),
+                ),
+              const TenturaHairlineDivider(),
+              SizedBox(height: tt.tightGap),
+              _actionRow(context, l10n, tt),
+            ] else
+              _footer(
+                context,
+                l10n,
+                tt,
+                hiddenEvents: hiddenEvents,
+                canClear: hasClearable && eventTotal > 0,
+              ),
+          ],
         ),
       ),
     );
   }
 
   // ---------------------------------------------------------------- header
+
+  Widget _pinnedHeader(
+    BuildContext context,
+    L10n l10n,
+    _NoteForward? note,
+    InboxForwardSender? sender,
+  ) {
+    final tt = context.tt;
+    final id = note?.senderId ?? sender?.id;
+    final forwarder = id == null
+        ? null
+        : profileWithContactOverlay(
+            _profileOf(
+              id,
+              note?.displayName ?? sender?.displayName ?? '',
+              note == null ? sender?.imageId : note.imageId,
+            ),
+          );
+    final at = note?.at ?? latestForwardAt;
+    final deadline = _deadline(l10n);
+    final requestDate = dateFormatDay(
+      beacon.createdAt,
+      locale: l10n.localeName,
+    );
+    final metaStyle = TenturaText.meta(tt.textMuted);
+    final insetPadding = EdgeInsets.symmetric(
+      horizontal: tt.cardGap,
+      vertical: tt.iconTextGap,
+    );
+
+    return Column(
+      key: headerKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: tt.iconTextGap,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: forwarder == null
+                  ? const SizedBox.shrink()
+                  : Semantics(
+                      container: true,
+                      label: l10n.constellationHeldForwarded,
+                      child: Row(
+                        spacing: tt.iconTextGap,
+                        children: [
+                          TenturaAvatar(
+                            profile: forwarder,
+                            size: tt.metadataAvatarSize,
+                          ),
+                          Expanded(
+                            child: RelativeTimestampTicker(
+                              builder: (context) {
+                                final age = at == null
+                                    ? null
+                                    : relativeOrDate(
+                                        when: at,
+                                        now: RelativeTimestampTicker.now(),
+                                        l10n: l10n,
+                                      );
+                                return Text.rich(
+                                  TextSpan(
+                                    children: [
+                                      TextSpan(
+                                        text: forwarder.shownName,
+                                        style: TenturaText.bodyMedium(
+                                          tt.text,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (age != null)
+                                        TextSpan(text: ' · $age'),
+                                    ],
+                                  ),
+                                  style: TenturaText.bodyMedium(tt.textMuted),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+            _overflowMenu(),
+          ],
+        ),
+        if (note != null)
+          TenturaInsetBox(
+            padding: insetPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: tt.tightGap,
+              children: [
+                Text(
+                  note.note,
+                  style: TenturaText.bodyLarge(tt.text),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (note.reasonSlugs.isNotEmpty)
+                  ForwardCapabilityChips(slugs: note.reasonSlugs),
+              ],
+            ),
+          ),
+        TenturaInsetBox(
+          padding: insetPadding,
+          child: Row(
+            spacing: tt.avatarTextGap,
+            children: [
+              if (beacon.hasPicture)
+                SizedBox.square(
+                  dimension: tt.thumbnailSize,
+                  child: BeaconImage(beacon: beacon),
+                )
+              else
+                BeaconIdentityTile(
+                  beacon: beacon,
+                  size: tt.categoryTileSize,
+                  semanticsIncludeTitle: false,
+                ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: tt.tightGap,
+                  children: [
+                    Text(
+                      _headline(l10n),
+                      style: TenturaText.cardTitle(tt.text),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Row(
+                      spacing: tt.iconTextGap,
+                      children: [
+                        TenturaAvatar(
+                          profile: beacon.author,
+                          size: tt.activityAuthorAvatarSize,
+                        ),
+                        Expanded(
+                          child: Text.rich(
+                            TextSpan(
+                              text: [
+                                beacon.author.shownName,
+                                requestDate,
+                              ].where((part) => part.isNotEmpty).join(' · '),
+                              children: [
+                                if (deadline != null)
+                                  TextSpan(
+                                    text: ' · ${deadline.text}',
+                                    style: deadline.urgent
+                                        ? TenturaText.meta(tt.danger)
+                                        : null,
+                                  ),
+                              ],
+                            ),
+                            style: metaStyle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _overflowMenu() => BeaconOverflowMenu(
+    key: overflowKey,
+    beacon: beacon,
+    onCantHelp: onCantHelp,
+    cantHelpActionLabel: cantHelpLabel,
+    onForwardsGraph: onForwardsGraph,
+    onActivityLog: onOpenTimeline,
+    onComplaint: onComplaint,
+  );
 
   /// Title, then one sub-line «relation · author · deadline if near».
   /// The relation is a word, never a chip or a colour alone (§11); the author
@@ -379,24 +563,13 @@ class RequestAttentionCard extends StatelessWidget {
           ),
         ),
         SizedBox(width: tt.tightGap),
-        // E19: the slot holds @ (something addressed to you) or the dot
-        // (only general updates), never both. A forward awaiting your
-        // decision is addressed to you too, though the server keeps
-        // `relay_received` out of the preview and the card shows it from
-        // provenance instead.
+        // E19: the grouped slot holds a personal-event marker or the dot
+        // for general updates, never both. Pinned cards name the sender.
         if (_hasPersonal(zones))
           const _ForYouIndicator()
         else
           RequestAttentionIndicators(facts: facts),
-        BeaconOverflowMenu(
-          key: overflowKey,
-          beacon: beacon,
-          onCantHelp: onCantHelp,
-          cantHelpActionLabel: cantHelpLabel,
-          onForwardsGraph: onForwardsGraph,
-          onActivityLog: onOpenTimeline,
-          onComplaint: onComplaint,
-        ),
+        _overflowMenu(),
       ],
     );
   }
@@ -800,11 +973,17 @@ class RequestAttentionCard extends StatelessWidget {
   Widget _coalescedForwards(
     L10n l10n,
     TenturaTokens tt, {
-    required bool hasNoteSlots,
+    required bool hasLeadingForward,
+    required String? displayedSenderId,
   }) {
     final pinned = provenance.latestNoteForward;
     final noteLess = provenance.senders
-        .where((s) => s.notePreview.trim().isEmpty && s.id != pinned?.senderId)
+        .where(
+          (s) =>
+              s.notePreview.trim().isEmpty &&
+              s.id != pinned?.senderId &&
+              s.id != displayedSenderId,
+        )
         .toList(growable: false);
     // Senders the server's window never reached still count — they forwarded.
     final unwindowed =
@@ -812,7 +991,7 @@ class RequestAttentionCard extends StatelessWidget {
     final count = noteLess.length + (unwindowed > 0 ? unwindowed : 0);
     if (count <= 0) return const SizedBox.shrink();
     final String label;
-    if (hasNoteSlots || noteLess.isEmpty) {
+    if (hasLeadingForward || noteLess.isEmpty) {
       label = l10n.attentionCardMoreForwarded(count);
     } else {
       final first = noteLess.first;
@@ -862,25 +1041,114 @@ class RequestAttentionCard extends StatelessWidget {
 
   // ------------------------------------------------------------ action row
 
-  /// A `Wrap` hands its children unbounded width, so at 2x text «Предложить
-  /// помощь» is wider than the card and overflows the run it sits in. Each
-  /// action is capped to the row's own width instead, and wraps inside itself.
-  /// Right-aligned with the primary last, like the My Work footer.
-  Widget _actionRow(L10n l10n, TenturaTokens tt) => LayoutBuilder(
-    builder: (context, constraints) => Wrap(
-      alignment: WrapAlignment.end,
-      spacing: tt.rowGap,
-      runSpacing: tt.tightGap,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        for (final action in _actions(l10n, tt))
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: action,
+  Widget _actionRow(BuildContext context, L10n l10n, TenturaTokens tt) {
+    final actions = [
+      if (_offersHelpOrForward && beacon.viewerCanForward && onForward != null)
+        (forwardKey, l10n.labelForward, Icons.send_outlined, onForward),
+      if (beacon.isRequest && onFollow != null)
+        (
+          followKey,
+          l10n.beaconHeaderWatch,
+          Icons.visibility_outlined,
+          onFollow,
+        ),
+    ];
+    final offer = _offersHelpOrForward ? onOfferHelp : null;
+    final style = TenturaText.command(tt.info);
+    final secondaryPadding = tt.iconTextGap;
+    final primaryPadding = tt.rowGap;
+    final secondary = [
+      for (final (key, label, icon, callback) in actions)
+        TextButton.icon(
+          key: key,
+          onPressed: callback,
+          icon: Icon(icon, size: tt.controlIconSize),
+          label: Text(label),
+          style: TextButton.styleFrom(
+            foregroundColor: tt.info,
+            textStyle: style,
+            padding: EdgeInsets.symmetric(
+              horizontal: secondaryPadding,
+              vertical: tt.tightGap,
+            ),
           ),
-      ],
-    ),
-  );
+        ),
+    ];
+    final primary = offer == null
+        ? null
+        : OneNodeButton(
+            identifier: TestIds.inboxOfferHelp,
+            enabled: true,
+            label: l10n.labelOfferHelp,
+            onTap: offer,
+            child: FilledButton(
+              key: offerHelpKey,
+              onPressed: offer,
+              style: FilledButton.styleFrom(
+                textStyle: style,
+                padding: EdgeInsets.symmetric(
+                  horizontal: primaryPadding,
+                  vertical: tt.tightGap,
+                ),
+              ),
+              child: Text(l10n.labelOfferHelp, textAlign: TextAlign.center),
+            ),
+          );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final start = Wrap(
+          spacing: tt.tightGap,
+          runSpacing: tt.tightGap,
+          children: [
+            for (final button in secondary)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+                child: button,
+              ),
+          ],
+        );
+        if (primary == null) return start;
+
+        double labelWidth(String text) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final width = painter.width.ceilToDouble();
+          painter.dispose();
+          return width;
+        }
+
+        // Account for the icon gap (which Material shrinks at larger text
+        // scales) as well as each control's minimum tap width.
+        final needed =
+            [
+              for (final (_, label, _, _) in actions)
+                math.max(
+                  kMinInteractiveDimension,
+                  labelWidth(label) +
+                      tt.controlIconSize +
+                      tt.iconTextGap +
+                      2 * secondaryPadding,
+                ),
+              math.max(
+                kMinInteractiveDimension,
+                labelWidth(l10n.labelOfferHelp) + 2 * primaryPadding,
+              ),
+            ].fold<double>(0, (total, width) => total + width) +
+            actions.length * tt.tightGap;
+        return needed <= constraints.maxWidth
+            ? Row(children: [start, const Spacer(), primary])
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: tt.iconTextGap,
+                children: [if (secondary.isNotEmpty) start, primary],
+              );
+      },
+    );
+  }
 
   /// Offer help and Forward share this. A closed Request offers neither.
   bool get _offersHelpOrForward => !_surfaceClosed;
@@ -890,42 +1158,6 @@ class RequestAttentionCard extends StatelessWidget {
     representative: representative,
     eventsPreview: eventsPreview,
   );
-
-  List<Widget> _actions(L10n l10n, TenturaTokens tt) => [
-    if (_offersHelpOrForward && onForward != null && beacon.viewerCanForward)
-      TenturaTextAction(
-        key: forwardKey,
-        label: l10n.labelForward,
-        onPressed: onForward,
-      ),
-    if (onFollow != null && beacon.isRequest)
-      TenturaTextAction(
-        key: followKey,
-        label: l10n.beaconHeaderWatch,
-        onPressed: onFollow,
-      ),
-    if (_offersHelpOrForward && onOfferHelp != null)
-      // #723: one node carries the name, the tap and the identifier.
-      OneNodeButton(
-        identifier: TestIds.inboxOfferHelp,
-        enabled: true,
-        label: l10n.labelOfferHelp,
-        onTap: onOfferHelp,
-        child: FilledButton.tonal(
-          key: offerHelpKey,
-          onPressed: onOfferHelp,
-          style: FilledButton.styleFrom(
-            minimumSize: Size(0, tt.buttonHeight),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.rowGap,
-              vertical: tt.tightGap,
-            ),
-          ),
-          child: Text(l10n.labelOfferHelp, textAlign: TextAlign.center),
-        ),
-      ),
-  ];
 
   /// An undismissed «вам» item: a personal receipt, or a forward still
   /// awaiting the viewer's decision. A closed Request keeps the mark only

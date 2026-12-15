@@ -887,6 +887,7 @@ class _PinnedRequestCard extends StatelessWidget {
           facts: model.facts,
           variant: model.variant,
           provenance: model.provenance,
+          latestForwardAt: item.latestForwardAt,
           eventTotal: model.eventTotal,
           eventsPreview: model.eventsPreview,
           actors: actors,

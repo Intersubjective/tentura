@@ -734,7 +734,7 @@ InboxItem _item({
 );
 
 InboxCase buildTestInboxCase(
-  FakeInboxRepository repo,
+  InboxRepository repo,
   BeaconThreadsCase beaconRoom, {
   ForwardRepository? forwardRepository,
   RealtimeSyncCase? realtimeSyncCase,
