@@ -329,6 +329,27 @@ class FastProfileTest(unittest.TestCase):
                 else:
                     self.assertNotIn("INCOMPLETE", result.stderr)
 
+    def test_a_long_discovery_list_arrives_whole_without_a_writable_tmpdir(self):
+        # ~1500 files, ~100 KB of names, more than the real server list (~80
+        # KB): lines_into passes it through a pipe, never a here-string,
+        # which some bash builds write to a temporary file.
+        long_names = [f"test/architecture/many/{'x' * 50}_{index:04d}_test.dart" for index in range(1500)]
+        for path in long_names:
+            self.write_test("server", path)
+        readonly = self.repo.parent / "readonly-tmp"
+        readonly.mkdir()
+        readonly.chmod(0o555)
+        self.addCleanup(readonly.chmod, 0o755)
+        self.env["TMPDIR"] = str(readonly)
+        for profile in ("server-fast", "server-unit"):
+            with self.subTest(profile=profile):
+                result = self.invoke(profile, dry_run=True, chunk=5000)
+                self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+                listed = [arg for line in result.stderr.splitlines()
+                          if line.startswith("[run-tests] dart test ")
+                          for arg in line.split() if arg.endswith("_test.dart")]
+                self.assertTrue(set(long_names) <= set(listed), profile)
+
 
 if __name__ == "__main__":
     unittest.main()

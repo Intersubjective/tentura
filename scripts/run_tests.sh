@@ -223,15 +223,21 @@ run_chunked() {
 
 # Sets array $1 to the non-empty output lines of the command after it and
 # returns the command's status. A `< <(command)` process substitution would
-# hide a failing producer and leave an empty (or partial) list instead.
+# hide a failing producer and leave an empty (or partial) list instead, so the
+# command runs in a capture first; only printf feeds the pipe to mapfile (a
+# here-string of a long list, ~80 KB for the server, needs a writable TMPDIR).
 lines_into() {
+  # Locals carry a lines_ prefix: the nameref must not resolve to one of
+  # them when a caller names its array `all`, `text` or `line`.
   local -n lines_out="$1"; shift
-  local text line
-  text="$("$@")" || return "$?"
+  local lines_text lines_line
+  local -a lines_read=()
+  lines_text="$("$@")" || return "$?"
+  mapfile -t lines_read < <(printf '%s\n' "$lines_text")
   lines_out=()
-  while IFS= read -r line; do
-    [[ -z "$line" ]] || lines_out+=("$line")
-  done <<< "$text"
+  for lines_line in "${lines_read[@]}"; do
+    [[ -z "$lines_line" ]] || lines_out+=("$lines_line")
+  done
 }
 
 # Test files under packages/server/test that carry none of the given tags.

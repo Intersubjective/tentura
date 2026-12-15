@@ -91,6 +91,71 @@ class RealTreeShardsTest(unittest.TestCase):
                     self.assertGreaterEqual(seconds, 0)
 
 
+def rglob_select(test_dir: Path, tag):
+    """The listing before os.walk replaced Path.rglob, as a reference."""
+    literal = re.compile(r"""['"]""" + re.escape(tag) + r"""['"]""") if tag else None
+    return sorted(
+        path.as_posix()
+        for path in test_dir.rglob("*_test.dart")
+        if "_bundle" not in path.parts
+        and (literal is None or literal.search(path.read_text(encoding="utf-8")))
+    )
+
+
+# Raises EIO when os.scandir lists a directory named `architecture`, then runs
+# the selector: a directory that cannot be listed must fail the listing.
+FAILING_SCANDIR = """import errno, os, runpy, sys
+real = os.scandir
+def scandir(path='.'):
+    if os.path.basename(os.fspath(path).rstrip('/')) == 'architecture':
+        raise OSError(errno.EIO, 'injected', os.fspath(path))
+    return real(path)
+os.scandir = scandir
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+
+
+class WalkTest(unittest.TestCase):
+    def test_listing_matches_rglob_on_the_real_trees(self):
+        import os
+        for package in ("packages/server", "packages/client"):
+            for tag in (None, "pg", "multi-connection"):
+                with self.subTest(package=package, tag=tag):
+                    cwd = os.getcwd()
+                    os.chdir(REPO / package)
+                    try:
+                        old = rglob_select(Path("test"), tag)
+                        new = select(Path("test"), tag)
+                    finally:
+                        os.chdir(cwd)
+                    if tag is None:
+                        self.assertGreater(len(old), 100)
+                    self.assertEqual(new, old)
+
+    def test_a_directory_that_cannot_be_listed_fails_the_listing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("test/architecture/a_test.dart", "test/b_test.dart"):
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text("@Tags(['pg'])\n")
+            shim = root / "failing_scandir.py"
+            shim.write_text(FAILING_SCANDIR)
+            self.assertEqual(run_select(root, "test"), ["test/architecture/a_test.dart", "test/b_test.dart"])
+            for args in (["test"], ["test", "--tag", "pg"]):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        [sys.executable, str(shim), str(SELECT), *args],
+                        cwd=root, capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("injected", result.stderr)
+
+    def test_a_missing_test_directory_still_lists_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(run_select(Path(tmp), "test"), [])
+
+
 class SyntheticShardsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

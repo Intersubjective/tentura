@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import functools
 import json
+import os
 import re
 import statistics
 import sys
@@ -48,12 +49,32 @@ from pathlib import Path
 DURATIONS = Path(__file__).resolve().parent / "ci_test_durations.json"
 
 
+def _raise(error: OSError) -> None:
+    raise error
+
+
+def test_files(test_dir: Path) -> list[Path]:
+    """Every `*_test.dart` file under [test_dir], as `Path.rglob` lists them
+    (symlinked directories not entered), except that a directory that cannot
+    be listed is an error: rglob skips it silently, and a profile that runs
+    the listed files would then pass without the ones it lost. A missing
+    [test_dir] lists nothing, as before."""
+    if not test_dir.exists():
+        return []
+    return [
+        Path(root, name)
+        for root, _, files in os.walk(test_dir, onerror=_raise)
+        for name in files
+        if name.endswith("_test.dart")
+    ]
+
+
 def select(test_dir: Path, tag: str | None) -> list[str]:
     """Sorted `*_test.dart` paths under [test_dir] that mention [tag]."""
     literal = re.compile(r"""['"]""" + re.escape(tag) + r"""['"]""") if tag else None
     return sorted(
         path.as_posix()
-        for path in test_dir.rglob("*_test.dart")
+        for path in test_files(test_dir)
         if "_bundle" not in path.parts
         and (literal is None or literal.search(path.read_text(encoding="utf-8")))
     )
