@@ -10,6 +10,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/app/sentry/sentry_request_tracing.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     show DatabaseConnectionUser, TenturaDb;
+import 'package:tentura_server/data/repository/agent_attention_repository.dart';
 import 'package:tentura_server/data/repository/agent_beacon_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
@@ -26,7 +27,9 @@ import 'package:tentura_server/data/service/guarded_fetcher.dart';
 import 'package:tentura_server/domain/notification/notification_identity.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+import 'package:tentura_server/domain/port/attention_ack_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
+import 'package:tentura_server/domain/port/attention_reconciliation_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
@@ -38,6 +41,7 @@ import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
+import 'package:tentura_server/domain/use_case/agent_attention_case.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
@@ -95,6 +99,7 @@ import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/mcp/mcp_agent_guide.dart';
+import 'controllers/mcp/mcp_attention.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
@@ -631,6 +636,15 @@ class RootRouter {
             operations,
           ),
           ...peopleReads.tools,
+          ...mcpAttention(
+            AgentAttentionCase(
+              AgentAttentionRepository(GetIt.I<TenturaDb>()),
+              GetIt.I<AttentionAckPort>(),
+              GetIt.I<AttentionReconciliationPort>(),
+              GetIt.I<MutatingUnitOfWorkPort>(),
+            ),
+            operations,
+          ),
         },
       ),
       toolCall: McpToolCall(

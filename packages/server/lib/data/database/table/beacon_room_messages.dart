@@ -50,7 +50,7 @@ class BeaconRoomMessages extends Table {
 
   late final createdAt = customType(
     PgTypes.timestampWithTimezone,
-  ).clientDefault(() => PgDateTime(DateTime.timestamp()))();
+  ).withDefault(const CustomExpression('now()'))();
 
   late final editedAt = customType(
     PgTypes.timestampWithTimezone,
