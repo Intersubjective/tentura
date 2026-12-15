@@ -76,7 +76,7 @@ final class PollingCase extends UseCaseBase {
           throw const PollVoteRejected('score must be 0–5');
         }
       }
-      if (pollType == 'single' && variantIds.length > 1) {
+      if (pollType == 'single' && variantIds.length != 1) {
         throw const PollVoteRejected(
           'single polls accept exactly one variantId',
         );
