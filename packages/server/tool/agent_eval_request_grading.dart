@@ -222,7 +222,7 @@ final class _EvalConfirmations {
     _approved = null;
   }
 
-  _ToolCall? result(String id, Object? result) {
+  _ToolCall? result(String id, Object? result, {bool allowDirect = false}) {
     final initial = _initial.remove(id);
     if (initial == null) return _retries.remove(id);
     switch (result) {
@@ -241,7 +241,7 @@ final class _EvalConfirmations {
         _challenges[_key(initial)] = (call: initial, reply: result);
         _approved = null;
       default:
-        _valid = false;
+        if (!allowDirect) _valid = false;
     }
     return null;
   }

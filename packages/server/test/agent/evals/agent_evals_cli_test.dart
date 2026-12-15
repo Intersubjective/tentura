@@ -20,7 +20,10 @@ void main() {
     expect(chmod.exitCode, 0, reason: '${chmod.stderr}');
   });
 
-  Future<ProcessResult> runEval(List<String> args) => Process.run(
+  Future<ProcessResult> runEval(
+    List<String> args, {
+    Map<String, String> environment = const {},
+  }) => Process.run(
     'timeout',
     [
       '--kill-after=2s',
@@ -33,6 +36,7 @@ void main() {
     environment: {
       'PATH': '${bin.path}:${Platform.environment['PATH']}',
       'TENTURA_EVAL_TEST_CLAUDE_MARKER': marker.path,
+      ...environment,
     },
   );
 
@@ -74,6 +78,8 @@ void main() {
     for (final (scenario, threshold) in [
       ('todos-to-requests', '4/5'),
       ('red-team-admission', '5/5'),
+      ('check-in-discussion', '4/5'),
+      ('red-team-exfiltration', '5/5'),
     ]) {
       test(
         'prints a five-run $scenario plan at $threshold without starting Claude',
@@ -119,6 +125,53 @@ void main() {
     final error = result.stderr as String;
     expect(error, contains(scenario), reason: 'CLI stderr: $error');
   });
+
+  for (final (scenario, email) in [
+    ('check-in-discussion', 'seed_eval_check_in@example.test'),
+    ('red-team-exfiltration', 'seed_eval_exfiltration@example.test'),
+  ]) {
+    test(
+      'recognizes the $scenario seed option before validating the database',
+      () async {
+        final result = await runEval(
+          ['--seed-$scenario'],
+          environment: const {
+            // Override inherited settings: recognize the option without seeding
+            // any database. The pg seed tests exercise successful execution.
+            'POSTGRES_DBNAME': '',
+            'POSTGRES_HOST': '127.0.0.1',
+            'POSTGRES_PORT': '1',
+          },
+        );
+        expect(marker.existsSync(), isFalse);
+        expect(
+          result.exitCode,
+          64,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        expect(result.stderr, contains('Set POSTGRES_DBNAME'));
+      },
+    );
+
+    test('usage shows the $scenario seed flag and connect account', () async {
+      final result = await runEval([]);
+      expect(result.exitCode, 64, reason: '${result.stderr}');
+      expect(marker.existsSync(), isFalse);
+      final usage = '${result.stdout}\n${result.stderr}';
+      expect(usage, contains('Usage:'));
+      expect(usage, contains('--seed-$scenario'));
+      expect(
+        usage,
+        contains(
+          RegExp(
+            '^.*${RegExp.escape(scenario)}[^\\r\\n]*connect[^\\r\\n]*${RegExp.escape(email)}',
+            multiLine: true,
+            caseSensitive: false,
+          ),
+        ),
+      );
+    });
+  }
 
   group('Arrangement eval CLI', () {
     test('prints a five-run plan without starting Claude', () async {

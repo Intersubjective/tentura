@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:postgres/postgres.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'package:tentura_server/domain/util/email_auth_util.dart';
 
 part 'agent_eval_add_friends_grading.dart';
 part 'agent_eval_arrange_grading.dart';
+part 'agent_eval_discussion_grading.dart';
 part 'agent_eval_request_grading.dart';
 
 typedef Grade = ({bool passed, List<String> failedChecks});

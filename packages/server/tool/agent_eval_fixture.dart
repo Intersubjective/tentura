@@ -17,6 +17,7 @@ import 'package:tentura_server/env.dart';
 import 'agent_eval_grading.dart';
 
 part 'agent_eval_arrange_fixture.dart';
+part 'agent_eval_discussion_fixture.dart';
 part 'agent_eval_request_fixture.dart';
 
 const _owner = 'Ue7a100000001';
