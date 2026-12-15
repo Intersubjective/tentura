@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
+import 'mcp_discussion_writes.dart';
 import 'mcp_invites_prepare.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
@@ -277,7 +278,9 @@ final class McpToolCall {
               final response =
                   prepared?.output ??
                   await tool.invoke(
-                    shares ? {...business, 'operation': key} : business,
+                    shares || name == mcpDiscussionPostName
+                        ? {...business, 'operation': key}
+                        : business,
                   );
               final batch = switch (response['batch']) {
                 final McpBatch value => value,

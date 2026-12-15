@@ -254,17 +254,23 @@ class BeaconRoomCase extends UseCaseBase {
     ];
   }
 
-  /// Request Questions — opens it for [userId] (creating the scope on first
-  /// use) and says what they may do there. The author also gets the people
-  /// they removed, with names.
-  Future<Map<String, Object?>> beaconLobby({
+  Future<
+    ({
+      String lobbyId,
+      String authorId,
+      QuestionsAccess access,
+      BeaconLobbyRepositoryPort lobby,
+    })
+  >
+  _openQuestions({
     required String beaconId,
     required String userId,
+    required bool write,
   }) async {
     final lobby = _lobby;
     await _requireRequest(beaconId);
     final access = await _questionsAccess(beaconId: beaconId, userId: userId);
-    if (lobby == null || !access.canRead) {
+    if (lobby == null || !(write ? access.canWrite : access.canRead)) {
       throw const BeaconLobbyAccessException();
     }
     final authorId = await _room.beaconAuthorUserId(beaconId);
@@ -274,6 +280,21 @@ class BeaconRoomCase extends UseCaseBase {
     final lobbyId = await lobby.ensureLobby(
       beaconId: beaconId,
       authorId: authorId,
+    );
+    return (lobbyId: lobbyId, authorId: authorId, access: access, lobby: lobby);
+  }
+
+  /// Request Questions — opens it for [userId] (creating the scope on first
+  /// use) and says what they may do there. The author also gets the people
+  /// they removed, with names.
+  Future<Map<String, Object?>> beaconLobby({
+    required String beaconId,
+    required String userId,
+  }) async {
+    final (:lobbyId, :authorId, :access, :lobby) = await _openQuestions(
+      beaconId: beaconId,
+      userId: userId,
+      write: false,
     );
     final isAuthor = authorId == userId;
     final banned = isAuthor
@@ -677,6 +698,38 @@ class BeaconRoomCase extends UseCaseBase {
           },
       ],
     );
+  }
+
+  /// Use the same send path as the app, resolving Questions on the server.
+  Future<String> createAgentMessage({
+    required String beaconId,
+    required String userId,
+    required RoomHistoryScope scope,
+    required String body,
+    required String clientMessageId,
+    required String grantId,
+  }) async {
+    final threadId = switch (scope) {
+      RoomHistoryScope.discussion => null,
+      RoomHistoryScope.questions => (await _openQuestions(
+        beaconId: beaconId,
+        userId: userId,
+        write: true,
+      )).lobbyId,
+    };
+    final message = await _room.withAgentSend(
+      grantId: grantId,
+      clientMessageId: clientMessageId,
+      send: () => createMessage(
+        beaconId: beaconId,
+        userId: userId,
+        body: body,
+        threadItemId: threadId,
+        clientMessageId: clientMessageId,
+      ),
+    );
+    if (message['id'] case final String id) return id;
+    throw StateError('Room send returned no message ID');
   }
 
   // DORMANT(item-threads): optional threadItemId; the only live item-thread scope is the Request lobby (U088, coordination_item kind 7). Every other item thread stays disabled.
@@ -2107,6 +2160,7 @@ class BeaconRoomCase extends UseCaseBase {
     required String messageId,
     required String userId,
     required String newBody,
+    RoomHistoryScope? scope,
     List<String> explicitMentionUserIds = const [],
     List<int> explicitMentionOffsets = const [],
     List<int> explicitMentionLengths = const [],
@@ -2119,6 +2173,13 @@ class BeaconRoomCase extends UseCaseBase {
         userId: userId,
         authorOnlyAction: 'edit messages',
       );
+      if (scope != null &&
+          (scope == RoomHistoryScope.discussion) !=
+              (msg.threadItemId == null)) {
+        throw const UnauthorizedException(
+          description: 'Wrong discussion scope',
+        );
+      }
       await _guardMessageMutation(beaconId: beaconId, msg: msg);
       final trimmed = newBody.trim();
       if (trimmed.isEmpty) {

@@ -5,6 +5,7 @@ import 'dart:math' show min;
 import 'package:injectable/injectable.dart';
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
+import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/app/sentry/sentry_db_span.dart';
 import 'package:tentura_server/consts/beacon_participant_status_bits.dart';
@@ -741,6 +742,7 @@ JOIN public.beacon_fact_card_revision r
         'authorId': m.authorId ?? '',
         'body': m.body,
         'createdAt': m.createdAt.dateTime.toUtc().toIso8601String(),
+        'viaAgent': m.viaAgent,
         'editedAt': m.editedAt?.dateTime.toUtc().toIso8601String(),
         'semanticMarker': m.semanticMarker,
         'systemMessageKind': m.systemMessageKind,
@@ -1273,6 +1275,20 @@ ORDER BY tier, user_id
     return sum / count;
   }
 
+  static const _agentSend = #roomAgentSend;
+
+  @override
+  Future<T> withAgentSend<T>({
+    required String grantId,
+    required String clientMessageId,
+    required Future<T> Function() send,
+  }) => runZoned(
+    send,
+    zoneValues: {
+      _agentSend: (key: clientMessageId, grant: UuidValue.fromString(grantId)),
+    },
+  );
+
   Future<BeaconRoomMessageRecord> insertRoomMessage({
     required String beaconId,
     required String authorId,
@@ -1387,11 +1403,18 @@ RETURNING *
       }
       return _db.beaconRoomMessages.map(rows.single.data).toRecord();
     }
+    final grant = switch (Zone.current[_agentSend]) {
+      (:final String key, :final UuidValue grant) when key == clientMessageId =>
+        grant,
+      _ => null,
+    };
     return (await _db.managers.beaconRoomMessages.createReturning(
       (o) => o(
         id: id,
         beaconId: beaconId,
         authorId: Value(authorId),
+        viaAgent: Value(grant != null),
+        viaAgentGrantId: Value(grant),
         body: Value(body),
         replyToMessageId: Value(replyToMessageId),
         threadItemId: Value(threadItemId),

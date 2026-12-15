@@ -103,6 +103,7 @@ import 'controllers/mcp/mcp_attention.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
+import 'controllers/mcp/mcp_discussion_writes.dart';
 import 'controllers/mcp/mcp_invites_prepare.dart';
 import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
@@ -619,6 +620,7 @@ class RootRouter {
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
+          ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
           mcpRequestShareName: mcpRequestShare(
             GetIt.I<ForwardCase>(),
             GetIt.I<PhantomCase>(),

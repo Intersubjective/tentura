@@ -638,6 +638,7 @@ final gqlTypeRoomMessageRow = GraphQLObjectType('RoomMessageRow', null)
     field('body', graphQLString.nonNullable()),
     field('createdAt', graphQLString.nonNullable()),
     field('editedAt', graphQLString),
+    field('viaAgent', graphQLBoolean.nonNullable()),
     field('semanticMarker', graphQLInt),
     field('systemMessageKind', graphQLInt),
     field('linkedBlockerId', graphQLString),
