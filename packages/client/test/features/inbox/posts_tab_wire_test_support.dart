@@ -39,7 +39,6 @@ import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -655,7 +654,14 @@ Future<void> pickPostsFilter(
 /// The Post row showing [excerpt].
 Finder postRowWith(String excerpt) => find.ancestor(
   of: find.text(excerpt),
-  matching: find.byType(PostConversationRow),
+  matching: find.byElementPredicate((element) {
+    final key = element.widget.key;
+    return key is ValueKey<String> &&
+        element.findAncestorWidgetOfExactType<PostsTabView>() != null &&
+        element.read<PostsCubit>().state.visiblePosts.any(
+          (post) => post.id == key.value,
+        );
+  }),
 );
 
 /// Empty state of the Posts list, excluding the independent empty chat pane

@@ -9903,6 +9903,7 @@ type v2_PostSummary {
   mutedUntil: String
   mutedForever: Boolean!
   unreadCount: Int!
+  replyCount: Int
   participantCount: Int!
   notOpenedCount: Int!
   myDeclinedForwardCount: Int!

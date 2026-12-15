@@ -53,6 +53,7 @@ class PostsRepository implements PostsRepositoryPort {
     mutedUntil: _parse(row.mutedUntil),
     mutedForever: row.mutedForever,
     unreadCount: row.unreadCount,
+    replyCount: row.replyCount ?? 0,
     participantCount: row.participantCount,
     notOpenedCount: row.notOpenedCount,
     myDeclinedForwardCount: row.myDeclinedForwardCount,

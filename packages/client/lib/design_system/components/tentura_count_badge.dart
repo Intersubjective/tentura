@@ -6,13 +6,17 @@ import '../tentura_tokens.dart';
 
 /// Tabular count for a collection or for decisions awaiting the viewer.
 class TenturaCountBadge extends StatelessWidget {
-  const TenturaCountBadge.neutral({required this.count, super.key})
+  const TenturaCountBadge.neutral({required this.count, this.text, super.key})
     : _attention = false;
 
   const TenturaCountBadge.attention({required this.count, super.key})
-    : _attention = true;
+    : _attention = true,
+      text = null;
 
   final int count;
+
+  /// Optional localized copy for a neutral count with a qualifier.
+  final String? text;
   final bool _attention;
 
   /// Counts above this read as `99+`.
@@ -61,7 +65,7 @@ class TenturaCountBadge extends StatelessWidget {
             widthFactor: 1,
             heightFactor: 1,
             child: Text(
-              label(count),
+              text ?? label(count),
               style: _labelStyle(
                 _attention ? tt.onAttentionCounter : tt.onNeutralCounter,
               ),

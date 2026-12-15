@@ -22,6 +22,7 @@ final class PostSummary {
     this.mutedUntil,
     this.mutedForever = false,
     this.unreadCount = 0,
+    this.replyCount = 0,
     this.participantCount = 0,
     this.notOpenedCount = 0,
     this.myDeclinedForwardCount = 0,
@@ -51,6 +52,9 @@ final class PostSummary {
   /// Muted with no expiry ([mutedUntil] is null then).
   final bool mutedForever;
   final int unreadCount;
+
+  /// Visible discussion replies, excluding the opening message.
+  final int replyCount;
 
   /// Admitted members except the viewer (MyPosts participantCount).
   final int participantCount;

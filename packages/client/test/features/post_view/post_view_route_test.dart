@@ -40,9 +40,9 @@ import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
 
+import '../../support/post_feed_finders.dart';
 import '../../support/attention_case_factory.dart';
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
@@ -889,7 +889,7 @@ void main() {
           );
           expect(find.text(noConversation), findsNothing);
           expect(
-            tester.widget<PostConversationRow>(_selectedPostRow).selected,
+            postFeedEntryIsSelected(_selectedPostRow),
             isTrue,
           );
           expect(

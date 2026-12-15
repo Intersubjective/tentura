@@ -6,9 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+
+import 'post_feed_card_test_support.dart';
 
 void main() {
   final now = DateTime(2030, 10, 14, 12);
@@ -29,8 +30,8 @@ void main() {
         locale: locale,
         home: Scaffold(
           body: TenturaResponsiveScope(
-            child: PostConversationRow(
-              post: PostSummary(
+            child: postCardList(
+              PostSummary(
                 id: 'P1',
                 authorId: 'U1',
                 authorName: 'Theo',
@@ -48,7 +49,7 @@ void main() {
     await tester.pump();
   }
 
-  group('#476 Post thread row age', () {
+  group('Post feed card compact activity age', () {
     testWidgets('reads the short card age, not «… ago»', (tester) async {
       await pumpRow(
         tester,

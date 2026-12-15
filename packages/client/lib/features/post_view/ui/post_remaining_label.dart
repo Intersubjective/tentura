@@ -38,18 +38,28 @@ String postRemainingLabel(
   L10n l10n,
   Duration remaining, {
   int Function(Duration d)? ceilDays,
+  bool spoken = false,
 }) {
+  final minutesLabel = spoken
+      ? l10n.postRemainingSpokenMinutes
+      : l10n.postRemainingMinutes;
   if (remaining.inMicroseconds <= 0) {
-    return l10n.postRemainingMinutes(1);
+    return minutesLabel(1);
   }
   const day = Duration(days: 1);
   if (remaining >= day) {
     final days = (ceilDays ?? _defaultCeilDays)(remaining);
-    return l10n.postRemainingDays(days);
+    return spoken
+        ? l10n.postRemainingSpokenDays(days)
+        : l10n.postRemainingDays(days);
   }
   final hours = _displayHours(remaining);
-  if (hours >= 1) return l10n.postRemainingHours(hours);
-  return l10n.postRemainingMinutes(
+  if (hours >= 1) {
+    return spoken
+        ? l10n.postRemainingSpokenHours(hours)
+        : l10n.postRemainingHours(hours);
+  }
+  return minutesLabel(
     remaining.inMinutes < 1 ? 1 : remaining.inMinutes,
   );
 }
@@ -159,61 +169,50 @@ PostLifetimeState _lifetimeStateAt(
 
 /// Rebuilds while visible so an open Post's lifetime keeps counting down.
 class PostLifetimeTicker extends StatelessWidget {
-  const PostLifetimeTicker({
-    required this.expiresAt,
-    required this.archived,
-    required this.builder,
-    this.visible = true,
-    super.key,
-  });
+  PostLifetimeTicker({
+    required DateTime? expiresAt,
+    required bool archived,
+    required Widget Function(BuildContext, PostLifetimePlateMetadata) builder,
+    bool visible = true,
+    Key? key,
+  }) : this._(
+         (context, l10n, now) => builder(
+           context,
+           postLifetimePlateMetadataForDeadline(
+             l10n,
+             now: now,
+             expiresAt: expiresAt,
+             archived: archived,
+             visible: visible,
+           ),
+         ),
+         key: key,
+       );
 
-  final DateTime? expiresAt;
-  final bool archived;
-
-  /// When true (default), the label includes the hourglass prefix (#248).
-  final bool visible;
-
-  final Widget Function(
-    BuildContext context,
-    PostLifetimePlateMetadata metadata,
-  )
-  builder;
-
-  /// Builds both lifetime indicators ([TenturaLifetimePill] and
-  /// [TenturaLifetimeBar]) from one snapshot on every tick.
-  static Widget state({
+  /// Builds both lifetime indicators from one snapshot on every shared tick.
+  PostLifetimeTicker.state({
     required DateTime? expiresAt,
     required bool archived,
     required Widget Function(BuildContext, PostLifetimeState) builder,
     Key? key,
-  }) => RelativeTimestampTicker(
-    key: key,
-    builder: (context) => builder(
-      context,
-      _lifetimeStateAt(
-        L10n.of(context)!,
-        RelativeTimestampTicker.now(),
-        expiresAt,
-        archived,
-      ),
-    ),
-  );
+  }) : this._(
+         (context, l10n, now) => builder(
+           context,
+           _lifetimeStateAt(l10n, now, expiresAt, archived),
+         ),
+         key: key,
+       );
+
+  const PostLifetimeTicker._(this._builder, {super.key});
+
+  final Widget Function(BuildContext, L10n, DateTime) _builder;
 
   @override
-  Widget build(BuildContext context) {
-    return RelativeTimestampTicker(
-      builder: (context) {
-        final l10n = L10n.of(context)!;
-        final now = RelativeTimestampTicker.now();
-        final metadata = postLifetimePlateMetadataForDeadline(
-          l10n,
-          now: now,
-          expiresAt: expiresAt,
-          archived: archived,
-          visible: visible,
-        );
-        return builder(context, metadata);
-      },
-    );
-  }
+  Widget build(BuildContext context) => RelativeTimestampTicker(
+    builder: (context) => _builder(
+      context,
+      L10n.of(context)!,
+      RelativeTimestampTicker.now(),
+    ),
+  );
 }

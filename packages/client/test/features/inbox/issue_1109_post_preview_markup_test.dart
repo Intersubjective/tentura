@@ -10,6 +10,7 @@ import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hint
 import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_room_card_hints.dart';
+import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/domain/enum.dart';
 import 'package:tentura/features/inbox/ui/widget/inbox_watchlist_row.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -17,6 +18,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import 'post_feed_card_test_support.dart';
 
 const _beaconId = 'B1109post00001';
 const _userId = 'Uviewer000001';
@@ -139,6 +141,47 @@ Future<void> _pumpWatchlistRow(
 }
 
 void main() {
+  group('Post feed card opening text', () {
+    for (final sample in [
+      (
+        description: 'keeps literal comparisons',
+        input: 'a<b and c>d',
+        visible: 'a<b and c>d',
+      ),
+      (
+        description: 'strips recognizable markup',
+        input: '<b>bold</b> x',
+        visible: 'bold x',
+      ),
+    ]) {
+      testWidgets(sample.description, (tester) async {
+        final now = DateTime.utc(2030);
+        await tester.pumpWidget(
+          postCardHost(
+            PostSummary(
+              id: 'P1',
+              authorId: 'U1',
+              authorName: 'Alex',
+              rootExcerpt: sample.input,
+              lastActivityAt: now,
+            ),
+            now: now,
+          ),
+        );
+        final body = find.text(sample.visible);
+        expect(body, findsOneWidget);
+        if (sample.input != sample.visible) {
+          expect(find.text(sample.input), findsNothing);
+        }
+        expect(
+          tester.widget<Text>(body).maxLines,
+          3,
+          reason: 'the shared preview is the card body',
+        );
+      });
+    }
+  });
+
   test(
     'InboxRoomContextBatch maps postRootExcerpt verbatim through the repository',
     () async {
@@ -190,7 +233,7 @@ void main() {
     },
   );
 
-  group('#1109 Activity watchlist Post preview', () {
+  group('Activity watchlist strips Post preview markup', () {
     testWidgets('RU 375×667 shows stripped excerpt, not literal tags', (
       tester,
     ) async {

@@ -7286,30 +7286,59 @@
   "@postsTabNewPost": {
     "description": "Empty-state action that starts a new Post."
   },
+  "postCardOpen": "Open",
+  "postCardAddressedToYou": "to you",
+  "postCardForwardedVia": "via {name}",
+  "@postCardForwardedVia": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "postCardReplies": "{count, plural, one{1 reply} other{{count} replies}}",
+  "@postCardReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postCardNewReplies": "{count} new",
+  "@postCardNewReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenDays": "{count, plural, one{1 day left} other{{count} days left}}",
+  "@postRemainingSpokenDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenHours": "{count, plural, one{1 hour left} other{{count} hours left}}",
+  "@postRemainingSpokenHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenMinutes": "{count, plural, one{1 minute left} other{{count} minutes left}}",
+  "@postRemainingSpokenMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postConversationYours": "Your post",
   "@postConversationYours": {
     "description": "Addressing line of a conversations row for the viewer's own Post."
-  },
-  "postConversationAddressed": "{author} · to you",
-  "@postConversationAddressed": {
-    "description": "Addressing line of a conversations row for a Post addressed to the viewer.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      }
-    }
-  },
-  "postConversationForwarded": "{author} · via {sender}",
-  "@postConversationForwarded": {
-    "description": "Addressing line naming the author and forwarder of a Post.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "sender": {
-        "type": "String"
-      }
-    }
   },
   "postConversationMuted": "Muted",
   "@postConversationMuted": {
@@ -7345,10 +7374,6 @@
         "type": "int"
       }
     }
-  },
-  "postConversationParticipantsSemantics": "Post participants",
-  "@postConversationParticipantsSemantics": {
-    "description": "Screen reader label for the tappable participants line on a Post row (#899)."
   },
   "postMenuParticipants": "Participants",
   "@postMenuParticipants": {

@@ -18,6 +18,7 @@ final class PostSummary {
     required this.pinnedAt,
     required this.mutedUntil,
     required this.unreadCount,
+    this.replyCount = 0,
     required this.isAuthor,
     this.status = BeaconStatus.open,
     this.mutedForever = false,
@@ -58,6 +59,7 @@ final class PostSummary {
   /// viewer has no mute at all.
   final bool mutedForever;
   final int unreadCount;
+  final int replyCount;
   final bool isAuthor;
 
   /// [BeaconStatus.open], or [BeaconStatus.closed] for a Post closed by

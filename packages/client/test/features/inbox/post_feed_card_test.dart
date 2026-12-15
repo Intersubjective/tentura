@@ -3,12 +3,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/remote_wire_harness.dart';
 
-Future<PostSummary> _loadPost(String? forwardedByName) async {
+import 'post_feed_card_test_support.dart';
+
+Future<PostSummary> _loadPost(
+  String? forwardedByName, {
+  bool isAuthor = false,
+}) async {
   late PostSummary post;
   await withRemoteWire(
     {
@@ -32,13 +37,14 @@ Future<PostSummary> _loadPost(String? forwardedByName) async {
             'mutedUntil': null,
             'mutedForever': false,
             'unreadCount': 0,
-            'participantCount': 0,
+            'participantCount': 1,
+            'replyCount': 3,
             'notOpenedCount': 0,
             'myDeclinedForwardCount': 0,
             'previewParticipants': <Object>[],
-            'isAuthor': false,
+            'isAuthor': isAuthor,
             'status': 0,
-            'expiresAt': null,
+            'expiresAt': '2030-01-01T18:00:00.000Z',
           },
         ],
       },
@@ -64,8 +70,8 @@ Future<void> _pumpRow(
       supportedLocales: L10n.supportedLocales,
       home: Scaffold(
         body: TenturaResponsiveScope(
-          child: PostConversationRow(
-            post: post,
+          child: postCardList(
+            post,
             now: DateTime.utc(2030),
             onOpen: () {},
           ),
@@ -77,43 +83,66 @@ Future<void> _pumpRow(
 }
 
 void main() {
-  group('Post conversation attribution', () {
+  setUp(() => RelativeTimestampTicker.debugClock = () => DateTime.utc(2030));
+  tearDown(() => RelativeTimestampTicker.debugClock = null);
+
+  group('Post feed card attribution', () {
     const locale = Locale('en');
-    // Preserve the existing direct-address copy used by the production row.
-    final direct = lookupL10n(locale).postConversationAddressed('QA Alice');
-    const forwarded = 'QA Alice · via Bob GQ';
+    const author = 'QA Alice';
+    const direct = 'to you';
+    const forwarded = 'via Joris';
+    RegExp announces(String provenance) => RegExp(
+      r'^(?!.*\bOpen\b)'
+      '(?=.*$author)(?=.*$provenance)(?=.*Root message)'
+      r'(?=.*18 hours left)(?=.*2 people · 3 replies).*$',
+      dotAll: true,
+    );
 
     testWidgets(
-      'row names the forwarder and keeps direct addressing without one',
+      'names the author separately from direct and forwarded provenance',
       (tester) async {
         final directPost = await tester.runAsync(() => _loadPost(null));
         final forwardedPost = await tester.runAsync(
-          () => _loadPost('Bob GQ'),
+          () => _loadPost('Joris'),
         );
 
         await _pumpRow(tester, directPost!, locale);
-        expect(find.text(direct), findsOneWidget);
+        expect(find.text(author), findsOneWidget);
+        expect(find.textContaining(direct, findRichText: true), findsOneWidget);
+        expect(
+          find.textContaining(forwarded, findRichText: true),
+          findsNothing,
+        );
+        expect(find.text('Your post'), findsNothing);
 
         await _pumpRow(tester, forwardedPost!, locale);
-        expect(find.text(forwarded), findsOneWidget);
-        expect(find.text(direct), findsNothing);
+        expect(find.text(author), findsOneWidget);
+        expect(
+          find.textContaining(forwarded, findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.textContaining(direct, findRichText: true), findsNothing);
+        expect(find.text('Your post'), findsNothing);
       },
     );
 
     testWidgets(
-      'accessibility label names the forwarder and keeps direct addressing without one',
+      'announces provenance or ownership, full lifetime, excerpt and totals apart from Open',
       (tester) async {
         final semantics = tester.ensureSemantics();
         try {
           final directPost = await tester.runAsync(() => _loadPost(null));
           final forwardedPost = await tester.runAsync(
-            () => _loadPost('Bob GQ'),
+            () => _loadPost('Joris'),
+          );
+          final ownPost = await tester.runAsync(
+            () => _loadPost(null, isAuthor: true),
           );
 
           await _pumpRow(tester, directPost!, locale);
           expect(
             find.bySemanticsLabel(
-              RegExp('^${RegExp.escape(direct)}, Root message'),
+              announces(direct),
             ),
             findsOneWidget,
           );
@@ -121,7 +150,7 @@ void main() {
           await _pumpRow(tester, forwardedPost!, locale);
           expect(
             find.bySemanticsLabel(
-              RegExp('^${RegExp.escape(forwarded)}, Root message'),
+              announces(forwarded),
             ),
             findsOneWidget,
           );
@@ -129,6 +158,18 @@ void main() {
             find.bySemanticsLabel(RegExp(RegExp.escape(direct))),
             findsNothing,
           );
+
+          await _pumpRow(tester, ownPost!, locale);
+          expect(find.bySemanticsLabel(announces('Your post')), findsOneWidget);
+          expect(
+            find.bySemanticsLabel(RegExp(r'\bvia\b|\bto you\b')),
+            findsNothing,
+          );
+          final open = find.widgetWithText(TextButton, 'Open');
+          expect(open, findsOneWidget);
+          final openNode = tester.getSemantics(open);
+          expect(openNode.label, 'Open');
+          expect(openNode.flagsCollection.isButton, isTrue);
         } finally {
           semantics.dispose();
         }

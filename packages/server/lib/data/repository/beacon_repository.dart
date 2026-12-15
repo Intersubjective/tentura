@@ -102,6 +102,12 @@ SELECT posts.*, cover.image_id::text AS root_image_id,
          AS last_message_is_root,
        members.participant_count, members.not_opened_count,
        members.preview_participants,
+       (SELECT count(*)::int FROM public.beacon_room_message m
+        WHERE b.status <> 3 AND m.beacon_id = b.id AND m.thread_item_id IS NULL
+          AND m.id IS DISTINCT FROM b.post_root_message_id
+          AND m.system_message_kind IS NULL
+          AND (m.semantic_marker IS NULL OR m.semantic_marker NOT IN (2, 3, 10, 11, 20))
+       ) AS reply_count,
        (SELECT count(*)::int FROM public.beacon_forward_edge e
         WHERE e.beacon_id = posts.id AND e.sender_id = \$1
           AND e.recipient_rejected) AS my_declined_forward_count,
@@ -210,6 +216,7 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         mutedUntil: timestamp('muted_until'),
         mutedForever: row.read<bool>('muted_forever'),
         unreadCount: row.read<int>('unread_count'),
+        replyCount: row.read<int>('reply_count'),
         isAuthor: row.read<bool>('is_author'),
         status: BeaconStatus.fromSmallint(row.read<int>('status')),
         expiresAt: timestamp('expires_at'),

@@ -9,6 +9,7 @@ class TenturaTechCard extends StatelessWidget {
     super.key,
     this.isOwned = false,
     this.onTap,
+    this.excludeTapSemantics = false,
     this.padding,
     this.showShadow = false,
     this.surfaceOverride,
@@ -27,6 +28,7 @@ class TenturaTechCard extends StatelessWidget {
   }) : _attention = true,
        isOwned = false,
        showShadow = false,
+       excludeTapSemantics = false,
        borderOverride = null,
        radius = null,
        _sliver = false;
@@ -39,6 +41,7 @@ class TenturaTechCard extends StatelessWidget {
       _attention = false,
       isOwned = false,
       onTap = null,
+      excludeTapSemantics = false,
       padding = null,
       showShadow = false,
       surfaceOverride = null,
@@ -48,6 +51,9 @@ class TenturaTechCard extends StatelessWidget {
   final Widget child;
   final bool isOwned;
   final VoidCallback? onTap;
+
+  /// The caller exposes the tap on its own labeled semantics node.
+  final bool excludeTapSemantics;
   final EdgeInsetsGeometry? padding;
   final bool showShadow;
   final bool _attention;
@@ -94,7 +100,13 @@ class TenturaTechCard extends StatelessWidget {
             : BorderSide(color: borderColor),
       ),
       clipBehavior: Clip.antiAlias,
-      child: onTap == null ? content : InkWell(onTap: onTap, child: content),
+      child: onTap == null
+          ? content
+          : InkWell(
+              onTap: onTap,
+              excludeFromSemantics: excludeTapSemantics,
+              child: content,
+            ),
     );
   }
 }

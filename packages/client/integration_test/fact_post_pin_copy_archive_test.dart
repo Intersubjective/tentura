@@ -2,9 +2,10 @@
 // §8 web integration row, acceptance scenario 6; D2, D17).
 //
 // Alice publishes a Post to Bob. Bob owns two Requests R1 and R2. Alice
-// writes an ordinary message and sees it as the last message of the Posts
-// list row. Bob pins it as a fact (a UI gesture) and sees it in the Post info
-// sheet; Alice's row keeps the same last message and unread count. Bob copies
+// writes an ordinary message; the Posts summary keeps it as the last message
+// without rendering it on the card. Bob pins it as a fact (a UI gesture) and
+// sees it in the Post info sheet. Alice’s summary keeps the last message and
+// unread count. Bob copies
 // the fact into R1, Alice ends the Post, and Bob still sees the fact — no Edit
 // or Unpin in its actions, and a correction sent to the server is refused —
 // and copies it from the archive into R2. The Post stays closed throughout.
@@ -27,7 +28,8 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_message_text_body
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_fact_card.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
+import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
+import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/post_view/ui/widget/post_action.dart';
 import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -35,6 +37,7 @@ import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../test/support/post_feed_finders.dart';
 import 'support/e2e_test_helpers.dart';
 
 late L10n _l10n;
@@ -72,10 +75,6 @@ Finder _factCardWithText(String beaconId, String text) =>
           w.fact.beaconId == beaconId &&
           w.fact.factText == text,
     );
-
-Finder _postRow(String postId) => find.byWidgetPredicate(
-  (w) => w is PostConversationRow && w.post.id == postId,
-);
 
 void _expectSignedInAs(String userId, String who) => expect(
   GetIt.I<ProfileCubit>().state.profile.id,
@@ -228,11 +227,8 @@ Future<void> _expectCopyInRequest(
   );
 }
 
-PostConversationRow _row(String postId) =>
-    _postRow(postId).evaluate().single.widget as PostConversationRow;
-
 /// The Posts list row of [postId], freshly loaded.
-Future<PostConversationRow> _readPostRow(
+Future<PostSummary> _readPostSummary(
   WidgetTester tester,
   String postId, {
   bool archived = false,
@@ -246,8 +242,14 @@ Future<PostConversationRow> _readPostRow(
     await tapAndSettle(tester, active.first);
     await tapAndSettle(tester, find.text(_l10n.postsTabArchive).last);
   }
-  await pumpUntilVisible(tester, _postRow(postId), label: 'Posts list row');
-  return _row(postId);
+  final entry = postFeedEntry(postId);
+  await pumpUntilVisible(tester, entry, label: 'Posts list entry');
+  return tester
+      .element(entry)
+      .read<PostsCubit>()
+      .state
+      .visiblePosts
+      .singleWhere((post) => post.id == postId);
 }
 
 void main() {
@@ -290,15 +292,15 @@ void main() {
 
       late int unreadBefore;
       await runE2eStep(
-        'Alice sends an ordinary message; her row shows it',
+        'Alice sends an ordinary message; the feed retains it in the post summary',
         () async {
           _expectSignedInAs(aliceId, 'Alice');
           await _openPost(tester, postId, rootBody: rootBody);
           await pumpUntilVisible(tester, _composer, label: 'composer');
           await sendRoomMessage(tester, factText);
-          final row = await _readPostRow(tester, postId);
-          expect(row.post.lastMessageExcerpt?.trim(), factText);
-          unreadBefore = row.post.unreadCount;
+          final row = await _readPostSummary(tester, postId);
+          expect(row.lastMessageExcerpt?.trim(), factText);
+          unreadBefore = row.unreadCount;
           expect(unreadBefore, 0);
         },
       );
@@ -311,23 +313,25 @@ void main() {
         final tile = _tileWithBody(factText);
         await pumpUntilVisible(tester, tile);
         await tester.ensureVisible(tile);
-        await _hoverAt(
-          tester,
-          tester.getCenter(
-            find.descendant(
-              of: tile,
-              matching: find.byType(RoomMessageTextBody),
-            ),
-          ),
-        );
-        await pumpSettleBounded(tester);
-        final more = find.descendant(
+        final messageBody = find.descendant(
           of: tile,
-          matching: find.widgetWithIcon(IconButton, Icons.more_horiz),
+          matching: find.byType(RoomMessageTextBody),
         );
-        await pumpUntilVisible(tester, more);
-        await tester.tap(more);
-        await pumpSettleBounded(tester);
+        await _hoverAt(tester, tester.getCenter(messageBody));
+        final author = tester.widget<RoomMessageTile>(tile).message.author;
+        final actions = find
+            .descendant(
+              of: tile,
+              matching: find.bySemanticsLabel(
+                _l10n.roomMessageActionsFor(
+                  author.shownNameOr(_l10n.beaconRoomUnknownParticipant),
+                ),
+              ),
+            )
+            .hitTestable();
+        await pumpUntilVisible(tester, actions);
+        await tester.tap(actions);
+        await pumpUntilVisible(tester, _action(_l10n.beaconRoomActionPinFact));
         await tapAndSettle(tester, _action(_l10n.beaconRoomActionPinFact));
         RoomCubit room() => tester
             .element(find.byType(RoomMessageTile).first)
@@ -367,9 +371,9 @@ void main() {
       await runE2eStep(
         "the pin leaves Alice's row without a blank message or new unread",
         () async {
-          final row = await _readPostRow(tester, postId);
-          expect(row.post.lastMessageExcerpt?.trim(), factText);
-          expect(row.post.unreadCount, unreadBefore);
+          final row = await _readPostSummary(tester, postId);
+          expect(row.lastMessageExcerpt?.trim(), factText);
+          expect(row.unreadCount, unreadBefore);
         },
       );
 
@@ -399,11 +403,11 @@ void main() {
           () => !finderHasMatch(_composer),
           label: 'composer gone after the Post is closed',
         );
-        final row = await _readPostRow(tester, postId, archived: true);
-        expect(row.post.isClosed, isTrue);
+        final row = await _readPostSummary(tester, postId, archived: true);
+        expect(row.isClosed, isTrue);
         expect(
           find.descendant(
-            of: _postRow(postId),
+            of: postFeedEntry(postId),
             matching: find.text(_l10n.postClosedMarker),
           ),
           findsOneWidget,
@@ -424,17 +428,20 @@ void main() {
         );
       });
 
-      await runE2eStep('the archived fact cannot be edited in the UI', () async {
-        await _openFactActions(tester, _factsInPostInfo);
-        expect(find.text(_l10n.beaconRoomFactCardActionEdit), findsNothing);
-        expect(find.text(_l10n.beaconRoomFactCardActionRemove), findsNothing);
-        expect(
-          find.text(_l10n.beaconRoomFactCardActionUseElsewhere),
-          findsOneWidget,
-        );
-        expect(find.text(_l10n.beaconRoomFactCardActionCopy), findsOneWidget);
-        await _closeSheets(tester);
-      });
+      await runE2eStep(
+        'the archived fact cannot be edited in the UI',
+        () async {
+          await _openFactActions(tester, _factsInPostInfo);
+          expect(find.text(_l10n.beaconRoomFactCardActionEdit), findsNothing);
+          expect(find.text(_l10n.beaconRoomFactCardActionRemove), findsNothing);
+          expect(
+            find.text(_l10n.beaconRoomFactCardActionUseElsewhere),
+            findsOneWidget,
+          );
+          expect(find.text(_l10n.beaconRoomFactCardActionCopy), findsOneWidget);
+          await _closeSheets(tester);
+        },
+      );
 
       await runE2eStep('the server refuses a correction', () async {
         await expectLater(
@@ -478,11 +485,11 @@ void main() {
       await runE2eStep('the Post stays closed', () async {
         await _openPost(tester, postId, rootBody: rootBody);
         expect(_composer, findsNothing);
-        final row = await _readPostRow(tester, postId, archived: true);
-        expect(row.post.isClosed, isTrue);
+        final row = await _readPostSummary(tester, postId, archived: true);
+        expect(row.isClosed, isTrue);
         expect(
           find.descendant(
-            of: _postRow(postId),
+            of: postFeedEntry(postId),
             matching: find.text(_l10n.postClosedMarker),
           ),
           findsOneWidget,

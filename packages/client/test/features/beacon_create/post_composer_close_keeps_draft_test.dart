@@ -9,9 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/post_feed_finders.dart';
 import '../inbox/posts_tab_wire_test_support.dart';
 
 const _typed = 'Черновик поста про велосипед';
@@ -64,10 +64,7 @@ Future<void> _typeAndClose(WidgetTester tester, PostsTabHarness h) async {
 }
 
 Finder _draftRow(String id, {bool skipOffstage = true}) =>
-    find.byWidgetPredicate(
-      (widget) => widget is PostConversationRow && widget.post.id == id,
-      skipOffstage: skipOffstage,
-    );
+    postFeedEntry(id, skipOffstage: skipOffstage);
 
 /// Start with an empty Drafts view, compose a new Post, and observe its saved
 /// text in the real Posts row while the composer covers that view. The row is
@@ -80,7 +77,10 @@ Future<String> _composeFirstListedDraft(
   expect(postsDraftBadge('Черновики'), findsNothing);
   await pickPostsFilter(tester, current: 'Активные', next: 'Черновики');
   expect(postsEmptyState, findsOneWidget);
-  expect(find.byType(PostConversationRow), findsNothing);
+  expect(
+    postFeedEntries(),
+    findsNothing,
+  );
 
   await _typeAndClose(tester, h);
   final saved = h.wire.rows.where((row) => row['status'] == 3).toList();
@@ -282,7 +282,10 @@ void main() {
               expect(find.byType(PostCreateScreen), findsNothing);
               expect(_draftRow(id), findsOneWidget);
               expect(postRowWith(_typed), findsOneWidget);
-              expect(find.byType(PostConversationRow), findsOneWidget);
+              expect(
+                postFeedEntries(),
+                findsOneWidget,
+              );
               expect(postsEmptyState, findsNothing);
               expect(h.wire.deletedIds, isEmpty);
               expect(h.wire.calls('PostPublish'), isEmpty);
@@ -351,7 +354,10 @@ void main() {
               );
               expect(_draftRow(id), findsNothing);
               expect(find.text(_typed), findsNothing);
-              expect(find.byType(PostConversationRow), findsNothing);
+              expect(
+                postFeedEntries(),
+                findsNothing,
+              );
               expect(postsEmptyState, findsOneWidget);
               expect(h.wire.calls('PostPublish'), isEmpty);
               await pickPostsFilter(

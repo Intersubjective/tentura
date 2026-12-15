@@ -15,7 +15,7 @@ import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../../domain/entity/post_summary.dart';
 import '../bloc/posts_cubit.dart';
-import 'post_conversation_row.dart';
+import 'post_feed_card.dart';
 
 String postsFilterLabel(L10n l10n, PostsFilter filter) => switch (filter) {
   PostsFilter.active => l10n.postsFilterActive,
@@ -30,7 +30,6 @@ class PostsTabView extends StatefulWidget {
     this.canCreatePost = kPostsEnabled,
     this.onCreatePost,
     this.onOpenPost,
-    this.onOpenPostParticipants,
     this.scrollController,
     super.key,
   });
@@ -43,9 +42,6 @@ class PostsTabView extends StatefulWidget {
   /// Opens a Post; null pushes its route. Inbox's list-detail passes one that
   /// shows the Post beside this list.
   final ValueChanged<String>? onOpenPost;
-
-  /// Opens «О посте» at participants for the given post id (#899).
-  final ValueChanged<String>? onOpenPostParticipants;
 
   final ScrollController? scrollController;
 
@@ -104,8 +100,7 @@ class _PostsTabViewState extends State<PostsTabView> {
         final now = state.now ?? DateTime.now();
         final selectedId = TenturaListDetailSelection.of(context);
         final onOpenPost = widget.onOpenPost;
-        final onOpenPostParticipants = widget.onOpenPostParticipants;
-        Widget row(PostSummary post) => PostConversationRow(
+        Widget row(PostSummary post) => PostFeedCard(
           key: ValueKey(post.id),
           post: post,
           now: now,
@@ -121,9 +116,6 @@ class _PostsTabViewState extends State<PostsTabView> {
           onDeleteDraft: post.isDraft
               ? () => _deleteDraft(context, post.id)
               : null,
-          onOpenParticipants: onOpenPostParticipants == null
-              ? null
-              : () => onOpenPostParticipants(post.id),
         );
         return CustomScrollView(
           controller: widget.scrollController,
@@ -171,7 +163,12 @@ class _PostsTabViewState extends State<PostsTabView> {
                 ),
               )
             else
-              SliverList.list(children: [for (final post in posts) row(post)]),
+              SliverList.separated(
+                itemCount: posts.length,
+                itemBuilder: (_, index) => row(posts[index]),
+                separatorBuilder: (context, _) =>
+                    SizedBox(height: context.tt.cardGap),
+              ),
           ],
         );
       },

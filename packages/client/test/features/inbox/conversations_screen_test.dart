@@ -35,13 +35,13 @@ import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/post_feed_finders.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
 import '../../support/noop_attention_actor_profiles.dart';
@@ -495,7 +495,7 @@ void main() {
     await _pumpInbox(tester, posts: [_unreadPost('Pa'), _unreadPost('Pb')]);
 
     expect(find.byType(PostsTabView), findsOneWidget);
-    expect(find.byType(PostConversationRow), findsNWidgets(2));
+    expect(postFeedEntries(), findsNWidgets(2));
   });
 
   testWidgets('compact: the account avatar sits in the top bar', (
@@ -582,8 +582,7 @@ void main() {
     const wide = Size(1400, 900);
     final listPane = find.byKey(TenturaListDetailLayout.listPaneKey);
 
-    bool rowSelected(WidgetTester tester, String id) =>
-        tester.widget<PostConversationRow>(find.byKey(ValueKey(id))).selected;
+    bool rowSelected(String id) => postFeedEntryIsSelected(postFeedEntry(id));
 
     testWidgets('the list sits beside an empty chat pane', (tester) async {
       await _pumpInbox(tester, posts: [_unreadPost('Pa')], logicalSize: wide);
@@ -611,8 +610,8 @@ void main() {
       await _settle(tester);
 
       expect(find.text('chat:Pb'), findsOneWidget);
-      expect(rowSelected(tester, 'Pb'), isTrue);
-      expect(rowSelected(tester, 'Pa'), isFalse);
+      expect(rowSelected('Pb'), isTrue);
+      expect(rowSelected('Pa'), isFalse);
     });
 
     testWidgets('closing or losing the Post clears the pane', (tester) async {

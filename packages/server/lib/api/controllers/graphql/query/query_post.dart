@@ -53,6 +53,7 @@ final class QueryPost extends GqlNodeBase {
     'mutedUntil': post.mutedUntil?.toUtc().toIso8601String(),
     'mutedForever': post.mutedForever,
     'unreadCount': post.unreadCount,
+    'replyCount': post.replyCount,
     'participantCount': post.participantCount,
     'notOpenedCount': post.notOpenedCount,
     'myDeclinedForwardCount': post.myDeclinedForwardCount,

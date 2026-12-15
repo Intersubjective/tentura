@@ -2430,6 +2430,7 @@ final gqlTypePostSummary = GraphQLObjectType('PostSummary', null)
     field('mutedUntil', graphQLString),
     field('mutedForever', graphQLBoolean.nonNullable()),
     field('unreadCount', graphQLInt.nonNullable()),
+    field('replyCount', graphQLInt),
     field('participantCount', graphQLInt.nonNullable()),
     field('notOpenedCount', graphQLInt.nonNullable()),
     field('myDeclinedForwardCount', graphQLInt.nonNullable()),

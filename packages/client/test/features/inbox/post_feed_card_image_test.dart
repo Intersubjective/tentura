@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+
+import 'post_feed_card_test_support.dart';
 
 void main() {
   Future<void> pumpRow(
@@ -18,12 +19,11 @@ void main() {
         supportedLocales: L10n.supportedLocales,
         home: Scaffold(
           body: TenturaResponsiveScope(
-            child: PostConversationRow(
-              post: PostSummary(
+            child: postCardList(
+              PostSummary(
                 id: 'P1',
                 authorId: 'U1',
                 authorName: 'Anna',
-                authorAvatar: 'https://example.test/avatar.jpg',
                 rootImageUrl: rootImageUrl,
                 rootExcerpt: 'Root message',
                 lastActivityAt: DateTime.utc(2030),
@@ -38,40 +38,41 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('uses root artwork with square token size and cover fit', (
+  testWidgets('Post feed card crops root artwork to 16:9 and keeps the text', (
     tester,
   ) async {
     await pumpRow(tester, rootImageUrl: 'https://example.test/root.jpg');
-    final image = tester.widget<Image>(find.byType(Image));
-    expect((image.image as NetworkImage).url, 'https://example.test/root.jpg');
+    final photo = find.byType(TenturaPhoto);
+    expect(photo, findsOneWidget);
+    final image = tester.widget<Image>(
+      find.descendant(of: photo, matching: find.byType(Image)),
+    );
+    final provider = image.image;
+    final network =
+        (provider is ResizeImage ? provider.imageProvider : provider)
+            as NetworkImage;
+    expect(network.url, 'https://example.test/root.jpg');
     expect(image.fit, BoxFit.cover);
-    expect(find.byType(TenturaAvatar), findsNothing);
-    final context = tester.element(find.byType(PostConversationRow));
-    expect(
-      tester.getSize(find.byType(Image)),
-      Size.square(context.tt.avatarSize),
-    );
-    final clip = tester.widget<ClipRRect>(find.byType(ClipRRect).first);
-    expect(clip.borderRadius, BorderRadius.circular(context.tt.cardRadius));
-    final fallback = image.errorBuilder!(
-      context,
-      Exception('unavailable'),
-      null,
-    );
-    expect(fallback, isA<ColoredBox>());
-    await tester.pumpWidget(MaterialApp(home: fallback));
-    expect(find.byIcon(Icons.forum_outlined), findsOneWidget);
+    expect(tester.getSize(photo).aspectRatio, closeTo(16 / 9, 0.01));
+    expect(find.text('Root message'), findsOneWidget);
+    // There is no separate Image+ClipRRect path parallel to TenturaPhoto.
+    expect(find.byType(Image), findsOneWidget);
+    // The test HTTP client rejects network images. A failed photo must not
+    // throw or resurrect the old conversation placeholder.
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(Icons.forum_outlined), findsNothing);
   });
 
-  testWidgets('text-only conversation uses neutral icon and still opens', (
+  testWidgets('Post feed card omits empty media and still opens', (
     tester,
   ) async {
     var opened = false;
     await pumpRow(tester, onOpen: () => opened = true);
     expect(find.byType(Image), findsNothing);
-    expect(find.byType(TenturaAvatar), findsNothing);
-    expect(find.byIcon(Icons.forum_outlined), findsOneWidget);
+    expect(find.byType(TenturaPhoto), findsNothing);
     await tester.tap(find.text('Root message'));
     expect(opened, isTrue);
+    expect(find.byIcon(Icons.forum_outlined), findsNothing);
   });
 }
