@@ -9,14 +9,19 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
+import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
 import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
+import 'package:tentura/features/beacon_threads/domain/entity/committed_mention.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
+import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
 import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_room_body.dart';
@@ -119,7 +124,89 @@ Future<void> popSendTestRoom(WidgetTester tester) async {
   expect(sendComposerField, findsNothing);
 }
 
-/// The backend records a write only after its scripted response has succeeded.
+/// Records the outbox's dispatch arguments without bypassing the send case.
+final class RecordingRoomSendCase extends BeaconThreadsCase {
+  RecordingRoomSendCase(
+    FakeBeaconThreadsRepository repository,
+    RealtimeSyncCase realtime, {
+    List<BeaconFactCard> facts = const [],
+  }) : super(
+         repository,
+         _SendFacts(facts),
+         FakePollingRepository(),
+         FakeBeaconRoomHintsRepository(),
+         RoomReadWatermarkStore.testing(),
+         realtime,
+       );
+
+  final attempts =
+      <
+        ({
+          String? key,
+          bool isRetry,
+          String body,
+          List<RoomPendingUpload> uploads,
+          List<CommittedMention> mentions,
+          String? replyTo,
+          String? factId,
+          int? factSeq,
+        })
+      >[];
+
+  @override
+  Future<String?> createMessage({
+    required String beaconId,
+    required String body,
+    String? replyToMessageId,
+    String? threadItemId,
+    List<RoomPendingUpload> uploads = const [],
+    List<CommittedMention> explicitMentions = const [],
+    String? quotedFactCardId,
+    int? quotedFactRevisionSeq,
+    String? clientMessageId,
+    bool isRetry = false,
+  }) {
+    attempts.add((
+      key: clientMessageId,
+      isRetry: isRetry,
+      body: body,
+      uploads: List.of(uploads),
+      mentions: List.of(explicitMentions),
+      replyTo: replyToMessageId,
+      factId: quotedFactCardId,
+      factSeq: quotedFactRevisionSeq,
+    ));
+    return super.createMessage(
+      beaconId: beaconId,
+      body: body,
+      replyToMessageId: replyToMessageId,
+      threadItemId: threadItemId,
+      uploads: uploads,
+      explicitMentions: explicitMentions,
+      quotedFactCardId: quotedFactCardId,
+      quotedFactRevisionSeq: quotedFactRevisionSeq,
+      clientMessageId: clientMessageId,
+      isRetry: isRetry,
+    );
+  }
+}
+
+final class _SendFacts extends FakeBeaconFactCardRepository {
+  _SendFacts(this.facts);
+
+  final List<BeaconFactCard> facts;
+
+  @override
+  Future<List<BeaconFactCard>> list({required String beaconId}) async =>
+      facts.where((fact) => fact.beaconId == beaconId).toList();
+}
+
+const readOnlyRoomSendError = RemoteApiException(
+  'Discussion is read-only for this request',
+  code: '1301',
+);
+
+/// The backend can hold a write before commit or hold its response after commit.
 /// Unlike a gate on the cubit's send method, this leaves the real room send,
 /// optimistic row, idempotency key and reconciliation in the test path.
 class RecordingRoomSendRepository extends FakeBeaconThreadsRepository {
@@ -130,6 +217,7 @@ class RecordingRoomSendRepository extends FakeBeaconThreadsRepository {
   final committed = <RoomMessage>[];
   final startedWhileAnotherWasPending = <String>[];
   Duration latency = Duration.zero;
+  Completer<void>? afterMessageCommit;
   int _outstanding = 0;
   int finishedAttempts = 0;
 
@@ -186,6 +274,7 @@ class RecordingRoomSendRepository extends FakeBeaconThreadsRepository {
           author: author,
         ),
       );
+      if (afterMessageCommit case final response?) await response.future;
       return id;
     } finally {
       _outstanding--;
@@ -319,8 +408,12 @@ final class RoomSendHarness {
   RoomCubit newRoom({
     String roomId = kRoomCubitFakeBeaconId,
     RoomCapabilities capabilities = const RoomCapabilities.request(),
+    String? threadItemId,
+    BeaconLobbyAccess? lobbyAccess,
   }) => RoomCubit(
     beaconId: roomId,
+    threadItemId: threadItemId,
+    lobbyAccess: lobbyAccess,
     capabilities: capabilities,
     coordinationItemRoomSync: CoordinationItemRoomSync(),
     presenceRepository: roomCubitFakePresenceRepository(),
@@ -396,15 +489,21 @@ final class RoomSendHarness {
     locale: const Locale('ru'),
     localizationsDelegates: L10n.localizationsDelegates,
     supportedLocales: L10n.supportedLocales,
+    // Like the app, make avatar dependencies available to overlay entries.
+    builder: (_, child) => MultiBlocProvider(
+      providers: [
+        BlocProvider<ProfileCubit>.value(value: GetIt.I<ProfileCubit>()),
+        BlocProvider<PresenceCubit>.value(
+          value: RoomBodyHarnessPresenceCubit(),
+        ),
+      ],
+      child: child ?? const SizedBox.shrink(),
+    ),
     home: home,
   );
 
-  Widget _room(RoomCubit cubit) => MultiBlocProvider(
-    providers: [
-      BlocProvider<RoomCubit>.value(value: cubit),
-      BlocProvider<ProfileCubit>.value(value: GetIt.I<ProfileCubit>()),
-      BlocProvider<PresenceCubit>.value(value: RoomBodyHarnessPresenceCubit()),
-    ],
+  Widget _room(RoomCubit cubit) => BlocProvider<RoomCubit>.value(
+    value: cubit,
     child: TenturaResponsiveScope(
       child: Scaffold(body: BeaconRoomBody(capabilities: cubit.capabilities)),
     ),

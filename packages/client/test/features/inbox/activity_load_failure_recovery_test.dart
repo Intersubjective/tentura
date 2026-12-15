@@ -46,8 +46,10 @@ import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
+import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
+import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -88,6 +90,7 @@ enum _Transport {
 /// The fake server behind the only substituted boundary: HTTP.
 class _Server {
   _Transport transport = _Transport.down;
+  bool rejectFeed = false;
 
   final requests = <String, int>{};
   final unexpected = <String>[];
@@ -124,6 +127,14 @@ class _Server {
         return held.future;
       case _Transport.up:
         break;
+    }
+    if (rejectFeed && name == _feedOp) {
+      return _json({
+        'data': null,
+        'errors': [
+          {'message': 'Feed temporarily unavailable'},
+        ],
+      });
     }
     final data = switch (name) {
       _offersOp => <String, dynamic>{
@@ -266,7 +277,8 @@ class _EmptyForwardRepository extends FakeForwardRepository {
 
 enum _Surface {
   phoneRu(Locale('ru'), 'ru 375x667'),
-  desktopEn(Locale('en'), 'en 1280x800');
+  compactEn(Locale('en'), 'en 390x844'),
+  desktopEn(Locale('en'), 'en 1440x900');
 
   const _Surface(this.locale, this.label);
 
@@ -278,8 +290,10 @@ Future<void> _useSurface(WidgetTester tester, _Surface surface) async {
   switch (surface) {
     case _Surface.phoneRu:
       await usePhoneSurface(tester);
-    case _Surface.desktopEn:
-      tester.view.physicalSize = const Size(1280, 800);
+    case _Surface.compactEn || _Surface.desktopEn:
+      tester.view.physicalSize = surface == _Surface.compactEn
+          ? const Size(390, 844)
+          : const Size(1440, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -293,6 +307,7 @@ Future<void> _withActivity(
   _Server server,
   Future<void> Function(NetworkReachability reachability) body, {
   _Surface surface = _Surface.desktopEn,
+  bool dark = false,
 }) => http.runWithClient(() async {
   await _useSurface(tester, surface);
   final reachability = NetworkReachability.forTesting();
@@ -366,7 +381,15 @@ Future<void> _withActivity(
         ],
         child: MaterialApp(
           locale: surface.locale,
-          theme: TenturaTheme.light(),
+          theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
+          builder: surface == _Surface.phoneRu
+              ? (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(1.3)),
+                  child: child!,
+                )
+              : null,
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: const TenturaResponsiveScope(child: InboxScreen()),
@@ -576,6 +599,59 @@ void main() {
       );
     }
   });
+
+  for (final surface in _Surface.values) {
+    for (final dark in [false, true]) {
+      testWidgets('${surface.label}: inline refresh failure, dark=$dark', (
+        tester,
+      ) async {
+        final server = _Server()..transport = _Transport.up;
+        await _withActivity(tester, server, surface: surface, dark: dark, (
+          _,
+        ) async {
+          await _pumpFor(tester, _settle);
+          expect(find.text(_receiptTitle), findsOneWidget);
+          final stream = tester
+              .element(find.byType(ActivityStreamView))
+              .read<UpdatesFeedCubit>();
+          final count = server.count(_feedOp);
+          server.rejectFeed = true;
+          unawaited(stream.refresh());
+          await _pumpFor(tester, _settle);
+          expect(server.count(_feedOp), count + 1);
+          final l10n = _l10n(tester);
+          final notice = find.byType(TenturaNotice);
+          final card = find.descendant(
+            of: notice,
+            matching: find.byType(TenturaTechCard),
+          );
+          expect(card, findsOneWidget);
+          expect(
+            tester
+                .widget<Material>(
+                  find
+                      .descendant(of: card, matching: find.byType(Material))
+                      .first,
+                )
+                .color,
+            tester.element(card).tt.card,
+          );
+          expect(find.text(l10n.updatesRefreshFailedBanner), findsOneWidget);
+          expect(find.text(_receiptTitle), findsOneWidget);
+          final retry = find.widgetWithText(TextButton, l10n.myWorkRetry);
+          expect(tester.getSize(retry).height, greaterThanOrEqualTo(48));
+          expect(tester.takeException(), isNull);
+          server.rejectFeed = false;
+          await tester.tap(retry);
+          await _pumpFor(tester, _settle);
+          expect(server.count(_feedOp), count + 2);
+          expect(notice, findsNothing);
+          expect(find.text(_receiptTitle), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      });
+    }
+  }
 
   group('Activity that loaded', () {
     testWidgets(

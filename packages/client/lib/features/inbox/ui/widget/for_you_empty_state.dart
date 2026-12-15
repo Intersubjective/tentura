@@ -94,11 +94,9 @@ bool shouldShowForYouEmptyState({
 /// here* has no completed attention to celebrate and *nothing matching this
 /// filter* is a hidden surface, not a cleared one.
 ///
-/// [lastSweep] is the last explicit *Dismiss all* of this session, or `null`
-/// if the person never ran one. The reward can still be right with no sweep
-/// behind it — a stream emptied while the pinned decision zone remains is
-/// [ForYouEmptyKind.nothingNew] on its own — and then it simply carries no
-/// number, because inventing one is the fabricated success D18 forbids.
+/// A pending decision leaves the stream clear, but not the whole surface.
+/// With no pending decisions and no explicit [lastSweep], don't invent a
+/// cleared count.
 ///
 /// A sweep that did not finish — bounded and resumable, or with members the
 /// server failed to clear — withdraws the reward entirely. "Never celebrate
@@ -106,9 +104,10 @@ bool shouldShowForYouEmptyState({
 /// count.
 ForYouCaughtUpReward? forYouCaughtUpReward({
   required ForYouEmptyKind kind,
+  bool hasPinnedZone = false,
   AttentionDismissAllResult? lastSweep,
 }) {
-  if (kind != ForYouEmptyKind.nothingNew) return null;
+  if (kind != ForYouEmptyKind.nothingNew || hasPinnedZone) return null;
   if (lastSweep == null) return const ForYouCaughtUpReward();
   if (!lastSweep.isComplete || lastSweep.failed.isNotEmpty) return null;
   return ForYouCaughtUpReward(
@@ -126,12 +125,18 @@ class ForYouCaughtUpReward {
 
 /// The empty For You stream, in whichever of §4's three voices applies.
 class ForYouEmptyState extends StatelessWidget {
-  const ForYouEmptyState({required this.kind, this.lastSweep, super.key});
+  const ForYouEmptyState({
+    required this.kind,
+    this.hasPinnedZone = false,
+    this.lastSweep,
+    super.key,
+  });
 
-  static const titleKey = Key('for-you-empty-title');
-  static const hintKey = Key('for-you-empty-hint');
+  static const titleKey = TenturaEmptyState.titleKey;
+  static const hintKey = TenturaEmptyState.bodyKey;
 
   final ForYouEmptyKind kind;
+  final bool hasPinnedZone;
 
   /// The last explicit sweep of this session, if any (D18).
   final AttentionDismissAllResult? lastSweep;
@@ -139,8 +144,11 @@ class ForYouEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final reward = forYouCaughtUpReward(kind: kind, lastSweep: lastSweep);
+    final reward = forYouCaughtUpReward(
+      kind: kind,
+      hasPinnedZone: hasPinnedZone,
+      lastSweep: lastSweep,
+    );
     // D18 — the cleared state is rewarded, the other two are stated. The
     // rule that picks between them is `forYouCaughtUpReward`, so this widget
     // holds no second copy of it.
@@ -154,32 +162,17 @@ class ForYouEmptyState extends StatelessWidget {
             : l10n.inboxDismissAllCleared(cleared),
       );
     }
-    return Semantics(
-      container: true,
-      child: Padding(
-        padding: tt.cardPadding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              kind.title(l10n),
-              key: titleKey,
-              textAlign: TextAlign.center,
-              style: TenturaText.title(tt.text),
-            ),
-            SizedBox(height: tt.tightGap),
-            // Deliberately unclipped and unellipsised: the sentence that
-            // explains why the decision zone is still above is the one part of
-            // this state that must not be the part that gets truncated.
-            Text(
-              kind.hint(l10n),
-              key: hintKey,
-              textAlign: TextAlign.center,
-              style: TenturaText.bodySmall(tt.textMuted),
-            ),
-          ],
-        ),
-      ),
+    return TenturaEmptyState(
+      inline: true,
+      icon: switch (kind) {
+        ForYouEmptyKind.nothingHere => Icons.inbox_outlined,
+        ForYouEmptyKind.nothingNew => Icons.notifications_none,
+        ForYouEmptyKind.noMatch => Icons.filter_list_off,
+      },
+      title: kind == ForYouEmptyKind.nothingNew && hasPinnedZone
+          ? l10n.forYouEmptyNoNewUpdates
+          : kind.title(l10n),
+      body: kind.hint(l10n),
     );
   }
 }

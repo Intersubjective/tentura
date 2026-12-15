@@ -8907,6 +8907,7 @@ input v2_ForwardRecipientReasonInput {
 type v2_HelpOfferWithCoordinationRow {
   admissionAction: Int
   authorSeenAt: String
+  backupDecisionPending: Boolean
   beaconId: String!
   createdAt: String!
   editedAt: String

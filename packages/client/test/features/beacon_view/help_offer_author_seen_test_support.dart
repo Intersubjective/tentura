@@ -143,6 +143,7 @@ FakeHelpOfferCoordinationRow offerRow({
   offerKind: offerKind,
   isDirectAuthorForward: false,
   authorSeenAt: authorSeenAt?.toUtc().toIso8601String(),
+  backupDecisionPending: null,
 );
 
 Map<String, dynamic> peopleSeenFrame({

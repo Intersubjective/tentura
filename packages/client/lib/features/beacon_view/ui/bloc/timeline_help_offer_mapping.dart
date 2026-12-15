@@ -2,34 +2,11 @@ import 'package:tentura/domain/entity/commitment_stake_state.dart';
 import 'package:tentura/domain/entity/coordination_response_type.dart';
 import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/help_offer_status.dart';
-import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon_view/domain/help_offer_row_record.dart';
 
 import 'beacon_view_state.dart';
 
-typedef HelpOfferWithCoordinationRow = ({
-  String beaconId,
-  String userId,
-  Profile user,
-  String message,
-  String? helpType,
-  String? roleLabel,
-  int status,
-  String? withdrawReason,
-  DateTime createdAt,
-  DateTime updatedAt,
-  DateTime? editedAt,
-  int? responseType,
-  DateTime? responseUpdatedAt,
-  String? responseAuthorUserId,
-  int? roomAccess,
-  int? admissionAction,
-  String? lastDeclineReason,
-  String? lastRemoveReason,
-  int stakeState,
-  int offerKind,
-  bool isDirectAuthorForward,
-  String? authorSeenAt,
-});
+typedef HelpOfferWithCoordinationRow = HelpOfferRowRecord;
 
 /// An author removal deactivates the offer (status 1) so it stops counting,
 /// but the helper did not withdraw: the row stays a removed, re-admittable
@@ -70,6 +47,7 @@ List<TimelineHelpOffer> timelineHelpOffersFromRemote(
       lastRemoveReason: c.lastRemoveReason,
       stakeState: CommitmentStakeState.fromInt(c.stakeState),
       offerKind: c.offerKind,
+      backupDecisionPending: c.backupDecisionPending,
       isDirectAuthorForward: c.isDirectAuthorForward,
       authorSeenAt: c.authorSeenAt == null
           ? null

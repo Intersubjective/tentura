@@ -73,6 +73,9 @@ These never substitute for one another:
 - marking a cleared optional item unread is an explicit un-clear (#601): that one item is active
   again and back under Unread; it never revives an obligation or anything the person did not name.
 
+A pending-decision Activity stream row shows “waiting for your answer” and a chevron, but no ×.
+Opening the row starts review; it does not settle the obligation.
+
 _Avoid:_ using "seen" as the storage for "cleared"; inferring settlement from a row disappearing from a surface.
 
 ## 4. Clearing
@@ -109,7 +112,8 @@ still be there), and *nothing matching this filter*.
 The cleared state is **rewarded**: a light illustration, "You're caught up", and — after an explicit sweep —
 the number that sweep actually cleared. The reward belongs to the cleared voice only, and it is withdrawn
 whenever the celebration would be untrue: a sweep that did not finish, one with members the server could not
-clear, a sweep that was undone, a loading or failed surface.
+clear, a sweep that was undone, a loading or failed surface. If a pinned decision remains, the
+cleared stream says "No new updates" rather than "You’re caught up".
 
 My Desk carries the same idea as one quiet line above work that is still listed — *nothing is waiting on a
 response* — and never over an empty desk, where "caught up" would be a reward for having nothing.
@@ -165,6 +169,9 @@ for you.count = never
 
 Dot and number are independent: a Request with both shows both, and a tab shows its dot whether or not it also
 shows a number. Indicators do not hide because the tab is currently open.
+
+The For you section header counts visible pinned entries; a collapsed setup row counts once.
+While more offers are available, the section header keeps the server aggregate.
 
 **One predicate.** The rule deciding what a list shows by default and the rule behind its indicator are the same
 rule, implemented once. A tab that lights up and then shows nothing to act on is the failure this prevents:

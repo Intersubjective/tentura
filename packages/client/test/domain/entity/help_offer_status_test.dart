@@ -36,6 +36,7 @@ HelpOfferWithCoordinationRow _row(int status) => (
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: null,
+  backupDecisionPending: null,
 );
 
 void main() {

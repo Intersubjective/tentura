@@ -14,7 +14,8 @@ class TenturaTechCard extends StatelessWidget {
     this.surfaceOverride,
     this.borderOverride,
     this.radius,
-  }) : _attention = false;
+  }) : _attention = false,
+       _sliver = false;
 
   /// Highlights a decision awaiting the viewer.
   const TenturaTechCard.attention({
@@ -27,7 +28,22 @@ class TenturaTechCard extends StatelessWidget {
        isOwned = false,
        showShadow = false,
        borderOverride = null,
-       radius = null;
+       radius = null,
+       _sliver = false;
+
+  /// Paints one card behind a sliver without building all its rows at once.
+  /// Rows own their ink and padding, as there is no box Material around them.
+  const TenturaTechCard.sliver({required Widget sliver, super.key})
+    : child = sliver,
+      _sliver = true,
+      _attention = false,
+      isOwned = false,
+      onTap = null,
+      padding = null,
+      showShadow = false,
+      surfaceOverride = null,
+      borderOverride = null,
+      radius = null;
 
   final Widget child;
   final bool isOwned;
@@ -35,6 +51,7 @@ class TenturaTechCard extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final bool showShadow;
   final bool _attention;
+  final bool _sliver;
 
   /// When non-null, used instead of [TenturaTokens.card] for the card fill.
   final Color? surfaceOverride;
@@ -48,11 +65,20 @@ class TenturaTechCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final surface =
+        surfaceOverride ?? (_attention ? tt.attentionContainer : tt.card);
+    final corners = BorderRadius.circular(radius ?? tt.cardRadius);
+    if (_sliver) {
+      return DecoratedSliver(
+        decoration: BoxDecoration(color: surface, borderRadius: corners),
+        sliver: child,
+      );
+    }
     final borderColor =
         borderOverride ?? (isOwned ? tt.info.withValues(alpha: 0.3) : null);
     final content = Padding(padding: padding ?? tt.cardPadding, child: child);
     return Material(
-      color: surfaceOverride ?? (_attention ? tt.attentionContainer : tt.card),
+      color: surface,
       textStyle: _attention
           ? Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: tt.onAttentionContainer,
@@ -62,7 +88,7 @@ class TenturaTechCard extends StatelessWidget {
           ? Colors.black.withValues(alpha: 0.04)
           : Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius ?? tt.cardRadius),
+        borderRadius: corners,
         side: borderColor == null
             ? BorderSide.none
             : BorderSide(color: borderColor),

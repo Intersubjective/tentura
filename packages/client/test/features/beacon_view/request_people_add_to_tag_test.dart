@@ -100,6 +100,7 @@ void main() {
     required Profile viewer,
     required Widget Function(BeaconViewCubit cubit) body,
     BeaconViewState? state,
+    TextDirection direction = TextDirection.ltr,
   }) async {
     await tester.binding.setSurfaceSize(const Size(500, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -110,6 +111,10 @@ void main() {
       MaterialApp(
         theme: TenturaTheme.light(),
         locale: const Locale('en'),
+        builder: (_, child) => Directionality(
+          textDirection: direction,
+          child: child!,
+        ),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MultiBlocProvider(
@@ -130,6 +135,7 @@ void main() {
   Future<void> pumpPeopleTab(
     WidgetTester tester, {
     bool? peopleTagsEnabled,
+    TextDirection direction = TextDirection.ltr,
   }) {
     final state = _state(
       viewer: _author,
@@ -138,6 +144,7 @@ void main() {
     return pumpWith(
       tester,
       viewer: _author,
+      direction: direction,
       state: state,
       body: (cubit) =>
           callWithPeopleTagsGate(
@@ -187,8 +194,7 @@ void main() {
       .ancestor(
         of: find.text(name),
         matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is TenturaTechCardStatic || widget is TenturaListRow,
+          (widget) => widget is HelpOfferTile || widget is TenturaListRow,
         ),
       )
       .first;
@@ -197,6 +203,48 @@ void main() {
     of: entryOf(name),
     matching: find.byIcon(Icons.more_vert),
   );
+
+  group('Trailing participant tag action', () {
+    for (final direction in TextDirection.values) {
+      testWidgets('Tag from participants opens the tag editor from the '
+          'trailing header edge in ${direction.name}', (tester) async {
+        await pumpPeopleTab(
+          tester,
+          peopleTagsEnabled: true,
+          direction: direction,
+        );
+        final button = find.widgetWithText(TextButton, 'Tag from participants');
+        expect(button, findsOneWidget);
+        final headerRow = find.ancestor(of: button, matching: find.byType(Row));
+        expect(
+          headerRow,
+          findsWidgets,
+          reason: 'The label belongs in a header row',
+        );
+        final row = tester.getRect(headerRow.first);
+        final action = tester.getRect(button);
+        expect(row.width, greaterThan(action.width));
+        expect(
+          action.center.dx,
+          direction == TextDirection.ltr
+              ? greaterThan(row.center.dx)
+              : lessThan(row.center.dx),
+        );
+        final offersHeader = find.byWidgetPredicate(
+          (w) => w is TenturaSectionHeader && w.label == 'Offers to review',
+        );
+        expect(
+          tester.getBottomLeft(headerRow.first).dy,
+          lessThanOrEqualTo(tester.getTopLeft(offersHeader).dy),
+        );
+
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.text('New tag'), findsOneWidget);
+        expect(find.byType(TextField), findsWidgets);
+      });
+    }
+  });
 
   group('Request People tab, offer card: add to tag', () {
     testWidgets('an offer card shows the person it is about', (tester) async {

@@ -107,6 +107,16 @@ String? excerptFromPresentationPayload(String presentationPayloadJson) =>
 String? actorNameFromPresentationPayload(String presentationPayloadJson) =>
     _payloadActorName(_payloadMap(presentationPayloadJson));
 
+/// The named replier in a room-message presentation payload.
+({String id, String name})? replyActorFromPresentationPayload(String json) {
+  final payload = _payloadMap(json);
+  if (payload?['eventType'] != 'roomMessagePosted') return null;
+  final id = payload?['actorUserId'];
+  final name = _payloadActorName(payload);
+  if (id is! String || id.trim().isEmpty || name == null) return null;
+  return (id: id.trim(), name: name);
+}
+
 String? _payloadActorName(Map<Object?, Object?>? payload) {
   final value = payload?['actorName'];
   final name = value is String ? _nonBlank(value) : null;

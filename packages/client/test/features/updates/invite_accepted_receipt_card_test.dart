@@ -146,6 +146,7 @@ void main() {
     Future<void> Function(String subjectId)? onRetryPromptFetch,
     Size size = const Size(390, 844),
     bool settle = true,
+    bool activityOfferBoundedShell = false,
   }) async {
     final retry = onRetryPromptFetch ?? ((_) async {});
     await tester.binding.setSurfaceSize(size);
@@ -167,6 +168,7 @@ void main() {
                     promptProjection: promptProjection,
                     onRetryPromptFetch: retry,
                     setupCase: setupCase,
+                    activityOfferBoundedShell: activityOfferBoundedShell,
                     onTap: () => profileTaps++,
                     onMarkSeen: () async => markSeenCalls++,
                     onMarkUnseen: () {},
@@ -201,6 +203,51 @@ void main() {
       'transport',
     });
   }
+
+  testWidgets(
+    'pinned receipt names the joiner and opens their setup from a tonal action',
+    (tester) async {
+      setupCase.profile = const Profile(
+        id: 'invitee-1',
+        displayName: 'Lena Smit',
+      );
+      await pumpCard(
+        tester,
+        receipt: _inviteReceipt(title: 'Lena Smit'),
+        activityOfferBoundedShell: true,
+      );
+
+      expect(find.text('Lena Smit joined via your invite'), findsOneWidget);
+      expect(find.textContaining('Set what Lena Smit can see'), findsOneWidget);
+      final avatar = find.byWidgetPredicate(
+        (widget) =>
+            widget is TenturaAvatar && widget.profile == setupCase.profile,
+      );
+      expect(avatar, findsOneWidget);
+      expect(tester.getSize(avatar), const Size.square(40));
+      final action = find.widgetWithText(FilledButton, 'Set up access');
+      expect(action, findsOneWidget);
+      expect(tester.getSize(action).height, 40);
+      final button = tester.widget<FilledButton>(action);
+      final context = tester.element(action);
+      expect(
+        button.defaultStyleOf(context).backgroundColor!.resolve({}),
+        Theme.of(context).colorScheme.secondaryContainer,
+        reason: 'setup uses the tonal filled action',
+      );
+
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      final sheet = find.byType(InviteAcceptedSetupSheet);
+      expect(sheet, findsOneWidget);
+      expect(
+        tester.widget<InviteAcceptedSetupSheet>(sheet).subjectId,
+        'invitee-1',
+      );
+      expect(profileTaps, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   // #721: «Add details» did not say details of what, or for whom.
   group('#721 the setup action says what it is for', () {

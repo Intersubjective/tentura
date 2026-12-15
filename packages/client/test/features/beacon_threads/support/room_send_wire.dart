@@ -24,13 +24,16 @@ final class RoomSendWire {
   final writes = <WireSent>[];
   final committedIds = <String>[];
   final abortedUploads = <String>[];
+  final abortedResponses = <String>[];
   final uploadedFiles = <String>[];
   Completer<void>? beforeUploadCommit;
+  Completer<void>? afterUploadCommit;
   Exception? createMessageError;
   bool refuseClosedRoom = false;
   bool failMessageReads = false;
   int failedMessageReads = 0;
-  Map<String, dynamic>? _savedRow;
+  final _savedRows = <Map<String, dynamic>>[];
+  final _idsBySendKey = <String, String>{};
 
   Future<void> run(
     WidgetTester tester,
@@ -86,7 +89,7 @@ final class RoomSendWire {
       }
       return _json({
         'data': {
-          'RoomMessageList': [?_savedRow],
+          'RoomMessageList': _savedRows,
         },
       });
     }
@@ -124,20 +127,52 @@ final class RoomSendWire {
         ],
       });
     }
-    committedIds.add(sentOnWireId);
-    _savedRow = roomHintWireMessageRow(
-      id: sentOnWireId,
-      authorId: roomHintWireViewerId,
-      authorTitle: 'Я',
-      createdAt: DateTime.utc(2026, 12, 14).toIso8601String(),
-      body: vars['body'] as String,
-    );
+    final key = vars['clientMessageId'] as String?;
+    final existingId = _idsBySendKey[key];
+    final id =
+        existingId ??
+        (committedIds.isEmpty
+            ? sentOnWireId
+            : 'Mcreated${(committedIds.length + 1).toString().padLeft(5, '0')}');
+    if (existingId == null) {
+      if (key != null) _idsBySendKey[key] = id;
+      committedIds.add(id);
+      _savedRows.add(
+        roomHintWireMessageRow(
+          id: id,
+          authorId: roomHintWireViewerId,
+          authorTitle: 'Я',
+          createdAt: DateTime.utc(
+            2026,
+            12,
+            14,
+            0,
+            0,
+            committedIds.length - 1,
+          ).toIso8601String(),
+          body: vars['body'] as String,
+        ),
+      );
+    }
+    if (afterUploadCommit case final gate? when multipart != null) {
+      // Commit already happened. Aborting the HTTP call can hide the ack
+      // from the client, but cannot undo the saved row.
+      final abort = request is http.Abortable ? request.abortTrigger : null;
+      final replied = await Future.any([
+        gate.future.then((_) => true),
+        if (abort != null) abort.then((_) => false),
+      ]);
+      if (!replied) {
+        abortedResponses.add(id);
+        throw http.RequestAbortedException(request.url);
+      }
+    }
     return _json({
       'data': {
         '__typename': 'mutation_root',
         'RoomMessageCreate': {
           '__typename': 'v2_RoomMessageCreatePayload',
-          'id': sentOnWireId,
+          'id': id,
         },
       },
     });

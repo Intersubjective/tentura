@@ -46,8 +46,7 @@ abstract final class TenturaText {
   static TextStyle cardTitle(Color color) =>
       _style(color, size: 18, lineHeight: 24, weight: 600);
 
-  static TextStyle body(Color color) =>
-      _style(color, size: 16, lineHeight: 24, weight: 400);
+  static TextStyle body(Color color) => bodyMedium(color);
 
   static TextStyle meta(Color color) =>
       _style(color, size: 14, lineHeight: 20, weight: 400);
@@ -107,7 +106,10 @@ abstract final class TenturaText {
   static TextStyle bodyLarge(Color color) =>
       _style(color, size: 18, lineHeight: 26, weight: 400);
 
-  static TextStyle bodyMedium(Color color) => body(color);
+  static TextStyle bodyMedium(
+    Color color, {
+    FontWeight fontWeight = FontWeight.w400,
+  }) => _style(color, size: 16, lineHeight: 24, weight: fontWeight.value);
 
   static TextStyle labelLarge(
     Color color, {

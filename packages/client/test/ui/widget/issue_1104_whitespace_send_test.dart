@@ -346,7 +346,12 @@ void main() {
         },
       );
 
-      await tester.tap(find.byKey(const ValueKey('paste')));
+      final copy = lookupL10n(const Locale('ru'));
+      await tester.tap(find.byTooltip(copy.beaconRoomAttachMenuTooltip));
+      await tester.pumpAndSettle();
+      final paste = find.text(copy.beaconRoomAttachPasteImage).hitTestable();
+      expect(paste, findsOneWidget);
+      await tester.tap(paste);
       await tester.pumpAndSettle();
 
       expect(tester.widget<IconButton>(_sendButton()).onPressed, isNotNull);

@@ -2,6 +2,46 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/ui/util/plain_text_preview.dart';
 
 void main() {
+  group('plain preview keeps literal angles and normalizes whitespace', () {
+    test('only recognizable markup disappears from the preview', () {
+      const pairs = {
+        'a<b and c>d': 'a<b and c>d',
+        '2 <3 love': '2 <3 love',
+        'x <> y': 'x <> y',
+        'before <b>bold</b> after': 'before bold after',
+        'x <script>alert(1)</script> y': 'x alert(1) y',
+        'see <a href="u">link</a>': 'see link',
+        'one<br/>two': 'onetwo',
+      };
+      expect(
+        pairs.map(
+          (input, _) => MapEntry(
+            input,
+            stripAngleBracketRegionsForPlainPreview(input),
+          ),
+        ),
+        pairs,
+      );
+    });
+
+    test(
+      'ordinary text collapses internal whitespace and drops trailing whitespace',
+      () {
+        expect(
+          stripAngleBracketRegionsForPlainPreview('hello   world  \n'),
+          'hello world',
+        );
+      },
+    );
+
+    test('a padded post excerpt is trimmed without losing comparisons', () {
+      expect(
+        postRootExcerptForPlainPreview('  a<b and c>d   '),
+        'a<b and c>d',
+      );
+    });
+  });
+
   group('postRootExcerptForPlainPreview', () {
     test('strips tags from nullable excerpt', () {
       expect(

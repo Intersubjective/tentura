@@ -79,6 +79,7 @@ import '../auth/auth_test_helpers.dart';
 import '../beacon_view/request_open_round_trips_support.dart'
     show buildWiredBeaconViewCase;
 import '../contacts/contacts_case_test.dart' show FakeContactsRepository;
+import '../beacon_view/people_section_finders.dart';
 
 const _annaId = 'PHanna0000001';
 const _borisId = 'PHboris000001';
@@ -1150,7 +1151,27 @@ void main() {
           );
           operations.add(operation);
           final payload = jsonDecode(response.body) as Map<String, dynamic>;
-          expect(payload['errors'], isNull, reason: '$operation failed');
+          final errors = payload['errors'];
+          // Preserve the server's admission response so the real client can
+          // apply its normal read backoff, rather than throwing in transport.
+          if (errors is List<Object?> &&
+              errors.isNotEmpty &&
+              errors.every(
+                (error) => switch (error) {
+                  {
+                    'extensions': {
+                      'code': '1704',
+                      'retryAfterMs': final int delay,
+                    },
+                  }
+                      when delay > 0 =>
+                    true,
+                  _ => false,
+                },
+              )) {
+            return response;
+          }
+          expect(errors, isNull, reason: '$operation failed');
           if (operation == 'InvitationDeleteById') {
             deletions.add((
               id: (body['variables'] as Map)['id'],
@@ -1175,12 +1196,12 @@ void main() {
             );
             await screen.refreshField(verifyFixture: false);
 
-            await _showRequestForwards(tester, locale, screen, (heading) {
+            await _showRequestForwards(tester, locale, screen, (count) {
               expect(
                 find.text(l10n.placeholderForwardPending),
                 findsNWidgets(2),
               );
-              expect(heading, '${l10n.labelForwards} (2)');
+              expect(count, 2);
             });
             await screen.pump(
               locale: locale,
@@ -1282,7 +1303,7 @@ void main() {
             );
             expect(panel, findsNothing);
 
-            await _showRequestForwards(tester, locale, screen, (heading) {
+            await _showRequestForwards(tester, locale, screen, (count) {
               expect(
                 operations.skip(deleteIndex + 1),
                 containsAll(['ConstellationFieldFetch', 'ForwardReasonsFetch']),
@@ -1313,12 +1334,12 @@ void main() {
                       .text(l10n.placeholderForwardPending)
                       .evaluate()
                       .length,
-                  'Forwards heading': heading,
+                  'Forwards badge': count,
                 },
                 {
                   'lapsed status on Anna’s forward': 1,
                   'pending rows': 1,
-                  'Forwards heading': '${l10n.labelForwards} (2)',
+                  'Forwards badge': 2,
                 },
               );
             });
@@ -1436,7 +1457,7 @@ Future<void> _showRequestForwards(
   WidgetTester tester,
   Locale locale,
   _PeopleScreen people,
-  void Function(String heading) check,
+  void Function(int? count) check,
 ) async {
   final viewer = Profile(id: people.viewer, displayName: 'Owner');
   final realtime = buildTestRealtimeSync();
@@ -1481,19 +1502,25 @@ Future<void> _showRequestForwards(
       ),
     );
     await tester.pumpAndSettle();
-    final label = lookupL10n(locale).labelForwards;
-    final fold = find.textContaining(
-      RegExp('^${RegExp.escape(label)}(?: \\(\\d+\\))?\$'),
-    );
-    expect(fold, findsOneWidget);
-    await tester.ensureVisible(fold);
-    expect(fold.hitTestable(), findsOneWidget);
-    await tester.tap(fold.hitTestable());
     await _pumpUntil(tester, () => cubit.state.forwardsLoaded, attempts: 200);
     await tester.pumpAndSettle();
-    expect(cubit.state.forwardsLoaded, isTrue);
+    final state = cubit.state;
+    expect(
+      state.forwardsLoaded,
+      isTrue,
+      reason:
+          'People context: ${state.contextLoad}; load: ${state.load.runtimeType}; '
+          'firstLoadDone: ${state.firstLoadDone}; access: ${state.beacon.accessLevel}; '
+          'membership: ${state.membershipRead.error}; '
+          'forwards: ${state.forwardsLoad} ${state.forwardsLoadError}',
+    );
     expect(tester.takeException(), isNull);
-    check(tester.widget<Text>(fold).data!);
+    check(
+      peopleSectionCount(
+        tester,
+        peopleSectionHeader(lookupL10n(locale).labelForwards),
+      ),
+    );
   } finally {
     await tester.pumpWidget(const SizedBox.shrink());
     await cubit.close();

@@ -107,6 +107,7 @@ FakeHelpOfferCoordinationRow _offer() => (
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: null,
+  backupDecisionPending: null,
 );
 
 class _HeldOffers extends FakeBeaconViewCoordinationRepository {

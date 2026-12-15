@@ -292,6 +292,7 @@ HelpOfferRowRecord _helpOfferRowRecord(GHelpOfferWithCoordinationFields e) => (
   offerKind: e.offerKind,
   isDirectAuthorForward: e.isDirectAuthorForward,
   authorSeenAt: e.authorSeenAt,
+  backupDecisionPending: e.backupDecisionPending,
 );
 
 Profile _profileFromHelpOfferUser(

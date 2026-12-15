@@ -205,6 +205,7 @@ FakeHelpOfferCoordinationRow _offerRow(Beacon beacon, Profile offerer) => (
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: null,
+  backupDecisionPending: null,
 );
 
 final _card = find.ancestor(

@@ -26,8 +26,11 @@ import 'package:tentura/features/beacon_threads/ui/widget/mention_suggestions_ov
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_unread_divider.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
+import 'package:tentura/ui/widget/one_node_button.dart';
+import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../../support/attachment_photo_fixture.dart';
+import '../../support/phone_surface.dart';
 
 class _FakeImageRepository extends Fake implements ImageRepository {
   @override
@@ -438,9 +441,13 @@ void main() {
     ImageRepository? imageRepository,
     ClipboardImageRepository? clipboardImageRepository,
     double width = 1400,
+    double height = 720,
+    ThemeData? theme,
+    Locale locale = const Locale('en'),
+    double textScale = 1,
     bool enableComposerAttachments = true,
   }) async {
-    await tester.binding.setSurfaceSize(Size(width, 720));
+    await tester.binding.setSurfaceSize(Size(width, height));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     await tester.pumpWidget(
@@ -450,12 +457,15 @@ void main() {
           BlocProvider<PresenceCubit>.value(value: _TestPresenceCubit()),
         ],
         child: MaterialApp(
-          locale: const Locale('en'),
-          theme: TenturaTheme.light(),
+          locale: locale,
+          theme: theme ?? TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
-            data: MediaQueryData(size: Size(width, 720)),
+            data: MediaQueryData(
+              size: Size(width, height),
+              textScaler: TextScaler.linear(textScale),
+            ),
             child: TenturaResponsiveScope(
               child: Scaffold(
                 body: BasicChatBody(
@@ -734,152 +744,278 @@ void main() {
     });
   });
 
-  testWidgets('paste image adds pending attachment via same path as Photos', (
-    tester,
-  ) async {
-    final upload = RoomPendingUpload(
-      bytes: testAttachmentPhoto().bytes,
-      fileName: 'clipboard.png',
-      mimeType: 'image/png',
+  group('shared composer controls', () {
+    final en = lookupL10n(const Locale('en'));
+    final field = find.byKey(TestIds.key(TestIds.roomMessageInput));
+    final send = find.byKey(TestIds.key(TestIds.roomMessageSend));
+    final sendAction = find.byWidgetPredicate(
+      (widget) =>
+          widget is OneNodeButton &&
+          widget.identifier == TestIds.roomMessageSend,
     );
-    await pumpComposerBody(
+
+    Future<void> tapPasteMenuItem(WidgetTester tester) async {
+      await tester.tap(find.byTooltip(en.beaconRoomAttachMenuTooltip));
+      await tester.pumpAndSettle();
+      final paste = find.text(en.beaconRoomAttachPasteImage).hitTestable();
+      expect(paste, findsOneWidget);
+      await tester.tap(paste);
+    }
+
+    testWidgets('paste image adds pending attachment via same path as Photos', (
       tester,
-      onSend: (_, _) async => true,
-      clipboardImageRepository: _FakeClipboardImageRepository.result(
-        ClipboardImageReadResult.found(upload),
-      ),
-    );
+    ) async {
+      final upload = RoomPendingUpload(
+        bytes: testAttachmentPhoto().bytes,
+        fileName: 'clipboard.png',
+        mimeType: 'image/png',
+      );
+      await pumpComposerBody(
+        tester,
+        onSend: (_, _) async => true,
+        clipboardImageRepository: _FakeClipboardImageRepository.result(
+          ClipboardImageReadResult.found(upload),
+        ),
+      );
 
-    await tester.tap(find.byKey(const ValueKey('paste')));
-    await tester.pumpAndSettle();
+      await tapPasteMenuItem(tester);
+      await tester.pumpAndSettle();
 
-    expect(
-      find.descendant(
-        of: find.byType(BeaconRoomComposer),
-        matching: find.byType(Image),
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.descendant(
+          of: find.byType(BeaconRoomComposer),
+          matching: find.byType(Image),
+        ),
+        findsOneWidget,
+      );
+    });
 
-  testWidgets('paste image with not found shows message and adds nothing', (
-    tester,
-  ) async {
-    await pumpComposerBody(
+    testWidgets('paste image with not found shows message and adds nothing', (
       tester,
-      onSend: (_, _) async => true,
-      clipboardImageRepository: _FakeClipboardImageRepository.result(
-        const ClipboardImageReadResult.notFound(),
-      ),
+    ) async {
+      await pumpComposerBody(
+        tester,
+        onSend: (_, _) async => true,
+        clipboardImageRepository: _FakeClipboardImageRepository.result(
+          const ClipboardImageReadResult.notFound(),
+        ),
+      );
+
+      await tapPasteMenuItem(tester);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No image on clipboard', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(BeaconRoomComposer),
+          matching: find.byType(Image),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets(
+      'paste image reports an oversized attachment without adding it',
+      (
+        tester,
+      ) async {
+        final oversized = RoomPendingUpload(
+          bytes: Uint8List(kMaxRoomMessageAttachmentBytes + 1),
+          fileName: 'clipboard.png',
+          mimeType: 'image/png',
+        );
+        await pumpComposerBody(
+          tester,
+          onSend: (_, _) async => true,
+          clipboardImageRepository: _FakeClipboardImageRepository.result(
+            ClipboardImageReadResult.found(oversized),
+          ),
+        );
+
+        await tapPasteMenuItem(tester);
+        await tester.pumpAndSettle();
+
+        const mb = kMaxRoomMessageAttachmentBytes ~/ (1024 * 1024);
+        expect(
+          find.text('Each file must be $mb MB or smaller.', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(BeaconRoomComposer),
+            matching: find.byType(Image),
+          ),
+          findsNothing,
+        );
+      },
     );
 
-    await tester.tap(find.byKey(const ValueKey('paste')));
-    await tester.pumpAndSettle();
-
-    expect(
-      find.text('No image on clipboard', findRichText: true),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(BeaconRoomComposer),
-        matching: find.byType(Image),
-      ),
-      findsNothing,
-    );
-  });
-
-  testWidgets('paste image rejects oversized clipboard image via _tryAdd', (
-    tester,
-  ) async {
-    final oversized = RoomPendingUpload(
-      bytes: Uint8List(kMaxRoomMessageAttachmentBytes + 1),
-      fileName: 'clipboard.png',
-      mimeType: 'image/png',
-    );
-    await pumpComposerBody(
+    testWidgets('paste image read error shows message without crashing', (
       tester,
-      onSend: (_, _) async => true,
-      clipboardImageRepository: _FakeClipboardImageRepository.result(
-        ClipboardImageReadResult.found(oversized),
-      ),
-    );
+    ) async {
+      await pumpComposerBody(
+        tester,
+        onSend: (_, _) async => true,
+        clipboardImageRepository: _FakeClipboardImageRepository.factory(
+          () => throw StateError('permission denied'),
+        ),
+      );
 
-    await tester.tap(find.byKey(const ValueKey('paste')));
-    await tester.pumpAndSettle();
+      await tapPasteMenuItem(tester);
+      await tester.pumpAndSettle();
 
-    const mb = kMaxRoomMessageAttachmentBytes ~/ (1024 * 1024);
-    expect(
-      find.text('Each file must be $mb MB or smaller.', findRichText: true),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(BeaconRoomComposer),
-        matching: find.byType(Image),
-      ),
-      findsNothing,
-    );
-  });
+      expect(
+        find.text('Could not read clipboard', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(BeaconRoomComposer),
+          matching: find.byType(Image),
+        ),
+        findsNothing,
+      );
+    });
 
-  testWidgets('paste image read error shows message without crashing', (
-    tester,
-  ) async {
-    await pumpComposerBody(
+    testWidgets('the bar has no standalone paste image button', (tester) async {
+      await pumpComposerBody(tester, onSend: (_, _) async => true);
+
+      expect(find.byTooltip(en.beaconRoomAttachMenuTooltip), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton &&
+              widget.tooltip == en.beaconRoomAttachPasteImage,
+        ),
+        findsNothing,
+      );
+      expect(find.text(en.beaconRoomAttachPasteImage), findsNothing);
+    });
+
+    testWidgets('attach menu offers Photos, Files, and Paste image', (
       tester,
-      onSend: (_, _) async => true,
-      clipboardImageRepository: _FakeClipboardImageRepository.factory(
-        () => throw StateError('permission denied'),
-      ),
-    );
+    ) async {
+      await pumpComposerBody(
+        tester,
+        onSend: (_, _) async => true,
+        clipboardImageRepository: _FakeClipboardImageRepository.result(
+          const ClipboardImageReadResult.notFound(),
+        ),
+      );
 
-    await tester.tap(find.byKey(const ValueKey('paste')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('attach')));
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text('Could not read clipboard', findRichText: true),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(BeaconRoomComposer),
-        matching: find.byType(Image),
-      ),
-      findsNothing,
-    );
-  });
+      expect(find.text('Photos'), findsOneWidget);
+      expect(find.text('Files'), findsOneWidget);
+      expect(find.text(en.beaconRoomAttachPasteImage), findsOneWidget);
+    });
 
-  testWidgets('paste button is visible without opening attach menu', (
-    tester,
-  ) async {
-    await pumpComposerBody(
+    for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+      for (final brightness in Brightness.values) {
+        testWidgets(
+          'Send is a filled 48px circle and requires content '
+          'at ${size.width.toInt()}x${size.height.toInt()} in ${brightness.name}',
+          (tester) async {
+            await pumpComposerBody(
+              tester,
+              onSend: (_, _) async => true,
+              width: size.width,
+              height: size.height,
+              theme: brightness == Brightness.light
+                  ? TenturaTheme.light()
+                  : TenturaTheme.dark(),
+            );
+            expect(tester.widget<OneNodeButton>(sendAction).onTap, isNull);
+            await tester.enterText(field, '  ');
+            await tester.pumpAndSettle();
+            expect(tester.widget<OneNodeButton>(sendAction).onTap, isNull);
+            await tester.enterText(field, 'Hello');
+            await tester.pumpAndSettle();
+            expect(tester.widget<OneNodeButton>(sendAction).onTap, isNotNull);
+            expect(tester.takeException(), isNull);
+            final sendSize = tester.getSize(send);
+            expect(sendSize.width, greaterThanOrEqualTo(48));
+            expect(sendSize.height, sendSize.width);
+            final primary = Theme.of(tester.element(send)).colorScheme.primary;
+            final surfaces = tester.widgetList<Material>(
+              find.descendant(of: send, matching: find.byType(Material)),
+            );
+            expect(
+              surfaces,
+              contains(
+                isA<Material>()
+                    .having((material) => material.color, 'fill', primary)
+                    .having(
+                      (material) => material.shape,
+                      'shape',
+                      isA<CircleBorder>(),
+                    ),
+              ),
+            );
+          },
+        );
+      }
+    }
+
+    testWidgets('the idle composer field is an inset pill without an outline', (
       tester,
-      onSend: (_, _) async => true,
-      clipboardImageRepository: _FakeClipboardImageRepository.result(
-        const ClipboardImageReadResult.notFound(),
-      ),
+    ) async {
+      final theme = TenturaTheme.light();
+      // The stock theme aliases these colors. Separate them to verify the
+      // field follows the inset role rather than the Material container role.
+      await pumpComposerBody(
+        tester,
+        onSend: (_, _) async => true,
+        theme: theme.copyWith(
+          colorScheme: theme.colorScheme.copyWith(
+            surfaceContainerHigh: theme.colorScheme.errorContainer,
+          ),
+        ),
+      );
+      final decorator = find.descendant(
+        of: field,
+        matching: find.byType(InputDecorator),
+      );
+      final rendered = tester.widget<InputDecorator>(decorator);
+      expect(rendered.isFocused, isFalse);
+      final decoration = rendered.decoration;
+      expect(decoration.filled, isTrue);
+      final border = decoration.enabledBorder ?? decoration.border;
+      expect(border?.borderSide ?? BorderSide.none, BorderSide.none);
+      expect(decoration.fillColor, tester.element(decorator).tt.inset);
+    });
+
+    testWidgets(
+      'Russian composer fits a small phone with a photo and counter',
+      (
+        tester,
+      ) async {
+        const ru = Locale('ru');
+        final copy = lookupL10n(ru);
+        await pumpComposerBody(
+          tester,
+          onSend: (_, _) async => true,
+          width: kPhoneSurface.width,
+          height: kPhoneSurface.height,
+          locale: ru,
+          textScale: 1.3,
+        );
+        await tester.tap(find.byTooltip(copy.beaconRoomAttachMenuTooltip));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(copy.beaconRoomAttachPickImages));
+        await tester.pumpAndSettle();
+        await tester.enterText(field, 'я' * 3200);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PendingAttachmentPreview), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(find.text('3200/4000'), findsOneWidget);
+      },
     );
-
-    expect(find.byKey(const ValueKey('paste')), findsOneWidget);
-    expect(find.byKey(const ValueKey('attach')), findsOneWidget);
-    expect(find.text('Paste image'), findsNothing);
-  });
-
-  testWidgets('attach menu lists Photos and Files only', (tester) async {
-    await pumpComposerBody(
-      tester,
-      onSend: (_, _) async => true,
-      clipboardImageRepository: _FakeClipboardImageRepository.result(
-        const ClipboardImageReadResult.notFound(),
-      ),
-    );
-
-    await tester.tap(find.byKey(const ValueKey('attach')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Photos'), findsOneWidget);
-    expect(find.text('Files'), findsOneWidget);
-    expect(find.text('Paste image'), findsNothing);
   });
 
   testWidgets(

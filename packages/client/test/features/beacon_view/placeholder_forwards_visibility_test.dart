@@ -40,6 +40,7 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../invitation/reopen_used_request_invite_test.dart'
     show expectClosedRequestFromCopiedInvite;
 import 'request_open_round_trips_support.dart';
+import 'people_section_finders.dart';
 
 const _requestId = 'B000000000042';
 const _sender = Profile(id: 'U000000000001', displayName: 'Sender');
@@ -297,7 +298,7 @@ void main() {
     );
 
     testWidgets(
-      'the admitted sender sees the collapsed count and private placeholder forwards in ${locale.languageCode}',
+      'the admitted sender sees the count and initially open private placeholder forwards in ${locale.languageCode}',
       (tester) async {
         if (locale.languageCode == 'ru') await usePhoneSurface(tester);
         await tester.runAsync(() async {
@@ -662,19 +663,13 @@ Future<void> _openForwards(
         ),
       );
       await settle();
-      final title = lookupL10n(locale).labelForwards;
-      final fold = find.textContaining(
-        RegExp('^${RegExp.escape(title)}(?: \\(\\d+\\))?\$'),
-      );
-      expect(fold, findsOneWidget);
+      final header = peopleSectionHeader(lookupL10n(locale).labelForwards);
+      expect(header, findsOneWidget);
       if (viewer.id == _sender.id) {
         expect(cubit.state.helpOffers, isEmpty);
-        expect(_rowName(locale), findsNothing);
-        expect(find.text('$title (2)'), findsOneWidget);
+        expect(_rowName(locale), findsNWidgets(2));
+        expect(peopleSectionCount(tester, header), 2);
       }
-      await tester.ensureVisible(fold);
-      await tester.tap(fold);
-      await settle();
       expect(tester.takeException(), isNull);
       expect(cubit.state.forwardsLoaded, isTrue, reason: server.describe());
       expect(

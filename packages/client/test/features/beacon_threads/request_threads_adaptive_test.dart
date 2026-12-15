@@ -175,6 +175,9 @@ class _HarnessBeaconViewCubit extends Mock implements BeaconViewCubit {
   Future<void> reportPeopleSurfaceViewed() async {}
 
   @override
+  Future<void> prefetchPeopleForwards() async {}
+
+  @override
   Future<void> close() async {
     await _controller.close();
   }

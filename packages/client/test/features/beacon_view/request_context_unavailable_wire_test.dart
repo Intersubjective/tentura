@@ -34,6 +34,8 @@ import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_c
 import 'package:tentura/features/beacon_view/domain/use_case/beacon_view_case.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
+import 'package:tentura/features/inbox/domain/use_case/inbox_case.dart';
 import 'package:tentura/features/post_view/data/repository/beacon_kind_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -52,6 +54,8 @@ import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart'
     show RoomBodyHarnessPresenceCubit;
+import '../inbox/inbox_case_test.dart'
+    show FakeInboxRepository, buildTestInboxCase;
 import 'beacon_view_case_test_support.dart' show quietTestPresenceRepository;
 import 'request_context_expectations.dart';
 import 'request_open_round_trips_support.dart';
@@ -120,6 +124,7 @@ class _RequestWire {
 
   final bool hasMessage;
   final bool hasMember;
+  bool outsider = false;
   final bool hasOffer;
   final bool hasOtherOffer;
   final bool hasForward;
@@ -135,10 +140,18 @@ class _RequestWire {
       ('beacon', 'status') => status.smallintValue,
       ('beacon', 'kind') || ('beacon', 'forward_policy') => 0,
       ('beacon', 'title') => 'Перенести лестницу',
-      ('query_root', 'beaconDisplayStatuses') => const [],
+      ('query_root', 'beaconDisplayStatuses' || 'myPendingAuthorInvites') =>
+        const [],
       ('v2_BeaconDisplayStatus', 'phase') => 'coordinating',
-      ('beacon', 'access_level') => BeaconAccessLevel.member.value,
-      ('beacon', 'access_reasons') => BeaconAccessReason.admitted.bit,
+      ('beacon', 'access_level') =>
+        outsider
+            ? BeaconAccessLevel.observer.value
+            : BeaconAccessLevel.member.value,
+      ('beacon', 'access_reasons') =>
+        outsider
+            ? BeaconAccessReason.discovered.bit
+            : BeaconAccessReason.admitted.bit,
+      ('beacon', 'viewer_can_forward') when outsider => true,
       ('beacon', 'can_read_content') ||
       ('beacon', 'can_read_involvement') ||
       ('beacon', 'can_read_admitted_helpers') ||
@@ -304,6 +317,9 @@ Future<void> _withRequest(
       ..registerSingleton<ClipboardImageRepository>(ClipboardImageRepository())
       ..registerSingleton<BeaconKindRepository>(BeaconKindRepository(remote))
       ..registerSingleton<BeaconViewCase>(wired.viewCase)
+      ..registerSingleton<InboxCase>(
+        buildTestInboxCase(FakeInboxRepository(), wired.threadsCase),
+      )
       ..registerSingleton<BeaconThreadsCase>(wired.threadsCase)
       ..registerSingleton<CoordinationItemRoomSync>(
         CoordinationItemRoomSync(),
@@ -577,6 +593,96 @@ void main() {
       });
     },
   );
+
+  group('Incoming Request', () {
+    testWidgets('Offer help waits for outsider access and a confirmed empty '
+        'own offer while Request context loads', (tester) async {
+      final membershipReply = Completer<void>();
+      final offerReply = Completer<void>();
+      final holds = {_membershipRead: membershipReply};
+      final wire = _RequestWire(
+        hasMessage: false,
+        hasMember: false,
+        holds: holds,
+      );
+      await _withRequest(tester, wire, (cubit) async {
+        expect(wire.readsOf(_membershipRead), greaterThan(0));
+        expect(cubit.state.beaconContentLoaded, isTrue);
+        expect(_offerHelp(l10n), findsNothing);
+        expect(_retry(l10n), findsNothing);
+
+        // Membership is only queried with member-level Request access. While
+        // that read is still pending, a reload sees the corrected outsider
+        // access projection. Hold the own offer read for this newer context.
+        final ownOfferReads = wire.readsOf(_ownOfferRead);
+        holds[_ownOfferRead] = offerReply;
+        wire.outsider = true;
+        final refreshed = cubit.retryInitialLoad();
+        await wire.settle(tester);
+        expect(cubit.state.beacon.accessLevel, BeaconAccessLevel.observer);
+        expect(wire.readsOf(_ownOfferRead), greaterThan(ownOfferReads));
+        expect(_offerHelp(l10n), findsNothing);
+
+        membershipReply.complete();
+        await wire.settle(tester);
+        expect(
+          _offerHelp(l10n),
+          findsNothing,
+          reason: 'an empty membership reply does not settle the own offer',
+        );
+        expect(_retry(l10n), findsNothing);
+
+        offerReply.complete();
+        await _awaitWire(tester, wire, refreshed);
+        expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(
+          find.widgetWithText(FilledButton, l10n.labelOfferHelp),
+          findsOneWidget,
+        );
+        expect(find.bySubtype<FilledButton>(), findsOneWidget);
+        expect(
+          find.widgetWithText(TextButton, l10n.labelForward),
+          findsOneWidget,
+        );
+      });
+    });
+
+    testWidgets('busy member context offers Retry instead of an empty '
+        'Discussion; retrying as an outsider offers help', (tester) async {
+      final wire = _RequestWire(hasMessage: false)
+        ..failReads.add(_membershipRead);
+      await _withRequest(tester, wire, (cubit) async {
+        expect(wire.busyReplies, contains(_membershipRead));
+        expect(_retry(l10n), findsOneWidget);
+        expect(_offerHelp(l10n), findsNothing);
+        _expectNoDiscussionVerdict(l10n);
+
+        // The retry reads the Request again. Its server access projection now
+        // confirms outsider access, which does not authorize a roster query.
+        wire.outsider = true;
+        wire.failReads.clear();
+        final ownOfferReads = wire.readsOf(_ownOfferRead);
+        final resolved = cubit.stream.firstWhere((s) => s.beaconContextLoaded);
+        await tester.tap(_retry(l10n));
+        await _awaitWire(tester, wire, resolved.then<void>((_) {}));
+
+        expect(wire.readsOf(_ownOfferRead), greaterThan(ownOfferReads));
+        expect(_retry(l10n), findsNothing);
+        expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        expect(
+          find.widgetWithText(FilledButton, l10n.labelOfferHelp),
+          findsOneWidget,
+        );
+        expect(find.bySubtype<FilledButton>(), findsOneWidget);
+        expect(
+          find.widgetWithText(TextButton, l10n.labelForward),
+          findsOneWidget,
+        );
+      }, openDiscussion: true);
+    });
+  });
 
   // Offer help is intentionally only available while open; a real closure
   // snapshot is read only in final check or when closed. Exercise each on

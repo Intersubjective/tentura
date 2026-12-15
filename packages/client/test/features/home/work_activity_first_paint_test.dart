@@ -47,6 +47,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/attention_case_factory.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/noop_posts_case.dart';
+import '../../support/typography_expectations.dart';
 import '../block/support/controllable_block_case.dart';
 import '../inbox/activity_offers_test_support.dart';
 import '../inbox/inbox_case_test.dart'
@@ -499,6 +500,10 @@ Future<void> _pumpActivityShell(WidgetTester tester) async {
 }
 
 void main() {
+  // First paint depends on wrapped text height. Measure the app's bundled
+  // font rather than the widget test runner's Ahem fallback.
+  setUpAll(loadBundledBodyFont);
+
   tearDown(() async {
     if (GetIt.I.isRegistered<BeaconRepository>()) {
       GetIt.I.unregister<BeaconRepository>();

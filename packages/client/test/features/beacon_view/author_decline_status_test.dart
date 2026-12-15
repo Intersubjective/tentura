@@ -19,6 +19,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/people_tags_widget_harness.dart';
+import 'people_section_finders.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -294,44 +295,44 @@ void main() {
         ]),
       );
 
-      expect(find.text('Forwards (2)'), findsOneWidget);
+      expect(peopleSectionCount(tester, peopleSectionHeader('Forwards')), 2);
       expect(find.text(en.myForwardDeclined), findsOneWidget);
     });
 
-    testWidgets('stays closed when nobody declined', (tester) async {
+    testWidgets('opens even when nobody declined', (tester) async {
       await pumpPeopleTab(
         tester,
         peopleState([_forward('r1'), _forward('r2')]),
       );
 
-      expect(find.text('Forwards (2)'), findsOneWidget);
+      expect(peopleSectionCount(tester, peopleSectionHeader('Forwards')), 2);
       expect(find.text(en.myForwardDeclined), findsNothing);
-
-      await tester.tap(find.text('Forwards (2)'));
-      await tester.pumpAndSettle();
 
       expect(
         find.text('r1'),
         findsOneWidget,
-        reason: 'the rows are there, the fold was just closed',
+        reason: 'a live forward is visible without expanding Forwards',
       );
     });
 
-    testWidgets('stays closed when the only decline was cancelled', (
-      tester,
-    ) async {
-      await pumpPeopleTab(
+    testWidgets(
+      'opens without a decline marker when the only decline was cancelled',
+      (
         tester,
-        peopleState([
-          _forward('r1'),
-          _forward('r2', declined: true, cancelled: true),
-        ]),
-      );
+      ) async {
+        await pumpPeopleTab(
+          tester,
+          peopleState([
+            _forward('r1'),
+            _forward('r2', declined: true, cancelled: true),
+          ]),
+        );
 
-      expect(find.textContaining('Forwards ('), findsOneWidget);
-      expect(find.text('r1'), findsNothing);
-      expect(find.text(en.myForwardDeclined), findsNothing);
-    });
+        expect(peopleSectionCount(tester, peopleSectionHeader('Forwards')), 2);
+        expect(find.text('r1'), findsOneWidget);
+        expect(find.text(en.myForwardDeclined), findsNothing);
+      },
+    );
   });
 
   group('author status line once an offer exists', () {

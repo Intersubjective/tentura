@@ -53,6 +53,23 @@ class ActivityInviteCard extends StatelessWidget {
     final trimmedNote = note.trim();
     final trimmedRequestTitle = requestTitle?.trim() ?? '';
 
+    final noteText = Text(
+      trimmedNote,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: framed
+          ? TenturaText.bodyLarge(tt.text)
+          : TenturaText.bodySmall(tt.textMuted),
+    );
+    final requestPreview = Text(
+      trimmedRequestTitle,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: framed
+          ? TenturaText.cardTitle(tt.text)
+          : TenturaText.bodyMedium(tt.text),
+    );
+
     final content = Column(
       crossAxisAlignment: framed
           ? CrossAxisAlignment.start
@@ -77,23 +94,25 @@ class ActivityInviteCard extends StatelessWidget {
             ),
           ],
         ),
+        if (trimmedNote.isNotEmpty) ...[
+          SizedBox(height: framed ? tt.rowGap : tt.tightGap),
+          if (framed)
+            SizedBox(
+              width: double.infinity,
+              child: TenturaInsetBox(child: noteText),
+            )
+          else
+            noteText,
+        ],
         if (trimmedRequestTitle.isNotEmpty) ...[
           SizedBox(height: tt.rowGap),
-          Text(
-            trimmedRequestTitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.bodyMedium(tt.text),
-          ),
-        ],
-        if (trimmedNote.isNotEmpty) ...[
-          SizedBox(height: tt.tightGap),
-          Text(
-            trimmedNote,
-            maxLines: framed ? 4 : 3,
-            overflow: TextOverflow.ellipsis,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
+          if (framed)
+            SizedBox(
+              width: double.infinity,
+              child: TenturaInsetBox(child: requestPreview),
+            )
+          else
+            requestPreview,
         ],
         SizedBox(height: framed ? tt.rowGap : tt.tightGap),
         // Wraps on narrow widths and large text instead of overflowing.

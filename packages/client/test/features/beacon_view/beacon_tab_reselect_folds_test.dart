@@ -48,7 +48,7 @@ class _FakeBeaconViewCubit extends Mock implements BeaconViewCubit {
   Stream<BeaconViewState> get stream => Stream<BeaconViewState>.value(_state);
 
   @override
-  Future<void> loadForwards() async {}
+  Future<void> prefetchPeopleForwards() async {}
 
   @override
   Future<void> reportPeopleSurfaceViewed() async {}
@@ -191,11 +191,10 @@ void main() {
 
     // Default fold for the author is the pending-offers section.
     expect(find.text('Rejected'), findsNothing);
-    final defaultOpen = find.text('Author').evaluate().isEmpty
-        ? find.textContaining('Willing to help')
-        : find.text('Author');
+    final defaultOpen = find.text('Offers to review');
     expect(defaultOpen, findsWidgets);
 
+    await tester.ensureVisible(find.text('Declined offers (1)'));
     await tester.tap(find.text('Declined offers (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Rejected'), findsOneWidget);

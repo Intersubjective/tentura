@@ -10,7 +10,7 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_author_invites_sec
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-/// PEOPLE surface: unchanged [BeaconPeopleTabBody] with today's padding.
+/// Scrollable People surface with the author invites and People sections.
 class BeaconPeopleSurface extends StatefulWidget {
   const BeaconPeopleSurface({
     required this.beaconViewCubit,
@@ -88,7 +88,7 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
         (!old.isAuthorOrSteward && state.isAuthorOrSteward)) {
       _report();
     }
-    if (!old.canPrefetchForwards ||
+    if (!old.canPrefetchPeopleForwards ||
         oldWidget.beaconViewCubit != widget.beaconViewCubit) {
       _prefetchForwards();
     }
@@ -109,9 +109,9 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
       unawaited(widget.beaconViewCubit.reportPeopleSurfaceViewed());
 
   void _prefetchForwards() {
-    if (!widget.beaconState.canPrefetchForwards) return;
+    if (!widget.beaconState.canPrefetchPeopleForwards) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(widget.beaconViewCubit.prefetchForwards());
+      if (mounted) unawaited(widget.beaconViewCubit.prefetchPeopleForwards());
     });
   }
 

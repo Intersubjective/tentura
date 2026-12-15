@@ -265,14 +265,19 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
         ? _offerReadRetry(l10n, l10n.requestBackupOfferAttentionFailed)
         : null;
     final previous = _reviewedOffer;
+    final reviewed = previous == null
+        ? null
+        : state.helpOffers
+              .where((offer) => offer.user.id == previous.user.id)
+              .firstOrNull;
     final current = previous == null
         ? pending.firstOrNull ??
               state.helpOffers
                   .where(state.isBackupOfferAwaitingReviewStatus)
                   .firstOrNull
-        : state.helpOffers
-              .where((offer) => offer.user.id == previous.user.id)
-              .firstOrNull;
+        : reviewed?.backupDecisionPending == false
+        ? pending.firstOrNull ?? reviewed
+        : reviewed;
     final displayed = current ?? previous;
     if (displayed == null) return retry;
     final primary = current == null

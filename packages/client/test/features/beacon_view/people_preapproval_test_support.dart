@@ -203,9 +203,8 @@ Future<void> withApprovalPeople(
         RegExp('^$label(?: \\([0-9]+\\))?\$'),
       );
       expect(forwards, findsOneWidget);
+      // People sections open by default; tapping the header would fold it.
       await tester.ensureVisible(forwards);
-      await tester.pump();
-      await tester.tap(forwards);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(shareRow(approvedEdgeId, inbound: !authorView), findsOneWidget);

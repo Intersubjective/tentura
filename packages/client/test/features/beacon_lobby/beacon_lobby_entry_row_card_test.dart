@@ -11,14 +11,32 @@ import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.d
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
+import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/request_card_localized_copy.dart';
 import 'fake_lobby_port.dart';
 
 const _requestId = 'request-questions';
 const _audienceEn =
-    'People who can see this Request can read the questions and answers';
-const _audienceRu = 'Вопросы и ответы видят все, кому виден запрос';
+    'Request access does not always include access to Questions';
+const _audienceRu = 'Доступ к запросу не всегда даёт доступ к вопросам';
+
+Map<String, Map<String, Object?>> _accessWire(int messageCount) => {
+  'BeaconLobbyAccess': {
+    '__typename': 'query_root',
+    'BeaconLobbyAccess': {
+      '__typename': 'BeaconLobbyAccess',
+      'beaconId': _requestId,
+      'canRead': true,
+      'canPost': true,
+      'messageCount': messageCount,
+      'unreadCount': 0,
+      'readOnlyReason': null,
+      'isHelper': false,
+      'takesOffers': true,
+    },
+  },
+};
 
 Future<void> _pumpRow(
   WidgetTester tester,
@@ -72,22 +90,7 @@ void main() {
   ) async {
     final sent = <WireSent>[];
     await withRemoteWire(
-      {
-        'BeaconLobbyAccess': {
-          '__typename': 'query_root',
-          'BeaconLobbyAccess': {
-            '__typename': 'BeaconLobbyAccess',
-            'beaconId': _requestId,
-            'canRead': true,
-            'canPost': true,
-            'messageCount': 3,
-            'unreadCount': 0,
-            'readOnlyReason': null,
-            'isHelper': false,
-            'takesOffers': true,
-          },
-        },
-      },
+      _accessWire(3),
       sent,
       (remote) async {
         await _pumpRow(
@@ -133,32 +136,34 @@ void main() {
       'empty Questions opens the room and explains its audience in $language without a badge',
       (tester) async {
         final navigator = registerFakeAppNavigator();
-        final port = FakeLobbyPort(viewerId: 'viewer')
-          ..accessAnswer = const BeaconLobbyAccess(
-            canRead: true,
-            canPost: true,
+        await usePhoneSurface(tester);
+        await withRemoteWire(_accessWire(0), [], (remote) async {
+          await _pumpRow(
+            tester,
+            BeaconLobbyCase(
+              BeaconLobbyRepository(remote),
+              RealtimeSyncCase(sync),
+            ),
+            locale: Locale(language),
           );
-        await _pumpRow(
-          tester,
-          lobbyCaseFor(port, sync),
-          locale: Locale(language),
-        );
-        final entry = find.byKey(BeaconLobbyEntryRow.entryKey);
-        expect(entry, findsOneWidget);
-        await tester.tap(entry);
-        await tester.pumpAndSettle();
-        expect(navigator.intents, [
-          const NavIntent('openBeaconLobby', {'beaconId': _requestId}),
-        ]);
-        expect(find.byType(TenturaCountBadge), findsNothing);
-        expect(
-          find.descendant(of: entry, matching: find.text(audience)),
-          findsOneWidget,
-        );
-        expect(
-          RequestCardCopy.requestQuestionsAudience.text(Locale(language)),
-          audience,
-        );
+          final entry = find.byKey(BeaconLobbyEntryRow.entryKey);
+          expect(entry, findsOneWidget);
+          await tester.tap(entry);
+          await tester.pumpAndSettle();
+          expect(navigator.intents, [
+            const NavIntent('openBeaconLobby', {'beaconId': _requestId}),
+          ]);
+          expect(find.byType(TenturaCountBadge), findsNothing);
+          expect(
+            find.descendant(of: entry, matching: find.text(audience)),
+            findsOneWidget,
+          );
+          expect(
+            RequestCardCopy.requestQuestionsAudience.text(Locale(language)),
+            audience,
+          );
+          expect(tester.takeException(), isNull);
+        });
       },
     );
   }
