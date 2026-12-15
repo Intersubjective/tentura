@@ -30,6 +30,17 @@
 #                                 (as server-affected)
 #   client-all                    the whole client suite
 #   client-gates                  analyzer baseline + custom lints
+#   timing-sweep                  only the `timing`-tagged tests (wall-clock
+#                                 bounds, real sleeps, latency budgets), server
+#                                 then client, serially (-j 1, exclusive lane);
+#                                 pre-push (scripts/prepush_ci_check.sh) and CI
+#
+# Timing-sensitive tests: every other profile excludes the `timing` tag
+# (`-x timing`) and drops files whose library-level
+# @Tags carry it, so a bead gate never runs a test whose verdict depends on
+# machine load. client-files / server-files run them only when asked with
+# `--tags timing` (or `-t timing`). See docs/testing-resource-profile.md
+# "Timing-sensitive tests".
 #
 # Green cache: server-gates, client-gates, server-unit and client-all are not
 # run again when the same profile passed on this exact tree (same HEAD, same
@@ -93,11 +104,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
     -j) force_j="$2"; shift 2 ;;
-    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help) sed -n '2,51p' "$0" | sed 's/^# \?//'; exit 0 ;;
     *) break ;;
   esac
 done
-[[ $# -ge 1 ]] || { sed -n '2,53p' "$0" | sed 's/^# \?//'; exit 2; }
+[[ $# -ge 1 ]] || { sed -n '2,64p' "$0" | sed 's/^# \?//'; exit 2; }
 log() { printf '[run-tests] %s\n' "$*" >&2; }
 
 mem_available_mib() {
@@ -265,7 +276,39 @@ server_files_without_tags() {
 # (relative to packages/server) carry the given quoted tag. awk's own exit
 # status, no pipe, so pipefail cannot misreport it.
 server_header_has_tag() {
-  awk -v tag="$1" '/^library/ {exit} /^@Tags/ {t=1} t && index($0, "\x27" tag "\x27") || t && index($0, "\"" tag "\"") {found=1; exit} END {exit !found}' "$ROOT/packages/server/$2"
+  header_has_tag "$1" "$ROOT/packages/server/$2"
+}
+
+# The same for any test file path.
+header_has_tag() {
+  awk -v tag="$1" '/^library/ {exit} /^@Tags/ {t=1} t && index($0, "\x27" tag "\x27") || t && index($0, "\"" tag "\"") {found=1; exit} END {exit !found}' "$2"
+}
+
+# Timing-sensitive tests (tag `timing`: wall-clock bounds, real sleeps,
+# latency budgets) stay out of every profile but timing-sweep, unless the
+# caller of a -files profile selects them with `--tags timing` / `-t timing`.
+# timing_exclude holds the runner arguments that keep the tag out.
+timing_requested() {
+  local i value
+  (( ${timing_sweep:-0} )) && return 0
+  for (( i = 0; i < ${#test_options[@]}; i++ )); do
+    case "${test_options[i]}" in
+      --tags|-t) value="${test_options[i+1]:-}" ;;
+      --tags=*|-t=*) value="${test_options[i]#*=}" ;;
+      *) continue ;;
+    esac
+    [[ "$value" =~ (^|[^[:alnum:]_-])timing($|[^[:alnum:]_-]) ]] && return 0
+  done
+  return 1
+}
+
+# 0 (and a log line) when the whole file is timing-tagged and must not be
+# passed to the runner: with only excluded tests, a batch made of such files
+# fails with "No tests ran" (exit 79).
+timing_suite() {
+  timing_requested && return 1
+  header_has_tag timing "$1" || return 1
+  log "skipping timing-sensitive suite (timing-sweep / pre-push / CI): ${1#"$ROOT/"}"
 }
 
 # Match literal tags in annotations and group/test arguments, including multiline lists.
@@ -393,20 +436,21 @@ server_manual_suite() {
     log "skipping perf/load suite (manual measurement): $f"
     return 0
   fi
-  return 1
+  timing_suite "$ROOT/packages/server/$f"
 }
 
 server_file_chunks() {
   local j="$1"; shift
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 30m dart test -j "$j" -x perf -x load "${test_options[@]}" -- "$@")
+    run_chunked 30m dart test -j "$j" -x perf -x load "${timing_exclude[@]}" "${test_options[@]}" -- "$@")
 }
 
 server_files() {
   local -a files=()
   local f
   # perf and load suites are manual measurements on an idle machine (see the
-  # header): an affected-tests selection must not pull them into a gate.
+  # header), timing suites run in timing-sweep: an affected-tests selection
+  # must not pull them into a gate.
   for f in "$@"; do
     server_manual_suite "$f" || files+=("$f")
   done
@@ -439,11 +483,11 @@ server_files() {
   fi
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${mr[@]}") || rc=1
+      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${timing_exclude[@]}" "${mr[@]}") || rc=1
   fi
   for f in "${isolated[@]}"; do
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      test_lane=shared-instance run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "$f") || rc=1
+      test_lane=shared-instance run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "${timing_exclude[@]}" "$f") || rc=1
   done
   return "$rc"
 }
@@ -462,10 +506,15 @@ server_unit() {
   local test_lane=cpu
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
-  local -a files=("$@")
-  if (( $# == 0 )); then lines_into files server_files_without_tags pg toolchain || return 1; fi
+  local -a files=() listed=("$@")
+  local f
+  if (( $# == 0 )); then lines_into listed server_files_without_tags pg toolchain || return 1; fi
+  for f in "${listed[@]}"; do
+    timing_suite "$ROOT/packages/server/$f" || files+=("$f")
+  done
+  (( ${#files[@]} > 0 )) || { log "no server unit test files"; return 0; }
   (cd "$ROOT/packages/server" && \
-    run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
+    run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain "${timing_exclude[@]}" -- "${files[@]}")
 }
 
 # The server-fast files: non-pg architecture and release configuration tests.
@@ -487,12 +536,16 @@ server_fast_files() {
 server_fast() {
   local test_lane=cpu j
   j="$(concurrency server-unit)"
-  local -a files=()
-  lines_into files server_fast_files || return 1
+  local -a files=() listed=()
+  local f
+  lines_into listed server_fast_files || return 1
+  for f in "${listed[@]}"; do
+    timing_suite "$ROOT/packages/server/$f" || files+=("$f")
+  done
   # 143 s when idle; 8 min leaves room for a cold compile under load, since a
   # timed-out run is an INCOMPLETE (124) red the landing gate never excuses.
   (cd "$ROOT/packages/server" && unset TENTURA_PG_TESTS_REQUIRED &&
-    run_chunked 8m dart test -j "$j" -- "${files[@]}")
+    run_chunked 8m dart test -j "$j" "${timing_exclude[@]}" -- "${files[@]}")
 }
 
 gates() {
@@ -537,10 +590,10 @@ server_pg() {
   # of shared chunks, while still running them even if a shared chunk fails.
   local rc=0
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 40m dart test -j "$j" --tags pg -x mr -x perf -x load -- "${files[@]}") || rc=1
+    run_chunked 40m dart test -j "$j" --tags pg -x mr -x perf -x load "${timing_exclude[@]}" -- "${files[@]}") || rc=1
   for f in "${isolated[@]}"; do
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      run 10m dart test -j 1 --tags pg -x mr -x perf -x load "$f") || rc=1
+      run 10m dart test -j 1 --tags pg -x mr -x perf -x load "${timing_exclude[@]}" "$f") || rc=1
   done
   return "$rc"
 }
@@ -553,14 +606,14 @@ server_mr() {
     server_manual_suite "$f" || files+=("$f")
   done
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 45m dart test -j "$j" --tags mr -x perf -x load -- "${files[@]}")
+    run_chunked 45m dart test -j "$j" --tags mr -x perf -x load "${timing_exclude[@]}" -- "${files[@]}")
 }
 
 client_flutter() {
   local j; j="$(concurrency client)"
   (cd "$ROOT/packages/client" && run 60m flutter test -j "$j" \
     --no-pub --dart-define=ENV=test --dart-define-from-file=env/test.env \
-    "${test_options[@]}" "$@")
+    "${timing_exclude[@]}" "${test_options[@]}" "$@")
 }
 
 client_run() {
@@ -578,6 +631,15 @@ client_run() {
   if (( $# == 0 )); then
     (( ${#test_options[@]} > 0 )) || native=1
     mapfile -d '' -t files < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
+  fi
+  local -a listed=("${files[@]}")
+  files=()
+  for f in "${listed[@]}"; do
+    timing_suite "$ROOT/packages/client/$f" || files+=("$f")
+  done
+  if (( ${#listed[@]} > 0 && ${#files[@]} == 0 )); then
+    log "no client test files"
+    return 0
   fi
   for f in "${files[@]}"; do
     if [[ "$f" == "$di_test" ]]; then regenerate=1; fi
@@ -618,6 +680,41 @@ client_run() {
     if [[ -n "${shared_done:-}" ]]; then cat <&"$shared_done" || return; fi
     test_lane= client_flutter "${exclusive[@]}" || rc=1
   fi
+  return "$rc"
+}
+
+# Only the timing-tagged tests, serially and alone (exclusive lane, -j 1):
+# their verdicts depend on wall-clock time, so nothing else may load the
+# machine. Server suites (Postgres and MeritRank required) first, then the
+# client. A file qualifies when it declares the tag, at library, group or
+# test level; `--tags timing` runs only the tagged tests in it.
+timing_sweep_server() {
+  local f
+  local -a listed=() files=()
+  lines_into listed server_test_files --tag timing || return 1
+  for f in "${listed[@]}"; do
+    if test_declares_tag timing "$ROOT/packages/server/$f"; then files+=("$f"); fi
+  done
+  (( ${#files[@]} > 0 )) || { log "timing-sweep: no server timing tests"; return 0; }
+  (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
+    run_chunked 60m dart test -j 1 --tags timing -x perf -x load -- "${files[@]}")
+}
+
+timing_sweep_client() {
+  local f
+  local -a listed=() files=()
+  mapfile -d '' -t listed < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
+  for f in "${listed[@]}"; do
+    if test_declares_tag timing "$ROOT/packages/client/$f"; then files+=("$f"); fi
+  done
+  (( ${#files[@]} > 0 )) || { log "timing-sweep: no client timing tests"; return 0; }
+  (force_j=1; client_flutter --tags timing "${files[@]}")
+}
+
+timing_sweep() {
+  local test_lane= rc=0
+  timing_sweep_server || rc=1
+  timing_sweep_client || rc=1
   return "$rc"
 }
 
@@ -693,6 +790,10 @@ run_profile() (
   if [[ "$profile" == client-files || "$profile" == server-files ]]; then
     parse_file_args "$@"
   fi
+  timing_sweep=0
+  [[ "$profile" != timing-sweep ]] || timing_sweep=1
+  timing_exclude=()
+  timing_requested || timing_exclude=(-x timing)
 
   if green_hit; then exit 0; fi
 
@@ -755,6 +856,7 @@ run_profile() (
       affected_green
       ;;
     client-all) client_run ;;
+    timing-sweep) timing_sweep ;;
     *) log "unknown profile: $profile"; exit 2 ;;
   esac
   profile_rc=$?

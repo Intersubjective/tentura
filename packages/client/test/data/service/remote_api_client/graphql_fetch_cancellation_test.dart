@@ -89,7 +89,7 @@ void main() {
           isTrue,
           reason: 'Leaving the screen must stop the underlying HTTP request.',
         );
-      });
+      }, tags: ['timing']);
     }
 
     test('a request deadline aborts fetch and rejects late data', () async {
@@ -122,7 +122,7 @@ void main() {
         isEmpty,
         reason: 'A deadline is terminal for its caller.',
       );
-    });
+    }, tags: ['timing']);
 
     test(
       'deduplicated fetch aborts only after every consumer leaves',
@@ -164,6 +164,7 @@ void main() {
         );
         expect(transport.exchanges, hasLength(1));
       },
+      tags: ['timing'],
     );
 
     test('cancelling during token refresh never sends GraphQL', () async {

@@ -277,6 +277,7 @@ INSERT INTO public.constellation_anchor_cursor (viewer_id) VALUES ('$viewer')
       },
       skip: blackholeSkip,
       timeout: Timeout(budget * 3 + const Duration(seconds: 60)),
+      tags: ['timing'],
     );
 
     test(
@@ -292,6 +293,7 @@ INSERT INTO public.constellation_anchor_cursor (viewer_id) VALUES ('$viewer')
         );
       },
       timeout: Timeout(budget * 3 + const Duration(seconds: 30)),
+      tags: ['timing'],
     );
   });
 

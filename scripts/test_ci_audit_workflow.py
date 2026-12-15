@@ -16,6 +16,7 @@ import yaml
 
 
 WORKFLOW = Path(__file__).resolve().parents[1] / '.github/workflows/ci-audit.yml'
+TIMING_JOB = 'timing-sweep'
 EVENT_SHA = 'e' * 40  # Deliberately different from the temporary main checkout.
 GITHUB = {
     'GITHUB_SERVER_URL': 'https://github.example',
@@ -286,18 +287,21 @@ class AuditReportingTest(unittest.TestCase):
         self.assertEqual(len(matches), 1, f'Expected one workflow step matching {pattern}')
         return matches[0]
 
-    def replay(self, step, server, client, issues=()):
+    def replay(self, step, server, client, issues=(), timing='success'):
+        # The timing-sweep job runs both tools; the suite jobs run one each.
         def suite_job(tool):
             matches = [job_id for job_id, job in self.workflow['jobs'].items()
-                       if any(re.search(rf'\b{tool}\s+test\b', step.get('run', ''))
-                              for step in job.get('steps', []))]
+                       if job_id != TIMING_JOB
+                       and any(re.search(rf'\b{tool}\s+test\b', step.get('run', ''))
+                               for step in job.get('steps', []))]
             self.assertEqual(len(matches), 1, f'Expected one audit job for {tool} test')
             return matches[0]
 
         tmp = tempfile.TemporaryDirectory(prefix='ci-audit-reporting-')
         self.addCleanup(tmp.cleanup)
         replay = ReportingReplay(self.workflow, Path(tmp.name), issues)
-        replay.run(step, {suite_job('dart'): server, suite_job('flutter'): client})
+        replay.run(step, {suite_job('dart'): server, suite_job('flutter'): client,
+                          TIMING_JOB: timing})
         return replay
 
     def issue_step(self):
@@ -390,6 +394,17 @@ class AuditReportingTest(unittest.TestCase):
                 replay = self.replay(step, 'success', 'success', issues)
                 self.assertEqual(replay.mutations(), [])
 
+
+    def test_timing_failure_alone_is_summarized_and_reported(self):
+        summary = self.replay(self.step(r'\bGITHUB_STEP_SUMMARY\b'),
+                              'success', 'success', timing='failure').summary.read_text()
+        self.assertRegex(summary.lower(), r'\btiming\b[^\n]*\bfailure\b')
+        replay = self.replay(self.issue_step(), 'success', 'success', timing='failure')
+        calls = replay.mutations()
+        self.assertEqual(len(calls), 1, calls)
+        self.assertEqual(calls[0]['args'][:2], ['issue', 'create'])
+        self.assertRegex(calls[0]['body'] or '', r'(?i)\btiming\b[^\n]*\bfailure\b')
+        self.assert_run_body(calls[0], replay.sha)
 
 def check_live_audit():
     """Opt-in post-merge check; requires authenticated gh and a browser."""

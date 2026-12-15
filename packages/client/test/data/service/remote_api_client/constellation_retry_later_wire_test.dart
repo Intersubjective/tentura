@@ -97,7 +97,7 @@ void main() {
         ),
         reason: 'the wait is the hint plus a small jitter, not a fixed sleep',
       );
-    });
+    }, tags: ['timing']);
 
     test('once the attempt cap is reached the last retry-later error is '
         'thrown exactly once', () async {

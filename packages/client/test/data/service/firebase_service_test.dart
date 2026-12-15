@@ -94,11 +94,13 @@ void main() {
     'a blocked Firebase web SDK import skips initializeApp immediately',
     () async {
       var initializeAppCalled = false;
-      final stopwatch = Stopwatch()..start();
+      // Far past the test's own timeout: waiting for it, instead of
+      // skipping at once, fails the test without a wall-clock bound here.
       final service = await FirebaseService.create(
         env: env,
         settings: FakeSettings(pushNotificationsEnabled: true),
         logger: logger,
+        initTimeout: const Duration(minutes: 5),
         assertWebSdkReachable: () async => throw StateError(
           'TypeError: Failed to fetch dynamically imported module: '
           'https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js',
@@ -107,11 +109,9 @@ void main() {
           initializeAppCalled = true;
         },
       );
-      stopwatch.stop();
 
       expect(initializeAppCalled, isFalse);
       expect(service.isInitialized, isFalse);
-      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 1)));
       expect(warnings, isNotEmpty);
     },
   );

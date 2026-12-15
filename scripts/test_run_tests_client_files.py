@@ -20,6 +20,9 @@ RUNNER = "test/support/browser/run_overlapping_dot_touch.mjs"
 VM = "test/features/constellation/constellation_low_zoom_hit_target_test.dart"
 AUDIT = "test/l10n/badge_localization_cleanup_test.dart"
 DI_CODEGEN = "test/app/di/posts_dependency_codegen_test.dart"
+# flutter test -j N --no-pub --dart-define=... --dart-define-from-file=...
+# -x timing: what follows is the caller's options and test paths.
+ARGS = 9
 
 
 class ClientRunnerRoutingTest(unittest.TestCase):
@@ -119,7 +122,8 @@ fi
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(calls), 2, calls)
         self.assertEqual(calls[0][0], "flutter")
-        self.assertEqual(calls[0][7:], [VM])
+        self.assertEqual(calls[0][7:ARGS], ["-x", "timing"])
+        self.assertEqual(calls[0][ARGS:], [VM])
         self.assertEqual(calls[1], ["node", RUNNER])
 
     def test_vm_failure_does_not_omit_native_test_and_fails_profile(self):
@@ -143,20 +147,20 @@ fi
 """)
         result, calls = self.invoke("client-affected")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual([call[7:] for call in calls], [[AUDIT], [VM]])
+        self.assertEqual([call[ARGS:] for call in calls], [[AUDIT], [VM]])
 
     def test_audit_failure_does_not_omit_other_vm_tests(self):
         self.write(f"packages/client/{AUDIT}", "library;\n")
         result, calls = self.invoke("client-files", AUDIT, VM, AUDIT_EXIT="17")
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual([call[7:] for call in calls], [[AUDIT], [VM]])
+        self.assertEqual([call[ARGS:] for call in calls], [[AUDIT], [VM]])
 
     def test_audit_selection_is_not_split_with_a_name_filter(self):
         self.write(f"packages/client/{AUDIT}", "library;\n")
         result, calls = self.invoke("client-files", AUDIT, VM, "--plain-name", "some test")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(calls), 1, calls)
-        self.assertEqual(calls[0][7:], ["--plain-name", "some test", AUDIT, VM])
+        self.assertEqual(calls[0][ARGS:], ["--plain-name", "some test", AUDIT, VM])
 
     def test_native_failure_fails_profile(self):
         result, calls = self.invoke("client-files", NATIVE, BROWSER_EXIT="23")
@@ -210,7 +214,7 @@ fi
         flutter = calls[0]
         self.assertEqual(flutter[:2], ["flutter", "test"])
         self.assertEqual(flutter[4], "--no-pub")
-        self.assertEqual(flutter[7:], [first, nested, last])
+        self.assertEqual(flutter[ARGS:], [first, nested, last])
 
     def test_directory_selection_routes_vm_and_native_browser_files_separately(self):
         result, calls = self.invoke("client-files", "test/features/constellation")
@@ -221,7 +225,7 @@ fi
         flutter = calls[0]
         self.assertEqual(flutter[:2], ["flutter", "test"])
         self.assertEqual(flutter[4], "--no-pub")
-        self.assertEqual(flutter[7:], [VM])
+        self.assertEqual(flutter[ARGS:], [VM])
 
 
 if __name__ == "__main__":

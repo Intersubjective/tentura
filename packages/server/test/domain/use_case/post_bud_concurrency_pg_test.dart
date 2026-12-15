@@ -938,7 +938,13 @@ Future<void> main() async {
           sweeping = _settle(sweep.runDue());
           // The correct sweep queues for the hierarchy lock before anything
           // else; the wrong one already holds the child lock and runs on.
-          await Future<void>.delayed(const Duration(milliseconds: 300));
+          // Start the accept only once either is visible in pg_locks (a fixed
+          // sleep let a slow sweep start after the accept under load).
+          await _waitForSweepStarted(
+            writer,
+            sweepPid: sweepPid,
+            beaconId: s.child,
+          );
           accepting = _settle(
             b.invites.accept(actorUserId: _invitee, inviteId: s.invite),
           );
@@ -1779,6 +1785,40 @@ Future<void> _waitForInviteeParkedBehindSweep(
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
   fail('invitee $inviteePid never parked behind the sweep $sweepPid');
+}
+
+/// Waits until the sweep session [sweepPid] has started its transaction:
+/// it either waits for the hierarchy lock or already holds the child
+/// advisory lock of [beaconId] (`hashtextextended(beaconId, 4242)`).
+///
+/// Scoped to this database and the sweep's pid (never cluster-wide).
+Future<void> _waitForSweepStarted(
+  Connection writer, {
+  required int sweepPid,
+  required String beaconId,
+}) async {
+  const hierarchyKey = "hashtextextended('tentura.beacon_hierarchy.v1', 0)";
+  const key = '((l.classid::bigint << 32) | l.objid::bigint)';
+  final deadline = DateTime.now().add(const Duration(seconds: 10));
+  while (DateTime.now().isBefore(deadline)) {
+    final rows = await writer.execute(
+      Sql.named(
+        'SELECT count(*) FROM pg_locks l '
+        "WHERE l.locktype = 'advisory' AND l.objsubid = 1 AND l.pid = @sweep "
+        'AND l.database = '
+        '(SELECT oid FROM pg_database WHERE datname = current_database()) '
+        'AND ((NOT l.granted AND $key = $hierarchyKey) '
+        'OR (l.granted AND $key = hashtextextended(@b, 4242)))',
+      ),
+      parameters: {'sweep': sweepPid, 'b': beaconId},
+    );
+    if ((rows.single.single! as int) >= 1) return;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  fail(
+    'the sweep $sweepPid neither queued for the hierarchy lock nor took '
+    'the child lock of $beaconId',
+  );
 }
 
 /// Waits until the session with backend [pid] waits for the child advisory

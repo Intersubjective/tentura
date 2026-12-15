@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
-const _shutdownBudget = Duration(seconds: 5);
+// A hang guard, not a latency contract: a loaded machine (bead gates run
+// many suites at once) can take seconds to schedule the child's shutdown.
+const _shutdownBudget = Duration(seconds: 30);
 
 void main() {
   group(

@@ -58,8 +58,9 @@ worktree, since Alloy verifies the task patch before recording it.
 
 Before pushing, run `scripts/prepush_ci_check.sh` on the push branch (base
 `origin/main` by default). It checks the client version, legal pages, CI-shaped
-client test bundles for touched shards, and server architecture tests. Fix
-any failures before pushing.
+client test bundles for touched shards, server architecture tests, and the
+`timing`-tagged tests (`run_tests.sh timing-sweep`). Fix any failures before
+pushing.
 
 Widget reuse review: run `python3 scripts/new_widgets_report.py <base-ref>` to see added and removed Widget subclasses and same-role matches.
 
@@ -83,7 +84,9 @@ rules for ARB keys, GraphQL operations, source-reading tests, migrations and
 shared test configs: `scripts/affected_tests.py`), so it is the regression run
 for a change; a rerun on the same `HEAD` after a green one runs only what changed
 since (`AFFECTED_FULL=1` for all). `client-all`, `server-pg` and `server-regression` belong to ship
-beads and CI. Never `perf` / `load` in a routine run. Wrapped runs queue
+beads and CI. Never `perf` / `load` in a routine run. Tests whose verdict
+depends on wall-clock time carry the `timing` tag: every profile excludes it
+except `timing-sweep` (pre-push and CI only); prefer a fake clock to the tag. Wrapped runs queue
 machine-wide (one at a time). Policy and measurements: [`docs/testing-resource-profile.md`](docs/testing-resource-profile.md).
 
 **Agents: run anything that may take over ~15 min detached, then poll it in

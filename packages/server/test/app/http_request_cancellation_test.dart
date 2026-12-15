@@ -557,6 +557,7 @@ Future<void> main() async {
               'one second allows cancellation and rollback to drain.',
         );
       },
+      tags: ['timing'],
     );
 
     test(
@@ -607,6 +608,7 @@ Future<void> main() async {
         expect(await fixture.rowCount('cancellation-disconnected-retry'), 0);
         await fixture.assertUsable('cancellation-after-disconnected-retry');
       },
+      tags: ['timing'],
     );
 
     test(
@@ -641,6 +643,7 @@ Future<void> main() async {
         await fixture.assertUsable('cancellation-after-cumulative-deadline');
         expect(finishedAt, lessThan(const Duration(seconds: 6)));
       },
+      tags: ['timing'],
     );
   });
 }

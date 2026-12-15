@@ -11,7 +11,7 @@ NORMAL = "test/domain/people_tags_exception_codes_test.dart"
 NORMAL_2 = "test/domain/util/attachment_filename_test.dart"
 MR = "test/trust_untrust_graph_readers_pg_test.dart"
 ISOLATED = "test/data/database/main_db_scope_admission_pg_test.dart"
-EXCLUSIONS = ["-x", "perf", "-x", "load"]
+EXCLUSIONS = ["-x", "perf", "-x", "load", "-x", "timing"]
 
 
 def run_profile_dry_run(*arguments, repo=ROOT, check=True):

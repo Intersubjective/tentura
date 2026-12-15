@@ -78,18 +78,60 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
 |---|---|---|
 | `server-files <files>` | named server suites; `mr` files split into their own `-j 1` run | ≤ 8 |
 | `server-affected` | server tests that the files changed vs `HEAD` reach through imports, with fallbacks for non-Dart inputs (`scripts/affected_tests.py`) | ≤ 8 unit, ≤ 6 pg, ≤ 3 multi-connection, 1 mr or RSS-isolated |
-| `server-unit` | `--exclude-tags pg -x toolchain` | ≤ 8 |
-| `server-pg` | `--tags pg -x mr -x perf -x load`, only files carrying `pg` | ≤ 6 |
-| `server-mr` | `--tags mr -x perf -x load -j 1`, only files carrying `mr` | 1 |
+| `server-unit` | `--exclude-tags pg -x toolchain -x timing` | ≤ 8 |
+| `server-pg` | `--tags pg -x mr -x perf -x load -x timing`, only files carrying `pg` | ≤ 6 |
+| `server-mr` | `--tags mr -x perf -x load -x timing -j 1`, only files carrying `mr` | 1 |
 | `server-gates` | `check-analyze-baseline.sh` + `check-custom-lints.sh` (what the `toolchain` tests re-run) | — |
 | `server-regression` | gates + unit + pg (+ mr when relevant) | — |
-| `client-files`, `client-affected`, `client-all`, `client-gates` | same idea for `packages/client` | ≤ 8 |
+| `client-files`, `client-affected`, `client-all`, `client-gates` | same idea for `packages/client` (`-x timing`) | ≤ 8 |
+| `timing-sweep` | only the `timing`-tagged tests: server (`--tags timing -x perf -x load`, Postgres and MeritRank required), then client; exclusive lane | 1 |
 
 `-j` = clamp(MemAvailable / budget, 1, cap); budgets 1.0–1.5 GB per suite.
 The runner reads and logs MemAvailable and the selected job count when each
 profile starts. `server-mr` uses one job.
 Tag runs pass only the files that carry the tag (`scripts/ci_select_tests.py`):
 `dart test --tags X` otherwise loads and compiles every suite to find them.
+
+## Timing-sensitive tests
+
+Owner rule (2026-12-15): ordinary beads never run a test whose verdict
+depends on wall-clock time. That covers latency and admission-time
+assertions, elapsed-time upper or lower bounds on a real `Stopwatch` /
+`DateTime.now()`, real sleeps that order concurrent work or assert that
+something has not happened yet, and frame or perf budgets. Machine load alone
+turns these red, and a landing gate runs many suites at once.
+
+- **Prefer determinism.** Replace the real clock with fake time
+  (`fake_async`, `tester.pump`, an injected clock or timer factory), wait for
+  an observable state instead of sleeping (for example a `pg_locks` poll), or
+  bracket a "now" between two reads of the same clock. Tag only what cannot be
+  fixed cheaply.
+- **Tag.** `timing` is declared in both `dart_test.yaml` files. Tag the
+  narrowest scope that keeps deterministic neighbours running: the test
+  (`tags: ['timing']`), the group, or the library (`@Tags([..., 'timing'])`)
+  when every test in the file depends on time. Keep the other tags (`pg`,
+  `mr`, `multi-connection`).
+- **Bead gates exclude it.** Every `scripts/run_tests.sh` profile passes
+  `-x timing` (server and client), and drops files whose library-level `@Tags`
+  carry `timing` before calling the runner, so a selection or chunk made only
+  of such files never fails with "No tests ran" (exit 79). That covers the
+  affected profiles, the per-file `rss-isolated` reruns and the gate retry,
+  which all go through the same functions. `scripts/affected_tests.py` still
+  reports what a change reaches; the runner is the single place that filters.
+  `server-files` / `client-files` run them only when asked
+  (`--tags timing` or `-t timing`).
+- **They run rarely.** `scripts/run_tests.sh timing-sweep` runs only the
+  tagged tests, serially (`-j 1`) in the exclusive lane (no other wrapped run
+  at the same time): server first (Postgres and MeritRank required), then
+  client. `scripts/prepush_ci_check.sh` runs it as the `timing-sweep` check
+  before each push. In CI the Pipeline jobs keep running them where they ran
+  before (no coverage dropped), and the daily CI audit (`ci-audit.yml`, job
+  `timing-sweep`) runs the whole set serially on its own runner, including
+  the `mr`-tagged ones.
+
+Known gap: these tests now guard their timing contracts only at pre-push, in
+the Pipeline and in the daily audit. A bead that slows a path past such a
+budget lands green and is caught at the next push.
 
 ## Measurements (2026-10-24, idle, 16 cores / 61 GB, MemAvailable 41 GB)
 

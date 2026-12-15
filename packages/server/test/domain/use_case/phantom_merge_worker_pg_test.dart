@@ -586,6 +586,7 @@ SELECT EXISTS (
           await fixture.expectMergedOnce(job, attempts: 1);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -616,6 +617,7 @@ SELECT EXISTS (
         );
         await fixture.expectMergedOnce(job, attempts: 1);
       },
+      tags: ['timing'],
     );
   }, skip: skip);
 }

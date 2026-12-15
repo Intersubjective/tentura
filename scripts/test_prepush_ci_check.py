@@ -51,6 +51,8 @@ name, *args = sys.argv[1:]
 fails = os.environ.get('FIXTURE_FAIL')
 cwd = Path.cwd()
 call = {'name': name, 'args': args, 'cwd': cwd.relative_to(os.environ['FIXTURE_ROOT']).as_posix()}
+if name == 'server' and args == ['timing-sweep']:
+    name = call['name'] = 'timing'
 if name == 'python3':
     if args[:2] == ['-m', 'unittest']:
         name = call['name'] = 'legal'
@@ -194,6 +196,7 @@ class PrePushChecksTest(unittest.TestCase):
             ('bump', ['--check', base]),
             ('legal', ['-m', 'unittest', 'scripts.test_render_legal']),
             ('server', ['-j', '1', 'server-files', 'test/architecture']),
+            ('timing', ['timing-sweep']),
         ):
             self.assertEqual(self.calls_to(name), [{'name': name, 'args': args, 'cwd': '.'}])
 
@@ -252,7 +255,9 @@ class PrePushChecksTest(unittest.TestCase):
         self.assertTrue(rows, f'Missing final check summary:\n{output}')
         shard_labels = re.findall(r'\bclient-shard-\d+/\d+\b', '\n'.join(rows))
         self.assertCountEqual(shard_labels, [self.shard_label(i) for i in range(1, self.count + 1)])
-        expected = dict.fromkeys(('client-version', 'legal-pages', 'server-architecture'), 'PASS')
+        expected = dict.fromkeys(
+            ('client-version', 'legal-pages', 'server-architecture', 'timing-sweep'), 'PASS'
+        )
         expected.update({
             self.shard_label(i): 'PASS' if i in touched else 'skipped'
             for i in range(1, self.count + 1)
@@ -329,6 +334,7 @@ class PrePushChecksTest(unittest.TestCase):
             ('legal', 'legal-pages', 23),
             ('flutter-shard-2', self.shard_label(2), 37),
             ('server', 'server-architecture', 41),
+            ('timing', 'timing-sweep', 43),
         ):
             with self.subTest(check=label):
                 result = self.invoke(self.base, fail=boundary, code=code)
@@ -359,6 +365,7 @@ class PrePushVerificationDocsTest(unittest.TestCase):
         self.assertRegex(note, r'(?i)legal[- ]pages|test_render_legal')
         self.assertRegex(note, r'(?i)client[^.]*\bbundles?\b|gen_test_bundles')
         self.assertRegex(note, r'(?i)server[- ]architecture|server-files[^.]*test/architecture')
+        self.assertRegex(note, r'(?i)timing-sweep')
 
     def test_manager_requires_the_gate_to_pass_before_pushing_to_origin_main(self):
         if not RUNBOOK.is_file():

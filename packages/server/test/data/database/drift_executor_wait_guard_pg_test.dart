@@ -332,6 +332,7 @@ Future<void> main() async {
         );
       },
       timeout: _guardTestTimeout,
+      tags: ['timing'],
     );
 
     test(
@@ -403,6 +404,7 @@ Future<void> main() async {
         );
       }),
       timeout: const Timeout(Duration(seconds: 30)),
+      tags: ['timing'],
     );
 
     test(

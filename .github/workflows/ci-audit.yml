@@ -69,9 +69,62 @@ jobs:
           mapfile -t suites <<< "$files"
           flutter test --no-pub --dart-define=ENV=test --dart-define-from-file=env/test.env --tags pg "${suites[@]}"
 
+  # Tests tagged `timing` (wall-clock bounds, real sleeps, latency budgets)
+  # never run in bead gates. The Pipeline still runs them where it always did;
+  # this job runs the whole set serially on a runner of its own, `mr` ones
+  # included, so a red here is not another suite's load.
+  timing-sweep:
+    name: Timing-sensitive tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.checkout.outputs.commit }}
+    env:
+      POSTGRES_PORT: '5433'
+      POSTGRES_PASSWORD: password
+      TENTURA_PG_TESTS_REQUIRED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        id: checkout
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-audit-tests
+
+      - name: Install Caddy
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq caddy
+
+      - name: Generate client code
+        run: bash scripts/ci_codegen.sh client
+
+      - name: Migrate and run server timing tests serially
+        shell: bash
+        working-directory: packages/server
+        run: |
+          dart run bin/utils/run_migrations_once.dart
+          # Files that declare the tag, not every file quoting the word.
+          files=$(python3 ../../scripts/ci_select_tests.py test --tag timing |
+            xargs grep -lzE "(@Tags\(|\btags[[:space:]]*:)[[:space:]]*(const[[:space:]]+)?(\[[^]]*)?['\"]timing['\"]")
+          mapfile -t suites <<< "$files"
+          dart test -j 1 --tags timing --exclude-tags perf,load "${suites[@]}"
+
+      - name: Run client timing tests serially
+        if: always()
+        shell: bash
+        working-directory: packages/client
+        run: |
+          # Files that declare the tag, not every file quoting the word.
+          files=$(python3 ../../scripts/ci_select_tests.py test --tag timing |
+            xargs grep -lzE "(@Tags\(|\btags[[:space:]]*:)[[:space:]]*(const[[:space:]]+)?(\[[^]]*)?['\"]timing['\"]")
+          mapfile -t suites <<< "$files"
+          flutter test --no-pub -j 1 --dart-define=ENV=test --dart-define-from-file=env/test.env --tags timing "${suites[@]}"
+
   report:
     name: Report audit results
-    needs: [server-mr, client-pg]
+    needs: [server-mr, client-pg, timing-sweep]
     if: always()
     runs-on: ubuntu-latest
     # Serialize lookup and creation across scheduled runs and manual reruns.
@@ -82,8 +135,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
       SERVER_SHA: ${{ needs.server-mr.outputs.sha }}
       CLIENT_SHA: ${{ needs.client-pg.outputs.sha }}
+      TIMING_SHA: ${{ needs.timing-sweep.outputs.sha }}
       SERVER_RESULT: ${{ needs.server-mr.result == 'success' && 'success' || 'failure' }}
       CLIENT_RESULT: ${{ needs.client-pg.result == 'success' && 'success' || 'failure' }}
+      TIMING_RESULT: ${{ needs.timing-sweep.result == 'success' && 'success' || 'failure' }}
     steps:
       - name: Summarize audit
         if: always()
@@ -91,7 +146,8 @@ jobs:
           {
             echo '### CI audit of main'
             printf 'Server MR: %s (%s)\n\n' "$SERVER_RESULT" "${SERVER_SHA:-not checked out}"
-            printf 'Client PG: %s (%s)\n' "$CLIENT_RESULT" "${CLIENT_SHA:-not checked out}"
+            printf 'Client PG: %s (%s)\n\n' "$CLIENT_RESULT" "${CLIENT_SHA:-not checked out}"
+            printf 'Timing: %s (%s)\n' "$TIMING_RESULT" "${TIMING_SHA:-not checked out}"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Ensure the audit label exists
@@ -107,9 +163,10 @@ jobs:
         run: |
           day=$(date -u +%F)
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          body=$(printf 'Server MR: %s (%s)\n\nClient PG: %s (%s)\n\nRun: %s' \
+          body=$(printf 'Server MR: %s (%s)\n\nClient PG: %s (%s)\n\nTiming: %s (%s)\n\nRun: %s' \
             "$SERVER_RESULT" "${SERVER_SHA:-not checked out}" \
-            "$CLIENT_RESULT" "${CLIENT_SHA:-not checked out}" "$run_url")
+            "$CLIENT_RESULT" "${CLIENT_SHA:-not checked out}" \
+            "$TIMING_RESULT" "${TIMING_SHA:-not checked out}" "$run_url")
           # Avoid search-index lag when a failing run has just opened today's issue.
           limit=100
           while :; do

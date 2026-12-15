@@ -144,6 +144,7 @@ SELECT count(*) FROM public.constellation_anchor WHERE viewer_id = '$viewer'
           reason: 'The batch must fit the five-second transaction budget.',
         );
       },
+      tags: ['timing'],
     );
 
     test(

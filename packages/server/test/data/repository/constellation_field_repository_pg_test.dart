@@ -412,7 +412,7 @@ WHERE id = 'Bstartat001'
       sw.stop();
 
       expect(sw.elapsedMilliseconds, lessThan(5000));
-    }, skip: skipReason);
+    }, skip: skipReason, tags: ['timing']);
   }, tags: ['mr']);
 
   group('ConstellationFieldSnapshot P03', () {

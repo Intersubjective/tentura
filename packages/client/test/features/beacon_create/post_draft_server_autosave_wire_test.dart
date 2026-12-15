@@ -1,5 +1,8 @@
 // Only HTTP and the native image picker are faked. The production Ferry
 // client, BeaconRepository, use cases, cubits and Post composer stay in path.
+@Tags(['timing'])
+library;
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -516,10 +519,13 @@ void main() {
           await tester.enterText(field, text);
           await Future<void>.delayed(const Duration(milliseconds: 70));
         }
-        await tester.enterText(field, 'hello world');
-        // Start at completion of the final text input, never before it or
-        // before an artificial inter-keystroke delay.
+        // The debounce timer is armed inside enterText, so measure from just
+        // before the final input, never before an artificial inter-keystroke
+        // delay: the earliest correct save is 1.5 s after this point
+        // (tentura-nzdjx: measured from the input's completion, a correct
+        // save read 1499 ms).
         final lastInputAt = wire.clock.elapsed;
+        await tester.enterText(field, 'hello world');
         await (() async {
           while (wire.clock.elapsed - lastInputAt <
               const Duration(milliseconds: 1500)) {

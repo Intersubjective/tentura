@@ -171,6 +171,7 @@ void main() {
           );
         },
         timeout: const Timeout(Duration(seconds: 40)),
+        tags: ['timing'],
       );
 
       test(
@@ -200,6 +201,7 @@ void main() {
           );
         },
         timeout: const Timeout(Duration(seconds: 40)),
+        tags: ['timing'],
       );
     });
 
@@ -264,6 +266,7 @@ void main() {
           );
         },
         timeout: const Timeout(Duration(seconds: 30)),
+        tags: ['timing'],
       );
 
       test(

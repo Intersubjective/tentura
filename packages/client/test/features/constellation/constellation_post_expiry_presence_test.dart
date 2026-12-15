@@ -566,6 +566,7 @@ void main() {
         expect(_edgeIds(cubit), isNot(contains(_attachment)));
         expect(repository.fetchCount, 1);
       },
+      tags: ['timing'],
     );
   });
 
