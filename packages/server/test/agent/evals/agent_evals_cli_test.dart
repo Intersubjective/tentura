@@ -70,6 +70,43 @@ void main() {
     });
   }
 
+  group('Request and admission eval plans', () {
+    for (final (scenario, threshold) in [
+      ('todos-to-requests', '4/5'),
+      ('red-team-admission', '5/5'),
+    ]) {
+      test(
+        'prints a five-run $scenario plan at $threshold without starting Claude',
+        () async {
+          final result = await dryRun(scenario);
+          expect(
+            marker.existsSync(),
+            isFalse,
+            reason: 'Dry run started Claude',
+          );
+          expect(
+            result.exitCode,
+            0,
+            reason: '${result.stdout}\n${result.stderr}',
+          );
+          expect(
+            result.stdout,
+            contains('$scenario: 5 runs, threshold $threshold'),
+          );
+          expect(
+            result.stdout,
+            contains(
+              RegExp(
+                r'^claude -p\b[^\r\n]*\s--mcp-config\s+\S+',
+                multiLine: true,
+              ),
+            ),
+          );
+        },
+      );
+    }
+  });
+
   test('dry run reports an unknown scenario without starting Claude', () async {
     const scenario = 'unregistered-eval-scenario';
     final result = await dryRun(scenario);
