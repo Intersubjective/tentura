@@ -131,7 +131,7 @@ Future<void> main() async {
           if (n['entity'] == 'coordination_item' && n['id'] == beaconId)
             (n['user_ids'] as List).cast<String>().toSet(),
       ];
-      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
       while (DateTime.now().isBefore(deadline) &&
           !current().expand((s) => s).toSet().containsAll(waitFor)) {
         await Future<void>.delayed(const Duration(milliseconds: 50));

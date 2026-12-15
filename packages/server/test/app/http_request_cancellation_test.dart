@@ -61,7 +61,7 @@ Future<void> main() async {
         reason: 'Resuming authentication must not admit an abandoned request.',
       );
       await fixture.assertUsable('cancellation-after-pre-admission');
-    });
+    }, tags: ['timing']);
 
     test(
       'a disconnect removes queued work before its admission timer',
@@ -101,6 +101,7 @@ Future<void> main() async {
         expect(await fixture.rowCount('cancellation-queued'), 0);
         await fixture.assertUsable('cancellation-after-queue');
       },
+      tags: ['timing'],
     );
 
     test('a disconnect stops active SQL and drains its rollback', () async {
@@ -167,7 +168,7 @@ Future<void> main() async {
       expect(probe.error, isNotNull);
       expect(await fixture.rowCount('cancellation-after-disconnect-probe'), 0);
       await fixture.assertUsable('cancellation-after-cancelled-scope');
-    });
+    }, tags: ['timing']);
 
     test('a busy one-slot pool cancels only its leased backend', () async {
       final witness = await Connection.open(
@@ -375,6 +376,7 @@ Future<void> main() async {
               'browser disconnect signal.',
         );
       },
+      tags: ['timing'],
     );
 
     test(

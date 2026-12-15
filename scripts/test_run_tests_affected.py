@@ -27,6 +27,7 @@ class AffectedTestsTest(unittest.TestCase):
         self.repo = Path(temporary.name)
         (self.repo / "scripts").mkdir()
         shutil.copy2(ROOT / "scripts/run_tests.sh", self.repo / "scripts/run_tests.sh")
+        shutil.copy2(ROOT / "scripts/test_tags.py", self.repo / "scripts/test_tags.py")
         shutil.copy2(ROOT / "scripts/affected_tests.py", self.repo / "scripts/affected_tests.py")
         self.write("bin/git", "#!/bin/sh\n" + "".join(
             f"[ \"$1\" = diff ] && echo packages/client/{lib}\n" for lib in LIBS)
@@ -64,7 +65,7 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="tentura-server-affected-") as directory:
             repo = Path(directory)
             (repo / "scripts").mkdir()
-            for name in ("run_tests.sh", "affected_tests.py", "ci_select_tests.py"):
+            for name in ("run_tests.sh", "test_tags.py", "affected_tests.py", "ci_select_tests.py"):
                 shutil.copy2(ROOT / "scripts" / name, repo / "scripts" / name)
 
             changed = []
@@ -153,7 +154,7 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
 
 
 class GateBaseTest(unittest.TestCase):
-    SCRIPTS = ("run_tests.sh", "affected_tests.py", "ci_select_tests.py")
+    SCRIPTS = ("run_tests.sh", "test_tags.py", "affected_tests.py", "ci_select_tests.py")
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="tentura-affected-range-")

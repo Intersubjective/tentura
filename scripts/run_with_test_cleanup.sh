@@ -26,6 +26,8 @@
 # keeps server runs within that by running big file lists in chunks. The
 # wrapper batches direct pool-size-one PostgreSQL runs with explicit files and
 # uses CI's file selector for the serial multi-connection PostgreSQL check.
+# Every `dart test` / `flutter test` it runs excludes the `timing` tag unless
+# scripts/run_tests.sh timing-sweep launched it (see exclude_timing_tests).
 # Scoped runs use a subdirectory of the selected TMPDIR, even when it was
 # supplied by the caller. Their sweeps stay within that lane. Dart tests
 # always get a private workspace so flat sweeps from older checkouts cannot
@@ -831,6 +833,26 @@ select_multi_connection_pg_tests() {
   command_args+=("${selected[@]}")
 }
 
+# Timing-sensitive tests (tag `timing`) run only in scripts/run_tests.sh
+# timing-sweep, which marks its runs with TENTURA_TEST_TIMING_SWEEP=1. Every
+# other `dart test` / `flutter test` gets `timing` merged into its one
+# --exclude-tags selector (Flutter keeps only the last one); selecting the tag
+# with --tags is refused. scripts/test_tags.py does the rewrite.
+exclude_timing_tests() {
+  local -n command_args="$1"
+  [[ "${TENTURA_TEST_TIMING_SWEEP:-0}" != 1 ]] || return 0
+  [[ "${#command_args[@]}" -ge 2 && "${command_args[1]}" == test ]] || return 0
+  [[ "${command_args[0]##*/}" == dart || "${command_args[0]##*/}" == flutter ]] || return 0
+  local rewritten rc=0
+  rewritten="$(python3 "${SELF%/*}/test_tags.py" exclude timing -- "${command_args[@]}" | base64 -w0; exit "${PIPESTATUS[0]}")" || rc=$?
+  if (( rc == 3 )); then
+    log "timing-tagged tests run only in scripts/run_tests.sh timing-sweep"
+    return 2
+  fi
+  (( rc == 0 )) || return "$rc"
+  mapfile -d '' -t command_args < <(printf '%s' "$rewritten" | base64 -d)
+}
+
 # The pool-size-one check may pass the entire PG inventory to one dart test.
 # Only split the options whose behavior is preserved across independent runs.
 batch_pool_one_pg_tests() {
@@ -956,6 +978,7 @@ main() {
 
   select_live_analyzer_paths cmd
   select_multi_connection_pg_tests cmd
+  exclude_timing_tests cmd || exit
   batch_pool_one_pg_tests cmd
 
   local run_id

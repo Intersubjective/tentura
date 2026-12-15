@@ -70,9 +70,11 @@ jobs:
           flutter test --no-pub --dart-define=ENV=test --dart-define-from-file=env/test.env --tags pg "${suites[@]}"
 
   # Tests tagged `timing` (wall-clock bounds, real sleeps, latency budgets)
-  # never run in bead gates. The Pipeline still runs them where it always did;
-  # this job runs the whole set serially on a runner of its own, `mr` ones
-  # included, so a red here is not another suite's load.
+  # never run in bead gates. The Pipeline still runs the VM ones where it
+  # always did; this job runs the whole set serially on a runner of its own,
+  # `mr` ones and browser-only (@TestOn('browser')) suites in Chrome included,
+  # so a red here is not another suite's load. Same selection as
+  # `scripts/run_tests.sh timing-sweep` (scripts/test_tags.py), unwrapped.
   timing-sweep:
     name: Timing-sensitive tests
     runs-on: ubuntu-latest
@@ -105,22 +107,35 @@ jobs:
         working-directory: packages/server
         run: |
           dart run bin/utils/run_migrations_once.dart
-          # Files that declare the tag, not every file quoting the word.
+          # Files that declare the tag (library, group or test level), not
+          # every file quoting the word.
           files=$(python3 ../../scripts/ci_select_tests.py test --tag timing |
-            xargs grep -lzE "(@Tags\(|\btags[[:space:]]*:)[[:space:]]*(const[[:space:]]+)?(\[[^]]*)?['\"]timing['\"]")
+            python3 ../../scripts/test_tags.py declares timing .)
+          test -n "$files"
           mapfile -t suites <<< "$files"
           dart test -j 1 --tags timing --exclude-tags perf,load "${suites[@]}"
 
-      - name: Run client timing tests serially
+      - name: Run client timing tests serially (VM, then Chrome)
         if: always()
         shell: bash
         working-directory: packages/client
         run: |
-          # Files that declare the tag, not every file quoting the word.
           files=$(python3 ../../scripts/ci_select_tests.py test --tag timing |
-            xargs grep -lzE "(@Tags\(|\btags[[:space:]]*:)[[:space:]]*(const[[:space:]]+)?(\[[^]]*)?['\"]timing['\"]")
-          mapfile -t suites <<< "$files"
-          flutter test --no-pub -j 1 --dart-define=ENV=test --dart-define-from-file=env/test.env --tags timing "${suites[@]}"
+            python3 ../../scripts/test_tags.py declares timing .)
+          test -n "$files"
+          browser=$(python3 ../../scripts/test_tags.py browser . <<< "$files")
+          vm=$(grep -vxF -f <(printf '%s\n' "$browser") <<< "$files" || true)
+          flags=(--no-pub -j 1 --dart-define=ENV=test --dart-define-from-file=env/test.env --tags timing)
+          rc=0
+          if [ -n "$vm" ]; then
+            mapfile -t suites <<< "$vm"
+            flutter test "${flags[@]}" "${suites[@]}" || rc=1
+          fi
+          if [ -n "$browser" ]; then
+            mapfile -t suites <<< "$browser"
+            flutter test "${flags[@]}" --platform chrome "${suites[@]}" || rc=1
+          fi
+          exit "$rc"
 
   report:
     name: Report audit results

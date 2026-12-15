@@ -375,7 +375,12 @@ void main() {
           expect(ops, isNot(contains('BeaconFactCardSearch')));
           // Positive control: a searchable query records the operation.
           cubit.setQuery('anna');
-          await Future<void>.delayed(const Duration(milliseconds: 450));
+          // Wait for the debounced search itself, not a margin past it.
+          final deadline = DateTime.now().add(const Duration(seconds: 30));
+          while (!ops.contains('BeaconFactCardSearch') &&
+              DateTime.now().isBefore(deadline)) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
           expect(ops, contains('BeaconFactCardSearch'));
           await cubit.close();
         });

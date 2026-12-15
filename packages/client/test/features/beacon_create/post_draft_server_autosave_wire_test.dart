@@ -1,8 +1,5 @@
 // Only HTTP and the native image picker are faked. The production Ferry
 // client, BeaconRepository, use cases, cubits and Post composer stay in path.
-@Tags(['timing'])
-library;
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -56,6 +53,10 @@ const _draftId = 'Bpostdraft001';
 const _attachmentId = 'Adraftphoto01';
 const _recipients = ['Urecipient001', 'Urecipient002'];
 const _pause = Duration(milliseconds: 1650);
+
+/// Only a hang guard for in-memory transport work: these waits end on an
+/// observable state, never on elapsed time.
+const _hangGuard = Duration(seconds: 30);
 
 // A token fixture, rather than a cookie login: browser session auth uses
 // window.fetch and deliberately does not pass through package:http mocks.
@@ -202,7 +203,7 @@ Future<void> _withComposer(
               apiEndpointUrl: 'https://draft.test/api/v1/graphql',
               apiEndpointUrlV2: 'https://draft.test/api/v2/graphql',
               userAgent: 'post-draft-test',
-              requestTimeout: const Duration(seconds: 3),
+              requestTimeout: _hangGuard,
             ),
             getToken: () async => 'test-token',
           ),
@@ -238,7 +239,7 @@ Future<void> _withComposer(
           ..registerSingleton<ImageRepository>(_Images())
           ..registerSingleton<ClipboardImageRepository>(_Clipboard());
         if (existingDraft && !loadAfterMount) {
-          await cubit.loadDraft(_draftId).timeout(const Duration(seconds: 3));
+          await cubit.loadDraft(_draftId).timeout(_hangGuard);
           // Fixture sanity: fail here only if the transport/mapper setup is broken.
           expect(cubit.state.draftId, _draftId);
           expect(cubit.state.description, 'hello');
@@ -283,13 +284,13 @@ Future<void> _withComposer(
           );
           await tester.pump();
           if (existingDraft && loadAfterMount) {
-            await cubit.loadDraft(_draftId).timeout(const Duration(seconds: 3));
+            await cubit.loadDraft(_draftId).timeout(_hangGuard);
             await tester.pump();
             expect(cubit.state.draftId, _draftId);
             expect(cubit.state.description, 'hello');
             expect(effects.emitted.whereType<ShowError>(), isEmpty);
           }
-          await body(cubit, forward, wire).timeout(const Duration(seconds: 15));
+          await body(cubit, forward, wire).timeout(const Duration(seconds: 90));
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
@@ -340,6 +341,20 @@ Future<void> _pauseForSave(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Explicit synchronization instead of a fixed sleep: lets the real-async
+/// transport run until [done] holds. The cap is only a hang guard.
+Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
+  final deadline = DateTime.now().add(_hangGuard);
+  while (true) {
+    await tester.pump();
+    if (done()) return;
+    if (DateTime.now().isAfter(deadline)) {
+      fail('the expected transport state was not reached');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isEmpty) {
     await tester.scrollUntilVisible(
@@ -384,9 +399,16 @@ Future<void> _pickPhoto(WidgetTester tester, {int expectedPreviews = 1}) async {
   final photo = find.byIcon(Icons.photo_outlined);
   await tester.ensureVisible(photo);
   await tester.tap(photo);
-  // Allow picker and in-memory HTTP work, but stay below the text debounce.
-  await Future<void>.delayed(const Duration(milliseconds: 200));
-  await tester.pump();
+  // Wait for the picker and the in-memory upload to finish, not for a time.
+  final previews = find.byType(PendingAttachmentPreview);
+  await _pumpUntil(
+    tester,
+    () =>
+        previews.evaluate().length == expectedPreviews &&
+        tester
+            .widgetList<PendingAttachmentPreview>(previews)
+            .every((preview) => savedAttachmentId(preview.upload) != null),
+  );
   expect(
     find.byType(PendingAttachmentPreview),
     findsNWidgets(expectedPreviews),
@@ -438,7 +460,7 @@ void main() {
       await tester.pump();
       final next = find.byKey(PostCreateScreen.nextButtonKey);
       await tester.tap(next);
-      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      await cubit.flushPostDraft().timeout(_hangGuard);
       await tester.pump();
       expect(find.byType(ForwardRecipientPicker), findsOneWidget);
       final maria = find.text('Мария');
@@ -448,7 +470,7 @@ void main() {
       final send = find.text('Отправить (1)');
       await _reveal(tester, send);
       await tester.tap(send);
-      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      final deadline = DateTime.now().add(_hangGuard);
       while (wire.calls('PostPublish').isEmpty || cubit.state.isLoading) {
         if (DateTime.now().isAfter(deadline)) {
           fail('The picker did not submit the selected recipient');
@@ -480,11 +502,11 @@ void main() {
       // send another draft create or update.
       wire.refusePublication = false;
       await tester.tap(next);
-      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      await cubit.flushPostDraft().timeout(_hangGuard);
       await tester.pump();
       await _reveal(tester, send);
       await tester.tap(send);
-      final publishDeadline = DateTime.now().add(const Duration(seconds: 3));
+      final publishDeadline = DateTime.now().add(_hangGuard);
       while (!cubit.state.isLive) {
         if (DateTime.now().isAfter(publishDeadline)) {
           fail('Retry did not publish the saved draft');
@@ -499,7 +521,7 @@ void main() {
           wire.calls('BeaconCreate').length +
           wire.calls('PostUpdateDraft').length;
       final writesAfterPublish = writes();
-      await cubit.flushPostDraft().timeout(const Duration(seconds: 3));
+      await cubit.flushPostDraft().timeout(_hangGuard);
       expect(writes(), writesAfterPublish);
       expect(
         errorCount,
@@ -519,13 +541,10 @@ void main() {
           await tester.enterText(field, text);
           await Future<void>.delayed(const Duration(milliseconds: 70));
         }
-        // The debounce timer is armed inside enterText, so measure from just
-        // before the final input, never before an artificial inter-keystroke
-        // delay: the earliest correct save is 1.5 s after this point
-        // (tentura-nzdjx: measured from the input's completion, a correct
-        // save read 1499 ms).
-        final lastInputAt = wire.clock.elapsed;
         await tester.enterText(field, 'hello world');
+        // Start at completion of the final text input, never before it or
+        // before an artificial inter-keystroke delay.
+        final lastInputAt = wire.clock.elapsed;
         await (() async {
           while (wire.clock.elapsed - lastInputAt <
               const Duration(milliseconds: 1500)) {
@@ -542,7 +561,7 @@ void main() {
         })().timeout(const Duration(milliseconds: 1800));
         expect(wire.calls('BeaconCreate'), isEmpty);
       });
-    });
+    }, tags: ['timing']);
 
     for (final open in [false, true]) {
       testWidgets(
@@ -567,6 +586,7 @@ void main() {
             _expectUpdate(wire, body: 'current body', policy: open ? 1 : 0);
           });
         },
+        tags: ['timing'],
       );
     }
 
@@ -587,6 +607,7 @@ void main() {
             _expectUpdate(wire, body: 'current body', hours: hours);
           });
         },
+        tags: ['timing'],
       );
     }
   });
@@ -674,8 +695,20 @@ void main() {
           final files = find.byIcon(Icons.attach_file_rounded);
           await _reveal(tester, files);
           await tester.tap(files);
-          await Future<void>.delayed(const Duration(milliseconds: 200));
-          await tester.pump();
+          await _pumpUntil(
+            tester,
+            () =>
+                wire.calls('PostDraftAttachmentAdd').isNotEmpty &&
+                find.byType(PendingAttachmentPreview).evaluate().isNotEmpty &&
+                savedAttachmentId(
+                      tester
+                          .widget<PendingAttachmentPreview>(
+                            find.byType(PendingAttachmentPreview),
+                          )
+                          .upload,
+                    ) !=
+                    null,
+          );
           expect(find.byType(PendingAttachmentPreview), findsOneWidget);
           expect(find.text('notes.txt'), findsOneWidget);
           final adds = wire.calls('PostDraftAttachmentAdd');
@@ -726,8 +759,12 @@ void main() {
               matching: find.byTooltip('Удалить'),
             ),
           );
-          await Future<void>.delayed(const Duration(milliseconds: 200));
-          await tester.pump();
+          await _pumpUntil(
+            tester,
+            () =>
+                wire.calls('PostDraftAttachmentRemove').isNotEmpty &&
+                find.byType(PendingAttachmentPreview).evaluate().isEmpty,
+          );
           expect(find.byType(PendingAttachmentPreview), findsNothing);
           final removes = wire.calls('PostDraftAttachmentRemove');
           expect(
@@ -891,8 +928,10 @@ void main() {
           );
           await _chooseLifetime(tester, 6);
           await _toggleForwarding(tester);
-          await _pauseForSave(tester);
-          await cubit.makeLive(context: '').timeout(const Duration(seconds: 3));
+          // Save the edits explicitly instead of waiting out the debounce.
+          await cubit.flushPostDraft().timeout(_hangGuard);
+          await tester.pump();
+          await cubit.makeLive(context: '').timeout(_hangGuard);
           final publishes = wire.calls('PostPublish');
           expect(
             publishes,
@@ -911,7 +950,7 @@ void main() {
           expect(publishes.single.variables['lifetimeHours'], 6);
           expect(cubit.state.isLive, isTrue);
           expect(wire.calls('ForwardBeacon'), isEmpty);
-          await cubit.makeLive(context: '').timeout(const Duration(seconds: 3));
+          await cubit.makeLive(context: '').timeout(_hangGuard);
           expect(wire.calls('PostPublish'), hasLength(1));
         });
       },
@@ -925,9 +964,7 @@ void main() {
           (cubit, forward, wire) async {
             // No text, toggle or picker edit is made after loadDraft. Publication
             // must use the server's saved values, not the form's defaults.
-            await cubit
-                .makeLive(context: '')
-                .timeout(const Duration(seconds: 3));
+            await cubit.makeLive(context: '').timeout(_hangGuard);
             final publishes = wire.calls('PostPublish');
             expect(publishes, hasLength(1));
             final vars = publishes.single.variables;
@@ -955,7 +992,7 @@ void main() {
             find.byKey(PostCreateScreen.textFieldKey),
             'ready to send',
           );
-          await cubit.makeLive(context: '').timeout(const Duration(seconds: 3));
+          await cubit.makeLive(context: '').timeout(_hangGuard);
           expect(cubit.state.isLive, isTrue);
           final beforeSend = wire.calls('PostPublish').length;
           for (final id in _recipients) {
@@ -971,8 +1008,12 @@ void main() {
           final send = find.text('Отправить (2)');
           await tester.ensureVisible(send);
           await tester.tap(send);
-          await Future<void>.delayed(const Duration(milliseconds: 200));
-          await tester.pump();
+          await _pumpUntil(
+            tester,
+            () =>
+                wire.calls('ForwardBeacon').isNotEmpty &&
+                forward.state.lastDeliveryOutcome != null,
+          );
           final deliveries = wire.calls('ForwardBeacon');
           expect(
             deliveries,

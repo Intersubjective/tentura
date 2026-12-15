@@ -69,7 +69,7 @@ class MultiConnectionBudgetDryRunTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name)
         (self.repo / "scripts").mkdir()
-        for name in ("run_tests.sh", "affected_tests.py", "ci_select_tests.py"):
+        for name in ("run_tests.sh", "test_tags.py", "affected_tests.py", "ci_select_tests.py"):
             shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
         tests = {
             MULTI: "@Tags(['pg', 'multi-connection'])\nlibrary;\n\n"

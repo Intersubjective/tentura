@@ -32,6 +32,7 @@ import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/pg_wait.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -725,7 +726,7 @@ Future<void> _expectNoSessionInTransaction(
     states = [for (final row in rows) row.single! as String];
     if (states.isEmpty) return;
     await Future<void>.delayed(const Duration(milliseconds: 20));
-  } while (clock.elapsed < const Duration(seconds: 2));
+  } while (clock.elapsed < kStableStateWait);
   fail('$at: the cancelled request left sessions $states');
 }
 

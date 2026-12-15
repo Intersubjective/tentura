@@ -23,6 +23,7 @@ final _testArgs = ArgParser()
   ..addMultiOption('dart-define', splitCommas: false)
   ..addMultiOption('dart-define-from-file', splitCommas: false)
   ..addOption('reporter', abbr: 'r')
+  ..addOption('platform', abbr: 'p')
   ..addOption('concurrency', abbr: 'j')
   ..addFlag('pub')
   ..addFlag('coverage');
@@ -130,7 +131,8 @@ void main() {
 
   for (final (tool, package) in [('dart', _server), ('flutter', _client)]) {
     test('the timing audit runs every $tool suite that declares the timing '
-        'tag exactly once, serially and only its timing tests', () async {
+        'tag exactly once, serially, only its timing tests, and browser-only '
+        'suites in Chrome', () async {
       final commands = await _auditCommands(tool, job: 'timing-sweep');
       if (tool == 'dart') {
         final migration = commands.indexWhere(
@@ -142,25 +144,36 @@ void main() {
         );
         expect(migration, lessThan(commands.indexWhere(_isTest)));
       }
-      final runs = _testRuns(commands);
-      expect(runs, hasLength(1));
-      final run = runs.single;
-      expect(run.args.option('concurrency'), '1');
-      expect(run.args.multiOption('tags'), ['timing']);
-      if (tool == 'dart') {
+      // Suite -> the platform of every run that lists it (null: the VM).
+      final platforms = <String, List<String?>>{};
+      for (final run in _testRuns(commands)) {
+        expect(run.args.option('concurrency'), '1');
+        expect(run.args.multiOption('tags'), ['timing']);
+        if (tool == 'dart') {
+          expect(
+            run.args.multiOption('exclude-tags'),
+            containsAll(['perf', 'load']),
+          );
+        }
+        for (final path in run.args.rest) {
+          platforms
+              .putIfAbsent(run.cwd.resolve(path).toString(), () => [])
+              .add(run.args.option('platform'));
+        }
+      }
+      final suites = await _timingSuites(package);
+      expect(suites, isNotEmpty);
+      for (final MapEntry(key: suite, value: browserOnly) in suites.entries) {
+        // A browser-only suite on the VM is skipped, not run.
         expect(
-          run.args.multiOption('exclude-tags'),
-          containsAll(['perf', 'load']),
+          platforms[suite.toString()],
+          [if (browserOnly) 'chrome' else null],
+          reason: suite.path,
         );
       }
-      final selected = {
-        for (final path in run.args.rest) run.cwd.resolve(path).toString(),
-      };
-      final declaring = _timingSuites(package).toList();
-      expect(declaring, isNotEmpty);
-      for (final suite in declaring) {
-        expect(selected, contains(suite.toString()), reason: suite.path);
-      }
+      expect(platforms.keys.toSet(), {
+        for (final suite in suites.keys) suite.toString(),
+      });
     });
   }
 
@@ -299,21 +312,33 @@ Iterable<_Suite> _suites(Uri package) sync* {
   }
 }
 
-// Files that declare the `timing` tag at library, group or test level, as
-// scripts/run_tests.sh's timing-sweep finds them.
-Iterable<Uri> _timingSuites(Uri package) sync* {
-  final declares = RegExp(
-    r'''(@Tags\(|\btags\s*:)\s*(const\s+)?(\[[^\]]*)?['"]timing['"]''',
-  );
-  for (final file in Directory.fromUri(
-    package.resolve('test/'),
-  ).listSync(recursive: true).whereType<File>()) {
-    if (file.path.endsWith('_test.dart') &&
-        !file.uri.pathSegments.contains('_bundle') &&
-        declares.hasMatch(file.readAsStringSync())) {
-      yield file.uri;
-    }
+// Test files that declare the `timing` tag at library, group or test level,
+// each with whether its @TestOn selects only browsers, as
+// scripts/test_tags.py (the one tag parser, with its own fixtures in
+// scripts/test_run_tests_timing.py) reads them.
+Future<Map<Uri, bool>> _timingSuites(Uri package) async {
+  final files = [
+    for (final file in Directory.fromUri(
+      package.resolve('test/'),
+    ).listSync(recursive: true).whereType<File>())
+      if (file.path.endsWith('_test.dart') &&
+          !file.uri.pathSegments.contains('_bundle'))
+        file.path,
+  ];
+  Future<Set<String>> tagged(List<String> arguments) async {
+    final result = await Process.run('python3', [
+      _root.resolve('scripts/test_tags.py').toFilePath(),
+      ...arguments,
+      Directory.fromUri(package).path,
+      ...files,
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    return const LineSplitter().convert(result.stdout as String).toSet();
   }
+
+  final timing = await tagged(['declares', 'timing']);
+  final browser = await tagged(['browser']);
+  return {for (final path in timing) File(path).uri: browser.contains(path)};
 }
 
 bool _routineMeritRank(_Suite suite) =>

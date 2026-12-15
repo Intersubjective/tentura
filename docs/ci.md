@@ -18,7 +18,8 @@ Paths are relative to `packages/server`.
 run serially, excluding `perf` and `load`, and client `pg` tests run against a live
 PostgreSQL instance. A third job, `timing-sweep`, runs every test tagged `timing`
 (wall-clock bounds, real sleeps, latency budgets; server suites including `mr`,
-then client) serially with `-j 1` on its own runner. Bead gates never run those tests
+then client on the VM, then browser-only client suites in Chrome) serially with
+`-j 1` on its own runner. Bead gates never run those tests
 (`docs/testing-resource-profile.md`, "Timing-sensitive tests"); the Pipeline still
 runs them in its usual jobs. The audit does not replace the required Pipeline checks above.
 

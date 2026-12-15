@@ -286,6 +286,7 @@ void main() {
           );
         },
         timeout: const Timeout(Duration(seconds: 30)),
+        tags: ['timing'],
       );
 
       test('clearing the composer stops typing at once', () async {

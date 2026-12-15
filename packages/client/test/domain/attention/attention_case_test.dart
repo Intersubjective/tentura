@@ -306,6 +306,7 @@ void main() {
       final newerCreatedAt = DateTime.now().toUtc().subtract(
         const Duration(seconds: 5),
       );
+      final beforeEmission = DateTime.now().toUtc();
       first.complete(
         _feed(
           items: [
@@ -319,11 +320,15 @@ void main() {
         ),
       );
       await _settle();
+      final afterEmission = DateTime.now().toUtc();
 
       // Exact, not a wall-clock window: the sample measures the newest
-      // receipt, from its createdAt to the emission time it records.
+      // receipt, from its createdAt to the emission time it records, and
+      // that time is read during the emission (same clock, bracketed).
       expect(samples, hasLength(1));
       final sample = samples.single;
+      expect(sample.measuredAt.isBefore(beforeEmission), isFalse);
+      expect(sample.measuredAt.isAfter(afterEmission), isFalse);
       expect(sample.receiptCreatedAt, newerCreatedAt);
       expect(sample.latency, sample.measuredAt.difference(newerCreatedAt));
       expect(sample.latency, greaterThanOrEqualTo(const Duration(seconds: 5)));

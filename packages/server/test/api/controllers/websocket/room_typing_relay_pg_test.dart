@@ -117,7 +117,7 @@ Future<void> main() async {
           () =>
               _typingFrames(steward).isNotEmpty &&
               _typingFrames(admitted).isNotEmpty,
-          timeout: const Duration(seconds: 3),
+          timeout: const Duration(seconds: 30),
         );
         await Future<void>.delayed(const Duration(milliseconds: 200));
 

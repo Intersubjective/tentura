@@ -50,7 +50,7 @@ class FastProfileTest(unittest.TestCase):
         scripts = self.repo / "scripts"
         scripts.mkdir(parents=True)
         self.runner = scripts / "run_tests.sh"
-        for name in ("run_tests.sh", "ci_select_tests.py", "affected_tests.py"):
+        for name in ("run_tests.sh", "test_tags.py", "ci_select_tests.py", "affected_tests.py"):
             shutil.copy2(ROOT / "scripts" / name, scripts / name)
         wrapper = scripts / "run_with_test_cleanup.sh"
         wrapper.write_text(WRAPPER, encoding="utf-8")

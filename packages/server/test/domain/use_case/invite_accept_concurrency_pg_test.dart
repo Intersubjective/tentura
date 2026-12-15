@@ -286,7 +286,7 @@ SELECT count(*) - 1 FROM blocked
             timeout: const Duration(seconds: 2),
           );
           if ((rows.single.single! as int) >= waiters) break;
-          if (stopwatch.elapsed >= const Duration(seconds: 10)) {
+          if (stopwatch.elapsed >= kStableStateWait) {
             fail('Expected $waiters transactions to wait while holding $lock');
           }
           await Future<void>.delayed(const Duration(milliseconds: 20));

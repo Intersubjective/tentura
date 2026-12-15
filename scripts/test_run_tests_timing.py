@@ -1,196 +1,437 @@
 #!/usr/bin/env python3
-"""Timing-sensitive tests (tag `timing`) stay out of every bead profile and run
+"""Timing-sensitive tests (tag `timing`) never run in a bead profile and run
 only in timing-sweep (docs/testing-resource-profile.md, "Timing-sensitive
-tests"). Dry runs against a fixture checkout; nothing is executed."""
+tests").
 
+The profiles really run here, against a fixture checkout whose `dart` and
+`flutter` are a fake runner (FAKE_RUNNER): it knows every fixture test and its
+tags (TRUTH, not read from the sources), applies the tag selectors the way the
+real tools do (Flutter keeps only the last --exclude-tags), honours
+@TestOn('browser') and exits 79 when nothing ran. The assertions are about the
+tests that ran, not about the arguments that were passed."""
+
+import json
 import os
 from pathlib import Path
-import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
-
-UNIT = "test/unit_test.dart"
-MIXED = "test/mixed_timing_test.dart"
-WHOLE = "test/whole_timing_test.dart"
-PG = "test/plain_pg_test.dart"
-PG_WHOLE = "test/pg_whole_timing_test.dart"
-MENTION = "test/mentions_timing_test.dart"
+sys.path.insert(0, str(ROOT / "scripts"))
+import test_tags  # noqa: E402
 
 PLAIN = "import 'package:test/test.dart';\n\nvoid main() {\n  test('a', () {});\n}\n"
+MIXED_SOURCE = ("import 'package:test/test.dart';\n\nvoid main() {\n"
+                "  test('fast', () {});\n  test('slow', () {}, tags: ['timing']);\n}\n")
+
+# path -> (source, library tags, {test: tags}, browser only)
 SERVER = {
-    UNIT: PLAIN,
-    MIXED: (
+    "test/unit_test.dart": (PLAIN, [], {"a": []}, False),
+    "test/mixed_timing_test.dart": (MIXED_SOURCE, [], {"fast": [], "slow": ["timing"]}, False),
+    "test/whole_timing_test.dart": ("@Tags(['timing'])\nlibrary;\n\n" + PLAIN, ["timing"], {"a": []}, False),
+    # Indented, typed list, after another annotation.
+    "test/typed_timing_test.dart": (
+        "  @TestOn('vm')\n  @Tags(<String>['timing'])\nlibrary;\n\n" + PLAIN, ["timing"], {"a": []}, False),
+    "test/plain_pg_test.dart": ("@Tags(['pg'])\nlibrary;\n\n" + PLAIN, ["pg"], {"a": []}, False),
+    # A comment that mentions the tag declares nothing.
+    "test/commented_pg_test.dart": (
+        "@Tags(['pg']) // not 'timing': no wall clock here\nlibrary;\n\n" + PLAIN, ["pg"], {"a": []}, False),
+    "test/pg_whole_timing_test.dart": (
+        "@Tags(['pg', 'multi-connection', 'timing'])\nlibrary;\n\n" + PLAIN,
+        ["pg", "multi-connection", "timing"], {"a": []}, False),
+    # Quotes the word without declaring the tag.
+    "test/mentions_timing_test.dart": (
         "import 'package:test/test.dart';\n\nvoid main() {\n"
-        "  test('fast', () {});\n"
-        "  test('slow', () {}, tags: ['timing']);\n}\n"
-    ),
-    WHOLE: "@Tags(['timing'])\nlibrary;\n\n" + PLAIN,
-    PG: "@Tags(['pg'])\nlibrary;\n\n" + PLAIN,
-    PG_WHOLE: "@Tags(['pg', 'multi-connection', 'timing'])\nlibrary;\n\n" + PLAIN,
-    # Quotes the word without declaring the tag: never a timing suite.
-    MENTION: "import 'package:test/test.dart';\n\nvoid main() {\n"
-             "  test('a', () => expect('timing', isNotEmpty));\n}\n",
+        "  test('a', () => expect('timing', isNotEmpty));\n}\n", [], {"a": []}, False),
+    # The timing test lives in a `part` file.
+    "test/part_host_test.dart": (
+        "import 'package:test/test.dart';\n\npart 'part_host_tests.dart';\n\n"
+        "void main() {\n  test('fast', () {});\n  partTests();\n}\n",
+        [], {"fast": [], "slow": ["timing"]}, False),
+    # MeritRank file whose only test is perf: an automatic batch of just this
+    # file has no test left after the profile's own exclusions.
+    "test/mr_perf_only_test.dart": (
+        "@Tags(['pg', 'mr'])\nlibrary;\n\nimport 'package:test/test.dart';\n\n"
+        "void main() {\n  test('bench', () {}, tags: ['perf']);\n}\n",
+        ["pg", "mr"], {"bench": ["perf"]}, False),
+    "test/mr_plain_test.dart": ("@Tags(['pg', 'mr'])\nlibrary;\n\n" + PLAIN, ["pg", "mr"], {"a": []}, False),
+}
+SERVER_PARTS = {
+    "test/part_host_tests.dart": "part of 'part_host_test.dart';\n\n"
+                                 "void partTests() {\n  test('slow', () {}, tags: ['timing']);\n}\n",
 }
 CLIENT = {
-    "test/a_test.dart": PLAIN,
-    "test/mixed_timing_test.dart": SERVER[MIXED],
-    "test/whole_timing_test.dart": SERVER[WHOLE],
+    "test/a_test.dart": (PLAIN, [], {"a": []}, False),
+    "test/mixed_timing_test.dart": (MIXED_SOURCE, [], {"fast": [], "slow": ["timing"]}, False),
+    "test/whole_timing_test.dart": ("@Tags(['timing'])\nlibrary;\n\n" + PLAIN, ["timing"], {"a": []}, False),
+    "test/web_timing_test.dart": (
+        "@Tags(['timing'])\n@TestOn('browser')\nlibrary;\n\n" + PLAIN, ["timing"], {"a": []}, True),
+    "test/web_plain_test.dart": ("@TestOn('browser')\nlibrary;\n\n" + PLAIN, [], {"a": []}, True),
+    "test/plain_pg_test.dart": ("@Tags(['pg'])\nlibrary;\n\n" + PLAIN, ["pg"], {"a": []}, False),
 }
 
 
-class TimingFixture:
-    def __init__(self, case, changed=()):
+def timing_tests(package, files):
+    return {f"{package}/{path}::{name}"
+            for path, (_, lib, tests, _) in files.items()
+            for name, tags in tests.items() if "timing" in [*lib, *tags]}
+
+
+# Evaluates package:test boolean selectors; records every test that ran.
+FAKE_RUNNER = r'''#!/usr/bin/env python3
+import json, os, re, sys
+
+def evaluate(selector, tags):
+    tokens = re.findall(r"\|\||&&|[()!]|[\w-]+", selector)
+    position = 0
+    def peek():
+        return tokens[position] if position < len(tokens) else None
+    def take():
+        nonlocal position
+        position += 1
+        return tokens[position - 1]
+    def alternative():
+        value = conjunction()
+        while peek() == "||":
+            take(); value = conjunction() or value
+        return value
+    def conjunction():
+        value = unary()
+        while peek() == "&&":
+            take(); value = unary() and value
+        return value
+    def unary():
+        token = take()
+        if token == "!":
+            return not unary()
+        if token == "(":
+            value = alternative(); take(); return value
+        return token in tags
+    return alternative()
+
+tool = os.path.basename(sys.argv[0])
+args = sys.argv[2:]
+assert sys.argv[1] == "test", sys.argv
+selections, exclusions, names, platform, files = [], [], [], "vm", []
+i = 0
+while i < len(args):
+    arg = args[i]
+    value = args[i + 1] if i + 1 < len(args) else None
+    if arg in ("-t", "--tags"): selections.append(value); i += 2; continue
+    if arg in ("-x", "--exclude-tags"): exclusions.append(value); i += 2; continue
+    if arg.startswith(("--tags=", "-t=")): selections.append(arg.split("=", 1)[1])
+    elif arg.startswith(("--exclude-tags=", "-x=")): exclusions.append(arg.split("=", 1)[1])
+    elif arg in ("--plain-name", "-N"): names.append(value); i += 2; continue
+    elif arg.startswith("--plain-name="): names.append(arg.split("=", 1)[1])
+    elif arg in ("-p", "--platform"): platform = value; i += 2; continue
+    elif arg in ("-j", "--concurrency", "-r", "--reporter"): i += 2; continue
+    elif arg.endswith("_test.dart"): files.append(arg)
+    i += 1
+if tool == "flutter":
+    exclusions = exclusions[-1:]  # Flutter keeps only the last --exclude-tags.
+truth = json.load(open(os.environ["FAKE_TRUTH"]))
+package = os.path.basename(os.getcwd())
+ran = []
+for path in files:
+    lib, tests, browser = truth[f"{package}/{path}"]
+    if browser != (platform == "chrome"):
+        continue
+    for name, own in tests.items():
+        tags = set(lib) | set(own)
+        if any(not evaluate(s.replace(",", " || "), tags) for s in selections):
+            continue
+        if any(evaluate(x.replace(",", " || "), tags) for x in exclusions):
+            continue
+        if names and name not in names:
+            continue
+        ran.append(f"{package}/{path}::{name}")
+with open(os.environ["FAKE_LOG"], "a") as log:
+    for test in ran:
+        log.write(test + "\n")
+sys.exit(0 if ran else 79)
+'''
+
+
+class Fixture:
+    def __init__(self, case, changed=(), wrapper="exec"):
         temporary = tempfile.TemporaryDirectory(prefix="tentura-timing-")
         case.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name)
         (self.repo / "scripts").mkdir()
-        for name in ("run_tests.sh", "affected_tests.py", "ci_select_tests.py"):
+        for name in ("run_tests.sh", "test_tags.py", "affected_tests.py", "ci_select_tests.py"):
             shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        if wrapper == "real":
+            shutil.copy2(ROOT / "scripts/run_with_test_cleanup.sh",
+                         self.repo / "scripts/run_with_test_cleanup.sh")
+        else:
+            # Profiles' own filtering only; RealWrapperTest covers the wrapper.
+            self.executable("scripts/run_with_test_cleanup.sh",
+                            '#!/bin/bash\nwhile [[ "$1" != -- ]]; do shift; done\nshift\nexec "$@"\n')
+        truth = {}
         for package, files in (("server", SERVER), ("client", CLIENT)):
-            for path, source in files.items():
+            for path, (source, lib, tests, browser) in files.items():
                 self.write(f"packages/{package}/{path}", source)
+                truth[f"{package}/{path}"] = [lib, tests, browser]
+        for path, source in SERVER_PARTS.items():
+            self.write(f"packages/server/{path}", source)
+        self.write("truth.json", json.dumps(truth))
+        self.log = self.repo / "ran.log"
+        for tool in ("dart", "flutter"):
+            self.executable(f"bin/{tool}", FAKE_RUNNER)
+        self.executable("bin/node", "#!/bin/sh\nexit 0\n")  # client-all's browser touch check
         # Only `git diff` answers: the changed files the affected profiles see.
-        self.write("bin/git", "#!/bin/sh\n"
-                   f"if [ \"$1\" = diff ]; then printf '%s\\n' {shlex.join(changed)}; fi\n")
-        (self.repo / "bin/git").chmod(0o755)
+        self.executable("bin/git", "#!/bin/sh\nif [ \"$1\" = diff ]; then printf '%s\\n' "
+                        + " ".join(f"'{path}'" for path in changed) + "; fi\n")
+        (self.repo / "tmp").mkdir()
+        self.env = {**os.environ, "PATH": f"{self.repo / 'bin'}:{os.environ['PATH']}",
+                    "LC_ALL": "C", "FAKE_TRUTH": str(self.repo / "truth.json"),
+                    "FAKE_LOG": str(self.log), "RUN_TESTS_FRESH": "1"}
+        for variable in ("TENTURA_TEST_CHUNK", "TENTURA_TEST_TIMING_SWEEP", "TENTURA_TEST_LANE",
+                         "TENTURA_TEST_LOCK_HELD"):
+            self.env.pop(variable, None)
 
     def write(self, path, text):
         target = self.repo / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
 
-    def dry_run(self, *arguments, check=True):
-        return subprocess.run(
-            ["bash", "scripts/run_tests.sh", "--dry-run", *arguments],
-            cwd=self.repo, text=True, capture_output=True, timeout=30, check=check,
-            env={**os.environ, "PATH": f"{self.repo / 'bin'}:{os.environ['PATH']}",
-                 "LC_ALL": "C"},
-        )
+    def executable(self, path, text):
+        self.write(path, text)
+        (self.repo / path).chmod(0o755)
+
+    def run(self, *arguments, env=None):
+        """Runs the profile for real; returns (exit code, output, tests that ran)."""
+        self.log.write_text("")
+        result = subprocess.run(
+            ["bash", "scripts/run_tests.sh", *arguments], cwd=self.repo, text=True,
+            capture_output=True, timeout=60, env={**self.env, **(env or {})})
+        return result.returncode, result.stdout + result.stderr, set(self.log.read_text().split())
 
 
-def commands(stderr, tool):
-    """Each logged `<tool> test ...` command as its argument list."""
-    prefix = f"[run-tests] {tool} test "
-    return [
-        shlex.split(line.removeprefix(prefix).split(" (timeout ", 1)[0])
-        for line in stderr.splitlines() if line.startswith(prefix)
-    ]
+SERVER_TIMING = timing_tests("server", SERVER)
+CLIENT_TIMING = timing_tests("client", CLIENT)
 
 
-def files(command):
-    return sorted(arg for arg in command if arg.endswith("_test.dart"))
+class BeadProfilesNeverRunTimingTests(unittest.TestCase):
+    def assert_ran(self, outcome, expected):
+        rc, output, ran = outcome
+        self.assertEqual(rc, 0, output)
+        self.assertFalse(ran & (SERVER_TIMING | CLIENT_TIMING), output)
+        self.assertEqual(ran, expected, output)
 
+    def test_server_unit(self):
+        self.assert_ran(Fixture(self).run("-j", "2", "server-unit"), {
+            "server/test/unit_test.dart::a", "server/test/mixed_timing_test.dart::fast",
+            "server/test/mentions_timing_test.dart::a", "server/test/part_host_test.dart::fast"})
 
-def excludes_timing(command):
-    return any(flag in ("-x", "--exclude-tags") and value == "timing"
-               for flag, value in zip(command, command[1:]))
+    def test_server_pg_keeps_a_suite_whose_comment_mentions_timing(self):
+        self.assert_ran(Fixture(self).run("-j", "2", "server-pg"), {
+            "server/test/plain_pg_test.dart::a", "server/test/commented_pg_test.dart::a"})
 
+    def test_server_affected(self):
+        changed = [f"packages/server/{path}" for path in SERVER]
+        rc, output, ran = Fixture(self, changed).run("-j", "2", "server-affected")
+        self.assert_ran((rc, output, ran), ran - SERVER_TIMING)
+        self.assertIn("server/test/commented_pg_test.dart::a", ran)
+        self.assertIn("server/test/mixed_timing_test.dart::fast", ran)
+        for whole in ("whole_timing", "typed_timing", "pg_whole_timing"):
+            self.assertIn(f"skipping timing-sensitive suite (timing-sweep / pre-push / CI): "
+                          f"packages/server/test/{whole}_test.dart", output)
 
-class BeadProfilesExcludeTimingTest(unittest.TestCase):
-    def assert_every_command_excludes_timing(self, result, tool="dart"):
-        runs = commands(result.stderr, tool)
-        self.assertTrue(runs, result.stderr)
-        for run in runs:
-            self.assertTrue(excludes_timing(run), run)
-            self.assertNotIn(WHOLE, run)
-            self.assertNotIn(PG_WHOLE, run)
-        return runs
-
-    def test_server_unit_drops_wholly_tagged_files_and_excludes_the_tag(self):
-        result = TimingFixture(self).dry_run("-j", "2", "server-unit")
-        runs = self.assert_every_command_excludes_timing(result)
-        self.assertEqual(files(sum(runs, [])), sorted([UNIT, MIXED, MENTION]))
-        self.assertIn(f"skipping timing-sensitive suite (timing-sweep / pre-push / CI): "
-                      f"packages/server/{WHOLE}", result.stderr)
-
-    def test_server_pg_keeps_the_existing_exclusions_and_adds_timing(self):
-        result = TimingFixture(self).dry_run("-j", "2", "server-pg")
-        [run] = self.assert_every_command_excludes_timing(result)
-        self.assertEqual(run[run.index("--tags") + 1], "pg")
-        for tag in ("mr", "perf", "load", "timing"):
-            self.assertIn(["-x", tag], [run[i:i + 2] for i in range(len(run) - 1)])
-        self.assertEqual(files(run), [PG])
-
-    def test_server_affected_never_passes_a_wholly_tagged_file(self):
-        changed = [f"packages/server/{path}" for path in (UNIT, WHOLE, PG_WHOLE)]
-        result = TimingFixture(self, changed).dry_run("-j", "2", "server-affected")
-        runs = self.assert_every_command_excludes_timing(result)
-        self.assertEqual(files(sum(runs, [])), [UNIT])
-
-    def test_a_selection_of_only_timing_files_runs_nothing_instead_of_failing(self):
-        # dart test exits 79 ("No tests ran") when every test is excluded.
-        fixture = TimingFixture(self, [f"packages/server/{WHOLE}"])
-        for arguments in (("server-files", WHOLE), ("server-affected",)):
+    def test_a_selection_of_only_timing_suites_passes_without_running(self):
+        fixture = Fixture(self, ["packages/server/test/whole_timing_test.dart"])
+        for arguments in (("server-files", "test/whole_timing_test.dart",
+                           "test/typed_timing_test.dart"), ("server-affected",)):
             with self.subTest(profile=arguments[0]):
-                result = fixture.dry_run("-j", "2", *arguments)
-                self.assertEqual(commands(result.stderr, "dart"), [], result.stderr)
-                self.assertIn("skipping timing-sensitive suite", result.stderr)
+                self.assert_ran(fixture.run("-j", "2", *arguments), set())
 
-    def test_server_files_runs_timing_tests_only_when_asked(self):
-        fixture = TimingFixture(self)
-        for option in (["--tags", "timing"], ["-t", "timing"], ["--tags=timing"]):
+    def test_client_all(self):
+        self.assert_ran(Fixture(self).run("-j", "2", "client-all"), {
+            "client/test/a_test.dart::a", "client/test/mixed_timing_test.dart::fast",
+            "client/test/plain_pg_test.dart::a"})
+
+    def test_a_callers_exclusion_does_not_replace_the_timing_exclusion(self):
+        # Flutter keeps only the last --exclude-tags: `-x timing --exclude-tags
+        # pg` would run the timing test. All exclusions merge into one.
+        fixture = Fixture(self)
+        for option in (["--exclude-tags", "pg"], ["-x", "pg"], ["--exclude-tags=pg"]):
             with self.subTest(option=option):
-                result = fixture.dry_run("-j", "2", "server-files", *option, WHOLE, MIXED)
-                [run] = commands(result.stderr, "dart")
-                self.assertFalse(excludes_timing(run), run)
-                self.assertEqual(files(run), sorted([WHOLE, MIXED]))
+                self.assert_ran(fixture.run("-j", "2", "client-files", *option,
+                                            "test/mixed_timing_test.dart", "test/plain_pg_test.dart"),
+                                {"client/test/mixed_timing_test.dart::fast"})
+                self.assert_ran(fixture.run("-j", "2", "server-files", *option,
+                                            "test/mixed_timing_test.dart", "test/plain_pg_test.dart"),
+                                {"server/test/mixed_timing_test.dart::fast"})
 
-    def test_client_profiles_exclude_the_tag_and_drop_wholly_tagged_files(self):
-        fixture = TimingFixture(self, ["packages/client/test/whole_timing_test.dart",
-                                       "packages/client/test/a_test.dart"])
-        for arguments in (("client-all",), ("client-affected",),
-                          ("client-files", "test/a_test.dart", "test/whole_timing_test.dart")):
-            with self.subTest(profile=arguments[0]):
-                result = fixture.dry_run("-j", "2", *arguments)
-                runs = self.assert_every_command_excludes_timing(result, "flutter")
-                self.assertNotIn("test/whole_timing_test.dart", files(sum(runs, [])))
-                self.assertIn("test/a_test.dart", files(sum(runs, [])))
+    def test_asking_a_files_profile_for_timing_tests_is_refused(self):
+        fixture = Fixture(self)
+        for profile in ("server-files", "client-files"):
+            for option in (["--tags", "timing"], ["-t", "timing"], ["--tags=timing"],
+                           ["--tags", "timing || pg"]):
+                with self.subTest(profile=profile, option=option):
+                    rc, output, ran = fixture.run(profile, *option, "test/mixed_timing_test.dart")
+                    self.assertEqual(rc, 2, output)
+                    self.assertIn("timing-sweep", output)
+                    self.assertEqual(ran, set())
+
+
+class EmptyBatchesTest(unittest.TestCase):
+    def test_an_automatic_batch_left_without_tests_is_skipped(self):
+        rc, output, ran = Fixture(self).run("-j", "1", "server-mr", env={"TENTURA_TEST_CHUNK": "1"})
+        self.assertEqual(rc, 0, output)
+        self.assertEqual(ran, {"server/test/mr_plain_test.dart::a"})
+        self.assertIn("no tests left in this batch after the tag filters; skipped", output)
+
+    def test_a_named_test_that_matches_nothing_still_fails(self):
+        rc, output, ran = Fixture(self).run("server-files", "--plain-name", "missing",
+                                            "test/unit_test.dart")
+        self.assertNotEqual(rc, 0, output)
+        self.assertEqual(ran, set())
 
 
 class TimingSweepTest(unittest.TestCase):
-    def test_sweep_runs_only_tagged_files_serially_server_then_client(self):
-        result = TimingFixture(self).dry_run("timing-sweep")
-        [server] = commands(result.stderr, "dart")
-        [client] = commands(result.stderr, "flutter")
-        for run in (server, client):
-            self.assertEqual(run[run.index("-j") + 1], "1", run)
-            self.assertEqual(run[run.index("--tags") + 1], "timing", run)
-            self.assertFalse(excludes_timing(run), run)
-        self.assertIn(["-x", "perf"], [server[i:i + 2] for i in range(len(server) - 1)])
-        self.assertEqual(files(server), sorted([MIXED, WHOLE, PG_WHOLE]))
-        self.assertEqual(files(client), ["test/mixed_timing_test.dart",
-                                         "test/whole_timing_test.dart"])
-        lines = result.stderr.splitlines()
-        first = lambda tool: next(i for i, line in enumerate(lines)
-                                  if line.startswith(f"[run-tests] {tool} test "))
-        self.assertLess(first("dart"), first("flutter"))
-        # Exclusive lane and one job, whatever -j the caller passes.
-        self.assertRegex(result.stderr, r"(?m)^\[run-tests\] timing-sweep exclusive "
-                                        r"MemAvailable=\d+ MiB -j 1$")
-        forced = TimingFixture(self).dry_run("-j", "4", "timing-sweep")
-        for tool in ("dart", "flutter"):
-            [run] = commands(forced.stderr, tool)
-            self.assertEqual(run[run.index("-j") + 1], "1", run)
+    def test_the_sweep_runs_exactly_the_timing_tests_including_browser_suites(self):
+        rc, output, ran = Fixture(self).run("-j", "4", "timing-sweep")
+        self.assertEqual(rc, 0, output)
+        self.assertEqual(ran, SERVER_TIMING | CLIENT_TIMING, output)
+        self.assertIn("client/test/web_timing_test.dart::a", ran)  # in Chrome
+        self.assertIn("server/test/part_host_test.dart::slow", ran)  # from a part file
+        self.assertRegex(output, r"(?m)^\[run-tests\] timing-sweep exclusive MemAvailable=\d+ MiB -j 1$")
+        tool_lines = [line for line in output.splitlines()
+                      if line.startswith(("[run-tests] dart test", "[run-tests] flutter test"))]
+        self.assertEqual(len(tool_lines), 3, tool_lines)
+        self.assertTrue(tool_lines[0].startswith("[run-tests] dart test -j 1 "), tool_lines)
+        self.assertNotIn("--platform chrome", tool_lines[1])
+        self.assertIn("--platform chrome", tool_lines[2])
+        for line in tool_lines[1:]:
+            self.assertIn(" -j 1 ", line)
 
-    def test_sweep_is_documented_and_wired_into_pre_push_and_ci_audit(self):
-        script = (ROOT / "scripts/run_tests.sh").read_text()
-        self.assertIn("timing-sweep) timing_sweep ;;", script)
+    def test_paths_narrow_the_sweep(self):
+        rc, output, ran = Fixture(self).run("timing-sweep", "packages/client/test/web_timing_test.dart",
+                                            "packages/server/test/mixed_timing_test.dart")
+        self.assertEqual(rc, 0, output)
+        self.assertEqual(ran, {"client/test/web_timing_test.dart::a",
+                               "server/test/mixed_timing_test.dart::slow"})
+
+    def test_the_sweep_is_wired_into_pre_push_ci_audit_and_docs(self):
         self.assertRegex((ROOT / "scripts/prepush_ci_check.sh").read_text(),
                          r"(?m)^check timing-sweep scripts/run_tests\.sh timing-sweep$")
         audit = (ROOT / ".github/workflows/ci-audit.yml").read_text()
         self.assertIn("  timing-sweep:\n", audit)
-        self.assertIn("dart test -j 1 --tags timing --exclude-tags perf,load", audit)
-        self.assertIn("flutter test --no-pub -j 1", audit)
+        job = audit[audit.index("  timing-sweep:\n"):audit.index("  report:\n")]
+        self.assertEqual(job.count("python3 ../../scripts/test_tags.py declares timing ."), 2)
+        self.assertIn("dart test -j 1 --tags timing --exclude-tags perf,load", job)
+        self.assertIn('--platform chrome "${suites[@]}"', job)
         doc = (ROOT / "docs/testing-resource-profile.md").read_text()
         self.assertIn("## Timing-sensitive tests", doc)
-        self.assertIn("| `timing-sweep` |", doc)
+        self.assertIn("| `timing-sweep [paths]` |", doc)
         for package in ("server", "client"):
             self.assertRegex((ROOT / f"packages/{package}/dart_test.yaml").read_text(),
                              r"(?m)^  timing:")
+
+
+class RealWrapperTest(unittest.TestCase):
+    """Direct `dart test` / `flutter test` through the cleanup wrapper."""
+
+    def wrapped(self, fixture, package, *command, env=None):
+        fixture.log.write_text("")
+        result = subprocess.run(
+            [str(fixture.repo / "scripts/run_with_test_cleanup.sh"), "--no-lock", "--inactivity", "0",
+             "--", *command],
+            cwd=fixture.repo / "packages" / package, text=True, capture_output=True, timeout=60,
+            env={**fixture.env, "TMPDIR": str(fixture.repo / "tmp"), "SELFTEST_ISOLATED": "1",
+                 "TENTURA_TEST_LOCK": "off", "TENTURA_TEST_CLEANUP_SYSTEM_TMP": str(fixture.repo / "tmp"),
+                 **(env or {})})
+        return result.returncode, result.stdout + result.stderr, set(fixture.log.read_text().split())
+
+    def test_direct_commands_never_run_timing_tests(self):
+        fixture = Fixture(self, wrapper="real")
+        rc, output, ran = self.wrapped(fixture, "client", "flutter", "test", "--exclude-tags", "pg",
+                                       "test/mixed_timing_test.dart", "test/plain_pg_test.dart")
+        self.assertEqual((rc, ran), (0, {"client/test/mixed_timing_test.dart::fast"}), output)
+        rc, output, ran = self.wrapped(fixture, "server", "dart", "test", "test/mixed_timing_test.dart")
+        self.assertEqual((rc, ran), (0, {"server/test/mixed_timing_test.dart::fast"}), output)
+        rc, output, ran = self.wrapped(fixture, "server", "dart", "test", "--tags", "timing",
+                                       "test/mixed_timing_test.dart")
+        self.assertEqual((rc, ran), (2, set()), output)
+        self.assertIn("timing-sweep", output)
+
+    def test_the_sweep_marker_lets_timing_tests_through(self):
+        fixture = Fixture(self, wrapper="real")
+        rc, output, ran = self.wrapped(fixture, "server", "dart", "test", "--tags", "timing",
+                                       "test/mixed_timing_test.dart",
+                                       env={"TENTURA_TEST_TIMING_SWEEP": "1"})
+        self.assertEqual((rc, ran), (0, {"server/test/mixed_timing_test.dart::slow"}), output)
+
+
+class TagParserTest(unittest.TestCase):
+    """scripts/test_tags.py: the one parser for library and declared tags."""
+
+    def tags(self, source, mode="library", parts=None):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "x_test.dart"
+            path.write_text(source)
+            for name, text in (parts or {}).items():
+                (Path(directory) / name).write_text(text)
+            if mode == "library":
+                return test_tags.library_tags(test_tags._code(path, head=True))
+            return test_tags.declared_tags(path)
+
+    def test_library_tags(self):
+        cases = {
+            "@Tags(['pg'])\nlibrary;\n": {"pg"},
+            "@Tags(['pg']) // timing\nlibrary;\n": {"pg"},
+            "/* @Tags(['timing']) */\n@Tags(['pg'])\nlibrary;\n": {"pg"},
+            "@Tags(<String>['timing'])\nlibrary;\n": {"timing"},
+            "@Tags(const <String>[\n  'pg', // comment\n  'timing',\n])\nlibrary;\n": {"pg", "timing"},
+            "   @TestOn('vm')\n   @Tags([\"timing\"])\nlibrary;\n": {"timing"},
+            "// header\n@Timeout(Duration(minutes: 2))\n@Tags(['timing'])\nlibrary;\n": {"timing"},
+            "library;\n\n@Tags(['timing'])\nclass X {}\n": set(),
+            "import 'x';\nvoid main() { test('a', () {}, tags: ['timing']); }\n": set(),
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(self.tags(source), expected)
+
+    def test_declared_tags(self):
+        cases = {
+            "void main() { test('a', () {}, tags: ['timing']); }\n": {"timing"},
+            "void main() { test('a', () {}, tags: const <String>['timing']); }\n": {"timing"},
+            "void main() { test('a', () {}, tags: 'timing'); }\n": {"timing"},
+            "void main() { expect('timing', isNotEmpty); }\n": set(),
+            "void main() { final s = \"tags: ['timing']\"; }\n": set(),
+            "void main() {\n  // tags: ['timing']\n  test('a', () {});\n}\n": set(),
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(self.tags(source, "declares"), expected)
+        self.assertEqual(self.tags("part 'p.dart';\nvoid main() {}\n", "declares",
+                                   {"p.dart": "part of 'x_test.dart';\n"
+                                              "void f() { test('s', () {}, tags: ['timing']); }\n"}),
+                         {"timing"})
+
+    def test_browser_only(self):
+        for source, expected in {"@TestOn('browser')\nlibrary;\n": True,
+                                 "@Tags(['timing'])\n@TestOn('chrome')\nlibrary;\n": True,
+                                 "@TestOn('vm || browser')\nlibrary;\n": False,
+                                 "@TestOn('!browser')\nlibrary;\n": False,
+                                 "library;\n": False}.items():
+            with self.subTest(source=source):
+                self.assertEqual(test_tags.browser_only(test_tags.strip_comments(source)), expected)
+
+    def test_exclude_merges_every_exclusion_into_one_selector(self):
+        self.assertEqual(
+            test_tags.exclude("timing", ["flutter", "test", "-j", "2", "-x", "pg",
+                                         "--exclude-tags=a && b", "x_test.dart"]),
+            ["flutter", "test", "--exclude-tags", "pg || (a && b) || timing", "-j", "2", "x_test.dart"])
+        unchanged = ["dart", "test", "-j", "1", "-x", "perf || timing", "x_test.dart"]
+        self.assertEqual(test_tags.exclude("timing", unchanged), unchanged)
+        self.assertEqual(test_tags.exclude("timing", ["dart", "analyze"]), ["dart", "analyze"])
+        with self.assertRaises(ValueError):
+            test_tags.exclude("timing", ["dart", "test", "--tags", "pg && timing"])
 
 
 if __name__ == "__main__":
