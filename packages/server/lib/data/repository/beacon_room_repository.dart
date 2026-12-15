@@ -142,7 +142,7 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   }) => _messagePage(
     beaconId: beaconId,
     threadItemId: threadItemId,
-    before: before,
+    before: before == null ? null : (createdAt: before, id: null),
     messageId: messageId,
     limit: limit,
     hideBlockedAuthorsFor: hideBlockedAuthorsFor,
@@ -152,7 +152,7 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   _messagePage({
     required String beaconId,
     required String? threadItemId,
-    required DateTime? before,
+    required RoomMessageCursor? before,
     required String? messageId,
     required int limit,
     required String? hideBlockedAuthorsFor,
@@ -196,10 +196,20 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
             messageFilter(m) &
             blockFilter(m),
       )
-      ..orderBy([(m) => OrderingTerm.desc(m.createdAt)])
+      ..orderBy([
+        (m) => OrderingTerm.desc(m.createdAt),
+        (m) => OrderingTerm.desc(m.id),
+      ])
       ..limit(limit);
     if (before != null) {
-      query.where((m) => m.createdAt.isSmallerThanValue(PgDateTime(before)));
+      final at = PgDateTime(before.createdAt);
+      final id = before.id;
+      query.where((m) {
+        final older = m.createdAt.isSmallerThanValue(at);
+        return id == null
+            ? older
+            : older | (m.createdAt.equals(at) & m.id.isSmallerThanValue(id));
+      });
     }
     return query;
   }
@@ -314,11 +324,29 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   /// Filters private notices before applying the page limit.
   // DORMANT(item-threads): thread-scoped reply-parent lookup filter; always null in production (General is thread_item_id IS NULL).
   // Rooms are General-only (guard: beacon_room_message_general_only_guard, DiscussionScopeDisabledException); thread_item_id is always NULL for new rows. Do not design for this path. See #192.
+  @override
   Future<List<Map<String, Object?>>> listMessagesEnriched({
     required String beaconId,
     required String viewerUserId,
     String? threadItemId,
     DateTime? before,
+    String? messageId,
+    int limit = 50,
+  }) => listMessageHistory(
+    beaconId: beaconId,
+    viewerUserId: viewerUserId,
+    threadItemId: threadItemId,
+    before: before == null ? null : (createdAt: before, id: null),
+    messageId: messageId,
+    limit: limit,
+  );
+
+  @override
+  Future<List<Map<String, Object?>>> listMessageHistory({
+    required String beaconId,
+    required String viewerUserId,
+    String? threadItemId,
+    RoomMessageCursor? before,
     String? messageId,
     int limit = 50,
   }) async {

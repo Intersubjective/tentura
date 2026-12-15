@@ -225,6 +225,14 @@ abstract class BeaconRoomRepositoryPort {
     String beaconId,
   );
 
+  Future<List<Map<String, Object?>>> listMessageHistory({
+    required String beaconId,
+    required String viewerUserId,
+    String? threadItemId,
+    RoomMessageCursor? before,
+    int limit = 50,
+  });
+
   Future<List<Map<String, Object?>>> listMessagesEnriched({
     required String beaconId,
     required String viewerUserId,

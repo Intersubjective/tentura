@@ -1718,19 +1718,51 @@ class BeaconRoomCase extends UseCaseBase {
             viewerUserId: userId,
           )
         : null;
-    final access = await _questionsAccess(beaconId: beaconId, userId: userId);
-    if (!access.canRead) {
-      return (members: members, messages: messages, questions: null);
-    }
-    final lobbyId = await _lobby?.findLobby(beaconId);
-    final questions = lobbyId == null
-        ? const <Map<String, Object?>>[]
-        : await _room.listMessagesEnriched(
-            beaconId: beaconId,
-            viewerUserId: userId,
-            threadItemId: lobbyId,
-          );
+    final questions = await readDiscussion(
+      beaconId: beaconId,
+      userId: userId,
+      scope: RoomHistoryScope.questions,
+    );
     return (members: members, messages: messages, questions: questions);
+  }
+
+  /// Read history without opening a Post, creating Questions or marking seen.
+  /// Null means unavailable; an accessible but unopened Questions scope is empty.
+  Future<List<Map<String, Object?>>?> readDiscussion({
+    required String beaconId,
+    required String userId,
+    required RoomHistoryScope scope,
+    RoomMessageCursor? before,
+    int limit = 50,
+  }) async {
+    final String? lobbyId;
+    switch (scope) {
+      case RoomHistoryScope.discussion:
+        try {
+          if (!await _canUseRoom(beaconId: beaconId, userId: userId)) {
+            return null;
+          }
+        } on IdNotFoundException {
+          // The Post block check loads the beacon while deciding room access.
+          return null;
+        }
+        lobbyId = null;
+      case RoomHistoryScope.questions:
+        final access = await _questionsAccess(
+          beaconId: beaconId,
+          userId: userId,
+        );
+        if (!access.canRead) return null;
+        lobbyId = await _lobby?.findLobby(beaconId);
+        if (lobbyId == null) return const [];
+    }
+    return _room.listMessageHistory(
+      beaconId: beaconId,
+      viewerUserId: userId,
+      threadItemId: lobbyId,
+      before: before,
+      limit: limit,
+    );
   }
 
   /// Room members (same visibility envelope as chat): author, steward, or
