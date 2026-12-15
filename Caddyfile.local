@@ -279,12 +279,24 @@
 		rewrite * /terms-ai.html
 		file_server
 	}
+	handle /connect-ai-assistant {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		rewrite * /connect-ai-assistant.html
+		file_server
+	}
+
+	# Locale modules for the public assistant page, even when the app owns /.
+	@assistant_locale_modules path /onboarding.js /analytics.js
+	handle @assistant_locale_modules {
+		root * {$LOCAL_LANDING_ROOT:./packages/landing}
+		file_server
+	}
 
 	# Hot reload: proxy to flutter run --web-port=8888 (default).
 	# Static-only: LOCAL_USE_FLUTTER_PROXY=off → serve packages/client/build/web.
 	@use_flutter {
 		expression "{$LOCAL_USE_FLUTTER_PROXY:}" != "off"
-		not path /api/* /shared/* /firebase-messaging-sw.js /invite/* / /mcp /oauth/* /.well-known/oauth-* /privacy /terms/ai-assistants
+		not path /api/* /shared/* /firebase-messaging-sw.js /invite/* / /mcp /oauth/* /.well-known/oauth-* /privacy /terms/ai-assistants /connect-ai-assistant
 	}
 	handle @use_flutter {
 		reverse_proxy {$LOCAL_FLUTTER_UPSTREAM:127.0.0.1:8888} {

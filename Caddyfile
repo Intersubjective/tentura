@@ -229,6 +229,11 @@ http://127.0.0.1:8082 {
 		rewrite * /terms-ai.html
 		file_server
 	}
+	handle /connect-ai-assistant {
+		root * {$LANDING_ROOT:/srv/landing}
+		rewrite * /connect-ai-assistant.html
+		file_server
+	}
 
 	# Signed-out `/` serves landing index.html with its scripts, styles and fonts.
 	@landing_static_file {

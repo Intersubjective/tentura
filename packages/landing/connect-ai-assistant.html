@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect an AI assistant · Tentura</title>
+  <style>
+    body { font: 1rem/1.6 system-ui, sans-serif; margin: auto; max-width: 62rem; padding: 1rem; }
+    code { overflow-wrap: anywhere; }
+    button { font: inherit; }
+  </style>
+  <script src="/config.js"></script>
+  <script src="/config.local.js"></script>
+</head>
+<body>
+<main>
+<article id="en">
+  <h1>Connect an AI assistant</h1>
+  <p>An assistant acts only within your own permissions and the access you grant it. It can take actions that require confirmation only after you approve them. You can revoke access at any time in <strong>Settings → Sign-ins and access → Connected assistants</strong>.</p>
+  <h2>MCP connector URL</h2>
+  <p><code class="connector-url"></code> <button type="button">Copy URL</button> <span role="status"></span></p>
+  <h2>Claude Code</h2>
+  <ol>
+    <li>In your terminal, add the MCP server with <code>claude mcp add --transport http tentura &lt;connector URL&gt;</code>. Replace the placeholder with the URL above.</li>
+    <li>In Claude Code, open <code>/mcp</code>, choose the Tentura server and start authentication. Sign in to Tentura and review the access before approving it.</li>
+  </ol>
+  <h2>claude.ai</h2>
+  <ol>
+    <li>On claude.ai, open <strong>Settings → Connectors</strong> and add a custom connector. Name it Tentura and paste the URL above.</li>
+    <li>Connect it, sign in to Tentura, and review the access before approving it.</li>
+  </ol>
+  <p>Other clients may work, but have not been verified.</p>
+  <h2>What the assistant can and cannot do</h2>
+  <p>The current tools read and look up information. There are no general write tools. Ask your assistant to consult <code>tentura_guide</code> for the full list of access scopes.</p>
+  <p><a href="/terms/ai-assistants">AI assistant terms</a> · <a href="/privacy">Privacy policy</a></p>
+</article>
+<article id="ru" hidden>
+  <h1>Подключить ИИ-ассистента</h1>
+  <p>Ассистент действует только в пределах ваших прав и предоставленного ему доступа. Он выполняет действия, требующие подтверждения, только после того, как вы их одобрите. Вы можете отозвать доступ в любое время: <strong>Настройки → Входы и доступы → Подключённые ассистенты</strong>.</p>
+  <h2>URL коннектора MCP</h2>
+  <p><code class="connector-url"></code> <button type="button">Скопировать URL</button> <span role="status"></span></p>
+  <h2>Claude Code</h2>
+  <ol>
+    <li>Добавьте сервер MCP в терминале командой <code>claude mcp add --transport http tentura &lt;URL коннектора&gt;</code>. Подставьте URL, указанный выше.</li>
+    <li>В Claude Code откройте <code>/mcp</code>, выберите сервер Tentura и начните авторизацию. Войдите в Tentura и проверьте запрашиваемый доступ перед подтверждением.</li>
+  </ol>
+  <h2>claude.ai</h2>
+  <ol>
+    <li>На сайте claude.ai откройте <strong>Settings → Connectors</strong> и добавьте собственный коннектор (<strong>Custom connector</strong>). Назовите его Tentura и вставьте URL, указанный выше.</li>
+    <li>Подключите коннектор, войдите в Tentura и проверьте запрашиваемый доступ перед подтверждением.</li>
+  </ol>
+  <p>Другие клиенты могут работать, но не были проверены.</p>
+  <h2>Что ассистент может и чего не может</h2>
+  <p>Сейчас инструменты доступны для чтения и поиска информации. Универсальных инструментов записи нет. Попросите ассистента обратиться к <code>tentura_guide</code> за полным списком разрешений.</p>
+  <p><a href="/terms/ai-assistants">Условия для ИИ-помощников</a> · <a href="/privacy">Политика конфиденциальности</a></p>
+</article>
+</main>
+<script type="module">
+  import { initLocale } from './onboarding.js';
+
+  const locale = initLocale();
+  document.getElementById('en').hidden = locale !== 'en';
+  const page = document.getElementById(locale);
+  page.hidden = false;
+  document.title = `${page.querySelector('h1').textContent} · Tentura`;
+
+  const connectorUrl = window.TENTURA?.mcpConnectorUrl || `${location.origin}/mcp`;
+  page.querySelector('.connector-url').textContent = connectorUrl;
+  const status = page.querySelector('span');
+  page.querySelector('button').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(connectorUrl);
+      status.textContent = locale === 'ru' ? 'URL скопирован.' : 'URL copied.';
+    } catch {
+      status.textContent = locale === 'ru' ? 'Скопируйте URL вручную.' : 'Copy the URL manually.';
+    }
+  });
+</script>
+</body>
+</html>
