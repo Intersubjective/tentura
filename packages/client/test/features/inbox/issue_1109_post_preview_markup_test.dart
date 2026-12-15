@@ -25,8 +25,6 @@ const _at = '2026-11-09T12:00:00.000Z';
 const _qaMarkupExcerpt =
     'QA-FX 1109 <b>bold</b> and <script>alert(1)</script> test';
 
-const _qaStrippedExcerpt = 'QA-FX 1109 bold and alert(1) test';
-
 class _FakeProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState(
@@ -80,13 +78,6 @@ Map<String, dynamic> _beaconWire() => {
   'can_read_admitted_helpers': true,
   'my_forward_edges': <dynamic>[],
 };
-
-void _expectNoLiteralMarkupOnScreen(WidgetTester tester) {
-  expect(find.textContaining('bold'), findsWidgets);
-  expect(find.textContaining('alert(1)'), findsWidgets);
-  expect(find.textContaining('<b>'), findsNothing);
-  expect(find.textContaining('<script>'), findsNothing);
-}
 
 Future<void> _pumpWatchlistRow(
   WidgetTester tester, {
@@ -190,10 +181,8 @@ void main() {
     },
   );
 
-  group('#1109 Activity watchlist Post preview', () {
-    testWidgets('RU 375×667 shows stripped excerpt, not literal tags', (
-      tester,
-    ) async {
+  group('#1484 Activity watchlist Post preview', () {
+    testWidgets('RU 375×667 shows excerpt verbatim', (tester) async {
       await usePhoneSurface(tester);
       await _pumpWatchlistRow(tester, locale: const Locale('ru'));
 
@@ -202,15 +191,11 @@ void main() {
         find.text(l10n.postRowSharedBy('Alex QA')),
         findsOneWidget,
       );
-      expect(find.text(_qaStrippedExcerpt), findsOneWidget);
-      expect(find.text(_qaMarkupExcerpt), findsNothing);
-      _expectNoLiteralMarkupOnScreen(tester);
+      expect(find.text(_qaMarkupExcerpt), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('EN 375×667 shows stripped excerpt, not literal tags', (
-      tester,
-    ) async {
+    testWidgets('EN 375×667 shows excerpt verbatim', (tester) async {
       await usePhoneSurface(tester);
       await _pumpWatchlistRow(tester, locale: const Locale('en'));
 
@@ -219,8 +204,7 @@ void main() {
         find.text(l10n.postRowSharedBy('Alex QA')),
         findsOneWidget,
       );
-      expect(find.text(_qaStrippedExcerpt), findsOneWidget);
-      _expectNoLiteralMarkupOnScreen(tester);
+      expect(find.text(_qaMarkupExcerpt), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

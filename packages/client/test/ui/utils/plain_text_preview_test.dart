@@ -2,54 +2,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/ui/util/plain_text_preview.dart';
 
 void main() {
+  const verbatim = 'if a<b and c>d then e; 2 <3 love; <i>keep</i>';
+
   group('postRootExcerptForPlainPreview', () {
-    test('strips tags from nullable excerpt', () {
+    test('keeps angle brackets verbatim on nullable excerpt', () {
       expect(
-        postRootExcerptForPlainPreview(
-          'QA-FX 1109 <b>bold</b> and <script>alert(1)</script> test',
-        ),
-        'QA-FX 1109 bold and alert(1) test',
+        postRootExcerptForPlainPreview(verbatim),
+        verbatim,
       );
       expect(postRootExcerptForPlainPreview(null), '');
       expect(postRootExcerptForPlainPreview('  '), '');
     });
+
+    test('collapses whitespace on excerpt', () {
+      expect(
+        postRootExcerptForPlainPreview('hello\n\t  world'),
+        'hello world',
+      );
+    });
   });
 
-  group('stripAngleBracketRegionsForPlainPreview', () {
-    test('removes pseudo-markup tags while keeping surrounding words', () {
+  group('collapseWhitespaceForPlainPreview', () {
+    test('keeps comparisons, markup-like spans and unicode verbatim', () {
+      expect(collapseWhitespaceForPlainPreview(verbatim), verbatim);
+      expect(collapseWhitespaceForPlainPreview('a < b'), 'a < b');
+      expect(collapseWhitespaceForPlainPreview('->'), '->');
+      expect(collapseWhitespaceForPlainPreview('≤ 3'), '≤ 3');
       expect(
-        stripAngleBracketRegionsForPlainPreview(
-          r'before <b>bold</b> after',
-        ),
-        'before bold after',
-      );
-    });
-
-    test('removes script-like angle regions (inner text stays plain)', () {
-      expect(
-        stripAngleBracketRegionsForPlainPreview(
-          r'x <script>alert(1)</script> y',
-        ),
-        'x alert(1) y',
-      );
-    });
-
-    test('preserves standalone < and > (comparisons, arrows)', () {
-      expect(stripAngleBracketRegionsForPlainPreview('a < b'), 'a < b');
-      expect(stripAngleBracketRegionsForPlainPreview('->'), '->');
-      expect(stripAngleBracketRegionsForPlainPreview('≤ 3'), '≤ 3');
-    });
-
-    test('preserves unicode and ordinary text', () {
-      expect(
-        stripAngleBracketRegionsForPlainPreview('مرحبا plain 测试'),
+        collapseWhitespaceForPlainPreview('مرحبا plain 测试'),
         'مرحبا plain 测试',
       );
     });
 
-    test('does not treat multiline angle junk as one tag', () {
+    test('collapses internal whitespace and trims', () {
       expect(
-        stripAngleBracketRegionsForPlainPreview('a <b\nc> d'),
+        collapseWhitespaceForPlainPreview('  one   two\nthree  '),
+        'one two three',
+      );
+    });
+
+    test('preserves multiline angle text without merging lines into tags', () {
+      expect(
+        collapseWhitespaceForPlainPreview('a <b\nc> d'),
         'a <b c> d',
       );
     });
