@@ -40,7 +40,7 @@ void main() {
       }
       final v = entry.value as String;
       expect(
-        RegExp('маяк', caseSensitive: false).hasMatch(v),
+        RegExp('маяк|мяк', caseSensitive: false).hasMatch(v),
         isFalse,
         reason: 'app_ru.arb ${entry.key}',
       );
