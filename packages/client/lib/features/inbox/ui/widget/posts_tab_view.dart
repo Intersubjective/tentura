@@ -24,15 +24,14 @@ String postsFilterLabel(L10n l10n, PostsFilter filter) => switch (filter) {
   PostsFilter.archived => l10n.postsTabArchive,
 };
 
-/// The selected Posts view, with a single drafts entry point in Active.
-class PostsTabView extends StatelessWidget {
+/// The scrollable Posts heading, filters, and feed.
+class PostsTabView extends StatefulWidget {
   const PostsTabView({
     this.canCreatePost = kPostsEnabled,
     this.onCreatePost,
     this.onOpenPost,
     this.onOpenPostParticipants,
     this.scrollController,
-    this.pageTitle,
     super.key,
   });
 
@@ -49,7 +48,13 @@ class PostsTabView extends StatelessWidget {
   final ValueChanged<String>? onOpenPostParticipants;
 
   final ScrollController? scrollController;
-  final Widget? pageTitle;
+
+  @override
+  State<PostsTabView> createState() => _PostsTabViewState();
+}
+
+class _PostsTabViewState extends State<PostsTabView> {
+  final _filters = TenturaFilterChipRow<PostsFilter>();
 
   Future<void> _deleteDraft(BuildContext context, String id) async {
     final l10n = L10n.of(context)!;
@@ -86,37 +91,20 @@ class PostsTabView extends StatelessWidget {
         if (!state.loaded) {
           return const Center(child: TenturaCircularProgress());
         }
+        final posts = state.visiblePosts;
+        final summary = switch (state.filter) {
+          PostsFilter.active => l10n.postsSummaryActive(posts.length),
+          PostsFilter.authored => l10n.postsSummaryMine(posts.length),
+          PostsFilter.drafts => l10n.postsSummaryDrafts(posts.length),
+          PostsFilter.archived => l10n.postsSummaryArchived,
+        };
+        final cubit = context.read<PostsCubit>();
         final showDraftsShortcut =
             state.filter == PostsFilter.active && state.drafts.isNotEmpty;
-        void showDrafts() =>
-            context.read<PostsCubit>().setFilter(PostsFilter.drafts);
-        if (state.isEmpty) {
-          final empty = TenturaEmptyState(
-            icon: Icons.forum_outlined,
-            title: l10n.postsTabEmpty,
-            actionLabel: showDraftsShortcut
-                ? l10n.myWorkEmptyDraftsShortcut(state.drafts.length)
-                : canCreatePost
-                ? l10n.postsTabNewPost
-                : null,
-            onAction: showDraftsShortcut
-                ? showDrafts
-                : canCreatePost
-                ? onCreatePost
-                : null,
-          );
-          final pageTitle = this.pageTitle;
-          if (pageTitle == null) return empty;
-          return CustomScrollView(
-            controller: scrollController,
-            slivers: [
-              SliverToBoxAdapter(child: pageTitle),
-              SliverFillRemaining(hasScrollBody: false, child: empty),
-            ],
-          );
-        }
         final now = state.now ?? DateTime.now();
         final selectedId = TenturaListDetailSelection.of(context);
+        final onOpenPost = widget.onOpenPost;
+        final onOpenPostParticipants = widget.onOpenPostParticipants;
         Widget row(PostSummary post) => PostConversationRow(
           key: ValueKey(post.id),
           post: post,
@@ -129,24 +117,61 @@ class PostsTabView extends StatelessWidget {
                   post.id,
                   kind: BeaconKind.post,
                 )
-              : onOpenPost!(post.id),
+              : onOpenPost(post.id),
           onDeleteDraft: post.isDraft
               ? () => _deleteDraft(context, post.id)
               : null,
           onOpenParticipants: onOpenPostParticipants == null
               ? null
-              : () => onOpenPostParticipants!(post.id),
+              : () => onOpenPostParticipants(post.id),
         );
-        return ListView(
-          controller: scrollController,
-          children: [
-            ?pageTitle,
-            if (showDraftsShortcut)
-              ListTile(
-                title: Text(l10n.postsDraftsCount(state.drafts.length)),
-                onTap: showDrafts,
+        return CustomScrollView(
+          controller: widget.scrollController,
+          slivers: [
+            TenturaPageTitle.sliver(
+              title: l10n.activityTabConversations,
+              subtitle: summary,
+            ),
+            SliverPadding(
+              padding: EdgeInsetsDirectional.only(bottom: context.tt.tightGap),
+              sliver: SliverToBoxAdapter(
+                child: _filters.build(
+                  context,
+                  items: [
+                    for (final filter in PostsFilter.values)
+                      (
+                        value: filter,
+                        label: postsFilterLabel(l10n, filter),
+                        count: filter == PostsFilter.drafts
+                            ? state.drafts.length
+                            : 0,
+                      ),
+                  ],
+                  selected: state.filter,
+                  onSelected: cubit.setFilter,
+                ),
               ),
-            for (final post in state.visiblePosts) row(post),
+            ),
+            if (posts.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: TenturaEmptyState(
+                  icon: Icons.forum_outlined,
+                  title: l10n.postsTabEmpty,
+                  actionLabel: showDraftsShortcut
+                      ? l10n.myWorkEmptyDraftsShortcut(state.drafts.length)
+                      : widget.canCreatePost
+                      ? l10n.postsTabNewPost
+                      : null,
+                  onAction: showDraftsShortcut
+                      ? () => cubit.setFilter(PostsFilter.drafts)
+                      : widget.canCreatePost
+                      ? widget.onCreatePost
+                      : null,
+                ),
+              )
+            else
+              SliverList.list(children: [for (final post in posts) row(post)]),
           ],
         );
       },

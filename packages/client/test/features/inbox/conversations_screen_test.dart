@@ -52,6 +52,7 @@ import '../block/support/controllable_block_case.dart';
 import '../updates/support/noop_invite_setup_port.dart';
 import 'inbox_case_test.dart'
     show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
+import 'posts_tab_wire_test_support.dart';
 
 class _HarnessRouter extends Mock implements StackRouter {}
 
@@ -349,61 +350,138 @@ void _emitPostsChange() => _syncPort.emitChange(
 );
 
 void main() {
-  group('Home scroll-linked page title', () {
-    for (final (label, conversations) in [
-      ('Posts', true),
-      ('Activity', false),
-    ]) {
-      testWidgets(
-        '$label moves its title from the list to the toolbar in Russian',
-        (tester) async {
-          const size = Size(375, 667);
-          await tester.runAsync(loadBundledBodyFont);
-          useTitleTestViewport(tester, size, 1.3);
-          await _pumpInbox(
-            tester,
-            logicalSize: size,
-            conversations: conversations,
-            posts: [
-              if (conversations)
-                for (var i = 0; i < 24; i++) _unreadPost('post-$i'),
-            ],
-            activity: [
-              if (!conversations)
-                for (var i = 0; i < 24; i++)
-                  AttentionReceipt(
-                    id: 'help-$i',
-                    category: 'requestProgress',
-                    kind: 'helpOfferSubmitted',
-                    priority: 'normal',
-                    title: 'Предложена помощь',
-                    body: 'Уборка парка $i',
-                    actionUrl: '/#/view?id=beacon-$i',
-                    createdAt: DateTime.utc(2026, 6, 19, 16, i),
-                    collapsedCount: 1,
-                    presentationKey: 'help_offer_submitted',
-                    presentationPayloadJson: '{}',
-                    surface: AttentionSurface.activity,
-                    beaconId: 'beacon-$i',
-                    itemKind: AttentionItemKind.requestActivity,
-                  ),
-            ],
-          );
-          final screen = find.byType(
-            conversations ? ConversationsScreen : InboxScreen,
-          );
-          final l10n = L10n.of(tester.element(screen))!;
-          await expectRootTitleHandoff(
-            tester,
-            screen: screen,
-            scroll: verticalRootScroll(screen),
-            title: conversations ? l10n.activityTabConversations : l10n.inbox,
-            returnToTop: false,
-          );
-        },
+  for (final (locale, title, scale) in [
+    (const Locale('en'), 'Posts', 1.0),
+    (const Locale('ru'), 'Посты', 1.3),
+  ]) {
+    testWidgets(
+      'the Posts page heading scrolls away with the feed in ${locale.languageCode}',
+      (tester) async {
+        final now = DateTime.now().toUtc();
+        const size = Size(375, 667);
+        await tester.runAsync(loadBundledBodyFont);
+        await withPostsTab(
+          tester,
+          size: size,
+          locale: locale,
+          textScale: scale,
+          wire: PostsTabWire([
+            for (var i = 0; i < 10; i++)
+              myPostsWireRow(
+                id: 'Bpost000000$i',
+                excerpt: 'Live post $i',
+                lastActivityAt: now.subtract(Duration(minutes: i)),
+                expiresAt: now.add(const Duration(days: 1)),
+                isAuthor: i == 0,
+              ),
+            myPostsWireRow(
+              id: 'Bdraft000001',
+              excerpt: 'Сохранённый черновик',
+              lastActivityAt: now,
+              isAuthor: true,
+              status: 3,
+            ),
+            myPostsWireRow(
+              id: 'Barchive0001',
+              excerpt: 'Архивный пост',
+              lastActivityAt: now.subtract(const Duration(days: 2)),
+              expiresAt: now.subtract(const Duration(days: 1)),
+            ),
+          ]),
+          body: (h) async {
+            final feed = find.byType(PostsTabView);
+            final heading = titleIn(feed, title);
+            expect(heading.hitTestable(), findsOneWidget);
+            expect(
+              tester.widget<Text>(heading).style,
+              TenturaText.pageTitle(tester.element(heading)),
+            );
+            if (locale.languageCode == 'ru') {
+              expectRussianPhoneTypography(
+                tester,
+                find.byType(ConversationsScreen),
+              );
+              expect(tester.takeException(), isNull, reason: 'Active fits');
+              var current = 'Активные';
+              for (final (label, filter) in [
+                ('Мои', PostsFilter.authored),
+                ('Черновики', PostsFilter.drafts),
+                ('Архив', PostsFilter.archived),
+                ('Активные', PostsFilter.active),
+              ]) {
+                await pickPostsFilter(tester, current: current, next: label);
+                expect(h.cubit.state.filter, filter);
+                expect(heading.hitTestable(), findsOneWidget);
+                expect(tester.takeException(), isNull, reason: '«$label» fits');
+                current = label;
+              }
+            }
+            final view = find.ancestor(
+              of: heading,
+              matching: find.byType(CustomScrollView),
+            );
+            expect(
+              view,
+              findsOneWidget,
+              reason: 'The heading belongs to the feed slivers',
+            );
+            final scroll = verticalRootScroll(feed);
+            expect(scroll, findsOneWidget);
+            final position = tester.state<ScrollableState>(scroll).position;
+            expect(position.pixels, 0);
+            await tester.drag(scroll, const Offset(0, -400));
+            await settlePostsTab(tester);
+            expect(position.pixels, greaterThan(0));
+            expect(heading.hitTestable(), findsNothing);
+          },
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'Activity moves its title from the list to the toolbar in Russian',
+    (
+      tester,
+    ) async {
+      const size = Size(375, 667);
+      await tester.runAsync(loadBundledBodyFont);
+      useTitleTestViewport(tester, size, 1.3);
+      await _pumpInbox(
+        tester,
+        logicalSize: size,
+        conversations: false,
+        activity: [
+          for (var i = 0; i < 24; i++)
+            AttentionReceipt(
+              id: 'help-$i',
+              category: 'requestProgress',
+              kind: 'helpOfferSubmitted',
+              priority: 'normal',
+              title: 'Предложена помощь',
+              body: 'Уборка парка $i',
+              actionUrl: '/#/view?id=beacon-$i',
+              createdAt: DateTime.utc(2026, 6, 19, 16, i),
+              collapsedCount: 1,
+              presentationKey: 'help_offer_submitted',
+              presentationPayloadJson: '{}',
+              surface: AttentionSurface.activity,
+              beaconId: 'beacon-$i',
+              itemKind: AttentionItemKind.requestActivity,
+            ),
+        ],
       );
-    }
-  });
+      final screen = find.byType(InboxScreen);
+      final l10n = L10n.of(tester.element(screen))!;
+      await expectRootTitleHandoff(
+        tester,
+        screen: screen,
+        scroll: verticalRootScroll(screen),
+        title: l10n.inbox,
+        returnToTop: false,
+      );
+    },
+  );
 
   testWidgets('Activity shows «Для вас» alone, with no tabs', (tester) async {
     await _pumpInbox(tester, posts: [_unreadPost('Pa')], conversations: false);

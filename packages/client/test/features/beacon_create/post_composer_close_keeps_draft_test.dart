@@ -77,7 +77,7 @@ Future<String> _composeFirstListedDraft(
   PostsTabHarness h,
 ) async {
   expect(h.wire.rows.where((row) => row['status'] == 3), isEmpty);
-  expect(find.textContaining('Черновики:'), findsNothing);
+  expect(postsDraftBadge('Черновики'), findsNothing);
   await pickPostsFilter(tester, current: 'Активные', next: 'Черновики');
   expect(postsEmptyState, findsOneWidget);
   expect(find.byType(PostConversationRow), findsNothing);
@@ -199,7 +199,7 @@ void main() {
               expect(h.wire.deletedIds, isEmpty);
               expect(h.wire.calls('PostPublish'), isEmpty);
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsOneWidget,
               );
               await pickPostsFilter(
@@ -242,11 +242,11 @@ void main() {
               );
               expect(h.wire.calls('PostPublish'), isEmpty);
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsNothing,
               );
               await pickPostsFilter(
@@ -292,7 +292,7 @@ void main() {
                 next: 'Активные',
               );
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
               await pickPostsFilter(
@@ -325,7 +325,7 @@ void main() {
       );
 
       testWidgets(
-        'Discard removes the first newly composed Post from Drafts and clears the drafts entry point',
+        'Discard removes the first newly composed Post from Drafts and clears the badge',
         (tester) async {
           await withPostsTab(
             tester,
@@ -359,7 +359,7 @@ void main() {
                 current: 'Черновики',
                 next: 'Активные',
               );
-              expect(find.textContaining('Черновики:'), findsNothing);
+              expect(postsDraftBadge('Черновики'), findsNothing);
               await pickPostsFilter(
                 tester,
                 current: 'Активные',

@@ -3,7 +3,7 @@
 // it, or «Изменить» in its trailing overflow menu, opens the Post composer on
 // that draft; «Удалить» asks the Post discard question first and only then
 // deletes the draft on the server, which removes its row and lowers the
-// «Черновики: N» count under «Активные».
+// count on the «Черновики» chip.
 //
 // The rows come from the real `myPosts` transport response through the
 // mapper, PostsCubit and the real Conversations screen, at phone and desktop
@@ -277,8 +277,7 @@ void main() {
       );
 
       testWidgets(
-        'a draft deleted through BeaconRepository leaves the Drafts list and '
-        '«Черновики: N» at once, with no realtime change',
+        'a repository delete removes the draft row and lowers the Drafts chip count without realtime',
         (tester) async {
           await withPostsTab(
             tester,
@@ -303,7 +302,7 @@ void main() {
                 next: 'Активные',
               );
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
             },
@@ -313,7 +312,7 @@ void main() {
 
       testWidgets(
         'confirming «Удалить» deletes the draft on the server, drops its row '
-        'and lowers «Черновики: N»',
+        'and lowers the Drafts chip count',
         (tester) async {
           await withPostsTab(
             tester,
@@ -321,7 +320,7 @@ void main() {
             wire: PostsTabWire(_rows()),
             body: (h) async {
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsOneWidget,
               );
               await _openDrafts(tester);
@@ -353,11 +352,11 @@ void main() {
                 next: 'Активные',
               );
               expect(
-                find.text('Черновики: 1', findRichText: true),
+                postsDraftBadge('Черновики', count: 1),
                 findsOneWidget,
               );
               expect(
-                find.text('Черновики: 2', findRichText: true),
+                postsDraftBadge('Черновики', count: 2),
                 findsNothing,
               );
             },

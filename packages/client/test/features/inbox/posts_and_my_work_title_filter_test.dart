@@ -2,62 +2,69 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 
 import 'posts_tab_wire_test_support.dart';
 
-Finder _filterControl() => find.byWidgetPredicate(
-  (w) => w is TenturaTopBarControl && w.icon == Icons.filter_list,
-);
-
-void _expectControlLabel(WidgetTester tester, Finder control, String label) {
-  final widget = tester.widget<TenturaTopBarControl>(control);
-  expect(widget.label, label);
-  expect(
-    widget.collapsed
-        ? find.descendant(
-            of: control,
-            matching: find.byTooltip('${widget.tooltip}: $label'),
-          )
-        : find.descendant(of: control, matching: find.text(label)),
-    findsOneWidget,
-  );
-}
-
-void _expectSharedToolbarFilter(String pageTitle) {
-  final bar = find.byType(TenturaTopBar);
-  expect(
-    find.descendant(of: bar, matching: find.text(pageTitle)),
-    findsNothing,
-  );
-  final shared = find.descendant(
-    of: bar,
-    matching: find.byType(TenturaTitleFilterControls),
-  );
-  expect(shared, findsOneWidget);
-  expect(
-    find.descendant(of: shared, matching: _filterControl()),
-    findsOneWidget,
-  );
-}
-
 void main() {
-  final l10n = lookupL10n(const Locale('ru'));
-  for (final viewport in postsTabViewports) {
-    testWidgets('Posts keeps the shared toolbar filter (${viewport.name})', (
-      tester,
-    ) async {
-      await withPostsTab(
-        tester,
-        size: viewport.size,
-        wire: PostsTabWire([]),
-        body: (h) async {
-          _expectSharedToolbarFilter(l10n.activityTabConversations);
-          expect(_filterControl().hitTestable(), findsOneWidget);
-          await pickPostsFilter(tester, current: 'Активные', next: 'Черновики');
-          _expectControlLabel(tester, _filterControl(), 'Черновики');
+  for (final (locale, title, oldPrefix, active, drafts) in [
+    (const Locale('en'), 'Posts', 'Drafts:', 'Active', 'Drafts'),
+    (const Locale('ru'), 'Посты', 'Черновики:', 'Активные', 'Черновики'),
+  ]) {
+    for (final viewport in postsTabViewports) {
+      testWidgets(
+        'the Posts feed uses the Drafts chip without a toolbar filter or shortcut tile (${locale.languageCode}, ${viewport.name})',
+        (tester) async {
+          final now = DateTime.now().toUtc();
+          await withPostsTab(
+            tester,
+            size: viewport.size,
+            locale: locale,
+            wire: PostsTabWire([
+              myPostsWireRow(
+                id: 'Blive0000001',
+                excerpt: 'An active post',
+                lastActivityAt: now,
+                expiresAt: now.add(const Duration(days: 1)),
+              ),
+              myPostsWireRow(
+                id: 'Bdraft000001',
+                excerpt: 'An unpublished draft',
+                isAuthor: true,
+                status: 3,
+                lastActivityAt: now,
+              ),
+            ]),
+            body: (h) async {
+              expect(find.text(title).hitTestable(), findsOneWidget);
+              expect(find.text('An active post'), findsOneWidget);
+              expect(h.cubit.state.drafts, hasLength(1));
+              final feed = find.byType(PostsTabView);
+              expect(
+                (
+                  titleControls: find
+                      .byType(TenturaTitleFilterControls)
+                      .evaluate()
+                      .length,
+                  tiles: find
+                      .descendant(of: feed, matching: find.byType(ListTile))
+                      .evaluate()
+                      .length,
+                  oldCountText: find
+                      .textContaining(oldPrefix, findRichText: true)
+                      .evaluate()
+                      .length,
+                ),
+                (titleControls: 0, tiles: 0, oldCountText: 0),
+              );
+              expect(postsDraftBadge(drafts, count: 1), findsOneWidget);
+              await pickPostsFilter(tester, current: active, next: drafts);
+              expect(find.text('An unpublished draft'), findsOneWidget);
+              expect(find.text('An active post'), findsNothing);
+            },
+          );
         },
       );
-    });
+    }
   }
 }

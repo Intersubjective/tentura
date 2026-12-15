@@ -510,9 +510,13 @@ void main() {
       expect(find.textContaining('Мария: до встречи'), findsOneWidget);
     });
 
-    Finder header(String text) => find.byWidgetPredicate(
-      (w) => w is Text && w.data?.toLowerCase() == text.toLowerCase(),
-    );
+    // A filter chip is not an inline section heading in the feed.
+    Finder header(String text) => find.byElementPredicate((element) {
+      final widget = element.widget;
+      return widget is Text &&
+          widget.data?.toLowerCase() == text.toLowerCase() &&
+          element.findAncestorWidgetOfExactType<FilterChip>() == null;
+    });
     Finder rowOf(String id) => find.byWidgetPredicate(
       (w) => w is PostConversationRow && w.post.id == id,
     );

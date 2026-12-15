@@ -1,5 +1,5 @@
 // A Post draft discarded from the composer's «Keep this draft?» leave dialog
-// leaves the Posts tab's Drafts list, and lowers the «Drafts: N» row, at once:
+// leaves the Posts tab's Drafts list, and lowers the Drafts chip count, at once:
 // no realtime push from the server and no reload. Keep leaves the row, and a
 // discard the server refuses leaves the composer open and the row in place.
 //
@@ -121,7 +121,7 @@ void main() {
             wire: PostsTabWire(_rows()),
             body: (h) async {
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsOneWidget,
               );
               final myPostsBefore = h.wire.calls('MyPosts').length;
@@ -149,11 +149,11 @@ void main() {
                 next: l10n.postsFilterActive,
               );
               expect(
-                find.text(l10n.postsDraftsCount(1), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 1),
                 findsOneWidget,
               );
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsNothing,
               );
             },
@@ -184,7 +184,7 @@ void main() {
                 next: l10n.postsFilterActive,
               );
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsOneWidget,
               );
             },
@@ -233,7 +233,7 @@ void main() {
                 next: l10n.postsFilterActive,
               );
               expect(
-                find.text(l10n.postsDraftsCount(2), findRichText: true),
+                postsDraftBadge(l10n.postsFilterDrafts, count: 2),
                 findsOneWidget,
               );
             },

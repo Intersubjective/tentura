@@ -723,7 +723,7 @@ class _ConversationLinkDispatch extends HomeTabReselectCubit {
 
 final _conversationList = find.descendant(
   of: find.byKey(TenturaListDetailLayout.listPaneKey),
-  matching: find.byType(ListView),
+  matching: find.byType(CustomScrollView),
 );
 final _selectedPostRow = find.descendant(
   of: _conversationList,
@@ -821,6 +821,21 @@ Future<void> _waitForConversationHighlightToClear(WidgetTester tester) async {
 
 void main() {
   group('Message links in the wide Conversations pane', () {
+    const listOffset = 24.0;
+
+    Future<ScrollController> scrollConversationList(WidgetTester tester) async {
+      final controller = tester
+          .widget<CustomScrollView>(_conversationList)
+          .controller;
+      if (controller == null) {
+        fail('The Conversations feed must have a scroll controller');
+      }
+      expect(controller.position.maxScrollExtent, greaterThan(listOffset));
+      controller.jumpTo(listOffset);
+      await tester.pumpAndSettle();
+      return controller;
+    }
+
     testWidgets(
       'reply links restore the target highlight and viewport on every open',
       (tester) async {
@@ -838,14 +853,7 @@ void main() {
           server,
         );
 
-        final listPosition = tester
-            .widget<ListView>(_conversationList)
-            .controller!
-            .position;
-        const listOffset = 24.0;
-        expect(listPosition.maxScrollExtent, greaterThan(listOffset));
-        listPosition.jumpTo(listOffset);
-        await tester.pumpAndSettle();
+        final listController = await scrollConversationList(tester);
         final noConversation = L10n.of(
           tester.element(_conversationList),
         )!.postsTabSelectConversation;
@@ -885,7 +893,7 @@ void main() {
             isTrue,
           );
           expect(
-            tester.widget<ListView>(_conversationList).controller!.offset,
+            listController.offset,
             closeTo(listOffset, 1),
           );
           await _waitForConversationHighlightToClear(tester);
@@ -921,6 +929,7 @@ void main() {
             tester,
             server,
           );
+          final listController = await scrollConversationList(tester);
           final room = tester
               .element(_postScreen)
               .read<ThreadHostCubit>()
@@ -942,6 +951,7 @@ void main() {
               dispatch,
               _openingMessageId,
             );
+            expect(listController.offset, closeTo(listOffset, 1));
             openingResults.add((
               expanded: _expandedOpening.hitTestable().evaluate().isNotEmpty,
               highlighted: tester

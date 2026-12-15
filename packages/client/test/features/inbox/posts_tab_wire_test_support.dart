@@ -393,6 +393,8 @@ Future<void> withPostsTab(
   required PostsTabWire wire,
   required Future<void> Function(PostsTabHarness h) body,
   Locale locale = const Locale('ru'),
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -516,7 +518,15 @@ Future<void> withPostsTab(
             child: MaterialApp(
               navigatorKey: navigatorKey,
               locale: locale,
-              theme: TenturaTheme.light(),
+              theme: brightness == Brightness.light
+                  ? TenturaTheme.light()
+                  : TenturaTheme.dark(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(textScale),
+                ),
+                child: child!,
+              ),
               localizationsDelegates: L10n.localizationsDelegates,
               supportedLocales: L10n.supportedLocales,
               home: TenturaResponsiveScope(
@@ -559,21 +569,27 @@ Future<void> settlePostsTab(WidgetTester tester) async {
   }
 }
 
-/// The filter control beside the Posts title, labelled [label]: the
-/// labelled form, or the collapsed icon whose tooltip ends with the label.
-Finder postsFilterControl(String label) {
-  final labelled = find.descendant(
-    of: find.byType(TenturaTopBar),
-    matching: find.text(label),
-  );
-  if (labelled.evaluate().isNotEmpty) return labelled;
-  return find.descendant(
-    of: find.byType(TenturaTopBar),
-    matching: find.byWidgetPredicate(
-      (w) => w is Tooltip && (w.message?.endsWith(': $label') ?? false),
-    ),
-  );
-}
+Finder get postsChipRow => find.byKey(TenturaFilterChipRow.scrollKey);
+
+/// The filter chip with the given visible label (not just the label text).
+Finder postsFilterChip(String label) => find.ancestor(
+  of: find.descendant(of: postsChipRow, matching: find.text(label)),
+  matching: find.byType(FilterChip),
+);
+
+Finder postsDraftBadge(String label, {int? count}) => find.descendant(
+  of: postsFilterChip(label),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is TenturaCountBadge && (count == null || widget.count == count),
+    description: 'draft count badge${count == null ? '' : ' showing $count'}',
+  ),
+);
+
+Finder selectedPostsChip(String label) => find.ancestor(
+  of: find.descendant(of: postsChipRow, matching: find.text(label)),
+  matching: find.byWidgetPredicate((w) => w is FilterChip && w.selected),
+);
 
 /// The items of the open popup menu.
 Finder get openMenuItems => find.byWidgetPredicate((w) => w is PopupMenuItem);
@@ -606,25 +622,34 @@ List<String> openMenuLabels(WidgetTester tester) {
   ];
 }
 
-/// Opens the filter menu from the control labelled [current] and picks
-/// [next].
+/// Selects [next] from the shared row, scrolling to its chip if needed.
 Future<void> pickPostsFilter(
   WidgetTester tester, {
   required String current,
   required String next,
 }) async {
-  final control = postsFilterControl(current);
-  expect(
-    control,
-    findsOneWidget,
-    reason: 'the filter control beside the Posts title names «$current»',
-  );
-  await tester.tap(control);
+  expect(selectedPostsChip(current), findsOneWidget);
+  final chip = postsFilterChip(next);
+  expect(chip, findsOneWidget);
+  // Reveal the chip within the row without moving the vertical feed or title.
+  final position = Scrollable.of(
+    tester.element(chip),
+    axis: Axis.horizontal,
+  ).position;
+  for (final policy in [
+    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+  ]) {
+    await position.ensureVisible(
+      tester.renderObject(chip),
+      alignmentPolicy: policy,
+    );
+    await tester.pump();
+  }
+  expect(chip.hitTestable(), findsOneWidget);
+  await tester.tap(chip);
   await settlePostsTab(tester);
-  final item = find.descendant(of: openMenuItems, matching: find.text(next));
-  expect(item, findsOneWidget, reason: 'the filter menu offers «$next»');
-  await tester.tap(item);
-  await settlePostsTab(tester);
+  expect(selectedPostsChip(next), findsOneWidget);
 }
 
 /// The Post row showing [excerpt].

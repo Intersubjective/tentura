@@ -12,7 +12,6 @@ import 'package:tentura/features/post_view/ui/util/post_participants_sheet_reque
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../bloc/posts_cubit.dart';
 import '../widget/posts_tab_view.dart';
@@ -43,8 +42,6 @@ class ConversationsScreen extends StatefulWidget {
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   final _scrollController = ScrollController();
-  final _pageTitleKey = GlobalKey();
-  var _titleScrolledOff = false;
 
   /// The Post open in the chat pane beside the list (wide windows only).
   ({String postId, ({String id, Object token})? messageLink})? _selection;
@@ -173,22 +170,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ),
   );
 
-  Future<void> _showFilterMenu(BuildContext context, L10n l10n) async {
-    final selected = await showAnchoredPopupMenu<PostsFilter>(
-      anchorContext: context,
-      items: [
-        for (final filter in PostsFilter.values)
-          PopupMenuItem(
-            value: filter,
-            child: Text(postsFilterLabel(l10n, filter)),
-          ),
-      ],
-    );
-    if (selected != null && context.mounted) {
-      context.read<PostsCubit>().setFilter(selected);
-    }
-  }
-
   Widget _buildList(BuildContext context, {required bool split}) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
@@ -197,20 +178,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       backgroundColor: scheme.surface,
       appBar: TenturaTopBar.of(
         context,
+        title: const SizedBox.shrink(),
         tone: TenturaTopBarTone.primary,
         alignment: !split && context.windowClass == WindowClass.expanded
             ? TenturaTopBarAlignment.fullWidth
             : TenturaTopBarAlignment.content,
-        title: BlocSelector<PostsCubit, PostsState, PostsFilter>(
-          selector: (state) => state.filter,
-          builder: (context, filter) => TenturaTitleFilterControls(
-            title: l10n.activityTabConversations,
-            showTitle: _titleScrolledOff,
-            filterLabel: postsFilterLabel(l10n, filter),
-            filterTooltip: l10n.myWorkFilterMenuTooltip,
-            onFilterPressed: () => unawaited(_showFilterMenu(context, l10n)),
-          ),
-        ),
         actions: [
           if (canCreatePost)
             IconButton(
@@ -224,25 +196,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       body: SafeArea(
         minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
         child: TenturaContentColumn(
-          child: TenturaPageTitle.watchScroll(
-            context,
-            titleKey: _pageTitleKey,
-            onScrolledOff: (scrolled) {
-              if (scrolled != _titleScrolledOff) {
-                setState(() => _titleScrolledOff = scrolled);
-              }
-            },
-            child: PostsTabView(
-              canCreatePost: canCreatePost,
-              onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),
-              onOpenPost: _openPost,
-              onOpenPostParticipants: _openPostParticipants,
-              scrollController: _scrollController,
-              pageTitle: TenturaPageTitle(
-                key: _pageTitleKey,
-                title: l10n.activityTabConversations,
-              ),
-            ),
+          child: PostsTabView(
+            canCreatePost: canCreatePost,
+            onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),
+            onOpenPost: _openPost,
+            onOpenPostParticipants: _openPostParticipants,
+            scrollController: _scrollController,
           ),
         ),
       ),
