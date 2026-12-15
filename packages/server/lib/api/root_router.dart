@@ -40,6 +40,7 @@ import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
+import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_attention_case.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
@@ -77,7 +78,9 @@ import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
+import 'package:tentura_server/domain/use_case/polling_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/user_block_case.dart';
@@ -105,6 +108,7 @@ import 'controllers/mcp/mcp_attention.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
+import 'controllers/mcp/mcp_discussion_act.dart';
 import 'controllers/mcp/mcp_discussion_writes.dart';
 import 'controllers/mcp/mcp_invites_prepare.dart';
 import 'controllers/mcp/mcp_people_add.dart';
@@ -624,6 +628,12 @@ class RootRouter {
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
+          mcpDiscussionActName: mcpDiscussionAct(
+            GetIt.I<BeaconRoomCase>(),
+            GetIt.I<PollingCase>(),
+            GetIt.I<RoomBatonCase>(),
+            GetIt.I<RoomBatonRepositoryPort>(),
+          ),
           ...mcpTrustWrites(
             GetIt.I<UserTrustEdgeCase>(),
             GetIt.I<UserBlockCase>(),

@@ -24,6 +24,42 @@ Future<void> main() {
   return McpPgFixture.register(
     'tools_list',
     (fixture) {
+      test('advertises discussion actions only to discussion writers', () async {
+        const name = 'tentura_discussion_act';
+        final harness = fixture();
+        final writer = (await harness.issue(
+          scopes: ['discussions.write'],
+        )).access;
+        final reader = (await harness.issue(
+          scopes: ['discussions.read'],
+        )).access;
+        final probe = createMcpProbe(
+          harness.oauth.api,
+          Uri.parse(harness.oauth.origin),
+          requestContext: const {},
+        );
+        expect(
+          listedMcpToolNames(await listMcpTools(probe, reader)),
+          isNot(contains(name)),
+        );
+        final tools = listedMcpTools(await listMcpTools(probe, writer));
+        expect(
+          tools.where((tool) => tool['name'] == name),
+          [
+            containsPair(
+              'annotations',
+              allOf(
+                containsPair('readOnlyHint', false),
+                containsPair('openWorldHint', true),
+                containsPair('destructiveHint', false),
+              ),
+            ),
+          ],
+          reason:
+              'Missing discussion action tool or incorrect hints for discussions.write',
+        );
+      });
+
       group('Trust tool action hints', () {
         for (final (name, destructive) in [
           (connectTool, false),

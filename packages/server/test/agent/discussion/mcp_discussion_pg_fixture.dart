@@ -52,14 +52,16 @@ final class DiscussionPgFixture {
     contactMatchHmacKeys: '1:discussion-privacy-test-key',
   );
 
-  Future<void> admitCaller() => mcp.oauth.query(
+  Future<void> admitCaller() => admitMember(caller);
+
+  Future<void> admitMember(String userId) => mcp.oauth.query(
     '''
 INSERT INTO public.beacon_participant (beacon_id, user_id, role, room_access)
 VALUES (@id, @user, @role, @access)
 ''',
     {
       'id': request,
-      'user': caller,
+      'user': userId,
       'role': BeaconParticipantRoleBits.helper,
       'access': RoomAccessBits.admitted,
     },
