@@ -251,6 +251,21 @@ ON CONFLICT (user_id, usage_date) DO UPDATE SET bytes = EXCLUDED.bytes
       expect((await storedBytes(row)).take(2), [0xff, 0xd8]);
     });
 
+    test('a 2048x2048 base64 JPEG is stored as a 1024x1024 JPEG', () async {
+      final jpeg = image.encodeJpg(image.Image(width: 2048, height: 2048));
+      expect(jpeg.length, lessThan(_decodedLimit), reason: 'input fixture');
+      await update({'base64': base64Encode(jpeg)}, operation: 'large-jpeg');
+
+      final row = await avatar();
+      expect(row['width'], 1024);
+      expect(row['height'], 1024);
+      final bytes = await storedBytes(row);
+      expect(bytes.take(2), [0xff, 0xd8]);
+      final decoded = image.decodeJpg(bytes);
+      expect(decoded?.width, 1024);
+      expect(decoded?.height, 1024);
+    });
+
     test(
       'the decoded 2 MiB cutoff accepts the limit but refuses one byte over',
       () async {
