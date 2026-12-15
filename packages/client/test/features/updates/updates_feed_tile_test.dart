@@ -8,7 +8,9 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/activity_stream_row_fixtures.dart';
 import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
 import '../../support/shared_activity_controls.dart';
@@ -27,6 +29,8 @@ Future<void> _pumpTile(
   bool unreadView = false,
   Locale? locale,
   bool inset = false,
+  bool? activityRow,
+  AttentionReceipt? receipt,
 }) => tester.pumpWidget(
   MaterialApp(
     theme: TenturaTheme.light(),
@@ -40,24 +44,26 @@ Future<void> _pumpTile(
               ? const EdgeInsets.fromLTRB(260, 4, 32, 0)
               : EdgeInsets.zero,
           child: UpdatesFeedTile(
-            receipt: AttentionReceipt(
-              id: 'update',
-              category: 'requestProgress',
-              kind: 'roomMessagePosted',
-              priority: 'normal',
-              title: 'Garden cleanup',
-              body: 'A new message',
-              actionUrl: '/#/',
-              createdAt: DateTime.utc(2026, 6, 19),
-              collapsedCount: 1,
-              presentationPayloadJson: '{}',
-              actorUserId: actor?.id,
-              surface: AttentionSurface.activity,
-              seenAt: seenAt,
-              clearedAt: clearedAt,
-            ),
+            receipt:
+                receipt ??
+                AttentionReceipt(
+                  id: 'update',
+                  category: 'requestProgress',
+                  kind: 'roomMessagePosted',
+                  priority: 'normal',
+                  title: 'Garden cleanup',
+                  body: 'A new message',
+                  actionUrl: '/#/',
+                  createdAt: DateTime.utc(2026, 6, 19),
+                  collapsedCount: 1,
+                  presentationPayloadJson: '{}',
+                  actorUserId: actor?.id,
+                  surface: AttentionSurface.activity,
+                  seenAt: seenAt,
+                  clearedAt: clearedAt,
+                ),
             actor: actor,
-            activityRow: onDismiss != null,
+            activityRow: activityRow ?? (onDismiss != null),
             onDismiss: onDismiss,
             unreadView: unreadView,
             onTap: onTap ?? () {},
@@ -68,6 +74,20 @@ Future<void> _pumpTile(
       ),
     ),
   ),
+);
+
+String _copy(WidgetTester tester, Finder finder) {
+  final text = tester.widget<Text>(finder);
+  return text.data ?? text.textSpan!.toPlainText();
+}
+
+Finder _decisionDot() => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    DecoratedBox(decoration: BoxDecoration(:final color, :final shape)) =>
+      shape == BoxShape.circle && color != null,
+    _ => false,
+  },
+  description: 'solid circular marker',
 );
 
 void main() {
@@ -98,6 +118,188 @@ void main() {
       expect(markRead, findsNothing);
     },
   );
+
+  group('Activity offer rows', () {
+    final now = DateTime.utc(2026, 12, 15, 12);
+    final age = find.textContaining(RegExp(r'\b7(?:m\b|\s|$)'));
+    final title = find.text(activityOfferTitle);
+    final dismiss = find.byType(TenturaDismissButton);
+    final chevron = find.byIcon(Icons.chevron_right);
+    setUp(() => RelativeTimestampTicker.debugClock = () => now);
+    tearDown(() => RelativeTimestampTicker.debugClock = null);
+
+    testWidgets('actor and verb precede the Request title and age-led meta', (
+      tester,
+    ) async {
+      await _pumpTile(
+        tester,
+        actor: activityOfferActor,
+        receipt: activityOfferReceipt(
+          createdAt: now.subtract(const Duration(minutes: 7)),
+        ),
+        activityRow: true,
+        onDismiss: () {},
+      );
+
+      final headline = find.textContaining('Anna Visser offered help');
+      expect(headline, findsOneWidget);
+      expect(title, findsOneWidget);
+      expect(age, findsOneWidget);
+      expect(_copy(tester, headline), isNot(contains('7')));
+      expect(
+        tester.getTopLeft(headline).dy,
+        lessThan(tester.getTopLeft(title).dy),
+      );
+      final meta = find.byType(TenturaMetaText);
+      expect(
+        find.descendant(of: meta, matching: age),
+        findsOneWidget,
+        reason: 'The age is part of the metadata line, not standalone text',
+      );
+      expect(_copy(tester, age), startsWith('7'));
+      expect(tester.getTopLeft(title).dy, lessThan(tester.getTopLeft(meta).dy));
+      expect(
+        tester.getTopLeft(meta).dx,
+        closeTo(tester.getTopLeft(title).dx, 1),
+      );
+      final avatar = find.byType(TenturaAvatar);
+      expect(avatar, findsOneWidget);
+      expect(tester.getSize(avatar).width, 32);
+      expect(
+        tester.getRect(avatar).right,
+        lessThan(tester.getTopLeft(headline).dx),
+      );
+    });
+
+    testWidgets('a Request photo precedes the only trailing action', (
+      tester,
+    ) async {
+      final receipt = activityOfferReceipt(
+        createdAt: now,
+        actor: null,
+        withPhoto: true,
+      );
+      await _pumpTile(tester, receipt: receipt, onDismiss: () {});
+
+      final glyph = find.byIcon(TenturaIcons.send);
+      expect(glyph, findsOneWidget);
+      expect(
+        tester.getRect(glyph).right,
+        lessThan(tester.getTopLeft(title).dx),
+      );
+      expect(find.byType(TenturaAvatar), findsNothing);
+      expect(dismiss, findsOneWidget);
+      expect(chevron, findsNothing);
+      final thumbnail = find.byType(TenturaPhoto);
+      expect(thumbnail, findsOneWidget);
+      expect(
+        tester.getTopLeft(thumbnail).dx,
+        lessThan(tester.getTopLeft(dismiss).dx),
+      );
+
+      await _pumpTile(
+        tester,
+        receipt: receipt.copyWith(beaconImageId: null),
+        onDismiss: () {},
+      );
+      expect(title, findsOneWidget);
+      expect(dismiss, findsOneWidget);
+      expect(thumbnail, findsNothing);
+      expect(chevron, findsNothing);
+    });
+
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'a pending offer opens for review instead of dismissing ($language)',
+        (
+          tester,
+        ) async {
+          var opened = 0;
+          await _pumpTile(
+            tester,
+            actor: activityOfferActor,
+            receipt: activityOfferReceipt(
+              createdAt: now.subtract(const Duration(minutes: 7)),
+              pending: true,
+              withPhoto: language == 'en',
+            ),
+            activityRow: true,
+            locale: Locale(language),
+            onTap: () => opened++,
+          );
+
+          final request = find.text('Repair the gate');
+          final waiting = activityWaitingText(language);
+          expect(request, findsOneWidget);
+          expect(dismiss, findsNothing);
+          expect(find.byIcon(Icons.close), findsNothing);
+          expect(waiting, findsOneWidget);
+          if (language == 'ru') {
+            expect(
+              _copy(tester, waiting),
+              contains(RegExp('ваш[^ ]* ответ', caseSensitive: false)),
+            );
+          }
+          expect(
+            tester.getTopLeft(waiting).dy,
+            greaterThan(tester.getTopLeft(request).dy),
+          );
+          final waitingRect = tester.getRect(waiting);
+          final dot = _decisionDot();
+          final dotsByWaiting = tester.widgetList<DecoratedBox>(dot).where((
+            widget,
+          ) {
+            final marker = find.byWidget(widget);
+            final decoration = widget.decoration as BoxDecoration;
+            final rect = tester.getRect(marker);
+            return decoration.color == tester.element(marker).tt.attention &&
+                rect.left >= waitingRect.right &&
+                rect.top < waitingRect.bottom &&
+                rect.bottom > waitingRect.top;
+          });
+          expect(
+            dotsByWaiting,
+            hasLength(1),
+            reason:
+                'The attention dot follows the decision text on the same line',
+          );
+          expect(chevron, findsOneWidget);
+          expect(
+            tester.getTopLeft(chevron).dx,
+            greaterThan(tester.getTopLeft(waiting).dx),
+          );
+
+          if (language == 'en') {
+            final thumbnail = find.byType(TenturaPhoto);
+            expect(thumbnail, findsOneWidget);
+            expect(
+              tester.getTopLeft(thumbnail).dx,
+              lessThan(tester.getTopLeft(chevron).dx),
+            );
+          }
+
+          final rowBounds = tester.getRect(find.byType(UpdatesFeedTile));
+          for (final (area, point) in [
+            ('Request title', tester.getCenter(request)),
+            ('decision metadata', tester.getCenter(waiting)),
+            ('trailing chevron', tester.getCenter(chevron)),
+            (
+              'row padding below the text',
+              Offset(rowBounds.center.dx, rowBounds.bottom - 2),
+            ),
+          ]) {
+            opened = 0;
+            await tester.tapAt(point);
+            expect(
+              opened,
+              1,
+              reason: 'One tap on the $area opens the row once',
+            );
+          }
+        },
+      );
+    }
+  });
 
   group('Update row actions', () {
     const locale = Locale('ru');
@@ -228,7 +430,7 @@ void main() {
         expect(menu, findsNothing);
         expectDismissSemantics(
           tester,
-          lookupL10n(const Locale('en')).attentionEventDismiss,
+          'Dismiss: Garden cleanup',
         );
         expectDismissTarget(tester, sharedDismiss);
         await tester.tap(sharedDismiss);

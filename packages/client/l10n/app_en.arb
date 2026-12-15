@@ -3692,6 +3692,15 @@
   "@myWorkObligationOfferMissing": {
     "context": "MyWorkScreen"
   },
+  "activityDismissRowLabel": "Dismiss: {headline}",
+  "@activityDismissRowLabel": {
+    "description": "Accessible name and tooltip for dismissing a single Activity update.",
+    "placeholders": {
+      "headline": {"type": "String"}
+    }
+  },
+  "activityWaitingForYourAnswer": "waiting for your answer",
+  "activityInviteAcceptedMeta": "You're now connected",
   "activityForwardOutcomeHelping": "You offered help",
   "@activityForwardOutcomeHelping": {
     "context": "InboxScreen"

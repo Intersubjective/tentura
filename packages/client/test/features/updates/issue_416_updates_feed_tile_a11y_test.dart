@@ -1,4 +1,4 @@
-// #416: an Activity row says "Dismiss update" once, a feed row menu is not
+// An Activity row announces its named dismiss action once, a feed row menu is not
 // the generic "Show menu", and the actor avatar reads "<Name>, open profile".
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -13,6 +13,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/a11y_spoken.dart';
+import '../../support/shared_activity_controls.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 const _anna = Profile(id: 'u1', displayName: 'Anna Lee');
@@ -39,6 +40,8 @@ Future<void> _pump(
   WidgetTester tester, {
   bool activityRow = false,
   Locale locale = const Locale('en'),
+  VoidCallback? onDismiss,
+  VoidCallback? onTap,
 }) async {
   final screen = ScreenCubit.local(FakeUiEffectPort());
   await tester.binding.setSurfaceSize(const Size(360, 200));
@@ -59,11 +62,11 @@ Future<void> _pump(
                 child: UpdatesFeedTile(
                   receipt: _receipt(),
                   actor: _anna,
-                  onTap: () {},
+                  onTap: onTap ?? () {},
                   onMarkSeen: () {},
                   onMarkUnseen: () {},
                   activityRow: activityRow,
-                  onDismiss: activityRow ? () {} : null,
+                  onDismiss: onDismiss,
                 ),
               ),
             ),
@@ -94,19 +97,50 @@ List<SemanticsNode> _ownTapNodesUnder(Finder finder) {
 }
 
 void main() {
-  testWidgets('an Activity row announces Dismiss update once', (
-    tester,
-  ) async {
-    final handle = tester.ensureSemantics();
-    await _pump(tester, activityRow: true);
+  for (final (language, verb) in [
+    ('en', 'offered help'),
+    ('ru', 'предложил(а) помощь'),
+  ]) {
+    testWidgets(
+      'the Activity dismiss names the headline and only dismisses ($language)',
+      (
+        tester,
+      ) async {
+        var dismissed = 0;
+        var opened = 0;
+        await _pump(
+          tester,
+          activityRow: true,
+          locale: Locale(language),
+          onDismiss: () => dismissed++,
+          onTap: () => opened++,
+        );
 
-    expect(
-      spokenCount('Dismiss update'),
-      1,
-      reason: spokenNodes().join(' | '),
+        final dismiss = find.byType(TenturaDismissButton);
+        expectDismissTarget(tester, dismiss);
+        expect(find.byIcon(Icons.close), findsOneWidget);
+        final headlineFinder = find.textContaining('Anna Lee $verb');
+        expect(headlineFinder, findsOneWidget);
+        final headline = tester.widget<Text>(headlineFinder);
+        final line = headline.data ?? headline.textSpan!.toPlainText();
+        final label = language == 'en'
+            ? 'Dismiss: $line'
+            : RegExp('^(?:Убрать|Скрыть).*${RegExp.escape(line)}');
+        final named = find.descendant(
+          of: dismiss,
+          matching: find.bySemanticsLabel(label),
+        );
+        expect(named, findsOneWidget);
+        final spoken = tester.getSemantics(named).label;
+        expectDismissSemantics(tester, spoken);
+
+        // Hit the edge of the target rather than just the drawn ×.
+        final rect = tester.getRect(dismiss);
+        await tester.tapAt(Offset(rect.left + 2, rect.center.dy));
+        expect((dismissed, opened), (1, 0));
+      },
     );
-    handle.dispose();
-  });
+  }
 
   testWidgets('the feed row menu is not the generic Show menu', (
     tester,

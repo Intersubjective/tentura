@@ -51,10 +51,13 @@ Future<void> main() async {
     envVarName: 'TENTURA_RECEIPT_TRANSPORT_TEST_DB',
     defaultNamePrefix: 'tentura_test_receipt_transport',
   );
+  final activityTileFixture =
+      Platform.environment['TENTURA_RECEIPT_ACTIVITY_TILE_FIXTURE'] == 'true';
   // The Activity stream ranks forward provenance through pgmer2.
   final session = await setUpDisposablePgWriter(
     target: target,
     createPgmer2Extension:
+        activityTileFixture ||
         Platform.environment['TENTURA_RECEIPT_ACTIVITY_ROWS_FIXTURE'] == 'true',
   );
   Connection? listener;
@@ -136,6 +139,54 @@ INSERT INTO public.beacon_participant (
         closedOnly: postFixture == 'closedOnly',
         clearedClosed: postFixture == 'clearedClosed',
       );
+    }
+    if (activityTileFixture) {
+      // A standalone connection update, not a grouped Request receipt or
+      // an invite with its own specialized card.
+      await writer.execute('''
+INSERT INTO public.notification_outbox (
+  id, account_id, category, kind, priority, title, body, action_url,
+  dedup_key, source_event_key, destination_kind, access_policy, created_at,
+  presentation_key, presentation_payload, target_entity_id
+) VALUES (
+  'loose-connection', 'Ua00000000001', 'connections', 'coordinationChanged',
+  'normal', 'Lena Smit', 'Weekend repair group', '/attention',
+  'loose-connection', 'loose-connection', 'profile', 'profile', now(),
+  'mutual_connection_formed', '{"actorName":"Lena Smit"}', 'Ua00000000003'
+)
+''');
+      // A forward gives the viewer read access, not responsibility for the
+      // Request. The offer is an optional update for that viewer, not an
+      // obligation to answer somebody else's offer.
+      await writer.execute('''
+INSERT INTO public.beacon (id, user_id, title, description, status)
+VALUES ('Boffer0000001', '$_otherHelperId', 'Fix my bike', 'Wheel needs repair', 0)
+''');
+      await writer.execute('''
+INSERT INTO public.beacon_forward_edge (id, beacon_id, sender_id, recipient_id, created_at)
+VALUES ('FEoffer000001', 'Boffer0000001', '$_otherHelperId', '$_authorId', now())
+''');
+      // Make this a watched Request rather than an unanswered pinned forward.
+      await writer.execute('''
+UPDATE public.inbox_item
+SET status = 1
+WHERE beacon_id = 'Boffer0000001' AND user_id = '$_authorId'
+''');
+      await writer.execute('''
+INSERT INTO public.notification_outbox (
+  id, account_id, category, kind, priority, title, body, action_url,
+  dedup_key, source_event_key, beacon_id, actor_user_id, destination_kind,
+  presentation_key, presentation_payload, suppression_class, access_policy,
+  requires_action, created_at
+) VALUES (
+  'optional-offer', '$_authorId', 'coordination', 'helpOfferSubmitted',
+  'normal', 'Anna Visser', 'Fix my bike', '/#/view?id=Boffer0000001',
+  'optional-offer', 'optional-offer', 'Boffer0000001', '$_helperId', 'beacon',
+  'help_offer_submitted',
+  '{"eventType":"helpOfferSubmitted","actorName":"Anna Visser","beaconTitle":"Fix my bike"}',
+  'standard', 'beacon_content', false, now()
+)
+''');
     }
     if (Platform.environment['TENTURA_RECEIPT_COUNTED_ROWS_FIXTURE'] ==
         'true') {

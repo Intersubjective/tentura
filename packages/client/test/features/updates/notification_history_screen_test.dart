@@ -22,6 +22,7 @@ import 'package:tentura/features/updates/ui/screen/updates_screen.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
@@ -196,6 +197,58 @@ Future<void> _pumpHistory(
 }
 
 void main() {
+  testWidgets(
+    'Notification history keeps the headline age and overflow for Activity receipts',
+    (
+      tester,
+    ) async {
+      final now = DateTime.utc(2026, 12, 15, 12);
+      RelativeTimestampTicker.debugClock = () => now;
+      addTearDown(() => RelativeTimestampTicker.debugClock = null);
+      await _pumpHistory(
+        tester,
+        repository: _HistoryFeedRepo([
+          _receipt(
+            id: 'a1',
+            title: 'Activity surface event',
+            surface: AttentionSurface.activity,
+          ).copyWith(createdAt: now.subtract(const Duration(minutes: 7))),
+        ]),
+      );
+
+      final row = find.byType(UpdatesFeedTile);
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('Activity surface event')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.byIcon(Icons.more_vert)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.byType(TenturaDismissButton)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: row, matching: find.byIcon(Icons.chevron_right)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining('waiting for your answer'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('7m ago')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'history screen shows receipts from activity and my work surfaces',
     (

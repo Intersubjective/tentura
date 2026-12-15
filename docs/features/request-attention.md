@@ -73,6 +73,9 @@ These never substitute for one another:
 - marking a cleared optional item unread is an explicit un-clear (#601): that one item is active
   again and back under Unread; it never revives an obligation or anything the person did not name.
 
+A pending-decision Activity stream row shows “waiting for your answer” and a chevron, but no ×.
+Opening the row starts review; it does not settle the obligation.
+
 _Avoid:_ using "seen" as the storage for "cleared"; inferring settlement from a row disappearing from a surface.
 
 ## 4. Clearing

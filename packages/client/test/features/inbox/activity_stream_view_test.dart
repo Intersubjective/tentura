@@ -41,6 +41,7 @@ import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'author_invite_test_support.dart';
 import 'activity_offers_test_support.dart';
+import 'activity_stream_row_layout_test_support.dart';
 import 'activity_stream_test_support.dart';
 import 'inbox_case_test.dart' show FakeInboxRepository;
 
@@ -172,6 +173,21 @@ void _expectDayCards({required int todayCount}) {
 }
 
 void main() {
+  group('Activity stream row layout', () {
+    setUpAll(loadBundledBodyFont);
+    for (final (size, theme) in const [
+      (Size(390, 844), ThemeMode.light),
+      (Size(390, 844), ThemeMode.dark),
+      (Size(1440, 900), ThemeMode.light),
+      (Size(1440, 900), ThemeMode.dark),
+    ]) {
+      testWidgets(
+        'a photo update, pending decision and named connection fit at $size in ${theme.name}',
+        (tester) => expectActivityRowsFit(tester, size: size, theme: theme),
+      );
+    }
+  });
+
   group('Activity section layout', () {
     for (final (locale, title) in const [
       (Locale('en'), 'For you'),
@@ -1007,7 +1023,7 @@ void main() {
   // tombstone and the Request card speak the short card age («6m», #189
   // rev 2); the plain feed tile beside them said «7m ago» and wore a ⋮
   // where every other Activity row wears the ×.
-  group('#476 Activity rows read the same', () {
+  group('Activity stream ages and actions', () {
     Future<_Boot> bootTileAndTombstone() async {
       final now = DateTime.now();
       final inboxRepo = FakeInboxRepository();
@@ -1068,7 +1084,7 @@ void main() {
       expect(find.text('7m ago'), findsNothing);
     });
 
-    testWidgets('a feed tile ends in the same × as the tombstone, not a ⋮', (
+    testWidgets('a named dismiss clears only its Activity update', (
       tester,
     ) async {
       final boot = await bootTileAndTombstone();
@@ -1093,10 +1109,10 @@ void main() {
         findsNothing,
       );
 
-      // The tile's trailing control is the ×, labelled like the tombstone's.
+      // The tile's trailing control is the ×, named for its own headline.
       final tileDismiss = find.descendant(
         of: tile,
-        matching: find.byTooltip(L10nEn().attentionEventDismiss),
+        matching: find.byTooltip('Dismiss: Title r1'),
       );
       expect(tileDismiss, findsOneWidget);
       expect(

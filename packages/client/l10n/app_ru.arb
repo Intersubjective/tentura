@@ -3388,6 +3388,9 @@
   "@myWorkObligationOfferMissing": {
     "context": "MyWorkScreen"
   },
+  "activityDismissRowLabel": "Скрыть: {headline}",
+  "activityWaitingForYourAnswer": "ожидает ваш ответ",
+  "activityInviteAcceptedMeta": "Теперь вы на связи",
   "activityForwardOutcomeHelping": "Вы предложили помощь",
   "@activityForwardOutcomeHelping": {
     "context": "InboxScreen"
