@@ -14,6 +14,7 @@ class TenturaTextAction extends StatelessWidget {
     this.tone = TenturaTone.info,
     this.icon,
     this.semanticsIdentifier,
+    this.semanticsLabel,
     this.flushStart = false,
     this.minInteractive = false,
   });
@@ -23,6 +24,9 @@ class TenturaTextAction extends StatelessWidget {
   final TenturaTone tone;
   final Widget? icon;
   final String? semanticsIdentifier;
+
+  /// A more descriptive spoken name when the visible label is abbreviated.
+  final String? semanticsLabel;
 
   /// Zero start padding so the label aligns with body text above it.
   final bool flushStart;
@@ -55,6 +59,7 @@ class TenturaTextAction extends StatelessWidget {
       child: icon == null
           ? Text(
               label,
+              semanticsLabel: semanticsLabel,
               style: TenturaText.command(color),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -70,6 +75,7 @@ class TenturaTextAction extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
+                    semanticsLabel: semanticsLabel,
                     style: TenturaText.command(color),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

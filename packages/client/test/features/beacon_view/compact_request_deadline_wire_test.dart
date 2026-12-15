@@ -10,6 +10,10 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
+import 'package:tentura/features/my_work/ui/widget/my_work_card_metadata_row.dart';
+import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
+import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_compact_metadata_strip.dart';
 
@@ -19,6 +23,7 @@ import '../../support/request_schedule_cases.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
+import 'beacon_view_screen_harness.dart';
 
 const _requestId = 'Brequest00001';
 const _viewer = Profile(id: 'Uviewer000001', displayName: 'Омар');
@@ -106,6 +111,94 @@ Future<Beacon?> _loadRequest(
 }
 
 void main() {
+  group('Author deadline on Overview and Requests', () {
+    tearDown(unregisterBeaconViewHarnessGetIt);
+    testWidgets(
+      'the shared deadline date appears in the status card without losing list logistics',
+      (tester) async {
+        const locale = Locale('en');
+        final now = DateTime.utc(2026, DateTime.june);
+        final pickedDay = DateTime.utc(2026, 6, 15);
+        final beacon = (await _loadRequest(tester, {
+          ..._closedRequest(),
+          'status': BeaconStatus.open.smallintValue,
+          'author': {
+            '__typename': 'user',
+            'id': _viewer.id,
+            'display_name': _viewer.displayName,
+            'description': '',
+          },
+        }))!;
+        expect(beacon.deadlineDate, pickedDay);
+        expect(beacon.author.id, _viewer.id);
+        await withClock(Clock.fixed(now), () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: locale,
+              theme: TenturaTheme.light(),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: Scaffold(
+                body: MyWorkCardMetadataRow(
+                  beacon: beacon,
+                  currentUserId: _viewer.id,
+                  viewModel: MyWorkCardViewModel(
+                    beaconId: beacon.id,
+                    role: MyWorkCardRole.authored,
+                    kind: MyWorkCardKind.authoredActive,
+                    beacon: beacon,
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final schedule = beaconSchedulePresentation(
+            beacon: beacon,
+            l10n: lookupL10n(locale),
+            now: now,
+          )!;
+          expect(
+            find.descendant(
+              of: find.byType(MyWorkCardMetadataRow),
+              matching: find.text(schedule.visibleText),
+            ),
+            findsOneWidget,
+          );
+          final harness = await pumpBeaconViewHarness(
+            tester,
+            size: kBeaconViewHarnessCompact,
+            beaconState: beaconViewHarnessAuthorState(
+              beaconId: beacon.id,
+              authorId: _viewer.id,
+            ).copyWith(beacon: beacon, myProfile: _viewer),
+            threadsState: beaconViewHarnessThreadsState(authorId: _viewer.id),
+          );
+          addTearDown(harness.beaconViewCubit.close);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          final shortDate = formatScheduleDeadlineDate(
+            beacon.endAt!,
+            deadlineDate: pickedDay,
+            localeName: 'en',
+            now: now,
+          );
+          final statusCard = find.ancestor(
+            of: find.text('Reach'),
+            matching: find.byType(TenturaTechCard),
+          );
+          expect(
+            find.descendant(
+              of: statusCard,
+              matching: find.textContaining(shortDate),
+            ),
+            findsOneWidget,
+          );
+        });
+      },
+    );
+  });
+
   group('Request schedule display', () {
     for (final example in requestScheduleCases) {
       testWidgets('compact metadata: ${example.name}', (tester) async {

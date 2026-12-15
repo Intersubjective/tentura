@@ -21,7 +21,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../bloc/beacon_create_cubit.dart';
-import 'beacon_create_screen.dart' show popCreateAndOpenLiveBeacon;
+import 'beacon_create_screen.dart'
+    show popCreateAndOpenLiveBeacon, syncDraftIdToBrowserUrl;
 import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 
@@ -169,29 +170,6 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     }
   }
 
-  void _syncDraftIdToBrowserUrl(String draftId) {
-    if (draftId.isEmpty || !mounted) return;
-    final router = context.router;
-    final String currentUrl;
-    try {
-      currentUrl = router.currentUrl;
-    } on Object {
-      return;
-    }
-    if (currentUrl.isEmpty) return;
-    final uri = Uri.parse(currentUrl);
-    if (uri.queryParameters[kQueryBeaconDraftId] == draftId) return;
-    final query = Map<String, String>.from(uri.queryParameters)
-      ..[kQueryBeaconDraftId] = draftId;
-    router.markUrlStateForReplace();
-    unawaited(
-      SystemNavigator.routeInformationUpdated(
-        uri: uri.replace(queryParameters: query),
-        replace: true,
-      ),
-    );
-  }
-
   void _onTextOrAttachmentChanged() {
     if (_syncingComposer) return;
     _createCubit.setPostBody(_text.text);
@@ -205,7 +183,12 @@ class _PostCreateScreenState extends State<PostCreateScreen>
     if (guard case final DraftRouteLeaveGuard draftGuard) {
       draftGuard.setDraftRouteSave(
         this,
-        _createCubit.hasUnpersistedEdits ? _createCubit.flushPostDraft : null,
+        _createCubit.hasUnpersistedEdits
+            ? () async {
+                await _createCubit.flushPostDraft();
+                return !_createCubit.hasUnpersistedEdits;
+              }
+            : null,
       );
     }
   }
@@ -344,7 +327,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
             listener: (context, state) {
               final id = state.draftId;
               if (id != null && id.isNotEmpty) {
-                _syncDraftIdToBrowserUrl(id);
+                syncDraftIdToBrowserUrl(context.router, id);
               }
               _syncComposer(state);
             },
@@ -444,6 +427,7 @@ class _PostCreateScreenState extends State<PostCreateScreen>
   Widget _formStep(BuildContext context, L10n l10n, {required bool busy}) {
     final tt = context.tt;
     final canAttach = !busy && remainingAttachmentSlots > 0;
+    final canPaste = supportsImagePaste;
     final count = BeaconCreateCubit.postBodyLength(_text.text);
     final profile = context.read<ProfileCubit>().state.profile;
     final pin = RoomPostRootPin(messageId: '', excerpt: _text.text.trim());
@@ -520,12 +504,17 @@ class _PostCreateScreenState extends State<PostCreateScreen>
               icon: const Icon(Icons.attach_file_rounded),
               label: Text(l10n.beaconRoomAttachPickFiles),
             ),
-            TextButton.icon(
-              onPressed: canAttach
-                  ? () => unawaited(pasteImageAttachment())
-                  : null,
-              icon: const Icon(Icons.content_paste_rounded),
-              label: Text(l10n.beaconRoomAttachPasteImage),
+            Tooltip(
+              message: canPaste
+                  ? ''
+                  : l10n.beaconRoomAttachPasteImageUnsupported,
+              child: TextButton.icon(
+                onPressed: canAttach && canPaste
+                    ? () => unawaited(pasteImageAttachment())
+                    : null,
+                icon: const Icon(Icons.content_paste_rounded),
+                label: Text(l10n.beaconRoomAttachPasteImage),
+              ),
             ),
           ],
         ),

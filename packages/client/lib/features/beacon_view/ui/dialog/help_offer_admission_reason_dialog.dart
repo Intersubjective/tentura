@@ -37,6 +37,17 @@ class HelpOfferAdmissionReasonDialog extends StatefulWidget {
     ),
   );
 
+  static Future<String?> showDecline(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    return show(
+      context,
+      title: l10n.helpOfferDeclineDialogTitle,
+      hintText: l10n.helpOfferDeclineDialogHint,
+      submitLabel: l10n.helpOfferAdmissionDecline,
+      destructive: true,
+    );
+  }
+
   final String title;
   final String hintText;
   final String? explanatoryNote;

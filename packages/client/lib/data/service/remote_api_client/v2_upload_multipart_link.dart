@@ -61,19 +61,24 @@ class V2UploadMultipartLink extends Link {
         ? MediaType('application', 'octet-stream')
         : MediaType.parse(upload.mimeType);
 
-    final multipart = http.MultipartRequest('POST', uri)
-      ..fields['operations'] = operations
-      ..fields['map'] = map
-      ..files.add(
-        http.MultipartFile.fromBytes(
-          '0',
-          upload.bytes,
-          contentType: mediaType,
-          filename: upload.filename,
-        ),
-      )
-      ..headers.addAll(defaultHeaders)
-      ..headers.addAll(_contextHeaders(request));
+    final multipart =
+        http.AbortableMultipartRequest(
+            'POST',
+            uri,
+            abortTrigger: upload.abortTrigger,
+          )
+          ..fields['operations'] = operations
+          ..fields['map'] = map
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              '0',
+              upload.bytes,
+              contentType: mediaType,
+              filename: upload.filename,
+            ),
+          )
+          ..headers.addAll(defaultHeaders)
+          ..headers.addAll(_contextHeaders(request));
 
     final http.Response httpResponse;
     try {

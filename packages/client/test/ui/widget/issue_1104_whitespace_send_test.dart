@@ -34,9 +34,13 @@ import '../../features/beacon_threads/support/room_body_harness.dart';
 import '../../features/beacon_threads/support/room_hint_wire_harness.dart';
 import '../effect/fake_ui_effect_port.dart';
 import '../../support/phone_surface.dart';
+import '../../support/attachment_photo_fixture.dart';
 
 class _FakeClipboardImageRepository extends Fake
     implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+
   @override
   Future<ClipboardImageReadResult> readImage() async =>
       const ClipboardImageReadResult.notFound();
@@ -49,10 +53,13 @@ class _FakeImageRepository extends Fake implements ImageRepository {
 
 class _PasteImageClipboard extends Fake implements ClipboardImageRepository {
   @override
+  bool get isSupported => true;
+
+  @override
   Future<ClipboardImageReadResult> readImage() async =>
       ClipboardImageReadResult.found(
         RoomPendingUpload(
-          bytes: Uint8List.fromList([1, 2, 3]),
+          bytes: testAttachmentPhoto().bytes,
           fileName: 'clip.png',
           mimeType: 'image/png',
         ),

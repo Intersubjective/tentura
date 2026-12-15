@@ -78,7 +78,15 @@ void dispatchUiEffect(
           show();
         });
       });
-    case ShowError(:final error):
+    case ShowError(:final error, :final onRetry):
+      final l10n = L10n.of(context);
+      final action = onRetry == null || l10n == null
+          ? null
+          : SnackBarAction(
+              label: l10n.myWorkRetry,
+              textColor: Theme.of(context).colorScheme.onErrorContainer,
+              onPressed: onRetry,
+            );
       switch (error) {
         case AuthSessionLostException():
           GetIt.I<AuthCubit>().noteAuthSessionLoss(error);
@@ -86,6 +94,7 @@ void dispatchUiEffect(
           showSnackBar(
             context,
             isError: true,
+            action: action,
             text: e.toL10n(localeName),
             // Plain copy for a server code (#683): the server's own text
             // still goes to "Copy details".
@@ -101,6 +110,7 @@ void dispatchUiEffect(
           showSnackBar(
             context,
             isError: true,
+            action: action,
             text: L10n.of(context)?.errorGenericAction ?? error.toString(),
             detail: error.toString(),
             error: error is AuthSessionLostException ? null : error,

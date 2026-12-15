@@ -14,17 +14,16 @@ Beacon _beacon({
   List<ImageEntity> images = const [_first, _second, _third],
   String? coverImageId,
   BeaconCoverSource coverSource = BeaconCoverSource.photo,
-}) =>
-    Beacon.empty.copyWith(
-      id: 'beacon-1',
-      author: const Profile(id: 'author-1'),
-      images: images,
-      coverImageId: coverImageId,
-      coverSource: coverSource,
-    );
+}) => Beacon.empty.copyWith(
+  id: 'beacon-1',
+  author: const Profile(id: 'author-1'),
+  images: images,
+  coverImageId: coverImageId,
+  coverSource: coverSource,
+);
 
 String _url(String imageId) =>
-    '$kImageServer/$kImagesPath/author-1/$imageId.$kImageExt';
+    '$kServerName$kPathImageDownload/author-1/$imageId.$kImageExt';
 
 void main() {
   test('a non-first cover leads the projection, others keep order', () {
@@ -67,7 +66,10 @@ void main() {
   });
 
   test('the thumbnail is the first projected url', () {
-    expect(_beacon(coverImageId: 'img-3').displayImageUrls.first, _url('img-3'));
+    expect(
+      _beacon(coverImageId: 'img-3').displayImageUrls.first,
+      _url('img-3'),
+    );
   });
 
   test('a beacon without images projects nothing', () {

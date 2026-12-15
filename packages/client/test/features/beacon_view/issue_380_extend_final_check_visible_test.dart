@@ -20,6 +20,10 @@ import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/beacon_participant.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_activity_event.dart';
@@ -39,6 +43,7 @@ import '../../support/beacon_activity_event_visibility_bits.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_initial_load_test.dart';
+import 'beacon_view_screen_harness.dart';
 
 const _beaconId = 'B380extend';
 const _author = Profile(id: 'U380author', displayName: 'Author');
@@ -92,9 +97,15 @@ class _ClosureRepo extends FakeBeaconViewClosureRepository {
   _ClosureRepo(this.current);
 
   ClosureState current;
+  bool readFails = false;
+  int reads = 0;
 
   @override
-  Future<ClosureState> fetchState(String beaconId) async => current;
+  Future<ClosureState> fetchState(String beaconId) async {
+    reads++;
+    if (readFails) throw StateError('Final check is temporarily unavailable');
+    return current;
+  }
 
   @override
   Future<BeaconExtendReviewResult> beaconExtendReview(String beaconId) async {
@@ -129,6 +140,154 @@ void main() {
   setUpAll(() async {
     await initializeDateFormatting('en');
     await initializeDateFormatting('ru');
+  });
+
+  group('Helper opening a Request during the Final check transition', () {
+    tearDown(unregisterBeaconViewHarnessGetIt);
+    for (final (source, entry, locale) in [
+      ('Requests', kBeaconEntryMyWork, const Locale('en')),
+      ('Activity', kBeaconEntryInbox, const Locale('ru')),
+    ]) {
+      for (final failFirstRead in [false, true]) {
+        testWidgets(
+          '$source: ${failFirstRead ? 'a failed read offers localized Retry before Final check opens' : 'the first successful refetch shows the Final check deadline and action'}',
+          (tester) async {
+            final l10n = lookupL10n(locale);
+            var serverStatus = BeaconStatus.enoughHelp;
+            final closure = _ClosureRepo(
+              _closure(closesAt: _extendedEnd, role: ClosureRole.voter),
+            );
+            final repo = TrackingBeaconRepository()
+              ..fetchByIdHandler = (_) async => Beacon(
+                id: _beaconId,
+                title: 'Collect the supplies',
+                createdAt: DateTime.utc(2026),
+                updatedAt: DateTime.utc(2026),
+                author: _author,
+                status: serverStatus,
+                accessLevel: BeaconAccessLevel.member,
+                accessReasons: BeaconAccessReason.admitted.bit,
+                admittedHelperCount: 1,
+              );
+            final room = FakeBeaconViewRoomRepository(
+              participants: [
+                BeaconParticipant(
+                  id: 'admitted-helper',
+                  beaconId: _beaconId,
+                  userId: _helper.id,
+                  role: BeaconParticipantRoleBits.helper,
+                  status: 0,
+                  roomAccess: RoomAccessBits.admitted,
+                  createdAt: DateTime.utc(2026),
+                  updatedAt: DateTime.utc(2026),
+                ),
+              ],
+            );
+            addTearDown(repo.dispose);
+            addTearDown(room.dispose);
+            final cubit = (await tester.runAsync(() async {
+              final cubit = BeaconViewCubit(
+                id: _beaconId,
+                myProfile: _helper,
+                beaconViewCase: buildTestBeaconViewCase(
+                  beaconRepo: repo,
+                  roomRepo: room,
+                  closureRepo: closure,
+                ),
+                effects: FakeUiEffectPort(),
+              );
+              addTearDown(cubit.close);
+              await pumpUntil(
+                cubit.stream,
+                () => cubit.state.beaconContextLoaded,
+              );
+              return cubit;
+            }))!;
+            const size = Size(390, 844);
+            tester.view
+              ..physicalSize = size
+              ..devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            final harness = await pumpBeaconViewHarness(
+              tester,
+              size: size,
+              entry: entry,
+              locale: locale,
+              beaconState: cubit.state,
+              beaconViewCubit: cubit,
+              threadsState: beaconViewHarnessThreadsState(authorId: _helper.id),
+              host: beaconViewHarnessHost(beaconId: _beaconId),
+            );
+            try {
+              await tester.pumpAndSettle();
+              expect(find.byType(BeaconNowSurface), findsOneWidget);
+              expect(find.text(l10n.closureHelperOpenReview), findsNothing);
+
+              serverStatus = BeaconStatus.reviewOpen;
+              closure.readFails = failFirstRead;
+              await tester.runAsync(cubit.refreshAfterClosureReview);
+              await tester.pumpAndSettle();
+              expect(cubit.state.beacon.status, BeaconStatus.reviewOpen);
+              expect(closure.reads, greaterThan(0));
+              expect(tester.takeException(), isNull);
+              final date = dates.formatShortDateTime(
+                _extendedEnd.toUtc(),
+                locale: locale.languageCode,
+              );
+              final retry = find.text(l10n.myWorkRetry);
+              if (failFirstRead) {
+                expect(cubit.state.closureLoad, BeaconContextPhase.failed);
+                expect(find.textContaining(date), findsNothing);
+                expect(
+                  retry,
+                  findsOneWidget,
+                  reason:
+                      'The required Final check read failed; a helper must be able to retry',
+                );
+                final failedReads = closure.reads;
+                closure.readFails = false;
+                await tester.ensureVisible(retry);
+                await tester.tap(retry);
+                for (
+                  var i = 0;
+                  i < 80 && cubit.state.closureState == null;
+                  i++
+                ) {
+                  await tester.pump(const Duration(milliseconds: 50));
+                }
+                await tester.pumpAndSettle();
+                expect(closure.reads, greaterThan(failedReads));
+              }
+              expect(cubit.state.closureLoad, BeaconContextPhase.loaded);
+              expect(retry, findsNothing);
+              final deadline = find.textContaining(date);
+              expect(deadline, findsOneWidget);
+              // Final check is the status row on the refreshed Overview, not
+              // a transient toast or a separate screen.
+              expect(
+                find.ancestor(
+                  of: deadline,
+                  matching: find.byType(TenturaTechCard),
+                ),
+                findsOneWidget,
+              );
+              final open = find.widgetWithText(
+                FilledButton,
+                l10n.closureHelperOpenReview,
+              );
+              expect(open, findsOneWidget);
+              expect(tester.widget<FilledButton>(open).onPressed, isNotNull);
+            } finally {
+              await tester.pumpWidget(const SizedBox.shrink());
+              await tester.runAsync(() async {
+                await harness.host.close();
+                await harness.threadsCubit.close();
+              });
+            }
+          },
+        );
+      }
+    }
   });
 
   group('#380 Log: «Final check extended to <date>»', () {

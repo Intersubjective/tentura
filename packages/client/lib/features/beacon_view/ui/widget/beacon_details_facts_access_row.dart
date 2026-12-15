@@ -4,19 +4,17 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
-/// Shared HUD access row for Details and Pinned facts sheets.
+/// An entry for either the watchlist Details sheet or Request pinned facts.
 class BeaconDetailsFactsAccessRow extends StatelessWidget {
   const BeaconDetailsFactsAccessRow({
-    required this.showDetails,
-    required this.factsCount,
-    required this.factsNewCount,
-    required this.onOpenDetails,
-    required this.onOpenFacts,
+    this.factsCount = 0,
+    this.factsNewCount = 0,
+    this.onOpenDetails,
+    this.onOpenFacts,
     this.canAddFacts = false,
     super.key,
   });
 
-  final bool showDetails;
   final int factsCount;
   final int factsNewCount;
   final VoidCallback? onOpenDetails;
@@ -25,8 +23,8 @@ class BeaconDetailsFactsAccessRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showFacts =
-        (factsCount > 0 || canAddFacts) && onOpenFacts != null;
+    final showFacts = (factsCount > 0 || canAddFacts) && onOpenFacts != null;
+    final showDetails = onOpenDetails != null;
     if (!showDetails && !showFacts) {
       return const SizedBox.shrink();
     }
@@ -34,7 +32,6 @@ class BeaconDetailsFactsAccessRow extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
-    final both = showDetails && showFacts;
 
     Widget cell({
       required String testId,
@@ -109,31 +106,20 @@ class BeaconDetailsFactsAccessRow extends StatelessWidget {
       );
     }
 
-    final details = cell(
-      testId: TestIds.beaconDetailsOpen,
-      label: l10n.beaconDetailsSection,
-      icon: Icons.description_outlined,
-      onTap: onOpenDetails,
-    );
-    final facts = cell(
-      testId: TestIds.beaconFactsOpen,
-      label: l10n.beaconFactsRowLabel,
-      icon: Icons.push_pin_outlined,
-      onTap: onOpenFacts,
-      count: factsCount > 0 ? factsCount : null,
-      newCount: factsNewCount,
-    );
-
-    if (!both) {
-      return showDetails ? details : facts;
-    }
-
-    return Row(
-      children: [
-        Expanded(child: details),
-        SizedBox(width: tt.rowGap),
-        Expanded(child: facts),
-      ],
-    );
+    return showDetails
+        ? cell(
+            testId: TestIds.beaconDetailsOpen,
+            label: l10n.beaconDetailsSection,
+            icon: Icons.description_outlined,
+            onTap: onOpenDetails,
+          )
+        : cell(
+            testId: TestIds.beaconFactsOpen,
+            label: l10n.beaconFactsRowLabel,
+            icon: Icons.push_pin_outlined,
+            onTap: onOpenFacts,
+            count: factsCount > 0 ? factsCount : null,
+            newCount: factsNewCount,
+          );
   }
 }

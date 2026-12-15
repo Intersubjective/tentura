@@ -1,7 +1,4 @@
-// #484: a Request made live without sending is discoverable in the Field but
-// was sent to nobody. Its author's Now panel says so in one line, and the line
-// goes away once the author has forwarded it to someone (or when the Request
-// is hidden from the Field, or the viewer is not the author).
+// Reach preserves the distinction between no sends and an unknown count.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -210,6 +207,7 @@ _pumpNow(
   required Beacon beacon,
   List<Profile> sentTo = const [],
   bool failForwardReads = false,
+  Locale locale = const Locale('en'),
 }) async {
   // A tall window, so the lazy CustomScrollView of the Now panel builds every
   // section (setSurfaceSize would not change MediaQuery).
@@ -268,7 +266,7 @@ _pumpNow(
         theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
-        locale: const Locale('en'),
+        locale: locale,
         home: MultiBlocProvider(
           providers: [
             BlocProvider<ProfileCubit>.value(value: _MockProfileCubit(viewer)),
@@ -305,16 +303,25 @@ _pumpNow(
 }
 
 void main() {
-  final l10n = lookupL10n(const Locale('en'));
-  final hint = find.text(l10n.beaconLiveSentToNobodyHint, findRichText: true);
+  final notice = find.textContaining(
+    'Not sent to anyone yet',
+    findRichText: true,
+  );
+  final field = find.textContaining('Live in the Field', findRichText: true);
+  final oldHint = find.text(
+    'Live in the Field, sent to nobody yet. Forward it to someone.',
+    findRichText: true,
+  );
 
-  group('#484 Now panel: live in the Field, sent to nobody yet', () {
-    testWidgets('author of a discoverable Request sent to nobody sees it', (
+  group('Reach visibility and uncertain sends', () {
+    testWidgets('the author sees distinct zero-send and Field information', (
       tester,
     ) async {
       await _pumpNow(tester, viewer: _author, beacon: _liveRequest());
 
-      expect(hint, findsOneWidget);
+      expect(oldHint, findsNothing);
+      expect(notice, findsOneWidget);
+      expect(field, findsOneWidget);
     });
 
     testWidgets('guard: no line once the author has forwarded it', (
@@ -329,7 +336,8 @@ void main() {
 
       // Not vacuous: the author's forwards were actually read.
       expect(pumped.forwards.reads, greaterThan(0));
-      expect(hint, findsNothing);
+      expect(notice, findsNothing);
+      expect(oldHint, findsNothing);
     });
 
     testWidgets('guard: a failed forwards read shows no line and no error', (
@@ -344,7 +352,8 @@ void main() {
 
       // Unknown is not "sent to nobody": no line, and the background check
       // must not surface an error to the author.
-      expect(hint, findsNothing);
+      expect(notice, findsNothing);
+      expect(oldHint, findsNothing);
       expect(pumped.effects.emitted.whereType<ShowError>(), isEmpty);
       expect(find.byType(SnackBar), findsNothing);
     });
@@ -358,7 +367,8 @@ void main() {
         beacon: _liveRequest(status: BeaconStatus.closed),
       );
 
-      expect(hint, findsNothing);
+      expect(notice, findsNothing);
+      expect(oldHint, findsNothing);
     });
 
     testWidgets('guard: no "in the Field" line when hidden from the Field', (
@@ -370,7 +380,8 @@ void main() {
         beacon: _liveRequest(isDiscoverable: false),
       );
 
-      expect(hint, findsNothing);
+      expect(field, findsNothing);
+      expect(oldHint, findsNothing);
     });
 
     testWidgets('guard: a viewer who is not the author sees no line', (
@@ -378,13 +389,13 @@ void main() {
     ) async {
       await _pumpNow(tester, viewer: _stranger, beacon: _liveRequest());
 
-      expect(hint, findsNothing);
+      expect(notice, findsNothing);
+      expect(oldHint, findsNothing);
     });
   });
 
-  // PR #608 review (ichorid): the line is an action, not a caption — tapping
-  // it opens Forward for this Request.
-  testWidgets('#484 tapping the sent-to-nobody line opens Forward', (
+  // The explicit Forward control retains the old path to the picker.
+  testWidgets('tapping Forward inside Reach opens the Request picker', (
     tester,
   ) async {
     final pumped = await _pumpNow(
@@ -393,10 +404,16 @@ void main() {
       beacon: _liveRequest(),
     );
     final navigator = registerFakeAppNavigator();
-    expect(hint, findsOneWidget);
+    final reach = find.ancestor(
+      of: find.text('Reach'),
+      matching: find.byType(TenturaListRow),
+    );
+    final control = find.descendant(of: reach, matching: find.text('Forward'));
+    expect(control, findsOneWidget);
     expect(navigator.intents, isEmpty);
 
-    await tester.tap(hint);
+    await tester.ensureVisible(control);
+    await tester.tap(control);
     await tester.pump();
 
     expect(navigator.intents, [
@@ -432,15 +449,29 @@ void main() {
     }
 
     expect(pumped.forwards.reads, afterFirstLoad);
-    expect(hint, findsNothing);
+    expect(notice, findsNothing);
+    expect(oldHint, findsNothing);
     expect(pumped.effects.emitted.whereType<ShowError>(), isEmpty);
   });
 
-  test('#484 the line is translated in every locale', () {
-    final en = lookupL10n(const Locale('en')).beaconLiveSentToNobodyHint;
-    final ru = lookupL10n(const Locale('ru')).beaconLiveSentToNobodyHint;
-    expect(en, isNotEmpty);
-    expect(ru, isNotEmpty);
-    expect(ru, isNot(en));
+  testWidgets('the author reads both Reach messages in Russian', (
+    tester,
+  ) async {
+    await _pumpNow(
+      tester,
+      viewer: _author,
+      beacon: _liveRequest(),
+      locale: const Locale('ru'),
+    );
+    expect(
+      find.textContaining('Ещё никому не отправлен', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Виден в Поле', findRichText: true),
+      findsOneWidget,
+    );
+    expect(notice, findsNothing);
+    expect(oldHint, findsNothing);
   });
 }

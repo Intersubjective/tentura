@@ -18,11 +18,9 @@ HomeTab homeTabForBeaconViewEntry(String? entry) => switch (entry?.trim()) {
 Widget beaconViewLoadingShellTopBarRow({
   required BuildContext context,
   required VoidCallback onBack,
-  Key? headerKey,
 }) {
   final tt = context.tt;
   return Padding(
-    key: headerKey,
     padding: EdgeInsetsDirectional.symmetric(horizontal: tt.screenHPadding),
     child: Row(
       children: [
@@ -38,7 +36,6 @@ Widget beaconViewLoadingShellTopBarRow({
 PreferredSizeWidget beaconViewLoadingShellAppBar(
   BuildContext context, {
   required VoidCallback onBack,
-  Key? headerKey,
 }) {
   return TenturaTopBar.of(
     context,
@@ -47,7 +44,6 @@ PreferredSizeWidget beaconViewLoadingShellAppBar(
     row: beaconViewLoadingShellTopBarRow(
       context: context,
       onBack: onBack,
-      headerKey: headerKey,
     ),
   );
 }
@@ -58,14 +54,12 @@ class BeaconViewLoadingShellFrame extends StatelessWidget {
     required this.entry,
     required this.onBack,
     this.body = const SizedBox.shrink(),
-    this.headerKey,
     super.key,
   });
 
   final String? entry;
   final VoidCallback onBack;
   final Widget body;
-  final Key? headerKey;
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +69,6 @@ class BeaconViewLoadingShellFrame extends StatelessWidget {
         appBar: beaconViewLoadingShellAppBar(
           context,
           onBack: onBack,
-          headerKey: headerKey,
         ),
         body: SafeArea(child: body),
       ),

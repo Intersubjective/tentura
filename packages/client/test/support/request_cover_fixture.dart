@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 
 const requestCoverId = 'c0ffee00-1000-4000-8000-000000000001';
 
@@ -13,7 +14,7 @@ const requestCoverId = 'c0ffee00-1000-4000-8000-000000000001';
 /// this exercises the cover (not the load-error fallback) before and after the
 /// redesign.
 Future<void> cacheRequestCover(String authorId) async {
-  final source = NetworkImage(
+  final source = serverImageProvider(
     serverImageUrl(authorId: authorId, imageId: requestCoverId),
   );
   final cache = PaintingBinding.instance.imageCache;

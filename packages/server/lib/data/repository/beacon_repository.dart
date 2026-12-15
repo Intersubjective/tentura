@@ -12,11 +12,9 @@ import 'copied_fact_image_cleanup.dart';
 import 'package:tentura_server/consts.dart'
     show
         kAvatarPlaceholderUrl,
-        kImageExt,
-        kImageServer,
-        kImagesPath,
         kTitleMaxLength,
-        kTitleMinLength;
+        kTitleMinLength,
+        uploadedImageUrl;
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/beacon_hierarchy_consts.dart';
@@ -196,10 +194,13 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         forwardedByName: row.readNullable<String>('forwarded_by_name'),
         authorAvatar: imageId == null
             ? kAvatarPlaceholderUrl
-            : '$kImageServer/$kImagesPath/$authorId/$imageId.$kImageExt',
+            : uploadedImageUrl(authorId, imageId),
         rootImageUrl: row.readNullable<String>('root_image_id') == null
             ? null
-            : '$kImageServer/$kImagesPath/${row.read<String>('root_image_author_id')}/${row.read<String>('root_image_id')}.$kImageExt',
+            : uploadedImageUrl(
+                row.read<String>('root_image_author_id'),
+                row.read<String>('root_image_id'),
+              ),
         rootExcerpt: row.readNullable<String>('root_excerpt'),
         lastMessageExcerpt: row.readNullable<String>('last_message_excerpt'),
         lastMessageIsRoot: row.read<bool>('last_message_is_root'),
@@ -1775,7 +1776,7 @@ List<PostParticipantPreview> _parseParticipantPreviews(String json) {
             displayName: name,
             avatar: imageId == null
                 ? kAvatarPlaceholderUrl
-                : '$kImageServer/$kImagesPath/$id/$imageId.$kImageExt',
+                : uploadedImageUrl(id, imageId),
           ),
         _ => throw const FormatException('Invalid Post participant preview'),
       },

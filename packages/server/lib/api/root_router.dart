@@ -36,6 +36,7 @@ import 'package:tentura_server/domain/port/notification_preference_repository_po
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
+import 'package:tentura_server/domain/port/remote_storage_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
@@ -89,6 +90,7 @@ import 'controllers/firebase_sw_controller.dart';
 import 'controllers/websocket_controller.dart';
 import 'controllers/graphiql_controller.dart';
 import 'controllers/health_controller.dart';
+import 'controllers/image_download_controller.dart';
 import 'controllers/graphql_controller.dart';
 import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
@@ -337,6 +339,7 @@ class RootRouter {
       termsVersion: _env.agentTermsVersion,
       users: GetIt.I<UserCase>(),
     );
+    late final images = ImageDownloadController(GetIt.I<RemoteStoragePort>());
     final router = Router().plus
       ..use(
         logRequests(
@@ -358,6 +361,16 @@ class RootRouter {
         '$kPathRoomAttachmentDownload/<attachmentId>',
         _roomAttachmentDownloadController.handler,
         use: _authMiddleware.verifyBearerJwt,
+      )
+      ..get(
+        '$kPathImageDownload/placeholder/<fileName>',
+        (Request _, String fileName) => images.placeholder(fileName),
+      )
+      ..get(
+        '$kPathImageDownload/<authorId>/<fileName>',
+        (Request _, String authorId, String fileName) =>
+            images.uploaded(authorId, fileName),
+        use: _authMiddleware.requireBearerJwt(body: ''),
       )
       ..get(
         PrivateAvatarDownloadController.path,

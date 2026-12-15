@@ -114,7 +114,10 @@ class ImageRepositoryMock extends Mock implements ImageRepository {}
 
 @Injectable(as: ClipboardImageRepository, env: [Environment.test], order: 1)
 class ClipboardImageRepositoryMock extends Mock
-    implements ClipboardImageRepository {}
+    implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+}
 
 @Injectable(as: AppUpdateRepository, env: [Environment.test], order: 1)
 class AppUpdateRepositoryMock extends Mock implements AppUpdateRepository {}

@@ -1,5 +1,64 @@
 {
+  "requestHelpersLabel": "Helpers",
+  "requestReachLabel": "Reach",
+  "requestStepNotSet": "Not set yet",
+  "requestReachForwardedTo": "{count, plural, one{Forwarded to 1 person} other{Forwarded to {count} people}}",
+  "@requestReachForwardedTo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestReachNotSent": "Not sent to anyone yet",
+  "requestReachLiveInField": "Live in the Field",
+  "requestPinnedFacts": "Pinned · {count}",
+  "@requestPinnedFacts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestHelpersNoneYet": "None yet — accept an offer to add one",
+  "requestYouBackupOffers": "{count, plural, one{1 backup offer} other{{count} backup offers}}",
+  "@requestYouBackupOffers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestYouBatonAsks": "{count, plural, one{1 ask in the chat} other{{count} asks in the chat}}",
+  "@requestYouBatonAsks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "requestCloseAction": "Close request…",
+  "requestFinalCheckLoadFailed": "Could not load the final check",
   "@@locale": "en",
+  "requestOfferToReviewEyebrow": "{count, plural, one{Offer to review · {count}} other{Offers to review · {count}}}",
+  "@requestOfferToReviewEyebrow": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "requestOffersMoreReviewAll": "{count} more · Review all",
+  "@requestOffersMoreReviewAll": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "requestOfferAdmissionNote": "Accepting adds them to this Request's discussion",
+  "requestOfferNoLongerAvailable": "This offer was withdrawn",
+  "requestOfferAlreadyDecided": "This offer has already been answered",
+  "requestOfferDecisionClosed": "This Request no longer takes offers",
+  "requestOfferNext": "Next offer",
+  "requestOffersReadFailed": "Could not load offers",
+  "requestBackupOfferAttentionFailed": "Could not check which backup offers need a response",
   "appTitle": "Tentura",
   "@appTitle": {
     "context": "App"
@@ -4279,13 +4338,25 @@
   "labelBeaconTabLog": "Log",
   "labelBeaconTabNow": "Overview",
   "labelBeaconTabChat": "Discussion",
+  "requestDiscussionPaneTitle": "Discussion",
+  "requestDiscussionOnlyYou": "Only you so far",
+  "@requestDiscussionPaneTitle": {
+    "description": "Heading of a Request’s desktop Discussion pane."
+  },
+  "@requestDiscussionOnlyYou": {
+    "description": "Discussion subtitle for the author when no helper has joined yet."
+  },
+  "requestQuestionsAudience": "People who can see this Request can read the questions and answers",
+  "requestQuestionsEmptyTitle": "No questions yet",
+  "requestQuestionsEmptyBody": "Questions and answers are visible to everyone who can see this Request.",
+  "requestChildRequestsNone": "none yet",
+  "requestChildRequestsCreate": "Create",
   "beaconChildRequestsTitle": "Child requests",
   "beaconCreateChildRequest": "Create child request",
   "beaconChildCommandConflict": "Couldn't submit this request. Please try again.",
   "@beaconChildCommandConflict": {
     "description": "Shown when a child request creation command cannot be accepted or replayed."
   },
-  "beaconChildRequestsEmpty": "No child requests yet",
   "beaconChildRequestsActiveTitle": "Active",
   "beaconChildRequestsFinishedTitle": "Finished",
   "beaconChildRequestsDeletedTitle": "Deleted",
@@ -5185,6 +5256,10 @@
   "beaconActivityParticipantLeft": "Participant left the discussion",
   "beaconActivityCoordinationFallback": "Discussion update",
   "beaconRoomMessageActionsTitle": "Message actions",
+  "roomMessageActionsFor": "Actions for {name}'s reply",
+  "@roomMessageActionsFor": {
+    "placeholders": { "name": { "type": "String" } }
+  },
   "beaconRoomReactionAddTooltip": "Add reaction",
   "@beaconRoomReactionAddTooltip": {
     "description": "Icon button tooltip to open emoji reaction picker for a room message"
@@ -5440,6 +5515,11 @@
       }
     }
   },
+  "beaconRoomAttachmentInvalidImage": "This image could not be decoded.",
+  "beaconRoomAttachmentEmptyFile": "This file is empty.",
+  "beaconRoomSendAttachmentsIncomplete": "This message was sent, but some attachments were not uploaded.",
+  "beaconRoomSendUploading": "Uploading attachments…",
+  "beaconRoomSendFailed": "Not sent.",
   "beaconRoomAttachmentTooLarge": "Each file must be {maxMb} MB or smaller.",
   "@beaconRoomAttachmentTooLarge": {
     "placeholders": {
@@ -7640,8 +7720,6 @@
   "postInfoFactsHeading": "Facts",
   "postCreateForwardingOnHint": "Any participant can forward it further. Once sent, this can't be turned off.",
   "postCreateForwardingOffHint": "Only the people you invite take part. You can allow forwarding later.",
-  "beaconHudStepLabel": "NEXT STEP",
-  "beaconHudStepEmptyEditable": "No next step yet. Tap the pencil to set one",
   "beaconHudCounterSeenBy": "Seen by {count}",
   "@beaconHudCounterSeenBy": {
     "description": "Pill on the Request's next step / status update: how many people have seen it. Tap lists them.",
@@ -7663,14 +7741,6 @@
       }
     }
   },
-  "beaconHudCounterHelpers": "{count, plural, =0{No helpers yet} =1{1 helper} other{{count} helpers}}",
-  "@beaconHudCounterHelpers": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "beaconHudCounterSubrequests": "{count, plural, =1{1 sub-request} other{{count} sub-requests}}",
   "@beaconHudCounterSubrequests": {
     "placeholders": {
@@ -7679,26 +7749,10 @@
       }
     }
   },
-  "beaconHudCounterFacts": "{count, plural, =1{1 pinned fact} other{{count} pinned facts}}",
-  "@beaconHudCounterFacts": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "beaconHudEssenceLabel": "About",
-  "beaconHudEssenceMore": "Details",
+  "beaconHudEssenceMore": "More",
   "beaconHudCounterHelpersShort": "{count, plural, =0{No helpers yet} =1{1 helper} other{{count} helpers}}",
   "@beaconHudCounterHelpersShort": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "beaconHudCounterFactsShort": "{count, plural, =1{1 fact} other{{count} facts}}",
-  "@beaconHudCounterFactsShort": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -9865,10 +9919,6 @@
   "notificationPermissionBlockedApp": "Blocked for this app. To allow them, turn on notifications for Tentura in your device's settings (on a computer: the app's menu › App info).",
   "@notificationPermissionBlockedApp": {
     "description": "Notification settings: the permission is denied in an installed app (home-screen or desktop PWA, or native), which has no address bar."
-  },
-  "beaconLiveSentToNobodyHint": "Live in the Field, sent to nobody yet. Forward it to someone.",
-  "@beaconLiveSentToNobodyHint": {
-    "description": "Now panel, author only: a live Request that is discoverable in the Field but that the author has not forwarded to anyone yet (e.g. after Make live without sending)."
   },
   "avatarOpenProfile": "{name}, open profile",
   "@avatarOpenProfile": {

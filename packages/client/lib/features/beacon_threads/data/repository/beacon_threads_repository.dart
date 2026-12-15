@@ -32,6 +32,7 @@ import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/port/realtime_sync_port.dart';
 
+import '../../domain/use_case/room_send_outbox.dart';
 import '../gql/_g/beacon_participant_list.req.gql.dart';
 import '../gql/_g/beacon_room_read_watermarks.req.gql.dart';
 import '../gql/_g/beacon_update_seen_by.req.gql.dart';
@@ -766,7 +767,10 @@ class BeaconThreadsRepository {
     );
     final multipart = firstAttachment == null
         ? null
-        : TenturaV2Upload.fromPending(firstAttachment);
+        : TenturaV2Upload.fromPending(
+            firstAttachment,
+            abortTrigger: RoomSendAttempt.current?.abortTrigger,
+          );
     final r = await _remoteApiService
         .request(
           GRoomMessageCreateReq(
@@ -794,7 +798,10 @@ class BeaconThreadsRepository {
     required String messageId,
     required RoomPendingUpload upload,
   }) async {
-    final file = TenturaV2Upload.fromPending(upload);
+    final file = TenturaV2Upload.fromPending(
+      upload,
+      abortTrigger: RoomSendAttempt.current?.abortTrigger,
+    );
     await _remoteApiService
         .request(
           GRoomMessageAttachmentAddReq(

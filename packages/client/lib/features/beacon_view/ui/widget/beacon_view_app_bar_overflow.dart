@@ -395,6 +395,13 @@ Widget _beaconViewAppBarOverflowMenu({
               await onAuthorManageStatus();
             }
           : null,
+      closeActionLabel: l10n.requestCloseAction,
+      onCloseBeacon:
+          showBeaconManagementOverflow &&
+              closeHardGate(state) &&
+              closeReviewWindowExpectationKnown(state)
+          ? () => beaconViewRunAuthorCloseSheet(context: context, cubit: cubit)
+          : null,
       onActivityLog: onActivityLog,
       onPreviewAsOthers: showBeaconManagementOverflow
           ? onPreviewAsOthers

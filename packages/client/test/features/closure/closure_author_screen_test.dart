@@ -31,6 +31,7 @@ import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
 import 'package:tentura/features/closure/ui/bloc/closure_author_cubit.dart';
 import 'package:tentura/features/closure/ui/screen/closure_author_screen.dart';
+import 'package:tentura/features/closure/ui/widget/closure_footer.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import '../../support/people_tags_widget_harness.dart';
@@ -280,7 +281,107 @@ Future<void> _expectFocusGroups(
   }
 }
 
+Future<void> _finishNonReopenableCheck(WidgetTester tester) async {
+  await tester.tap(find.text('Завершить сейчас'));
+  await tester.pumpAndSettle();
+  final dialog = find.byType(AlertDialog);
+  expect(dialog, findsOneWidget);
+  await tester.tap(
+    find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(FilledButton, 'Завершить сейчас'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  group('Final check action hierarchy', () {
+    testWidgets('Save is secondary and Finish now is the filled action', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _state(canCloseNow: true),
+        locale: const Locale('en'),
+      );
+      expect(tester.takeException(), isNull);
+      final save = _button(tester, 'Save');
+      final finish = _button(tester, 'Finish now');
+      final footerButtons = find.descendant(
+        of: find.byType(ClosureFooter),
+        matching: find.byType(FilledButton),
+      );
+      bool isTonal(FilledButton button) {
+        final context = tester.element(find.byWidget(button));
+        const tonal = FilledButton.tonal(onPressed: null, child: SizedBox());
+        final variant = tonal.defaultStyleOf(context);
+        final fallback = button.defaultStyleOf(context);
+        final themed = button.themeStyleOf(context);
+        return (button.style?.backgroundColor?.resolve({}) ??
+                themed?.backgroundColor?.resolve({}) ??
+                fallback.backgroundColor?.resolve({})) ==
+            (tonal.themeStyleOf(context)?.backgroundColor?.resolve({}) ??
+                variant.backgroundColor?.resolve({}));
+      }
+
+      expect(
+        tester
+            .widgetList<FilledButton>(footerButtons)
+            .where((button) => !isTonal(button)),
+        [finish],
+      );
+      expect(save.onPressed, isNotNull);
+      expect(
+        save is OutlinedButton || (save is FilledButton && isTonal(save)),
+        isTrue,
+        reason: 'Saving a story must not compete with finishing the request',
+      );
+    });
+
+    testWidgets(
+      'Finish now asks before writing only when returning to work is unavailable',
+      (tester) async {
+        const locale = Locale('en');
+        final l10n = lookupL10n(locale);
+        final reopenable = await _pump(
+          tester,
+          _state(canCloseNow: true, canReopen: true),
+          locale: locale,
+        );
+        expect(find.text(l10n.closureAuthorReopen), findsOneWidget);
+        await tester.tap(find.text(l10n.closureAuthorCloseNow));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(reopenable.calls['closeNow'], {'expectedEpoch': _epoch});
+        await tester.pumpWidget(const SizedBox.shrink());
+        final finalOnly = await _pump(
+          tester,
+          _state(canCloseNow: true),
+          locale: locale,
+        );
+        expect(find.text(l10n.closureAuthorReopen), findsNothing);
+        await tester.tap(find.text(l10n.closureAuthorCloseNow));
+        await tester.pumpAndSettle();
+        expect(
+          finalOnly.calls['closeNow'],
+          isNull,
+          reason: 'Nothing is written before the author confirms',
+        );
+        final confirm = find.byType(AlertDialog);
+        expect(confirm, findsOneWidget);
+        final proceed = find.descendant(
+          of: confirm,
+          matching: find.byType(FilledButton),
+        );
+        expect(proceed, findsOneWidget);
+        await tester.tap(proceed);
+        await tester.pumpAndSettle();
+        expect(finalOnly.calls['closeNow'], {'expectedEpoch': _epoch});
+      },
+    );
+  });
+
   for (final language in ['en', 'ru']) {
     testWidgets(
       'author closure date copy shows deadline and early-close time ($language)',
@@ -508,8 +609,7 @@ void main() {
       _state(canCloseNow: true, earlyCloseAt: DateTime.utc(2030, 1, 5, 9)),
     );
     expect(find.textContaining('Можно закрыть раньше после'), findsNothing);
-    await tester.tap(find.text('Завершить сейчас'));
-    await tester.pumpAndSettle();
+    await _finishNonReopenableCheck(tester);
     expect(fake.calls['closeNow'], {'expectedEpoch': _epoch});
   });
 
@@ -588,8 +688,7 @@ void main() {
       expect(find.text(pickHint), findsNothing);
       expect(find.textContaining('Можно закрыть раньше после'), findsNothing);
       expect(_button(tester, 'Завершить сейчас').onPressed, isNotNull);
-      await tester.tap(find.text('Завершить сейчас'));
-      await tester.pumpAndSettle();
+      await _finishNonReopenableCheck(tester);
       expect(fake.calls['closeNow'], {'expectedEpoch': _epoch});
     });
   });
@@ -960,7 +1059,7 @@ void main() {
           ),
           'close now': (
             state: _state(canCloseNow: true),
-            act: (t) => t.tap(find.text('Завершить сейчас')),
+            act: _finishNonReopenableCheck,
           ),
           'reopen': (
             state: _state(canReopen: true),

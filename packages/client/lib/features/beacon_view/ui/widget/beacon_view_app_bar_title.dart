@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
@@ -8,6 +9,7 @@ import 'package:tentura/features/capability/ui/widget/capability_requirement_tag
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
 import 'package:tentura/ui/util/beacon_location_actions.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
@@ -20,6 +22,7 @@ class BeaconDetailHeader extends StatelessWidget {
     required this.phaseStatus,
     this.showAuthor = false,
     this.onAuthorTap,
+    this.trailing,
     super.key,
   });
 
@@ -27,6 +30,7 @@ class BeaconDetailHeader extends StatelessWidget {
   final BeaconPhaseStatusPresentation phaseStatus;
   final bool showAuthor;
   final VoidCallback? onAuthorTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -36,24 +40,40 @@ class BeaconDetailHeader extends StatelessWidget {
     final tags = resolveCapabilityRequirementTags(beacon.needs);
     final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
     final title = beacon.title.isEmpty ? l10n.beaconViewTitle : beacon.title;
+    final status = Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: tt.iconTextGap,
+      runSpacing: tt.tightGap,
+      children: [
+        TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
+        if (beacon.statusChangedAt case final at?
+            when beacon.status == BeaconStatus.closed)
+          TenturaMetaText(
+            '${l10n.beaconOutcomeClosed} · ${timeFormatHm(at, locale: l10n.localeName)}',
+          )
+        else if (phaseStatus.slot2 case final cue?)
+          TenturaStatusText(
+            cue,
+            tone: phaseStatus.slot2Tone ?? phaseStatus.slot1Tone,
+            maxLines: null,
+          ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: tt.iconTextGap,
-          runSpacing: tt.tightGap,
-          children: [
-            TenturaStatusPill(phaseStatus.slot1, tone: phaseStatus.slot1Tone),
-            if (phaseStatus.slot2 case final cue?)
-              TenturaStatusText(
-                cue,
-                tone: phaseStatus.slot2Tone ?? phaseStatus.slot1Tone,
-                maxLines: null,
-              ),
-          ],
-        ),
+        if (trailing case final action?)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: status),
+              SizedBox(width: tt.iconTextGap),
+              action,
+            ],
+          )
+        else
+          status,
         SizedBox(height: tt.tightGap),
         Row(
           children: [

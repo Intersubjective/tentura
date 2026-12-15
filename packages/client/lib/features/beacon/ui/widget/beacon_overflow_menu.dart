@@ -23,6 +23,7 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.onActivityLog,
     this.onPreviewAsOthers,
     this.onCloseBeacon,
+    this.closeActionLabel,
     this.onCancelBeacon,
     this.onEdit,
     this.onCreateFrom,
@@ -56,6 +57,7 @@ class BeaconOverflowMenu extends StatelessWidget {
   /// Author: show the Request as people outside it see it (showcase).
   final VoidCallback? onPreviewAsOthers;
   final Future<void> Function()? onCloseBeacon;
+  final String? closeActionLabel;
   final Future<void> Function()? onCancelBeacon;
   final VoidCallback? onEdit;
   final Future<void> Function()? onCreateFrom;
@@ -155,11 +157,12 @@ class BeaconOverflowMenu extends StatelessWidget {
         l10n.beaconPreviewAsOthers,
       );
     }
-    if (onCloseBeacon != null && beacon.status == BeaconStatus.open) {
+    if (onCloseBeacon != null &&
+        (closeActionLabel != null || beacon.status == BeaconStatus.open)) {
       add(
         'close_beacon',
         Icons.lock_outline,
-        l10n.closeBeacon,
+        closeActionLabel ?? l10n.closeBeacon,
       );
     }
     if (onCancelBeacon != null && beacon.status == BeaconStatus.open) {

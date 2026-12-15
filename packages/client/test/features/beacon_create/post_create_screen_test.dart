@@ -21,6 +21,7 @@ import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/port/post_publish_port.dart';
@@ -39,6 +40,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
+import '../../support/attachment_feedback_fixtures.dart';
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/post_forward_semantics_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -111,6 +113,9 @@ class _RecordingPostPublishPort implements PostPublishPort {
 /// photo to the composer with Ctrl+V and no file picker. Successive pastes
 /// yield `photo-1.png`, `photo-2.png`, …
 class _PhotoClipboard extends Fake implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+
   int _pastes = 0;
 
   @override
@@ -183,9 +188,12 @@ class _Harness {
 Future<_Harness> _pumpPostCreate(
   WidgetTester tester, {
   Set<String> recipients = const {},
+  ClipboardImageRepository? clipboard,
+  ImageRepository? images,
+  Size size = const Size(800, 1200),
   void Function(Set<String>, Map<String, String>)? onRecipientsChanged,
 }) async {
-  tester.view.physicalSize = const Size(800, 1200);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -197,8 +205,10 @@ Future<_Harness> _pumpPostCreate(
   getIt
     ..registerSingleton<UiEffectPort>(effects)
     ..registerSingleton<ProfileCubit>(_ProfileCubit())
-    ..registerSingleton<ImageRepository>(ImageRepository())
-    ..registerSingleton<ClipboardImageRepository>(_PhotoClipboard());
+    ..registerSingleton<ImageRepository>(images ?? ImageRepository())
+    ..registerSingleton<ClipboardImageRepository>(
+      clipboard ?? _PhotoClipboard(),
+    );
 
   final write = FakeBeaconWritePort();
   final port = _RecordingPostPublishPort();
@@ -350,6 +360,83 @@ Finder get _closeControl => find.descendant(
 );
 
 void main() {
+  group('Post attachment feedback', () {
+    testWidgets(
+      'New Post explains rejected attachments and leaves them out of the draft',
+      (tester) async {
+        final copy = lookupL10n(const Locale('ru'));
+        final images = AttachmentFeedbackImages();
+        final files = AttachmentFeedbackFiles.install();
+        final messages = <AttachmentRejection, bool>{};
+        final draftUploads = <AttachmentRejection, List<String>>{};
+        for (final rejection in AttachmentRejection.values) {
+          rejection.prepare(images, files);
+          final harness = await _pumpPostCreate(
+            tester,
+            images: images,
+            size: const Size(375, 667),
+          );
+          final pick = find.text(
+            rejection.usesPhotos
+                ? copy.beaconRoomAttachPickImages
+                : copy.beaconRoomAttachPickFiles,
+          );
+          await tester.ensureVisible(pick);
+          await tester.tap(pick);
+          await _settle(tester);
+          messages[rejection] = find
+              .textContaining(rejection.message(copy), findRichText: true)
+              .evaluate()
+              .isNotEmpty;
+          draftUploads[rejection] = harness.cubit.state.postAttachments
+              .map((upload) => upload.fileName)
+              .toList();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+        }
+        expect(
+          messages.values,
+          everyElement(isTrue),
+          reason: 'missing rejection copy: $messages',
+        );
+        expect(draftUploads, {
+          for (final rejection in AttachmentRejection.values)
+            rejection: [
+              if (rejection == AttachmentRejection.capacity)
+                for (var i = 0; i < kMaxRoomMessageAttachments; i++)
+                  'photo-$i.png',
+            ],
+        });
+      },
+    );
+
+    testWidgets(
+      'New Post shows disabled Paste image with a clipboard explanation',
+      (tester) async {
+        final copy = lookupL10n(const Locale('ru'));
+        final clipboard = AttachmentFeedbackClipboard(supported: false);
+        await _pumpPostCreate(
+          tester,
+          clipboard: clipboard,
+          size: const Size(375, 667),
+        );
+        final action = find.ancestor(
+          of: find.text(copy.beaconRoomAttachPasteImage),
+          matching: find.byWidgetPredicate((widget) => widget is TextButton),
+        );
+        expect(action, findsOneWidget);
+        expect(tester.widget<TextButton>(action).onPressed, isNull);
+        final explanation = copy.beaconRoomAttachPasteImageUnsupported;
+        expect(
+          find.text(explanation).evaluate().isNotEmpty ||
+              find.byTooltip(explanation).evaluate().isNotEmpty,
+          isTrue,
+        );
+        expect(clipboard.reads, 0);
+      },
+    );
+  });
+
   testWidgets('closing returns current recipients to the map composer', (
     tester,
   ) async {

@@ -39,16 +39,26 @@ Future<RoomBodyHarnessCubit> _openDiscussion(WidgetTester tester) async {
         ),
   );
   await pumpUntilViewportDone(tester);
-  final scrollable = listScrollableState(tester);
-  scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+  // Scroll until the tail is laid out. A single jump to the lazy list's
+  // estimated extent does not necessarily put the newest message in view.
+  await tester.scrollUntilVisible(
+    _newestMessage(),
+    200,
+    scrollable: find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    ),
+  );
   await tester.pumpAndSettle();
   return cubit;
 }
 
+Finder _newestMessage() => find.byWidgetPredicate(
+  (widget) => widget is RoomMessageTile && widget.message.body == _newestBody,
+);
+
 void _expectNewestInsideViewport(WidgetTester tester) {
-  final newest = find.byWidgetPredicate(
-    (widget) => widget is RoomMessageTile && widget.message.body == _newestBody,
-  );
+  final newest = _newestMessage();
   expect(newest, findsOneWidget);
   final messageRect = tester.getRect(newest);
   final viewport = find.descendant(

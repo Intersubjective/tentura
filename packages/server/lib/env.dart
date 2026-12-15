@@ -875,17 +875,10 @@ class Env {
   /// `*.digitaloceanspaces.com` and `*.amazonaws.com`, else HTTP (local MinIO).
   final bool kS3UseSSL;
 
-  /// When non-null, object uploads send `x-amz-acl` with this value.
-  /// When null, the header is omitted (use a bucket policy for anonymous GET).
-  ///
-  /// [S3_OBJECT_ACL]: `omit`, `none`, or `false` (case-insensitive) forces omit; any other
-  /// non-empty string is sent as the ACL value (e.g. `public-read`).
-  /// If unset: `public-read` for `*.digitaloceanspaces.com` and other endpoints (anonymous
-  /// image URLs in the app). Use `omit` if your provider rejects ACL headers; then set a
-  /// Spaces/S3 bucket policy allowing `s3:GetObject` for `images/*`.
+  /// Use an owner-only ACL by default. `omit`, `none`, or `false` omit the
+  /// header for providers that enforce privacy at bucket level.
   late final String? kS3PutObjectAclValue = _putObjectAclFromEnv(
     _env['S3_OBJECT_ACL'],
-    kS3Endpoint,
   );
 
   late final kIsRemoteStorageEnabled =
@@ -1121,17 +1114,13 @@ class Env {
     return false;
   }
 
-  static String? _putObjectAclFromEnv(String? rawAcl, String endpoint) {
-    final trimmed = rawAcl?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      final lower = trimmed.toLowerCase();
-      if (lower == 'omit' || lower == 'none' || lower == 'false') {
-        return null;
-      }
-      return trimmed;
-    }
-    return 'public-read';
-  }
+  static String? _putObjectAclFromEnv(String? rawAcl) =>
+      switch (rawAcl?.trim().toLowerCase()) {
+        'omit' || 'none' || 'false' => null,
+        'bucket-owner-read' => 'bucket-owner-read',
+        'bucket-owner-full-control' => 'bucket-owner-full-control',
+        _ => 'private',
+      };
 
   // JWT
 

@@ -26,7 +26,9 @@ class AuthMiddleware {
   /// Extract and verify bearer JWT.
   /// If ok, save it in request.context[kContextJwtKey]
   ///
-  Middleware get verifyBearerJwt =>
+  Middleware get verifyBearerJwt => requireBearerJwt();
+
+  Middleware requireBearerJwt({String body = 'Unauthorized'}) =>
       (innerHandler) => (request) async {
         if (request.headers.containsKey(kHeaderAuthorization)) {
           final JwtEntity jwt;
@@ -36,18 +38,18 @@ class AuthMiddleware {
             );
           } catch (e) {
             _log.warning('JWT verification failed', e);
-            return Response.unauthorized(null);
+            return Response.unauthorized(body);
           }
           // A signed JWT whose session or credential was revoked must not
           // reach bearer-only routes (it could mint a new session).
           if (!await _authCase.isAccessJwtActive(jwt)) {
-            return Response.unauthorized(null);
+            return Response.unauthorized(body);
           }
           return await innerHandler(
             request.change(context: {kContextJwtKey: jwt}),
           );
         }
-        return Response.unauthorized(null);
+        return Response.unauthorized(body);
       };
 
   /// Optional auth: no Bearer continues anonymous. Invalid/expired Bearer

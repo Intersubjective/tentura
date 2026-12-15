@@ -314,7 +314,10 @@ class _PresenceCubit extends Mock implements PresenceCubit {
   Stream<Map<String, UserPresenceStatus>> get stream => const Stream.empty();
 }
 
-class _Clipboard extends Fake implements ClipboardImageRepository {}
+class _Clipboard extends Fake implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+}
 
 /// Only the navigation host is substituted. The destination is the production
 /// composer, which loads its content over HTTP through BeaconRepository.

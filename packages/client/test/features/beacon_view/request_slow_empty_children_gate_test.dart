@@ -96,8 +96,11 @@ void main() {
             final frame = (
               gate: firstLoadGateOverlayCount(),
               bodies: find.byType(BeaconNowSurface).evaluate().length,
-              headers: find.text('Child requests').evaluate().length,
-              empty: find.text('No child requests yet').evaluate().length,
+              headers: find
+                  .textContaining(RegExp(r'^Child requests(?: · none yet)?$'))
+                  .evaluate()
+                  .length,
+              empty: find.text('Child requests · none yet').evaluate().length,
               childTitles: find.text('Bring folding chairs').evaluate().length,
               innerSpinners: _childSpinners(),
               completed: completedGroups.length,
@@ -236,7 +239,7 @@ void main() {
                   'state after every child-group read has completed',
             );
             expect(
-              find.text('No child requests yet'),
+              find.text('Child requests · none yet'),
               hasChildren ? findsNothing : findsOneWidget,
             );
             expect(

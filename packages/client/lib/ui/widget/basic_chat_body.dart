@@ -19,6 +19,7 @@ import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/domain/entity/room_message_attachment.dart';
 import 'package:tentura/domain/entity/room_message_hierarchy_payload.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
+import 'package:tentura/features/beacon_threads/domain/use_case/room_send_outbox.dart';
 import 'package:tentura/features/beacon_threads/ui/util/room_reply_excerpt.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/mention_suggestions_overlay.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/mention_text_controller.dart';
@@ -39,6 +40,20 @@ import 'package:tentura/ui/widget/pending_attachments.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+
+/// Projection of the session outbox and the room actions exposed to the composer.
+typedef RoomComposerSends = ({
+  RoomOutboxView view,
+  Future<bool>? Function(
+    String,
+    List<RoomPendingUpload>,
+    List<CommittedMention>,
+  )
+  submit,
+  ValueChanged<String> retry,
+  ValueChanged<String> cancel,
+  ValueChanged<String> restored,
+});
 
 /// True when [message] is a `childCreated` notice whose promotion source is
 /// already in [loadedMessageIds] — the source bubble owns the preview card.
@@ -104,6 +119,7 @@ class BasicChatBody extends StatefulWidget {
     this.composerSendEnabled = true,
     this.composerSendFailedOffline = false,
     this.composerSendUnconfirmed = false,
+    this.composerSends,
     this.onComposerContentChanged,
     this.onComposerTextChanged,
     this.aboveComposer,
@@ -276,6 +292,8 @@ class BasicChatBody extends StatefulWidget {
 
   /// The last send timed out unconfirmed (#654): «Not confirmed» with Retry.
   final bool composerSendUnconfirmed;
+
+  final RoomComposerSends? composerSends;
 
   /// Reports whether the composer holds text or an attachment, on change.
   final ValueChanged<bool>? onComposerContentChanged;
@@ -961,6 +979,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
                         sendEnabled: widget.composerSendEnabled,
                         sendFailedOffline: widget.composerSendFailedOffline,
                         sendUnconfirmed: widget.composerSendUnconfirmed,
+                        sends: widget.composerSends,
                         onContentChanged: widget.onComposerContentChanged,
                         onTextChanged: widget.onComposerTextChanged,
                         replyTarget: widget.replyTarget,
@@ -1000,6 +1019,7 @@ class BeaconRoomComposer extends StatefulWidget {
     this.sendEnabled = true,
     this.sendFailedOffline = false,
     this.sendUnconfirmed = false,
+    this.sends,
     this.onContentChanged,
     this.onTextChanged,
     this.replyTarget,
@@ -1055,6 +1075,8 @@ class BeaconRoomComposer extends StatefulWidget {
   /// Shown as «Not confirmed» with Retry, like [sendFailedOffline]; the host
   /// retries with the same idempotency key.
   final bool sendUnconfirmed;
+
+  final RoomComposerSends? sends;
 
   /// Called when the composer starts or stops holding text or an attachment.
   final ValueChanged<bool>? onContentChanged;
@@ -1157,6 +1179,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       TestIds.roomEmojiSuggestionPrefix,
     ]);
     _maybeApplyPrefill();
+    _maybeRestoreSend();
   }
 
   int _appliedPrefillSeq = 0;
@@ -1316,6 +1339,31 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       requestComposerFocus();
     }
     _maybeApplyPrefill();
+    _maybeRestoreSend();
+  }
+
+  void _maybeRestoreSend() {
+    final restore = widget.sends?.view.restore;
+    if (restore == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          widget.sends?.view.restore?.key != restore.key ||
+          _text.text.isNotEmpty ||
+          pendingUploads.isNotEmpty) {
+        return;
+      }
+      _restoreSend(restore);
+    });
+  }
+
+  void _restoreSend(RoomSend restore) {
+    final body = restore.message.body;
+    _text.value = TextEditingValue(
+      text: body,
+      selection: TextSelection.collapsed(offset: body.length),
+    );
+    restore.uploads.forEach(addPendingUpload);
+    widget.sends?.restored(restore.key);
   }
 
   void _onTextChanged() {
@@ -1330,6 +1378,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     _reportContent();
     widget.onTextChanged?.call(_text.text);
     _scheduleOverlaySync();
+    if (!hasText) _maybeRestoreSend();
   }
 
   void _reportContent() {
@@ -1561,7 +1610,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
   }
 
   Future<void> _submit() async {
-    if (widget.readOnlyHint != null || _submitting || !widget.sendEnabled) {
+    if (!_composerCanSend) {
       return;
     }
     final body = _text.text;
@@ -1571,35 +1620,37 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
         widget.pendingQuotedFact == null) {
       return;
     }
+    final mentions = _text.committedMentions;
+    if (widget.sends case final sends?) {
+      final delivery = sends.submit(body, uploads, mentions);
+      if (delivery == null) return;
+      // The outbox owns this snapshot. A completion cannot erase a later edit.
+      _clearSubmittedDraft();
+      await delivery;
+      return;
+    }
     setState(() => _submitting = true);
     try {
       final sent =
-          await (widget.onSendWithMentions?.call(
-                body,
-                uploads,
-                _text.committedMentions,
-              ) ??
+          await (widget.onSendWithMentions?.call(body, uploads, mentions) ??
               widget.onSend(body, uploads));
-      if (!mounted) {
-        return;
-      }
+      if (!mounted) return;
       if (!sent) {
         _unsentText = body;
         return;
       }
-      _unsentText = null;
-      _removeOverlay();
-      _text.clear();
-      clearPendingUploads();
-      // The field is disabled while sending, which drops its focus; restore
-      // it once re-enabled so type → send → type works without a click.
-      requestComposerFocus();
-    } on Object catch (_) {
+      _clearSubmittedDraft();
     } finally {
-      if (mounted) {
-        setState(() => _submitting = false);
-      }
+      if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  void _clearSubmittedDraft() {
+    _unsentText = null;
+    _removeOverlay();
+    _text.clear();
+    clearPendingUploads();
+    requestComposerFocus();
   }
 
   /// Requests composer focus after the next frame, once the field is enabled
@@ -1682,12 +1733,18 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
 
   Widget _pasteImageButton(L10n l10n, ThemeData theme, bool busy) {
     final readOnly = widget.readOnlyHint != null;
-    final enabled = !busy && !readOnly && remainingAttachmentSlots > 0;
+    final supported = supportsImagePaste;
+    final explanation = supported
+        ? null
+        : l10n.beaconRoomAttachPasteImageUnsupported;
+    final enabled =
+        supported && !busy && !readOnly && remainingAttachmentSlots > 0;
     final onPressed = enabled ? () => unawaited(pasteImageAttachment()) : null;
     // One node with name, tap and identifier: a wrapper that only added
     // `button` showed a second button around this one (#723).
-    return OneNodeButton(
+    final button = OneNodeButton(
       identifier: TestIds.roomMessagePaste,
+      hint: explanation,
       enabled: enabled,
       label: l10n.beaconRoomAttachPasteImage,
       onTap: onPressed,
@@ -1701,6 +1758,13 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
         ),
       ),
     );
+    return explanation == null
+        ? button
+        : Tooltip(
+            message: explanation,
+            excludeFromSemantics: true,
+            child: button,
+          );
   }
 
   Widget _attachMenuButton(L10n l10n, ThemeData theme, bool busy) {
@@ -1793,7 +1857,11 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     final showAttach =
         widget.enableAttachments && !readOnly && !(isCompact && _hasText);
     final onSend = _composerCanSend ? () => unawaited(_submit()) : null;
+    final sends = widget.sends;
+    final pending = sends?.view;
+    final failed = pending?.failures.firstOrNull;
     final showUnsent =
+        sends == null &&
         (widget.sendFailedOffline || widget.sendUnconfirmed) &&
         !readOnly &&
         _unsentText != null &&
@@ -1803,6 +1871,42 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (sends != null && pending != null && pending.uploading)
+          Padding(
+            padding: EdgeInsets.only(bottom: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              message: l10n.beaconRoomSendUploading,
+              actionLabel: l10n.buttonCancel,
+              onAction: switch (pending.cancelKey) {
+                final key? => () => sends.cancel(key),
+                null => null,
+              },
+              child: const LinearProgressIndicator(),
+            ),
+          ),
+        if (sends != null &&
+            failed != null &&
+            failed.reason != RoomSendFailure.readOnly)
+          Padding(
+            padding: EdgeInsets.only(bottom: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              tone: failed.reason == RoomSendFailure.offline
+                  ? TenturaTone.warn
+                  : TenturaTone.neutral,
+              icon: failed.reason == RoomSendFailure.offline
+                  ? Icons.cloud_off_outlined
+                  : Icons.sync_problem_outlined,
+              message: switch (failed.reason) {
+                RoomSendFailure.offline => l10n.beaconRoomSendFailedOffline,
+                RoomSendFailure.unconfirmed => l10n.beaconRoomSendUnconfirmed,
+                RoomSendFailure.attachments =>
+                  l10n.beaconRoomSendAttachmentsIncomplete,
+                _ => l10n.beaconRoomSendFailed,
+              },
+              actionLabel: l10n.beaconRoomSendRetry,
+              onAction: readOnly ? null : () => sends.retry(failed.send.key),
+            ),
+          ),
         // Keep the reason and Retry above the field that still holds the text.
         if (showUnsent)
           Padding(
@@ -1964,6 +2068,16 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
             ),
           ],
         ),
+        if (pending?.failures.any(
+              (failure) => failure.reason == RoomSendFailure.readOnly,
+            ) ??
+            false)
+          Padding(
+            padding: EdgeInsets.only(top: context.tt.rowGap),
+            child: TenturaNotice.inset(
+              message: l10n.beaconRoomMessageReadOnlyHint,
+            ),
+          ),
       ],
     );
   }

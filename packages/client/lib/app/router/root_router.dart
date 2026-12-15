@@ -1,7 +1,12 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/widgets.dart' show BuildContext, UniqueKey;
+import 'package:flutter/widgets.dart'
+    show
+        BuildContext,
+        RouteInformation,
+        RouteInformationReportingType,
+        UniqueKey;
 import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
@@ -598,6 +603,22 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   ];
 
   FutureOr<DeepLink> deepLinkBuilder(PlatformDeepLink deepLink) {
+    // Platform history can remove an editor without invoking PopScope.
+    final pending = _saveBeforeDraftRouteLeave(deepLink.uri);
+    if (pending == null) return _resolveDeepLink(deepLink);
+    return pending.then((canLeave) {
+      if (canLeave) return _resolveDeepLink(deepLink);
+      // Back already moved the browser to the destination. Push the editor
+      // URL again without touching the widget stack or replacing the Back target.
+      routeInfoProvider().routerReportsNewRouteInformation(
+        RouteInformation(uri: urlState.uri, state: urlState.pathState),
+        type: RouteInformationReportingType.navigate,
+      );
+      return DeepLink.none;
+    });
+  }
+
+  DeepLink _resolveDeepLink(PlatformDeepLink deepLink) {
     _logger.info('DeepLinkBuilder: ${deepLink.uri}');
     final transformed = _transformDeepLink(deepLink.uri);
     final browseStack = buildBrowseDeepLinkStack(transformed);
@@ -647,25 +668,23 @@ class RootRouter extends RootStackRouter implements AppNavigator {
         route.params.optString('id') == detail.rawPathParams['id'],
   );
 
-  Future<Uri> deepLinkTransformer(Uri uri) {
-    final from = Uri.tryParse(currentUrl);
+  Future<Uri> deepLinkTransformer(Uri uri) =>
+      SynchronousFuture(_transformDeepLink(uri));
+
+  Future<bool>? _saveBeforeDraftRouteLeave(Uri destination) {
+    final from = urlState.uri;
     if (kIsWeb &&
-        from != null &&
         (from.path == kPathBeaconNew || from.path == kPathPostNew) &&
-        (from.path != uri.path ||
+        (from.path != destination.path ||
             from.queryParameters[kQueryBeaconDraftId] !=
-                uri.queryParameters[kQueryBeaconDraftId]) &&
+                destination.queryParameters[kQueryBeaconDraftId]) &&
         GetIt.I.isRegistered<UnsavedChangesGuardPort>()) {
       if (GetIt.I<UnsavedChangesGuardPort>()
           case final DraftRouteLeaveGuard guard) {
-        // Platform history can remove an editor without invoking PopScope.
-        final pending = guard.saveBeforeDraftRouteLeave();
-        if (pending != null) {
-          return pending.then((_) => _transformDeepLink(uri));
-        }
+        return guard.saveBeforeDraftRouteLeave();
       }
     }
-    return SynchronousFuture(_transformDeepLink(uri));
+    return null;
   }
 
   Uri _transformDeepLink(Uri link) {

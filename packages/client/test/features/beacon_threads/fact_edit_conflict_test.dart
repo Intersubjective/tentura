@@ -12,6 +12,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/image_repository.dart';
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
@@ -303,14 +304,12 @@ void main() {
       final pending = find.text('+1');
       expect(pending, findsOneWidget);
 
-      Finder photo(String id) => find.byWidgetPredicate(
-        (w) =>
-            w is Image &&
-            w.image ==
-                NetworkImage(
-                  serverImageUrl(authorId: _photoAuthor, imageId: id),
-                ),
-      );
+      Finder photo(String id) => find.byWidgetPredicate((widget) {
+        final provider = widget is Image ? widget.image : null;
+        return provider is UploadedImageProvider &&
+            provider.uri ==
+                Uri.parse(serverImageUrl(authorId: _photoAuthor, imageId: id));
+      });
       final current = photo(currentId);
       final retained = photo(retainedId);
       expect(current, findsOneWidget);

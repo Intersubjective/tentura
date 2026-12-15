@@ -579,9 +579,10 @@ class RoomMessageTile extends StatelessWidget {
     if (a == null || b == null) return true;
     if (a.authorId != b.authorId) return true;
     if (_isLinkedCoordSemantic(a) || _isLinkedCoordSemantic(b)) return true;
-    final delta = b.createdAt.difference(a.createdAt).inSeconds;
-    if (delta < 0 || delta >= 900) return true;
-    return false;
+    final delta = b.createdAt.difference(a.createdAt);
+    return delta.isNegative ||
+        delta >= const Duration(minutes: 5) ||
+        !isSameLocalDay(a.createdAt, b.createdAt);
   }
 
   String _semanticShortLabel(L10n l10n, int? marker) => switch (marker) {
@@ -787,7 +788,7 @@ class RoomMessageTile extends StatelessWidget {
         childBeaconId != null || _groupBreak(message, nextMessage);
 
     final topPad = isGroupStart ? tt.bubbleRowTop : 0.0;
-    final bottomPad = tt.tightGap;
+    final bottomPad = isGroupEnd ? tt.tightGap : TenturaSpacing.tight;
     final showCoordinationFooter =
         !hideCoordinationLifecycleFooter && showCoordinationItemFooter(message);
     final showMarkDone = showMarkDoneFooter(message);
@@ -1397,6 +1398,7 @@ class RoomMessageTile extends StatelessWidget {
     }
     final bodyStyle = ShowMoreText.buildTextStyle(context).copyWith(
       height: theme.textTheme.bodyMedium?.height,
+      color: isMine ? scheme.onPrimaryContainer : tt.text,
     );
     TextStyle? explicitMentionStyle(String userId) =>
         roomMessageMentionTextStyle(
@@ -1474,7 +1476,7 @@ class RoomMessageTile extends StatelessWidget {
                 textAlign: TextAlign.start,
                 style: SelfUserHighlight.nameStyle(
                   theme,
-                  theme.textTheme.labelMedium,
+                  TenturaText.labelMedium(tt.textMuted),
                   isSelf,
                 ),
               );
@@ -1584,7 +1586,14 @@ class RoomMessageTile extends StatelessWidget {
           ),
         if (display.isNotEmpty)
           Padding(
-            padding: EdgeInsets.only(top: tt.rowGap / 2),
+            padding: EdgeInsets.only(
+              top:
+                  showNameHeader ||
+                      message.isReply ||
+                      message.quotedFact != null
+                  ? tt.tightGap
+                  : 0,
+            ),
             // Links in the text are Tab stops that open on Enter (#617).
             child: RoomMessageLinkFocus(
               text: display,
@@ -1616,6 +1625,7 @@ class RoomMessageTile extends StatelessWidget {
                             explicitSpans: explicitMentionSpans,
                             explicitMentionStyle: explicitMentionStyle,
                           ),
+                          style: bodyStyle,
                           textAlign: TextAlign.start,
                         ),
                       );
@@ -1677,7 +1687,6 @@ class RoomMessageTile extends StatelessWidget {
     Widget bubbleShell({
       required Widget child,
       required Color background,
-      required Color borderColor,
       required bool attachPrev,
       required bool attachNext,
     }) => Material(
@@ -1687,11 +1696,10 @@ class RoomMessageTile extends StatelessWidget {
         topRight: attachPrev ? tt.bubbleRadiusSmall : tt.bubbleRadiusLarge,
         bottomLeft: attachNext ? tt.bubbleRadiusSmall : tt.bubbleRadiusLarge,
         bottomRight: attachNext ? tt.bubbleRadiusSmall : tt.bubbleRadiusLarge,
-        side: BorderSide(color: borderColor),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: tt.cardPadding,
+        padding: TenturaSpacing.chatBubblePadding,
         child: child,
       ),
     );
@@ -1725,11 +1733,7 @@ class RoomMessageTile extends StatelessWidget {
       pickReactionCb = (emoji) => unawaited(toggleReaction(message.id, emoji));
     }
 
-    // Same shape language in both modes (UI review #204): outgoing is a
-    // solid brand container with no outline; incoming is the card surface
-    // with the card border so it separates from the scaffold.
-    final bubbleBg = isMine ? scheme.primaryContainer : tt.surface;
-    final bubbleBorder = isMine ? scheme.primaryContainer : tt.border;
+    final bubbleBg = isMine ? scheme.primaryContainer : tt.card;
 
     final replyQuoteFields = message.isReply
         ? roomReplyQuoteFields(
@@ -1756,12 +1760,8 @@ class RoomMessageTile extends StatelessWidget {
         valueListenable: listenable,
         builder: (context, highlightedId, child) {
           final active = highlightedId == message.id;
-          final disableAnimations = MediaQuery.disableAnimationsOf(context);
-          return AnimatedContainer(
-            duration: disableAnimations
-                ? Duration.zero
-                : const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
+          return DecoratedBox(
+            position: DecorationPosition.foreground,
             decoration: active
                 ? ShapeDecoration(
                     shape: RoomMessageBubbleShape(
@@ -1778,13 +1778,12 @@ class RoomMessageTile extends StatelessWidget {
                           ? tt.bubbleRadiusLarge
                           : tt.bubbleRadiusSmall,
                       side: BorderSide(
-                        color: tt.attentionHighlight,
-                        width: 2,
+                        color: scheme.primary,
+                        width: TenturaSpacing.focusRing,
                       ),
                     ),
-                    color: tt.attentionHighlight.withValues(alpha: 0.08),
                   )
-                : null,
+                : const BoxDecoration(),
             child: child,
           );
         },
@@ -1795,7 +1794,6 @@ class RoomMessageTile extends StatelessWidget {
     final bubbleChild = wrapBubbleHighlight(
       bubbleShell(
         background: bubbleBg,
-        borderColor: bubbleBorder,
         attachPrev: !isGroupStart,
         attachNext: !isGroupEnd,
         child: coreColumn(
@@ -1816,26 +1814,26 @@ class RoomMessageTile extends StatelessWidget {
 
     final measuredBubble = LayoutBuilder(
       builder: (context, constraints) {
-        final proportionalCap =
-            constraints.maxWidth * kRoomMessageBubbleMaxWidthFraction;
-        final readableCap = switch (windowClassForWidth(constraints.maxWidth)) {
-          WindowClass.compact => proportionalCap,
-          WindowClass.regular =>
-            proportionalCap < 520 ? proportionalCap : 520.0,
-          WindowClass.expanded =>
-            proportionalCap < 640 ? proportionalCap : 640.0,
-        };
-        final mediaCap = readableCap < tt.mediaMaxWidth
-            ? readableCap
-            : tt.mediaMaxWidth;
-        final contentCap = shouldHug
-            ? needsFullWidthCard
-                  ? constraints.maxWidth
-                  : hasMediaOrPoll
-                  ? mediaCap
-                  : readableCap
-            : constraints.maxWidth;
-        final cardPaddingH = tt.cardPadding.horizontal;
+        final actionWidth = actionsCb == null
+            ? 0.0
+            : kMinInteractiveDimension + TenturaSpacing.chatActionGap;
+        final available = math.max<double>(
+          0,
+          constraints.maxWidth - actionWidth,
+        );
+        final cardPaddingH = TenturaSpacing.chatBubblePadding.horizontal;
+        final compact =
+            windowClassForWidth(MediaQuery.sizeOf(context).width) ==
+            WindowClass.compact;
+        final readableCap = compact
+            ? available * kRoomMessageBubbleMaxWidthFraction
+            : math.min(available, TenturaSpacing.chatBubbleMaxWidth);
+        final outerCap = needsFullWidthCard || !shouldHug
+            ? available
+            : hasMediaOrPoll
+            ? math.min(available, tt.mediaMaxWidth)
+            : readableCap;
+        final contentCap = math.max<double>(0, outerCap - cardPaddingH);
 
         double? tightTextWidth;
         if (shouldHug) {
@@ -2074,29 +2072,27 @@ class RoomMessageTile extends StatelessWidget {
           }
         }
 
-        var hugContentCap = contentCap;
-        if (shouldHug &&
-            tightTextWidth != null &&
-            tightTextWidth > hugContentCap) {
-          hugContentCap = tightTextWidth.clamp(0, constraints.maxWidth);
-        }
-
         final bubbleWidth = measureBubble(
-          contentMaxWidth: hugContentCap,
+          contentMaxWidth: contentCap,
           cardPaddingH: cardPaddingH,
           tightTextWidth: shouldHug ? tightTextWidth : null,
           hasMediaOrPoll: hasMediaOrPoll,
           mediaContentWidth: mediaContentWidth,
           bubbleMinWidth: tt.bubbleMinWidth,
-        ).innerWidth;
+        ).innerWidth.clamp(0, outerCap).toDouble();
 
         return Align(
-          alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+          alignment: isMine
+              ? AlignmentDirectional.centerEnd
+              : AlignmentDirectional.centerStart,
           child: SizedBox(
-            width: bubbleWidth,
+            width: bubbleWidth + actionWidth,
             child: _MessageBubbleInteraction(
               isMine: isMine,
               onActions: actionsCb,
+              actionsLabel: l10n.roomMessageActionsFor(
+                message.author.shownNameOr(l10n.beaconRoomUnknownParticipant),
+              ),
               onReply: replyCb,
               onOpenItem: openItemCb,
               onQuickReact: quickReactCb,
@@ -2125,7 +2121,7 @@ class RoomMessageTile extends StatelessWidget {
             children: [
               Expanded(
                 child: Align(
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: measuredBubble,
                 ),
               ),
@@ -2184,7 +2180,7 @@ class RoomMessageTile extends StatelessWidget {
         BeaconChildPromotionFooter(childBeaconId: childBeaconId),
     ];
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         isMine ? tt.bubbleFarGutter : tt.screenHPadding,
         topPad,
         tt.screenHPadding,
@@ -2980,6 +2976,7 @@ class _MessageBubbleInteraction extends StatefulWidget {
     required this.child,
     required this.isMine,
     required this.onActions,
+    required this.actionsLabel,
     required this.onOpenItem,
     required this.onQuickReact,
     required this.onPickReaction,
@@ -2992,6 +2989,7 @@ class _MessageBubbleInteraction extends StatefulWidget {
   final bool isMine;
   final double toolbarClearanceBelow;
   final VoidCallback? onActions;
+  final String actionsLabel;
 
   final VoidCallback? onReply;
   final VoidCallback? onOpenItem;
@@ -3122,7 +3120,9 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
   /// Leaving the bubble for the toolbar delivers the bubble's exit and the
   /// toolbar's hover in the same pointer event, so the toolbar stays up.
   void _syncToolbar() {
-    if (!mounted) return;
+    if (!mounted || (widget.onReply == null && widget.onPickReaction == null)) {
+      return;
+    }
     final show = _hovering || _hoveringToolbar || _pickerOpen;
     if (show == _toolbarController.isShowing) return;
     final binding = SchedulerBinding.instance;
@@ -3280,27 +3280,11 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
       return content;
     }
 
-    // Read in build (not in the overlay's layout callback) to keep the
-    // dependency on the enclosing scroll view a normal one.
     final scrollable = Scrollable.maybeOf(context);
-
-    // MouseRegion hover fires only for pointer devices, so the toolbar never
-    // appears on touch (where tap / long-press / double-tap already cover it).
-    // The portal's child is an empty box laid exactly over the bubble (so
-    // childPaintTransform/childSize still describe the bubble rect) rather
-    // than the bubble itself: wrapping the bubble would add a semantics node
-    // and change how its labels merge. The toolbar is laid out and hit-tested
-    // by the Overlay, so the IgnorePointer only affects the placeholder.
-    return MouseRegion(
-      onEnter: (_) {
-        _hovering = true;
-        _syncToolbar();
-      },
-      onExit: (_) {
-        _hovering = false;
-        _syncToolbar();
-      },
-      child: Stack(
+    // Keep the reaction/reply overlay anchored to the bubble, not the docked
+    // actions button. The button itself participates in row hit-testing.
+    if (onPickReaction != null || onReply != null) {
+      content = Stack(
         clipBehavior: Clip.none,
         children: [
           content,
@@ -3343,7 +3327,6 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
                             _pickerOpen = open;
                             _syncToolbar();
                           },
-                          onMore: onActions,
                         ),
                       ),
                     ),
@@ -3354,7 +3337,57 @@ class _MessageBubbleInteractionState extends State<_MessageBubbleInteraction>
             ),
           ),
         ],
-      ),
+      );
+    }
+
+    final showActions =
+        !tenturaDesktopSelectionEnabledFor(Theme.of(context)) ||
+        _hovering ||
+        _focusNode.hasFocus;
+    return MouseRegion(
+      onEnter: (_) {
+        setState(() => _hovering = true);
+        _syncToolbar();
+      },
+      onExit: (_) {
+        setState(() => _hovering = false);
+        _syncToolbar();
+      },
+      child: onActions == null
+          ? content
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(child: content),
+                const SizedBox(width: TenturaSpacing.chatActionGap),
+                SizedBox.square(
+                  dimension: kMinInteractiveDimension,
+                  child: showActions
+                      ? Tooltip(
+                          message: widget.actionsLabel,
+                          excludeFromSemantics: true,
+                          child: Semantics(
+                            container: true,
+                            button: true,
+                            label: widget.actionsLabel,
+                            onTap: onActions,
+                            excludeSemantics: true,
+                            child: ExcludeFocus(
+                              child: IconButton(
+                                icon: Icon(
+                                  Icons.more_vert,
+                                  size: 18,
+                                  color: context.tt.icon,
+                                ),
+                                onPressed: onActions,
+                              ),
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+              ],
+            ),
     );
   }
 }
@@ -3431,14 +3464,13 @@ class HoverToolbarLayout extends SingleChildLayoutDelegate {
       clearanceBelowBubble != oldDelegate.clearanceBelowBubble;
 }
 
-/// Desktop hover toolbar: reply + reaction picker + more, mirroring
+/// Desktop hover toolbar: reply and reaction picker, mirroring
 /// Slack/Discord chat rows.
 class _HoverActionToolbar extends StatelessWidget {
   const _HoverActionToolbar({
     required this.onPickReaction,
     required this.selectedReactions,
     required this.onPickerOpenChanged,
-    required this.onMore,
     this.onReply,
   });
 
@@ -3458,7 +3490,6 @@ class _HoverActionToolbar extends StatelessWidget {
   final ValueChanged<String>? onPickReaction;
   final Set<String> selectedReactions;
   final ValueChanged<bool> onPickerOpenChanged;
-  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -3511,14 +3542,6 @@ class _HoverActionToolbar extends StatelessWidget {
                 onPressed: () =>
                     controller.isOpen ? controller.close() : controller.open(),
               ),
-            ),
-          if (onMore != null)
-            IconButton(
-              style: _targetStyle,
-              iconSize: 18,
-              tooltip: l10n.beaconRoomMessageActionsTitle,
-              icon: const Icon(Icons.more_horiz),
-              onPressed: onMore,
             ),
         ],
       ),

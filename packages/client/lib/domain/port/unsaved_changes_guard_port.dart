@@ -9,8 +9,10 @@ abstract class UnsavedChangesGuardPort {
 
 /// Draft editors can save before a browser history transition removes them.
 abstract interface class DraftRouteLeaveGuard {
-  void setDraftRouteSave(Object owner, Future<void> Function()? save);
+  /// [save] returns true if the editor has no unsaved edits after flushing.
+  void setDraftRouteSave(Object owner, Future<bool> Function()? save);
 
   /// Null when the transition has no pending draft write to wait for.
-  Future<void>? saveBeforeDraftRouteLeave();
+  /// Otherwise resolves to whether the draft editors are clean after saving.
+  Future<bool>? saveBeforeDraftRouteLeave();
 }

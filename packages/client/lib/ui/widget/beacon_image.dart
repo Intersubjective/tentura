@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:blurhash_shader/blurhash_shader.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 
@@ -71,7 +72,7 @@ class BeaconImage extends StatelessWidget {
   /// The provider for an image URL; tests swap it.
   final ImageProvider Function(String url) imageProviderFor;
 
-  static ImageProvider _networkProvider(String url) => NetworkImage(url);
+  static ImageProvider _networkProvider(String url) => serverImageProvider(url);
 
   @override
   Widget build(BuildContext context) {

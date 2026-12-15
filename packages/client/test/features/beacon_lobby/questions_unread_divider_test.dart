@@ -252,6 +252,24 @@ void main() {
               home: Scaffold(body: TenturaResponsiveScope(child: child)),
             ),
           );
+          void expectAttentionTotal() {
+            final badge = find.byType(TenturaCountBadge);
+            expect(badge, findsOneWidget);
+            expect(
+              find.descendant(of: badge, matching: find.text('3')),
+              findsOneWidget,
+            );
+            final chrome = tester.widget<DecoratedBox>(
+              find
+                  .descendant(of: badge, matching: find.byType(DecoratedBox))
+                  .first,
+            );
+            expect(
+              (chrome.decoration as BoxDecoration).color,
+              tester.element(badge).tt.attentionCounter,
+            );
+          }
+
           await tester.pumpWidget(
             app(
               const BeaconLobbyEntryRow(
@@ -261,7 +279,8 @@ void main() {
             ),
           );
           await _frames(tester);
-          expect(find.text('1 new'), findsOneWidget);
+          expectAttentionTotal();
+          expect((await lobbyCase.access(_beaconId)).unreadCount, 1);
 
           final lobby = BeaconLobbyCubit(
             lobbyCase,
@@ -291,7 +310,7 @@ void main() {
           });
           // Recreated alongside the new chat cubit, so agreement is checked
           // after reconstruction as well as before opening Questions.
-          expect(find.text('1 new'), findsOneWidget);
+          expectAttentionTotal();
           expect(find.byType(RoomMessageTile), findsNWidgets(3));
           expect(find.byType(RoomUnreadDivider), findsOneWidget);
           final divider = find.byType(RoomUnreadDivider);
@@ -317,7 +336,8 @@ void main() {
               belowReadQuestions: true,
               aboveNewQuestion: true,
             ),
-            reason: 'Overview shows 1 new: mark only Bob’s third question.',
+            reason:
+                'The access probe reports one unread: mark only Bob’s third question.',
           );
           expect(find.text('Unread · 1'), findsOneWidget);
         },

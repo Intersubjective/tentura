@@ -4,6 +4,7 @@ import 'package:blurhash_shader/blurhash_shader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -165,8 +166,8 @@ class _TenturaFullscreenImageViewerState
               onPageChanged: (index) => setState(() => _currentIndex = index),
               itemBuilder: (_, index) {
                 final image = images[index];
-                final networkImage = Image.network(
-                  image.url,
+                final networkImage = Image(
+                  image: serverImageProvider(image.url),
                   fit: BoxFit.contain,
                   errorBuilder: (_, _, _) => Center(
                     child: Icon(
@@ -181,7 +182,7 @@ class _TenturaFullscreenImageViewerState
                       child: TenturaCircularProgress(
                         value: progress.expectedTotalBytes != null
                             ? progress.cumulativeBytesLoaded /
-                                progress.expectedTotalBytes!
+                                  progress.expectedTotalBytes!
                             : null,
                         color: chromeMuted,
                       ),
@@ -194,8 +195,7 @@ class _TenturaFullscreenImageViewerState
                 );
 
                 final tc = _controllerFor(index);
-                final zoomed =
-                    tc.value.getMaxScaleOnAxis() > _kZoomThreshold;
+                final zoomed = tc.value.getMaxScaleOnAxis() > _kZoomThreshold;
 
                 return InteractiveViewer(
                   transformationController: tc,

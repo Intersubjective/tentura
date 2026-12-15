@@ -11,7 +11,7 @@ import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_post.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_beacon_room.dart';
 import 'package:tentura_server/consts.dart'
-    show kAvatarPlaceholderUrl, kImageExt, kImageServer, kImagesPath;
+    show kAvatarPlaceholderUrl, kImageExt, kPathImageDownload;
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/beacon_repository.dart';
@@ -48,7 +48,7 @@ const _post = 'BsumMembers01';
 const _avatar = '00112233-4455-6677-8899-aabbccddeeff';
 
 String _avatarFor(String id) => id == _writer
-    ? '$kImageServer/$kImagesPath/$_writer/$_avatar.$kImageExt'
+    ? '$kPathImageDownload/$_writer/$_avatar.$kImageExt'
     : kAvatarPlaceholderUrl;
 const _members = [_bob, _seen, _inviter, _writer, _idle];
 

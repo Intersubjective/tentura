@@ -2,7 +2,7 @@ import 'package:drift_postgres/drift_postgres.dart' show UuidValue;
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 
-import 'package:tentura_server/consts.dart' show kImageExt, kImagesPath;
+import 'package:tentura_server/domain/util/image_object_key.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 import 'package:tentura_server/domain/port/image_object_gc_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
@@ -42,7 +42,7 @@ ON CONFLICT (image_id) DO NOTHING
     required String imageId,
     required String authorId,
   }) => _remoteStorageService.removeObject(
-    '$kImagesPath/$authorId/$imageId.$kImageExt',
+    imageObjectKey(authorId, imageId),
   );
 
   @override

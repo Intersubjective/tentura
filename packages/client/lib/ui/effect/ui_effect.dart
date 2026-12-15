@@ -45,7 +45,8 @@ final class ShowMessage extends UiEffect {
 }
 
 final class ShowError extends UiEffect {
-  const ShowError(this.error);
+  const ShowError(this.error, {this.onRetry});
 
   final Object error;
+  final void Function()? onRetry;
 }

@@ -344,7 +344,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
     final withdrawn = state.helpOffers
         .where(
           (c) =>
-              _offerEndKind(c) == HelpOfferEndKind.withdrew &&
+              c.endKind == HelpOfferEndKind.withdrew &&
               assignedUserIds.add(c.user.id),
         )
         .toList(growable: false);
@@ -352,14 +352,14 @@ class BeaconPeopleTabBody extends StatelessWidget {
     // is not still "withdrew" (#396).
     final liveOfferUserIds = {
       for (final c in state.helpOffers)
-        if (_offerEndKind(c) == HelpOfferEndKind.none) c.user.id,
+        if (c.endKind == HelpOfferEndKind.none) c.user.id,
     };
     final participationEndedForwardIds = <String>{};
     final declinedForwardIds = <String>{};
     final withdrewForwardIds = <String>{};
     for (final c in state.helpOffers) {
       if (liveOfferUserIds.contains(c.user.id)) continue;
-      switch (_offerEndKind(c)) {
+      switch (c.endKind) {
         case HelpOfferEndKind.participationEnded:
           participationEndedForwardIds.add(c.user.id);
         case HelpOfferEndKind.declined:
@@ -427,7 +427,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
       TimelineHelpOffer? closed;
       for (final c in state.helpOffers) {
         if (c.user.id != row.userId) continue;
-        final kind = _offerEndKind(c);
+        final kind = c.endKind;
         if (kind == HelpOfferEndKind.none) return c;
         closed ??= c;
       }
@@ -452,7 +452,7 @@ class BeaconPeopleTabBody extends StatelessWidget {
       // ended or declined row still renders that offer so the badge can
       // name what happened.
       final hasHelpOffer =
-          shown != null && _offerEndKind(shown) == HelpOfferEndKind.none;
+          shown != null && shown.endKind == HelpOfferEndKind.none;
       final c =
           shown ??
           TimelineHelpOffer(
@@ -498,12 +498,8 @@ class BeaconPeopleTabBody extends StatelessWidget {
             : null,
         onDecline: canManageOffer
             ? () async {
-                final reason = await HelpOfferAdmissionReasonDialog.show(
+                final reason = await HelpOfferAdmissionReasonDialog.showDecline(
                   context,
-                  title: l10n.helpOfferDeclineDialogTitle,
-                  hintText: l10n.helpOfferDeclineDialogHint,
-                  submitLabel: l10n.helpOfferAdmissionDecline,
-                  destructive: true,
                 );
                 if (reason != null && context.mounted) {
                   await beaconViewCubit.declineHelpOffer(
@@ -1097,14 +1093,6 @@ class _ForwardNowActionState extends State<_ForwardNowAction> {
     onPressed: _sending ? null : _forward,
   );
 }
-
-HelpOfferEndKind _offerEndKind(TimelineHelpOffer offer) => helpOfferEndKind(
-  isWithdrawn: offer.isWithdrawn,
-  admissionAction: offer.admissionAction,
-  stakeState: offer.stakeState,
-  withdrawReason: offer.withdrawReason,
-  coordinationResponse: offer.coordinationResponse,
-);
 
 PresenceCubit? _presenceOf(BuildContext context) {
   try {

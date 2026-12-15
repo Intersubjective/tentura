@@ -131,7 +131,10 @@ class _Images extends Fake implements ImageRepository {
   ];
 }
 
-class _Clipboard extends Fake implements ClipboardImageRepository {}
+class _Clipboard extends Fake implements ClipboardImageRepository {
+  @override
+  bool get isSupported => true;
+}
 
 class _Files extends FilePickerPlatform {
   @override

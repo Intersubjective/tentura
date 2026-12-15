@@ -271,7 +271,13 @@ void main() {
       final port = FakeLobbyPort(viewerId: 'Unina')..messageCount = 1;
       await pumpRow(tester, port);
       expect(find.text('Questions'), findsOneWidget);
-      expect(find.text('1 message'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(TenturaCountBadge),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
       expect(port.calls, contains('access'));
       // Probing never opens (creates) the Questions scope.
       expect(port.calls, isNot(contains('open')));
@@ -452,11 +458,8 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(find.byKey(BeaconLobbyEntryRow.entryKey), findsOneWidget);
-      // The author is addressed as the one who answers.
       expect(
-        find.textContaining(
-          lookupL10n(const Locale('en')).beaconLobbyEntrySubtitleAuthor,
-        ),
+        find.text(lookupL10n(const Locale('en')).requestQuestionsAudience),
         findsOneWidget,
       );
     });
@@ -570,7 +573,7 @@ void main() {
         }
       });
 
-      testWidgets('Overview row: $name', (tester) async {
+      testWidgets('prominent Questions card: $name', (tester) async {
         await GetIt.I.reset();
         final port = portFor(
           viewer,
@@ -588,6 +591,7 @@ void main() {
               body: BeaconLobbyEntryRow(
                 beaconId: 'B1',
                 isAuthor: viewer == 'Uauthor',
+                prominent: true,
               ),
             ),
           ),
@@ -800,7 +804,7 @@ void main() {
 
     for (final (name, viewer, isHelper, takesOffers, canPost, reason, line)
         in cases) {
-      testWidgets('Request page row in Russian on a phone: $name', (
+      testWidgets('prominent Questions card in Russian on a phone: $name', (
         tester,
       ) async {
         tester.view.physicalSize = phone;
@@ -821,6 +825,7 @@ void main() {
               body: BeaconLobbyEntryRow(
                 beaconId: 'B1',
                 isAuthor: viewer == 'Uauthor',
+                prominent: true,
               ),
             ),
             locale: ru,

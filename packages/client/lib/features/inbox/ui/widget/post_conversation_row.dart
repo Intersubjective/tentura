@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
@@ -344,8 +345,8 @@ class _ConversationImage extends StatelessWidget {
           dimension: tt.avatarSize,
           child: imageUrl.isEmpty
               ? placeholder
-              : Image.network(
-                  imageUrl,
+              : Image(
+                  image: serverImageProvider(imageUrl),
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => placeholder,
                   loadingBuilder: (_, child, progress) =>

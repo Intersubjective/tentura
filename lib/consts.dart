@@ -99,6 +99,8 @@ const kPathWebSocketEndpoint = '/api/v2/ws';
 const kPathGraphQLEndpoint = '/api/v1/graphql';
 const kPathGraphQLEndpointV2 = '/api/v2/graphql';
 
+const kPathImageDownload = '/api/v2/images';
+
 /// Authenticated binary download for beacon room message file attachments (not images).
 const kPathRoomAttachmentDownload = '/api/v2/room-attachments';
 const kPathFirebaseSwJs = '/firebase-messaging-sw.js';

@@ -234,13 +234,9 @@ class InboxWatchlistRow extends StatelessWidget {
           if (!isPost && showDetails) ...[
             SizedBox(height: tt.rowGap),
             BeaconDetailsFactsAccessRow(
-              showDetails: true,
-              factsCount: 0,
-              factsNewCount: 0,
               onOpenDetails: () => unawaited(
                 showBeaconViewDetailsSheet(context, beacon: beacon),
               ),
-              onOpenFacts: null,
             ),
           ],
           if (!isPost && beacon.needs.isNotEmpty) ...[
