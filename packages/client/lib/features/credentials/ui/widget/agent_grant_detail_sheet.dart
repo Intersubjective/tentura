@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/effect/ui_effect_dispatcher.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../domain/entity/agent_grant.dart';
+import '../../domain/entity/agent_operation.dart';
 import '../bloc/credentials_cubit.dart';
 
 Future<void> showAgentGrantDetails(
@@ -37,6 +40,93 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
   final _form = GlobalKey<FormState>();
   late String _storedBudget = _budgetText(_currentGrant(widget.cubit.state));
   late final _budgetController = TextEditingController(text: _storedBudget);
+
+  late Future<List<AgentOperation>> _activity = widget.cubit
+      .fetchAgentOperations(widget.initialGrant.id);
+  bool _isUndoing = false;
+
+  Future<void> _confirmUndo(
+    AgentOperation operation,
+    List<AgentOperation> operations,
+    L10n l10n,
+  ) async {
+    if (_isUndoing) return;
+    setState(() => _isUndoing = true);
+    try {
+      final confirmed = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.assistantActivityUndoTitle,
+        confirmLabel: l10n.assistantActivityUndo,
+        cancelLabel: l10n.buttonCancel,
+      );
+      if (!mounted || confirmed != true) return;
+      await widget.cubit.undoAgentOperation(operation.id);
+      if (mounted) {
+        _activity = SynchronousFuture([
+          for (final item in operations)
+            if (item.id == operation.id) item.markUndone() else item,
+        ]);
+      }
+    } on Object catch (error) {
+      if (mounted) dispatchUiEffect(context, ShowError(error));
+    } finally {
+      if (mounted) setState(() => _isUndoing = false);
+    }
+  }
+
+  Widget _buildActivity(L10n l10n) => FutureBuilder<List<AgentOperation>>(
+    future: _activity,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return TenturaNotice(message: l10n.errorGenericAction);
+      }
+      final operations = snapshot.data;
+      if (operations == null) {
+        return const Center(child: TenturaCircularProgress());
+      }
+      if (operations.isEmpty) {
+        return TenturaNotice(message: l10n.assistantActivityEmpty);
+      }
+      return Column(
+        children: [
+          for (final operation in operations)
+            TenturaListRow(
+              inset: TenturaListRowInset.none,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (operation.effectNames.isEmpty)
+                    Text(l10n.assistantActivityUnnamedEffect),
+                  for (final name in operation.effectNames)
+                    Text(name ?? l10n.assistantActivityUnnamedEffect),
+                ],
+              ),
+              supporting: switch (operation.undoStatus) {
+                AgentOperationUndoStatus.available => null,
+                AgentOperationUndoStatus.unavailable => TenturaStatusText(
+                  l10n.assistantActivityCannotUndo,
+                  maxLines: null,
+                ),
+                AgentOperationUndoStatus.undone => TenturaStatusText(
+                  l10n.assistantActivityUndone,
+                  maxLines: null,
+                ),
+              },
+              trailing:
+                  operation.undoStatus == AgentOperationUndoStatus.available
+                  ? TenturaTextAction(
+                      label: l10n.assistantActivityUndo,
+                      minInteractive: true,
+                      onPressed: _isUndoing
+                          ? null
+                          : () => _confirmUndo(operation, operations, l10n),
+                    )
+                  : null,
+            ),
+        ],
+      );
+    },
+  );
 
   AgentGrant? _currentGrant(CredentialsState state) => state.agentGrants
       ?.where((grant) => grant.id == widget.initialGrant.id)
@@ -199,6 +289,8 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                       : null,
                 ),
               ],
+              TenturaSectionHeader(label: l10n.assistantActivityTitle),
+              _buildActivity(l10n),
             ],
           ),
         ),

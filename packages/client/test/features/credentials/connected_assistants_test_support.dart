@@ -267,11 +267,16 @@ Map<String, Object?> assistantGrant({
 };
 
 /// Fakes the HTTP peer of the real app's GraphQL client. Operation aliases
-/// and variable names are chosen by the app. Assertions use server arguments.
+/// and variable names are chosen by the app. Grant edits record server arguments;
+/// the activity tests also check the variables sent on the wire.
 class GrantServer {
   final _grants = <Map<String, Object?>>[];
   final updates = <Map<String, Object?>>[];
   final revocations = <Object?>[];
+  final activityByGrant = <String, List<Map<String, Object?>>>{};
+  final activityReads = <Map<String, dynamic>>[];
+  final undoRequests = <Map<String, dynamic>>[];
+  bool rejectUndo = false;
   int reads = 0;
   List<Object?> lastReadVersions = const [];
   int _revision = 0;
@@ -311,13 +316,25 @@ class GrantServer {
         .singleWhere((op) => op.name?.value == payload['operationName']);
     final variables = (payload['variables'] as Map<String, dynamic>?) ?? {};
     final fields = operation.selectionSet.selections.whereType<FieldNode>();
+    for (final field in fields) {
+      switch (field.name.value) {
+        case 'agentOperations':
+          expect(operation.type, OperationType.query);
+        case 'agentOperationUndo':
+          expect(operation.type, OperationType.mutation);
+          undoRequests.add(payload);
+      }
+    }
     try {
       return _json({
         'data': {
           for (final field in fields)
-            (field.alias?.value ??
-                field.name.value): field.name.value == 'myAgentGrants'
-                ? _selectGrantFields(
+            (field.alias?.value ?? field.name.value):
+                const {
+                  'myAgentGrants',
+                  'agentOperations',
+                }.contains(field.name.value)
+                ? _selectResponseFields(
                     _resolve(path, field, variables),
                     field.selectionSet,
                     document,
@@ -332,12 +349,19 @@ class GrantServer {
           {'message': 'The grant has changed since it was read.'},
         ],
       });
+    } on _UndoRejected {
+      return _json({
+        'data': null,
+        'errors': [
+          {'message': 'This operation could not be undone.'},
+        ],
+      });
     }
   }
 
   // Return only fields the production query selects, so the fixture cannot
   // hide a missing field in the GraphQL document or its generated mapper.
-  static Object? _selectGrantFields(
+  static Object? _selectResponseFields(
     Object? result,
     SelectionSetNode? selectionSet,
     DocumentNode document,
@@ -387,6 +411,30 @@ class GrantServer {
         reads++;
         lastReadVersions = [for (final grant in _grants) grant['version']];
         return _grants;
+      case 'agentOperations':
+        expect(path, kPathGraphQLEndpointV2);
+        activityReads.add(vars);
+        return {
+          '__typename': 'AgentOperationPage',
+          'items': activityByGrant[_arguments(field, vars)['grantId']] ?? [],
+          'nextCursor': null,
+        };
+      case 'agentOperationUndo':
+        expect(path, kPathGraphQLEndpointV2);
+        final id = _arguments(field, vars)['id'];
+        if (!rejectUndo) {
+          for (final items in activityByGrant.values) {
+            for (final row in items) {
+              if (row['id'] == id &&
+                  row['undoable'] == true &&
+                  row['undone'] == false) {
+                row['undone'] = true;
+                return true;
+              }
+            }
+          }
+        }
+        throw const _UndoRejected();
       case 'agentGrantUpdate':
         expect(path, kPathGraphQLEndpointV2);
         final args = _arguments(field, vars);
@@ -474,4 +522,8 @@ class GrantServer {
 
 class _StaleGrantVersion implements Exception {
   const _StaleGrantVersion();
+}
+
+class _UndoRejected implements Exception {
+  const _UndoRejected();
 }

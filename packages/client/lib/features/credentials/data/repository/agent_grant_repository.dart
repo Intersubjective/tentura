@@ -5,6 +5,7 @@ import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/exception/server_exception.dart';
 
 import '../../domain/entity/agent_grant.dart';
+import '../../domain/entity/agent_operation.dart';
 import '../../domain/port/agent_grant_repository_port.dart';
 import '../gql/_g/agent_grants.req.gql.dart';
 
@@ -74,6 +75,43 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
         .request(GAgentGrantRevokeReq((request) => request.vars.id = id))
         .firstLinkResponse(label: label);
     if (!response.dataOrThrow(label: label).agentGrantRevoke) {
+      throw const ServerUnknownException();
+    }
+  }
+
+  @override
+  Future<List<AgentOperation>> fetchOperations(String grantId) async {
+    const label = 'AgentOperations';
+    final response = await _remote
+        .request(
+          GAgentOperationsReq((request) => request.vars.grantId = grantId),
+        )
+        .firstLinkResponse(label: label);
+    final items = response.dataOrThrow(label: label).agentOperations.items;
+    return List.unmodifiable(
+      items.map(
+        (item) => AgentOperation(
+          id: item.id,
+          effectNames: List.unmodifiable(
+            item.effects.map((effect) => effect.name),
+          ),
+          undoStatus: switch ((item.undone, item.undoable)) {
+            (true, _) => AgentOperationUndoStatus.undone,
+            (false, true) => AgentOperationUndoStatus.available,
+            (false, false) => AgentOperationUndoStatus.unavailable,
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> undoOperation(String id) async {
+    const label = 'AgentOperationUndo';
+    final response = await _remote
+        .request(GAgentOperationUndoReq((request) => request.vars.id = id))
+        .firstLinkResponse(label: label);
+    if (!response.dataOrThrow(label: label).agentOperationUndo) {
       throw const ServerUnknownException();
     }
   }
