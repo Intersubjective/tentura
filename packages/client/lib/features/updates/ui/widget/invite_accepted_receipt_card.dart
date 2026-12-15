@@ -222,8 +222,24 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
     final l10n = L10n.of(context)!;
     final copy = _displayCopy(l10n);
     final phase = _promptPhase();
+    final isPinnedPrompt =
+        widget.activityOfferBoundedShell && phase == _PromptLoadPhase.pending;
     final Widget? action;
-    if (phase == _PromptLoadPhase.pending) {
+    if (isPinnedPrompt) {
+      action = Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Semantics(
+          identifier: TestIds.inviteAcceptedSetupOpen,
+          child: FilledButton.tonal(
+            style: const ButtonStyle(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: _openingSetup ? null : _openSetup,
+            child: Text(l10n.activityPromptSetupAccess),
+          ),
+        ),
+      );
+    } else if (phase == _PromptLoadPhase.pending) {
       action = TenturaTextAction(
         label: _setupLabel(l10n, copy.title),
         semanticsIdentifier: TestIds.inviteAcceptedSetupOpen,
@@ -265,16 +281,25 @@ class _InviteAcceptedReceiptCardState extends State<InviteAcceptedReceiptCard> {
               )
             : SizedBox.square(dimension: tt.avatarSize),
         // #736: the event, never the bare name.
-        headline: copy.title == l10n.updatesFallbackTitleInviteAccepted
-            ? copy.title
-            : l10n.attentionCardInviteAccepted(copy.title),
-        whyLine: copy.body,
+        headline: switch (copy.title) {
+          final title when title == l10n.updatesFallbackTitleInviteAccepted =>
+            title,
+          final title when isPinnedPrompt => l10n.activityPromptSingleTitle(
+            title,
+          ),
+          final title => l10n.attentionCardInviteAccepted(title),
+        },
+        whyLine:
+            isPinnedPrompt &&
+                copy.title != l10n.updatesFallbackTitleInviteAccepted
+            ? l10n.activityPromptSingleMeta(copy.title)
+            : copy.body,
         createdAt: receipt.createdAt,
         showUnseenDot: !receipt.isSeen,
         onBodyTap: widget.onTap,
         footer: action != null
             ? Padding(
-                padding: EdgeInsets.only(left: tt.tightGap),
+                padding: EdgeInsetsDirectional.only(start: tt.tightGap),
                 child: action,
               )
             : null,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -14,10 +15,15 @@ import '../../support/attention_case_factory.dart';
 import '../../support/attention_repository_fake_base.dart';
 import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
 import 'package:tentura/domain/capability/prompt_state_value.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
+import 'package:tentura/features/updates/ui/widget/invite_accepted_receipt_card.dart';
+import 'package:tentura/features/updates/ui/widget/invite_accepted_setup_sheet.dart';
+import 'package:tentura/features/updates/ui/widget/prompt_batch_sheet.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
+import 'package:tentura/features/updates/ui/widget/updates_feed_tile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -79,6 +85,10 @@ final class _FakeSetupPort implements InviteAcceptedSetupPort {
   Future<Map<String, InviteSeedPromptState>> fetchPrompts(
     Set<String> subjectIds,
   ) async => Map<String, InviteSeedPromptState>.from(batchResult);
+
+  @override
+  Future<Profile> fetchProfile(String subjectId) async =>
+      Profile(id: subjectId, displayName: 'Joiner $subjectId');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -297,10 +307,11 @@ void main() {
   });
 
   group('UpdatesFeedPane pinning UI', () {
-    Future<UpdatesFeedCubit> _mountFeed(
+    Future<void> _mountFeed(
       WidgetTester tester, {
       required List<AttentionReceipt> items,
       required Map<String, InviteSeedPromptState> prompts,
+      String destinationId = AttentionFeedDestinationId.activityStream,
     }) async {
       final accounts = _Accounts();
       final feed = AttentionFeed(
@@ -321,14 +332,19 @@ void main() {
       await _drain();
 
       final setup = _FakeSetupPort(batchResult: prompts);
+      GetIt.I.registerSingleton<InviteAcceptedSetupPort>(setup);
+      addTearDown(() => GetIt.I.unregister<InviteAcceptedSetupPort>());
+      addTearDown(accounts.close);
+      addTearDown(attention.dispose);
       final cubit = UpdatesFeedCubit(
-        destinationId: AttentionFeedDestinationId.activityStream,
+        destinationId: destinationId,
         attention: attention,
         setup: setup,
         realtime: sync.case_,
         logger: Logger('prompt-pinning-cubit'),
         actorProfiles: buildNoopAttentionActorProfiles(),
       );
+      addTearDown(cubit.close);
       await _drain(24);
 
       await tester.pumpWidget(
@@ -341,14 +357,13 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      return cubit;
     }
 
     testWidgets('renders one pinned row for a single fresh pending prompt', (
       tester,
     ) async {
       final receipt = _inviteReceipt(id: 'r1', subjectId: 's1');
-      final cubit = await _mountFeed(
+      await _mountFeed(
         tester,
         items: [receipt],
         prompts: {'s1': _pendingPrompt('s1')},
@@ -364,39 +379,102 @@ void main() {
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
-      unawaited(cubit.close());
     });
 
-    testWidgets('renders collapsed row for three fresh pending prompts', (
-      tester,
-    ) async {
-      final items = [
-        _inviteReceipt(id: 'r1', subjectId: 's1'),
-        _inviteReceipt(id: 'r2', subjectId: 's2'),
-        _inviteReceipt(id: 'r3', subjectId: 's3'),
-      ];
-      final cubit = await _mountFeed(
+    testWidgets(
+      'Notification history groups three setup prompts and still opens individual setup',
+      (
         tester,
-        items: items,
-        prompts: {
-          's1': _pendingPrompt('s1'),
-          's2': _pendingPrompt('s2'),
-          's3': _pendingPrompt('s3'),
-        },
-      );
+      ) async {
+        final now = DateTime.now();
+        final items = [
+          for (var i = 1; i <= 3; i++)
+            _inviteReceipt(
+              id: 'r$i',
+              subjectId: 's$i',
+              createdAt: now.subtract(Duration(hours: i)),
+            ),
+        ];
+        await _mountFeed(
+          tester,
+          items: items,
+          destinationId: AttentionFeedDestinationId.history,
+          prompts: {
+            's1': _pendingPrompt('s1'),
+            's2': _pendingPrompt('s2'),
+            's3': _pendingPrompt('s3'),
+          },
+        );
 
-      expect(
-        find.byKey(TestIds.key(TestIds.activityPromptCollapsed)),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey<String>('activity-prompt-pin-r1')),
-        findsNothing,
-      );
-      expect(find.textContaining('3 people joined'), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      unawaited(cubit.close());
-    });
+        expect(
+          find.byKey(TestIds.key(TestIds.activityPromptCollapsed)),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('activity-prompt-pin-r1')),
+          findsNothing,
+        );
+        final row = find.byType(UpdatesCollapsedInvitePromptRow);
+        expect(row, findsOneWidget);
+        Finder inRow(Finder matching) =>
+            find.descendant(of: row, matching: matching);
+        final title = inRow(find.text('Set up access for 3 people'));
+        expect(title, findsOneWidget);
+        expect(inRow(find.text('Joined via your invites')), findsOneWidget);
+        final stack = inRow(find.byType(TenturaAvatarStack));
+        expect(stack, findsOneWidget);
+        expect(
+          find.descendant(of: stack, matching: find.byType(TenturaAvatar)),
+          findsExactly(3),
+        );
+        expect(inRow(find.textContaining(RegExp(r'^\+\d+$'))), findsNothing);
+        final chevron = inRow(find.byIcon(Icons.chevron_right));
+        expect(chevron, findsOneWidget);
+        expect(tester.getSize(chevron).width, greaterThan(0));
+        expect(
+          tester.getCenter(chevron).dx,
+          greaterThan(tester.getTopRight(title).dx),
+        );
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        final batch = find.byType(PromptBatchSheet);
+        expect(batch, findsOneWidget);
+        expect(
+          tester
+              .widget<PromptBatchSheet>(batch)
+              .receipts
+              .map((receipt) => receipt.id),
+          unorderedEquals(['r1', 'r2', 'r3']),
+        );
+        final receipt = find.descendant(
+          of: batch,
+          matching: find.byKey(const ValueKey('r1')),
+        );
+        expect(
+          tester.widget<InviteAcceptedReceiptCard>(receipt).activityRow,
+          isFalse,
+        );
+        expect(
+          find.descendant(of: receipt, matching: find.byType(UpdatesFeedTile)),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.descendant(
+            of: receipt,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is TenturaTextAction &&
+                  widget.semanticsIdentifier == TestIds.inviteAcceptedSetupOpen,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final setup = find.byType(InviteAcceptedSetupSheet);
+        expect(setup, findsOneWidget);
+        expect(tester.widget<InviteAcceptedSetupSheet>(setup).subjectId, 's1');
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   });
 }

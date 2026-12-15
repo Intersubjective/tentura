@@ -7,6 +7,7 @@ import 'package:tentura/domain/attention/attention_dismissible_membership.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_summary.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/updates/domain/entity/prompt_projection.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/forward_helped_receipt_copy.dart';
@@ -302,7 +303,8 @@ class _UpdatesFeedPaneState extends State<UpdatesFeedPane>
                     if (placement.collapsedCount >= 3)
                       SliverToBoxAdapter(
                         child: UpdatesCollapsedInvitePromptRow(
-                          count: placement.collapsedCount,
+                          receipts: placement.collapsedReceipts,
+                          actors: state.actors,
                           onOpenBatch: () => unawaited(
                             PromptBatchSheet.show(
                               context: context,
@@ -575,32 +577,43 @@ class UpdatesLoadMoreIndicator extends StatelessWidget {
 /// updates feed and the inbox activity stream).
 class UpdatesCollapsedInvitePromptRow extends StatelessWidget {
   const UpdatesCollapsedInvitePromptRow({
-    required this.count,
+    required this.receipts,
+    required this.actors,
     required this.onOpenBatch,
     super.key,
   });
 
-  final int count;
+  final List<AttentionReceipt> receipts;
+  final Map<String, Profile> actors;
   final VoidCallback onOpenBatch;
+
+  int get count => receipts.length;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final label = l10n.activityPromptCollapsedBatch(count);
+    final title = l10n.activityPromptCollapsedTitle(count);
+    final meta = l10n.activityPromptCollapsedMeta;
+    final profiles = [
+      for (final receipt in receipts)
+        if (inviteAcceptedPromptSubjectId(receipt) case final id?)
+          actors[id] ?? Profile(id: id),
+    ];
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         tt.listRowPadding.left,
         tt.tightGap,
         tt.listRowPadding.right,
         tt.tightGap,
       ),
       child: TenturaAttentionSummaryRow(
-        label: label,
+        label: title,
+        meta: meta,
+        leading: TenturaAvatarStack(profiles: profiles),
         maxLines: 2,
-        showChevron: false,
-        semanticsLabel: label,
+        semanticsLabel: '$title, $meta',
         inkWellKey: TestIds.key(TestIds.activityPromptCollapsed),
         onTap: onOpenBatch,
       ),

@@ -599,7 +599,8 @@ class _ActivityStreamScrollBody extends StatelessWidget {
         if (hasCollapsedPrompt)
           SliverToBoxAdapter(
             child: UpdatesCollapsedInvitePromptRow(
-              count: placement.collapsedCount,
+              receipts: placement.collapsedReceipts,
+              actors: streamState.actors,
               onOpenBatch: () => unawaited(
                 PromptBatchSheet.show(
                   context: context,
